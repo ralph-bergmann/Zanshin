@@ -359,29 +359,55 @@ class _DiffPathLabel extends StatelessWidget {
         ring: ZsRingPlacement.inside,
         ringRadius: 6,
         semantics: SemanticsProperties(button: true, label: path, hint: strings.inspectorCopyPathHint),
-        builder: (context, status) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-          decoration: BoxDecoration(
-            color: status.hovered ? colors.flHover : colors.flHover.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: <Widget>[
-              Flexible(child: label),
-              if (controller.copied)
-                Text(
-                  strings.inspectorIdCopied,
-                  key: const ValueKey<String>('inspector-diff-path-copied'),
-                  style: ZsType.secondary.copyWith(fontSize: 11, color: colors.add),
-                ),
-            ],
-          ),
+        builder: (context, status) => _DiffPathFace(
+          label: label,
+          hovered: status.hovered,
+          copied: controller.copied,
+          colors: colors,
+          strings: strings,
         ),
       ),
     );
   }
+}
+
+/// The diff header path's copy button face: the [label], lit while [hovered], then "Copied" in `--add` while [copied].
+class _DiffPathFace extends StatelessWidget {
+  const _DiffPathFace({
+    required this.label,
+    required this.hovered,
+    required this.copied,
+    required this.colors,
+    required this.strings,
+  });
+
+  final Widget label;
+  final bool hovered;
+  final bool copied;
+  final ZsColors colors;
+  final AppLocalizations strings;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+    decoration: BoxDecoration(
+      color: hovered ? colors.flHover : colors.flHover.withValues(alpha: 0),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: <Widget>[
+        Flexible(child: label),
+        if (copied)
+          Text(
+            strings.inspectorIdCopied,
+            key: const ValueKey<String>('inspector-diff-path-copied'),
+            style: ZsType.secondary.copyWith(fontSize: 11, color: colors.add),
+          ),
+      ],
+    ),
+  );
 }
 
 /// The side-by-side rows of [lines] (Story 5.10), rebuilt from the color-words lines so each side shows whole lines:
@@ -395,50 +421,6 @@ class _DiffPathLabel extends StatelessWidget {
 List<(HunkLine?, HunkLine?)> pairSideBySide(List<HunkLine> lines) {
   final rows = <(HunkLine?, HunkLine?)>[];
   var swapped = false;
-  // The cell of [side]'s runs of [group], numbered [number].
-  HunkLine cell(List<HunkLine> group, HunkLineKind kind, {required bool left, required int? number}) {
-    final SegmentKind own = left == !swapped ? SegmentKind.removed : SegmentKind.added;
-    final segments = <Segment>[];
-    for (final line in group) {
-      for (final Segment segment in line.segments) {
-        if (segment.kind != SegmentKind.equal && segment.kind != own) {
-          continue;
-        }
-        final Segment? previous = segments.lastOrNull;
-        if (previous != null && previous.kind == segment.kind) {
-          segments.last = Segment(kind: segment.kind, text: previous.text + segment.text);
-        } else {
-          segments.add(segment);
-        }
-      }
-    }
-    return HunkLine(
-      kind: kind,
-      text: segments.map((s) => s.text).join(),
-      segments: segments,
-      left: left ? number : null,
-      right: left ? null : number,
-    );
-  }
-
-  // The cells of [run]'s distinct numbers on one side, in order.
-  List<HunkLine> cells(List<HunkLine> run, {required bool left}) {
-    final numbers = <int>[];
-    final groups = <int, List<HunkLine>>{};
-    for (final line in run) {
-      if ((left ? line.left : line.right) case final int number) {
-        if (groups[number] case final List<HunkLine> group) {
-          group.add(line);
-        } else {
-          numbers.add(number);
-          groups[number] = <HunkLine>[line];
-        }
-      }
-    }
-    final HunkLineKind kind = left ? HunkLineKind.removed : HunkLineKind.added;
-    return <HunkLine>[for (final int number in numbers) cell(groups[number]!, kind, left: left, number: number)];
-  }
-
   var i = 0;
   while (i < lines.length) {
     final HunkLine line = lines[i];
@@ -449,26 +431,13 @@ List<(HunkLine?, HunkLine?)> pairSideBySide(List<HunkLine> lines) {
       continue;
     }
     if (line.kind == HunkLineKind.context) {
-      rows.add((
-        line.left == null ? null : cell(<HunkLine>[line], HunkLineKind.context, left: true, number: line.left),
-        line.right == null ? null : cell(<HunkLine>[line], HunkLineKind.context, left: false, number: line.right),
-      ));
+      rows.add(_contextRow(line, swapped: swapped));
       i++;
       continue;
     }
-    final run = <HunkLine>[];
-    while (i < lines.length) {
-      final HunkLineKind kind = lines[i].kind;
-      if (kind == HunkLineKind.context || kind == HunkLineKind.conflictHeader) {
-        break;
-      }
-      run.add(lines[i++]);
-    }
-    final List<HunkLine> lefts = cells(run, left: true);
-    final List<HunkLine> rights = cells(run, left: false);
-    for (var k = 0; k < math.max(lefts.length, rights.length); k++) {
-      rows.add((k < lefts.length ? lefts[k] : null, k < rights.length ? rights[k] : null));
-    }
+    final int end = _runEnd(lines, i);
+    rows.addAll(_runRows(lines.sublist(i, end), swapped: swapped));
+    i = end;
   }
   return rows;
 }
@@ -567,110 +536,13 @@ List<DiffBlock> diffBlocks(FileDiff exact, FileDiff ignoring) {
   if (hunks.isEmpty) {
     return const <DiffBlock>[];
   }
-  var previous = 0;
-  int blockOf(HunkLine line) {
-    final int? number = line.left ?? line.right;
-    if (number == null) {
-      return previous;
-    }
-    var at = 0;
-    for (var i = 0; i < hunks.length; i++) {
-      final int start = line.left != null ? hunks[i].before.start : hunks[i].after.start;
-      if (start <= number - 1) {
-        at = i;
-      }
-    }
-    return previous = at;
-  }
-
-  final lines = <List<HunkLine>>[for (final _ in hunks) <HunkLine>[]];
-  final spaces = <List<HunkLine>>[for (final _ in hunks) <HunkLine>[]];
-  for (final Hunk hunk in ignoring.hunks) {
-    for (final HunkLine line in hunk.lines) {
-      lines[blockOf(line)].add(line);
-    }
-  }
-  for (final HunkLine line in ignoring.whitespaceLines) {
-    spaces[blockOf(line)].add(line);
-  }
+  final ({List<List<HunkLine>> lines, List<List<HunkLine>> spaces}) sorted = _blockLines(hunks, ignoring);
   final blocks = <DiffBlock>[];
   for (var b = 0; b < hunks.length; b++) {
-    if (lines[b].isEmpty && spaces[b].isEmpty) {
+    if (sorted.lines[b].isEmpty && sorted.spaces[b].isEmpty) {
       continue;
     }
-    final List<HunkKey> all = hunks[b].sections;
-    final changed = <int>{
-      for (final HunkLine line in lines[b])
-        if (_isChange(line))
-          if (hunkPartOf(all, line) case final int section) section,
-    };
-    // Sections one listed line touches by both numbers are tied (a small union-find).
-    final tie = <int>[for (var i = 0; i < all.length; i++) i];
-    int root(int i) => tie[i] == i ? i : tie[i] = root(tie[i]);
-    final touched = <int>{...changed};
-    for (final HunkLine line in spaces[b]) {
-      final int? left = partAt(all, line.left, null);
-      final int? right = partAt(all, null, line.right);
-      touched.addAll(<int>[?left, ?right]);
-      if (left != null && right != null) {
-        tie[root(left)] = root(right);
-      }
-    }
-    // A section no row touches holds lines the ignoring read matched elsewhere (half of a move the exact read anchors
-    // across); picking only the touched sections would commit that move half. So all sections form one part, and it
-    // is never a fold: its pick may commit a moved line.
-    // shortcut: finer picks in such a block need the exact view; tying each untouched section to the section of its
-    // partner in the ignoring read would keep them, but needs that read's old-to-new number map in Dart. Upgrade when
-    // part picks in such blocks matter.
-    final bool merged = touched.length < all.length;
-    if (merged) {
-      for (var i = 0; i < all.length; i++) {
-        tie[root(i)] = root(0);
-        touched.add(i);
-      }
-    }
-    final groups = <int, List<int>>{};
-    for (var i = 0; i < all.length; i++) {
-      if (touched.contains(i)) {
-        groups.putIfAbsent(root(i), () => <int>[]).add(i);
-      }
-    }
-    final List<List<int>> parts = groups.values.toList();
-    final partOf = <int, int>{
-      for (var p = 0; p < parts.length; p++)
-        for (final int section in parts[p]) section: p,
-    };
-    int distinct(HunkLineSide side) => <int>{
-      for (final HunkLine line in lines[b])
-        if (_isChange(line)) ?side(line),
-    }.length;
-    blocks.add(
-      DiffBlock._(
-        hunks[b],
-        Hunk(
-          before: hunks[b].before,
-          after: hunks[b].after,
-          symbol: hunks[b].symbol,
-          sections: <HunkKey>[
-            for (final List<int> part in parts)
-              for (final int section in part) all[section],
-          ],
-          removed: distinct((line) => line.left),
-          added: distinct((line) => line.right),
-          lines: lines[b],
-        ),
-        lines[b],
-        spaces[b],
-        <List<HunkKey>>[
-          for (final List<int> part in parts) <HunkKey>[for (final int section in part) all[section]],
-        ],
-        <int>{
-          for (var p = 0; p < parts.length; p++)
-            if (!merged && !parts[p].any(changed.contains)) p,
-        },
-        partOf,
-      ),
-    );
+    blocks.add(_diffBlock(hunks[b], sorted.lines[b], sorted.spaces[b]));
   }
   return blocks;
 }
@@ -738,51 +610,18 @@ List<({List<DiffRow> rows, bool gapBefore})> diffUnchangedRows(
   required int leftLineCount,
   Map<int, DiffGapOpen> open = const <int, DiffGapOpen>{},
 }) {
-  List<int> held(DiffRow row) => switch (row) {
-    DiffLineRow(:final HunkLine line) => <int>[?line.left],
-    DiffGapRow(:final List<HunkLine> lines) => <int>[for (final HunkLine line in lines) ?line.left],
-    DiffUnchangedRow() => const <int>[],
-  };
   final result = <({List<DiffRow> rows, bool gapBefore})>[];
   var next = 0;
-  List<DiffRow> gap(int from, int to, {bool top = false, bool bottom = false}) {
-    final DiffGapOpen state = open[from] ?? const DiffGapOpen();
-    final int count = to - from;
-    final int down = math.min(state.down, count);
-    final int up = math.min(state.up, count - down);
-    List<DiffRow> shown(int start, int end) => <DiffRow>[
-      for (final HunkLine line in state.lines)
-        if (line.left case final int left when left - 1 >= start && left - 1 < end) DiffLineRow(line),
-    ];
-    return <DiffRow>[
-      ...shown(from, from + down),
-      if (down + up < count)
-        DiffUnchangedRow(key: from, end: to, from: from + down, to: to - up, top: top, bottom: bottom),
-      ...shown(to - up, to),
-    ];
-  }
-
   for (var h = 0; h < hunks.length; h++) {
     final rows = <DiffRow>[];
-    final int start = hunks[h].map(held).expand((lefts) => lefts).firstOrNull ?? anchors[h].before.start + 1;
+    final int start = hunks[h].map(_heldLefts).expand((lefts) => lefts).firstOrNull ?? anchors[h].before.start + 1;
     final bool gapBefore = leftLineCount > 0 && start - 1 > next;
     if (gapBefore) {
-      rows.addAll(gap(next, start - 1, top: h == 0));
+      rows.addAll(_gapRows(open, next, start - 1, top: h == 0));
     }
-    next = math.max(next, start - 1);
-    for (final DiffRow row in hunks[h]) {
-      final List<int> lefts = held(row);
-      if (lefts.isNotEmpty) {
-        final int first = lefts.reduce(math.min);
-        if (leftLineCount > 0 && first - 1 > next) {
-          rows.addAll(gap(next, first - 1));
-        }
-        next = math.max(next, lefts.reduce(math.max));
-      }
-      rows.add(row);
-    }
+    next = _addRowsWithGaps(rows, hunks[h], next: math.max(next, start - 1), leftLineCount: leftLineCount, open: open);
     if (h == hunks.length - 1 && leftLineCount > next) {
-      rows.addAll(gap(next, leftLineCount, top: rows.isEmpty, bottom: true));
+      rows.addAll(_gapRows(open, next, leftLineCount, top: rows.isEmpty, bottom: true));
     }
     result.add((rows: rows, gapBefore: gapBefore));
   }
@@ -848,81 +687,77 @@ final class DiffGapRow extends DiffRow {
 List<DiffRow> diffBlockRows(DiffBlock block, {Set<int> opened = const <int>{}, bool revealed = false}) {
   // A listed line shows when an ignoring line has its left or its right number (a context pair the CLI split over the
   // alternation limit shows as a left-only and a right-only line).
-  final byLeft = <int, HunkLine>{
-    for (final HunkLine line in block.whitespaceLines)
-      if (line.left case final int left) left: line,
-  };
-  final byRight = <int, HunkLine>{
-    for (final HunkLine line in block.whitespaceLines)
-      if (line.right case final int right) right: line,
-  };
-  final shownLeft = <int>{for (final HunkLine line in block.lines) ?line.left};
-  final shownRight = <int>{for (final HunkLine line in block.lines) ?line.right};
-  final hidden = <HunkLine>[
-    for (final HunkLine line in block.whitespaceLines)
-      if (!shownLeft.contains(line.left) && !shownRight.contains(line.right)) line,
-  ];
+  final Map<int, HunkLine> byLeft = _listedBy(block, (line) => line.left);
+  final Map<int, HunkLine> byRight = _listedBy(block, (line) => line.right);
+  final List<HunkLine> hidden = _hiddenListed(block);
+  final walk = _BlockRowWalk(block, opened: opened, revealed: revealed);
+  var h = 0;
+  for (final HunkLine line in block.lines) {
+    while (h < hidden.length && _listedBefore(hidden[h], line)) {
+      walk.hide(hidden[h++]);
+    }
+    walk.flush();
+    final HunkLine? listed = _isChange(line) ? null : byLeft[line.left] ?? byRight[line.right];
+    walk.rows.add(
+      DiffLineRow(line, part: listed == null ? block.partOf(line, listed: false) : block.partOf(listed, listed: true)),
+    );
+  }
+  while (h < hidden.length) {
+    walk.hide(hidden[h++]);
+  }
+  walk.flush();
+  return walk.rows;
+}
+
+/// [diffBlockRows]' walk over a block: the rows so far, and the run of hidden listed lines not yet in a row.
+class _BlockRowWalk {
+  _BlockRowWalk(this.block, {required this.opened, required this.revealed});
+
+  final DiffBlock block;
+  final Set<int> opened;
+  final bool revealed;
   final rows = <DiffRow>[];
-  var run = <HunkLine>[];
-  int? runPart;
+
+  var _run = <HunkLine>[];
+  int? _runPart;
+
+  /// Ends the run: its gap row, with its lines after it while open; none for a run with no whitespace-only line.
   void flush() {
-    if (run.isEmpty) {
+    if (_run.isEmpty) {
       return;
     }
-    final owners = <int>{for (final HunkLine line in run) ?block.partOf(line, listed: true)};
+    final owners = <int>{for (final HunkLine line in _run) ?block.partOf(line, listed: true)};
     final gap = DiffGapRow(
-      run,
-      open: revealed || opened.contains(run.first.left),
+      _run,
+      open: revealed || opened.contains(_run.first.left),
       hideable: !revealed,
-      part: runPart,
+      part: _runPart,
       owner: owners.length == 1 ? owners.single : null,
     );
     if (gap.count > 0) {
       rows.add(gap);
       if (gap.open) {
         rows.addAll(<DiffRow>[
-          for (final HunkLine line in run) DiffLineRow(line, part: block.partOf(line, listed: true)),
+          for (final HunkLine line in _run) DiffLineRow(line, part: block.partOf(line, listed: true)),
         ]);
       }
     }
-    run = <HunkLine>[];
+    _run = <HunkLine>[];
   }
 
+  /// Adds the hidden [line] to the run, ending the run first where a whitespace-only part's lines start or end.
   void hide(HunkLine line) {
     // An identical line stays in the run it sits in, so a revealed part keeps its lines contiguous.
     if (_whitespaceOnly(line)) {
       final int? part = block.partOf(line, listed: true);
       final int? fold = part != null && block.foldParts.contains(part) ? part : null;
-      if (run.any(_whitespaceOnly) && fold != runPart) {
+      if (_run.any(_whitespaceOnly) && fold != _runPart) {
         flush();
       }
-      runPart = fold;
+      _runPart = fold;
     }
-    run.add(line);
+    _run.add(line);
   }
-
-  // Both lists are in file order; a whitespace line carries both numbers.
-  bool before(HunkLine space, HunkLine line) => switch ((line.left, line.right)) {
-    (final int left, _) => space.left! < left,
-    (null, final int right) => space.right! < right,
-    _ => false,
-  };
-  var h = 0;
-  for (final HunkLine line in block.lines) {
-    while (h < hidden.length && before(hidden[h], line)) {
-      hide(hidden[h++]);
-    }
-    flush();
-    final HunkLine? listed = _isChange(line) ? null : byLeft[line.left] ?? byRight[line.right];
-    rows.add(
-      DiffLineRow(line, part: listed == null ? block.partOf(line, listed: false) : block.partOf(listed, listed: true)),
-    );
-  }
-  while (h < hidden.length) {
-    hide(hidden[h++]);
-  }
-  flush();
-  return rows;
 }
 
 /// A run of unchanged lines the diff does not show, in one quiet row at its place (Story 10.43): "N unchanged lines"
@@ -1054,6 +889,295 @@ const diffContextChoices = <int>[0, 1, 2, 3, 5, 10, 20];
 /// line between two such lines has one equal segment.
 bool _whitespaceOnly(HunkLine line) => line.segments.any((segment) => segment.kind != SegmentKind.equal);
 
+/// A context [line]'s side-by-side row: its left cell and its right cell, each null without that side's number.
+(HunkLine?, HunkLine?) _contextRow(HunkLine line, {required bool swapped}) => (
+  line.left == null
+      ? null
+      : _sideCell(<HunkLine>[line], HunkLineKind.context, left: true, number: line.left, swapped: swapped),
+  line.right == null
+      ? null
+      : _sideCell(<HunkLine>[line], HunkLineKind.context, left: false, number: line.right, swapped: swapped),
+);
+
+/// The end of the run of removed, added and changed lines that starts at [start] in [lines]: the next context or
+/// conflict header line, else the end of [lines].
+int _runEnd(List<HunkLine> lines, int start) {
+  var i = start;
+  while (i < lines.length) {
+    final HunkLineKind kind = lines[i].kind;
+    if (kind == HunkLineKind.context || kind == HunkLineKind.conflictHeader) {
+      break;
+    }
+    i++;
+  }
+  return i;
+}
+
+/// The side-by-side rows of [run]: its left cells and its right cells paired row by row, the shorter side's cells null.
+List<(HunkLine?, HunkLine?)> _runRows(List<HunkLine> run, {required bool swapped}) {
+  final List<HunkLine> lefts = _sideCells(run, left: true, swapped: swapped);
+  final List<HunkLine> rights = _sideCells(run, left: false, swapped: swapped);
+  return <(HunkLine?, HunkLine?)>[
+    for (var k = 0; k < math.max(lefts.length, rights.length); k++)
+      (k < lefts.length ? lefts[k] : null, k < rights.length ? rights[k] : null),
+  ];
+}
+
+/// The cells of [run]'s distinct numbers on one side, in order.
+List<HunkLine> _sideCells(List<HunkLine> run, {required bool left, required bool swapped}) {
+  final numbers = <int>[];
+  final groups = <int, List<HunkLine>>{};
+  for (final line in run) {
+    if ((left ? line.left : line.right) case final int number) {
+      if (groups[number] case final List<HunkLine> group) {
+        group.add(line);
+      } else {
+        numbers.add(number);
+        groups[number] = <HunkLine>[line];
+      }
+    }
+  }
+  final HunkLineKind kind = left ? HunkLineKind.removed : HunkLineKind.added;
+  return <HunkLine>[
+    for (final int number in numbers) _sideCell(groups[number]!, kind, left: left, number: number, swapped: swapped),
+  ];
+}
+
+/// The cell of one side's runs of [group], numbered [number]; under a [swapped] conflict term the left side's runs are
+/// the added ones.
+HunkLine _sideCell(
+  List<HunkLine> group,
+  HunkLineKind kind, {
+  required bool left,
+  required int? number,
+  required bool swapped,
+}) {
+  final SegmentKind own = left == !swapped ? SegmentKind.removed : SegmentKind.added;
+  final segments = <Segment>[];
+  for (final line in group) {
+    for (final Segment segment in line.segments) {
+      if (segment.kind != SegmentKind.equal && segment.kind != own) {
+        continue;
+      }
+      final Segment? previous = segments.lastOrNull;
+      if (previous != null && previous.kind == segment.kind) {
+        segments.last = Segment(kind: segment.kind, text: previous.text + segment.text);
+      } else {
+        segments.add(segment);
+      }
+    }
+  }
+  return HunkLine(
+    kind: kind,
+    text: segments.map((s) => s.text).join(),
+    segments: segments,
+    left: left ? number : null,
+    right: left ? null : number,
+  );
+}
+
+/// The lines of [ignoring]'s hunks and its whitespace lines, each in the list of the block of [hunks] it belongs to
+/// ([_blockOf]).
+({List<List<HunkLine>> lines, List<List<HunkLine>> spaces}) _blockLines(List<Hunk> hunks, FileDiff ignoring) {
+  var previous = 0;
+  final lines = <List<HunkLine>>[for (final _ in hunks) <HunkLine>[]];
+  final spaces = <List<HunkLine>>[for (final _ in hunks) <HunkLine>[]];
+  for (final Hunk hunk in ignoring.hunks) {
+    for (final HunkLine line in hunk.lines) {
+      previous = _blockOf(hunks, line, previous);
+      lines[previous].add(line);
+    }
+  }
+  for (final HunkLine line in ignoring.whitespaceLines) {
+    previous = _blockOf(hunks, line, previous);
+    spaces[previous].add(line);
+  }
+  return (lines: lines, spaces: spaces);
+}
+
+/// The index of the last of [hunks] starting at or before [line], by its left number, else its right (before the
+/// first, the first); for a line without numbers [previous], the block of the line before it.
+int _blockOf(List<Hunk> hunks, HunkLine line, int previous) {
+  final int? number = line.left ?? line.right;
+  if (number == null) {
+    return previous;
+  }
+  var at = 0;
+  for (var i = 0; i < hunks.length; i++) {
+    final int start = line.left != null ? hunks[i].before.start : hunks[i].after.start;
+    if (start <= number - 1) {
+      at = i;
+    }
+  }
+  return at;
+}
+
+/// The block of the exact [hunk] with the ignoring [lines] and the listed lines [spaces] that belong to it.
+DiffBlock _diffBlock(Hunk hunk, List<HunkLine> lines, List<HunkLine> spaces) {
+  final List<HunkKey> all = hunk.sections;
+  final Set<int> changed = _changedSections(all, lines);
+  final ({List<List<int>> parts, bool merged}) tied = _blockParts(all, changed, spaces);
+  final List<List<int>> parts = tied.parts;
+  final partOf = <int, int>{
+    for (var p = 0; p < parts.length; p++)
+      for (final int section in parts[p]) section: p,
+  };
+  return DiffBlock._(
+    hunk,
+    Hunk(
+      before: hunk.before,
+      after: hunk.after,
+      symbol: hunk.symbol,
+      sections: <HunkKey>[
+        for (final List<int> part in parts)
+          for (final int section in part) all[section],
+      ],
+      removed: _distinct(lines, (line) => line.left),
+      added: _distinct(lines, (line) => line.right),
+      lines: lines,
+    ),
+    lines,
+    spaces,
+    <List<HunkKey>>[
+      for (final List<int> part in parts) <HunkKey>[for (final int section in part) all[section]],
+    ],
+    <int>{
+      for (var p = 0; p < parts.length; p++)
+        if (!tied.merged && !parts[p].any(changed.contains)) p,
+    },
+    partOf,
+  );
+}
+
+/// The indices of the sections of [all] that a changed line of [lines] lies in ([hunkPartOf]).
+Set<int> _changedSections(List<HunkKey> all, List<HunkLine> lines) => <int>{
+  for (final HunkLine line in lines)
+    if (_isChange(line))
+      if (hunkPartOf(all, line) case final int section) section,
+};
+
+/// A block's parts as indices into its sections [all] ([DiffBlock.parts]): the [changed] sections and those the listed
+/// lines [spaces] touch, grouped; `merged` when one section is untouched and all sections form one part.
+({List<List<int>> parts, bool merged}) _blockParts(List<HunkKey> all, Set<int> changed, List<HunkLine> spaces) {
+  // Sections one listed line touches by both numbers are tied (a small union-find).
+  final tie = <int>[for (var i = 0; i < all.length; i++) i];
+  final touched = <int>{...changed};
+  for (final line in spaces) {
+    final int? left = partAt(all, line.left, null);
+    final int? right = partAt(all, null, line.right);
+    touched.addAll(<int>[?left, ?right]);
+    if (left != null && right != null) {
+      tie[_root(tie, left)] = _root(tie, right);
+    }
+  }
+  // A section no row touches holds lines the ignoring read matched elsewhere (half of a move the exact read anchors
+  // across); picking only the touched sections would commit that move half. So all sections form one part, and it
+  // is never a fold: its pick may commit a moved line.
+  // shortcut: finer picks in such a block need the exact view; tying each untouched section to the section of its
+  // partner in the ignoring read would keep them, but needs that read's old-to-new number map in Dart. Upgrade when
+  // part picks in such blocks matter.
+  final bool merged = touched.length < all.length;
+  if (merged) {
+    for (var i = 0; i < all.length; i++) {
+      tie[_root(tie, i)] = _root(tie, 0);
+      touched.add(i);
+    }
+  }
+  final groups = <int, List<int>>{};
+  for (var i = 0; i < all.length; i++) {
+    if (touched.contains(i)) {
+      groups.putIfAbsent(_root(tie, i), () => <int>[]).add(i);
+    }
+  }
+  return (parts: groups.values.toList(), merged: merged);
+}
+
+/// The root of [i] in the union-find [tie], each entry on the way pointed at it.
+int _root(List<int> tie, int i) => tie[i] == i ? i : tie[i] = _root(tie, tie[i]);
+
+/// How many distinct numbers on [side] the changed lines of [lines] carry.
+int _distinct(List<HunkLine> lines, HunkLineSide side) => <int>{
+  for (final HunkLine line in lines)
+    if (_isChange(line)) ?side(line),
+}.length;
+
+/// The left numbers [row] holds: its line's, or every left number of a whitespace gap row's lines; an unchanged gap row
+/// holds none.
+List<int> _heldLefts(DiffRow row) => switch (row) {
+  DiffLineRow(:final HunkLine line) => <int>[?line.left],
+  DiffGapRow(:final List<HunkLine> lines) => <int>[for (final HunkLine line in lines) ?line.left],
+  DiffUnchangedRow() => const <int>[],
+};
+
+/// The rows of the unchanged gap [from] to [to] as [open] says: its lines opened at the top, its row while any line
+/// stays hidden, its lines opened at the bottom.
+List<DiffRow> _gapRows(Map<int, DiffGapOpen> open, int from, int to, {bool top = false, bool bottom = false}) {
+  final DiffGapOpen state = open[from] ?? const DiffGapOpen();
+  final int count = to - from;
+  final int down = math.min(state.down, count);
+  final int up = math.min(state.up, count - down);
+  return <DiffRow>[
+    ..._openedRows(state, from, from + down),
+    if (down + up < count)
+      DiffUnchangedRow(key: from, end: to, from: from + down, to: to - up, top: top, bottom: bottom),
+    ..._openedRows(state, to - up, to),
+  ];
+}
+
+/// The rows of [state]'s lines whose left number − 1 lies in [start] to [end].
+List<DiffRow> _openedRows(DiffGapOpen state, int start, int end) => <DiffRow>[
+  for (final HunkLine line in state.lines)
+    if (line.left case final int left when left - 1 >= start && left - 1 < end) DiffLineRow(line),
+];
+
+/// Adds [hunk]'s rows to [rows], each after the gap that stands before it on the left side; [next] is the last left
+/// number held so far. Returns the last left number held after them.
+int _addRowsWithGaps(
+  List<DiffRow> rows,
+  List<DiffRow> hunk, {
+  required int next,
+  required int leftLineCount,
+  required Map<int, DiffGapOpen> open,
+}) {
+  var reached = next;
+  for (final row in hunk) {
+    final List<int> lefts = _heldLefts(row);
+    if (lefts.isNotEmpty) {
+      final int first = lefts.reduce(math.min);
+      if (leftLineCount > 0 && first - 1 > reached) {
+        rows.addAll(_gapRows(open, reached, first - 1));
+      }
+      reached = math.max(reached, lefts.reduce(math.max));
+    }
+    rows.add(row);
+  }
+  return reached;
+}
+
+/// [block]'s listed lines by their number on [side]; for a number held twice, the later line.
+Map<int, HunkLine> _listedBy(DiffBlock block, HunkLineSide side) => <int, HunkLine>{
+  for (final HunkLine line in block.whitespaceLines)
+    if (side(line) case final int number) number: line,
+};
+
+/// [block]'s listed lines whose left number and right number no ignoring line has.
+List<HunkLine> _hiddenListed(DiffBlock block) {
+  final shownLeft = <int>{for (final HunkLine line in block.lines) ?line.left};
+  final shownRight = <int>{for (final HunkLine line in block.lines) ?line.right};
+  return <HunkLine>[
+    for (final HunkLine line in block.whitespaceLines)
+      if (!shownLeft.contains(line.left) && !shownRight.contains(line.right)) line,
+  ];
+}
+
+/// Whether the listed line [space] comes before the ignoring [line]: both lists are in file order, and a whitespace line
+/// carries both numbers.
+bool _listedBefore(HunkLine space, HunkLine line) => switch ((line.left, line.right)) {
+  (final int left, _) => space.left! < left,
+  (null, final int right) => space.right! < right,
+  _ => false,
+};
+
 /// What a hunk needs to keep its numbers in view (Stories 10.38, 10.52, deferred-work I1): the file's horizontal
 /// scroll and the number columns' digits and width (the file's largest number).
 @immutable
@@ -1084,91 +1208,7 @@ class _DiffViewFrame extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
-    final ValueChanged<bool>? onViewedChanged = view.onViewedChanged;
-    final bool viewed = view.viewed && onViewedChanged != null;
-    final bool? modePicked = view.modePicked;
-    final DiffLayoutSetting layout = view.layout;
-    final Widget body;
-    if (onViewedChanged != null && viewed) {
-      body = InspectorFlatButton(
-        identifier: 'inspector-diff-folded',
-        label: strings.inspectorViewedFolded,
-        onPressed: () => onViewedChanged(false),
-        builder: (status) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-          color: status.hovered ? colors.addBgHi : colors.addBg,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 8,
-            children: <Widget>[
-              ZanshinIcon(ZI.check, size: ZsIconSize.sm, color: colors.add),
-              Flexible(
-                child: Text(
-                  strings.inspectorViewedFolded,
-                  style: ZsType.secondary.copyWith(fontSize: ZsType.fsSm, color: colors.add),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    } else if (view.error case final ZanshinFfiException error?) {
-      body = _DiffNote(error.context ?? error.code);
-    } else if (view.diff case final FileDiff diff?) {
-      final Widget mode = modePicked == null
-          ? _DiffNote(strings.inspectorDiffModeChange)
-          : Padding(
-              padding: const EdgeInsets.only(left: 10),
-              child: Row(
-                children: <Widget>[
-                  InspectorCheck(
-                    value: modePicked,
-                    child: ZsCheckbox(
-                      value: modePicked,
-                      onChanged: (_) => view.onModeToggled?.call(),
-                      label: strings.inspectorModeCheck,
-                      size: ZsCheckboxSize.sm,
-                      identifier: 'inspector-mode-check',
-                    ),
-                  ),
-                  Expanded(child: _DiffNote(strings.inspectorDiffModeChange)),
-                ],
-              ),
-            );
-      body = diff.binary
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                if (diff.modeChange) mode,
-                _DiffNote(strings.inspectorDiffBinary),
-              ],
-            )
-          : diff.hunks.isEmpty
-          ? (diff.modeChange ? mode : _DiffNote(strings.inspectorDiffNoLines))
-          : _DiffBody(
-              // A new file starts at the top and the left; its opened parts reset with the file and the mode.
-              key: ValueKey<(String, DiffWhitespaceSetting)>((view.path, view.whitespace)),
-              diff: diff,
-              ignoring: view.ignoring,
-              revealAll: view.revealAll,
-              mode: diff.modeChange ? mode : null,
-              layout: layout,
-              wordMarks: view.wordMarks,
-              bounded: bounded,
-              readLines: view.readLines,
-              linesRevision: view.linesRevision,
-              partPicked: view.partPicked,
-              onPartToggled: view.onPartToggled,
-              lineMenu: view.lineMenu,
-              partSource: view.partSource,
-              lifted: view.lifted,
-            );
-    } else {
-      // The file's diff is still being read: the code lines' skeleton (design sync #38).
-      body = InspectorLoadingCode(sideBySide: layout == DiffLayoutSetting.sideBySide);
-    }
-    // The notes and the folded row sit at the top of a bounded body; the lines scroll there themselves.
-    final scrolls = body is _DiffBody;
+    final bool viewed = view.viewed && view.onViewedChanged != null;
     return Container(
       key: const ValueKey<String>('inspector-diff'),
       clipBehavior: Clip.antiAlias,
@@ -1181,62 +1221,217 @@ class _DiffViewFrame extends StatelessWidget {
         mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Container(
-            padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: colors.flBorder)),
-            ),
-            child: Row(
-              spacing: 8,
-              children: <Widget>[
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _DiffPath(path: view.path, copyPath: view.copyPath),
-                  ),
-                ),
-                ZsSegmented<DiffLayoutSetting>(
-                  size: ZsSegmentedSize.sm,
-                  label: strings.inspectorDiffLayout,
-                  identifier: 'inspector-diff-layout',
-                  value: layout,
-                  onChanged: view.onLayoutChanged,
-                  segments: <ZsSegment<DiffLayoutSetting>>[
-                    ZsSegment(
-                      value: DiffLayoutSetting.unified,
-                      icon: ZI.splitInline,
-                      tooltip: strings.inspectorDiffUnified,
-                    ),
-                    ZsSegment(
-                      value: DiffLayoutSetting.sideBySide,
-                      icon: ZI.splitSide,
-                      tooltip: strings.inspectorDiffSideBySide,
-                    ),
-                  ],
-                ),
-                if (onViewedChanged != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: _ViewedToggle(viewed: viewed, onChanged: onViewedChanged),
-                  ),
-                if ((view.onWhitespaceChanged, view.optionsMenu) case (
-                  final ValueChanged<DiffWhitespaceSetting> onWhitespaceChanged,
-                  final ZsMenuController menu,
-                ))
-                  _DiffOptionsMenu(view: view, menu: menu, onWhitespaceChanged: onWhitespaceChanged),
-              ],
-            ),
-          ),
-          if (!bounded)
-            body
-          else if (scrolls)
-            Expanded(child: body)
-          else
-            Expanded(child: SingleChildScrollView(child: body)),
+          _DiffBar(view: view, viewed: viewed, colors: colors, strings: strings),
+          _DiffFrameBody(view: view, bounded: bounded, viewed: viewed, colors: colors, strings: strings),
         ],
       ),
     );
   }
+}
+
+/// [_DiffViewFrame]'s bar: the path, the layout toggle, Viewed and the diff options menu.
+class _DiffBar extends StatelessWidget {
+  const _DiffBar({required this.view, required this.viewed, required this.colors, required this.strings});
+
+  final InspectorDiffView view;
+  final bool viewed;
+  final ZsColors colors;
+  final AppLocalizations strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final ValueChanged<bool>? onViewedChanged = view.onViewedChanged;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.flBorder)),
+      ),
+      child: Row(
+        spacing: 8,
+        children: <Widget>[
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _DiffPath(path: view.path, copyPath: view.copyPath),
+            ),
+          ),
+          ZsSegmented<DiffLayoutSetting>(
+            size: ZsSegmentedSize.sm,
+            label: strings.inspectorDiffLayout,
+            identifier: 'inspector-diff-layout',
+            value: view.layout,
+            onChanged: view.onLayoutChanged,
+            segments: <ZsSegment<DiffLayoutSetting>>[
+              ZsSegment(
+                value: DiffLayoutSetting.unified,
+                icon: ZI.splitInline,
+                tooltip: strings.inspectorDiffUnified,
+              ),
+              ZsSegment(
+                value: DiffLayoutSetting.sideBySide,
+                icon: ZI.splitSide,
+                tooltip: strings.inspectorDiffSideBySide,
+              ),
+            ],
+          ),
+          if (onViewedChanged != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: _ViewedToggle(viewed: viewed, onChanged: onViewedChanged),
+            ),
+          if ((view.onWhitespaceChanged, view.optionsMenu) case (
+            final ValueChanged<DiffWhitespaceSetting> onWhitespaceChanged,
+            final ZsMenuController menu,
+          ))
+            _DiffOptionsMenu(view: view, menu: menu, onWhitespaceChanged: onWhitespaceChanged),
+        ],
+      ),
+    );
+  }
+}
+
+/// [_DiffViewFrame]'s body under the bar: the folded row, the refusal, the notes, the lines or their skeleton; in a
+/// [bounded] frame it fills the rest, scrolling the notes and the folded row.
+class _DiffFrameBody extends StatelessWidget {
+  const _DiffFrameBody({
+    required this.view,
+    required this.bounded,
+    required this.viewed,
+    required this.colors,
+    required this.strings,
+  });
+
+  final InspectorDiffView view;
+  final bool bounded;
+  final bool viewed;
+  final ZsColors colors;
+  final AppLocalizations strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final ValueChanged<bool>? onViewedChanged = view.onViewedChanged;
+    final Widget body;
+    if (onViewedChanged != null && viewed) {
+      body = _DiffFolded(onViewedChanged: onViewedChanged, colors: colors, strings: strings);
+    } else if (view.error case final ZanshinFfiException error?) {
+      body = _DiffNote(error.context ?? error.code);
+    } else if (view.diff case final FileDiff diff?) {
+      final Widget mode = _DiffModeNote(view: view, strings: strings);
+      body = diff.binary || diff.hunks.isEmpty
+          ? _DiffNoLines(diff: diff, mode: mode, strings: strings)
+          : _DiffBody(
+              // A new file starts at the top and the left; its opened parts reset with the file and the mode.
+              key: ValueKey<(String, DiffWhitespaceSetting)>((view.path, view.whitespace)),
+              diff: diff,
+              ignoring: view.ignoring,
+              revealAll: view.revealAll,
+              mode: diff.modeChange ? mode : null,
+              layout: view.layout,
+              wordMarks: view.wordMarks,
+              bounded: bounded,
+              readLines: view.readLines,
+              linesRevision: view.linesRevision,
+              partPicked: view.partPicked,
+              onPartToggled: view.onPartToggled,
+              lineMenu: view.lineMenu,
+              partSource: view.partSource,
+              lifted: view.lifted,
+            );
+    } else {
+      // The file's diff is still being read: the code lines' skeleton (design sync #38).
+      body = InspectorLoadingCode(sideBySide: view.layout == DiffLayoutSetting.sideBySide);
+    }
+    // The notes and the folded row sit at the top of a bounded body; the lines scroll there themselves.
+    final scrolls = body is _DiffBody;
+    return !bounded ? body : Expanded(child: scrolls ? body : SingleChildScrollView(child: body));
+  }
+}
+
+/// A viewed file folded into one green row; a click unfolds it and clears Viewed.
+class _DiffFolded extends StatelessWidget {
+  const _DiffFolded({required this.onViewedChanged, required this.colors, required this.strings});
+
+  final ValueChanged<bool> onViewedChanged;
+  final ZsColors colors;
+  final AppLocalizations strings;
+
+  @override
+  Widget build(BuildContext context) => InspectorFlatButton(
+    identifier: 'inspector-diff-folded',
+    label: strings.inspectorViewedFolded,
+    onPressed: () => onViewedChanged(false),
+    builder: (status) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      color: status.hovered ? colors.addBgHi : colors.addBg,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 8,
+        children: <Widget>[
+          ZanshinIcon(ZI.check, size: ZsIconSize.sm, color: colors.add),
+          Flexible(
+            child: Text(
+              strings.inspectorViewedFolded,
+              style: ZsType.secondary.copyWith(fontSize: ZsType.fsSm, color: colors.add),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The mode-change note; with [InspectorDiffView.modePicked] it leads with its checkbox.
+class _DiffModeNote extends StatelessWidget {
+  const _DiffModeNote({required this.view, required this.strings});
+
+  final InspectorDiffView view;
+  final AppLocalizations strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool? modePicked = view.modePicked;
+    return modePicked == null
+        ? _DiffNote(strings.inspectorDiffModeChange)
+        : Padding(
+            padding: const EdgeInsets.only(left: 10),
+            child: Row(
+              children: <Widget>[
+                InspectorCheck(
+                  value: modePicked,
+                  child: ZsCheckbox(
+                    value: modePicked,
+                    onChanged: (_) => view.onModeToggled?.call(),
+                    label: strings.inspectorModeCheck,
+                    size: ZsCheckboxSize.sm,
+                    identifier: 'inspector-mode-check',
+                  ),
+                ),
+                Expanded(child: _DiffNote(strings.inspectorDiffModeChange)),
+              ],
+            ),
+          );
+  }
+}
+
+/// A [diff] without lines to show: a binary file's note under its [mode] note when the mode changed; otherwise the
+/// [mode] note, or the no-lines note.
+class _DiffNoLines extends StatelessWidget {
+  const _DiffNoLines({required this.diff, required this.mode, required this.strings});
+
+  final FileDiff diff;
+  final Widget mode;
+  final AppLocalizations strings;
+
+  @override
+  Widget build(BuildContext context) => diff.binary
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (diff.modeChange) mode,
+            _DiffNote(strings.inspectorDiffBinary),
+          ],
+        )
+      : (diff.modeChange ? mode : _DiffNote(strings.inspectorDiffNoLines));
 }
 
 /// The diff options menu (Story 10.33): the last control, its glyph `--accent` while a value is off its default.
@@ -1638,160 +1833,265 @@ class _DiffBodyLines extends StatelessWidget {
   Widget build(BuildContext context) {
     final _DiffBody widget = body;
     final ZsColors colors = ZsColors.of(context);
-    final unified = widget.layout == DiffLayoutSetting.unified;
-    final HunkPartPicked? partPicked = widget.partPicked;
-    final hunks = <Hunk>[];
-    final base = <List<DiffRow>>[];
-    final parts = <List<List<HunkKey>>?>[];
-    if (widget.ignoring case final FileDiff ignoring) {
-      for (final DiffBlock block in diffBlocks(widget.diff, ignoring)) {
-        // Any picked part of the exact hunk opens every gap, without Hide: a pick never takes a line not seen.
-        final bool revealed = widget.revealAll || block.exact.sections.any((part) => partPicked?.call(part) ?? false);
-        hunks.add(block.hunk);
-        base.add(diffBlockRows(block, opened: controller.opened, revealed: revealed));
-        parts.add(block.parts);
-      }
-    } else {
-      for (final Hunk hunk in widget.diff.hunks) {
-        hunks.add(hunk);
-        base.add(exactRows(hunk));
-        parts.add(null);
-      }
-    }
+    final _DiffHunkRows rows = _diffHunkRows(widget, controller.opened);
     final List<({List<DiffRow> rows, bool gapBefore})> shown = diffUnchangedRows(
-      base,
-      anchors: hunks,
+      rows.base,
+      anchors: rows.hunks,
       // A file that changed only in whitespace has no hunk at `-w`: jj prints no context for it, so a gap could not
       // open; it gets none.
       leftLineCount: widget.ignoring?.hunks.isEmpty ?? false ? 0 : widget.diff.leftLineCount,
       open: controller.gaps,
     );
-    final HunkLinesRead? readLines = widget.readLines;
     final DiffLineMenu? lineMenu = widget.lineMenu;
-    if (hunks.isEmpty) {
-      return Align(
-        alignment: Alignment.topLeft,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            ?widget.mode,
-            _DiffNote(context.l10n.inspectorDiffOnlyWhitespace),
-          ],
-        ),
-      );
+    if (rows.hunks.isEmpty) {
+      return _DiffOnlyWhitespace(mode: widget.mode, note: context.l10n.inspectorDiffOnlyWhitespace);
     }
     return LayoutBuilder(
       builder: (context, constraints) {
         final int digits = _digitsOf(widget.diff, widget.ignoring);
-        final painter = TextPainter(
-          text: TextSpan(text: '0' * digits, style: CodeStyleScope.of(context)),
-          textDirection: TextDirection.ltr,
-          textScaler: MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling,
-        )..layout();
-        final double numberWidth = painter.width.ceilToDouble();
-        painter.dispose();
-        final ScrollController vertical = controller.vertical;
-        final ScrollController horizontal = controller.horizontal;
-        final pin = DiffPin(horizontal: horizontal, digits: digits, numberWidth: numberWidth);
-        final ({int hunk, int part})? hot = controller.hot;
-        final ({int hunk, int part})? grip = controller.grip;
-        // 4 points above the first row and below the last, as the hunks had before their header went: the overlay
-        // scroll bar stays off the last row.
-        final Widget all = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            const SizedBox(height: 4),
-            for (var i = 0; i < hunks.length; i++)
-              DecoratedBox(
-                // Where a gap row (or the lines it opened) sits between two hunks, it is the separator.
-                decoration: BoxDecoration(
-                  border: i == 0 || shown[i].gapBefore ? null : Border(top: BorderSide(color: colors.flBorder)),
-                ),
-                child: InspectorDiffHunk(
-                  hunk: hunks[i],
-                  rows: shown[i].rows,
-                  parts: parts[i],
-                  onGapToggled: controller.toggleGap,
-                  onExpand: readLines == null ? null : (gap, how) => unawaited(controller.expand(gap, how, readLines)),
-                  reading: controller.reading,
-                  layout: widget.layout,
-                  pin: pin,
-                  wordMarks: widget.wordMarks,
-                  partPicked: widget.partPicked,
-                  onPartToggled: widget.onPartToggled,
-                  partSource: widget.partSource,
-                  lifted: widget.lifted,
-                  hotPart: hot?.hunk == i ? hot?.part : null,
-                  onHotPart: (part) => controller.hover(i, part),
-                  gripPart: grip?.hunk == i ? grip?.part : null,
-                  onGripPart: (part) => controller.hoverGrip(i, part),
-                  onLineMenu: lineMenu == null
-                      ? null
-                      : (line, global) => _openLineMenu(context, controller, lineMenu, line, global),
-                ),
-              ),
-            const SizedBox(height: 4),
-          ],
+        final double numberWidth = _numberWidth(
+          digits,
+          CodeStyleScope.of(context),
+          MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling,
         );
-        final double viewport = constraints.maxWidth;
-        final Widget? mode = widget.mode;
-        Widget content = mode == null
-            ? all
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  // Unified, the mode row stays in view at the viewport's width while the lines scroll sideways.
-                  if (unified)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: SizedBox(
-                        width: viewport,
-                        child: DiffPinned(controller: horizontal, child: mode),
-                      ),
-                    )
-                  else
-                    mode,
-                  all,
-                ],
-              );
-        // One horizontal scroll covers the whole area in both layouts, below the last line too; the vertical one
-        // (bounded only) sits inside it. Side by side the rows stay in view and only each cell's text follows.
-        content = DiffSelectionContent(child: content);
-        if (widget.bounded) {
-          content = SingleChildScrollView(controller: vertical, child: content);
-        }
-        if (!unified) {
-          content = DiffPinned(controller: horizontal, child: content);
-        }
-        content = DiffSelectionScope(
-          controllers: <ScrollController>[vertical, horizontal],
-          textScroll: unified ? null : horizontal,
-          child: ZsScrollArea(
-            controller: vertical,
-            horizontalController: horizontal,
-            identifier: widget.bounded ? 'inspector-diff-body' : null,
-            child: SingleChildScrollView(
-              controller: horizontal,
-              scrollDirection: Axis.horizontal,
-              child: _DiffWidthBox(viewport: viewport, halve: !unified, child: content),
+        return _DiffSelection(
+          lineMenu: widget.lineMenu != null,
+          controller: controller,
+          content: _DiffScrollContent(
+            body: widget,
+            controller: controller,
+            viewport: constraints.maxWidth,
+            lines: _DiffHunkColumn(
+              body: widget,
+              controller: controller,
+              rows: rows,
+              shown: shown,
+              pin: DiffPin(horizontal: controller.horizontal, digits: digits, numberWidth: numberWidth),
+              colors: colors,
+              onLineMenu: lineMenu == null
+                  ? null
+                  : (line, global) => _openLineMenu(context, controller, lineMenu, line, global),
             ),
           ),
         );
-        if (widget.lineMenu == null) {
-          return SelectionArea(child: content);
-        }
-        // The line menu replaces the selection's own right-click menu.
-        return ZsMenuAnchor(
-          controller: controller.menu,
-          entries: controller.menuEntries,
-          identifier: 'inspector-line-menu',
-          maxWidth: inspectorMenuMaxWidth,
-          cmdMaxWidth: inspectorMenuHintMaxWidth,
-          // A right-click no line answers (a gap row) gets an empty menu: a null builder throws.
-          builder: (context, _) => SelectionArea(contextMenuBuilder: (_, _) => const SizedBox.shrink(), child: content),
-        );
       },
+    );
+  }
+}
+
+/// [content] in the selection; with a [lineMenu] under the line menu, which replaces the selection's own right-click
+/// menu.
+class _DiffSelection extends StatelessWidget {
+  const _DiffSelection({required this.lineMenu, required this.controller, required this.content});
+
+  final bool lineMenu;
+  final _DiffBodyController controller;
+  final Widget content;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!lineMenu) {
+      return SelectionArea(child: content);
+    }
+    return ZsMenuAnchor(
+      controller: controller.menu,
+      entries: controller.menuEntries,
+      identifier: 'inspector-line-menu',
+      maxWidth: inspectorMenuMaxWidth,
+      cmdMaxWidth: inspectorMenuHintMaxWidth,
+      // A right-click no line answers (a gap row) gets an empty menu: a null builder throws.
+      builder: (context, _) => SelectionArea(contextMenuBuilder: (_, _) => const SizedBox.shrink(), child: content),
+    );
+  }
+}
+
+/// A file left with no hunk while whitespace is ignored: its [mode] note, if any, then [note].
+class _DiffOnlyWhitespace extends StatelessWidget {
+  const _DiffOnlyWhitespace({required this.mode, required this.note});
+
+  final Widget? mode;
+  final String note;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topLeft,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        ?mode,
+        _DiffNote(note),
+      ],
+    ),
+  );
+}
+
+/// [_DiffBody]'s hunks as it shows them, one entry per hunk: the hunk, its rows before the unchanged gaps, its parts.
+typedef _DiffHunkRows = ({List<Hunk> hunks, List<List<DiffRow>> base, List<List<List<HunkKey>>?> parts});
+
+/// [widget]'s hunks: with an ignoring read its blocks ([diffBlocks], [diffBlockRows]) whose gaps in [opened] are open,
+/// else its exact hunks ([exactRows]).
+_DiffHunkRows _diffHunkRows(_DiffBody widget, Set<int> opened) {
+  final HunkPartPicked? partPicked = widget.partPicked;
+  final hunks = <Hunk>[];
+  final base = <List<DiffRow>>[];
+  final parts = <List<List<HunkKey>>?>[];
+  if (widget.ignoring case final FileDiff ignoring) {
+    for (final DiffBlock block in diffBlocks(widget.diff, ignoring)) {
+      // Any picked part of the exact hunk opens every gap, without Hide: a pick never takes a line not seen.
+      final bool revealed = widget.revealAll || block.exact.sections.any((part) => partPicked?.call(part) ?? false);
+      hunks.add(block.hunk);
+      base.add(diffBlockRows(block, opened: opened, revealed: revealed));
+      parts.add(block.parts);
+    }
+  } else {
+    for (final Hunk hunk in widget.diff.hunks) {
+      hunks.add(hunk);
+      base.add(exactRows(hunk));
+      parts.add(null);
+    }
+  }
+  return (hunks: hunks, base: base, parts: parts);
+}
+
+/// The width of [digits] digits in the code style [style] at [scaler], rounded up to whole points.
+double _numberWidth(int digits, TextStyle style, TextScaler scaler) {
+  final painter = TextPainter(
+    text: TextSpan(text: '0' * digits, style: style),
+    textDirection: TextDirection.ltr,
+    textScaler: scaler,
+  )..layout();
+  final double width = painter.width.ceilToDouble();
+  painter.dispose();
+  return width;
+}
+
+/// [_DiffBody]'s hunks one under the other, a 1 px line between two unless a gap row sits there.
+class _DiffHunkColumn extends StatelessWidget {
+  const _DiffHunkColumn({
+    required this.body,
+    required this.controller,
+    required this.rows,
+    required this.shown,
+    required this.pin,
+    required this.colors,
+    required this.onLineMenu,
+  });
+
+  final _DiffBody body;
+  final _DiffBodyController controller;
+  final _DiffHunkRows rows;
+  final List<({List<DiffRow> rows, bool gapBefore})> shown;
+  final DiffPin pin;
+  final ZsColors colors;
+  final DiffLineMenuRequest? onLineMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Hunk> hunks = rows.hunks;
+    final HunkLinesRead? readLines = body.readLines;
+    final ({int hunk, int part})? hot = controller.hot;
+    final ({int hunk, int part})? grip = controller.grip;
+    // 4 points above the first row and below the last, as the hunks had before their header went: the overlay
+    // scroll bar stays off the last row.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SizedBox(height: 4),
+        for (var i = 0; i < hunks.length; i++)
+          DecoratedBox(
+            // Where a gap row (or the lines it opened) sits between two hunks, it is the separator.
+            decoration: BoxDecoration(
+              border: i == 0 || shown[i].gapBefore ? null : Border(top: BorderSide(color: colors.flBorder)),
+            ),
+            child: InspectorDiffHunk(
+              hunk: hunks[i],
+              rows: shown[i].rows,
+              parts: rows.parts[i],
+              onGapToggled: controller.toggleGap,
+              onExpand: readLines == null ? null : (gap, how) => unawaited(controller.expand(gap, how, readLines)),
+              reading: controller.reading,
+              layout: body.layout,
+              pin: pin,
+              wordMarks: body.wordMarks,
+              partPicked: body.partPicked,
+              onPartToggled: body.onPartToggled,
+              partSource: body.partSource,
+              lifted: body.lifted,
+              hotPart: hot?.hunk == i ? hot?.part : null,
+              onHotPart: (part) => controller.hover(i, part),
+              gripPart: grip?.hunk == i ? grip?.part : null,
+              onGripPart: (part) => controller.hoverGrip(i, part),
+              onLineMenu: onLineMenu,
+            ),
+          ),
+        const SizedBox(height: 4),
+      ],
+    );
+  }
+}
+
+/// [_DiffBody]'s [lines] under its mode note, in the selection and the scroll views: one horizontal scroll covers the
+/// whole area in both layouts, below the last line too; the vertical one (bounded only) sits inside it. Side by side
+/// the rows stay in view and only each cell's text follows.
+class _DiffScrollContent extends StatelessWidget {
+  const _DiffScrollContent({
+    required this.body,
+    required this.controller,
+    required this.viewport,
+    required this.lines,
+  });
+
+  final _DiffBody body;
+  final _DiffBodyController controller;
+  final double viewport;
+  final Widget lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final unified = body.layout == DiffLayoutSetting.unified;
+    final ScrollController vertical = controller.vertical;
+    final ScrollController horizontal = controller.horizontal;
+    final Widget? mode = body.mode;
+    Widget content = mode == null
+        ? lines
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              // Unified, the mode row stays in view at the viewport's width while the lines scroll sideways.
+              if (unified)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: viewport,
+                    child: DiffPinned(controller: horizontal, child: mode),
+                  ),
+                )
+              else
+                mode,
+              lines,
+            ],
+          );
+    content = DiffSelectionContent(child: content);
+    if (body.bounded) {
+      content = SingleChildScrollView(controller: vertical, child: content);
+    }
+    if (!unified) {
+      content = DiffPinned(controller: horizontal, child: content);
+    }
+    return DiffSelectionScope(
+      controllers: <ScrollController>[vertical, horizontal],
+      textScroll: unified ? null : horizontal,
+      child: ZsScrollArea(
+        controller: vertical,
+        horizontalController: horizontal,
+        identifier: body.bounded ? 'inspector-diff-body' : null,
+        child: SingleChildScrollView(
+          controller: horizontal,
+          scrollDirection: Axis.horizontal,
+          child: _DiffWidthBox(viewport: viewport, halve: !unified, child: content),
+        ),
+      ),
     );
   }
 }

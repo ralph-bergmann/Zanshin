@@ -71,55 +71,88 @@ class InspectorFolderRow extends StatelessWidget {
             border: ring ? Border.all(color: colors.accent, width: 1.5) : null,
             borderRadius: BorderRadius.circular(metrics.radiusMd),
           ),
-          child: Row(
-            children: <Widget>[
-              if (pickable)
-                InspectorCheckGutter(
-                  value: picked,
-                  onPick: onPick,
-                  label: folder.path,
-                  identifier: 'inspector-folder-check',
-                ),
-              SizedBox(width: 14.0 * folder.depth),
-              ZanshinIcon(
-                folder.open ? ZI.folderOpen : ZI.folder,
-                // 14 px, so a file's name below lines up at 14 + 6 (design calm-study.jsx:230).
-                size: ZsIconSize.md,
-                color: colors.textFaint,
-                key: const ValueKey<String>('inspector-folder-glyph'),
-              ),
-              const SizedBox(width: inspectorRowGap),
-              Expanded(
-                child: Row(
-                  children: <Widget>[
-                    Flexible(
-                      child: probe(
-                        Text(
-                          folder.name,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: ZsType.id.copyWith(color: colors.text),
-                        ),
-                      ),
-                    ),
-                    if (conflict)
-                      Padding(
-                        padding: const EdgeInsets.only(left: inspectorRowGap),
-                        child: ZanshinIcon(
-                          ZI.conflict,
-                          size: ZsIconSize.sm,
-                          color: colors.warn,
-                          key: const ValueKey<String>('inspector-folder-conflict'),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+          child: _FolderRowContent(
+            folder: folder,
+            pickable: pickable,
+            picked: picked,
+            onPick: onPick,
+            conflict: conflict,
+            colors: colors,
+            probe: probe,
           ),
         ),
       ),
     );
   }
+}
+
+/// [InspectorFolderRow]'s line: the check column, the indent, the folder glyph, the name through [probe] and the
+/// conflict glyph.
+class _FolderRowContent extends StatelessWidget {
+  const _FolderRowContent({
+    required this.folder,
+    required this.pickable,
+    required this.picked,
+    required this.onPick,
+    required this.conflict,
+    required this.colors,
+    required this.probe,
+  });
+
+  final InspectorFolderListRow folder;
+  final bool pickable;
+  final bool? picked;
+  final VoidCallback? onPick;
+  final bool conflict;
+  final ZsColors colors;
+  final InspectorLabelProbe probe;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: <Widget>[
+      if (pickable)
+        InspectorCheckGutter(
+          value: picked,
+          onPick: onPick,
+          label: folder.path,
+          identifier: 'inspector-folder-check',
+        ),
+      SizedBox(width: 14.0 * folder.depth),
+      ZanshinIcon(
+        folder.open ? ZI.folderOpen : ZI.folder,
+        // 14 px, so a file's name below lines up at 14 + 6 (design calm-study.jsx:230).
+        size: ZsIconSize.md,
+        color: colors.textFaint,
+        key: const ValueKey<String>('inspector-folder-glyph'),
+      ),
+      const SizedBox(width: inspectorRowGap),
+      Expanded(
+        child: Row(
+          children: <Widget>[
+            Flexible(
+              child: probe(
+                Text(
+                  folder.name,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: ZsType.id.copyWith(color: colors.text),
+                ),
+              ),
+            ),
+            if (conflict)
+              Padding(
+                padding: const EdgeInsets.only(left: inspectorRowGap),
+                child: ZanshinIcon(
+                  ZI.conflict,
+                  size: ZsIconSize.sm,
+                  color: colors.warn,
+                  key: const ValueKey<String>('inspector-folder-conflict'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
 }

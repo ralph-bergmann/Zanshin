@@ -145,24 +145,7 @@ class GraphToasts {
 ShellToastEntry? graphOutcomeEntry(GraphOutcome outcome, {required GraphViewModel model, required ShellToasts toasts}) {
   final ZanshinFfiException? error = outcome.error;
   if (error != null) {
-    // The composer shows its own refusals (Story 10.25) — only while its change is still selected.
-    final String? composed = switch (outcome.action) {
-      // A dropped split (Story 10.27, [GraphSplit.what]) is no composer run: its refusal is toasted.
-      GraphCommit(:final String id) || GraphSplit(:final String id, what: null) => id,
-      _ => null,
-    };
-    if (error.code == 'jj.stale_working_copy' || (composed != null && composed == model.selected)) {
-      return null;
-    }
-    return ShellToastEntry(
-      tone: ZsToastTone.warn,
-      build: (context, dismiss) => ZsToast(
-        tone: ZsToastTone.warn,
-        message: _refusal(context, error),
-        onDismiss: dismiss,
-        identifier: 'graph-toast',
-      ),
-    );
+    return _refusalEntry(outcome, error, model);
   }
   final List<ZanshinWarning> warnings = outcome.warnings;
   final GraphAction action = outcome.action;
@@ -170,65 +153,101 @@ ShellToastEntry? graphOutcomeEntry(GraphOutcome outcome, {required GraphViewMode
   final bool silent =
       (action is GraphNew && action.parents.length < 2) || action is GraphEdit || action is GraphDescribe;
   if (silent) {
-    if (warnings.isEmpty) {
-      return null;
-    }
-    return ShellToastEntry(
-      tone: ZsToastTone.warn,
-      stays: warnings.isNotEmpty,
-      build: (context, dismiss) => ZsToast(
-        tone: ZsToastTone.warn,
-        message: toastWithWarnings(ZsColors.of(context), null, warnings),
-        onDismiss: dismiss,
-        identifier: 'graph-toast',
-      ),
-    );
+    return _warningsEntry(warnings);
+  }
+  return _successEntry(outcome, action, warnings, model: model, toasts: toasts);
+}
+
+/// The warn toast of jj's refusal [error] of [outcome], or null when the stale notice or the composer shows it.
+ShellToastEntry? _refusalEntry(GraphOutcome outcome, ZanshinFfiException error, GraphViewModel model) {
+  // The composer shows its own refusals — only while its change is still selected.
+  final String? composed = switch (outcome.action) {
+    // A dropped split ([GraphSplit.what]) is no composer run: its refusal is toasted.
+    GraphCommit(:final String id) || GraphSplit(:final String id, what: null) => id,
+    _ => null,
+  };
+  if (error.code == 'jj.stale_working_copy' || (composed != null && composed == model.selected)) {
+    return null;
   }
   return ShellToastEntry(
-    tone: ZsToastTone.success,
-    stays: warnings.isNotEmpty,
-    listenable: model,
-    build: (context, dismiss) {
-      final AppLocalizations strings = context.l10n;
-      final ZsColors colors = ZsColors.of(context);
-      // A verb that wrote no operation changed nothing; jj says so (`cli_util.rs:2852` @ v0.46.0).
-      final InlineSpan text = outcome.undoable || action is GraphUndo || action is GraphRedo
-          ? _text(strings, colors, outcome, model.layout)
-          : const TextSpan(text: 'Nothing changed.'); // l10n-ignore: jj's text
-      final bool undo = identical(model.undoable, outcome);
-      final bool redo = identical(model.redoable, outcome);
-      return ZsToast(
-        message: toastWithWarnings(colors, text, warnings),
-        actions: <ZsToastAction>[
-          if (undo)
-            ZsToastAction(
-              label: strings.toastUndo,
-              tooltip: strings.tipUndo,
-              cmd: 'jj undo', // l10n-ignore: jj command
-              identifier: 'graph-toast-undo',
-              onPressed: () {
-                dismiss();
-                unawaited(_guarded(model.undoLast, toasts, (strings) => strings.toastNothingUndone));
-              },
-            ),
-          if (redo)
-            ZsToastAction(
-              label: strings.toastRedo,
-              tooltip: strings.tipRedo,
-              cmd: 'jj redo', // l10n-ignore: jj command
-              identifier: 'graph-toast-redo',
-              onPressed: () {
-                dismiss();
-                unawaited(_guarded(model.redoLast, toasts, (strings) => strings.toastNothingRedone));
-              },
-            ),
-        ],
-        onDismiss: dismiss,
-        identifier: 'graph-toast',
-      );
-    },
+    tone: ZsToastTone.warn,
+    build: (context, dismiss) => ZsToast(
+      tone: ZsToastTone.warn,
+      message: _refusal(context, error),
+      onDismiss: dismiss,
+      identifier: 'graph-toast',
+    ),
   );
 }
+
+/// The warn toast of a silent verb's [warnings], or null when it has none.
+ShellToastEntry? _warningsEntry(List<ZanshinWarning> warnings) {
+  if (warnings.isEmpty) {
+    return null;
+  }
+  return ShellToastEntry(
+    tone: ZsToastTone.warn,
+    stays: warnings.isNotEmpty,
+    build: (context, dismiss) => ZsToast(
+      tone: ZsToastTone.warn,
+      message: toastWithWarnings(ZsColors.of(context), null, warnings),
+      onDismiss: dismiss,
+      identifier: 'graph-toast',
+    ),
+  );
+}
+
+/// The success toast of [outcome] of [action]: what it did, its [warnings], and Undo or Redo while it may.
+ShellToastEntry _successEntry(
+  GraphOutcome outcome,
+  GraphAction action,
+  List<ZanshinWarning> warnings, {
+  required GraphViewModel model,
+  required ShellToasts toasts,
+}) => ShellToastEntry(
+  tone: ZsToastTone.success,
+  stays: warnings.isNotEmpty,
+  listenable: model,
+  build: (context, dismiss) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    // A verb that wrote no operation changed nothing; jj says so (`cli_util.rs:2852` @ v0.46.0).
+    final InlineSpan text = outcome.undoable || action is GraphUndo || action is GraphRedo
+        ? _text(strings, colors, outcome, model.layout)
+        : const TextSpan(text: 'Nothing changed.'); // l10n-ignore: jj's text
+    final bool undo = identical(model.undoable, outcome);
+    final bool redo = identical(model.redoable, outcome);
+    return ZsToast(
+      message: toastWithWarnings(colors, text, warnings),
+      actions: <ZsToastAction>[
+        if (undo)
+          ZsToastAction(
+            label: strings.toastUndo,
+            tooltip: strings.tipUndo,
+            cmd: 'jj undo', // l10n-ignore: jj command
+            identifier: 'graph-toast-undo',
+            onPressed: () {
+              dismiss();
+              unawaited(_guarded(model.undoLast, toasts, (strings) => strings.toastNothingUndone));
+            },
+          ),
+        if (redo)
+          ZsToastAction(
+            label: strings.toastRedo,
+            tooltip: strings.tipRedo,
+            cmd: 'jj redo', // l10n-ignore: jj command
+            identifier: 'graph-toast-redo',
+            onPressed: () {
+              dismiss();
+              unawaited(_guarded(model.redoLast, toasts, (strings) => strings.toastNothingRedone));
+            },
+          ),
+      ],
+      onDismiss: dismiss,
+      identifier: 'graph-toast',
+    );
+  },
+);
 
 /// jj's refusal [error] as the warn toast shows it: its text — a multi-line one (a caret diagram) in mono, so its
 /// columns line up — then its hints, one per line.
@@ -273,133 +292,206 @@ Future<void> _guarded(
 
 /// What [outcome]'s verb did, from its action's fields and jj's result.
 InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome, GraphLayout? layout) {
-  InlineSpan id(String changeId) => _changeId(colors, changeId, _prefix(layout, changeId));
-  InlineSpan ids(List<String> changeIds) => toastList(strings, <InlineSpan>[for (final String c in changeIds) id(c)]);
-  InlineSpan names(List<String> bookmarks) =>
-      toastList(strings, <InlineSpan>[for (final String n in bookmarks) toastMono(colors, n)]);
-  InlineSpan target(String? changeId) =>
-      changeId == null ? toastMono(colors, '@') : id(changeId); // l10n-ignore: jj's symbol
+  final text = _OutcomeText(strings, colors, outcome, layout);
+  // Each verb family answers null for an action that is not its own; the actions are distinct types.
+  final _ToastText? said =
+      text.changeVerb() ?? text.squashSplitNewVerb() ?? text.bookmarkVerb() ?? text.tagVerb() ?? text.opVerb();
+  // No family answers GraphNew with one parent, GraphEdit, GraphDescribe or GraphLoggedOperation: they are never an
+  // outcome's own action, only what a GraphUndo undid.
+  return said == null ? const TextSpan() : toastSpan(said.message, said.parts);
+}
+
+/// A toast's message with its slots, and the spans that fill them.
+typedef _ToastText = ({String message, List<InlineSpan> parts});
+
+/// What [outcome]'s verb did, one verb family per method, from its action's fields and jj's result.
+class _OutcomeText {
+  _OutcomeText(this.strings, this.colors, this.outcome, this.layout);
+
+  final AppLocalizations strings;
+  final ZsColors colors;
+  final GraphOutcome outcome;
+  final GraphLayout? layout;
   final String s0 = toastSlot(0);
   final String s1 = toastSlot(1);
-  final MutationResult? result = outcome.result;
-  final List<String> born = outcome.born;
-  final List<String> flash = outcome.flash;
-  final List<InlineSpan> parts;
-  final String message;
-  switch (outcome.action) {
-    case GraphAbandon(ids: final List<String> abandoned):
-      message = strings.toastAbandoned(s0);
-      parts = <InlineSpan>[ids(abandoned)];
-    case GraphRevert(id: final String reverted):
-      final String? inverse = born.firstOrNull;
-      message = inverse == null ? strings.toastRevertedAlone(s0) : strings.toastReverted(s0, s1);
-      parts = <InlineSpan>[id(reverted), ?(inverse == null ? null : id(inverse))];
-    case GraphSquash(:final GraphDiffWhat what, :final String? into):
-      // Dragged files or hunks (Story 10.27).
-      message = strings.toastMovedInto(s0, s1);
-      parts = <InlineSpan>[TextSpan(text: graphDiffLabel(strings, what)), target(into)];
-    case GraphSplit(:final GraphDiffWhat what, :final List<String> insertAfter, :final List<String> insertBefore):
-      message = insertAfter.isNotEmpty ? strings.toastMovedNewAfter(s0, s1) : strings.toastMovedNewBefore(s0, s1);
-      parts = <InlineSpan>[
-        TextSpan(text: graphDiffLabel(strings, what)),
-        ids(<String>[...insertAfter, ...insertBefore]),
-      ];
-    case GraphSquash(:final String? revision, :final List<String> from):
-      message = strings.toastSquashed(s0, s1);
-      parts = <InlineSpan>[
-        if (revision != null)
-          id(revision)
-        else if (from.isNotEmpty)
-          ids(from)
-        else
-          target(result?.abandonedChangeIds.firstOrNull),
-        target(flash.firstOrNull),
-      ];
-    case GraphAbsorb(id: final String source):
-      // The flash is the changes the hunks went into.
-      message = strings.toastAbsorbed(flash.length, s0);
-      parts = <InlineSpan>[id(source)];
-    case GraphRebase(
-      :final List<String> source,
-      :final List<String> revisions,
-      :final List<String> onto,
-      :final List<String> insertAfter,
-      :final List<String> insertBefore,
-    ):
-      message = insertAfter.isNotEmpty
-          ? strings.toastRebasedAfter(s0, s1)
-          : insertBefore.isNotEmpty
-          ? strings.toastRebasedBefore(s0, s1)
-          : strings.toastRebasedOnto(s0, s1);
-      parts = <InlineSpan>[
-        ids(<String>[...source, ...revisions]),
-        ids(<String>[...onto, ...insertAfter, ...insertBefore]),
-      ];
-    case GraphDuplicate(:final List<String> revisions, :final List<String> onto):
-      message = strings.toastDuplicated(s0, s1);
-      parts = <InlineSpan>[ids(revisions), ids(onto)];
-    case GraphNew(:final List<String> parents) when parents.length > 1:
-      // `jj new T S`: the drop names the source second.
-      message = strings.toastMerged(s0, s1);
-      parts = <InlineSpan>[id(parents.last), ids(parents.sublist(0, parents.length - 1))];
-    case GraphCommit(id: final String committed, message: final List<String> paragraphs):
-      final String subject = (paragraphs.firstOrNull ?? '').split('\n').first;
-      message = subject.isEmpty ? strings.toastCommittedAlone(s0) : strings.toastCommitted(s0, s1);
-      parts = <InlineSpan>[id(committed), TextSpan(text: subject)];
-    case GraphRestore(:final GraphDiffWhat what, :final String? changesIn):
-      message = strings.toastDiscarded(s0, s1);
-      parts = <InlineSpan>[TextSpan(text: graphDiffLabel(strings, what)), target(changesIn)];
-    case GraphSplit(id: final String split):
-      final String? rest = born.firstOrNull;
-      message = rest == null ? strings.toastSplitAlone(s0) : strings.toastSplit(s0, s1);
-      parts = <InlineSpan>[id(split), ?(rest == null ? null : id(rest))];
-    case GraphBookmarkCreate(names: final List<String> created, :final String? revision):
-      message = strings.toastBookmarkCreated(s0, s1);
-      parts = <InlineSpan>[names(created), target(revision ?? result?.workingCopyChangeId)];
-    case GraphBookmarkDelete(names: final List<String> deleted):
-      message = strings.toastBookmarkDeleted(s0);
-      parts = <InlineSpan>[names(deleted)];
-    case GraphBookmarkMove(names: final List<String> moved, :final String? to):
-      message = strings.toastBookmarkMoved(s0, s1);
-      parts = <InlineSpan>[names(moved), target(to ?? result?.workingCopyChangeId)];
-    case GraphBookmarkRename(:final String oldName, :final String newName):
-      message = strings.toastBookmarkRenamed(s0, s1);
-      parts = <InlineSpan>[toastMono(colors, oldName), toastMono(colors, newName)];
-    case GraphBookmarkTrack(:final String name, :final String remote):
-      message = strings.toastBookmarkTracked(s0);
-      parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
-    case GraphBookmarkUntrack(:final String name, :final String remote):
-      message = strings.toastBookmarkUntracked(s0);
-      parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
-    case GraphBookmarkForget(:final String name):
-      message = strings.toastBookmarkForgot(s0);
-      parts = <InlineSpan>[toastMono(colors, name)];
-    case GraphTagSet(names: final List<String> set, :final String? revision):
-      message = strings.toastTagSet(s0, s1);
-      parts = <InlineSpan>[names(set), target(revision ?? result?.workingCopyChangeId)];
-    case GraphTagDelete(names: final List<String> deleted):
-      message = strings.toastTagDeleted(s0);
-      parts = <InlineSpan>[names(deleted)];
-    case GraphTagTrack(:final String name, :final String remote):
-      message = strings.toastTagTracked(s0);
-      parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
-    case GraphTagUntrack(:final String name, :final String remote):
-      message = strings.toastTagUntracked(s0);
-      parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
-    case GraphUndo(:final GraphAction of):
-      message = strings.toastUndid(s0);
-      parts = <InlineSpan>[toastMono(colors, _shortIds(of.command, layout))];
-    case GraphRedo(:final GraphAction of):
-      message = strings.toastRedid(s0);
-      parts = <InlineSpan>[toastMono(colors, _shortIds(of.command, layout))];
-    case GraphOpRestore(:final String operation):
-      message = 'Restored to operation: $s0'; // l10n-ignore: jj's own words (`jj op restore`)
-      parts = <InlineSpan>[toastMono(colors, operation)];
-    // Never an outcome's own action: it only names what a GraphUndo undid.
-    case GraphNew() || GraphEdit() || GraphDescribe() || GraphLoggedOperation():
-      return const TextSpan();
+
+  MutationResult? get result => outcome.result;
+  List<String> get born => outcome.born;
+  List<String> get flash => outcome.flash;
+
+  InlineSpan id(String changeId) => _changeId(colors, changeId, _prefix(layout, changeId));
+
+  InlineSpan ids(List<String> changeIds) => toastList(strings, <InlineSpan>[for (final String c in changeIds) id(c)]);
+
+  InlineSpan names(List<String> bookmarks) =>
+      toastList(strings, <InlineSpan>[for (final String n in bookmarks) toastMono(colors, n)]);
+
+  InlineSpan target(String? changeId) =>
+      changeId == null ? toastMono(colors, '@') : id(changeId); // l10n-ignore: jj's symbol
+
+  /// Abandon, revert, absorb, rebase, duplicate, commit and restore; null for another action.
+  _ToastText? changeVerb() {
+    final List<InlineSpan> parts;
+    final String message;
+    switch (outcome.action) {
+      case GraphAbandon(ids: final List<String> abandoned):
+        message = strings.toastAbandoned(s0);
+        parts = <InlineSpan>[ids(abandoned)];
+      case GraphRevert(id: final String reverted):
+        final String? inverse = born.firstOrNull;
+        message = inverse == null ? strings.toastRevertedAlone(s0) : strings.toastReverted(s0, s1);
+        parts = <InlineSpan>[id(reverted), ?(inverse == null ? null : id(inverse))];
+      case GraphAbsorb(id: final String source):
+        // The flash is the changes the hunks went into.
+        message = strings.toastAbsorbed(flash.length, s0);
+        parts = <InlineSpan>[id(source)];
+      case GraphRebase(
+        :final List<String> source,
+        :final List<String> revisions,
+        :final List<String> onto,
+        :final List<String> insertAfter,
+        :final List<String> insertBefore,
+      ):
+        message = insertAfter.isNotEmpty
+            ? strings.toastRebasedAfter(s0, s1)
+            : insertBefore.isNotEmpty
+            ? strings.toastRebasedBefore(s0, s1)
+            : strings.toastRebasedOnto(s0, s1);
+        parts = <InlineSpan>[
+          ids(<String>[...source, ...revisions]),
+          ids(<String>[...onto, ...insertAfter, ...insertBefore]),
+        ];
+      case GraphDuplicate(:final List<String> revisions, :final List<String> onto):
+        message = strings.toastDuplicated(s0, s1);
+        parts = <InlineSpan>[ids(revisions), ids(onto)];
+      case GraphCommit(id: final String committed, message: final List<String> paragraphs):
+        final String subject = (paragraphs.firstOrNull ?? '').split('\n').first;
+        message = subject.isEmpty ? strings.toastCommittedAlone(s0) : strings.toastCommitted(s0, s1);
+        parts = <InlineSpan>[id(committed), TextSpan(text: subject)];
+      case GraphRestore(:final GraphDiffWhat what, :final String? changesIn):
+        message = strings.toastDiscarded(s0, s1);
+        parts = <InlineSpan>[TextSpan(text: graphDiffLabel(strings, what)), target(changesIn)];
+      default:
+        return null;
+    }
+    return (message: message, parts: parts);
   }
-  return toastSpan(message, parts);
+
+  /// Squash, split and new; null for another action. Each of them has two cases whose order matters, so the cases of
+  /// one type stay together, in their order.
+  _ToastText? squashSplitNewVerb() {
+    final List<InlineSpan> parts;
+    final String message;
+    switch (outcome.action) {
+      case GraphSquash(:final GraphDiffWhat what, :final String? into):
+        // Dragged files or hunks.
+        message = strings.toastMovedInto(s0, s1);
+        parts = <InlineSpan>[TextSpan(text: graphDiffLabel(strings, what)), target(into)];
+      case GraphSplit(:final GraphDiffWhat what, :final List<String> insertAfter, :final List<String> insertBefore):
+        message = insertAfter.isNotEmpty ? strings.toastMovedNewAfter(s0, s1) : strings.toastMovedNewBefore(s0, s1);
+        parts = <InlineSpan>[
+          TextSpan(text: graphDiffLabel(strings, what)),
+          ids(<String>[...insertAfter, ...insertBefore]),
+        ];
+      case GraphSquash(:final String? revision, :final List<String> from):
+        message = strings.toastSquashed(s0, s1);
+        parts = <InlineSpan>[
+          if (revision != null)
+            id(revision)
+          else if (from.isNotEmpty)
+            ids(from)
+          else
+            target(result?.abandonedChangeIds.firstOrNull),
+          target(flash.firstOrNull),
+        ];
+      case GraphNew(:final List<String> parents) when parents.length > 1:
+        // `jj new T S`: the drop names the source second.
+        message = strings.toastMerged(s0, s1);
+        parts = <InlineSpan>[id(parents.last), ids(parents.sublist(0, parents.length - 1))];
+      case GraphSplit(id: final String split):
+        final String? rest = born.firstOrNull;
+        message = rest == null ? strings.toastSplitAlone(s0) : strings.toastSplit(s0, s1);
+        parts = <InlineSpan>[id(split), ?(rest == null ? null : id(rest))];
+      default:
+        return null;
+    }
+    return (message: message, parts: parts);
+  }
+
+  /// The bookmark verbs; null for another action.
+  _ToastText? bookmarkVerb() {
+    final List<InlineSpan> parts;
+    final String message;
+    switch (outcome.action) {
+      case GraphBookmarkCreate(names: final List<String> created, :final String? revision):
+        message = strings.toastBookmarkCreated(s0, s1);
+        parts = <InlineSpan>[names(created), target(revision ?? result?.workingCopyChangeId)];
+      case GraphBookmarkDelete(names: final List<String> deleted):
+        message = strings.toastBookmarkDeleted(s0);
+        parts = <InlineSpan>[names(deleted)];
+      case GraphBookmarkMove(names: final List<String> moved, :final String? to):
+        message = strings.toastBookmarkMoved(s0, s1);
+        parts = <InlineSpan>[names(moved), target(to ?? result?.workingCopyChangeId)];
+      case GraphBookmarkRename(:final String oldName, :final String newName):
+        message = strings.toastBookmarkRenamed(s0, s1);
+        parts = <InlineSpan>[toastMono(colors, oldName), toastMono(colors, newName)];
+      case GraphBookmarkTrack(:final String name, :final String remote):
+        message = strings.toastBookmarkTracked(s0);
+        parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
+      case GraphBookmarkUntrack(:final String name, :final String remote):
+        message = strings.toastBookmarkUntracked(s0);
+        parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
+      case GraphBookmarkForget(:final String name):
+        message = strings.toastBookmarkForgot(s0);
+        parts = <InlineSpan>[toastMono(colors, name)];
+      default:
+        return null;
+    }
+    return (message: message, parts: parts);
+  }
+
+  /// The tag verbs; null for another action.
+  _ToastText? tagVerb() {
+    final List<InlineSpan> parts;
+    final String message;
+    switch (outcome.action) {
+      case GraphTagSet(names: final List<String> set, :final String? revision):
+        message = strings.toastTagSet(s0, s1);
+        parts = <InlineSpan>[names(set), target(revision ?? result?.workingCopyChangeId)];
+      case GraphTagDelete(names: final List<String> deleted):
+        message = strings.toastTagDeleted(s0);
+        parts = <InlineSpan>[names(deleted)];
+      case GraphTagTrack(:final String name, :final String remote):
+        message = strings.toastTagTracked(s0);
+        parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
+      case GraphTagUntrack(:final String name, :final String remote):
+        message = strings.toastTagUntracked(s0);
+        parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
+      default:
+        return null;
+    }
+    return (message: message, parts: parts);
+  }
+
+  /// Undo, redo and op restore; null for another action.
+  _ToastText? opVerb() {
+    final List<InlineSpan> parts;
+    final String message;
+    switch (outcome.action) {
+      case GraphUndo(:final GraphAction of):
+        message = strings.toastUndid(s0);
+        parts = <InlineSpan>[toastMono(colors, _shortIds(of.command, layout))];
+      case GraphRedo(:final GraphAction of):
+        message = strings.toastRedid(s0);
+        parts = <InlineSpan>[toastMono(colors, _shortIds(of.command, layout))];
+      case GraphOpRestore(:final String operation):
+        message = 'Restored to operation: $s0'; // l10n-ignore: jj's own words (`jj op restore`)
+        parts = <InlineSpan>[toastMono(colors, operation)];
+      default:
+        return null;
+    }
+    return (message: message, parts: parts);
+  }
 }
 
 /// A full change id: jj's 32 letters k–z.

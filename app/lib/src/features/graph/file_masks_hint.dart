@@ -69,31 +69,11 @@ class FileMasksHint extends StatelessWidget {
         ),
         child: Row(
           children: <Widget>[
-            if (pickable)
-              SizedBox(
-                width: _gutter,
-                child: Center(
-                  child: ZsCheckbox(
-                    value: picked,
-                    tristate: true,
-                    onChanged: (_) => onPick?.call(),
-                    label: strings.fileMasksPickHidden(count),
-                    size: ZsCheckboxSize.sm,
-                    identifier: 'inspector-masked-check',
-                  ),
-                ),
-              ),
+            if (pickable) _HiddenPick(picked: picked, label: strings.fileMasksPickHidden(count), onPick: onPick),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Text(
-                  (showing ? strings.fileMasksMatching(count) : strings.fileMasksHidden(count)) + pickPart,
-                  key: const ValueKey<String>('inspector-masked-text'),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: ZsType.secondary.copyWith(fontSize: 11.5, color: colors.textDim),
-                ),
+              child: _HintText(
+                text: (showing ? strings.fileMasksMatching(count) : strings.fileMasksHidden(count)) + pickPart,
+                color: colors.textDim,
               ),
             ),
             const SizedBox(width: 4),
@@ -113,4 +93,49 @@ class FileMasksHint extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The check column of the hidden files' pick state.
+class _HiddenPick extends StatelessWidget {
+  const _HiddenPick({required this.picked, required this.label, required this.onPick});
+
+  final bool? picked;
+  final String label;
+  final VoidCallback? onPick;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: FileMasksHint._gutter,
+    child: Center(
+      child: ZsCheckbox(
+        value: picked,
+        tristate: true,
+        onChanged: (_) => onPick?.call(),
+        label: label,
+        size: ZsCheckboxSize.sm,
+        identifier: 'inspector-masked-check',
+      ),
+    ),
+  );
+}
+
+/// The hint's text, one line, ellipsized.
+class _HintText extends StatelessWidget {
+  const _HintText({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 4),
+    child: Text(
+      text,
+      key: const ValueKey<String>('inspector-masked-text'),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: ZsType.secondary.copyWith(fontSize: 11.5, color: color),
+    ),
+  );
 }

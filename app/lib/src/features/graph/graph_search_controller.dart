@@ -520,33 +520,7 @@ class GraphSearchController extends ChangeNotifier {
     final String shortPrefixes = model.logDefaults?.shortPrefixes ?? '';
     final hidden = <String>{};
     await Future.wait(<Future<void>>[
-      for (final ({String expression, int limit}) l in lookups)
-        () async {
-          try {
-            final FoundChanges result = await _source.findChanges(
-              op,
-              l.expression,
-              limit: l.limit,
-              shortPrefixes: shortPrefixes,
-            );
-            if (op != _cacheOp) {
-              return;
-            }
-            _lookups[_cacheKey(op, l.expression)] = result;
-            final GraphLayout? layout = model.layout;
-            for (final FoundChange f in result.entries) {
-              if (layout?.indexOfKey(f.changeId) == null &&
-                  layout?.indexOfKey(f.commitId) == null &&
-                  !_foundContent.containsKey(f.commitId)) {
-                hidden.add(f.commitId);
-              }
-            }
-          } on ZanshinFfiException catch (error) {
-            if (op == _cacheOp) {
-              _lookups[_cacheKey(op, l.expression)] = error;
-            }
-          }
-        }(),
+      for (final ({String expression, int limit}) l in lookups) _lookupOne(op, l, shortPrefixes, hidden),
     ]);
     if (op != _cacheOp) {
       return;
@@ -562,6 +536,40 @@ class GraphSearchController extends ChangeNotifier {
       }
     }
     _notify();
+  }
+
+  /// Runs the lookup [l] at [op] and keeps its result or error; adds the found changes whose content is neither
+  /// shown nor loaded into the caller's [hidden] set, in place.
+  Future<void> _lookupOne(
+    String op,
+    ({String expression, int limit}) l,
+    String shortPrefixes,
+    Set<String> hidden,
+  ) async {
+    try {
+      final FoundChanges result = await _source.findChanges(
+        op,
+        l.expression,
+        limit: l.limit,
+        shortPrefixes: shortPrefixes,
+      );
+      if (op != _cacheOp) {
+        return;
+      }
+      _lookups[_cacheKey(op, l.expression)] = result;
+      final GraphLayout? layout = model.layout;
+      for (final FoundChange f in result.entries) {
+        if (layout?.indexOfKey(f.changeId) == null &&
+            layout?.indexOfKey(f.commitId) == null &&
+            !_foundContent.containsKey(f.commitId)) {
+          hidden.add(f.commitId);
+        }
+      }
+    } on ZanshinFfiException catch (error) {
+      if (op == _cacheOp) {
+        _lookups[_cacheKey(op, l.expression)] = error;
+      }
+    }
   }
 
   void _notify() {

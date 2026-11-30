@@ -262,7 +262,6 @@ class _FileMasksPopoverState extends State<_FileMasksPopover> {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final matcher = FileMaskMatcher(widget.settings.value.general.fileMasks);
-    final List<FileMask> masks = matcher.masks;
     return ZsPopover(
       width: 360,
       label: strings.fileMasksPopoverLabel,
@@ -275,21 +274,7 @@ class _FileMasksPopoverState extends State<_FileMasksPopover> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  strings.fileMasksTitle,
-                  style: ZsType.secondary.copyWith(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                    color: colors.textDim,
-                  ),
-                ),
-              ),
-            ),
+            _PopoverTitle(title: strings.fileMasksTitle, color: colors.textDim),
             ZsTextField(
               controller: _field.text,
               focusNode: _field.focus,
@@ -301,45 +286,96 @@ class _FileMasksPopoverState extends State<_FileMasksPopover> {
             ),
             // Only the entries scroll: the title, the field and the footer stay put in a short window.
             Flexible(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 6),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      for (var i = 0; i < masks.length; i++)
-                        _MaskRow(
-                          // The index too: a hand-edited file may hold two equal entries.
-                          key: ValueKey<String>('file-mask $i ${masks[i].mask}'),
-                          index: i,
-                          mask: masks[i],
-                          count: matcher.count(i, widget.paths),
-                          onToggle: () => widget.settings.toggleFileMask(i),
-                          onRemove: () => widget.settings.removeFileMask(i),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+              child: _MaskList(matcher: matcher, settings: widget.settings, paths: widget.paths),
             ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: colors.flBorder)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(2, 6, 2, 0),
-                child: Text(
-                  strings.fileMasksFooter,
-                  style: ZsType.secondary.copyWith(fontSize: ZsType.fsSm, height: 1.45, color: colors.textFaint),
-                ),
-              ),
-            ),
+            _PopoverFooter(footer: strings.fileMasksFooter, colors: colors),
           ],
         ),
       ),
     );
   }
+}
+
+/// The popover's title, "Hide files matching".
+class _PopoverTitle extends StatelessWidget {
+  const _PopoverTitle({required this.title, required this.color});
+
+  final String title;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
+    child: Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: ZsType.secondary.copyWith(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          fontVariations: const <FontVariation>[FontVariation.weight(600)],
+          color: color,
+        ),
+      ),
+    ),
+  );
+}
+
+/// The popover's entries, one row per mask of [matcher], each counting its matches among [paths].
+class _MaskList extends StatelessWidget {
+  const _MaskList({required this.matcher, required this.settings, required this.paths});
+
+  final FileMaskMatcher matcher;
+  final SettingsStore settings;
+  final List<String> paths;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<FileMask> masks = matcher.masks;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 6),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (var i = 0; i < masks.length; i++)
+              _MaskRow(
+                // The index too: a hand-edited file may hold two equal entries.
+                key: ValueKey<String>('file-mask $i ${masks[i].mask}'),
+                index: i,
+                mask: masks[i],
+                count: matcher.count(i, paths),
+                onToggle: () => settings.toggleFileMask(i),
+                onRemove: () => settings.removeFileMask(i),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The popover's syntax footer below a 1 px line.
+class _PopoverFooter extends StatelessWidget {
+  const _PopoverFooter({required this.footer, required this.colors});
+
+  final String footer;
+  final ZsColors colors;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border(top: BorderSide(color: colors.flBorder)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(2, 6, 2, 0),
+      child: Text(
+        footer,
+        style: ZsType.secondary.copyWith(fontSize: ZsType.fsSm, height: 1.45, color: colors.textFaint),
+      ),
+    ),
+  );
 }
 
 /// The popover's new-mask field: its text and focus, and ↩ that adds the text as a mask.
@@ -404,58 +440,11 @@ class _MaskRow extends StatelessWidget {
                   color: hovered ? colors.flHover : colors.flHover.withValues(alpha: 0),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: Row(
-                  spacing: 9,
-                  children: <Widget>[
-                    ZsCheckbox(
-                      value: mask.active,
-                      onChanged: (_) => onToggle(),
-                      label: mask.active
-                          ? strings.fileMasksStopHiding(mask.mask)
-                          : strings.fileMasksHideMask(mask.mask),
-                      size: ZsCheckboxSize.sm,
-                    ),
-                    Expanded(
-                      child: Text(
-                        mask.mask,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: ZsType.id.copyWith(color: colors.text),
-                      ),
-                    ),
-                    Text(
-                      count == 0 ? '' : '$count',
-                      style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textFaint),
-                    ),
-                    Opacity(
-                      opacity: hovered || Focus.of(context).hasFocus ? 1 : 0,
-                      child: ZsTooltip(
-                        message: strings.fileMasksRemoveTooltip,
-                        child: ZsControlCore(
-                          identifier: 'file-mask-$index-remove',
-                          onActivate: onRemove,
-                          ring: ZsRingPlacement.inside,
-                          ringRadius: 5,
-                          semantics: SemanticsProperties(button: true, label: strings.fileMasksRemove(mask.mask)),
-                          builder: (context, status) => Container(
-                            width: 20,
-                            height: 20,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: status.hovered ? colors.flOn : colors.flOn.withValues(alpha: 0),
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: ZanshinIcon(
-                              ZI.close,
-                              size: ZsIconSize.sm,
-                              color: status.hovered ? colors.text : colors.textFaint,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                child: _MaskRowContent(
+                  row: this,
+                  removeShown: hovered || Focus.of(context).hasFocus,
+                  strings: strings,
+                  colors: colors,
                 ),
               ),
             ),
@@ -464,4 +453,82 @@ class _MaskRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A mask row's checkbox, entry, match count and ×, the × shown while [removeShown].
+class _MaskRowContent extends StatelessWidget {
+  const _MaskRowContent({required this.row, required this.removeShown, required this.strings, required this.colors});
+
+  final _MaskRow row;
+  final bool removeShown;
+  final AppLocalizations strings;
+  final ZsColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final FileMask mask = row.mask;
+    final int count = row.count;
+    return Row(
+      spacing: 9,
+      children: <Widget>[
+        ZsCheckbox(
+          value: mask.active,
+          onChanged: (_) => row.onToggle(),
+          label: mask.active ? strings.fileMasksStopHiding(mask.mask) : strings.fileMasksHideMask(mask.mask),
+          size: ZsCheckboxSize.sm,
+        ),
+        Expanded(
+          child: Text(
+            mask.mask,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: ZsType.id.copyWith(color: colors.text),
+          ),
+        ),
+        Text(
+          count == 0 ? '' : '$count',
+          style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textFaint),
+        ),
+        Opacity(
+          opacity: removeShown ? 1 : 0,
+          child: ZsTooltip(
+            message: strings.fileMasksRemoveTooltip,
+            child: ZsControlCore(
+              identifier: 'file-mask-${row.index}-remove',
+              onActivate: row.onRemove,
+              ring: ZsRingPlacement.inside,
+              ringRadius: 5,
+              semantics: SemanticsProperties(button: true, label: strings.fileMasksRemove(mask.mask)),
+              builder: (context, status) => _RemoveGlyph(hovered: status.hovered, colors: colors),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The ×: 20 square, radius 5, `--fl-on` behind it while [hovered].
+class _RemoveGlyph extends StatelessWidget {
+  const _RemoveGlyph({required this.hovered, required this.colors});
+
+  final bool hovered;
+  final ZsColors colors;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 20,
+    height: 20,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: hovered ? colors.flOn : colors.flOn.withValues(alpha: 0),
+      borderRadius: BorderRadius.circular(5),
+    ),
+    child: ZanshinIcon(
+      ZI.close,
+      size: ZsIconSize.sm,
+      color: hovered ? colors.text : colors.textFaint,
+    ),
+  );
 }

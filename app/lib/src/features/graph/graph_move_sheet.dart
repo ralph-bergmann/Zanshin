@@ -150,119 +150,193 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _changes,
-    builder: (context, _) {
-      final AppLocalizations strings = context.l10n;
-      final ZsColors colors = ZsColors.of(context);
-      final List<Bookmark> rows = _sheet.matches();
-      final Bookmark? picked = _sheet.picked();
-      final ({String text, bool warn})? blocked = picked == null ? null : _sheet.blocked(strings, picked);
-      final String title = widget.tag ? strings.nameSheetMoveTagHereTitle : strings.nameSheetMoveHereTitle;
-      final String label = widget.tag ? strings.nameSheetTagNameLabel : strings.nameSheetNameLabel;
-      final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, height: 1.4, color: colors.textDim);
-      final TextStyle mutedId = ZsType.id.copyWith(color: colors.textMuted);
-      final String? publishedOn = widget.tag && picked != null ? _sheet.publishedOn(picked.name) : null;
-      final int? unsigned = widget.tag && picked != null
-          ? _sheet.unsigned.countFor(picked.name, widget.unsigned)
-          : null;
-      void confirm() =>
-          _sheet.confirm(closing: () => widget.closing, read: widget.unsigned, onConfirm: widget.onConfirm);
-      return GraphRefPopover(
-        anchor: widget.anchor,
-        width: GraphRefPopover.moveWidth,
-        title: title,
-        id: widget.short,
-        subject: widget.subject,
-        command: picked == null ? '' : _sheet.action(picked, widget.short).command,
-        confirmLabel: strings.nameSheetMove,
-        onConfirm: picked == null || blocked != null ? null : confirm,
-        // The blocking reason takes the hint's place; a pending check (no text yet) keeps the hint.
-        note: blocked == null || blocked.text.isEmpty
-            ? null
-            : Text(
-                blocked.text,
-                key: const ValueKey<String>('move-sheet-reason'),
-                style: note.copyWith(color: blocked.warn ? colors.warn : colors.rem),
-              ),
-        onCancel: widget.onCancel,
-        initialFocus: _sheet.focus,
-        closing: widget.closing,
-        onClosed: widget.onClosed,
-        identifier: 'move-sheet',
-        children: <Widget>[
-          ZsTextField(
-            controller: _sheet.text,
-            focusNode: _sheet.focus,
-            mono: true,
-            label: label,
-            placeholder: label,
-            fieldList: _sheet.list,
-            identifier: 'move-sheet-field',
-            // The keyboard row starts on the first row after every query change.
-            onChanged: (_) => _sheet.attach(),
-            onSubmitted: (_) => confirm(),
+  Widget build(BuildContext context) {
+    void confirm() => _sheet.confirm(closing: () => widget.closing, read: widget.unsigned, onConfirm: widget.onConfirm);
+    return ListenableBuilder(
+      listenable: _changes,
+      builder: (context, _) => _MoveSheetBody(sheet: _sheet, config: widget, confirm: confirm),
+    );
+  }
+}
+
+/// The move picker's popover as [sheet] stands: the field, the list, the switch or the tag's note, and the warn line.
+class _MoveSheetBody extends StatelessWidget {
+  const _MoveSheetBody({required this.sheet, required this.config, required this.confirm});
+
+  final _MoveSheetController sheet;
+  final GraphMoveSheet config;
+  final VoidCallback confirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final List<Bookmark> rows = sheet.matches();
+    final Bookmark? picked = sheet.picked();
+    final ({String text, bool warn})? blocked = picked == null ? null : sheet.blocked(strings, picked);
+    final String title = config.tag ? strings.nameSheetMoveTagHereTitle : strings.nameSheetMoveHereTitle;
+    final String label = config.tag ? strings.nameSheetTagNameLabel : strings.nameSheetNameLabel;
+    final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, height: 1.4, color: colors.textDim);
+    final int? unsigned = config.tag && picked != null ? sheet.unsigned.countFor(picked.name, config.unsigned) : null;
+    return GraphRefPopover(
+      anchor: config.anchor,
+      width: GraphRefPopover.moveWidth,
+      title: title,
+      id: config.short,
+      subject: config.subject,
+      command: picked == null ? '' : sheet.action(picked, config.short).command,
+      confirmLabel: strings.nameSheetMove,
+      onConfirm: picked == null || blocked != null ? null : confirm,
+      // The blocking reason takes the hint's place; a pending check (no text yet) keeps the hint.
+      note: blocked == null || blocked.text.isEmpty
+          ? null
+          : Text(
+              blocked.text,
+              key: const ValueKey<String>('move-sheet-reason'),
+              style: note.copyWith(color: blocked.warn ? colors.warn : colors.rem),
+            ),
+      onCancel: config.onCancel,
+      initialFocus: sheet.focus,
+      closing: config.closing,
+      onClosed: config.onClosed,
+      identifier: 'move-sheet',
+      children: <Widget>[
+        _MoveField(sheet: sheet, label: label, confirm: confirm),
+        _ListWell(sheet: sheet, rows: rows, tag: config.tag, layout: config.layout, content: config.content),
+        _KindNote(sheet: sheet, tag: config.tag, picked: picked, note: note, strings: strings, colors: colors),
+        if (unsigned != null)
+          _UnsignedLine(
+            text: strings.moveSheetUnsigned(unsigned),
+            style: note.copyWith(color: colors.warn),
           ),
-          _ListWell(sheet: _sheet, rows: rows, tag: widget.tag, layout: widget.layout, content: widget.content),
-          if (!widget.tag)
-            Row(
-              spacing: 10,
-              children: <Widget>[
-                ZsSwitch(
-                  value: _sheet.allow,
-                  label: strings.moveSheetAllowBackwards,
-                  identifier: 'move-sheet-allow',
-                  onChanged: _sheet.allowChanged,
-                ),
-                // The switch's visible label: a click toggles it; VoiceOver reads the switch's own label.
-                Flexible(
-                  child: ExcludeSemantics(
-                    child: GestureDetector(
-                      key: const ValueKey<String>('move-sheet-allow-label'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _sheet.toggleAllow,
-                      child: Row(
-                        spacing: 10,
-                        children: <Widget>[
-                          Flexible(
-                            child: Text(
-                              strings.moveSheetAllowBackwards,
-                              style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
-                            ),
-                          ),
-                          Text(_allowBackwards, style: mutedId),
-                        ],
-                      ),
+      ],
+    );
+  }
+}
+
+/// The mono field filtering the refs; ↩ confirms.
+class _MoveField extends StatelessWidget {
+  const _MoveField({required this.sheet, required this.label, required this.confirm});
+
+  final _MoveSheetController sheet;
+  final String label;
+  final VoidCallback confirm;
+
+  @override
+  Widget build(BuildContext context) => ZsTextField(
+    controller: sheet.text,
+    focusNode: sheet.focus,
+    mono: true,
+    label: label,
+    placeholder: label,
+    fieldList: sheet.list,
+    identifier: 'move-sheet-field',
+    // The keyboard row starts on the first row after every query change.
+    onChanged: (_) => sheet.attach(),
+    onSubmitted: (_) => confirm(),
+  );
+}
+
+/// The warn line naming the unsigned commits the picked tag would make immutable.
+class _UnsignedLine extends StatelessWidget {
+  const _UnsignedLine({required this.text, required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(text, key: const ValueKey<String>('move-sheet-unsigned'), style: style),
+  );
+}
+
+/// Below the list: the `--allow-backwards` switch for a bookmark; for a tag the remote it is published on, or the note
+/// that a tag moves with `--allow-move`.
+class _KindNote extends StatelessWidget {
+  const _KindNote({
+    required this.sheet,
+    required this.tag,
+    required this.picked,
+    required this.note,
+    required this.strings,
+    required this.colors,
+  });
+
+  final _MoveSheetController sheet;
+  final bool tag;
+  final Bookmark? picked;
+  final TextStyle note;
+  final AppLocalizations strings;
+  final ZsColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final Bookmark? picked = this.picked;
+    final String? publishedOn = tag && picked != null ? sheet.publishedOn(picked.name) : null;
+    if (!tag) {
+      return _AllowSwitch(sheet: sheet, strings: strings, colors: colors);
+    }
+    if (picked != null && publishedOn != null) {
+      return Text(
+        strings.moveSheetPublished(picked.name, publishedOn),
+        key: const ValueKey<String>('move-sheet-published'),
+        style: note.copyWith(color: colors.warn),
+      );
+    }
+    return Text(
+      strings.moveSheetTagNote(_allowMove),
+      key: const ValueKey<String>('move-sheet-note'),
+      style: note,
+    );
+  }
+}
+
+/// The `--allow-backwards` switch with its visible label.
+class _AllowSwitch extends StatelessWidget {
+  const _AllowSwitch({required this.sheet, required this.strings, required this.colors});
+
+  final _MoveSheetController sheet;
+  final AppLocalizations strings;
+  final ZsColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle mutedId = ZsType.id.copyWith(color: colors.textMuted);
+    return Row(
+      spacing: 10,
+      children: <Widget>[
+        ZsSwitch(
+          value: sheet.allow,
+          label: strings.moveSheetAllowBackwards,
+          identifier: 'move-sheet-allow',
+          onChanged: sheet.allowChanged,
+        ),
+        // The switch's visible label: a click toggles it; VoiceOver reads the switch's own label.
+        Flexible(
+          child: ExcludeSemantics(
+            child: GestureDetector(
+              key: const ValueKey<String>('move-sheet-allow-label'),
+              behavior: HitTestBehavior.opaque,
+              onTap: sheet.toggleAllow,
+              child: Row(
+                spacing: 10,
+                children: <Widget>[
+                  Flexible(
+                    child: Text(
+                      strings.moveSheetAllowBackwards,
+                      style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
                     ),
                   ),
-                ),
-              ],
-            )
-          else if (picked != null && publishedOn != null)
-            Text(
-              strings.moveSheetPublished(picked.name, publishedOn),
-              key: const ValueKey<String>('move-sheet-published'),
-              style: note.copyWith(color: colors.warn),
-            )
-          else
-            Text(
-              strings.moveSheetTagNote(_allowMove),
-              key: const ValueKey<String>('move-sheet-note'),
-              style: note,
-            ),
-          if (unsigned != null)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                strings.moveSheetUnsigned(unsigned),
-                key: const ValueKey<String>('move-sheet-unsigned'),
-                style: note.copyWith(color: colors.warn),
+                  Text(_allowBackwards, style: mutedId),
+                ],
               ),
             ),
-        ],
-      );
-    },
-  );
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// What the move picker does beside showing itself: the field, its keyboard list and the list's scroll, the read refs,
@@ -542,6 +616,23 @@ class _MoveSheetController extends ChangeNotifier {
   }
 }
 
+/// The one line saying why [sheet] lists no [rows] (refs when [tag]); null when it lists some.
+String? _emptyLine(AppLocalizations strings, _MoveSheetController sheet, List<Bookmark> rows, {required bool tag}) {
+  final String query = sheet.text.text;
+  if (rows.isNotEmpty) {
+    return null;
+  }
+  if (sheet.failed) {
+    return tag ? strings.tagMenuReadFailed : strings.bookmarkMenuReadFailed;
+  }
+  if (sheet.rows == null) {
+    return tag ? strings.tagMenuReading : strings.bookmarkMenuReading;
+  }
+  return sheet.candidates().isEmpty
+      ? strings.moveSheetNothing(tag ? 'tag' : 'bookmark') // l10n-ignore: select keys
+      : (tag ? strings.tagsNoMatch(query) : strings.bookmarksNoMatch(query));
+}
+
 /// The rows in a quiet well (DS search rows; the study's `.rs-plist`), or the one line saying why there are none.
 class _ListWell extends StatelessWidget {
   const _ListWell({
@@ -560,18 +651,8 @@ class _ListWell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final String query = sheet.text.text;
-    final String? empty = rows.isNotEmpty
-        ? null
-        : sheet.failed
-        ? (tag ? strings.tagMenuReadFailed : strings.bookmarkMenuReadFailed)
-        : sheet.rows == null
-        ? (tag ? strings.tagMenuReading : strings.bookmarkMenuReading)
-        : sheet.candidates().isEmpty
-        ? strings.moveSheetNothing(tag ? 'tag' : 'bookmark') // l10n-ignore: select keys
-        : (tag ? strings.tagsNoMatch(query) : strings.bookmarksNoMatch(query));
+    final String? empty = _emptyLine(context.l10n, sheet, rows, tag: tag);
     return DecoratedBox(
       decoration: BoxDecoration(color: colors.flHover, borderRadius: BorderRadius.circular(10)),
       child: Padding(
@@ -667,21 +748,32 @@ class _MoveRow extends StatelessWidget {
             ),
           // The 360-wide popover shares the row between the name and its change.
           Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 200),
-              child: Text(
-                strings.moveSheetNowOn(id, subject).trimRight(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                softWrap: false,
-                style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: colors.textFaint),
-              ),
-            ),
+            child: _NowOn(text: strings.moveSheetNowOn(id, subject).trimRight(), color: colors.textFaint),
           ),
         ],
       ),
     );
   }
+}
+
+/// The change a row's ref is on now, at most 200 wide, one line.
+class _NowOn extends StatelessWidget {
+  const _NowOn({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 200),
+    child: Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      softWrap: false,
+      style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: color),
+    ),
+  );
 }
 
 /// The search's small tag (DS search.css:72) in the warn colours: a move that needs `--allow-backwards`.

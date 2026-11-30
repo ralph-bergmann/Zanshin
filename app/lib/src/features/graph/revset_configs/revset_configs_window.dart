@@ -444,7 +444,6 @@ class _Window extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
     final RevsetConfigsDraft draft = controller.draft;
     final ({({List<({int end, int start})?> ranges, String text})? built, String command, String? expression}) preview =
         controller._preview();
@@ -455,58 +454,10 @@ class _Window extends StatelessWidget {
       search.wantCounts(<String>[expression]);
       count = search.countOf(expression);
     }
-    // The rule whose term holds the count error's span.
-    int? marked;
     final ZanshinFfiException? error = count?.error;
     final RevsetSpan? span = error?.revsetError?.span;
-    if (preview.built case (:final String text, :final List<({int start, int end})?> ranges) when span != null) {
-      final (:int start, :int end) = revsetSpanUtf16(text, span);
-      final int stop = math.max(end, start + 1);
-      for (var i = 0; i < ranges.length; i++) {
-        final ({int start, int end})? r = ranges[i];
-        // A position at the very end of the text (an end-of-input parse error) belongs to the term ending there.
-        if (r != null && r.start < stop && (start < r.end || (start == text.length && r.end == text.length))) {
-          marked = i;
-          break;
-        }
-      }
-    }
-    // A spanless error (every resolution error) goes to the raw rule naming its symbol, else to the only raw rule.
     final List<RevsetRule>? rules = draft.current?.rules;
-    if (preview.built case (:final List<({int start, int end})?> ranges, text: _)
-        when marked == null && error != null && span == null && rules != null) {
-      final raw = <int>[
-        for (var i = 0; i < rules.length && i < ranges.length; i++)
-          if (ranges[i] != null && rules[i].fn == RevsetRuleFunction.revset) i,
-      ];
-      final String? symbol = error.revsetError?.symbol;
-      marked = symbol == null ? null : raw.where((i) => rules[i].value.contains(symbol)).firstOrNull;
-      marked ??= raw.length == 1 ? raw.single : null;
-    }
-    // A raw rule's field marks the span itself, in its own text: the term is the value, maybe grouped or negated.
-    TextRange? fieldSpan;
-    if (preview.built case (:final String text, :final List<({int start, int end})?> ranges)
-        when marked != null && span != null && rules != null && rules[marked].fn == RevsetRuleFunction.revset) {
-      final ({int start, int end})? r = ranges[marked];
-      final String value = rules[marked].value;
-      final int index = r == null ? -1 : text.substring(r.start, r.end).indexOf(value);
-      final int at = r == null ? 0 : r.start + index;
-      final (:int start, :int end) = revsetSpanUtf16(text, span);
-      // Only a span on the value's own text (a position may sit at its end) marks the field.
-      final bool inside = start == end
-          ? start >= at && start <= at + value.length
-          : start < at + value.length && end > at;
-      if (value.isNotEmpty && index >= 0 && inside) {
-        int from = (start - at).clamp(0, value.length);
-        int to = (end - at).clamp(from, value.length);
-        if (to == from) {
-          // A position (an end-of-input error) marks the char at it, or the last one.
-          from = math.min(from, value.length - 1);
-          to = from + 1;
-        }
-        fieldSpan = TextRange(start: from, end: to);
-      }
-    }
+    final int? marked = _markedRule(preview.built, error, span, rules);
     final _Discard? asking = controller._asking;
     return Semantics(
       identifier: 'revset-configs-window',
@@ -515,43 +466,13 @@ class _Window extends StatelessWidget {
       child: Stack(
         children: <Widget>[
           Positioned.fill(
-            child: Focus(
-              focusNode: controller._root,
-              onKeyEvent: controller._onKey,
-              child: ZsWindowScaffold(
-                title: s.revsetConfigsTitle,
-                body: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              border: Border(right: BorderSide(color: colors.flBorder)),
-                            ),
-                            child: SizedBox(
-                              width: RevsetConfigsWindow.listWidth,
-                              child: _List(controller: controller),
-                            ),
-                          ),
-                          Expanded(
-                            child: _Editor(
-                              controller: controller,
-                              command: preview.command,
-                              count: count,
-                              marked: marked,
-                              fieldSpan: fieldSpan,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _Footer(controller: controller, openUrl: openUrl),
-                  ],
-                ),
-              ),
+            child: _WindowFrame(
+              controller: controller,
+              openUrl: openUrl,
+              command: preview.command,
+              count: count,
+              marked: marked,
+              fieldSpan: _markedFieldSpan(preview.built, marked, span, rules),
             ),
           ),
           if (asking != null)
@@ -573,6 +494,155 @@ class _Window extends StatelessWidget {
   }
 }
 
+/// The rule whose term holds the count [error]'s [span] in the [built] expression. A spanless error (every resolution
+/// error) goes to the raw rule naming its symbol, else to the only raw rule.
+int? _markedRule(
+  ({String text, List<({int start, int end})?> ranges})? built,
+  ZanshinFfiException? error,
+  RevsetSpan? span,
+  List<RevsetRule>? rules,
+) {
+  int? marked;
+  if (built case (:final String text, :final List<({int start, int end})?> ranges) when span != null) {
+    marked = _ruleAtSpan(text, ranges, span);
+  }
+  if (built case (:final List<({int start, int end})?> ranges, text: _)
+      when marked == null && error != null && span == null && rules != null) {
+    marked = _rawRuleNaming(ranges, rules, error);
+  }
+  return marked;
+}
+
+/// The index of the term in [ranges] of [text] that holds [span], or null.
+int? _ruleAtSpan(String text, List<({int start, int end})?> ranges, RevsetSpan span) {
+  final (:int start, :int end) = revsetSpanUtf16(text, span);
+  final int stop = math.max(end, start + 1);
+  for (var i = 0; i < ranges.length; i++) {
+    final ({int start, int end})? r = ranges[i];
+    // A position at the very end of the text (an end-of-input parse error) belongs to the term ending there.
+    if (r != null && r.start < stop && (start < r.end || (start == text.length && r.end == text.length))) {
+      return i;
+    }
+  }
+  return null;
+}
+
+/// The raw rule in [rules] whose value names [error]'s symbol, else the only raw rule, else null.
+int? _rawRuleNaming(List<({int start, int end})?> ranges, List<RevsetRule> rules, ZanshinFfiException error) {
+  final raw = <int>[
+    for (var i = 0; i < rules.length && i < ranges.length; i++)
+      if (ranges[i] != null && rules[i].fn == RevsetRuleFunction.revset) i,
+  ];
+  final String? symbol = error.revsetError?.symbol;
+  final int? marked = symbol == null ? null : raw.where((i) => rules[i].value.contains(symbol)).firstOrNull;
+  return marked ?? (raw.length == 1 ? raw.single : null);
+}
+
+/// The [span] in the field of the raw rule [marked], in its own text: the term is the value, maybe grouped or negated.
+TextRange? _markedFieldSpan(
+  ({String text, List<({int start, int end})?> ranges})? built,
+  int? marked,
+  RevsetSpan? span,
+  List<RevsetRule>? rules,
+) {
+  if (built case (:final String text, :final List<({int start, int end})?> ranges)
+      when marked != null && span != null && rules != null && rules[marked].fn == RevsetRuleFunction.revset) {
+    final ({int start, int end})? r = ranges[marked];
+    final String value = rules[marked].value;
+    final int index = r == null ? -1 : text.substring(r.start, r.end).indexOf(value);
+    final int at = r == null ? 0 : r.start + index;
+    final (:int start, :int end) = revsetSpanUtf16(text, span);
+    return _valueSpan(start: start, end: end, at: at, index: index, value: value);
+  }
+  return null;
+}
+
+/// The span [start]..[end] of the expression inside [value], which starts at [at] ([index] in its term, -1 when the
+/// term doesn't hold it); null unless the span lies on the value's own text (a position may sit at its end).
+TextRange? _valueSpan({
+  required int start,
+  required int end,
+  required int at,
+  required int index,
+  required String value,
+}) {
+  final bool inside = start == end ? start >= at && start <= at + value.length : start < at + value.length && end > at;
+  if (value.isNotEmpty && index >= 0 && inside) {
+    int from = (start - at).clamp(0, value.length);
+    int to = (end - at).clamp(from, value.length);
+    if (to == from) {
+      // A position (an end-of-input error) marks the char at it, or the last one.
+      from = math.min(from, value.length - 1);
+      to = from + 1;
+    }
+    return TextRange(start: from, end: to);
+  }
+  return null;
+}
+
+/// The window's frame, which takes its keys: the list beside the editor over the footer.
+class _WindowFrame extends StatelessWidget {
+  const _WindowFrame({
+    required this.controller,
+    required this.openUrl,
+    required this.command,
+    required this.count,
+    required this.marked,
+    required this.fieldSpan,
+  });
+
+  final RevsetConfigsWindowController controller;
+  final OpenUrl openUrl;
+  final String command;
+  final RevsetCount? count;
+  final int? marked;
+  final TextRange? fieldSpan;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return Focus(
+      focusNode: controller._root,
+      onKeyEvent: controller._onKey,
+      child: ZsWindowScaffold(
+        title: s.revsetConfigsTitle,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(right: BorderSide(color: colors.flBorder)),
+                    ),
+                    child: SizedBox(
+                      width: RevsetConfigsWindow.listWidth,
+                      child: _List(controller: controller),
+                    ),
+                  ),
+                  Expanded(
+                    child: _Editor(
+                      controller: controller,
+                      command: command,
+                      count: count,
+                      marked: marked,
+                      fieldSpan: fieldSpan,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _Footer(controller: controller, openUrl: openUrl),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// The list: its toolbar (Add, Remove, Duplicate, Move up, Move down) over the built-in and the custom entries.
 class _List extends StatelessWidget {
   const _List({required this.controller});
@@ -581,12 +651,7 @@ class _List extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final RevsetConfigsDraft draft = controller.draft;
-    final String? initialFocus = controller._initialFocus;
-    final int index = draft.currentIndex;
-    final List<RevsetConfiguration> configs = draft.configs;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -596,114 +661,172 @@ class _List extends StatelessWidget {
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Row(
-              spacing: 2,
-              children: <Widget>[
-                ZsIconButton(
-                  icon: ZI.plus,
-                  label: s.revsetConfigsAdd,
-                  size: ZsIconButtonSize.sm,
-                  onPressed: () => controller._add(s.revsetConfigsNewName),
-                  identifier: 'revset-configs-add',
-                ),
-                ZsIconButton(
-                  icon: ZI.minus,
-                  label: s.revsetConfigsRemove,
-                  size: ZsIconButtonSize.sm,
-                  onPressed: index < 0 ? null : draft.remove,
-                  identifier: 'revset-configs-remove',
-                ),
-                ZsIconButton(
-                  icon: ZI.copy,
-                  label: s.revsetConfigsDuplicate,
-                  size: ZsIconButtonSize.sm,
-                  onPressed: index < 0 ? null : () => controller._duplicate(configs[index].name, s),
-                  identifier: 'revset-configs-duplicate',
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: SizedBox(width: 1, height: 16, child: ColoredBox(color: colors.flBorder)),
-                ),
-                ZsIconButton(
-                  icon: ZI.chevronUp,
-                  label: s.revsetConfigsMoveUp,
-                  size: ZsIconButtonSize.sm,
-                  onPressed: index <= 0 ? null : () => draft.move(-1),
-                  identifier: 'revset-configs-up',
-                ),
-                ZsIconButton(
-                  icon: ZI.chevronDown,
-                  label: s.revsetConfigsMoveDown,
-                  size: ZsIconButtonSize.sm,
-                  onPressed: index < 0 || index >= configs.length - 1 ? null : () => draft.move(1),
-                  identifier: 'revset-configs-down',
-                ),
-              ],
-            ),
+            child: _ListToolbar(controller: controller),
           ),
         ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
-            children: <Widget>[
-              _Section(s.revsetConfigsBuiltIn),
-              _ListItem(
-                on: draft.selected == revsetDefaultLog,
-                onPressed: () => draft.select(revsetDefaultLog),
-                identifier: 'revset-configs-item-log',
-                autofocus: initialFocus == revsetDefaultLog,
-                name: const _Code('jj log', builtIn: true), // l10n-ignore: jj command
-                tag: _HomeTag(on: draft.home == revsetDefaultLog),
-              ),
-              _ListItem(
-                on: draft.selected == revsetDefaultAll,
-                onPressed: () => draft.select(revsetDefaultAll),
-                identifier: 'revset-configs-item-all',
-                autofocus: initialFocus == revsetDefaultAll,
-                name: _Code(jjLogCommand(GraphAllView.expression), builtIn: true),
-                tag: _HomeTag(on: draft.home == revsetDefaultAll),
-              ),
-              _Section(s.revsetConfigsCustom),
-              for (final RevsetConfiguration c in configs)
-                _ListItem(
-                  on: draft.selected == c.id,
-                  onPressed: () => draft.select(c.id),
-                  identifier: 'revset-configs-item-${c.id}',
-                  autofocus: initialFocus == c.id,
-                  name: Text(
-                    c.name.isEmpty ? s.revsetConfigsUnnamed : c.name,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: _sans(ZsType.fsBase).copyWith(color: colors.text),
-                  ),
-                  tag: _HomeTag(on: draft.home == c.id),
-                  detail: Text(
-                    revsetConfigText(c),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: _mono(ZsType.fsSm).copyWith(color: colors.textDim),
-                  ),
-                ),
-              if (configs.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: ZsButton(
-                      label: s.revsetConfigsAdd,
-                      icon: ZI.plus,
-                      variant: ZsButtonVariant.ghost,
-                      onPressed: () => controller._add(s.revsetConfigsNewName),
-                      identifier: 'revset-configs-list-add',
-                    ),
-                  ),
-                ),
-            ],
-          ),
+        Expanded(child: _ListEntries(controller: controller)),
+      ],
+    );
+  }
+}
+
+/// The list's toolbar buttons: Add, Remove, Duplicate, Move up, Move down.
+class _ListToolbar extends StatelessWidget {
+  const _ListToolbar({required this.controller});
+
+  final RevsetConfigsWindowController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final RevsetConfigsDraft draft = controller.draft;
+    final int index = draft.currentIndex;
+    final List<RevsetConfiguration> configs = draft.configs;
+    return Row(
+      spacing: 2,
+      children: <Widget>[
+        ZsIconButton(
+          icon: ZI.plus,
+          label: s.revsetConfigsAdd,
+          size: ZsIconButtonSize.sm,
+          onPressed: () => controller._add(s.revsetConfigsNewName),
+          identifier: 'revset-configs-add',
+        ),
+        ZsIconButton(
+          icon: ZI.minus,
+          label: s.revsetConfigsRemove,
+          size: ZsIconButtonSize.sm,
+          onPressed: index < 0 ? null : draft.remove,
+          identifier: 'revset-configs-remove',
+        ),
+        ZsIconButton(
+          icon: ZI.copy,
+          label: s.revsetConfigsDuplicate,
+          size: ZsIconButtonSize.sm,
+          onPressed: index < 0 ? null : () => controller._duplicate(configs[index].name, s),
+          identifier: 'revset-configs-duplicate',
+        ),
+        const _ToolbarDivider(),
+        ZsIconButton(
+          icon: ZI.chevronUp,
+          label: s.revsetConfigsMoveUp,
+          size: ZsIconButtonSize.sm,
+          onPressed: index <= 0 ? null : () => draft.move(-1),
+          identifier: 'revset-configs-up',
+        ),
+        ZsIconButton(
+          icon: ZI.chevronDown,
+          label: s.revsetConfigsMoveDown,
+          size: ZsIconButtonSize.sm,
+          onPressed: index < 0 || index >= configs.length - 1 ? null : () => draft.move(1),
+          identifier: 'revset-configs-down',
         ),
       ],
+    );
+  }
+}
+
+/// The 1 px rule between the toolbar's edit and move buttons.
+class _ToolbarDivider extends StatelessWidget {
+  const _ToolbarDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: SizedBox(width: 1, height: 16, child: ColoredBox(color: colors.flBorder)),
+    );
+  }
+}
+
+/// The list's entries: the built-in ones, then the custom ones (or an Add button while there are none).
+class _ListEntries extends StatelessWidget {
+  const _ListEntries({required this.controller});
+
+  final RevsetConfigsWindowController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final RevsetConfigsDraft draft = controller.draft;
+    final String? initialFocus = controller._initialFocus;
+    final List<RevsetConfiguration> configs = draft.configs;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+      children: <Widget>[
+        _Section(s.revsetConfigsBuiltIn),
+        _ListItem(
+          on: draft.selected == revsetDefaultLog,
+          onPressed: () => draft.select(revsetDefaultLog),
+          identifier: 'revset-configs-item-log',
+          autofocus: initialFocus == revsetDefaultLog,
+          name: const _Code('jj log', builtIn: true), // l10n-ignore: jj command
+          tag: _HomeTag(on: draft.home == revsetDefaultLog),
+        ),
+        _ListItem(
+          on: draft.selected == revsetDefaultAll,
+          onPressed: () => draft.select(revsetDefaultAll),
+          identifier: 'revset-configs-item-all',
+          autofocus: initialFocus == revsetDefaultAll,
+          name: _Code(jjLogCommand(GraphAllView.expression), builtIn: true),
+          tag: _HomeTag(on: draft.home == revsetDefaultAll),
+        ),
+        _Section(s.revsetConfigsCustom),
+        for (final RevsetConfiguration c in configs) _ConfigItem(draft: draft, config: c, initialFocus: initialFocus),
+        if (configs.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ZsButton(
+                label: s.revsetConfigsAdd,
+                icon: ZI.plus,
+                variant: ZsButtonVariant.ghost,
+                onPressed: () => controller._add(s.revsetConfigsNewName),
+                identifier: 'revset-configs-list-add',
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The list entry of the custom configuration [config]: its name over its expression; [initialFocus] is the entry
+/// that takes the window's first focus.
+class _ConfigItem extends StatelessWidget {
+  const _ConfigItem({required this.draft, required this.config, required this.initialFocus});
+
+  final RevsetConfigsDraft draft;
+  final RevsetConfiguration config;
+  final String? initialFocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final RevsetConfiguration c = config;
+    return _ListItem(
+      on: draft.selected == c.id,
+      onPressed: () => draft.select(c.id),
+      identifier: 'revset-configs-item-${c.id}',
+      autofocus: initialFocus == c.id,
+      name: Text(
+        c.name.isEmpty ? s.revsetConfigsUnnamed : c.name,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: _sans(ZsType.fsBase).copyWith(color: colors.text),
+      ),
+      tag: _HomeTag(on: draft.home == c.id),
+      detail: Text(
+        revsetConfigText(c),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: _mono(ZsType.fsSm).copyWith(color: colors.textDim),
+      ),
     );
   }
 }
@@ -747,28 +870,12 @@ class _Editor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final RevsetConfigsDraft draft = controller.draft;
     final String? selected = draft.selected;
     final RevsetConfiguration? current = draft.current;
     if (selected == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 12,
-          children: <Widget>[
-            Text(s.revsetConfigsEmpty, style: _sans(ZsType.fsBase).copyWith(color: colors.textDim)),
-            ZsButton(
-              label: s.revsetConfigsAdd,
-              icon: ZI.plus,
-              size: ZsButtonSize.md,
-              onPressed: () => controller._add(s.revsetConfigsNewName),
-              identifier: 'revset-configs-empty-add',
-            ),
-          ],
-        ),
-      );
+      return _EditorEmpty(controller: controller);
     }
     final TextStyle label = _sans(ZsType.fsMd).copyWith(color: colors.textMuted);
     return ZsScrollArea(
@@ -780,24 +887,7 @@ class _Editor extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 22,
           children: <Widget>[
-            Row(
-              spacing: 12,
-              children: <Widget>[
-                Text(s.revsetConfigsName, style: label),
-                Expanded(
-                  child: current != null
-                      ? ZsTextField(
-                          controller: controller._name,
-                          focusNode: controller._nameFocus,
-                          size: ZsTextFieldSize.md,
-                          label: s.revsetConfigsName,
-                          onChanged: (name) => draft.edit((c) => c.copyWith(name: name)),
-                          identifier: 'revset-configs-name',
-                        )
-                      : _BuiltInName(selected),
-                ),
-              ],
-            ),
+            _NameRow(controller: controller, selected: selected, custom: current != null, label: label),
             _HomeRow(draft: draft),
             if (current != null)
               _Filters(
@@ -811,6 +901,70 @@ class _Editor extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The editor while nothing is selected: the hint and an Add button.
+class _EditorEmpty extends StatelessWidget {
+  const _EditorEmpty({required this.controller});
+
+  final RevsetConfigsWindowController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: <Widget>[
+          Text(s.revsetConfigsEmpty, style: _sans(ZsType.fsBase).copyWith(color: colors.textDim)),
+          ZsButton(
+            label: s.revsetConfigsAdd,
+            icon: ZI.plus,
+            size: ZsButtonSize.md,
+            onPressed: () => controller._add(s.revsetConfigsNewName),
+            identifier: 'revset-configs-empty-add',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The editor's Name row: the name field of a [custom] configuration, else the built-in entry [selected]'s name;
+/// [label] is the editor's label style.
+class _NameRow extends StatelessWidget {
+  const _NameRow({required this.controller, required this.selected, required this.custom, required this.label});
+
+  final RevsetConfigsWindowController controller;
+  final String selected;
+  final bool custom;
+  final TextStyle label;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final RevsetConfigsDraft draft = controller.draft;
+    return Row(
+      spacing: 12,
+      children: <Widget>[
+        Text(s.revsetConfigsName, style: label),
+        Expanded(
+          child: custom
+              ? ZsTextField(
+                  controller: controller._name,
+                  focusNode: controller._nameFocus,
+                  size: ZsTextFieldSize.md,
+                  label: s.revsetConfigsName,
+                  onChanged: (name) => draft.edit((c) => c.copyWith(name: name)),
+                  identifier: 'revset-configs-name',
+                )
+              : _BuiltInName(selected),
+        ),
+      ],
     );
   }
 }
@@ -930,32 +1084,7 @@ class _Filters extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: <Widget>[
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 26),
-          child: Row(
-            spacing: 12,
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  s.revsetConfigsFilters,
-                  style: sansMd.copyWith(color: colors.textMuted),
-                ),
-              ),
-              if (rules.length > 1)
-                ZsSegmented<RevsetCombine>(
-                  label: s.revsetConfigsCombine,
-                  size: ZsSegmentedSize.sm,
-                  value: current.op,
-                  segments: <ZsSegment<RevsetCombine>>[
-                    ZsSegment<RevsetCombine>(value: RevsetCombine.and, label: s.revsetConfigsMatchAll),
-                    ZsSegment<RevsetCombine>(value: RevsetCombine.or, label: s.revsetConfigsMatchAny),
-                  ],
-                  onChanged: (op) => draft.edit((c) => c.copyWith(op: op)),
-                  identifier: 'revset-configs-combine',
-                ),
-            ],
-          ),
-        ),
+        _FiltersHeader(draft: draft, current: current),
         if (rules.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -980,23 +1109,76 @@ class _Filters extends StatelessWidget {
                 ),
             ],
           ),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: <Widget>[
-            for (final RevsetRuleFunction fn in RevsetRuleFunction.values)
-              ZsTooltip(
-                message: s.revsetConfigsHint(fn.name),
-                child: ZsChip(
-                  label: fn.name,
-                  kind: ZsChipKind.add,
-                  mono: true,
-                  onPressed: () => draft.addRule(fn),
-                  identifier: 'revset-configs-add-${fn.name}',
-                ),
-              ),
-          ],
-        ),
+        _AddRuleChips(draft: draft),
+      ],
+    );
+  }
+}
+
+/// The rules' heading, with Match all / any while [current] has more than one rule.
+class _FiltersHeader extends StatelessWidget {
+  const _FiltersHeader({required this.draft, required this.current});
+
+  final RevsetConfigsDraft draft;
+  final RevsetConfiguration current;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 26),
+      child: Row(
+        spacing: 12,
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              s.revsetConfigsFilters,
+              style: _sans(ZsType.fsMd).copyWith(color: colors.textMuted),
+            ),
+          ),
+          if (current.rules.length > 1)
+            ZsSegmented<RevsetCombine>(
+              label: s.revsetConfigsCombine,
+              size: ZsSegmentedSize.sm,
+              value: current.op,
+              segments: <ZsSegment<RevsetCombine>>[
+                ZsSegment<RevsetCombine>(value: RevsetCombine.and, label: s.revsetConfigsMatchAll),
+                ZsSegment<RevsetCombine>(value: RevsetCombine.or, label: s.revsetConfigsMatchAny),
+              ],
+              onChanged: (op) => draft.edit((c) => c.copyWith(op: op)),
+              identifier: 'revset-configs-combine',
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A chip per rule function that adds a rule of it.
+class _AddRuleChips extends StatelessWidget {
+  const _AddRuleChips({required this.draft});
+
+  final RevsetConfigsDraft draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: <Widget>[
+        for (final RevsetRuleFunction fn in RevsetRuleFunction.values)
+          ZsTooltip(
+            message: s.revsetConfigsHint(fn.name),
+            child: ZsChip(
+              label: fn.name,
+              kind: ZsChipKind.add,
+              mono: true,
+              onPressed: () => draft.addRule(fn),
+              identifier: 'revset-configs-add-${fn.name}',
+            ),
+          ),
       ],
     );
   }
@@ -1033,19 +1215,11 @@ class _Rule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
     final RevsetConfigsDraft draft = controller.draft;
     final int i = index;
     final ZanshinFfiException? error = this.error;
-    final files = rule.fn == RevsetRuleFunction.files;
     final raw = rule.fn == RevsetRuleFunction.revset;
-    final ZsTextEditingController? value = i < controller._values.length ? controller._values[i] : null;
     final String hint = s.revsetConfigsHint(rule.fn.name);
-    final placeholder = raw
-        ? 'trunk()..@' // l10n-ignore: an example revset
-        : files
-        ? (rule.mode == RevsetRuleMode.glob ? 'lib/**/*.dart' : 'app/lib/main.dart') // l10n-ignore: example paths
-        : hint;
     // A raw rule shows jj's one-line message and its similar names; a structured rule is only marked (Story 10.22).
     final List<String> candidates = error?.revsetError?.candidates ?? const <String>[];
     final String? errorText = !marked
@@ -1057,128 +1231,26 @@ class _Rule extends StatelessWidget {
             if (candidates.isNotEmpty)
               s.revsetConfigsDidYouMean(candidates.map((c) => '`$c`').join(', ')), // l10n-ignore: jj's quoting
           ].join('\n');
-    final String? email = controller._search?.userEmail;
-    final Widget body;
-    if (rule.fn == RevsetRuleFunction.mine) {
-      body = Expanded(
-        child: Padding(
-          padding: const EdgeInsets.only(left: 4),
-          child: Text.rich(
-            TextSpan(
-              children: <InlineSpan>[
-                TextSpan(text: '${s.revsetConfigsAuthoredBy} '),
-                TextSpan(
-                  text: email ?? '…', // l10n-ignore: a symbol
-                  style: TextStyle(color: marked ? colors.rem : colors.text, fontWeight: FontWeight.w500),
-                ),
-                TextSpan(
-                  text: ' · user.email', // l10n-ignore: jj's config key
-                  style: TextStyle(color: colors.textFaint),
-                ),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: _sans(ZsType.fsMd).copyWith(color: colors.textMuted),
-          ),
-        ),
-      );
-    } else {
-      body = Expanded(
-        child: Row(
-          spacing: 6,
-          children: <Widget>[
-            if (!raw)
-              SizedBox(
-                width: 128,
-                child: ZsSelect<RevsetRuleMode>(
-                  label: s.revsetConfigsMatch,
-                  value: rule.mode,
-                  options: <ZsSelectEntry<RevsetRuleMode>>[
-                    for (final RevsetRuleMode m in files ? _pathModes : _textModes)
-                      ZsSelectOption<RevsetRuleMode>(
-                        value: m,
-                        label: s.revsetConfigsMode(files && m == RevsetRuleMode.glob ? 'fileGlob' : m.name),
-                      ),
-                  ],
-                  onChanged: (m) => draft.setRule(i, rule.copyWith(mode: m)),
-                  identifier: 'revset-configs-rule-$i-mode',
-                ),
-              ),
-            Expanded(
-              child: ZsTextField(
-                controller: value,
-                mono: true,
-                size: ZsTextFieldSize.md,
-                placeholder: placeholder,
-                error: errorText,
-                errorRange: errorSpan,
-                onChanged: (v) => draft.setRule(i, rule.copyWith(value: v)),
-                identifier: 'revset-configs-rule-$i-value',
-              ),
-            ),
-            if (!files && !raw)
-              ZsTooltip(
-                message: s.revsetConfigsCaseInsensitive,
-                child: ZsChip(
-                  label: 'Aa', // l10n-ignore: a symbol
-                  mono: true,
-                  size: ZsChipSize.sm,
-                  on: rule.ci,
-                  onChanged: (ci) => draft.setRule(i, rule.copyWith(ci: ci)),
-                  identifier: 'revset-configs-rule-$i-ci',
-                ),
-              ),
-          ],
-        ),
-      );
-    }
     return Semantics(
       identifier: 'revset-configs-rule-$i',
       container: true,
       child: Row(
         spacing: 6,
         children: <Widget>[
-          // The DS's 52 px column as a minimum: "~ not" may be wider in some fonts.
-          ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 52),
-            child: ZsTooltip(
-              message: rule.not ? s.revsetConfigsNotOnTooltip : s.revsetConfigsNotOffTooltip,
-              child: ZsChip(
-                label: rule.not ? s.revsetConfigsNot : s.revsetConfigsIs,
-                kind: ZsChipKind.not,
-                mono: true,
-                on: rule.not,
-                onChanged: (not) => draft.setRule(i, rule.copyWith(not: not)),
-                identifier: 'revset-configs-rule-$i-not',
-              ),
-            ),
+          _NotChip(draft: draft, index: i, rule: rule),
+          _FunctionSelect(draft: draft, index: i, rule: rule, hint: hint),
+          Expanded(
+            child: rule.fn == RevsetRuleFunction.mine
+                ? _MineValue(email: controller._search?.userEmail, marked: marked)
+                : _MatchValue(
+                    controller: controller,
+                    index: i,
+                    rule: rule,
+                    hint: hint,
+                    errorText: errorText,
+                    errorSpan: errorSpan,
+                  ),
           ),
-          SizedBox(
-            width: 124,
-            child: ZsTooltip(
-              message: hint,
-              child: ZsSelect<RevsetRuleFunction>(
-                label: s.revsetConfigsFunction,
-                mono: true,
-                value: rule.fn,
-                options: <ZsSelectEntry<RevsetRuleFunction>>[
-                  for (final RevsetRuleFunction fn in RevsetRuleFunction.values)
-                    ZsSelectOption<RevsetRuleFunction>(
-                      value: fn,
-                      label: fn == RevsetRuleFunction.revset
-                          ? fn.name
-                          : '${fn.name}()', // l10n-ignore: jj revset function
-                      text: fn.name,
-                      mono: true,
-                    ),
-                ],
-                onChanged: (fn) => draft.setRuleFunction(i, fn),
-                identifier: 'revset-configs-rule-$i-fn',
-              ),
-            ),
-          ),
-          body,
           ZsIconButton(
             icon: ZI.close,
             label: s.revsetConfigsRemoveFilter,
@@ -1187,6 +1259,220 @@ class _Rule extends StatelessWidget {
             identifier: 'revset-configs-rule-$i-remove',
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Rule [index]'s not chip: `~ not` while [rule] is negated, else `is`.
+class _NotChip extends StatelessWidget {
+  const _NotChip({required this.draft, required this.index, required this.rule});
+
+  final RevsetConfigsDraft draft;
+  final int index;
+  final RevsetRule rule;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final int i = index;
+    // The DS's 52 px column as a minimum: "~ not" may be wider in some fonts.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 52),
+      child: ZsTooltip(
+        message: rule.not ? s.revsetConfigsNotOnTooltip : s.revsetConfigsNotOffTooltip,
+        child: ZsChip(
+          label: rule.not ? s.revsetConfigsNot : s.revsetConfigsIs,
+          kind: ZsChipKind.not,
+          mono: true,
+          on: rule.not,
+          onChanged: (not) => draft.setRule(i, rule.copyWith(not: not)),
+          identifier: 'revset-configs-rule-$i-not',
+        ),
+      ),
+    );
+  }
+}
+
+/// Rule [index]'s function select, with the function's [hint] as its tooltip.
+class _FunctionSelect extends StatelessWidget {
+  const _FunctionSelect({required this.draft, required this.index, required this.rule, required this.hint});
+
+  final RevsetConfigsDraft draft;
+  final int index;
+  final RevsetRule rule;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final int i = index;
+    return SizedBox(
+      width: 124,
+      child: ZsTooltip(
+        message: hint,
+        child: ZsSelect<RevsetRuleFunction>(
+          label: s.revsetConfigsFunction,
+          mono: true,
+          value: rule.fn,
+          options: <ZsSelectEntry<RevsetRuleFunction>>[
+            for (final RevsetRuleFunction fn in RevsetRuleFunction.values)
+              ZsSelectOption<RevsetRuleFunction>(
+                value: fn,
+                label: fn == RevsetRuleFunction.revset ? fn.name : '${fn.name}()', // l10n-ignore: jj revset function
+                text: fn.name,
+                mono: true,
+              ),
+          ],
+          onChanged: (fn) => draft.setRuleFunction(i, fn),
+          identifier: 'revset-configs-rule-$i-fn',
+        ),
+      ),
+    );
+  }
+}
+
+/// A `mine()` rule's value: the author's [email] (`user.email`), in the error colour while the rule is [marked].
+class _MineValue extends StatelessWidget {
+  const _MineValue({required this.email, required this.marked});
+
+  final String? email;
+  final bool marked;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text.rich(
+        TextSpan(
+          children: <InlineSpan>[
+            TextSpan(text: '${s.revsetConfigsAuthoredBy} '),
+            TextSpan(
+              text: email ?? '…', // l10n-ignore: a symbol
+              style: TextStyle(color: marked ? colors.rem : colors.text, fontWeight: FontWeight.w500),
+            ),
+            TextSpan(
+              text: ' · user.email', // l10n-ignore: jj's config key
+              style: TextStyle(color: colors.textFaint),
+            ),
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: _sans(ZsType.fsMd).copyWith(color: colors.textMuted),
+      ),
+    );
+  }
+}
+
+/// Rule [index]'s match mode, value field (with [errorText] and [errorSpan]) and case switch; [hint] is the
+/// function's hint, the field's placeholder where no example fits.
+class _MatchValue extends StatelessWidget {
+  const _MatchValue({
+    required this.controller,
+    required this.index,
+    required this.rule,
+    required this.hint,
+    required this.errorText,
+    required this.errorSpan,
+  });
+
+  final RevsetConfigsWindowController controller;
+  final int index;
+  final RevsetRule rule;
+  final String hint;
+  final String? errorText;
+  final TextRange? errorSpan;
+
+  @override
+  Widget build(BuildContext context) {
+    final RevsetConfigsDraft draft = controller.draft;
+    final int i = index;
+    final files = rule.fn == RevsetRuleFunction.files;
+    final raw = rule.fn == RevsetRuleFunction.revset;
+    final ZsTextEditingController? value = i < controller._values.length ? controller._values[i] : null;
+    final String placeholder = raw
+        ? 'trunk()..@' // l10n-ignore: an example revset
+        : files
+        ? (rule.mode == RevsetRuleMode.glob ? 'lib/**/*.dart' : 'app/lib/main.dart') // l10n-ignore: example paths
+        : hint;
+    return Row(
+      spacing: 6,
+      children: <Widget>[
+        if (!raw) _ModeSelect(draft: draft, index: i, rule: rule, files: files),
+        Expanded(
+          child: ZsTextField(
+            controller: value,
+            mono: true,
+            size: ZsTextFieldSize.md,
+            placeholder: placeholder,
+            error: errorText,
+            errorRange: errorSpan,
+            onChanged: (v) => draft.setRule(i, rule.copyWith(value: v)),
+            identifier: 'revset-configs-rule-$i-value',
+          ),
+        ),
+        if (!files && !raw) _CaseChip(draft: draft, index: i, rule: rule),
+      ],
+    );
+  }
+}
+
+/// Rule [index]'s match mode: a path mode for a [files] rule, else a text mode.
+class _ModeSelect extends StatelessWidget {
+  const _ModeSelect({required this.draft, required this.index, required this.rule, required this.files});
+
+  final RevsetConfigsDraft draft;
+  final int index;
+  final RevsetRule rule;
+  final bool files;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final int i = index;
+    return SizedBox(
+      width: 128,
+      child: ZsSelect<RevsetRuleMode>(
+        label: s.revsetConfigsMatch,
+        value: rule.mode,
+        options: <ZsSelectEntry<RevsetRuleMode>>[
+          for (final RevsetRuleMode m in files ? _Rule._pathModes : _Rule._textModes)
+            ZsSelectOption<RevsetRuleMode>(
+              value: m,
+              label: s.revsetConfigsMode(files && m == RevsetRuleMode.glob ? 'fileGlob' : m.name),
+            ),
+        ],
+        onChanged: (m) => draft.setRule(i, rule.copyWith(mode: m)),
+        identifier: 'revset-configs-rule-$i-mode',
+      ),
+    );
+  }
+}
+
+/// Rule [index]'s case-insensitive switch.
+class _CaseChip extends StatelessWidget {
+  const _CaseChip({required this.draft, required this.index, required this.rule});
+
+  final RevsetConfigsDraft draft;
+  final int index;
+  final RevsetRule rule;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final int i = index;
+    return ZsTooltip(
+      message: s.revsetConfigsCaseInsensitive,
+      child: ZsChip(
+        label: 'Aa', // l10n-ignore: a symbol
+        mono: true,
+        size: ZsChipSize.sm,
+        on: rule.ci,
+        onChanged: (ci) => draft.setRule(i, rule.copyWith(ci: ci)),
+        identifier: 'revset-configs-rule-$i-ci',
       ),
     );
   }
@@ -1207,9 +1493,118 @@ class _PreviewBlock extends StatelessWidget {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: <Widget>[
+        Text(s.revsetConfigsCommand, style: label),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.codeBg,
+            border: Border.all(color: colors.flBorder),
+            borderRadius: BorderRadius.circular(metrics.radiusWell),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _CommandLine(command: command),
+              _CountRow(controller: controller, command: command, count: count),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The preview's [command] after its prompt.
+class _CommandLine extends StatelessWidget {
+  const _CommandLine({required this.command});
+
+  final String command;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Semantics(
+        identifier: 'revset-configs-command',
+        child: Text.rich(
+          TextSpan(
+            children: <InlineSpan>[
+              TextSpan(
+                text: '❯ ', // l10n-ignore: a prompt symbol
+                style: _mono(ZsType.fsMd, height: 1.55).copyWith(color: colors.textFaint),
+              ),
+              TextSpan(text: command),
+            ],
+          ),
+          style: _mono(ZsType.fsControl, height: 1.55).copyWith(color: colors.text),
+        ),
+      ),
+    );
+  }
+}
+
+/// The preview's bottom row: [count] of the project's commits (or the count's error) beside Copy for [command].
+class _CountRow extends StatelessWidget {
+  const _CountRow({required this.controller, required this.command, required this.count});
+
+  final RevsetConfigsWindowController controller;
+  final String command;
+  final RevsetCount? count;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.flBorder)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+        child: Row(
+          spacing: 10,
+          children: <Widget>[
+            Expanded(
+              child: Semantics(
+                identifier: 'revset-configs-count',
+                child: DefaultTextStyle.merge(
+                  style: _sans(ZsType.fsMd).copyWith(color: colors.textDim),
+                  child: _CountStatus(count: count, total: controller._model?.total, colors: colors),
+                ),
+              ),
+            ),
+            ZsLink(
+              label: controller._copied ? s.revsetConfigsCopied : s.revsetConfigsCopy,
+              quiet: true,
+              onPressed: command.isEmpty ? null : () => controller._copy(command, ZsMotion.of(context).durCopied),
+              identifier: 'revset-configs-copy',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// [count] of the [total] commits, or the count's error; nothing while either is unknown. [colors] are read above
+/// the count's text style.
+class _CountStatus extends StatelessWidget {
+  const _CountStatus({required this.count, required this.total, required this.colors});
+
+  final RevsetCount? count;
+  final int? total;
+  final ZsColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
     final ZanshinFfiException? error = count?.error;
-    final int? total = controller._model?.total;
-    final Widget status = switch (count) {
+    final int? total = this.total;
+    return switch (count) {
       _ when error != null => Text(
         error.revsetError?.message ?? error.context ?? error.code,
         maxLines: 2,
@@ -1229,73 +1624,6 @@ class _PreviewBlock extends StatelessWidget {
       ),
       _ => const SizedBox.shrink(),
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: <Widget>[
-        Text(s.revsetConfigsCommand, style: label),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.codeBg,
-            border: Border.all(color: colors.flBorder),
-            borderRadius: BorderRadius.circular(metrics.radiusWell),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Semantics(
-                  identifier: 'revset-configs-command',
-                  child: Text.rich(
-                    TextSpan(
-                      children: <InlineSpan>[
-                        TextSpan(
-                          text: '❯ ', // l10n-ignore: a prompt symbol
-                          style: _mono(ZsType.fsMd, height: 1.55).copyWith(color: colors.textFaint),
-                        ),
-                        TextSpan(text: command),
-                      ],
-                    ),
-                    style: _mono(ZsType.fsControl, height: 1.55).copyWith(color: colors.text),
-                  ),
-                ),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: colors.flBorder)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
-                  child: Row(
-                    spacing: 10,
-                    children: <Widget>[
-                      Expanded(
-                        child: Semantics(
-                          identifier: 'revset-configs-count',
-                          child: DefaultTextStyle.merge(
-                            style: _sans(ZsType.fsMd).copyWith(color: colors.textDim),
-                            child: status,
-                          ),
-                        ),
-                      ),
-                      ZsLink(
-                        label: controller._copied ? s.revsetConfigsCopied : s.revsetConfigsCopy,
-                        quiet: true,
-                        onPressed: command.isEmpty
-                            ? null
-                            : () => controller._copy(command, ZsMotion.of(context).durCopied),
-                        identifier: 'revset-configs-copy',
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
   }
 }
 
@@ -1468,34 +1796,16 @@ class _ListItem extends StatelessWidget {
                 visible:
                     Focus.of(context).hasFocus && FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
                 radius: metrics.radiusMd,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: on
-                        ? (pressed ? colors.accentSoftHi : colors.accentSoft)
-                        : pressed
-                        ? colors.flOn
-                        : hovered && !inactive
-                        ? colors.flHover
-                        : const Color(0x00000000),
-                    borderRadius: BorderRadius.circular(metrics.radiusMd),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 2,
-                      children: <Widget>[
-                        Row(
-                          spacing: 6,
-                          children: <Widget>[
-                            Flexible(child: name),
-                            tag,
-                          ],
-                        ),
-                        ?detail,
-                      ],
-                    ),
-                  ),
+                child: _ListItemFill(
+                  on: on,
+                  hovered: hovered,
+                  pressed: pressed,
+                  inactive: inactive,
+                  colors: colors,
+                  radius: metrics.radiusMd,
+                  name: name,
+                  tag: tag,
+                  detail: detail,
                 ),
               ),
             ),
@@ -1504,6 +1814,63 @@ class _ListItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A list entry's fill for its state ([on], [hovered], [pressed]; no hover while the window is [inactive]) around
+/// [name] and [tag] over an optional [detail]. [colors] and [radius] are the entry's.
+class _ListItemFill extends StatelessWidget {
+  const _ListItemFill({
+    required this.on,
+    required this.hovered,
+    required this.pressed,
+    required this.inactive,
+    required this.colors,
+    required this.radius,
+    required this.name,
+    required this.tag,
+    required this.detail,
+  });
+
+  final bool on;
+  final bool hovered;
+  final bool pressed;
+  final bool inactive;
+  final ZsColors colors;
+  final double radius;
+  final Widget name;
+  final Widget tag;
+  final Widget? detail;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: on
+          ? (pressed ? colors.accentSoftHi : colors.accentSoft)
+          : pressed
+          ? colors.flOn
+          : hovered && !inactive
+          ? colors.flHover
+          : const Color(0x00000000),
+      borderRadius: BorderRadius.circular(radius),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 2,
+        children: <Widget>[
+          Row(
+            spacing: 6,
+            children: <Widget>[
+              Flexible(child: name),
+              tag,
+            ],
+          ),
+          ?detail,
+        ],
+      ),
+    ),
+  );
 }
 
 /// A click on a list entry focuses it, so the arrow keys continue from it, then presses it. [context] lies below the

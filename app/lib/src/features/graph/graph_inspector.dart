@@ -46,6 +46,7 @@ import 'immutable_reason_builder.dart';
 import 'inspector_check.dart';
 import 'inspector_check_gutter.dart';
 import 'inspector_check_reveal.dart';
+import 'inspector_diff_hunk.dart' show InspectorPartSource;
 import 'inspector_diff_view.dart';
 import 'inspector_file_row.dart';
 import 'inspector_folder_row.dart';
@@ -1243,36 +1244,38 @@ class InspectorViewModel extends ChangeNotifier {
       _focusError = null;
       return;
     }
-    final DiffWhitespace mode = diffWhitespaceOf(_whitespace);
-    unawaited(() async {
-      try {
-        final List<Diff> diffs = await Future.wait<Diff>(<Future<Diff>>[
-          details.diff(commitId, paths: <String>[path]),
-          if (mode != DiffWhitespace.exact) details.diff(commitId, paths: <String>[path], whitespace: mode),
-        ]);
-        FileDiff? fileOf(Diff diff) => diff.files.where((file) => file.path == path).firstOrNull;
-        if (serial == _focusSerial) {
-          _focusedDiff = fileOf(diffs.first);
-          _focusedRevision = _focusedDiff == null ? null : (commitId: commitId, whitespace: mode);
-          _focusedIgnoring = diffs.length > 1 ? ignoringOf(path, fileOf(diffs.last)) : null;
-          _previousDiff = null;
-          _previousIgnoring = null;
-          _focusError = null;
-          _notify();
-        }
-      } on ZanshinFfiException catch (error) {
-        _log.warning('diff refused: ${error.code}');
-        if (serial == _focusSerial) {
-          _focusedDiff = null;
-          _focusedRevision = null;
-          _focusedIgnoring = null;
-          _previousDiff = null;
-          _previousIgnoring = null;
-          _focusError = error;
-          _notify();
-        }
+    unawaited(_readFocus(serial, path, commitId, diffWhitespaceOf(_whitespace)));
+  }
+
+  /// [_loadFocus]'s read of [path] at [commitId], exact and at [mode]; it shows while [serial] is still the focus's.
+  Future<void> _readFocus(int serial, String path, String commitId, DiffWhitespace mode) async {
+    try {
+      final List<Diff> diffs = await Future.wait<Diff>(<Future<Diff>>[
+        details.diff(commitId, paths: <String>[path]),
+        if (mode != DiffWhitespace.exact) details.diff(commitId, paths: <String>[path], whitespace: mode),
+      ]);
+      FileDiff? fileOf(Diff diff) => diff.files.where((file) => file.path == path).firstOrNull;
+      if (serial == _focusSerial) {
+        _focusedDiff = fileOf(diffs.first);
+        _focusedRevision = _focusedDiff == null ? null : (commitId: commitId, whitespace: mode);
+        _focusedIgnoring = diffs.length > 1 ? ignoringOf(path, fileOf(diffs.last)) : null;
+        _previousDiff = null;
+        _previousIgnoring = null;
+        _focusError = null;
+        _notify();
       }
-    }());
+    } on ZanshinFfiException catch (error) {
+      _log.warning('diff refused: ${error.code}');
+      if (serial == _focusSerial) {
+        _focusedDiff = null;
+        _focusedRevision = null;
+        _focusedIgnoring = null;
+        _previousDiff = null;
+        _previousIgnoring = null;
+        _focusError = error;
+        _notify();
+      }
+    }
   }
 
   /// The summary, or null when it is refused (no diff block).
@@ -1368,42 +1371,50 @@ class InspectorViewModel extends ChangeNotifier {
     if (verb == null || (verb != composerVerb && verb != composerAlternative)) {
       return null;
     }
-    final paragraphs = <String>[
-      for (final String paragraph in paragraphsOf(composerFields))
-        if (paragraph.characters case final chars when keep != null && chars.length > keep)
-          '${chars.take(keep)}…' // l10n-ignore: the ellipsis of a cut message
-        else
-          paragraph,
-    ];
+    final List<String> paragraphs = _composerParagraphs(keep);
     final commit = verb == ComposerVerb.commit;
     final String id = short ? graphShortId(at.layout, at.node) : key;
     final List<FileChange> files = _entry?.fileChanges ?? const <FileChange>[];
-    // A rename picked whole selects its source's removal too (deferred I1): `jj commit root:new root:old`.
-    String? source(FileChange file) => file.kind == FileChangeKind.renamed ? file.fromPath : null;
     if (_partial.isEmpty) {
-      final paths = <String>[
-        for (final FileChange file in files)
-          if (_picked.contains(file.path)) ...<String>[file.path, ?source(file)],
-      ];
+      final List<String> paths = _composerPaths(files);
       return commit
           ? GraphCommit(key, message: paragraphs, paths: allPicked ? const <String>[] : paths)
           : GraphSplit(id, message: paragraphs, paths: paths);
     }
-    final hunks = HunkChoice(
-      left: _entry?.parentTreeIds ?? const <String>[],
-      files: <FileSelection>[
-        for (final FileChange file in files)
-          if (_picked.contains(file.path)) ...<FileSelection>[
-            FileSelection.whole(file.path),
-            if (source(file) case final String from) FileSelection.whole(from),
-          ] else if (_partial[file.path] case final pick?)
-            _selection(file.path, pick),
-      ],
-    );
+    final HunkChoice hunks = _composerHunks(files);
     return commit
         ? GraphCommit(key, message: paragraphs, hunks: hunks)
         : GraphSplit(id, message: paragraphs, hunks: hunks);
   }
+
+  /// The composer's `-m` paragraphs, each cut to [keep] characters and an ellipsis when it is longer.
+  List<String> _composerParagraphs(int? keep) => <String>[
+    for (final String paragraph in paragraphsOf(composerFields))
+      if (paragraph.characters case final chars when keep != null && chars.length > keep)
+        '${chars.take(keep)}…' // l10n-ignore: the ellipsis of a cut message
+      else
+        paragraph,
+  ];
+
+  /// The paths of the picked [files]. A rename picked whole selects its source's removal too:
+  /// `jj commit root:new root:old`.
+  List<String> _composerPaths(List<FileChange> files) => <String>[
+    for (final FileChange file in files)
+      if (_picked.contains(file.path)) ...<String>[file.path, ?_renameSource(file)],
+  ];
+
+  /// The picked [files] as hunks: a whole pick (a rename with its source) and each partial pick's sections.
+  HunkChoice _composerHunks(List<FileChange> files) => HunkChoice(
+    left: _entry?.parentTreeIds ?? const <String>[],
+    files: <FileSelection>[
+      for (final FileChange file in files)
+        if (_picked.contains(file.path)) ...<FileSelection>[
+          FileSelection.whole(file.path),
+          if (_renameSource(file) case final String from) FileSelection.whole(from),
+        ] else if (_partial[file.path] case final pick?)
+          _selection(file.path, pick),
+    ],
+  );
 
   /// [path]'s partial [pick] as a selection, its keys in section order.
   FileSelection _selection(String path, ({Set<HunkKey> keys, bool mode}) pick) {
@@ -1616,39 +1627,7 @@ class InspectorViewModel extends ChangeNotifier {
       final ChangeActions? actions = await previews;
       final Diff? diff = await summary;
       if (serial == _serial) {
-        _entry = entry;
-        _actions = actions;
-        _summary = diff == null ? null : <String, FileDiff>{for (final FileDiff file in diff.files) file.path: file};
-        _changeId = changeId;
-        _commitId = commitId;
-        // A hidden or divergent node is keyed by its commit id: its change's other commits keep their marks.
-        if (diff != null && layout.keyOf(node) == changeId) {
-          _pruneViewed(changeId, diff.files);
-        }
-        final List<String> paths = _listed;
-        if (_pickedFor != _key) {
-          // Every change starts with nothing checked; on @ that commits everything ([commitsAll]).
-          _pickedFor = _key;
-          _picked.clear();
-          _partial.clear();
-        } else {
-          _picked.retainAll(paths);
-          _remapPartials();
-        }
-        // The focus stays on a still-shown file; a hidden one gives way to its nearest shown neighbour.
-        final String? current = _focused;
-        final String? focused = current != null && paths.contains(current) && _shown(current)
-            ? current
-            : _shownNear(current);
-        if (focused != _focused) {
-          _focusedDiff = null;
-          _previousDiff = null;
-          _focusedIgnoring = null;
-          _previousIgnoring = null;
-          _focusError = null;
-        }
-        _focused = focused;
-        _loadFocus();
+        _showFetched(layout, node, entry: entry, actions: actions, diff: diff, changeId: changeId, commitId: commitId);
       }
     } on ZanshinFfiException catch (error) {
       _log.warning('show refused: ${error.code}');
@@ -1664,6 +1643,52 @@ class InspectorViewModel extends ChangeNotifier {
         _notify();
       }
     }
+  }
+
+  /// Takes what [_fetch] read for [node] in [layout]: [entry], [actions] and the summary [diff] of [changeId] at
+  /// [commitId]. The picks and the focus keep what still applies, and the focused file's diff loads.
+  void _showFetched(
+    GraphLayout layout,
+    int node, {
+    required ShowEntry entry,
+    required ChangeActions? actions,
+    required Diff? diff,
+    required String changeId,
+    required String commitId,
+  }) {
+    _entry = entry;
+    _actions = actions;
+    _summary = diff == null ? null : <String, FileDiff>{for (final FileDiff file in diff.files) file.path: file};
+    _changeId = changeId;
+    _commitId = commitId;
+    // A hidden or divergent node is keyed by its commit id: its change's other commits keep their marks.
+    if (diff != null && layout.keyOf(node) == changeId) {
+      _pruneViewed(changeId, diff.files);
+    }
+    final List<String> paths = _listed;
+    if (_pickedFor != _key) {
+      // Every change starts with nothing checked; on @ that commits everything ([commitsAll]).
+      _pickedFor = _key;
+      _picked.clear();
+      _partial.clear();
+    } else {
+      _picked.retainAll(paths);
+      _remapPartials();
+    }
+    // The focus stays on a still-shown file; a hidden one gives way to its nearest shown neighbour.
+    final String? current = _focused;
+    final String? focused = current != null && paths.contains(current) && _shown(current)
+        ? current
+        : _shownNear(current);
+    if (focused != _focused) {
+      _focusedDiff = null;
+      _previousDiff = null;
+      _focusedIgnoring = null;
+      _previousIgnoring = null;
+      _focusError = null;
+    }
+    _focused = focused;
+    _loadFocus();
   }
 
   // Drops [changeId]'s marks of files it no longer lists or whose content changed (Story 10.37).
@@ -1851,114 +1876,262 @@ class _Panel extends StatelessWidget {
         focusNode: inspector.root,
         onKeyEvent: (_, event) => inspector.onKey(event, model, typing: _typing()),
         child: LayoutBuilder(
-          builder: (context, constraints) {
-            final bool wide = inspector.wideAt(constraints.maxWidth);
-            return ZsIsland(
-              shape: ZsIslandShape.panel,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  _Header(data: data, layout: layout, node: node, entry: entry, onClose: () => graph.select(null)),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, body) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          // The top part keeps its natural height up to 48 % of the body, then scrolls.
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxHeight: body.maxHeight * .48),
-                            child: ZsScrollArea(
-                              controller: inspector.scroll,
-                              label: strings.inspectorLabel,
-                              identifier: 'inspector-body',
-                              child: SingleChildScrollView(
-                                controller: inspector.scroll,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: <Widget>[
-                                    if (squashing != null)
-                                      _DescribeForm(
-                                        key: ValueKey<String>('squash ${data.key}'),
-                                        model: model,
-                                        changeKey: data.key,
-                                        initial: squashing,
-                                        blocked: blocked,
-                                        squashCommand:
-                                            model.squashCommandOf(data.key) ??
-                                            GraphSquash(revision: graphShortId(layout, node)).command,
-                                        onClosed: inspector.refocus,
-                                      )
-                                    else if (editing != null)
-                                      _DescribeForm(
-                                        key: ValueKey<String>(data.key),
-                                        model: model,
-                                        changeKey: data.key,
-                                        initial:
-                                            model.draftOf(data.key) ??
-                                            InspectorViewModel.draftFrom(editing.change.description),
-                                        blocked: blocked,
-                                        onClosed: inspector.refocus,
-                                      )
-                                    else
-                                      _Title(model: model, data: data, entry: entry),
-                                    _Meta(
-                                      model: model,
-                                      data: data,
-                                      layout: layout,
-                                      node: node,
-                                      entry: entry,
-                                      nowMs: graph.now.value,
-                                    ),
-                                    if (data.refs.isNotEmpty || data.tags.isNotEmpty)
-                                      _Chips(
-                                        model: model,
-                                        refs: data.refs,
-                                        tags: data.tags,
-                                        drag: graph.actionsEnabled ? graph.drag : null,
-                                      ),
-                                    if (editing == null && squashing == null)
-                                      _Actions(model: model, data: data, layout: layout, node: node),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: _Changes(model: model, data: data, wide: wide),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  ZsPresence(
-                    key: ValueKey<String>('composer ${data.key}'),
-                    open: model.composing,
-                    exit: motion.durExitLg,
-                    builder: (context, closing) => _ComposerMotion(
-                      closing: closing,
-                      child: ExcludeFocus(
-                        excluding: closing,
-                        child: Focus(
-                          focusNode: inspector.composerFocus,
-                          child: _Composer(
-                            model: model,
-                            data: data,
-                            shortId: graphShortId(layout, node),
-                            blocked: graphBlockedReason(strings, graph),
-                            closing: closing,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+          builder: (context, constraints) => _PanelIsland(
+            inspector: inspector,
+            model: model,
+            layout: layout,
+            node: node,
+            data: data,
+            entry: entry,
+            editing: editing,
+            squashing: squashing,
+            blocked: blocked,
+            composerExit: motion.durExitLg,
+            wide: inspector.wideAt(constraints.maxWidth),
+          ),
         ),
       ),
     );
   }
+}
+
+/// The inspector's island of [node] in [layout]: the header, the top part over the files and the diff, and the
+/// composer, which leaves in [composerExit]. [data], [entry], [editing], [squashing] and [blocked] are the panel's,
+/// [wide] the split's layout.
+class _PanelIsland extends StatelessWidget {
+  const _PanelIsland({
+    required this.inspector,
+    required this.model,
+    required this.layout,
+    required this.node,
+    required this.data,
+    required this.entry,
+    required this.editing,
+    required this.squashing,
+    required this.blocked,
+    required this.composerExit,
+    required this.wide,
+  });
+
+  final _InspectorController inspector;
+  final InspectorViewModel model;
+  final GraphLayout layout;
+  final int node;
+  final GraphCardData data;
+  final ShowEntry? entry;
+  final ShowEntry? editing;
+  final InspectorDraft? squashing;
+  final String? blocked;
+  final Duration composerExit;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) => ZsIsland(
+    shape: ZsIslandShape.panel,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _Header(data: data, layout: layout, node: node, entry: entry, onClose: () => model.graph.select(null)),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, body) => _PanelSplit(
+              inspector: inspector,
+              model: model,
+              layout: layout,
+              node: node,
+              data: data,
+              entry: entry,
+              editing: editing,
+              squashing: squashing,
+              blocked: blocked,
+              wide: wide,
+              maxHeight: body.maxHeight,
+            ),
+          ),
+        ),
+        ZsPresence(
+          key: ValueKey<String>('composer ${data.key}'),
+          open: model.composing,
+          exit: composerExit,
+          builder: (context, closing) => _PanelComposer(
+            inspector: inspector,
+            model: model,
+            layout: layout,
+            node: node,
+            data: data,
+            closing: closing,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The inspector's top part over the files and the diff in a body [maxHeight] high: it keeps its natural height up to
+/// 48 % of the body, then scrolls. The fields are the panel's; [wide] is the split's layout.
+class _PanelSplit extends StatelessWidget {
+  const _PanelSplit({
+    required this.inspector,
+    required this.model,
+    required this.layout,
+    required this.node,
+    required this.data,
+    required this.entry,
+    required this.editing,
+    required this.squashing,
+    required this.blocked,
+    required this.wide,
+    required this.maxHeight,
+  });
+
+  final _InspectorController inspector;
+  final InspectorViewModel model;
+  final GraphLayout layout;
+  final int node;
+  final GraphCardData data;
+  final ShowEntry? entry;
+  final ShowEntry? editing;
+  final InspectorDraft? squashing;
+  final String? blocked;
+  final bool wide;
+  final double maxHeight;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight * .48),
+        child: ZsScrollArea(
+          controller: inspector.scroll,
+          label: context.l10n.inspectorLabel,
+          identifier: 'inspector-body',
+          child: SingleChildScrollView(
+            controller: inspector.scroll,
+            child: _PanelTop(
+              inspector: inspector,
+              model: model,
+              layout: layout,
+              node: node,
+              data: data,
+              entry: entry,
+              editing: editing,
+              squashing: squashing,
+              blocked: blocked,
+            ),
+          ),
+        ),
+      ),
+      Expanded(
+        child: _Changes(model: model, data: data, wide: wide),
+      ),
+    ],
+  );
+}
+
+/// The inspector's top part: the squash form while [squashing], the describe form while [editing], else the title;
+/// then the meta line, the chips and the actions. The fields are the panel's.
+class _PanelTop extends StatelessWidget {
+  const _PanelTop({
+    required this.inspector,
+    required this.model,
+    required this.layout,
+    required this.node,
+    required this.data,
+    required this.entry,
+    required this.editing,
+    required this.squashing,
+    required this.blocked,
+  });
+
+  final _InspectorController inspector;
+  final InspectorViewModel model;
+  final GraphLayout layout;
+  final int node;
+  final GraphCardData data;
+  final ShowEntry? entry;
+  final ShowEntry? editing;
+  final InspectorDraft? squashing;
+  final String? blocked;
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphViewModel graph = model.graph;
+    final ShowEntry? editing = this.editing;
+    final InspectorDraft? squashing = this.squashing;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (squashing != null)
+          _DescribeForm(
+            key: ValueKey<String>('squash ${data.key}'),
+            model: model,
+            changeKey: data.key,
+            initial: squashing,
+            blocked: blocked,
+            squashCommand: model.squashCommandOf(data.key) ?? GraphSquash(revision: graphShortId(layout, node)).command,
+            onClosed: inspector.refocus,
+          )
+        else if (editing != null)
+          _DescribeForm(
+            key: ValueKey<String>(data.key),
+            model: model,
+            changeKey: data.key,
+            initial: model.draftOf(data.key) ?? InspectorViewModel.draftFrom(editing.change.description),
+            blocked: blocked,
+            onClosed: inspector.refocus,
+          )
+        else
+          _Title(model: model, data: data, entry: entry),
+        _Meta(model: model, data: data, layout: layout, node: node, entry: entry, nowMs: graph.now.value),
+        if (data.refs.isNotEmpty || data.tags.isNotEmpty)
+          _Chips(
+            model: model,
+            refs: data.refs,
+            tags: data.tags,
+            drag: graph.actionsEnabled ? graph.drag : null,
+          ),
+        if (editing == null && squashing == null) _Actions(model: model, data: data, layout: layout, node: node),
+      ],
+    );
+  }
+}
+
+/// The composer of [data] at [node] in [layout] in its motion; [closing] while it leaves, when it takes no focus.
+class _PanelComposer extends StatelessWidget {
+  const _PanelComposer({
+    required this.inspector,
+    required this.model,
+    required this.layout,
+    required this.node,
+    required this.data,
+    required this.closing,
+  });
+
+  final _InspectorController inspector;
+  final InspectorViewModel model;
+  final GraphLayout layout;
+  final int node;
+  final GraphCardData data;
+  final bool closing;
+
+  @override
+  Widget build(BuildContext context) => _ComposerMotion(
+    closing: closing,
+    child: ExcludeFocus(
+      excluding: closing,
+      child: Focus(
+        focusNode: inspector.composerFocus,
+        child: _Composer(
+          model: model,
+          data: data,
+          shortId: graphShortId(layout, node),
+          blocked: graphBlockedReason(context.l10n, model.graph),
+          closing: closing,
+        ),
+      ),
+    ),
+  );
 }
 
 /// The context menu of [path] (Story 10.39): a file's row — Open in Editor, Reveal in Finder, Copy path (⌘C), Copy
@@ -1979,52 +2152,16 @@ List<ZsMenuEntry> inspectorPathMenu(
   final AppLocalizations strings = context.l10n;
   final String absolute = files.absolute(path);
   final String? missing = onDisk ? null : strings.filesNotOnDisk(path);
-  final String? editor = files.editor;
-  final ZsMenuItem open;
-  ZsMenuNote? pastEnd;
-  if (editor == null) {
-    final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
-    open = ZsMenuItem(
-      label: strings.filesChooseEditor,
-      cmd: strings.filesChooseEditorHint,
-      identifier: 'files-open',
-      enabled: windows != null,
-      onSelected: windows == null ? null : () => unawaited(windows.openSettings(target: SettingsTarget.general)),
-    );
-  } else {
-    final String name = switch (editor) {
-      'idea' => 'IntelliJ IDEA', // l10n-ignore: a product name
-      'code' => 'VS Code', // l10n-ignore: a product name
-      'zed' => 'Zed', // l10n-ignore: a product name
-      _ => strings.filesEditorCustom,
-    };
-    // A line the file on disk lacks (it is @'s, a later change moved its lines) opens the file at its start.
-    final int? lines = line != null && onDisk ? files.lineCount(path) : null;
-    // A removed last line stands right after the file's end (`diffNewLineAt`): it opens at the last line.
-    final bool atEnd = line != null && lines != null && lines > 0 && line == lines + 1;
-    final bool beyond = !atEnd && line != null && lines != null && line > lines;
-    final int? at = beyond ? null : (atEnd ? lines : line);
-    final String? hint = editorHint(editor, line: at);
-    open = ZsMenuItem(
-      label: at == null ? strings.filesOpenIn(name) : strings.filesOpenInAtLine(name, at),
-      cmd: hint,
-      identifier: 'files-open',
-      enabled: missing == null && hint != null,
-      tooltip: missing,
-      onSelected: () => unawaited(files.openInEditor(path, line: at)),
-    );
-    if (beyond) {
-      pastEnd = ZsMenuNote(strings.filesLinePastEnd(line));
-    }
-  }
-  final reveal = ZsMenuItem(
-    label: strings.filesReveal,
-    cmd: 'open -R', // l10n-ignore: the command
-    identifier: 'files-reveal',
-    enabled: missing == null,
-    tooltip: missing,
-    onSelected: () => unawaited(files.reveal(path)),
+  final (ZsMenuItem open, ZsMenuNote? pastEnd) = _openItem(
+    context,
+    strings,
+    files,
+    path,
+    line: line,
+    onDisk: onDisk,
+    missing: missing,
   );
+  final ZsMenuItem reveal = _revealItem(strings, files, path, missing: missing);
   ZsMenuItem copy(String label, String text, String identifier, {String? shortcut}) => ZsMenuItem(
     label: label,
     shortcut: shortcut,
@@ -2053,6 +2190,87 @@ List<ZsMenuEntry> inspectorPathMenu(
     if (!folder) ...note,
   ];
 }
+
+/// The path menu's Open row of [path] in [files]' editor and its note past the end of the file; "Choose editor…"
+/// without an editor.
+(ZsMenuItem, ZsMenuNote?) _openItem(
+  BuildContext context,
+  AppLocalizations strings,
+  ProjectFiles files,
+  String path, {
+  required int? line,
+  required bool onDisk,
+  required String? missing,
+}) => switch (files.editor) {
+  null => (_chooseEditorItem(context, strings), null),
+  final String editor => _openInEditorItem(
+    strings,
+    files,
+    editor,
+    path: path,
+    line: line,
+    onDisk: onDisk,
+    missing: missing,
+  ),
+};
+
+/// The path menu's Open row without an editor: "Choose editor…" opens Settings › General (disabled outside a window).
+ZsMenuItem _chooseEditorItem(BuildContext context, AppLocalizations strings) {
+  final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
+  return ZsMenuItem(
+    label: strings.filesChooseEditor,
+    cmd: strings.filesChooseEditorHint,
+    identifier: 'files-open',
+    enabled: windows != null,
+    onSelected: windows == null ? null : () => unawaited(windows.openSettings(target: SettingsTarget.general)),
+  );
+}
+
+/// The path menu's Open row of [path] in [editor], at [line] when given, and the note when [line] is past the end of
+/// the file on disk; [missing] says why a path not [onDisk] cannot open.
+(ZsMenuItem, ZsMenuNote?) _openInEditorItem(
+  AppLocalizations strings,
+  ProjectFiles files,
+  String editor, {
+  required String path,
+  required int? line,
+  required bool onDisk,
+  required String? missing,
+}) {
+  final String name = switch (editor) {
+    'idea' => 'IntelliJ IDEA', // l10n-ignore: a product name
+    'code' => 'VS Code', // l10n-ignore: a product name
+    'zed' => 'Zed', // l10n-ignore: a product name
+    _ => strings.filesEditorCustom,
+  };
+  // A line the file on disk lacks (it is @'s, a later change moved its lines) opens the file at its start.
+  final int? lines = line != null && onDisk ? files.lineCount(path) : null;
+  // A removed last line stands right after the file's end (`diffNewLineAt`): it opens at the last line.
+  final bool atEnd = line != null && lines != null && lines > 0 && line == lines + 1;
+  final bool beyond = !atEnd && line != null && lines != null && line > lines;
+  final int? at = beyond ? null : (atEnd ? lines : line);
+  final String? hint = editorHint(editor, line: at);
+  final open = ZsMenuItem(
+    label: at == null ? strings.filesOpenIn(name) : strings.filesOpenInAtLine(name, at),
+    cmd: hint,
+    identifier: 'files-open',
+    enabled: missing == null && hint != null,
+    tooltip: missing,
+    onSelected: () => unawaited(files.openInEditor(path, line: at)),
+  );
+  return (open, beyond ? ZsMenuNote(strings.filesLinePastEnd(line)) : null);
+}
+
+/// The path menu's Reveal in Finder row of [path]; [missing] says why a path not on disk cannot be revealed.
+ZsMenuItem _revealItem(AppLocalizations strings, ProjectFiles files, String path, {required String? missing}) =>
+    ZsMenuItem(
+      label: strings.filesReveal,
+      cmd: 'open -R', // l10n-ignore: the command
+      identifier: 'files-reveal',
+      enabled: missing == null,
+      tooltip: missing,
+      onSelected: () => unawaited(files.reveal(path)),
+    );
 
 /// [kind]'s status letter, as a dragged file's ghost shows it (Story 10.27).
 String _statusLetter(FileChangeKind kind) => switch (kind) {
@@ -2171,42 +2389,15 @@ class _CopyIdState extends State<_CopyId> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
     final String full = widget.full;
-    final int shown = widget.shown.clamp(0, full.length);
-    final int prefix = widget.prefix.clamp(0, shown);
-    final String? subscript = widget.subscript;
     final AppLocalizations l10n = context.l10n;
-    final Widget text = Text.rich(
-      TextSpan(
-        style: widget.style,
-        children: <InlineSpan>[
-          if (prefix > 0)
-            TextSpan(
-              text: full.substring(0, prefix),
-              style: widget.style.copyWith(
-                fontWeight: FontWeight.w600,
-                fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                color: widget.bold,
-              ),
-            ),
-          TextSpan(text: full.substring(prefix, shown)),
-          if (subscript != null)
-            WidgetSpan(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: Transform.translate(
-                offset: const Offset(1, 3),
-                child: Text(
-                  subscript,
-                  style: ZsType.id.copyWith(fontSize: ZsType.fs2xs, color: colors.textFaint),
-                ),
-              ),
-            ),
-        ],
-      ),
-      maxLines: 1,
-      softWrap: false,
+    final Widget text = _CopyIdText(
+      full: full,
+      shown: widget.shown,
+      prefix: widget.prefix,
+      style: widget.style,
+      bold: widget.bold,
+      subscript: widget.subscript,
     );
     return OverlayPortal(
       controller: _id.failed,
@@ -2244,6 +2435,65 @@ class _CopyIdState extends State<_CopyId> with SingleTickerProviderStateMixin {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A copy id's text: [full] cut to [shown] chars, the first [prefix] bold in [bold] (or [style]'s colour), an optional
+/// [subscript] lowered in `--text-faint`.
+class _CopyIdText extends StatelessWidget {
+  const _CopyIdText({
+    required this.full,
+    required this.shown,
+    required this.prefix,
+    required this.style,
+    required this.bold,
+    required this.subscript,
+  });
+
+  final String full;
+  final int shown;
+  final int prefix;
+  final TextStyle style;
+  final Color? bold;
+  final String? subscript;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final int shown = this.shown.clamp(0, full.length);
+    final int prefix = this.prefix.clamp(0, shown);
+    final String? subscript = this.subscript;
+    return Text.rich(
+      TextSpan(
+        style: style,
+        children: <InlineSpan>[
+          if (prefix > 0)
+            TextSpan(
+              text: full.substring(0, prefix),
+              style: style.copyWith(
+                fontWeight: FontWeight.w600,
+                fontVariations: const <FontVariation>[FontVariation.weight(600)],
+                color: bold,
+              ),
+            ),
+          TextSpan(text: full.substring(prefix, shown)),
+          if (subscript != null)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: Transform.translate(
+                offset: const Offset(1, 3),
+                child: Text(
+                  subscript,
+                  style: ZsType.id.copyWith(fontSize: ZsType.fs2xs, color: colors.textFaint),
+                ),
+              ),
+            ),
+        ],
+      ),
+      maxLines: 1,
+      softWrap: false,
     );
   }
 }
@@ -2410,11 +2660,6 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations strings = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
-    final String id = data.changeId;
-    final String commit = layout.commitIdOf(node);
-    final TextStyle idStyle = ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textFaint);
     final GraphCommitContent? content = data.content;
     final bool conflict = (content?.conflict ?? false) || entry?.change.conflict == ConflictState.conflicted;
     final bool empty = content?.empty ?? (entry != null && entry!.fileChanges.isEmpty && !data.merge);
@@ -2425,67 +2670,13 @@ class _Header extends StatelessWidget {
         child: Row(
           spacing: 10,
           children: <Widget>[
-            // Story 10.30: the short change and commit ids as the card's (max(prefix, 8)), each copying its full id.
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 8,
-              children: <Widget>[
-                _CopyId(
-                  key: const ValueKey<String>('inspector-id'),
-                  full: id,
-                  prefix: data.prefixLength,
-                  shown: math.max(data.prefixLength, 8),
-                  style: idStyle,
-                  bold: colors.text,
-                  subscript: 'jj', // l10n-ignore: the tool's name
-                  identifier: 'inspector-change-id',
-                ),
-                _CopyId(
-                  key: const ValueKey<String>('inspector-commit-id'),
-                  full: commit,
-                  prefix: data.commitPrefixLength,
-                  shown: math.max(data.commitPrefixLength, 8),
-                  style: idStyle,
-                  bold: colors.text,
-                  subscript: 'git', // l10n-ignore: the tool's name
-                  identifier: 'inspector-commit-id',
-                ),
-              ],
-            ),
+            _HeaderIds(data: data, commit: layout.commitIdOf(node)),
             Expanded(
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  if (data.isWorkingCopy) _Flag(label: strings.inspectorFlagWorkingCopy, kind: _FlagKind.workingCopy),
-                  if (data.immutable && !data.isRoot)
-                    // The tooltip names the reason once the scope answers it (Story 11.7).
-                    ImmutableReasonBuilder(
-                      operationId: layout.operationId,
-                      commitId: data.commitId,
-                      builder: (context, reason) => _Flag(
-                        label: strings.inspectorFlagImmutable,
-                        icon: const HatchSwatch(),
-                        tooltip: reason == null
-                            ? strings.inspectorFlagImmutable
-                            : strings.inspectorFlagImmutableReason(reason),
-                      ),
-                    ),
-                  if (empty) _Flag(label: strings.inspectorFlagEmpty),
-                  if (data.merge) _Flag(label: strings.inspectorFlagMerge),
-                  if (conflict)
-                    _Flag(
-                      label: strings.inspectorFlagConflict,
-                      kind: _FlagKind.warn,
-                      icon: ZanshinIcon(ZI.conflict, size: ZsIconSize.sm, color: colors.warn),
-                    ),
-                ],
-              ),
+              child: _HeaderFlags(data: data, layout: layout, empty: empty, conflict: conflict),
             ),
             ZsIconButton(
               icon: ZI.close,
-              label: strings.inspectorClose,
+              label: context.l10n.inspectorClose,
               size: ZsIconButtonSize.sm,
               identifier: 'inspector-close',
               onPressed: onClose,
@@ -2493,6 +2684,89 @@ class _Header extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The header's short change id of [data] and [commit] id as the card's (max(prefix, 8)), each copying its full id.
+class _HeaderIds extends StatelessWidget {
+  const _HeaderIds({required this.data, required this.commit});
+
+  final GraphCardData data;
+  final String commit;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle idStyle = ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textFaint);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: <Widget>[
+        _CopyId(
+          key: const ValueKey<String>('inspector-id'),
+          full: data.changeId,
+          prefix: data.prefixLength,
+          shown: math.max(data.prefixLength, 8),
+          style: idStyle,
+          bold: colors.text,
+          subscript: 'jj', // l10n-ignore: the tool's name
+          identifier: 'inspector-change-id',
+        ),
+        _CopyId(
+          key: const ValueKey<String>('inspector-commit-id'),
+          full: commit,
+          prefix: data.commitPrefixLength,
+          shown: math.max(data.commitPrefixLength, 8),
+          style: idStyle,
+          bold: colors.text,
+          subscript: 'git', // l10n-ignore: the tool's name
+          identifier: 'inspector-commit-id',
+        ),
+      ],
+    );
+  }
+}
+
+/// The header's flags of [data] in [layout]: working copy, immutable, [empty], merge and [conflict].
+class _HeaderFlags extends StatelessWidget {
+  const _HeaderFlags({required this.data, required this.layout, required this.empty, required this.conflict});
+
+  final GraphCardData data;
+  final GraphLayout layout;
+  final bool empty;
+  final bool conflict;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        if (data.isWorkingCopy) _Flag(label: strings.inspectorFlagWorkingCopy, kind: _FlagKind.workingCopy),
+        if (data.immutable && !data.isRoot)
+          // The tooltip names the reason once the scope answers it.
+          ImmutableReasonBuilder(
+            operationId: layout.operationId,
+            commitId: data.commitId,
+            builder: (context, reason) => _Flag(
+              label: strings.inspectorFlagImmutable,
+              icon: const HatchSwatch(),
+              tooltip: reason == null ? strings.inspectorFlagImmutable : strings.inspectorFlagImmutableReason(reason),
+            ),
+          ),
+        if (empty) _Flag(label: strings.inspectorFlagEmpty),
+        if (data.merge) _Flag(label: strings.inspectorFlagMerge),
+        if (conflict)
+          _Flag(
+            label: strings.inspectorFlagConflict,
+            kind: _FlagKind.warn,
+            icon: ZanshinIcon(ZI.conflict, size: ZsIconSize.sm, color: colors.warn),
+          ),
+      ],
     );
   }
 }
@@ -2545,36 +2819,75 @@ class _Title extends StatelessWidget {
       );
     }
     final String? reason = model.graph.stale != null ? strings.staleTitle : null;
-    final bool ready = entry != null && reason == null;
     return Padding(
       padding: margin,
-      child: ZsControlCore(
-        identifier: 'inspector-title',
-        enabled: ready,
-        disabledReason: reason,
-        dimWhenDisabled: false,
-        onActivate: () => model.openForm(data.key),
-        ring: ZsRingPlacement.inside,
-        ringRadius: 10,
-        semantics: SemanticsProperties(
-          button: true,
-          // While the description loads the subject is empty.
-          label: subject.isEmpty ? strings.inspectorDescribePlaceholder : subject,
-          hint: strings.inspectorDescribeHint,
-        ),
-        builder: (context, status) {
-          final bool lit = ready && (status.hovered || status.focusVisible);
-          return AnimatedContainer(
-            duration: ZsMotion.of(context).durHover,
-            padding: padding,
-            decoration: BoxDecoration(
-              color: lit ? colors.flHover : colors.flHover.withValues(alpha: 0),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: _TitleContent(subject: subject, style: style, body: texts?.body, changeKey: data.key, pen: lit),
-          );
-        },
+      child: _EditableTitle(
+        model: model,
+        changeKey: data.key,
+        ready: entry != null && reason == null,
+        reason: reason,
+        subject: subject,
+        style: style,
+        body: texts?.body,
+        padding: padding,
       ),
+    );
+  }
+}
+
+/// A mutable change's title: a control that opens [model]'s describe form of [changeKey] while [ready] (else off for
+/// [reason]); hover and focus show `--fl-hover` and the pen around [subject] in [style] over [body], inside [padding].
+class _EditableTitle extends StatelessWidget {
+  const _EditableTitle({
+    required this.model,
+    required this.changeKey,
+    required this.ready,
+    required this.reason,
+    required this.subject,
+    required this.style,
+    required this.body,
+    required this.padding,
+  });
+
+  final InspectorViewModel model;
+  final String changeKey;
+  final bool ready;
+  final String? reason;
+  final String subject;
+  final TextStyle style;
+  final String? body;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return ZsControlCore(
+      identifier: 'inspector-title',
+      enabled: ready,
+      disabledReason: reason,
+      dimWhenDisabled: false,
+      onActivate: () => model.openForm(changeKey),
+      ring: ZsRingPlacement.inside,
+      ringRadius: 10,
+      semantics: SemanticsProperties(
+        button: true,
+        // While the description loads the subject is empty.
+        label: subject.isEmpty ? strings.inspectorDescribePlaceholder : subject,
+        hint: strings.inspectorDescribeHint,
+      ),
+      builder: (context, status) {
+        final bool lit = ready && (status.hovered || status.focusVisible);
+        return AnimatedContainer(
+          duration: ZsMotion.of(context).durHover,
+          padding: padding,
+          decoration: BoxDecoration(
+            color: lit ? colors.flHover : colors.flHover.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: _TitleContent(subject: subject, style: style, body: body, changeKey: changeKey, pen: lit),
+        );
+      },
     );
   }
 }
@@ -2896,67 +3209,131 @@ class _DescribeBody extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: <Widget>[
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 6,
-              children: <Widget>[
-                ZsTextField(
-                  controller: form.summary,
-                  focusNode: form.summaryFocus,
-                  size: ZsTextFieldSize.lg,
-                  placeholder: strings.inspectorSummary,
-                  label: strings.inspectorSummary,
-                  identifier: 'inspector-summary',
-                  onChanged: (_) => form.changed(model, changeKey, squash: squash),
-                  onSubmitted: (_) => save(),
-                ),
-                ZsTextField(
-                  controller: form.details,
-                  multiline: true,
-                  placeholder: strings.inspectorDetails,
-                  label: strings.inspectorDetails,
-                  identifier: 'inspector-details',
-                  onChanged: (_) => form.changed(model, changeKey, squash: squash),
-                ),
-              ],
-            ),
+            _DescribeFields(form: form, model: model, changeKey: changeKey, squash: squash, onSave: save),
             if (!squash && model.describedMeanwhile(changeKey))
               Text(
                 strings.inspectorDescriptionChangedMeanwhile,
                 style: ZsType.secondary.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
               ),
-            Row(
-              spacing: 6,
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    command,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ZsType.command.copyWith(fontSize: ZsType.fsSm, color: colors.textFaint),
-                  ),
-                ),
-                ZsButton(
-                  label: strings.inspectorCancel,
-                  onPressed: () => form.cancel(model, changeKey, squash: squash, onClosed: onClosed),
-                  identifier: 'inspector-cancel',
-                ),
-                ZsTooltip(
-                  message: blocked ?? (squash ? strings.tipSquashWithDescription : strings.tipDescribe),
-                  cmd: command,
-                  child: ZsButton(
-                    label: squash ? strings.inspectorSquashConfirm : strings.inspectorSave,
-                    variant: ZsButtonVariant.primary,
-                    onPressed: blocked == null && model.graph.hasActions ? save : null,
-                    disabledReason: blocked,
-                    identifier: 'inspector-save',
-                  ),
-                ),
-              ],
+            _DescribeActions(
+              form: form,
+              model: model,
+              changeKey: changeKey,
+              squash: squash,
+              blocked: blocked,
+              command: command,
+              onClosed: onClosed,
+              onSave: save,
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The describe form's Summary and Details fields of [form]: a change goes to [model] under [changeKey] ([squash]
+/// while it describes a squash), Return in Summary calls [onSave].
+class _DescribeFields extends StatelessWidget {
+  const _DescribeFields({
+    required this.form,
+    required this.model,
+    required this.changeKey,
+    required this.squash,
+    required this.onSave,
+  });
+
+  final _DescribeController form;
+  final InspectorViewModel model;
+  final String changeKey;
+  final bool squash;
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: <Widget>[
+        ZsTextField(
+          controller: form.summary,
+          focusNode: form.summaryFocus,
+          size: ZsTextFieldSize.lg,
+          placeholder: strings.inspectorSummary,
+          label: strings.inspectorSummary,
+          identifier: 'inspector-summary',
+          onChanged: (_) => form.changed(model, changeKey, squash: squash),
+          onSubmitted: (_) => onSave(),
+        ),
+        ZsTextField(
+          controller: form.details,
+          multiline: true,
+          placeholder: strings.inspectorDetails,
+          label: strings.inspectorDetails,
+          identifier: 'inspector-details',
+          onChanged: (_) => form.changed(model, changeKey, squash: squash),
+        ),
+      ],
+    );
+  }
+}
+
+/// The describe form's bottom row: its [command], Cancel and Save (Squash when [squash]); Save calls [onSave] unless
+/// [blocked], Cancel closes the form of [form] and calls [onClosed].
+class _DescribeActions extends StatelessWidget {
+  const _DescribeActions({
+    required this.form,
+    required this.model,
+    required this.changeKey,
+    required this.squash,
+    required this.blocked,
+    required this.command,
+    required this.onClosed,
+    required this.onSave,
+  });
+
+  final _DescribeController form;
+  final InspectorViewModel model;
+  final String changeKey;
+  final bool squash;
+  final String? blocked;
+  final String command;
+  final VoidCallback onClosed;
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return Row(
+      spacing: 6,
+      children: <Widget>[
+        Expanded(
+          child: Text(
+            command,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: ZsType.command.copyWith(fontSize: ZsType.fsSm, color: colors.textFaint),
+          ),
+        ),
+        ZsButton(
+          label: strings.inspectorCancel,
+          onPressed: () => form.cancel(model, changeKey, squash: squash, onClosed: onClosed),
+          identifier: 'inspector-cancel',
+        ),
+        ZsTooltip(
+          message: blocked ?? (squash ? strings.tipSquashWithDescription : strings.tipDescribe),
+          cmd: command,
+          child: ZsButton(
+            label: squash ? strings.inspectorSquashConfirm : strings.inspectorSave,
+            variant: ZsButtonVariant.primary,
+            onPressed: blocked == null && model.graph.hasActions ? onSave : null,
+            disabledReason: blocked,
+            identifier: 'inspector-save',
+          ),
+        ),
+      ],
     );
   }
 }
@@ -2987,13 +3364,7 @@ class _Meta extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final TextStyle style = ZsType.secondary.copyWith(fontSize: ZsType.fsControl, color: colors.textDim);
-    final Signature? author = entry?.change.author;
-    final GraphCommitContent? content = data.content;
-    final (String authorName, String authorEmail) = switch (author) {
-      final Signature a => (a.name.trim(), a.email.trim()),
-      null => content == null ? ('', '') : (content.authorName.trim(), content.authorEmail.trim()),
-    };
-    final name = authorName.isNotEmpty ? authorName : authorEmail;
+    final String name = _metaAuthor(data, entry);
     final int? ts = data.timestampMs;
     final List<({String short, String full, int prefix, String? key})> parents = data.isRoot
         ? const <({String short, String full, int prefix, String? key})>[]
@@ -3005,36 +3376,7 @@ class _Meta extends StatelessWidget {
           text: graphRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: data.utcOffsetMinutes),
         ),
       if (parents.isNotEmpty)
-        TextSpan(
-          children: <InlineSpan>[
-            TextSpan(text: '${strings.inspectorParents(parents.length)} '),
-            for (var i = 0; i < parents.length; i++) ...<InlineSpan>[
-              if (i > 0) const TextSpan(text: ' + '), // l10n-ignore: a symbol joining the parents
-              WidgetSpan(
-                alignment: PlaceholderAlignment.baseline,
-                baseline: TextBaseline.alphabetic,
-                child: switch (parents[i].key) {
-                  final String key => _ParentLink(
-                    model: model,
-                    layout: layout,
-                    node: node,
-                    parentKey: key,
-                    short: parents[i].short,
-                    prefix: parents[i].prefix,
-                    nowMs: nowMs,
-                    identifier: 'inspector-parent-$i',
-                  ),
-                  null => _AbsentParent(
-                    model: model,
-                    full: parents[i].full,
-                    short: parents[i].short,
-                    identifier: 'inspector-parent-$i',
-                  ),
-                },
-              ),
-            ],
-          ],
-        ),
+        _metaParentsSpan(strings, parents, model: model, layout: layout, node: node, nowMs: nowMs),
     ];
     if (parts.isEmpty) {
       return const SizedBox.shrink();
@@ -3060,6 +3402,57 @@ class _Meta extends StatelessWidget {
     );
   }
 }
+
+/// The meta line's author of [data]: [entry]'s from `show`, else the graph's; the name, else the email.
+String _metaAuthor(GraphCardData data, ShowEntry? entry) {
+  final Signature? author = entry?.change.author;
+  final GraphCommitContent? content = data.content;
+  final (String authorName, String authorEmail) = switch (author) {
+    final Signature a => (a.name.trim(), a.email.trim()),
+    null => content == null ? ('', '') : (content.authorName.trim(), content.authorEmail.trim()),
+  };
+  return authorName.isNotEmpty ? authorName : authorEmail;
+}
+
+/// The meta line's [parents] of [node] in [layout]: a link with its peek for one in the layout, plain text for one
+/// outside it; [model] and [nowMs] as for [_ParentLink].
+InlineSpan _metaParentsSpan(
+  AppLocalizations strings,
+  List<({String short, String full, int prefix, String? key})> parents, {
+  required InspectorViewModel model,
+  required GraphLayout layout,
+  required int node,
+  required int nowMs,
+}) => TextSpan(
+  children: <InlineSpan>[
+    TextSpan(text: '${strings.inspectorParents(parents.length)} '),
+    for (var i = 0; i < parents.length; i++) ...<InlineSpan>[
+      if (i > 0) const TextSpan(text: ' + '), // l10n-ignore: a symbol joining the parents
+      WidgetSpan(
+        alignment: PlaceholderAlignment.baseline,
+        baseline: TextBaseline.alphabetic,
+        child: switch (parents[i].key) {
+          final String key => _ParentLink(
+            model: model,
+            layout: layout,
+            node: node,
+            parentKey: key,
+            short: parents[i].short,
+            prefix: parents[i].prefix,
+            nowMs: nowMs,
+            identifier: 'inspector-parent-$i',
+          ),
+          null => _AbsentParent(
+            model: model,
+            full: parents[i].full,
+            short: parents[i].short,
+            identifier: 'inspector-parent-$i',
+          ),
+        },
+      ),
+    ],
+  ],
+);
 
 /// The description split for the title: the subject and the rest; null while unknown. Before `show` answers, the
 /// graph's copy of the description, so the title does not grow when the entry arrives.
@@ -3870,55 +4263,65 @@ class _Chips extends StatelessWidget {
   final GraphDrag? drag;
 
   @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+    child: Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: <Widget>[
+        for (final GraphRef ref in refs)
+          _Chip(
+            model: model,
+            kind: 'bookmark',
+            ref: ref,
+            child: GraphDragSource(
+              drag: drag,
+              payload: GraphBookmarkDrag(ref.name),
+              enabled: graphBookmarkDraggable(ref.name, remote: ref.remote),
+              child: _ChipBody(
+                glyph: ZI.bookmarkFilled,
+                ref: ref,
+                state: _BookmarkState(ref: ref),
+              ),
+            ),
+          ),
+        for (final GraphRef tag in tags)
+          _Chip(
+            model: model,
+            kind: 'tag',
+            ref: tag,
+            child: _ChipBody(glyph: ZI.tag, ref: tag),
+          ),
+      ],
+    ),
+  );
+}
+
+/// A bookmark chip's state word for [ref]: conflicted, remote, ✓ in sync, or local.
+class _BookmarkState extends StatelessWidget {
+  const _BookmarkState({required this.ref});
+
+  final GraphRef ref;
+
+  @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: <Widget>[
-          for (final GraphRef ref in refs)
-            _Chip(
-              model: model,
-              kind: 'bookmark',
-              ref: ref,
-              child: GraphDragSource(
-                drag: drag,
-                payload: GraphBookmarkDrag(ref.name),
-                enabled: graphBookmarkDraggable(ref.name, remote: ref.remote),
-                child: _ChipBody(
-                  glyph: ZI.bookmarkFilled,
-                  ref: ref,
-                  state: Text(
-                    ref.conflicted
-                        ? strings.inspectorBookmarkConflicted
-                        : ref.remote != null
-                        ? strings.inspectorBookmarkRemote
-                        : ref.synced
-                        ? '✓' // l10n-ignore: a symbol for "in sync"
-                        : strings.inspectorBookmarkLocal,
-                    style: ZsType.id.copyWith(
-                      fontSize: ZsType.fsXs,
-                      color: ref.conflicted
-                          ? colors.conflict
-                          : ref.remote != null
-                          ? colors.remote
-                          : colors.textDim,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          for (final GraphRef tag in tags)
-            _Chip(
-              model: model,
-              kind: 'tag',
-              ref: tag,
-              child: _ChipBody(glyph: ZI.tag, ref: tag),
-            ),
-        ],
+    return Text(
+      ref.conflicted
+          ? strings.inspectorBookmarkConflicted
+          : ref.remote != null
+          ? strings.inspectorBookmarkRemote
+          : ref.synced
+          ? '✓' // l10n-ignore: a symbol for "in sync"
+          : strings.inspectorBookmarkLocal,
+      style: ZsType.id.copyWith(
+        fontSize: ZsType.fsXs,
+        color: ref.conflicted
+            ? colors.conflict
+            : ref.remote != null
+            ? colors.remote
+            : colors.textDim,
       ),
     );
   }
@@ -4015,39 +4418,50 @@ class _Actions extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
+    final String short = graphShortId(layout, node);
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.flBorder)),
+      ),
+      child: Row(
+        spacing: 6,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            child: _ActionVerbs(model: model, data: data, short: short),
+          ),
+          if (!data.immutable)
+            _ActionButton(
+              strings.inspectorAbandon,
+              GraphAbandon(<String>[data.key]),
+              GraphAbandon(<String>[short]).command,
+              graph: model.graph,
+              sentence: strings.tipAbandon,
+              variant: ZsButtonVariant.danger,
+              identifier: 'inspector-abandon',
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The action row's verbs on [data] in [model], [short] its short id: New on an immutable change; else New on @ or
+/// Edit, and Squash.
+class _ActionVerbs extends StatelessWidget {
+  const _ActionVerbs({required this.model, required this.data, required this.short});
+
+  final InspectorViewModel model;
+  final GraphCardData data;
+  final String short;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
     final GraphViewModel graph = model.graph;
     final String key = data.key;
-    final String short = graphShortId(layout, node);
-    final String? blocked = graphBlockedReason(strings, graph);
-    final bool can = blocked == null && graph.hasActions;
-    final ChangeActions? actions = model.actions;
-    final ActionOutcome? squash = actions?.squashIntoParent;
-    final ActionRefusal? refusal = squash?.status == ActionStatus.refused ? squash?.refusal : null;
-    final String? squashDisabled = refusal == null ? null : refusal.context ?? refusal.code;
-    final String squashCommand = GraphSquash(revision: short).command;
-    final ActionOutcome? absorb = actions?.absorb;
-    final String? absorbDisabled = switch (absorb) {
-      ActionOutcome(status: ActionStatus.refused, :final ActionRefusal? refusal) => refusal?.context ?? refusal?.code,
-      ActionOutcome(status: ActionStatus.noOp) => strings.inspectorAbsorbNothing,
-      _ => null,
-    };
-
-    /// A row of the Squash menu: [command] as its hint, its tooltip what it does ([sentence]) or the reason it is off.
-    ZsMenuItem row(
-      String label,
-      String command, {
-      required String sentence,
-      required String identifier,
-      String? disabled,
-      VoidCallback? run,
-    }) => ZsMenuItem(
-      label: label,
-      cmd: command,
-      enabled: can && disabled == null,
-      tooltip: disabled ?? sentence,
-      identifier: identifier,
-      onSelected: run,
-    );
     final String newCommand = GraphNew(parents: <String>[short]).command;
     // The verbs wrap (`flex-wrap:wrap`, DS kit.css:112); Abandon stays right-aligned beside them.
     final verbs = data.immutable
@@ -4085,64 +4499,89 @@ class _Actions extends StatelessWidget {
                 icon: ZI.workingCopyAt,
                 identifier: 'inspector-edit',
               ),
-            // The label squashes into the parent (the squash form first when both changes carry a
-            // description); the chevron offers both verbs.
-            ZsSplitButton(
-              label: strings.inspectorSquashMenu,
-              controller: model.squashMenu,
-              onPressed: can && squashDisabled == null ? () => unawaited(model.squash(key)) : null,
-              disabledReason: blocked ?? squashDisabled,
-              tooltip: blocked ?? squashDisabled ?? strings.tipSquash,
-              cmd: squashCommand,
-              menuDisabledReason:
-                  blocked ??
-                  (squashDisabled != null && absorbDisabled != null ? '$squashDisabled\n$absorbDisabled' : null),
-              identifier: 'inspector-squash-button',
-              entries: <ZsMenuEntry>[
-                row(
-                  strings.inspectorSquash,
-                  squashCommand,
-                  sentence: strings.tipSquash,
-                  identifier: 'inspector-squash',
-                  disabled: squashDisabled,
-                  run: () => unawaited(model.squash(key)),
-                ),
-                row(
-                  strings.inspectorAbsorb,
-                  GraphAbsorb(short).command,
-                  sentence: strings.tipAbsorb,
-                  identifier: 'inspector-absorb',
-                  disabled: absorbDisabled,
-                  run: () => unawaited(graph.run(GraphAbsorb(key))),
-                ),
-              ],
-            ),
+            _SquashButton(model: model, changeKey: key, short: short),
           ];
-    return Container(
-      margin: const EdgeInsets.only(top: 16),
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.flBorder)),
-      ),
-      child: Row(
-        spacing: 6,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Expanded(
-            child: Wrap(spacing: 6, runSpacing: 6, children: verbs),
-          ),
-          if (!data.immutable)
-            _ActionButton(
-              strings.inspectorAbandon,
-              GraphAbandon(<String>[key]),
-              GraphAbandon(<String>[short]).command,
-              graph: graph,
-              sentence: strings.tipAbandon,
-              variant: ZsButtonVariant.danger,
-              identifier: 'inspector-abandon',
-            ),
-        ],
-      ),
+    return Wrap(spacing: 6, runSpacing: 6, children: verbs);
+  }
+}
+
+/// The Squash split button of the change [changeKey] in [model], [short] its short id. The label squashes into the
+/// parent (the squash form first when both changes carry a description); the chevron offers both verbs.
+class _SquashButton extends StatelessWidget {
+  const _SquashButton({required this.model, required this.changeKey, required this.short});
+
+  /// Why absorbing is off in [actions]: jj's refusal or nothing to absorb; null while it can run.
+  static String? _absorbDisabled(AppLocalizations strings, ChangeActions? actions) => switch (actions?.absorb) {
+    ActionOutcome(status: ActionStatus.refused, :final ActionRefusal? refusal) => refusal?.context ?? refusal?.code,
+    ActionOutcome(status: ActionStatus.noOp) => strings.inspectorAbsorbNothing,
+    _ => null,
+  };
+
+  /// A row of the Squash menu: [command] as its hint, its tooltip what it does ([sentence]) or the reason it is off;
+  /// enabled while [can] and not [disabled].
+  static ZsMenuItem _row(
+    String label,
+    String command, {
+    required bool can,
+    required String sentence,
+    required String identifier,
+    String? disabled,
+    VoidCallback? run,
+  }) => ZsMenuItem(
+    label: label,
+    cmd: command,
+    enabled: can && disabled == null,
+    tooltip: disabled ?? sentence,
+    identifier: identifier,
+    onSelected: run,
+  );
+
+  final InspectorViewModel model;
+  final String changeKey;
+  final String short;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final GraphViewModel graph = model.graph;
+    final String? blocked = graphBlockedReason(strings, graph);
+    final bool can = blocked == null && graph.hasActions;
+    final ChangeActions? actions = model.actions;
+    final ActionOutcome? squash = actions?.squashIntoParent;
+    final ActionRefusal? refusal = squash?.status == ActionStatus.refused ? squash?.refusal : null;
+    final String? squashDisabled = refusal == null ? null : refusal.context ?? refusal.code;
+    final String squashCommand = GraphSquash(revision: short).command;
+    final String? absorbDisabled = _absorbDisabled(strings, actions);
+    return ZsSplitButton(
+      label: strings.inspectorSquashMenu,
+      controller: model.squashMenu,
+      onPressed: can && squashDisabled == null ? () => unawaited(model.squash(changeKey)) : null,
+      disabledReason: blocked ?? squashDisabled,
+      tooltip: blocked ?? squashDisabled ?? strings.tipSquash,
+      cmd: squashCommand,
+      menuDisabledReason:
+          blocked ?? (squashDisabled != null && absorbDisabled != null ? '$squashDisabled\n$absorbDisabled' : null),
+      identifier: 'inspector-squash-button',
+      entries: <ZsMenuEntry>[
+        _row(
+          strings.inspectorSquash,
+          squashCommand,
+          can: can,
+          sentence: strings.tipSquash,
+          identifier: 'inspector-squash',
+          disabled: squashDisabled,
+          run: () => unawaited(model.squash(changeKey)),
+        ),
+        _row(
+          strings.inspectorAbsorb,
+          GraphAbsorb(short).command,
+          can: can,
+          sentence: strings.tipAbsorb,
+          identifier: 'inspector-absorb',
+          disabled: absorbDisabled,
+          run: () => unawaited(graph.run(GraphAbsorb(changeKey))),
+        ),
+      ],
     );
   }
 }
@@ -4282,6 +4721,12 @@ class _ChangesController extends ChangeNotifier {
     InspectorFolderListRow() => 'd:${row.path}',
   };
 
+  /// The paths of [row]'s files: a folder's every file, a file's own.
+  static List<String> _pathsOf(InspectorListRow row) => switch (row) {
+    InspectorFolderListRow(:final List<FileChange> files) => <String>[for (final FileChange file in files) file.path],
+    InspectorFileListRow() => <String>[row.path],
+  };
+
   final focus = FocusNode(debugLabel: 'inspector files');
   final files = ScrollController();
 
@@ -4388,104 +4833,20 @@ class _ChangesController extends ChangeNotifier {
     }
     final int current = currentOf(rows, model).clamp(0, rows.length - 1);
     final InspectorListRow row = rows[current];
-    final String path = row.path;
-    final List<String> paths = switch (row) {
-      InspectorFolderListRow(:final List<FileChange> files) => <String>[for (final FileChange file in files) file.path],
-      InspectorFileListRow() => <String>[path],
-    };
-    final folder = row is InspectorFolderListRow;
     final HardwareKeyboard keyboard = HardwareKeyboard.instance;
     final bool others = keyboard.isShiftPressed || keyboard.isAltPressed || keyboard.isControlPressed;
     final bool modified = keyboard.isMetaPressed || others;
     final LogicalKeyboardKey key = event.logicalKey;
     final down = event is KeyDownEvent;
-    if (key == LogicalKeyboardKey.keyC && keyboard.isMetaPressed && !others) {
-      final ProjectFiles? files = model.files;
-      if (files == null) {
-        return KeyEventResult.ignored;
-      }
-      if (down) {
-        copy(files.absolute(path));
-      }
-      return KeyEventResult.handled;
-    }
-    if (!modified && (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter)) {
-      if (row case InspectorFolderListRow(:final bool open)) {
-        if (down) {
-          model.setCollapsed(path, collapsed: open);
-        }
-      } else {
-        _show(path, model);
-        notifyListeners();
-      }
-      return KeyEventResult.handled;
-    }
-    if (!modified && key == LogicalKeyboardKey.space) {
-      if (!model.selectable) {
-        return KeyEventResult.ignored;
-      }
-      if (down) {
-        folder ? model.togglePicks(paths) : model.togglePick(path);
-      }
-      return KeyEventResult.handled;
-    }
-    if (!modified && key == LogicalKeyboardKey.keyV) {
-      if (down) {
-        model.setViewedAll(paths, viewed: !paths.every(model.isViewed));
-      }
-      return KeyEventResult.handled;
-    }
-    final tree = model.fileList == DiffFileListSetting.tree;
-    if (tree && !modified && key == LogicalKeyboardKey.arrowLeft) {
-      if (row case InspectorFolderListRow(open: true)) {
-        model.setCollapsed(path, collapsed: true);
-        return KeyEventResult.handled;
-      }
-      for (int j = current - 1; j >= 0; j--) {
-        if (rows[j] is InspectorFolderListRow && rows[j].depth < row.depth) {
-          _select(rows[j], model);
-          notifyListeners();
-          _reveal(keyOf(rows[j]), down: false);
-          break;
-        }
-      }
-      return KeyEventResult.handled;
-    }
-    if (tree && !modified && key == LogicalKeyboardKey.arrowRight) {
-      if (row case InspectorFolderListRow(:final bool open)) {
-        if (!open) {
-          model.setCollapsed(path, collapsed: false);
-        } else if (current + 1 < rows.length) {
-          _select(rows[current + 1], model);
-          notifyListeners();
-          _reveal(keyOf(rows[current + 1]), down: true);
-        }
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    }
-    final int step = switch (key) {
-      LogicalKeyboardKey.arrowDown => 1,
-      LogicalKeyboardKey.arrowUp => -1,
-      _ => 0,
-    };
-    if (step == 0) {
-      return KeyEventResult.ignored;
-    }
-    final InspectorListRow next = rows[(current + step).clamp(0, rows.length - 1)];
-    if (down || next is InspectorFolderListRow) {
-      _select(next, model);
-      notifyListeners();
-    } else {
-      // A held key: the row follows at once, the diff once the repeats pause.
-      _folder = null;
-      _pending = next.path;
-      notifyListeners();
-      _repeat?.cancel();
-      _repeat = Timer(_repeatPause, () => _settle(model));
-    }
-    _reveal(keyOf(next), down: step > 0);
-    return KeyEventResult.handled;
+    final bool treeKeys = model.fileList == DiffFileListSetting.tree && !modified;
+    // The key groups are tried in this order; null means the key is not that group's.
+    return _copyKey(key, row, model, metaAlone: keyboard.isMetaPressed && !others, down: down, copy: copy) ??
+        _openKey(key, row, model, modified: modified, down: down) ??
+        _pickKey(key, row, model, modified: modified, down: down) ??
+        _viewedKey(key, row, model, modified: modified, down: down) ??
+        _collapseKey(key, rows, current, model, treeKeys: treeKeys) ??
+        _expandKey(key, rows, current, model, treeKeys: treeKeys) ??
+        _stepKey(key, rows, current, model, down: down);
   }
 
   /// The divider moved the files to [value] points.
@@ -4509,6 +4870,175 @@ class _ChangesController extends ChangeNotifier {
     menu.dispose();
     diffOptions.dispose();
     super.dispose();
+  }
+
+  /// ⌘C ([metaAlone]: ⌘ the only modifier) hands [row]'s absolute path in [model] to [copy]; null for another key.
+  KeyEventResult? _copyKey(
+    LogicalKeyboardKey key,
+    InspectorListRow row,
+    InspectorViewModel model, {
+    required bool metaAlone,
+    required bool down,
+    required ValueChanged<String> copy,
+  }) {
+    if (key != LogicalKeyboardKey.keyC || !metaAlone) {
+      return null;
+    }
+    final ProjectFiles? files = model.files;
+    if (files == null) {
+      return KeyEventResult.ignored;
+    }
+    if (down) {
+      copy(files.absolute(row.path));
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Return opens or closes a folder's [row], or shows a file's diff in [model] now; null for another key.
+  KeyEventResult? _openKey(
+    LogicalKeyboardKey key,
+    InspectorListRow row,
+    InspectorViewModel model, {
+    required bool modified,
+    required bool down,
+  }) {
+    if (modified || (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter)) {
+      return null;
+    }
+    if (row case InspectorFolderListRow(:final bool open)) {
+      if (down) {
+        model.setCollapsed(row.path, collapsed: open);
+      }
+    } else {
+      _show(row.path, model);
+      notifyListeners();
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Space checks or unchecks [row]'s files in [model]; null for another key.
+  KeyEventResult? _pickKey(
+    LogicalKeyboardKey key,
+    InspectorListRow row,
+    InspectorViewModel model, {
+    required bool modified,
+    required bool down,
+  }) {
+    if (modified || key != LogicalKeyboardKey.space) {
+      return null;
+    }
+    if (!model.selectable) {
+      return KeyEventResult.ignored;
+    }
+    if (down) {
+      row is InspectorFolderListRow ? model.togglePicks(_pathsOf(row)) : model.togglePick(row.path);
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// V marks [row]'s files viewed in [model], or not viewed once all are; null for another key.
+  KeyEventResult? _viewedKey(
+    LogicalKeyboardKey key,
+    InspectorListRow row,
+    InspectorViewModel model, {
+    required bool modified,
+    required bool down,
+  }) {
+    if (modified || key != LogicalKeyboardKey.keyV) {
+      return null;
+    }
+    if (down) {
+      final List<String> paths = _pathsOf(row);
+      model.setViewedAll(paths, viewed: !paths.every(model.isViewed));
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// ← ([treeKeys]: in the tree, unmodified) closes the open folder at [current] of [rows], else makes its parent
+  /// folder current; null for another key.
+  KeyEventResult? _collapseKey(
+    LogicalKeyboardKey key,
+    List<InspectorListRow> rows,
+    int current,
+    InspectorViewModel model, {
+    required bool treeKeys,
+  }) {
+    if (!treeKeys || key != LogicalKeyboardKey.arrowLeft) {
+      return null;
+    }
+    final InspectorListRow row = rows[current];
+    if (row case InspectorFolderListRow(open: true)) {
+      model.setCollapsed(row.path, collapsed: true);
+      return KeyEventResult.handled;
+    }
+    for (int j = current - 1; j >= 0; j--) {
+      if (rows[j] is InspectorFolderListRow && rows[j].depth < row.depth) {
+        _select(rows[j], model);
+        notifyListeners();
+        _reveal(keyOf(rows[j]), down: false);
+        break;
+      }
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// → ([treeKeys]: in the tree, unmodified) opens the closed folder at [current] of [rows], else makes its first row
+  /// current; null for another key.
+  KeyEventResult? _expandKey(
+    LogicalKeyboardKey key,
+    List<InspectorListRow> rows,
+    int current,
+    InspectorViewModel model, {
+    required bool treeKeys,
+  }) {
+    if (!treeKeys || key != LogicalKeyboardKey.arrowRight) {
+      return null;
+    }
+    final InspectorListRow row = rows[current];
+    if (row case InspectorFolderListRow(:final bool open)) {
+      if (!open) {
+        model.setCollapsed(row.path, collapsed: false);
+      } else if (current + 1 < rows.length) {
+        _select(rows[current + 1], model);
+        notifyListeners();
+        _reveal(keyOf(rows[current + 1]), down: true);
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// ↑ ↓ move the current row from [current] of [rows]; a held key ([down] false) loads the diff once the repeats
+  /// pause. Any other key is ignored.
+  KeyEventResult _stepKey(
+    LogicalKeyboardKey key,
+    List<InspectorListRow> rows,
+    int current,
+    InspectorViewModel model, {
+    required bool down,
+  }) {
+    final int step = switch (key) {
+      LogicalKeyboardKey.arrowDown => 1,
+      LogicalKeyboardKey.arrowUp => -1,
+      _ => 0,
+    };
+    if (step == 0) {
+      return KeyEventResult.ignored;
+    }
+    final InspectorListRow next = rows[(current + step).clamp(0, rows.length - 1)];
+    if (down || next is InspectorFolderListRow) {
+      _select(next, model);
+      notifyListeners();
+    } else {
+      // A held key: the row follows at once, the diff once the repeats pause.
+      _folder = null;
+      _pending = next.path;
+      notifyListeners();
+      _repeat?.cancel();
+      _repeat = Timer(_repeatPause, () => _settle(model));
+    }
+    _reveal(keyOf(next), down: step > 0);
+    return KeyEventResult.handled;
   }
 
   /// Shows [path]'s diff in [model] now, ending a key repeat's wait.
@@ -4577,6 +5107,15 @@ class _FilesNote extends StatelessWidget {
 class _ChangesBody extends StatelessWidget {
   const _ChangesBody({required this.changes, required this.model, required this.data, required this.wide});
 
+  /// The note of a change without changes: the root's, @'s, a merge's or another change's.
+  static String _emptyNote(AppLocalizations strings, GraphCardData data) => data.isRoot
+      ? strings.inspectorEmptyRoot
+      : data.isWorkingCopy
+      ? strings.inspectorEmptyWorkingCopy
+      : data.merge
+      ? strings.inspectorEmptyMerge
+      : strings.inspectorEmpty;
+
   final _ChangesController changes;
   final InspectorViewModel model;
   final GraphCardData data;
@@ -4598,316 +5137,14 @@ class _ChangesBody extends StatelessWidget {
     } else if (entry == null) {
       if (model.loading) {
         // The real frame with skeletons in it (design sync #38): a fast load only fills it in.
-        return Padding(
-          key: const ValueKey<String>('inspector-loading'),
-          padding: padding,
-          child: Semantics(
-            container: true,
-            label: strings.inspectorLoadingChanges,
-            child: ExcludeSemantics(
-              child: LayoutBuilder(
-                builder: (context, constraints) => _ChangesSplit(
-                  changes: changes,
-                  model: model,
-                  wide: wide,
-                  constraints: constraints,
-                  filesPane: InspectorLoadingFiles(
-                    tree: model.fileList == DiffFileListSetting.tree,
-                    checks: model.mutable,
-                  ),
-                  diffPane: InspectorLoadingDiff(sideBySide: model.layout == DiffLayoutSetting.sideBySide),
-                ),
-              ),
-            ),
-          ),
-        );
+        return _ChangesLoading(changes: changes, model: model, wide: wide, padding: padding);
       }
       body = const SizedBox.shrink();
     } else if (entry.fileChanges.isEmpty) {
-      body = _FilesNote(
-        data.isRoot
-            ? strings.inspectorEmptyRoot
-            : data.isWorkingCopy
-            ? strings.inspectorEmptyWorkingCopy
-            : data.merge
-            ? strings.inspectorEmptyMerge
-            : strings.inspectorEmpty,
-        style: note,
-      );
+      body = _FilesNote(_emptyNote(strings, data), style: note);
     } else {
-      final List<FileChange> files = entry.fileChanges;
-      final tree = model.fileList == DiffFileListSetting.tree;
-      final List<InspectorListRow> rows = changes.rowsOf(model.shownFiles, model);
-      final int current = rows.isEmpty ? -1 : changes.currentOf(rows, model).clamp(0, rows.length - 1);
-      final InspectorListRow? menuRow = changes.menuRow;
-      final ProjectFiles? projectFiles = model.files;
-      final List<String> masked = model.maskedPaths;
-      final int viewed = model.viewedCount;
-      final String? focused = model.focusedPath;
-      final bool pickHunks = focused != null && model.previousDiff == null && model.hunkable(focused);
-      final GraphViewModel graph = model.graph;
-      final MenuController masks = changes.masks;
-      final Widget filesPane = InspectorCheckReveal(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                spacing: 10,
-                children: <Widget>[
-                  if (model.selectable)
-                    // In the rows' check column (design calm-study.jsx:214).
-                    SizedBox(
-                      width: inspectorCheckGutter,
-                      child: Center(
-                        child: InspectorCheck(
-                          value: model.allState,
-                          child: ZsCheckbox(
-                            value: model.allState,
-                            tristate: true,
-                            onChanged: (_) => model.pickAll(),
-                            label: model.allPicked ? strings.inspectorDeselectAll : strings.inspectorSelectAll,
-                            size: ZsCheckboxSize.sm,
-                            identifier: 'inspector-select-all',
-                          ),
-                        ),
-                      ),
-                    ),
-                  Text(
-                    strings.inspectorChanges,
-                    style: ZsType.secondary.copyWith(
-                      fontSize: ZsType.fsControl,
-                      fontWeight: FontWeight.w600,
-                      fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                      color: colors.text,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      strings.inspectorFileCount(files.length),
-                      key: const ValueKey<String>('inspector-files-meta'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ZsType.secondary.copyWith(color: colors.textDim),
-                    ),
-                  ),
-                  if (viewed > 0) ...<Widget>[
-                    // It gives way before the buttons and the file list switch (Story 10.39).
-                    Flexible(
-                      child: ZsTooltip(
-                        message: strings.inspectorViewedCountTooltip(viewed, files.length),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 6,
-                          children: <Widget>[
-                            if (viewed == files.length) ZanshinIcon(ZI.check, size: ZsIconSize.xs, color: colors.add),
-                            Flexible(
-                              child: Text(
-                                viewed == files.length
-                                    ? strings.inspectorAllViewed
-                                    : strings.inspectorViewedCount(viewed, files.length),
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
-                                style: ZsType.secondary.copyWith(fontSize: 11.5, color: colors.textDim),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (viewed == files.length)
-                      InspectorTextButton(
-                        label: strings.inspectorResetViewed,
-                        identifier: 'inspector-viewed-reset',
-                        onPressed: model.resetViewed,
-                      )
-                    else
-                      InspectorTextButton(
-                        label: strings.inspectorMarkAllViewed,
-                        identifier: 'inspector-viewed-all',
-                        onPressed: model.markAll,
-                      ),
-                  ],
-                  FileMasksAnchor(
-                    settings: model.settings,
-                    paths: <String>[for (final FileChange file in files) file.path],
-                    controller: masks,
-                    builder: (context, open) => FileMasksButton(
-                      active: model.fileMasks.activeCount,
-                      open: open,
-                      onPressed: () => masks.isOpen ? masks.close() : masks.open(),
-                    ),
-                  ),
-                  ZsSegmented<DiffFileListSetting>(
-                    size: ZsSegmentedSize.sm,
-                    label: strings.inspectorFileList,
-                    identifier: 'inspector-file-list',
-                    value: model.fileList,
-                    onChanged: model.setFileList,
-                    segments: <ZsSegment<DiffFileListSetting>>[
-                      ZsSegment(
-                        value: DiffFileListSetting.flat,
-                        icon: ZI.listFlat,
-                        tooltip: strings.inspectorFileListFlat,
-                      ),
-                      ZsSegment(
-                        value: DiffFileListSetting.tree,
-                        icon: ZI.listTree,
-                        tooltip: strings.inspectorFileListTree,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Focus(
-                focusNode: changes.focus,
-                onKeyEvent: (_, event) => changes.onKey(
-                  event,
-                  rows,
-                  model,
-                  copy: (path) => unawaited(model.files?.copy(path, context)),
-                ),
-                child: Semantics(
-                  container: true,
-                  label: strings.inspectorChanges,
-                  child: ZsMenuAnchor(
-                    controller: changes.menu,
-                    entries: menuRow == null || projectFiles == null
-                        ? const <ZsMenuEntry>[]
-                        : inspectorPathMenu(
-                            context,
-                            projectFiles,
-                            path: menuRow.path,
-                            onDisk: changes.menuOnDisk,
-                            folder: menuRow is InspectorFolderListRow,
-                            workingCopy: data.isWorkingCopy,
-                          ),
-                    semanticLabel: menuRow?.path,
-                    identifier: 'inspector-files-menu',
-                    maxWidth: inspectorMenuMaxWidth,
-                    cmdMaxWidth: inspectorMenuHintMaxWidth,
-                    builder: (context, _) => ZsScrollArea(
-                      key: changes.list,
-                      controller: changes.files,
-                      identifier: 'inspector-files-list',
-                      child: SingleChildScrollView(
-                        controller: changes.files,
-                        child: Column(
-                          key: const ValueKey<String>('inspector-files'),
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 1,
-                          children: <Widget>[
-                            for (var i = 0; i < rows.length; i++)
-                              GestureDetector(
-                                key: changes.rowKey(_ChangesController.keyOf(rows[i])),
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => changes.tap(rows[i], model),
-                                onSecondaryTapUp: (details) => changes.openMenu(
-                                  rows[i],
-                                  switch (changes.list.currentContext?.findRenderObject()) {
-                                    final RenderBox box => box.globalToLocal(details.globalPosition),
-                                    _ => null,
-                                  },
-                                  model,
-                                ),
-                                child: _ChangesRow(
-                                  changes: changes,
-                                  model: model,
-                                  row: rows[i],
-                                  current: i == current,
-                                  tree: tree,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (masked.isNotEmpty)
-              FileMasksHint(
-                count: masked.length,
-                showing: model.showMasked,
-                onShow: model.toggleShowMasked,
-                onMasks: masks.open,
-                pickable: model.selectable,
-                picked: model.picksState(masked),
-                onPick: () => model.togglePicks(masked),
-              ),
-          ],
-        ),
-      );
-      final String? previousPath = model.previousDiff?.path;
-      final Widget diffPane = focused != null && model.hasSummary
-          // While another file's diff loads the previous one stays, dimmed.
-          ? Opacity(
-              opacity: model.previousDiff != null ? ZsMetrics.of(context).disabledOpacity : 1,
-              child: InspectorCheckReveal(
-                child: InspectorDiffView(
-                  // Keyed by the change too: another change's diff of the same path starts at the top and the left.
-                  key: ValueKey<String>(data.key),
-                  path: previousPath ?? focused,
-                  copyPath: projectFiles?.absolute(previousPath ?? focused),
-                  lineMenu: switch (projectFiles) {
-                    final ProjectFiles files => (context, line) {
-                      final FileDiff? previous = model.previousDiff;
-                      final String path = previous?.path ?? focused;
-                      return inspectorPathMenu(
-                        context,
-                        files,
-                        path: path,
-                        onDisk: files.exists(path),
-                        workingCopy: data.isWorkingCopy,
-                        line: line,
-                      );
-                    },
-                    null => null,
-                  },
-                  diff: model.focusedDiff ?? model.previousDiff,
-                  ignoring: model.focusedDiff != null ? model.focusedIgnoring : model.previousIgnoring,
-                  // A file picked whole opens every gap: the commit takes every line.
-                  revealAll: model.isPicked(focused),
-                  whitespace: model.whitespace,
-                  onWhitespaceChanged: model.setWhitespace,
-                  optionsMenu: changes.diffOptions,
-                  contextLines: model.contextLines,
-                  contextFromRepo: model.contextFromRepo,
-                  onContextLinesChanged: (lines) => unawaited(model.setContextLines(lines)),
-                  wordMarks: model.wordMarks,
-                  error: model.focusError,
-                  viewed: model.isViewed(focused),
-                  onViewedChanged: (viewed) => model.setViewed(focused, viewed),
-                  layout: model.layout,
-                  onLayoutChanged: model.setLayout,
-                  // The dimmed previous file's diff takes no picks: they would land on the focused path.
-                  // The previous file's lines belong to its own path: its gaps show their counts only.
-                  readLines: model.previousDiff == null ? (start, end) => model.diffLines(focused, start, end) : null,
-                  linesRevision: model.focusedRevision,
-                  partPicked: pickHunks ? (part) => model.partPicked(focused, part) : null,
-                  onPartToggled: (part) => model.togglePart(focused, part),
-                  // Story 10.27: a part's grip strip drags the part, or the selection holding it.
-                  partSource: pickHunks
-                      ? (sections, symbol, strip) => GraphDragSource(
-                          drag: graph.drag,
-                          enabled: graph.actionsEnabled,
-                          eager: true,
-                          payloadOf: () => model.diffDragOf(focused, part: sections, symbol: symbol),
-                          child: strip,
-                        )
-                      : null,
-                  lifted: model.previousDiff == null ? (sections) => model.hunkLifted(focused, sections) : null,
-                  modePicked: pickHunks ? model.modePicked(focused) : null,
-                  onModeToggled: () => model.toggleMode(focused),
-                ),
-              ),
-            )
-          : const SizedBox.shrink();
+      final Widget filesPane = _ChangesFiles(changes: changes, model: model, data: data, files: entry.fileChanges);
+      final Widget diffPane = _ChangesDiff(changes: changes, model: model, data: data);
       return Padding(
         padding: padding,
         child: LayoutBuilder(
@@ -4925,6 +5162,470 @@ class _ChangesBody extends StatelessWidget {
     return Padding(
       padding: padding,
       child: Align(alignment: Alignment.topLeft, child: body),
+    );
+  }
+}
+
+/// The files pane's frame with skeletons in it while [model] loads, inside [padding]; [wide] as for the loaded panes.
+class _ChangesLoading extends StatelessWidget {
+  const _ChangesLoading({required this.changes, required this.model, required this.wide, required this.padding});
+
+  final _ChangesController changes;
+  final InspectorViewModel model;
+  final bool wide;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    key: const ValueKey<String>('inspector-loading'),
+    padding: padding,
+    child: Semantics(
+      container: true,
+      label: context.l10n.inspectorLoadingChanges,
+      child: ExcludeSemantics(
+        child: LayoutBuilder(
+          builder: (context, constraints) => _ChangesSplit(
+            changes: changes,
+            model: model,
+            wide: wide,
+            constraints: constraints,
+            filesPane: InspectorLoadingFiles(
+              tree: model.fileList == DiffFileListSetting.tree,
+              checks: model.mutable,
+            ),
+            diffPane: InspectorLoadingDiff(sideBySide: model.layout == DiffLayoutSetting.sideBySide),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The files pane of [files] of [data] in [model]: the header, the file list and the masked files' hint.
+class _ChangesFiles extends StatelessWidget {
+  const _ChangesFiles({required this.changes, required this.model, required this.data, required this.files});
+
+  final _ChangesController changes;
+  final InspectorViewModel model;
+  final GraphCardData data;
+  final List<FileChange> files;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> masked = model.maskedPaths;
+    final MenuController masks = changes.masks;
+    return InspectorCheckReveal(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _ChangesHeader(model: model, files: files, masks: masks),
+          Expanded(
+            child: _ChangesList(changes: changes, model: model, data: data),
+          ),
+          if (masked.isNotEmpty)
+            FileMasksHint(
+              count: masked.length,
+              showing: model.showMasked,
+              onShow: model.toggleShowMasked,
+              onMasks: masks.open,
+              pickable: model.selectable,
+              picked: model.picksState(masked),
+              onPick: () => model.togglePicks(masked),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The files pane's header of [files] in [model]: Select all, the title and count, the viewed count, the file masks
+/// funnel of [masks] and the file list switch.
+class _ChangesHeader extends StatelessWidget {
+  const _ChangesHeader({required this.model, required this.files, required this.masks});
+
+  final InspectorViewModel model;
+  final List<FileChange> files;
+  final MenuController masks;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final int viewed = model.viewedCount;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        spacing: 10,
+        children: <Widget>[
+          // In the rows' check column (design calm-study.jsx:214).
+          if (model.selectable) _ChangesSelectAll(model: model),
+          Text(
+            strings.inspectorChanges,
+            style: ZsType.secondary.copyWith(
+              fontSize: ZsType.fsControl,
+              fontWeight: FontWeight.w600,
+              fontVariations: const <FontVariation>[FontVariation.weight(600)],
+              color: colors.text,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              strings.inspectorFileCount(files.length),
+              key: const ValueKey<String>('inspector-files-meta'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ZsType.secondary.copyWith(color: colors.textDim),
+            ),
+          ),
+          if (viewed > 0) ...<Widget>[
+            // It gives way before the buttons and the file list switch.
+            Flexible(
+              child: _ViewedCount(viewed: viewed, total: files.length),
+            ),
+            _ViewedButton(model: model, all: viewed == files.length),
+          ],
+          _ChangesMasks(model: model, files: files, masks: masks),
+          _FileListSwitch(model: model),
+        ],
+      ),
+    );
+  }
+}
+
+/// The header's Select all in the rows' check column: checks or unchecks every file of [model].
+class _ChangesSelectAll extends StatelessWidget {
+  const _ChangesSelectAll({required this.model});
+
+  final InspectorViewModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return SizedBox(
+      width: inspectorCheckGutter,
+      child: Center(
+        child: InspectorCheck(
+          value: model.allState,
+          child: ZsCheckbox(
+            value: model.allState,
+            tristate: true,
+            onChanged: (_) => model.pickAll(),
+            label: model.allPicked ? strings.inspectorDeselectAll : strings.inspectorSelectAll,
+            size: ZsCheckboxSize.sm,
+            identifier: 'inspector-select-all',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The header's count of the [viewed] files among [total], with a check once all are.
+class _ViewedCount extends StatelessWidget {
+  const _ViewedCount({required this.viewed, required this.total});
+
+  final int viewed;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return ZsTooltip(
+      message: strings.inspectorViewedCountTooltip(viewed, total),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: <Widget>[
+          if (viewed == total) ZanshinIcon(ZI.check, size: ZsIconSize.xs, color: colors.add),
+          Flexible(
+            child: Text(
+              viewed == total ? strings.inspectorAllViewed : strings.inspectorViewedCount(viewed, total),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: ZsType.secondary.copyWith(fontSize: 11.5, color: colors.textDim),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The header's Reset when [all] files of [model] are viewed, else Mark all viewed.
+class _ViewedButton extends StatelessWidget {
+  const _ViewedButton({required this.model, required this.all});
+
+  final InspectorViewModel model;
+  final bool all;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    if (all) {
+      return InspectorTextButton(
+        label: strings.inspectorResetViewed,
+        identifier: 'inspector-viewed-reset',
+        onPressed: model.resetViewed,
+      );
+    }
+    return InspectorTextButton(
+      label: strings.inspectorMarkAllViewed,
+      identifier: 'inspector-viewed-all',
+      onPressed: model.markAll,
+    );
+  }
+}
+
+/// The header's file masks funnel for [files] of [model]; [masks] opens its popover.
+class _ChangesMasks extends StatelessWidget {
+  const _ChangesMasks({required this.model, required this.files, required this.masks});
+
+  final InspectorViewModel model;
+  final List<FileChange> files;
+  final MenuController masks;
+
+  @override
+  Widget build(BuildContext context) => FileMasksAnchor(
+    settings: model.settings,
+    paths: <String>[for (final FileChange file in files) file.path],
+    controller: masks,
+    builder: (context, open) => FileMasksButton(
+      active: model.fileMasks.activeCount,
+      open: open,
+      onPressed: () => masks.isOpen ? masks.close() : masks.open(),
+    ),
+  );
+}
+
+/// The header's switch between [model]'s flat and tree file list.
+class _FileListSwitch extends StatelessWidget {
+  const _FileListSwitch({required this.model});
+
+  final InspectorViewModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return ZsSegmented<DiffFileListSetting>(
+      size: ZsSegmentedSize.sm,
+      label: strings.inspectorFileList,
+      identifier: 'inspector-file-list',
+      value: model.fileList,
+      onChanged: model.setFileList,
+      segments: <ZsSegment<DiffFileListSetting>>[
+        ZsSegment(
+          value: DiffFileListSetting.flat,
+          icon: ZI.listFlat,
+          tooltip: strings.inspectorFileListFlat,
+        ),
+        ZsSegment(
+          value: DiffFileListSetting.tree,
+          icon: ZI.listTree,
+          tooltip: strings.inspectorFileListTree,
+        ),
+      ],
+    );
+  }
+}
+
+/// The file list of [data] in [model]: its keys go to [changes], a right-click opens the path's menu.
+class _ChangesList extends StatelessWidget {
+  const _ChangesList({required this.changes, required this.model, required this.data});
+
+  final _ChangesController changes;
+  final InspectorViewModel model;
+  final GraphCardData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final List<InspectorListRow> rows = changes.rowsOf(model.shownFiles, model);
+    final int current = rows.isEmpty ? -1 : changes.currentOf(rows, model).clamp(0, rows.length - 1);
+    final InspectorListRow? menuRow = changes.menuRow;
+    final ProjectFiles? projectFiles = model.files;
+    final tree = model.fileList == DiffFileListSetting.tree;
+    return Focus(
+      focusNode: changes.focus,
+      onKeyEvent: (_, event) => changes.onKey(
+        event,
+        rows,
+        model,
+        copy: (path) => unawaited(model.files?.copy(path, context)),
+      ),
+      child: Semantics(
+        container: true,
+        label: strings.inspectorChanges,
+        child: ZsMenuAnchor(
+          controller: changes.menu,
+          entries: menuRow == null || projectFiles == null
+              ? const <ZsMenuEntry>[]
+              : inspectorPathMenu(
+                  context,
+                  projectFiles,
+                  path: menuRow.path,
+                  onDisk: changes.menuOnDisk,
+                  folder: menuRow is InspectorFolderListRow,
+                  workingCopy: data.isWorkingCopy,
+                ),
+          semanticLabel: menuRow?.path,
+          identifier: 'inspector-files-menu',
+          maxWidth: inspectorMenuMaxWidth,
+          cmdMaxWidth: inspectorMenuHintMaxWidth,
+          builder: (context, _) =>
+              _ChangesRows(changes: changes, model: model, rows: rows, current: current, tree: tree),
+        ),
+      ),
+    );
+  }
+}
+
+/// The file list's scrolling [rows] of [model]; the row at [current] is current, [tree] while the list is a tree.
+class _ChangesRows extends StatelessWidget {
+  const _ChangesRows({
+    required this.changes,
+    required this.model,
+    required this.rows,
+    required this.current,
+    required this.tree,
+  });
+
+  final _ChangesController changes;
+  final InspectorViewModel model;
+  final List<InspectorListRow> rows;
+  final int current;
+  final bool tree;
+
+  @override
+  Widget build(BuildContext context) => ZsScrollArea(
+    key: changes.list,
+    controller: changes.files,
+    identifier: 'inspector-files-list',
+    child: SingleChildScrollView(
+      controller: changes.files,
+      child: Column(
+        key: const ValueKey<String>('inspector-files'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 1,
+        children: <Widget>[
+          for (var i = 0; i < rows.length; i++)
+            GestureDetector(
+              key: changes.rowKey(_ChangesController.keyOf(rows[i])),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => changes.tap(rows[i], model),
+              onSecondaryTapUp: (details) => changes.openMenu(
+                rows[i],
+                switch (changes.list.currentContext?.findRenderObject()) {
+                  final RenderBox box => box.globalToLocal(details.globalPosition),
+                  _ => null,
+                },
+                model,
+              ),
+              child: _ChangesRow(
+                changes: changes,
+                model: model,
+                row: rows[i],
+                current: i == current,
+                tree: tree,
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The diff pane of [data] in [model]: the focused file's diff, the previous one dimmed while it loads; nothing without
+/// a focused file.
+class _ChangesDiff extends StatelessWidget {
+  const _ChangesDiff({required this.changes, required this.model, required this.data});
+
+  /// The line menu of the diff of [focused] (or of the dimmed previous file) in [model] while [projectFiles] are known.
+  static DiffLineMenu? _lineMenu(
+    ProjectFiles? projectFiles,
+    InspectorViewModel model,
+    String focused,
+    GraphCardData data,
+  ) => switch (projectFiles) {
+    final ProjectFiles files => (context, line) {
+      final FileDiff? previous = model.previousDiff;
+      final String path = previous?.path ?? focused;
+      return inspectorPathMenu(
+        context,
+        files,
+        path: path,
+        onDisk: files.exists(path),
+        workingCopy: data.isWorkingCopy,
+        line: line,
+      );
+    },
+    null => null,
+  };
+
+  /// A part's grip strip of [focused] in [model] drags the part, or the selection holding it.
+  static InspectorPartSource _partSource(InspectorViewModel model, String focused) {
+    final GraphViewModel graph = model.graph;
+    return (sections, symbol, strip) => GraphDragSource(
+      drag: graph.drag,
+      enabled: graph.actionsEnabled,
+      eager: true,
+      payloadOf: () => model.diffDragOf(focused, part: sections, symbol: symbol),
+      child: strip,
+    );
+  }
+
+  final _ChangesController changes;
+  final InspectorViewModel model;
+  final GraphCardData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? focused = model.focusedPath;
+    if (focused == null || !model.hasSummary) {
+      return const SizedBox.shrink();
+    }
+    final bool pickHunks = model.previousDiff == null && model.hunkable(focused);
+    final ProjectFiles? projectFiles = model.files;
+    final String? previousPath = model.previousDiff?.path;
+    // While another file's diff loads the previous one stays, dimmed.
+    return Opacity(
+      opacity: model.previousDiff != null ? ZsMetrics.of(context).disabledOpacity : 1,
+      child: InspectorCheckReveal(
+        child: InspectorDiffView(
+          // Keyed by the change too: another change's diff of the same path starts at the top and the left.
+          key: ValueKey<String>(data.key),
+          path: previousPath ?? focused,
+          copyPath: projectFiles?.absolute(previousPath ?? focused),
+          lineMenu: _lineMenu(projectFiles, model, focused, data),
+          diff: model.focusedDiff ?? model.previousDiff,
+          ignoring: model.focusedDiff != null ? model.focusedIgnoring : model.previousIgnoring,
+          // A file picked whole opens every gap: the commit takes every line.
+          revealAll: model.isPicked(focused),
+          whitespace: model.whitespace,
+          onWhitespaceChanged: model.setWhitespace,
+          optionsMenu: changes.diffOptions,
+          contextLines: model.contextLines,
+          contextFromRepo: model.contextFromRepo,
+          onContextLinesChanged: (lines) => unawaited(model.setContextLines(lines)),
+          wordMarks: model.wordMarks,
+          error: model.focusError,
+          viewed: model.isViewed(focused),
+          onViewedChanged: (viewed) => model.setViewed(focused, viewed),
+          layout: model.layout,
+          onLayoutChanged: model.setLayout,
+          // The dimmed previous file's diff takes no picks: they would land on the focused path.
+          // The previous file's lines belong to its own path: its gaps show their counts only.
+          readLines: model.previousDiff == null ? (start, end) => model.diffLines(focused, start, end) : null,
+          linesRevision: model.focusedRevision,
+          partPicked: pickHunks ? (part) => model.partPicked(focused, part) : null,
+          onPartToggled: (part) => model.togglePart(focused, part),
+          partSource: pickHunks ? _partSource(model, focused) : null,
+          lifted: model.previousDiff == null ? (sections) => model.hunkLifted(focused, sections) : null,
+          modePicked: pickHunks ? model.modePicked(focused) : null,
+          onModeToggled: () => model.toggleMode(focused),
+        ),
+      ),
     );
   }
 }
@@ -5398,6 +6099,9 @@ class _ComposerController extends ChangeNotifier {
 /// Picks one count, added or removed, from a file's line [stat].
 typedef _StatPart = int Function(({int added, int removed}) stat);
 
+/// The text styles of the composer's result rows: the label, the file count, the ± counts and the note.
+typedef _PartStyles = ({TextStyle label, TextStyle node, TextStyle note, TextStyle stat});
+
 /// The composer's content of [data] in [model] for the [composer] controller; [blocked] says why the run is disabled.
 class _ComposerBody extends StatelessWidget {
   const _ComposerBody({
@@ -5418,250 +6122,8 @@ class _ComposerBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final bool isAt = data.isWorkingCopy;
-    final paths = <String>[for (final FileChange file in model.entry?.fileChanges ?? const []) file.path];
-    // Story 10.51: on @ with nothing checked the bare `jj commit` takes every file.
-    final bool all = model.commitsAll;
-    final List<String> selected = all ? paths : paths.where(model.hasPick).toList();
-    final List<String> rest = all ? const <String>[] : paths.where((p) => !model.isPicked(p)).toList();
-    final String summary = composer.summary.text.split('\n').first;
-    final ComposerVerb? verb = model.composerVerb;
-    final ComposerVerb? alternative = model.composerAlternative;
-    final ComposerVerb? shown = composer.shown(model);
-    // Nothing checked on another change: no command. The line follows a highlighted menu row; the button's tooltip
-    // keeps naming its own verb.
-    final String command = model.composerCommandAs(shown) ?? '';
-    final String labelCommand = model.composerCommand ?? '';
-    // Story 10.53: while the pointer or focus is on Discard the preview and the command line show what it does.
-    final String? discardCommand = model.discardCommand;
-    final bool hot = composer.discardHot && discardCommand != null;
-    final List<String> bookmarks = model.composerBookmarks;
-    final ComposerPart? landing = shown == null ? null : model.bookmarksLandOn(shown);
-    final ZanshinFfiException? error = model.composerError;
-    final TextStyle node = ZsType.secondary.copyWith(fontSize: 12, color: colors.textDim);
-    final TextStyle note = ZsType.secondary.copyWith(fontSize: 11.5, height: 1.45, color: colors.textDim);
-    final TextStyle stat = ZsType.id.copyWith(fontSize: ZsType.fsSm);
-
-    final TextStyle labelStyle = node.copyWith(
-      fontWeight: FontWeight.w600,
-      fontVariations: const <FontVariation>[FontVariation.weight(600)],
-      color: colors.text,
-    );
-    // The change's local bookmarks on the part the shown verb leaves them on (Inspector Extras Study `.xs-bm`): an
-    // `--accent` bookmark glyph and the name in mono 11 on an `--fl-on` pill 18 high. Chips that do not fit are cut at
-    // the row's free space. `jj restore` leaves the bookmarks on the change: while Discard is hot, on its Keeps row.
-    List<Widget> chips(ComposerPart part) => (hot ? ComposerPart.rest : landing) != part || bookmarks.isEmpty
-        ? const <Widget>[]
-        : <Widget>[
-            Flexible(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const NeverScrollableScrollPhysics(),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 4,
-                  children: <Widget>[
-                    for (final String name in bookmarks)
-                      ZsTooltip(
-                        message: strings.inspectorComposerBookmarkHere(name),
-                        child: Container(
-                          key: ValueKey<String>('inspector-composer-bookmark-${part.name}-$name'),
-                          height: 18,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          decoration: BoxDecoration(
-                            color: colors.flOn,
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 4,
-                            children: <Widget>[
-                              ZanshinIcon(ZI.bookmark, size: ZsIconSize.xs, color: colors.accent),
-                              Text(
-                                name,
-                                softWrap: false,
-                                style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.text, height: 1),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ];
-    final String subject = InspectorViewModel.draftFrom(model.description ?? '').summary;
-    final Color faint = colors.textFaint;
-    final Widget result = Stack(
-      key: const ValueKey<String>('inspector-composer-result'),
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Column(
-            spacing: 2,
-            children: <Widget>[
-              _PartRow(
-                dot: _PartDot(chosen: false, hot: hot, isAt: isAt),
-                label: <Widget>[
-                  if (isAt) ...<Widget>[
-                    ZanshinIcon(ZI.workingCopyAt, size: ZsIconSize.sm, color: colors.co),
-                    Text(
-                      hot ? strings.inspectorComposerKeepsAt : strings.inspectorComposerNewWorkingCopy,
-                      style: labelStyle,
-                    ),
-                  ] else
-                    Text(hot ? strings.inspectorComposerThisKeeps : strings.inspectorComposerRest, style: labelStyle),
-                  ...chips(ComposerPart.rest),
-                ],
-                meta: rest.isEmpty
-                    ? Text(strings.inspectorComposerEmpty, style: node)
-                    : _PartCount(model: model, files: rest, chosen: false, node: node, stat: stat),
-                note: _PartNote(
-                  hot
-                      ? strings.inspectorComposerDiscardStays
-                      : isAt
-                      ? strings.inspectorComposerStays
-                      : strings.inspectorComposerKeeps(subject),
-                  style: note,
-                ),
-              ),
-              if (hot)
-                _PartRow(
-                  dot: _PartDot(chosen: true, hot: hot, isAt: isAt),
-                  label: <Widget>[
-                    Text(
-                      strings.inspectorComposerDiscarded,
-                      key: const ValueKey<String>('inspector-composer-discarded'),
-                      style: labelStyle.copyWith(color: colors.rem),
-                    ),
-                  ],
-                  meta: _PartCount(model: model, files: selected, chosen: true, node: node, stat: stat),
-                  note: _PartNote(strings.inspectorComposerDiscardBack, style: note, color: colors.rem),
-                )
-              else
-                _PartRow(
-                  dot: _PartDot(chosen: true, hot: hot, isAt: isAt),
-                  label: <Widget>[
-                    Text(strings.inspectorComposerSelected, style: labelStyle),
-                    ...chips(ComposerPart.selected),
-                  ],
-                  meta: selected.isEmpty
-                      ? Text(strings.inspectorComposerNothingYet, style: node)
-                      : _PartCount(model: model, files: selected, chosen: true, node: node, stat: stat),
-                  note: summary.isEmpty
-                      ? _PartNote(strings.inspectorComposerNoDescription, style: note)
-                      : _PartNote(strings.inspectorComposerMessage(summary), style: note, color: colors.text),
-                ),
-            ],
-          ),
-        ),
-        // The line from the rest down to the selected part (DS kit.css:135).
-        Positioned(
-          left: 8.25,
-          top: 17,
-          width: 1.5,
-          height: 16,
-          child: ColoredBox(color: faint.withValues(alpha: faint.a * .7)),
-        ),
-      ],
-    );
-
-    final bool ready = composer.ready(model, blocked: blocked);
-    void start([ComposerVerb? verb]) => composer.run(model, blocked: blocked, verb: verb);
-    String name(ComposerVerb? verb) => verb == ComposerVerb.split ? strings.inspectorSplit : strings.inspectorCommit;
-    final String run = all ? strings.inspectorCommitAll : name(verb);
-    final String? runCmd = labelCommand.isEmpty ? null : labelCommand;
-    final String? runTip =
-        blocked ??
-        (runCmd == null
-            ? null
-            : all
-            ? strings.tipCommitAll
-            : verb == ComposerVerb.split
-            ? strings.tipSplit
-            : strings.tipCommit);
-    final cancel = ZsButton(
-      label: strings.inspectorCancel,
-      onPressed: model.clearPicks,
-      identifier: 'inspector-composer-cancel',
-    );
-    final Widget? discard = discardCommand == null
-        ? null
-        : ZsTooltip(
-            message: blocked ?? strings.tipDiscard,
-            cmd: discardCommand,
-            child: ZsButton(
-              label: strings.inspectorDiscard,
-              variant: ZsButtonVariant.danger,
-              onPressed: blocked == null && model.graph.hasActions
-                  ? () => composer.discard(model, blocked: blocked)
-                  : null,
-              disabledReason: blocked,
-              focusNode: composer.discardFocus,
-              statesController: composer.discardStates,
-              identifier: 'inspector-composer-discard',
-            ),
-          );
-    // Where a verb leaves the bookmarks, said under its menu row while the two verbs differ.
-    String? landsNote(ComposerVerb verb) {
-      if (!model.composerBookmarksDiffer) {
-        return null;
-      }
-      final int count = bookmarks.length;
-      final String names = switch (count) {
-        1 => bookmarks.single,
-        2 => strings.inspectorComposerBookmarkPair(bookmarks.first, bookmarks.last),
-        _ => strings.inspectorComposerBookmarkCount(count),
-      };
-      return model.bookmarksLandOn(verb) == ComposerPart.rest
-          ? strings.inspectorComposerBookmarksMove(names, count)
-          : strings.inspectorComposerBookmarksStay(names, count);
-    }
-
-    ZsMenuItem verbRow(ComposerVerb verb) => ZsMenuItem(
-      label: name(verb),
-      cmd: verb == ComposerVerb.split
-          ? GraphSplit(shortId, message: const <String>[]).command
-          : GraphCommit(data.key, message: const <String>[]).command,
-      note: landsNote(verb),
-      noteIcon: ZI.bookmark,
-      enabled: ready,
-      identifier: 'inspector-composer-${verb.name}',
-      onHighlight: (on) => composer.highlight(verb, on: on),
-      onSelected: () => start(verb),
-    );
-    final Widget runButton = alternative != null && verb != null
-        ? ZsSplitButton(
-            label: run,
-            controller: composer.menu,
-            variant: ZsButtonVariant.primary,
-            onPressed: ready ? start : null,
-            disabledReason: blocked,
-            tooltip: runTip,
-            cmd: runCmd,
-            menuDisabledReason: blocked,
-            identifier: 'inspector-composer-run',
-            entries: <ZsMenuEntry>[verbRow(verb), verbRow(alternative)],
-          )
-        : ZsButton(
-            label: run,
-            variant: ZsButtonVariant.primary,
-            onPressed: ready ? start : null,
-            disabledReason: blocked,
-            identifier: 'inspector-composer-run',
-          );
-    final TextStyle commandStyle = DefaultTextStyle.of(
-      context,
-    ).style.merge(ZsType.command.copyWith(fontSize: ZsType.fsSm, color: colors.textFaint));
-    // The restore Discard runs, in `--rem` (feedback-study.css `.fs-cmd-rem`).
-    final Widget restoreLine = Text(
-      discardCommand ?? '',
-      key: const ValueKey<String>('inspector-composer-command'),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: commandStyle.copyWith(color: colors.rem),
-    );
+    final String run = model.commitsAll ? strings.inspectorCommitAll : _composerVerbName(strings, model.composerVerb);
+    void start() => composer.run(model, blocked: blocked);
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): start,
@@ -5678,100 +6140,13 @@ class _ComposerBody extends StatelessWidget {
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: colors.flBorder)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
-              children: <Widget>[
-                // Split cannot take every change (it would leave an empty one): only the hint and Cancel show. The
-                // draft stays in the controllers and shows again once a pick goes.
-                if (model.splitsEverything)
-                  Row(
-                    spacing: 6,
-                    children: <Widget>[
-                      Expanded(
-                        child: hot
-                            ? restoreLine
-                            : Text(
-                                strings.inspectorSplitAllHint,
-                                key: const ValueKey<String>('inspector-composer-hint'),
-                                style: note,
-                              ),
-                      ),
-                      ?discard,
-                      cancel,
-                    ],
-                  )
-                else ...<Widget>[
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 6,
-                    children: <Widget>[
-                      ZsTextField(
-                        controller: composer.summary,
-                        size: ZsTextFieldSize.md,
-                        placeholder: shown == ComposerVerb.commit
-                            ? strings.inspectorComposerSummaryAt
-                            : strings.inspectorComposerSummarySplit,
-                        label: strings.inspectorSummary,
-                        identifier: 'inspector-composer-summary',
-                        onChanged: (_) => composer.changed(model, data.key),
-                        onSubmitted: (_) => start(),
-                      ),
-                      ZsTextField(
-                        controller: composer.details,
-                        size: ZsTextFieldSize.md,
-                        multiline: true,
-                        placeholder: strings.inspectorDetails,
-                        label: strings.inspectorDetails,
-                        identifier: 'inspector-composer-details',
-                        onChanged: (_) => composer.changed(model, data.key),
-                      ),
-                    ],
-                  ),
-                  result,
-                  Row(
-                    spacing: 6,
-                    children: <Widget>[
-                      Expanded(
-                        child: hot
-                            ? restoreLine
-                            : LayoutBuilder(
-                                builder: (_, constraints) => Text(
-                                  composer.fitted(
-                                    command,
-                                    constraints.maxWidth,
-                                    commandStyle,
-                                    model,
-                                    scaler: MediaQuery.textScalerOf(context),
-                                    direction: Directionality.of(context),
-                                  ),
-                                  key: const ValueKey<String>('inspector-composer-command'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: commandStyle,
-                                ),
-                              ),
-                      ),
-                      ?discard,
-                      if (!isAt) cancel,
-                      if (runButton is ZsButton && runTip != null)
-                        ZsTooltip(
-                          message: runTip,
-                          cmd: runCmd,
-                          child: runButton,
-                        )
-                      else
-                        runButton,
-                    ],
-                  ),
-                ],
-                if (error != null)
-                  Text(
-                    error.context ?? error.code,
-                    key: const ValueKey<String>('inspector-composer-error'),
-                    style: note.copyWith(color: colors.warn),
-                  ),
-              ],
+            child: _ComposerContent(
+              composer: composer,
+              model: model,
+              data: data,
+              shortId: shortId,
+              blocked: blocked,
+              run: run,
             ),
           ),
         ),
@@ -5779,6 +6154,617 @@ class _ComposerBody extends StatelessWidget {
     );
   }
 }
+
+/// The composer's fields, result and command row of [data] in [model]; [run] names the run button.
+class _ComposerContent extends StatelessWidget {
+  const _ComposerContent({
+    required this.composer,
+    required this.model,
+    required this.data,
+    required this.shortId,
+    required this.blocked,
+    required this.run,
+  });
+
+  final _ComposerController composer;
+  final InspectorViewModel model;
+  final GraphCardData data;
+  final String shortId;
+  final String? blocked;
+  final String run;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final bool isAt = data.isWorkingCopy;
+    // While the pointer or focus is on Discard the preview and the command line show what it does.
+    final bool hot = composer.discardHot && model.discardCommand != null;
+    final bool splitAll = model.splitsEverything;
+    final ZanshinFfiException? error = model.composerError;
+    final TextStyle note = ZsType.secondary.copyWith(fontSize: 11.5, height: 1.45, color: colors.textDim);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: <Widget>[
+        // Split cannot take every change (it would leave an empty one): only the hint and Cancel show. The
+        // draft stays in the controllers and shows again once a pick goes.
+        if (!splitAll) ...<Widget>[
+          _ComposerFields(composer: composer, model: model, dataKey: data.key, blocked: blocked),
+          _ComposerResult(composer: composer, model: model, isAt: isAt, hot: hot, note: note),
+        ],
+        // One row widget in both cases, so Discard keeps its element when the split-all case flips.
+        _ComposerCommandRow(
+          composer: composer,
+          model: model,
+          data: data,
+          shortId: shortId,
+          blocked: blocked,
+          run: run,
+          splitAll: splitAll,
+          hot: hot,
+          isAt: isAt,
+          note: note,
+        ),
+        if (error != null)
+          Text(
+            error.context ?? error.code,
+            key: const ValueKey<String>('inspector-composer-error'),
+            style: note.copyWith(color: colors.warn),
+          ),
+      ],
+    );
+  }
+}
+
+/// The composer's Summary and Details fields: a change goes to [model] under [dataKey], Return in Summary runs it
+/// unless [blocked].
+class _ComposerFields extends StatelessWidget {
+  const _ComposerFields({required this.composer, required this.model, required this.dataKey, required this.blocked});
+
+  final _ComposerController composer;
+  final InspectorViewModel model;
+  final String dataKey;
+  final String? blocked;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: <Widget>[
+        ZsTextField(
+          controller: composer.summary,
+          size: ZsTextFieldSize.md,
+          placeholder: composer.shown(model) == ComposerVerb.commit
+              ? strings.inspectorComposerSummaryAt
+              : strings.inspectorComposerSummarySplit,
+          label: strings.inspectorSummary,
+          identifier: 'inspector-composer-summary',
+          onChanged: (_) => composer.changed(model, dataKey),
+          onSubmitted: (_) => composer.run(model, blocked: blocked),
+        ),
+        ZsTextField(
+          controller: composer.details,
+          size: ZsTextFieldSize.md,
+          multiline: true,
+          placeholder: strings.inspectorDetails,
+          label: strings.inspectorDetails,
+          identifier: 'inspector-composer-details',
+          onChanged: (_) => composer.changed(model, dataKey),
+        ),
+      ],
+    );
+  }
+}
+
+/// The composer's result preview of [model]: the rest and the selected part with the line between them; [isAt] on @,
+/// [hot] while Discard is hot, [note] the notes' style.
+class _ComposerResult extends StatelessWidget {
+  const _ComposerResult({
+    required this.composer,
+    required this.model,
+    required this.isAt,
+    required this.hot,
+    required this.note,
+  });
+
+  /// The rows' styles in [colors], with [note] for the notes.
+  static _PartStyles _styles(ZsColors colors, TextStyle note) {
+    final TextStyle node = ZsType.secondary.copyWith(fontSize: 12, color: colors.textDim);
+    return (
+      label: node.copyWith(
+        fontWeight: FontWeight.w600,
+        fontVariations: const <FontVariation>[FontVariation.weight(600)],
+        color: colors.text,
+      ),
+      node: node,
+      note: note,
+      stat: ZsType.id.copyWith(fontSize: ZsType.fsSm),
+    );
+  }
+
+  final _ComposerController composer;
+  final InspectorViewModel model;
+  final bool isAt;
+  final bool hot;
+  final TextStyle note;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final paths = <String>[for (final FileChange file in model.entry?.fileChanges ?? const []) file.path];
+    // On @ with nothing checked the bare `jj commit` takes every file.
+    final bool all = model.commitsAll;
+    final List<String> bookmarks = model.composerBookmarks;
+    final ComposerVerb? shown = composer.shown(model);
+    final ComposerPart? landing = shown == null ? null : model.bookmarksLandOn(shown);
+    // `jj restore` leaves the bookmarks on the change: while Discard is hot they show on its Keeps row.
+    final ComposerPart? chipsOn = bookmarks.isEmpty ? null : (hot ? ComposerPart.rest : landing);
+    final _PartStyles styles = _styles(colors, note);
+    final Color faint = colors.textFaint;
+    return Stack(
+      key: const ValueKey<String>('inspector-composer-result'),
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Column(
+            spacing: 2,
+            children: <Widget>[
+              _ComposerRestRow(
+                model: model,
+                files: all ? const <String>[] : paths.where((p) => !model.isPicked(p)).toList(),
+                isAt: isAt,
+                hot: hot,
+                bookmarks: chipsOn == ComposerPart.rest ? bookmarks : const <String>[],
+                styles: styles,
+              ),
+              _ComposerSelectedRow(
+                model: model,
+                files: all ? paths : paths.where(model.hasPick).toList(),
+                isAt: isAt,
+                hot: hot,
+                summary: composer.summary.text.split('\n').first,
+                bookmarks: chipsOn == ComposerPart.selected ? bookmarks : const <String>[],
+                styles: styles,
+              ),
+            ],
+          ),
+        ),
+        // The line from the rest down to the selected part (DS kit.css:135).
+        Positioned(
+          left: 8.25,
+          top: 17,
+          width: 1.5,
+          height: 16,
+          child: ColoredBox(color: faint.withValues(alpha: faint.a * .7)),
+        ),
+      ],
+    );
+  }
+}
+
+/// The composer's rest row: what stays (or, while [hot], what Discard keeps) with [files] of [model]; [isAt] on @,
+/// [bookmarks] the chips it shows.
+class _ComposerRestRow extends StatelessWidget {
+  const _ComposerRestRow({
+    required this.model,
+    required this.files,
+    required this.isAt,
+    required this.hot,
+    required this.bookmarks,
+    required this.styles,
+  });
+
+  final InspectorViewModel model;
+  final List<String> files;
+  final bool isAt;
+  final bool hot;
+  final List<String> bookmarks;
+  final _PartStyles styles;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final String subject = InspectorViewModel.draftFrom(model.description ?? '').summary;
+    return _PartRow(
+      dot: _PartDot(chosen: false, hot: hot, isAt: isAt),
+      label: <Widget>[
+        if (isAt) ...<Widget>[
+          ZanshinIcon(ZI.workingCopyAt, size: ZsIconSize.sm, color: colors.co),
+          Text(
+            hot ? strings.inspectorComposerKeepsAt : strings.inspectorComposerNewWorkingCopy,
+            style: styles.label,
+          ),
+        ] else
+          Text(hot ? strings.inspectorComposerThisKeeps : strings.inspectorComposerRest, style: styles.label),
+        if (bookmarks.isNotEmpty)
+          Flexible(
+            child: _ComposerChips(part: ComposerPart.rest, bookmarks: bookmarks),
+          ),
+      ],
+      meta: files.isEmpty
+          ? Text(strings.inspectorComposerEmpty, style: styles.node)
+          : _PartCount(model: model, files: files, chosen: false, node: styles.node, stat: styles.stat),
+      note: _PartNote(
+        hot
+            ? strings.inspectorComposerDiscardStays
+            : isAt
+            ? strings.inspectorComposerStays
+            : strings.inspectorComposerKeeps(subject),
+        style: styles.note,
+      ),
+    );
+  }
+}
+
+/// The composer's selected row: the new change with [files] of [model] and the [summary] it takes, or, while [hot],
+/// what Discard drops; [isAt] on @, [bookmarks] the chips it shows.
+class _ComposerSelectedRow extends StatelessWidget {
+  const _ComposerSelectedRow({
+    required this.model,
+    required this.files,
+    required this.isAt,
+    required this.hot,
+    required this.summary,
+    required this.bookmarks,
+    required this.styles,
+  });
+
+  final InspectorViewModel model;
+  final List<String> files;
+  final bool isAt;
+  final bool hot;
+  final String summary;
+  final List<String> bookmarks;
+  final _PartStyles styles;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    if (hot) {
+      return _PartRow(
+        dot: _PartDot(chosen: true, hot: hot, isAt: isAt),
+        label: <Widget>[
+          Text(
+            strings.inspectorComposerDiscarded,
+            key: const ValueKey<String>('inspector-composer-discarded'),
+            style: styles.label.copyWith(color: colors.rem),
+          ),
+        ],
+        meta: _PartCount(model: model, files: files, chosen: true, node: styles.node, stat: styles.stat),
+        note: _PartNote(strings.inspectorComposerDiscardBack, style: styles.note, color: colors.rem),
+      );
+    }
+    return _PartRow(
+      dot: _PartDot(chosen: true, hot: hot, isAt: isAt),
+      label: <Widget>[
+        Text(strings.inspectorComposerSelected, style: styles.label),
+        if (bookmarks.isNotEmpty)
+          Flexible(
+            child: _ComposerChips(part: ComposerPart.selected, bookmarks: bookmarks),
+          ),
+      ],
+      meta: files.isEmpty
+          ? Text(strings.inspectorComposerNothingYet, style: styles.node)
+          : _PartCount(model: model, files: files, chosen: true, node: styles.node, stat: styles.stat),
+      note: summary.isEmpty
+          ? _PartNote(strings.inspectorComposerNoDescription, style: styles.note)
+          : _PartNote(strings.inspectorComposerMessage(summary), style: styles.note, color: colors.text),
+    );
+  }
+}
+
+/// The change's local [bookmarks] on [part] (Inspector Extras Study `.xs-bm`): an `--accent` bookmark glyph and the name
+/// in mono 11 on an `--fl-on` pill 18 high. Chips that do not fit are cut at the row's free space.
+class _ComposerChips extends StatelessWidget {
+  const _ComposerChips({required this.part, required this.bookmarks});
+
+  final ComposerPart part;
+  final List<String> bookmarks;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const NeverScrollableScrollPhysics(),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: <Widget>[
+          for (final String name in bookmarks)
+            ZsTooltip(
+              message: strings.inspectorComposerBookmarkHere(name),
+              child: Container(
+                key: ValueKey<String>('inspector-composer-bookmark-${part.name}-$name'),
+                height: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  color: colors.flOn,
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: <Widget>[
+                    ZanshinIcon(ZI.bookmark, size: ZsIconSize.xs, color: colors.accent),
+                    Text(
+                      name,
+                      softWrap: false,
+                      style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.text, height: 1),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The composer's bottom row: the command line, Discard, Cancel and, unless [splitAll], the run button named [run];
+/// [hot] while Discard is hot, [isAt] on @.
+class _ComposerCommandRow extends StatelessWidget {
+  const _ComposerCommandRow({
+    required this.composer,
+    required this.model,
+    required this.data,
+    required this.shortId,
+    required this.blocked,
+    required this.run,
+    required this.splitAll,
+    required this.hot,
+    required this.isAt,
+    required this.note,
+  });
+
+  final _ComposerController composer;
+  final InspectorViewModel model;
+  final GraphCardData data;
+  final String shortId;
+  final String? blocked;
+  final String run;
+  final bool splitAll;
+  final bool hot;
+  final bool isAt;
+  final TextStyle note;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? discardCommand = model.discardCommand;
+    return Row(
+      spacing: 6,
+      children: <Widget>[
+        Expanded(
+          child: _ComposerCommandLine(composer: composer, model: model, splitAll: splitAll, hot: hot, note: note),
+        ),
+        if (discardCommand != null)
+          _ComposerDiscard(composer: composer, model: model, blocked: blocked, command: discardCommand),
+        if (splitAll || !isAt)
+          ZsButton(
+            label: context.l10n.inspectorCancel,
+            onPressed: model.clearPicks,
+            identifier: 'inspector-composer-cancel',
+          ),
+        if (!splitAll)
+          _ComposerRunButton(
+            composer: composer,
+            model: model,
+            data: data,
+            shortId: shortId,
+            blocked: blocked,
+            run: run,
+          ),
+      ],
+    );
+  }
+}
+
+/// The composer's command line: the restore Discard runs while [hot], the split-all hint in [note] when [splitAll],
+/// else [model]'s command fitted to the row.
+class _ComposerCommandLine extends StatelessWidget {
+  const _ComposerCommandLine({
+    required this.composer,
+    required this.model,
+    required this.splitAll,
+    required this.hot,
+    required this.note,
+  });
+
+  final _ComposerController composer;
+  final InspectorViewModel model;
+  final bool splitAll;
+  final bool hot;
+  final TextStyle note;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle commandStyle = DefaultTextStyle.of(
+      context,
+    ).style.merge(ZsType.command.copyWith(fontSize: ZsType.fsSm, color: colors.textFaint));
+    if (hot) {
+      // The restore Discard runs, in `--rem` (feedback-study.css `.fs-cmd-rem`).
+      return Text(
+        model.discardCommand ?? '',
+        key: const ValueKey<String>('inspector-composer-command'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: commandStyle.copyWith(color: colors.rem),
+      );
+    }
+    if (splitAll) {
+      return Text(
+        context.l10n.inspectorSplitAllHint,
+        key: const ValueKey<String>('inspector-composer-hint'),
+        style: note,
+      );
+    }
+    // Nothing checked on another change: no command. The line follows a highlighted menu row; the button's tooltip
+    // keeps naming its own verb.
+    final String command = model.composerCommandAs(composer.shown(model)) ?? '';
+    return LayoutBuilder(
+      builder: (_, constraints) => Text(
+        composer.fitted(
+          command,
+          constraints.maxWidth,
+          commandStyle,
+          model,
+          scaler: MediaQuery.textScalerOf(context),
+          direction: Directionality.of(context),
+        ),
+        key: const ValueKey<String>('inspector-composer-command'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: commandStyle,
+      ),
+    );
+  }
+}
+
+/// The composer's Discard with its tooltip naming [command]; it runs [model]'s Discard through [composer] unless
+/// [blocked].
+class _ComposerDiscard extends StatelessWidget {
+  const _ComposerDiscard({required this.composer, required this.model, required this.blocked, required this.command});
+
+  final _ComposerController composer;
+  final InspectorViewModel model;
+  final String? blocked;
+  final String command;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return ZsTooltip(
+      message: blocked ?? strings.tipDiscard,
+      cmd: command,
+      child: ZsButton(
+        label: strings.inspectorDiscard,
+        variant: ZsButtonVariant.danger,
+        onPressed: blocked == null && model.graph.hasActions ? () => composer.discard(model, blocked: blocked) : null,
+        disabledReason: blocked,
+        focusNode: composer.discardFocus,
+        statesController: composer.discardStates,
+        identifier: 'inspector-composer-discard',
+      ),
+    );
+  }
+}
+
+/// The composer's run button named [run]: a split button with both verbs' menu rows when [model] offers two, else a
+/// plain button; it runs through [composer] unless [blocked].
+class _ComposerRunButton extends StatelessWidget {
+  const _ComposerRunButton({
+    required this.composer,
+    required this.model,
+    required this.data,
+    required this.shortId,
+    required this.blocked,
+    required this.run,
+  });
+
+  /// Where a verb leaves the bookmarks, said under its menu row while the two verbs differ.
+  static String? _landsNote(AppLocalizations strings, InspectorViewModel model, ComposerVerb verb) {
+    if (!model.composerBookmarksDiffer) {
+      return null;
+    }
+    final List<String> bookmarks = model.composerBookmarks;
+    final int count = bookmarks.length;
+    final String names = switch (count) {
+      1 => bookmarks.single,
+      2 => strings.inspectorComposerBookmarkPair(bookmarks.first, bookmarks.last),
+      _ => strings.inspectorComposerBookmarkCount(count),
+    };
+    return model.bookmarksLandOn(verb) == ComposerPart.rest
+        ? strings.inspectorComposerBookmarksMove(names, count)
+        : strings.inspectorComposerBookmarksStay(names, count);
+  }
+
+  /// [button]'s menu row of [verb], enabled while [ready]; highlighting it previews [verb].
+  static ZsMenuItem _verbRow(
+    _ComposerRunButton button,
+    AppLocalizations strings,
+    ComposerVerb verb, {
+    required bool ready,
+  }) {
+    final _ComposerController composer = button.composer;
+    final InspectorViewModel model = button.model;
+    return ZsMenuItem(
+      label: _composerVerbName(strings, verb),
+      cmd: verb == ComposerVerb.split
+          ? GraphSplit(button.shortId, message: const <String>[]).command
+          : GraphCommit(button.data.key, message: const <String>[]).command,
+      note: _landsNote(strings, model, verb),
+      noteIcon: ZI.bookmark,
+      enabled: ready,
+      identifier: 'inspector-composer-${verb.name}',
+      onHighlight: (on) => composer.highlight(verb, on: on),
+      onSelected: () => composer.run(model, blocked: button.blocked, verb: verb),
+    );
+  }
+
+  final _ComposerController composer;
+  final InspectorViewModel model;
+  final GraphCardData data;
+  final String shortId;
+  final String? blocked;
+  final String run;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final bool ready = composer.ready(model, blocked: blocked);
+    final ComposerVerb? verb = model.composerVerb;
+    final ComposerVerb? alternative = model.composerAlternative;
+    final String labelCommand = model.composerCommand ?? '';
+    final String? runCmd = labelCommand.isEmpty ? null : labelCommand;
+    final String? runTip =
+        blocked ??
+        (runCmd == null
+            ? null
+            : model.commitsAll
+            ? strings.tipCommitAll
+            : verb == ComposerVerb.split
+            ? strings.tipSplit
+            : strings.tipCommit);
+    void start([ComposerVerb? verb]) => composer.run(model, blocked: blocked, verb: verb);
+    final Widget runButton = alternative != null && verb != null
+        ? ZsSplitButton(
+            label: run,
+            controller: composer.menu,
+            variant: ZsButtonVariant.primary,
+            onPressed: ready ? start : null,
+            disabledReason: blocked,
+            tooltip: runTip,
+            cmd: runCmd,
+            menuDisabledReason: blocked,
+            identifier: 'inspector-composer-run',
+            entries: <ZsMenuEntry>[
+              _verbRow(this, strings, verb, ready: ready),
+              _verbRow(this, strings, alternative, ready: ready),
+            ],
+          )
+        : ZsButton(
+            label: run,
+            variant: ZsButtonVariant.primary,
+            onPressed: ready ? start : null,
+            disabledReason: blocked,
+            identifier: 'inspector-composer-run',
+          );
+    return runButton is ZsButton && runTip != null
+        ? ZsTooltip(message: runTip, cmd: runCmd, child: runButton)
+        : runButton;
+  }
+}
+
+/// [verb]'s button and menu label.
+String _composerVerbName(AppLocalizations strings, ComposerVerb? verb) =>
+    verb == ComposerVerb.split ? strings.inspectorSplit : strings.inspectorCommit;
 
 /// A composer result row 24 high: [dot], [label], [meta], then [note] at the right.
 class _PartRow extends StatelessWidget {

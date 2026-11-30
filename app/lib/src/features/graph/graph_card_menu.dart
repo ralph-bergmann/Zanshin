@@ -195,22 +195,7 @@ Future<GraphMoveCheck?> graphBookmarkMoveCheck(
     if (action.verb != DropVerb.bookmarkMove) {
       continue;
     }
-    final ActionOutcome outcome = action.outcome;
-    if (outcome.status == ActionStatus.refused) {
-      final ActionRefusal? r = outcome.refusal;
-      return (direction: GraphMoveDirection.forward, refusal: r == null ? null : r.context ?? r.code);
-    }
-    if (!outcome.allowBackwardsNeeded) {
-      return (direction: GraphMoveDirection.forward, refusal: null);
-    }
-    final int? fromNode = layout?.indexOfKey(from);
-    final int? toNode = layout?.indexOfKey(to);
-    final GraphMoveDirection direction = layout == null || fromNode == null || toNode == null
-        ? GraphMoveDirection.backwards
-        : _isAncestor(layout, toNode, of: fromNode)
-        ? GraphMoveDirection.backwards
-        : GraphMoveDirection.sideways;
-    return (direction: direction, refusal: null);
+    return _moveCheckOf(action.outcome, layout, from: from, to: to);
   }
   return null;
 }
@@ -238,173 +223,43 @@ List<ZsMenuEntry> graphCardMenuEntries(
   VoidCallback? onImmutableCommits,
   ValueChanged<GraphSheetRequest>? ask,
 }) {
-  final data = GraphCardData.of(layout, node, content: content);
-  final String key = data.key;
-  final String short = graphShortId(layout, node);
-
-  ZsMenuItem verb(
-    String label,
-    String icon,
-    GraphActionFor action, {
-    required String identifier,
-    String? reason,
-    bool danger = false,
-    ValueChanged<String>? select,
-  }) {
-    final String? why = blocked ?? reason;
-    return ZsMenuItem(
-      label: label,
-      icon: icon,
-      cmd: action(short).command,
-      danger: danger,
-      enabled: why == null,
-      tooltip: why,
-      identifier: identifier,
-      onSelected: select == null ? () => run(action(key)) : () => select(key),
-    );
-  }
-
-  final ZsMenuItem newOnTop = verb(
-    strings.cardMenuNewOnTop,
-    ZI.newOnTop,
-    (id) => GraphNew(parents: <String>[id]),
-    identifier: 'card-menu-new',
-  );
+  final menu = _CardMenu(strings, layout, node, blocked: blocked, run: run, content: content);
+  final GraphCardData data = menu.data;
+  final ZsMenuItem newOnTop = menu.newOnTop();
   if (data.isRoot) {
     return <ZsMenuEntry>[newOnTop];
   }
-  // No command column: the name sheet shows the live command once a name is typed.
-  ZsMenuItem create(String label, String icon, String identifier, GraphNameRequest request) => ZsMenuItem(
-    label: label,
-    icon: icon,
-    enabled: blocked == null && ask != null,
-    tooltip: blocked,
-    identifier: identifier,
-    onSelected: ask == null ? null : () => ask(request),
-  );
-  final createGroup = <ZsMenuEntry>[
-    const ZsMenuSeparator(),
-    create(strings.cardMenuCreateBookmark, ZI.bookmark, 'card-menu-create-bookmark', _createBookmarkRequest(strings)),
-    create(strings.cardMenuCreateTag, ZI.tag, 'card-menu-create-tag', _createTagRequest(strings)),
-  ];
-  final ZsMenuItem insertAfter = verb(
-    strings.cardMenuInsertAfter,
-    ZI.insertAfter,
-    (id) => GraphNew(insertAfter: <String>[id]),
-    identifier: 'card-menu-insert-after',
-  );
-  final int? at = layout.workingCopyIndex;
-  final ZsMenuItem revert = verb(
-    strings.cardMenuRevert,
-    ZI.revert,
-    GraphRevert.new,
-    identifier: 'card-menu-revert',
-    reason: data.isWorkingCopy
-        ? strings.cardMenuRevertAt
-        : at != null && !_isAncestor(layout, node, of: at)
-        ? strings.cardMenuRevertNotAncestor
-        : (data.content?.empty ?? false)
-        ? strings.cardMenuRevertEmpty
-        : null,
-  );
+  final List<ZsMenuEntry> createGroup = menu.createGroup(ask);
+  final ZsMenuItem insertAfter = menu.insertAfter();
+  final ZsMenuItem revert = menu.revert();
   if (data.immutable) {
     return <ZsMenuEntry>[
       newOnTop,
       if (!_childImmutable(layout, node)) insertAfter,
       revert,
-      const ZsMenuSeparator(),
-      ZsMenuNote(strings.cardMenuImmutable, leading: const HatchSwatch()),
-      ZsMenuItem(
-        label: strings.cardMenuImmutableCommits,
-        icon: ZI.settings,
-        enabled: onImmutableCommits != null,
-        identifier: 'card-menu-immutable-commits',
-        onSelected: onImmutableCommits,
-      ),
+      ...menu.immutableGroup(onImmutableCommits),
       ...createGroup,
     ];
   }
-  final GraphCommitContent? loaded = data.content;
-  void copy(String text) => unawaited(Clipboard.setData(ClipboardData(text: text)));
   return <ZsMenuEntry>[
     newOnTop,
     insertAfter,
-    verb(
-      strings.cardMenuInsertBefore,
-      ZI.insertBefore,
-      (id) => GraphNew(insertBefore: <String>[id]),
-      identifier: 'card-menu-insert-before',
-    ),
+    menu.insertBefore(),
     const ZsMenuSeparator(),
-    verb(
-      strings.cardMenuEdit,
-      ZI.workingCopyAt,
-      GraphEdit.new,
-      identifier: 'card-menu-edit',
-      reason: data.isWorkingCopy ? strings.cardMenuEditAlready : null,
-    ),
-    ZsMenuItem(
-      label: strings.cardMenuDescribe,
-      icon: ZI.describe,
-      cmd: GraphDescribe.fromParagraphs(short, const <String>[]).command,
-      enabled: blocked == null && onDescribe != null,
-      tooltip: blocked,
-      identifier: 'card-menu-describe',
-      onSelected: onDescribe == null ? null : () => onDescribe(key),
-    ),
-    verb(
-      strings.cardMenuSquash,
-      ZI.squash,
-      (id) => GraphSquash(revision: id),
-      identifier: 'card-menu-squash',
-      // Through the inspector, which asks for a combined description as the CLI's editor does (Story 10.25).
-      select: onSquash,
-      reason: data.merge
-          ? strings.cardMenuSquashMerge
-          : _parentImmutable(layout, node)
-          ? strings.cardMenuSquashParentImmutable
-          : null,
-    ),
-    // No preview here: jj answers "Nothing changed." when no hunk belongs to an earlier change.
-    verb(strings.cardMenuAbsorb, ZI.squashInto, GraphAbsorb.new, identifier: 'card-menu-absorb'),
-    ZsMenuItem(
-      label: strings.cardMenuCopy,
-      icon: ZI.copy,
-      // Read-only: it runs no jj, so a busy or stale graph leaves it on.
-      identifier: 'card-menu-copy',
-      submenu: <ZsMenuEntry>[
-        ZsMenuItem(
-          label: strings.cardMenuCopyChangeId,
-          identifier: 'card-menu-copy-change-id',
-          onSelected: () => copy(data.changeId),
-        ),
-        ZsMenuItem(
-          label: strings.cardMenuCopyDescription,
-          enabled: loaded != null,
-          identifier: 'card-menu-copy-description',
-          onSelected: loaded == null ? null : () => copy(loaded.description),
-        ),
-      ],
-    ),
+    ...menu.changeGroup(onDescribe: onDescribe, onSquash: onSquash),
     const ZsMenuSeparator(),
     revert,
-    verb(
-      strings.cardMenuAbandon,
-      ZI.abandon,
-      (id) => GraphAbandon(<String>[id]),
-      identifier: 'card-menu-abandon',
-      danger: true,
-    ),
+    menu.abandon(),
     ...createGroup,
   ];
 }
 
-/// The thin bookmark popover's rows for [node] (Story 10.15): per local bookmark a submenu Rename…, Move to…,
+/// The thin bookmark popover's rows for [node]: per local bookmark a submenu Rename…, Move to…,
 /// Delete; per remote bookmark (not `git`) a submenu with Track or Untrack as [bookmarks] (jj's live `bookmark list
 /// --all-remotes`) says, disabled "Reading bookmarks…" while it is null (or with the failure when [readFailed]);
 /// then Create bookmark here…, which [ask]s for a name, and Move existing here…, which asks for the move picker (Story
 /// 10.46). While [blocked] names a reason every
-/// row is disabled with it. With [delete] (Story 10.44) Delete hands the name to the shared delete flow, disabled
+/// row is disabled with it. With [delete] Delete hands the name to the shared delete flow, disabled
 /// when the read failed; without it Delete runs `jj bookmark delete` itself.
 List<ZsMenuEntry> graphBookmarkMenuEntries(
   AppLocalizations strings,
@@ -419,151 +274,26 @@ List<ZsMenuEntry> graphBookmarkMenuEntries(
   ValueChanged<String>? delete,
 }) {
   final List<GraphRef> refs = layout.refsOf(node);
-
-  ZsMenuItem item(
-    String label, {
-    required String identifier,
-    GraphAction? action,
-    VoidCallback? onSelected,
-    String? reason,
-    bool mono = false,
-    bool danger = false,
-    List<ZsMenuEntry>? submenu,
-    ZsMenuRowWrap? wrap,
-  }) {
-    final String? why = blocked ?? reason;
-    return ZsMenuItem(
-      label: label,
-      cmd: action?.command,
-      mono: mono,
-      danger: danger,
-      enabled: why == null,
-      tooltip: why,
-      identifier: identifier,
-      submenu: submenu,
-      onSelected: onSelected ?? (action == null ? null : () => run(action)),
-      wrap: wrap,
-    );
-  }
-
-  bool? tracked(String name, String remote) {
-    for (final Bookmark bookmark in bookmarks ?? const <Bookmark>[]) {
-      if (bookmark.kind case RemoteBookmark(:final String remoteName, :final bool tracked)
-          when bookmark.name == name && remoteName == remote) {
-        return tracked;
-      }
-    }
-    return null;
-  }
-
-  final rows = <ZsMenuEntry>[];
-  for (final ref in refs) {
-    final String name = ref.name;
-    final String? remote = ref.remote;
-    if (remote == null) {
-      rows.add(
-        item(
-          name,
-          mono: true,
-          identifier: 'bookmark-menu-$name',
-          // Story 10.10: the row drags the bookmark onto another change.
-          wrap: (row) => GraphDragSource(
-            drag: drag,
-            payload: GraphBookmarkDrag(name),
-            enabled: blocked == null && graphBookmarkDraggable(name),
-            child: row,
-          ),
-          submenu: <ZsMenuEntry>[
-            item(
-              strings.bookmarkMenuRename,
-              identifier: 'bookmark-menu-rename',
-              onSelected: () => ask(
-                GraphNameRequest(
-                  title: strings.nameSheetRenameTitle(name),
-                  label: strings.nameSheetNameLabel,
-                  confirm: strings.nameSheetRename,
-                  action: (text, _) => GraphBookmarkRename(name, text),
-                  initialText: name,
-                ),
-              ),
-            ),
-            item(
-              strings.bookmarkMenuMoveTo,
-              identifier: 'bookmark-menu-move-to',
-              onSelected: () => ask(
-                GraphNameRequest(
-                  title: strings.nameSheetMoveToTitle(name),
-                  label: strings.nameSheetRevisionLabel,
-                  confirm: strings.nameSheetMove,
-                  action: (text, _) => GraphBookmarkMove(<String>[name], to: text),
-                  refName: false,
-                ),
-              ),
-            ),
-            if (delete == null)
-              item(
-                strings.bookmarkMenuDelete,
-                identifier: 'bookmark-menu-delete',
-                action: GraphBookmarkDelete(<String>[name]),
-                danger: true,
-              )
-            else
-              // Story 10.44: the shared delete flow decides by the read's tracked remotes, so a failed read disables it.
-              ZsMenuItem(
-                label: strings.refsDelete,
-                cmd: GraphBookmarkDelete(<String>[name]).command,
-                danger: true,
-                enabled: (blocked ?? (readFailed ? strings.bookmarkMenuReadFailed : null)) == null,
-                tooltip: blocked ?? (readFailed ? strings.bookmarkMenuReadFailed : null),
-                identifier: 'bookmark-menu-delete',
-                onSelected: () => delete(name),
-              ),
-          ],
-        ),
-      );
-      continue;
-    }
-    if (remote == _gitRemote) {
-      continue;
-    }
-    final bool? isTracked = bookmarks == null ? null : tracked(name, remote);
-    if (bookmarks != null && isTracked == null) {
-      // The read no longer knows it: nothing to track.
-      continue;
-    }
-    final display = '$name@$remote'; // l10n-ignore: jj's symbol
-    rows.add(
-      item(
-        display,
-        mono: true,
-        identifier: 'bookmark-menu-$display',
-        reason: isTracked != null
-            ? null
-            : readFailed
-            ? strings.bookmarkMenuReadFailed
-            : strings.bookmarkMenuReading,
-        submenu: <ZsMenuEntry>[
-          if (isTracked ?? false)
-            item(
-              strings.bookmarksUntrack,
-              identifier: 'bookmark-menu-untrack',
-              action: GraphBookmarkUntrack(name, remote),
-            )
-          else
-            item(strings.bookmarksTrack, identifier: 'bookmark-menu-track', action: GraphBookmarkTrack(name, remote)),
-        ],
-      ),
-    );
-  }
+  final menu = _BookmarkMenu(
+    strings,
+    blocked: blocked,
+    run: run,
+    bookmarks: bookmarks,
+    ask: ask,
+    readFailed: readFailed,
+    drag: drag,
+    delete: delete,
+  );
+  final List<ZsMenuEntry> rows = menu.refRows(refs);
   return <ZsMenuEntry>[
     ...rows,
     if (rows.isNotEmpty) const ZsMenuSeparator(),
-    item(
+    menu.item(
       strings.bookmarkMenuCreate,
       identifier: 'bookmark-menu-create',
       onSelected: () => ask(_createBookmarkRequest(strings)),
     ),
-    item(
+    menu.item(
       strings.bookmarkMenuMoveHere,
       identifier: 'bookmark-menu-move-here',
       onSelected: () => ask(const GraphMoveRequest(tag: false)),
@@ -571,7 +301,7 @@ List<ZsMenuEntry> graphBookmarkMenuEntries(
   ];
 }
 
-/// The tag popover's rows for [node] (Story 10.45), the bookmark popover's pattern: per local tag a mono row with its
+/// The tag popover's rows for [node], the bookmark popover's pattern: per local tag a mono row with its
 /// state ("on `<remotes>`" by [tags], jj's live `tag list --all-remotes` in `tagRow`'s shape, else "local only"; "Reading
 /// tags…" while it is null, the failure when [readFailed]) and a submenu Delete… — through [delete] (10.44's flow,
 /// disabled when the read failed), else `jj tag delete` at once; per remote tag (not `git`) Track or Untrack as the read
@@ -594,119 +324,49 @@ List<ZsMenuEntry> graphTagMenuEntries(
       : readFailed
       ? strings.tagMenuReadFailed
       : strings.tagMenuReading;
-
-  ZsMenuItem item(
-    String label, {
-    required String identifier,
-    GraphAction? action,
-    VoidCallback? onSelected,
-    String? reason,
-    String? cmd,
-    String? state,
-    bool mono = false,
-    bool danger = false,
-    List<ZsMenuEntry>? submenu,
-  }) {
-    final String? why = blocked ?? reason;
-    return ZsMenuItem(
-      label: label,
-      cmd: cmd,
-      shortcut: state,
-      mono: mono,
-      danger: danger,
-      enabled: why == null,
-      tooltip: why,
-      identifier: identifier,
-      submenu: submenu,
-      onSelected: onSelected ?? (action == null ? null : () => run(action)),
-    );
-  }
-
-  Bookmark? remoteRow(String name, String remote) {
-    for (final Bookmark row in tags ?? const <Bookmark>[]) {
-      if (row.kind case RemoteBookmark(:final String remoteName) when row.name == name && remoteName == remote) {
-        return row;
-      }
-    }
-    return null;
-  }
-
-  String stateOf(String name) {
-    final remotes = <String>[
-      for (final Bookmark row in tags ?? const <Bookmark>[])
-        if (row.kind case RemoteBookmark(:final String remoteName)
-            when row.name == name && remoteName != _gitRemote && row.target != null)
-          remoteName,
-    ];
-    return unread ?? (remotes.isEmpty ? strings.tagMenuLocalOnly : strings.tagMenuOnRemotes(remotes.join(', ')));
-  }
-
-  final rows = <ZsMenuEntry>[];
-  for (final GraphRef ref in layout.tagsOf(node)) {
-    final String name = ref.name;
-    final String? remote = ref.remote;
-    if (remote == null) {
-      final GraphAction deleteAction = GraphTagDelete(<String>[name]);
-      rows.add(
-        item(
-          name,
-          mono: true,
-          state: stateOf(name),
-          identifier: 'tag-menu-$name',
-          submenu: <ZsMenuEntry>[
-            item(
-              strings.refsDelete,
-              identifier: 'tag-menu-delete',
-              cmd: deleteAction.command,
-              danger: true,
-              // 10.44's flow decides by the read's tracked remotes, so a failed read disables it.
-              reason: delete != null && readFailed ? strings.tagMenuReadFailed : null,
-              action: delete == null ? deleteAction : null,
-              onSelected: delete == null ? null : () => delete(name),
-            ),
-          ],
-        ),
-      );
-      continue;
-    }
-    if (remote == _gitRemote) {
-      continue;
-    }
-    final Bookmark? row = remoteRow(name, remote);
-    if (tags != null && row == null) {
-      // The read no longer knows it: nothing to track.
-      continue;
-    }
-    final display = '$name@$remote'; // l10n-ignore: jj's symbol
-    final bool tracked = switch (row?.kind) {
-      RemoteBookmark(:final bool tracked) => tracked,
-      _ => false,
-    };
-    rows.add(
-      item(
-        display,
-        mono: true,
-        identifier: 'tag-menu-$display',
-        reason: unread,
-        submenu: <ZsMenuEntry>[
-          if (tracked)
-            item(strings.bookmarksUntrack, identifier: 'tag-menu-untrack', action: GraphTagUntrack(name, remote))
-          else
-            item(strings.bookmarksTrack, identifier: 'tag-menu-track', action: GraphTagTrack(name, remote)),
-        ],
-      ),
-    );
-  }
+  final menu = _TagMenu(
+    strings,
+    blocked: blocked,
+    run: run,
+    tags: tags,
+    readFailed: readFailed,
+    delete: delete,
+    unread: unread,
+  );
+  final List<ZsMenuEntry> rows = menu.refRows(layout.tagsOf(node));
   return <ZsMenuEntry>[
     ...rows,
     if (rows.isNotEmpty) const ZsMenuSeparator(),
-    item(strings.cardMenuCreateTag, identifier: 'tag-menu-create', onSelected: () => ask(_createTagRequest(strings))),
-    item(
+    menu.item(
+      strings.cardMenuCreateTag,
+      identifier: 'tag-menu-create',
+      onSelected: () => ask(_createTagRequest(strings)),
+    ),
+    menu.item(
       strings.tagMenuMoveHere,
       identifier: 'tag-menu-move-here',
       onSelected: () => ask(const GraphMoveRequest(tag: true)),
     ),
   ];
+}
+
+/// The check of a bookmark move from [from] to [to] by the preview's [outcome]; see [graphBookmarkMoveCheck].
+GraphMoveCheck _moveCheckOf(ActionOutcome outcome, GraphLayout? layout, {required String from, required String to}) {
+  if (outcome.status == ActionStatus.refused) {
+    final ActionRefusal? r = outcome.refusal;
+    return (direction: GraphMoveDirection.forward, refusal: r == null ? null : r.context ?? r.code);
+  }
+  if (!outcome.allowBackwardsNeeded) {
+    return (direction: GraphMoveDirection.forward, refusal: null);
+  }
+  final int? fromNode = layout?.indexOfKey(from);
+  final int? toNode = layout?.indexOfKey(to);
+  final GraphMoveDirection direction = layout == null || fromNode == null || toNode == null
+      ? GraphMoveDirection.backwards
+      : _isAncestor(layout, toNode, of: fromNode)
+      ? GraphMoveDirection.backwards
+      : GraphMoveDirection.sideways;
+  return (direction: direction, refusal: null);
 }
 
 /// Whether [node] is an ancestor of [of] through the layout's edges (an indirect edge is ancestry through hidden
@@ -761,7 +421,7 @@ GraphNameRequest _createBookmarkRequest(AppLocalizations strings) => GraphNameRe
   action: (text, id) => GraphBookmarkCreate(<String>[text], revision: id),
 );
 
-/// The name sheet's request for "Create tag here…" (Story 10.45): `jj tag set <name> -r <id>`.
+/// The name sheet's request for "Create tag here…": `jj tag set <name> -r <id>`.
 GraphNameRequest _createTagRequest(AppLocalizations strings) => GraphNameRequest(
   title: strings.nameSheetCreateTagTitle,
   label: strings.nameSheetTagNameLabel,
@@ -769,6 +429,521 @@ GraphNameRequest _createTagRequest(AppLocalizations strings) => GraphNameRequest
   action: (text, id) => GraphTagSet(<String>[text], revision: id),
   tag: true,
 );
+
+/// What the card menu's rows of [node] share: its card data and short id, the reason every jj row is off ([blocked])
+/// and the runner ([run]); one method per group of rows.
+class _CardMenu {
+  _CardMenu(this.strings, this.layout, this.node, {required this.blocked, required this.run, GraphContent? content})
+    : data = GraphCardData.of(layout, node, content: content),
+      short = graphShortId(layout, node);
+
+  final AppLocalizations strings;
+  final GraphLayout layout;
+  final int node;
+  final String? blocked;
+  final ValueChanged<GraphAction> run;
+  final GraphCardData data;
+  final String short;
+
+  String get key => data.key;
+
+  /// A jj row: its command shows [action] on the short id; it runs the action on the node key, or hands the key to
+  /// [select].
+  ZsMenuItem verb(
+    String label,
+    String icon,
+    GraphActionFor action, {
+    required String identifier,
+    String? reason,
+    bool danger = false,
+    ValueChanged<String>? select,
+  }) {
+    final String? why = blocked ?? reason;
+    return ZsMenuItem(
+      label: label,
+      icon: icon,
+      cmd: action(short).command,
+      danger: danger,
+      enabled: why == null,
+      tooltip: why,
+      identifier: identifier,
+      onSelected: select == null ? () => run(action(key)) : () => select(key),
+    );
+  }
+
+  /// New change on top.
+  ZsMenuItem newOnTop() => verb(
+    strings.cardMenuNewOnTop,
+    ZI.newOnTop,
+    (id) => GraphNew(parents: <String>[id]),
+    identifier: 'card-menu-new',
+  );
+
+  /// Insert after.
+  ZsMenuItem insertAfter() => verb(
+    strings.cardMenuInsertAfter,
+    ZI.insertAfter,
+    (id) => GraphNew(insertAfter: <String>[id]),
+    identifier: 'card-menu-insert-after',
+  );
+
+  /// Insert before.
+  ZsMenuItem insertBefore() => verb(
+    strings.cardMenuInsertBefore,
+    ZI.insertBefore,
+    (id) => GraphNew(insertBefore: <String>[id]),
+    identifier: 'card-menu-insert-before',
+  );
+
+  /// Abandon, in the danger colour.
+  ZsMenuItem abandon() => verb(
+    strings.cardMenuAbandon,
+    ZI.abandon,
+    (id) => GraphAbandon(<String>[id]),
+    identifier: 'card-menu-abandon',
+    danger: true,
+  );
+
+  /// Create bookmark here… and Create tag here…, which [ask] for a name.
+  List<ZsMenuEntry> createGroup(ValueChanged<GraphSheetRequest>? ask) {
+    // No command column: the name sheet shows the live command once a name is typed.
+    ZsMenuItem create(String label, String icon, String identifier, GraphNameRequest request) => ZsMenuItem(
+      label: label,
+      icon: icon,
+      enabled: blocked == null && ask != null,
+      tooltip: blocked,
+      identifier: identifier,
+      onSelected: ask == null ? null : () => ask(request),
+    );
+    return <ZsMenuEntry>[
+      const ZsMenuSeparator(),
+      create(strings.cardMenuCreateBookmark, ZI.bookmark, 'card-menu-create-bookmark', _createBookmarkRequest(strings)),
+      create(strings.cardMenuCreateTag, ZI.tag, 'card-menu-create-tag', _createTagRequest(strings)),
+    ];
+  }
+
+  /// Revert, off on the working copy, on a change that is not its ancestor, and on an empty one.
+  ZsMenuItem revert() {
+    final int? at = layout.workingCopyIndex;
+    return verb(
+      strings.cardMenuRevert,
+      ZI.revert,
+      GraphRevert.new,
+      identifier: 'card-menu-revert',
+      reason: data.isWorkingCopy
+          ? strings.cardMenuRevertAt
+          : at != null && !_isAncestor(layout, node, of: at)
+          ? strings.cardMenuRevertNotAncestor
+          : (data.content?.empty ?? false)
+          ? strings.cardMenuRevertEmpty
+          : null,
+    );
+  }
+
+  /// An immutable change's "Immutable" note and Immutable commits…, which opens [onImmutableCommits].
+  List<ZsMenuEntry> immutableGroup(VoidCallback? onImmutableCommits) => <ZsMenuEntry>[
+    const ZsMenuSeparator(),
+    ZsMenuNote(strings.cardMenuImmutable, leading: const HatchSwatch()),
+    ZsMenuItem(
+      label: strings.cardMenuImmutableCommits,
+      icon: ZI.settings,
+      enabled: onImmutableCommits != null,
+      identifier: 'card-menu-immutable-commits',
+      onSelected: onImmutableCommits,
+    ),
+  ];
+
+  /// A mutable change's Edit, Describe… ([onDescribe]), Squash into parent ([onSquash]), Absorb into ancestors and
+  /// Copy ›.
+  List<ZsMenuEntry> changeGroup({
+    required ValueChanged<String>? onDescribe,
+    required ValueChanged<String>? onSquash,
+  }) => <ZsMenuEntry>[
+    verb(
+      strings.cardMenuEdit,
+      ZI.workingCopyAt,
+      GraphEdit.new,
+      identifier: 'card-menu-edit',
+      reason: data.isWorkingCopy ? strings.cardMenuEditAlready : null,
+    ),
+    ZsMenuItem(
+      label: strings.cardMenuDescribe,
+      icon: ZI.describe,
+      cmd: GraphDescribe.fromParagraphs(short, const <String>[]).command,
+      enabled: blocked == null && onDescribe != null,
+      tooltip: blocked,
+      identifier: 'card-menu-describe',
+      onSelected: onDescribe == null ? null : () => onDescribe(key),
+    ),
+    verb(
+      strings.cardMenuSquash,
+      ZI.squash,
+      (id) => GraphSquash(revision: id),
+      identifier: 'card-menu-squash',
+      // Through the inspector, which asks for a combined description as the CLI's editor does (Story 10.25).
+      select: onSquash,
+      reason: data.merge
+          ? strings.cardMenuSquashMerge
+          : _parentImmutable(layout, node)
+          ? strings.cardMenuSquashParentImmutable
+          : null,
+    ),
+    // No preview here: jj answers "Nothing changed." when no hunk belongs to an earlier change.
+    verb(strings.cardMenuAbsorb, ZI.squashInto, GraphAbsorb.new, identifier: 'card-menu-absorb'),
+    copyMenu(),
+  ];
+
+  /// Copy › with the change id and the description (off until the content loaded).
+  ZsMenuItem copyMenu() {
+    final GraphCommitContent? loaded = data.content;
+    return ZsMenuItem(
+      label: strings.cardMenuCopy,
+      icon: ZI.copy,
+      // Read-only: it runs no jj, so a busy or stale graph leaves it on.
+      identifier: 'card-menu-copy',
+      submenu: <ZsMenuEntry>[
+        ZsMenuItem(
+          label: strings.cardMenuCopyChangeId,
+          identifier: 'card-menu-copy-change-id',
+          onSelected: () => _copy(data.changeId),
+        ),
+        ZsMenuItem(
+          label: strings.cardMenuCopyDescription,
+          enabled: loaded != null,
+          identifier: 'card-menu-copy-description',
+          onSelected: loaded == null ? null : () => _copy(loaded.description),
+        ),
+      ],
+    );
+  }
+}
+
+/// Puts [text] on the clipboard.
+void _copy(String text) => unawaited(Clipboard.setData(ClipboardData(text: text)));
+
+/// What the bookmark popover's rows share: the reason every row is off ([blocked]), the runner ([run]), jj's live
+/// [bookmarks] read, the name sheet ([ask]), the drag and the delete flow; one method per kind of row.
+class _BookmarkMenu {
+  _BookmarkMenu(
+    this.strings, {
+    required this.blocked,
+    required this.run,
+    required this.bookmarks,
+    required this.ask,
+    required this.readFailed,
+    required this.drag,
+    required this.delete,
+  });
+
+  final AppLocalizations strings;
+  final String? blocked;
+  final ValueChanged<GraphAction> run;
+  final List<Bookmark>? bookmarks;
+  final ValueChanged<GraphSheetRequest> ask;
+  final bool readFailed;
+  final GraphDrag? drag;
+  final ValueChanged<String>? delete;
+
+  /// A row, off with [reason] (or [blocked]); it runs [action] or calls [onSelected].
+  ZsMenuItem item(
+    String label, {
+    required String identifier,
+    GraphAction? action,
+    VoidCallback? onSelected,
+    String? reason,
+    bool mono = false,
+    bool danger = false,
+    List<ZsMenuEntry>? submenu,
+    ZsMenuRowWrap? wrap,
+  }) {
+    final String? why = blocked ?? reason;
+    return ZsMenuItem(
+      label: label,
+      cmd: action?.command,
+      mono: mono,
+      danger: danger,
+      enabled: why == null,
+      tooltip: why,
+      identifier: identifier,
+      submenu: submenu,
+      onSelected: onSelected ?? (action == null ? null : () => run(action)),
+      wrap: wrap,
+    );
+  }
+
+  /// Whether the read tracks the remote bookmark [name]@[remote]; null when it does not know it.
+  bool? tracked(String name, String remote) {
+    for (final Bookmark bookmark in bookmarks ?? const <Bookmark>[]) {
+      if (bookmark.kind case RemoteBookmark(:final String remoteName, :final bool tracked)
+          when bookmark.name == name && remoteName == remote) {
+        return tracked;
+      }
+    }
+    return null;
+  }
+
+  /// One row per ref of [refs]: a local bookmark, or a remote one (not `git`) the read still knows.
+  List<ZsMenuEntry> refRows(List<GraphRef> refs) {
+    final rows = <ZsMenuEntry>[];
+    for (final ref in refs) {
+      final String name = ref.name;
+      final String? remote = ref.remote;
+      if (remote == null) {
+        rows.add(localRow(name));
+        continue;
+      }
+      if (remote == _gitRemote) {
+        continue;
+      }
+      final ZsMenuItem? row = remoteRow(name, remote);
+      if (row != null) {
+        rows.add(row);
+      }
+    }
+    return rows;
+  }
+
+  /// The local bookmark [name]: it drags, its submenu holds Rename…, Move to… and Delete.
+  ZsMenuItem localRow(String name) => item(
+    name,
+    mono: true,
+    identifier: 'bookmark-menu-$name',
+    // The row drags the bookmark onto another change.
+    wrap: (row) => GraphDragSource(
+      drag: drag,
+      payload: GraphBookmarkDrag(name),
+      enabled: blocked == null && graphBookmarkDraggable(name),
+      child: row,
+    ),
+    submenu: <ZsMenuEntry>[
+      item(
+        strings.bookmarkMenuRename,
+        identifier: 'bookmark-menu-rename',
+        onSelected: () => ask(
+          GraphNameRequest(
+            title: strings.nameSheetRenameTitle(name),
+            label: strings.nameSheetNameLabel,
+            confirm: strings.nameSheetRename,
+            action: (text, _) => GraphBookmarkRename(name, text),
+            initialText: name,
+          ),
+        ),
+      ),
+      item(
+        strings.bookmarkMenuMoveTo,
+        identifier: 'bookmark-menu-move-to',
+        onSelected: () => ask(
+          GraphNameRequest(
+            title: strings.nameSheetMoveToTitle(name),
+            label: strings.nameSheetRevisionLabel,
+            confirm: strings.nameSheetMove,
+            action: (text, _) => GraphBookmarkMove(<String>[name], to: text),
+            refName: false,
+          ),
+        ),
+      ),
+      deleteRow(name),
+    ],
+  );
+
+  /// Delete of the local bookmark [name]: through the shared delete flow ([delete]), else `jj bookmark delete`.
+  ZsMenuItem deleteRow(String name) {
+    final ValueChanged<String>? delete = this.delete;
+    if (delete == null) {
+      return item(
+        strings.bookmarkMenuDelete,
+        identifier: 'bookmark-menu-delete',
+        action: GraphBookmarkDelete(<String>[name]),
+        danger: true,
+      );
+    }
+    // The shared delete flow decides by the read's tracked remotes, so a failed read disables it.
+    return ZsMenuItem(
+      label: strings.refsDelete,
+      cmd: GraphBookmarkDelete(<String>[name]).command,
+      danger: true,
+      enabled: (blocked ?? (readFailed ? strings.bookmarkMenuReadFailed : null)) == null,
+      tooltip: blocked ?? (readFailed ? strings.bookmarkMenuReadFailed : null),
+      identifier: 'bookmark-menu-delete',
+      onSelected: () => delete(name),
+    );
+  }
+
+  /// The remote bookmark [name]@[remote] with Track or Untrack, off while the read is out; null when the read no
+  /// longer knows it.
+  ZsMenuItem? remoteRow(String name, String remote) {
+    final bool? isTracked = bookmarks == null ? null : tracked(name, remote);
+    if (bookmarks != null && isTracked == null) {
+      // The read no longer knows it: nothing to track.
+      return null;
+    }
+    final display = '$name@$remote'; // l10n-ignore: jj's symbol
+    return item(
+      display,
+      mono: true,
+      identifier: 'bookmark-menu-$display',
+      reason: isTracked != null
+          ? null
+          : readFailed
+          ? strings.bookmarkMenuReadFailed
+          : strings.bookmarkMenuReading,
+      submenu: <ZsMenuEntry>[
+        if (isTracked ?? false)
+          item(
+            strings.bookmarksUntrack,
+            identifier: 'bookmark-menu-untrack',
+            action: GraphBookmarkUntrack(name, remote),
+          )
+        else
+          item(strings.bookmarksTrack, identifier: 'bookmark-menu-track', action: GraphBookmarkTrack(name, remote)),
+      ],
+    );
+  }
+}
+
+/// What the tag popover's rows share: the reason every row is off ([blocked]), the runner ([run]), jj's live [tags]
+/// read and why it is not there yet ([unread]), and the delete flow; one method per kind of row.
+class _TagMenu {
+  _TagMenu(
+    this.strings, {
+    required this.blocked,
+    required this.run,
+    required this.tags,
+    required this.readFailed,
+    required this.delete,
+    required this.unread,
+  });
+
+  final AppLocalizations strings;
+  final String? blocked;
+  final ValueChanged<GraphAction> run;
+  final List<Bookmark>? tags;
+  final bool readFailed;
+  final ValueChanged<String>? delete;
+  final String? unread;
+
+  /// A row, off with [reason] (or [blocked]), its [state] in the shortcut column; it runs [action] or calls
+  /// [onSelected].
+  ZsMenuItem item(
+    String label, {
+    required String identifier,
+    GraphAction? action,
+    VoidCallback? onSelected,
+    String? reason,
+    String? cmd,
+    String? state,
+    bool mono = false,
+    bool danger = false,
+    List<ZsMenuEntry>? submenu,
+  }) {
+    final String? why = blocked ?? reason;
+    return ZsMenuItem(
+      label: label,
+      cmd: cmd,
+      shortcut: state,
+      mono: mono,
+      danger: danger,
+      enabled: why == null,
+      tooltip: why,
+      identifier: identifier,
+      submenu: submenu,
+      onSelected: onSelected ?? (action == null ? null : () => run(action)),
+    );
+  }
+
+  /// The read's row of the remote tag [name]@[remote]; null when it does not know it.
+  Bookmark? remoteRow(String name, String remote) {
+    for (final Bookmark row in tags ?? const <Bookmark>[]) {
+      if (row.kind case RemoteBookmark(:final String remoteName) when row.name == name && remoteName == remote) {
+        return row;
+      }
+    }
+    return null;
+  }
+
+  /// The local tag [name]'s state: the remotes it is on, "local only", or why the read is not there.
+  String stateOf(String name) {
+    final remotes = <String>[
+      for (final Bookmark row in tags ?? const <Bookmark>[])
+        if (row.kind case RemoteBookmark(:final String remoteName)
+            when row.name == name && remoteName != _gitRemote && row.target != null)
+          remoteName,
+    ];
+    return unread ?? (remotes.isEmpty ? strings.tagMenuLocalOnly : strings.tagMenuOnRemotes(remotes.join(', ')));
+  }
+
+  /// One row per ref of [refs]: a local tag, or a remote one (not `git`) the read still knows.
+  List<ZsMenuEntry> refRows(List<GraphRef> refs) {
+    final rows = <ZsMenuEntry>[];
+    for (final ref in refs) {
+      final String name = ref.name;
+      final String? remote = ref.remote;
+      if (remote == null) {
+        rows.add(localItem(name));
+        continue;
+      }
+      if (remote == _gitRemote) {
+        continue;
+      }
+      final ZsMenuItem? row = remoteItem(name, remote);
+      if (row != null) {
+        rows.add(row);
+      }
+    }
+    return rows;
+  }
+
+  /// The local tag [name] with its state and a submenu Delete….
+  ZsMenuItem localItem(String name) {
+    final ValueChanged<String>? delete = this.delete;
+    final GraphAction deleteAction = GraphTagDelete(<String>[name]);
+    return item(
+      name,
+      mono: true,
+      state: stateOf(name),
+      identifier: 'tag-menu-$name',
+      submenu: <ZsMenuEntry>[
+        item(
+          strings.refsDelete,
+          identifier: 'tag-menu-delete',
+          cmd: deleteAction.command,
+          danger: true,
+          // 10.44's flow decides by the read's tracked remotes, so a failed read disables it.
+          reason: delete != null && readFailed ? strings.tagMenuReadFailed : null,
+          action: delete == null ? deleteAction : null,
+          onSelected: delete == null ? null : () => delete(name),
+        ),
+      ],
+    );
+  }
+
+  /// The remote tag [name]@[remote] with Track or Untrack, off while the read is out; null when the read no longer
+  /// knows it.
+  ZsMenuItem? remoteItem(String name, String remote) {
+    final Bookmark? row = remoteRow(name, remote);
+    if (tags != null && row == null) {
+      // The read no longer knows it: nothing to track.
+      return null;
+    }
+    final display = '$name@$remote'; // l10n-ignore: jj's symbol
+    final bool tracked = switch (row?.kind) {
+      RemoteBookmark(:final bool tracked) => tracked,
+      _ => false,
+    };
+    return item(
+      display,
+      mono: true,
+      identifier: 'tag-menu-$display',
+      reason: unread,
+      submenu: <ZsMenuEntry>[
+        if (tracked)
+          item(strings.bookmarksUntrack, identifier: 'tag-menu-untrack', action: GraphTagUntrack(name, remote))
+        else
+          item(strings.bookmarksTrack, identifier: 'tag-menu-track', action: GraphTagTrack(name, remote)),
+      ],
+    );
+  }
+}
 
 /// Builds the menu entries of [node] in [layout].
 typedef _MenuEntries = List<ZsMenuEntry> Function(BuildContext context, GraphLayout layout, int node);
@@ -812,47 +987,81 @@ class _MenuHost extends StatelessWidget {
           if (key != null && box != null)
             Positioned.fromRect(
               rect: box,
-              child: ListenableBuilder(
-                listenable: model,
-                builder: (context, _) {
-                  final GraphLayout? layout = model.layout;
-                  final int? node = layout?.indexOfKey(key);
-                  if (node == null) {
-                    // The change left the layout: nothing to act on.
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (open.value == key) {
-                        open.value = null;
-                      }
-                    });
-                  }
-                  return ListenableBuilder(
-                    listenable: model.content,
-                    builder: (context, _) => ZsMenuAnchor(
-                      controller: popover.menu,
-                      entries: node == null ? const <ZsMenuEntry>[] : entries(context, layout!, node),
-                      subject: node == null ? null : subject?.call(context, layout!, node),
-                      headLeading: node == null
-                          ? null
-                          : GraphMenuId(
-                              changeId: layout!.changeIdOf(node),
-                              prefix: layout.changeIdPrefixLengthOf(node),
-                            ),
-                      semanticLabel: semanticLabel,
-                      identifier: identifier,
-                      // A long id or bookmark name ends in an ellipsis rather than pushing the label out.
-                      cmdMaxWidth: _cmdMaxWidth,
-                      maxWidth: _menuMaxWidth,
-                      onClose: () => popover.menuClosed(open),
-                      builder: (context, controller) => const SizedBox.expand(),
-                    ),
-                  );
-                },
-              ),
+              child: _OpenMenu(host: this, cardKey: key),
             ),
         ],
       );
     },
   );
+}
+
+/// [host]'s menu for the card [cardKey], following the graph's layout and content.
+class _OpenMenu extends StatelessWidget {
+  const _OpenMenu({required this.host, required this.cardKey});
+
+  final _MenuHost host;
+  final String cardKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphViewModel model = host.model;
+    return ListenableBuilder(
+      listenable: model,
+      builder: (context, _) {
+        final GraphLayout? layout = model.layout;
+        final int? node = layout?.indexOfKey(cardKey);
+        if (node == null) {
+          // The change left the layout: nothing to act on.
+          WidgetsBinding.instance.addPostFrameCallback((_) => _clearOpen(host.open, cardKey));
+        }
+        return ListenableBuilder(
+          listenable: model.content,
+          builder: (context, _) => _MenuAnchor(host: host, layout: layout, node: node),
+        );
+      },
+    );
+  }
+}
+
+/// [host]'s [ZsMenuAnchor] for [node] in [layout]; empty when the change left the layout ([node] null).
+class _MenuAnchor extends StatelessWidget {
+  const _MenuAnchor({required this.host, required this.layout, required this.node});
+
+  final _MenuHost host;
+  final GraphLayout? layout;
+  final int? node;
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphLayout? layout = this.layout;
+    final int? node = this.node;
+    final _PopoverController popover = host.popover;
+    return ZsMenuAnchor(
+      controller: popover.menu,
+      entries: node == null ? const <ZsMenuEntry>[] : host.entries(context, layout!, node),
+      subject: node == null ? null : host.subject?.call(context, layout!, node),
+      headLeading: node == null
+          ? null
+          : GraphMenuId(
+              changeId: layout!.changeIdOf(node),
+              prefix: layout.changeIdPrefixLengthOf(node),
+            ),
+      semanticLabel: host.semanticLabel,
+      identifier: host.identifier,
+      // A long id or bookmark name ends in an ellipsis rather than pushing the label out.
+      cmdMaxWidth: _cmdMaxWidth,
+      maxWidth: _menuMaxWidth,
+      onClose: () => popover.menuClosed(host.open),
+      builder: (context, controller) => const SizedBox.expand(),
+    );
+  }
+}
+
+/// Clears [open] while it still names the card [key].
+void _clearOpen(ValueNotifier<String?> open, String key) {
+  if (open.value == key) {
+    open.value = null;
+  }
 }
 
 /// [tagUnsigned] for a tag on the change [key]; null without it, or for a sheet that sets no [tag].
@@ -1187,17 +1396,9 @@ void _placeMenu(
   final WidgetsBinding binding = WidgetsBinding.instance;
   if (host == null || !host.hasSize) {
     // Not laid out yet: try once more after this frame, so the controller never thinks a menu shows that does not.
-    binding.addPostFrameCallback((_) {
-      if (!mounted() || open().value != key) {
-        return;
-      }
-      final RenderBox? host = box();
-      if (host == null || !host.hasSize) {
-        open().value = null;
-      } else {
-        _placeMenu(popover, open: open, anchor: anchor, box: box, mounted: mounted, shown: shown);
-      }
-    });
+    binding.addPostFrameCallback(
+      (_) => _placeMenuAgain(popover, key, open: open, anchor: anchor, box: box, mounted: mounted, shown: shown),
+    );
     return;
   }
   popover.show(
@@ -1212,6 +1413,28 @@ void _placeMenu(
       popover.menu.open(position: popover.atPointer ? Offset.zero : null);
     }
   });
+}
+
+/// [_placeMenu]'s second try, one frame later, while `open` still names the card [key]: it clears `open` when the host
+/// is still not laid out.
+void _placeMenuAgain(
+  _PopoverController popover,
+  String key, {
+  required ValueGetter<ValueNotifier<String?>> open,
+  required ValueGetter<Rect?> anchor,
+  required ValueGetter<RenderBox?> box,
+  required ValueGetter<bool> mounted,
+  VoidCallback? shown,
+}) {
+  if (!mounted() || open().value != key) {
+    return;
+  }
+  final RenderBox? host = box();
+  if (host == null || !host.hasSize) {
+    open().value = null;
+  } else {
+    _placeMenu(popover, open: open, anchor: anchor, box: box, mounted: mounted, shown: shown);
+  }
 }
 
 /// The card menu (Story 10.15): `GraphCardController.menuOpen` and its anchor as a [ZsMenuAnchor] with

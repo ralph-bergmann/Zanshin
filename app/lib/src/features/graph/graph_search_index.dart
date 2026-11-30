@@ -38,8 +38,21 @@ class GraphSearchIndex {
     List<GraphSearchChange> found = const <GraphSearchChange>[],
     String? userEmail,
   }) {
+    final Map<String, GraphSearchChange> changes = _shownChanges(layout, content);
+    _mergeFound(changes, found);
+    return GraphSearchIndex(
+      changes: changes.values.toList(),
+      bookmarks: _bookmarkRefs(bookmarks),
+      tags: _tagRefs(tags),
+      authors: _authors(changes.values),
+      paths: paths,
+      userEmail: userEmail,
+    );
+  }
+
+  /// [layout]'s non-stack, non-root nodes by key, their content from [content].
+  static Map<String, GraphSearchChange> _shownChanges(GraphLayout? layout, GraphContent? content) {
     final changes = <String, GraphSearchChange>{};
-    final authors = <String, String>{};
     if (layout != null) {
       for (var node = 0; node < layout.nodeCount; node++) {
         if (layout.isStackNode(node) || node == layout.rootIndex) {
@@ -59,6 +72,12 @@ class GraphSearchIndex {
         );
       }
     }
+    return changes;
+  }
+
+  /// Adds the [found] changes into the caller's [changes] map, in place; a shown one keeps its row and takes the found
+  /// one's matches.
+  static void _mergeFound(Map<String, GraphSearchChange> changes, List<GraphSearchChange> found) {
     for (final change in found) {
       final GraphSearchChange? shown = changes[change.key];
       changes[change.key] = shown == null
@@ -76,40 +95,44 @@ class GraphSearchIndex {
               bodyMatch: change.bodyMatch,
             );
     }
-    for (final GraphSearchChange change in changes.values) {
+  }
+
+  /// The authors of [changes]: name → the email of its first change.
+  static Map<String, String> _authors(Iterable<GraphSearchChange> changes) {
+    final authors = <String, String>{};
+    for (final change in changes) {
       if (change.authorName.isNotEmpty) {
         authors.putIfAbsent(change.authorName, () => change.authorEmail);
       }
     }
-    return GraphSearchIndex(
-      changes: changes.values.toList(),
-      bookmarks: _refs(<GraphSearchRef?>[
-        for (final Bookmark b in bookmarks)
-          if (b.target case final String target)
-            switch (b.kind) {
-              RemoteBookmark(:final String remoteName, :final bool tracked) =>
-                remoteName == _gitRemote || b.synced
-                    ? null
-                    : GraphSearchRef(b.name, target, remote: remoteName, tracked: tracked),
-              LocalBookmark() => GraphSearchRef(b.name, target),
-            },
-      ]),
-      tags: _refs(<GraphSearchRef?>[
-        for (final Tag t in tags)
-          if (t.target case final String target)
-            switch (t.kind) {
-              RemoteTag(:final String remoteName, :final bool tracked) =>
-                remoteName == _gitRemote || t.synced
-                    ? null
-                    : GraphSearchRef(t.name, target, remote: remoteName, tracked: tracked),
-              LocalTag() => GraphSearchRef(t.name, target),
-            },
-      ]),
-      authors: authors,
-      paths: paths,
-      userEmail: userEmail,
-    );
+    return authors;
   }
+
+  /// The rows of [bookmarks].
+  static List<GraphSearchRef> _bookmarkRefs(List<Bookmark> bookmarks) => _refs(<GraphSearchRef?>[
+    for (final Bookmark b in bookmarks)
+      if (b.target case final String target)
+        switch (b.kind) {
+          RemoteBookmark(:final String remoteName, :final bool tracked) =>
+            remoteName == _gitRemote || b.synced
+                ? null
+                : GraphSearchRef(b.name, target, remote: remoteName, tracked: tracked),
+          LocalBookmark() => GraphSearchRef(b.name, target),
+        },
+  ]);
+
+  /// The rows of [tags].
+  static List<GraphSearchRef> _tagRefs(List<Tag> tags) => _refs(<GraphSearchRef?>[
+    for (final Tag t in tags)
+      if (t.target case final String target)
+        switch (t.kind) {
+          RemoteTag(:final String remoteName, :final bool tracked) =>
+            remoteName == _gitRemote || t.synced
+                ? null
+                : GraphSearchRef(t.name, target, remote: remoteName, tracked: tracked),
+          LocalTag() => GraphSearchRef(t.name, target),
+        },
+  ]);
 
   /// [refs] without the left-out ones (null), each `display` once.
   static List<GraphSearchRef> _refs(List<GraphSearchRef?> refs) {
@@ -485,144 +508,22 @@ Map<GraphSearchScope, List<GraphSearchRow>> _suggest(
   if (q.isEmpty) {
     return g;
   }
-  bool want(GraphSearchScope s) => scope == GraphSearchScope.any || scope == s;
-  final bool idLike = RegExp(r'^[k-z]{3,}$').hasMatch(q);
-  final bool hashLike = RegExp(r'^[0-9a-f]{4,}$').hasMatch(q);
-  final bool pathLike = RegExp(r'[/*?]|\.\w+$').hasMatch(q);
-  if (want(GraphSearchScope.change) || scope == GraphSearchScope.description) {
-    final List<GraphSearchRow> rows = g[GraphSearchScope.change]!;
-    if (refusal != null && scope != GraphSearchScope.description) {
-      rows.add(GraphRefusalRow(refusal));
-    }
-    for (final GraphSearchChange c in ix.changes) {
-      (int, int)? r;
-      final GraphChangeMatch how;
-      final double score;
-      final String subject = c.subject ?? '';
-      if (c.key.startsWith(q)) {
-        (how, score) = (GraphChangeMatch.id, 100);
-      } else if (q.length >= 3 && c.commitId.startsWith(q)) {
-        (how, score) = (GraphChangeMatch.hash, 96);
-      } else if ((r = _at(subject, q)) != null) {
-        (how, score) = (GraphChangeMatch.subject, _wordAt(subject, r!.$1) ? 58 : 46);
-      } else if (c.symbolMatch) {
-        (how, score) = (GraphChangeMatch.symbol, 90);
-      } else if (c.bodyMatch) {
-        (how, score) = (GraphChangeMatch.body, 36);
-      } else {
-        continue;
-      }
-      rows.add(GraphChangeRow(c, how, match: r, score: score + (idLike || hashLike ? 20 : 0)));
-    }
-    rows.sort((a, b) {
-      final int byScore = b.score.compareTo(a.score);
-      if (byScore != 0 || a is! GraphChangeRow || b is! GraphChangeRow) {
-        return byScore;
-      }
-      return (b.change.timestampMs ?? 0).compareTo(a.change.timestampMs ?? 0);
-    });
+  if (_wants(scope, GraphSearchScope.change) || scope == GraphSearchScope.description) {
+    _addChangeRows(g[GraphSearchScope.change]!, ix, scope, q, refusal);
   }
-  void refs(GraphSearchScope s, List<GraphSearchRef> refs, {required bool tag}) {
-    if (!want(s)) {
-      return;
-    }
-    final List<GraphSearchRow> rows = g[s]!;
-    for (final ref in refs) {
-      final String name = ref.display;
-      final (int, int)? r = _at(name, q);
-      if (r != null) {
-        final double score = r.$1 == 0 ? 86 : (_wordAt(name, r.$1) ? 74 : 60);
-        rows.add(
-          GraphBookmarkRow(name, ref.key, ref: ref, tag: tag, change: ix.change(ref.key), match: r, score: score),
-        );
-      }
-    }
-    rows.sort((a, b) {
-      final int byScore = b.score.compareTo(a.score);
-      return byScore != 0
-          ? byScore
-          : (a as GraphBookmarkRow).name.length.compareTo((b as GraphBookmarkRow).name.length);
-    });
+  if (_wants(scope, GraphSearchScope.bookmark)) {
+    _addRefRows(g[GraphSearchScope.bookmark]!, ix, ix.bookmarks, q, tag: false);
   }
-
-  refs(GraphSearchScope.bookmark, ix.bookmarks, tag: false);
-  refs(GraphSearchScope.tag, ix.tags, tag: true);
-  if (want(GraphSearchScope.author)) {
-    final List<GraphSearchRow> rows = g[GraphSearchScope.author]!;
-    final String? me = ix.userEmail?.toLowerCase();
-    ix.authors.forEach((name, email) {
-      final (int, int)? r = _at(name, q);
-      if (r != null) {
-        final bool mine = me != null && email.toLowerCase() == me;
-        rows.add(
-          GraphFilterRow(
-            mine ? GraphFilter.mine(email) : GraphFilter.author(name),
-            GraphFilterRowKind.author,
-            name,
-            match: r,
-            score: _wordAt(name, r.$1) ? 84 : 62,
-          ),
-        );
-      }
-    });
-    rows.sort((a, b) => b.score.compareTo(a.score));
-    if (scope == GraphSearchScope.author && rows.length != 1) {
-      rows.add(
-        GraphFilterRow(
-          GraphFilter.author(v, pattern: RevsetTextPattern.substring, ci: true),
-          GraphFilterRowKind.contains,
-          v,
-          score: 10,
-        ),
-      );
-    }
+  if (_wants(scope, GraphSearchScope.tag)) {
+    _addRefRows(g[GraphSearchScope.tag]!, ix, ix.tags, q, tag: true);
   }
-  if (want(GraphSearchScope.file)) {
-    final List<GraphSearchRow> rows = g[GraphSearchScope.file]!;
-    if (RegExp('[*?]').hasMatch(q)) {
-      rows.add(
-        GraphFilterRow(GraphFilter.files(v, pattern: RevsetPathPattern.glob), GraphFilterRowKind.glob, v, score: 90),
-      );
-    } else {
-      void add(String p, {required bool dir}) {
-        final int base = (p.endsWith('/') ? p.substring(0, p.length - 1) : p).lastIndexOf('/') + 1;
-        final (int, int)? r = _at(p, q, base) ?? _at(p, q);
-        if (r == null) {
-          return;
-        }
-        double score = r.$1 >= base ? (r.$1 == base ? 82 : 64) : (_wordAt(p, r.$1) ? 60 : 48);
-        if (dir && r.$1 >= base) {
-          score += 4;
-        }
-        rows.add(
-          GraphFilterRow(
-            GraphFilter.files(p, pattern: dir ? RevsetPathPattern.prefix : RevsetPathPattern.file),
-            dir ? GraphFilterRowKind.dir : GraphFilterRowKind.path,
-            p,
-            match: r,
-            split: base,
-            score: score + (pathLike ? 20 : 0) - p.length / 400,
-          ),
-        );
-      }
-
-      final dirs = <String>{};
-      for (final String path in ix.paths) {
-        final List<String> seg = path.split('/');
-        for (var i = 1; i < seg.length; i++) {
-          dirs.add('${seg.sublist(0, i).join('/')}/');
-        }
-      }
-      for (final d in dirs) {
-        add(d, dir: true);
-      }
-      for (final String p in ix.paths) {
-        add(p, dir: false);
-      }
-      rows.sort((a, b) => b.score.compareTo(a.score));
-    }
+  if (_wants(scope, GraphSearchScope.author)) {
+    _addAuthorRows(g[GraphSearchScope.author]!, ix, scope, v, q);
   }
-  if (want(GraphSearchScope.description)) {
+  if (_wants(scope, GraphSearchScope.file)) {
+    _addFileRows(g[GraphSearchScope.file]!, ix.paths, v, q);
+  }
+  if (_wants(scope, GraphSearchScope.description)) {
     g[GraphSearchScope.description]!.add(
       GraphFilterRow(GraphFilter.description(v), GraphFilterRowKind.description, v, score: 24),
     );
@@ -630,37 +531,213 @@ Map<GraphSearchScope, List<GraphSearchRow>> _suggest(
   return g;
 }
 
+/// Whether a search in [scope] looks for the rows of [s].
+bool _wants(GraphSearchScope scope, GraphSearchScope s) => scope == GraphSearchScope.any || scope == s;
+
+/// Adds the change rows matching [q] to [rows]: jj's [refusal] first (not in Description), then the best first.
+void _addChangeRows(
+  List<GraphSearchRow> rows,
+  GraphSearchIndex ix,
+  GraphSearchScope scope,
+  String q,
+  String? refusal,
+) {
+  if (refusal != null && scope != GraphSearchScope.description) {
+    rows.add(GraphRefusalRow(refusal));
+  }
+  final bool boost = RegExp(r'^[k-z]{3,}$').hasMatch(q) || RegExp(r'^[0-9a-f]{4,}$').hasMatch(q);
+  for (final GraphSearchChange c in ix.changes) {
+    if (_changeRow(c, q, boost: boost) case final GraphChangeRow row) {
+      rows.add(row);
+    }
+  }
+  rows.sort(_byScoreThenNewer);
+}
+
+/// [c]'s row when it matches [q], else null; [boost] raises it when the input looks like an id or a hash.
+GraphChangeRow? _changeRow(GraphSearchChange c, String q, {required bool boost}) {
+  (int, int)? r;
+  final GraphChangeMatch how;
+  final double score;
+  final String subject = c.subject ?? '';
+  if (c.key.startsWith(q)) {
+    (how, score) = (GraphChangeMatch.id, 100);
+  } else if (q.length >= 3 && c.commitId.startsWith(q)) {
+    (how, score) = (GraphChangeMatch.hash, 96);
+  } else if ((r = _at(subject, q)) != null) {
+    (how, score) = (GraphChangeMatch.subject, _wordAt(subject, r!.$1) ? 58 : 46);
+  } else if (c.symbolMatch) {
+    (how, score) = (GraphChangeMatch.symbol, 90);
+  } else if (c.bodyMatch) {
+    (how, score) = (GraphChangeMatch.body, 36);
+  } else {
+    return null;
+  }
+  return GraphChangeRow(c, how, match: r, score: score + (boost ? 20 : 0));
+}
+
+/// The higher score first; between two change rows of one score, the newer change.
+int _byScoreThenNewer(GraphSearchRow a, GraphSearchRow b) {
+  final int byScore = b.score.compareTo(a.score);
+  if (byScore != 0 || a is! GraphChangeRow || b is! GraphChangeRow) {
+    return byScore;
+  }
+  return (b.change.timestampMs ?? 0).compareTo(a.change.timestampMs ?? 0);
+}
+
+/// Adds the rows of the [refs] (bookmarks, or [tag]s) matching [q] to [rows], the best and shortest first.
+void _addRefRows(
+  List<GraphSearchRow> rows,
+  GraphSearchIndex ix,
+  List<GraphSearchRef> refs,
+  String q, {
+  required bool tag,
+}) {
+  for (final ref in refs) {
+    final String name = ref.display;
+    final (int, int)? r = _at(name, q);
+    if (r != null) {
+      final double score = r.$1 == 0 ? 86 : (_wordAt(name, r.$1) ? 74 : 60);
+      rows.add(
+        GraphBookmarkRow(name, ref.key, ref: ref, tag: tag, change: ix.change(ref.key), match: r, score: score),
+      );
+    }
+  }
+  rows.sort((a, b) {
+    final int byScore = b.score.compareTo(a.score);
+    return byScore != 0 ? byScore : (a as GraphBookmarkRow).name.length.compareTo((b as GraphBookmarkRow).name.length);
+  });
+}
+
+/// Adds the authors matching [q] to [rows], the best first; in Author, "Authors containing [v]" unless one matched.
+void _addAuthorRows(List<GraphSearchRow> rows, GraphSearchIndex ix, GraphSearchScope scope, String v, String q) {
+  final String? me = ix.userEmail?.toLowerCase();
+  ix.authors.forEach((name, email) {
+    final (int, int)? r = _at(name, q);
+    if (r != null) {
+      final bool mine = me != null && email.toLowerCase() == me;
+      rows.add(
+        GraphFilterRow(
+          mine ? GraphFilter.mine(email) : GraphFilter.author(name),
+          GraphFilterRowKind.author,
+          name,
+          match: r,
+          score: _wordAt(name, r.$1) ? 84 : 62,
+        ),
+      );
+    }
+  });
+  rows.sort((a, b) => b.score.compareTo(a.score));
+  if (scope == GraphSearchScope.author && rows.length != 1) {
+    rows.add(
+      GraphFilterRow(
+        GraphFilter.author(v, pattern: RevsetTextPattern.substring, ci: true),
+        GraphFilterRowKind.contains,
+        v,
+        score: 10,
+      ),
+    );
+  }
+}
+
+/// Adds the file rows for [q] to [rows]: a glob row for a glob, else @'s folders and [paths] matching it, the best
+/// first.
+void _addFileRows(List<GraphSearchRow> rows, List<String> paths, String v, String q) {
+  if (RegExp('[*?]').hasMatch(q)) {
+    rows.add(
+      GraphFilterRow(GraphFilter.files(v, pattern: RevsetPathPattern.glob), GraphFilterRowKind.glob, v, score: 90),
+    );
+    return;
+  }
+  final bool pathLike = RegExp(r'[/*?]|\.\w+$').hasMatch(q);
+  for (final String d in _folders(paths)) {
+    if (_fileRow(d, q, dir: true, pathLike: pathLike) case final GraphFilterRow row) {
+      rows.add(row);
+    }
+  }
+  for (final p in paths) {
+    if (_fileRow(p, q, dir: false, pathLike: pathLike) case final GraphFilterRow row) {
+      rows.add(row);
+    }
+  }
+  rows.sort((a, b) => b.score.compareTo(a.score));
+}
+
+/// The folders of [paths], each with its trailing `/`, in the order they first appear.
+Set<String> _folders(List<String> paths) {
+  final dirs = <String>{};
+  for (final path in paths) {
+    final List<String> seg = path.split('/');
+    for (var i = 1; i < seg.length; i++) {
+      dirs.add('${seg.sublist(0, i).join('/')}/');
+    }
+  }
+  return dirs;
+}
+
+/// The row of the file or folder ([dir]) [p] when it matches [q], else null; [pathLike] raises it when the input
+/// looks like a path.
+GraphFilterRow? _fileRow(String p, String q, {required bool dir, required bool pathLike}) {
+  final int base = (p.endsWith('/') ? p.substring(0, p.length - 1) : p).lastIndexOf('/') + 1;
+  final (int, int)? r = _at(p, q, base) ?? _at(p, q);
+  if (r == null) {
+    return null;
+  }
+  double score = r.$1 >= base ? (r.$1 == base ? 82 : 64) : (_wordAt(p, r.$1) ? 60 : 48);
+  if (dir && r.$1 >= base) {
+    score += 4;
+  }
+  return GraphFilterRow(
+    GraphFilter.files(p, pattern: dir ? RevsetPathPattern.prefix : RevsetPathPattern.file),
+    dir ? GraphFilterRowKind.dir : GraphFilterRowKind.path,
+    p,
+    match: r,
+    split: base,
+    score: score + (pathLike ? 20 : 0) - p.length / 400,
+  );
+}
+
 GraphSuggestions _compose(Map<GraphSearchScope, List<GraphSearchRow>> g, GraphSearchScope scope) {
   if (scope == GraphSearchScope.any) {
-    final groups = <GraphSearchGroup>[
-      for (final MapEntry(key: GraphSearchScope s, value: int limit) in graphSearchAnyLimits.entries)
-        if (g[s]! case final List<GraphSearchRow> rows when rows.isNotEmpty)
-          GraphSearchGroup(s, <GraphSearchRow>[
-            ...rows.take(limit),
-            if (rows.length > limit) GraphMoreRow(s, rows.length - limit),
-          ]),
-    ];
-    // Dart's sort is not stable: keep the scope order between equal first scores.
-    final order = <GraphSearchGroup, int>{for (var i = 0; i < groups.length; i++) groups[i]: i};
-    groups.sort((a, b) {
-      final int byScore = b.rows.first.score.compareTo(a.rows.first.score);
-      return byScore != 0 ? byScore : order[a]!.compareTo(order[b]!);
-    });
-    return GraphSuggestions(groups);
+    return _composeAny(g);
   }
   if (scope == GraphSearchScope.description) {
-    final List<GraphSearchRow> changes = g[GraphSearchScope.change]!
-        .where((r) => r is GraphChangeRow && (r.how == GraphChangeMatch.subject || r.how == GraphChangeMatch.body))
-        .take(graphSearchDescriptionChanges)
-        .toList();
-    return GraphSuggestions(<GraphSearchGroup>[
-      if (g[GraphSearchScope.description]!.isNotEmpty)
-        GraphSearchGroup(GraphSearchScope.description, g[GraphSearchScope.description]!, labelled: false),
-      if (changes.isNotEmpty) GraphSearchGroup(GraphSearchScope.change, changes),
-    ]);
+    return _composeDescription(g);
   }
   final List<GraphSearchRow> rows = g[scope]!.take(graphSearchScopeLimit).toList();
   return GraphSuggestions(<GraphSearchGroup>[
     if (rows.isNotEmpty) GraphSearchGroup(scope, rows, labelled: false),
+  ]);
+}
+
+/// Any's groups: each scope's first rows and a more row, the group with the best first row first.
+GraphSuggestions _composeAny(Map<GraphSearchScope, List<GraphSearchRow>> g) {
+  final groups = <GraphSearchGroup>[
+    for (final MapEntry(key: GraphSearchScope s, value: int limit) in graphSearchAnyLimits.entries)
+      if (g[s]! case final List<GraphSearchRow> rows when rows.isNotEmpty)
+        GraphSearchGroup(s, <GraphSearchRow>[
+          ...rows.take(limit),
+          if (rows.length > limit) GraphMoreRow(s, rows.length - limit),
+        ]),
+  ];
+  // Dart's sort is not stable: keep the scope order between equal first scores.
+  final order = <GraphSearchGroup, int>{for (var i = 0; i < groups.length; i++) groups[i]: i};
+  groups.sort((a, b) {
+    final int byScore = b.rows.first.score.compareTo(a.rows.first.score);
+    return byScore != 0 ? byScore : order[a]!.compareTo(order[b]!);
+  });
+  return GraphSuggestions(groups);
+}
+
+/// Description's groups: "Descriptions containing …", then the changes whose subject or body matched.
+GraphSuggestions _composeDescription(Map<GraphSearchScope, List<GraphSearchRow>> g) {
+  final List<GraphSearchRow> changes = g[GraphSearchScope.change]!
+      .where((r) => r is GraphChangeRow && (r.how == GraphChangeMatch.subject || r.how == GraphChangeMatch.body))
+      .take(graphSearchDescriptionChanges)
+      .toList();
+  return GraphSuggestions(<GraphSearchGroup>[
+    if (g[GraphSearchScope.description]!.isNotEmpty)
+      GraphSearchGroup(GraphSearchScope.description, g[GraphSearchScope.description]!, labelled: false),
+    if (changes.isNotEmpty) GraphSearchGroup(GraphSearchScope.change, changes),
   ]);
 }

@@ -460,6 +460,26 @@ _Look _lookOf(ZsColors colors, HunkLineKind kind) {
 /// A press that does nothing: a gap's controls while its lines are read.
 void _idle() {}
 
+/// [text] cut at its [marks]: each mark's run in [ZsColors.text] with [wordMarks], else in its side's hue; the text
+/// between them plain.
+List<TextSpan> _markedSpans(String text, List<DiffWordMark> marks, ZsColors colors, {required bool wordMarks}) {
+  final strong = TextStyle(color: colors.text);
+  final spans = <TextSpan>[];
+  var at = 0;
+  for (final (:TextRange range, :SegmentKind kind) in marks) {
+    if (range.start > at) {
+      spans.add(TextSpan(text: text.substring(at, range.start)));
+    }
+    final runStyle = wordMarks ? strong : TextStyle(color: kind == SegmentKind.added ? colors.add : colors.rem);
+    spans.add(TextSpan(text: range.textInside(text), style: runStyle));
+    at = range.end;
+  }
+  if (at < text.length) {
+    spans.add(TextSpan(text: text.substring(at)));
+  }
+  return spans;
+}
+
 /// A line number in [code], right-aligned in the file's number column ([pin]), outside the selection; blank for none.
 class _LineNumber extends StatelessWidget {
   const _LineNumber({required this.pin, required this.code, required this.number, required this.ink});
@@ -776,98 +796,124 @@ class _UnifiedHunk extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final _HunkPicks picks = view._picks;
     final List<DiffRow> lines = view._rows;
-    final bool gutters = picks.hasGutter(lines);
-    final shown = <int>{};
-    final Color none = colors.textMuted.withValues(alpha: 0);
-    // Each row's part and its builder, given its grip strip: the strips need every row's part to round a run's ends.
-    final parts = <int?>[];
-    final builds = <_RowBuild>[];
-    void add(int? part, _RowBuild build) {
-      parts.add(part);
-      builds.add(build);
-    }
-
+    final rows = _UnifiedRowList(view: view, colors: colors, gutters: picks.hasGutter(lines));
     for (final entry in lines) {
       if (entry is DiffUnchangedRow) {
-        add(
-          null,
-          (grip) => KeyedSubtree(
-            key: ValueKey<String>('inspector-unchanged-${entry.key}'),
-            child: _UnifiedGapRow(
-              view: view,
-              gutters: gutters,
-              text: _UnchangedText(view: view, gap: entry),
-              grip: grip,
-              arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
-            ),
-          ),
-        );
-        continue;
-      }
-      if (entry is DiffGapRow) {
-        final int? fold = entry.part;
-        final Widget? box = fold != null && view._foldPicks && shown.add(fold)
-            ? _FoldBox(view: view, part: fold)
-            : null;
-        final bool folded = InspectorDiffHunk._folded(entry);
-        add(
-          fold ?? entry.owner,
-          (grip) => _UnifiedGapRow(
-            view: view,
-            gutters: gutters,
-            text: _GapText(view: view, gap: entry, fold: folded),
-            grip: grip,
-            gutter: box,
-            fold: folded,
-            hatch: fold != null,
-          ),
-        );
-        continue;
-      }
-      final DiffLineRow(:HunkLine line) = entry as DiffLineRow;
-      final _Look look = _lookOf(colors, line.kind);
-      final int? part = view._parts ? entry.part : null;
-      if (line.kind == HunkLineKind.conflictHeader) {
-        // A dim full-width row without number columns, its text at 10.
-        add(
-          null,
-          (_) => Container(
-            color: look.fill,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
-          ),
-        );
-        continue;
-      }
-      final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
-      add(
-        part,
-        (grip) => _MenuOn(
-          view: view,
-          line: line,
-          child: _UnifiedRow(
-            view: view,
-            gutters: gutters,
-            fill: look.fill,
-            text: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
-            grip: grip,
-            left: line.left,
-            right: line.right,
-            leftInk: look.left,
-            rightInk: look.right,
-            gutter: box,
-          ),
-        ),
-      );
-      // Blank number columns put the marker where the line's text starts.
-      if (!line.text.endsWith('\n')) {
-        add(
-          part,
-          (grip) => _UnifiedRow(view: view, gutters: gutters, fill: none, text: const _NoNewline(), grip: grip),
-        );
+        rows.addUnchanged(entry);
+      } else if (entry is DiffGapRow) {
+        rows.addGap(entry);
+      } else {
+        rows.addLine(entry as DiffLineRow);
       }
     }
-    return _Rows(view: view, parts: parts, builds: builds);
+    return _Rows(view: view, parts: rows.parts, builds: rows.builds);
+  }
+}
+
+/// A hunk's rows as [_Rows] takes them: each row's part and its builder, given its grip strip.
+class _RowList {
+  // The strips need every row's part to round a run's ends.
+  final parts = <int?>[];
+  final builds = <_RowBuild>[];
+
+  /// Adds a row of [part] (null: of none) that [build] builds.
+  void add(int? part, _RowBuild build) {
+    parts.add(part);
+    builds.add(build);
+  }
+}
+
+/// [_UnifiedHunk]'s rows, added one entry after the other.
+class _UnifiedRowList extends _RowList {
+  _UnifiedRowList({required this.view, required this.colors, required this.gutters})
+    : none = colors.textMuted.withValues(alpha: 0);
+
+  final InspectorDiffHunk view;
+  final ZsColors colors;
+  final bool gutters;
+  final Color none;
+
+  // The parts whose checkbox already shows, on their first row.
+  final shown = <int>{};
+
+  /// Adds the row of an unchanged [entry].
+  void addUnchanged(DiffUnchangedRow entry) => add(
+    null,
+    (grip) => KeyedSubtree(
+      key: ValueKey<String>('inspector-unchanged-${entry.key}'),
+      child: _UnifiedGapRow(
+        view: view,
+        gutters: gutters,
+        text: _UnchangedText(view: view, gap: entry),
+        grip: grip,
+        arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
+      ),
+    ),
+  );
+
+  /// Adds the row of a whitespace gap [entry].
+  void addGap(DiffGapRow entry) {
+    final int? fold = entry.part;
+    final Widget? box = fold != null && view._foldPicks && shown.add(fold) ? _FoldBox(view: view, part: fold) : null;
+    final bool folded = InspectorDiffHunk._folded(entry);
+    add(
+      fold ?? entry.owner,
+      (grip) => _UnifiedGapRow(
+        view: view,
+        gutters: gutters,
+        text: _GapText(view: view, gap: entry, fold: folded),
+        grip: grip,
+        gutter: box,
+        fold: folded,
+        hatch: fold != null,
+      ),
+    );
+  }
+
+  /// Adds the row of a line [entry], and the marker row after a line without its newline.
+  void addLine(DiffLineRow entry) {
+    final HunkLine line = entry.line;
+    final _Look look = _lookOf(colors, line.kind);
+    final int? part = view._parts ? entry.part : null;
+    if (line.kind == HunkLineKind.conflictHeader) {
+      // A dim full-width row without number columns, its text at 10.
+      add(
+        null,
+        (_) => Container(
+          color: look.fill,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
+        ),
+      );
+      return;
+    }
+    final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
+    add(
+      part,
+      (grip) => _MenuOn(
+        view: view,
+        line: line,
+        child: _UnifiedRow(
+          view: view,
+          gutters: gutters,
+          fill: look.fill,
+          text: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
+          grip: grip,
+          left: line.left,
+          right: line.right,
+          leftInk: look.left,
+          rightInk: look.right,
+          gutter: box,
+        ),
+      ),
+    );
+    // Blank number columns put the marker where the line's text starts.
+    if (!line.text.endsWith('\n')) {
+      add(
+        part,
+        (grip) => _UnifiedRow(view: view, gutters: gutters, fill: none, text: const _NoNewline(), grip: grip),
+      );
+    }
   }
 }
 
@@ -1040,115 +1086,149 @@ class _SideBySideHunk extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final _HunkPicks picks = view._picks;
     final List<DiffRow> entries = view._rows;
-    final bool gutters = picks.hasGutter(entries);
-    final shown = <int>{};
-    // A row's part: its line's (a rebuilt cell finds it by its number); a whitespace line's by either number.
-    final partByLeft = <int, int>{};
-    final partByRight = <int, int>{};
-    for (final entry in entries) {
-      if (entry case DiffLineRow(:final HunkLine line, :final int part)) {
-        if (line.left case final int left) {
-          partByLeft.putIfAbsent(left, () => part);
-        }
-        if (line.right case final int right) {
-          partByRight.putIfAbsent(right, () => part);
-        }
-      }
-    }
-    int? partOf(HunkLine? line) => line == null ? null : (partByLeft[line.left] ?? partByRight[line.right]);
-
-    // Each row's part and its builder, given its grip strip: the strips need every row's part to round a run's ends.
-    final parts = <int?>[];
-    final builds = <_RowBuild>[];
-    void add(int? part, _RowBuild build) {
-      parts.add(part);
-      builds.add(build);
-    }
-
-    var run = <HunkLine>[];
-    void flush() {
-      for (final (HunkLine? left, HunkLine? right) in pairSideBySide(run)) {
-        final bool header = left != null && left.kind == HunkLineKind.conflictHeader;
-        final Widget content = header
-            ? _SideCell(view: view, line: left, left: false)
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Expanded(
-                    child: _SideCell(view: view, line: left, left: true),
-                  ),
-                  Expanded(
-                    child: _SideCell(view: view, line: right, left: false),
-                  ),
-                ],
-              );
-        final int? part = !view._parts || header ? null : partOf(left) ?? partOf(right);
-        final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
-        add(
-          part,
-          (grip) => IntrinsicHeight(
-            child: _Lead(gutters: gutters, grip: grip, box: box, child: content),
-          ),
-        );
-      }
-      run = <HunkLine>[];
-    }
-
+    final rows = _SideBySideRowList(
+      view: view,
+      colors: colors,
+      gutters: picks.hasGutter(entries),
+      partBy: _partsByNumber(entries),
+    );
     for (final entry in entries) {
       switch (entry) {
         case DiffLineRow(:final HunkLine line):
-          run.add(line);
-        case DiffGapRow(part: final int? fold):
-          flush();
-          final Widget? box = fold != null && view._foldPicks && shown.add(fold)
-              ? _FoldBox(view: view, part: fold)
-              : null;
-          final bool folded = InspectorDiffHunk._folded(entry);
-          final Widget band = _NoSelect(
-            child: _SideGapBand(
-              view: view,
-              text: _GapText(view: view, gap: entry, fold: folded),
-              fill: folded ? colors.flHover.withValues(alpha: 0) : colors.flHover,
-            ),
-          );
-          add(
-            fold ?? entry.owner,
-            (grip) => IntrinsicHeight(
-              child: _Lead(
-                gutters: gutters,
-                grip: grip,
-                box: box,
-                // The hatch behind a folded row: 135° lines every 6 px in `--fl-hover`.
-                child: fold != null ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band,
-              ),
-            ),
-          );
+          rows.addLine(line);
+        case DiffGapRow():
+          rows
+            ..flush()
+            ..addGap(entry);
         case DiffUnchangedRow():
-          flush();
-          add(
-            null,
-            (grip) => IntrinsicHeight(
-              key: ValueKey<String>('inspector-unchanged-${entry.key}'),
-              child: _Lead(
-                gutters: gutters,
-                grip: grip,
-                box: null,
-                child: _NoSelect(
-                  child: _SideGapBand(
-                    view: view,
-                    text: _UnchangedText(view: view, gap: entry),
-                    fill: colors.flHover,
-                    arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
-                  ),
-                ),
-              ),
-            ),
-          );
+          rows
+            ..flush()
+            ..addUnchanged(entry);
       }
     }
-    flush();
-    return _Rows(key: const ValueKey<String>('inspector-diff-split'), view: view, parts: parts, builds: builds);
+    rows.flush();
+    return _Rows(
+      key: const ValueKey<String>('inspector-diff-split'),
+      view: view,
+      parts: rows.parts,
+      builds: rows.builds,
+    );
   }
+}
+
+/// The part of each line row of [entries] by its left number and by its right number, the first row's for a number.
+({Map<int, int> left, Map<int, int> right}) _partsByNumber(List<DiffRow> entries) {
+  final partByLeft = <int, int>{};
+  final partByRight = <int, int>{};
+  for (final entry in entries) {
+    if (entry case DiffLineRow(:final HunkLine line, :final int part)) {
+      if (line.left case final int left) {
+        partByLeft.putIfAbsent(left, () => part);
+      }
+      if (line.right case final int right) {
+        partByRight.putIfAbsent(right, () => part);
+      }
+    }
+  }
+  return (left: partByLeft, right: partByRight);
+}
+
+/// [_SideBySideHunk]'s rows, added one entry after the other; line entries gather into a run that [flush] pairs.
+class _SideBySideRowList extends _RowList {
+  _SideBySideRowList({required this.view, required this.colors, required this.gutters, required this.partBy});
+
+  final InspectorDiffHunk view;
+  final ZsColors colors;
+  final bool gutters;
+
+  // A row's part: its line's (a rebuilt cell finds it by its number); a whitespace line's by either number.
+  final ({Map<int, int> left, Map<int, int> right}) partBy;
+
+  // The parts whose checkbox already shows, on their first row.
+  final shown = <int>{};
+
+  var _run = <HunkLine>[];
+
+  /// Adds [line] to the run of lines not yet paired.
+  void addLine(HunkLine line) => _run.add(line);
+
+  /// Adds the rows of the run's lines, paired side by side, and starts a new run.
+  void flush() {
+    for (final (HunkLine? left, HunkLine? right) in pairSideBySide(_run)) {
+      final bool header = left != null && left.kind == HunkLineKind.conflictHeader;
+      final Widget content = header
+          ? _SideCell(view: view, line: left, left: false)
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(
+                  child: _SideCell(view: view, line: left, left: true),
+                ),
+                Expanded(
+                  child: _SideCell(view: view, line: right, left: false),
+                ),
+              ],
+            );
+      final int? part = !view._parts || header ? null : _partOf(left) ?? _partOf(right);
+      final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
+      add(
+        part,
+        (grip) => IntrinsicHeight(
+          child: _Lead(gutters: gutters, grip: grip, box: box, child: content),
+        ),
+      );
+    }
+    _run = <HunkLine>[];
+  }
+
+  /// Adds the row of a whitespace gap [entry].
+  void addGap(DiffGapRow entry) {
+    final int? fold = entry.part;
+    final Widget? box = fold != null && view._foldPicks && shown.add(fold) ? _FoldBox(view: view, part: fold) : null;
+    final bool folded = InspectorDiffHunk._folded(entry);
+    final Widget band = _NoSelect(
+      child: _SideGapBand(
+        view: view,
+        text: _GapText(view: view, gap: entry, fold: folded),
+        fill: folded ? colors.flHover.withValues(alpha: 0) : colors.flHover,
+      ),
+    );
+    add(
+      fold ?? entry.owner,
+      (grip) => IntrinsicHeight(
+        child: _Lead(
+          gutters: gutters,
+          grip: grip,
+          box: box,
+          // The hatch behind a folded row: 135° lines every 6 px in `--fl-hover`.
+          child: fold != null ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band,
+        ),
+      ),
+    );
+  }
+
+  /// Adds the row of an unchanged [entry].
+  void addUnchanged(DiffUnchangedRow entry) => add(
+    null,
+    (grip) => IntrinsicHeight(
+      key: ValueKey<String>('inspector-unchanged-${entry.key}'),
+      child: _Lead(
+        gutters: gutters,
+        grip: grip,
+        box: null,
+        child: _NoSelect(
+          child: _SideGapBand(
+            view: view,
+            text: _UnchangedText(view: view, gap: entry),
+            fill: colors.flHover,
+            arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  int? _partOf(HunkLine? line) => line == null ? null : (partBy.left[line.left] ?? partBy.right[line.right]);
 }
 
 /// A side-by-side cell of [line] on the [left] or right side; without a line, the empty side's faint fill.
@@ -1380,22 +1460,8 @@ class _LineText extends StatelessWidget {
     if (marks.isEmpty) {
       return Text(text, maxLines: maxLines, softWrap: false, overflow: overflow, style: style);
     }
-    final strong = TextStyle(color: colors.text);
-    final spans = <TextSpan>[];
-    var at = 0;
-    for (final (:TextRange range, :SegmentKind kind) in marks) {
-      if (range.start > at) {
-        spans.add(TextSpan(text: text.substring(at, range.start)));
-      }
-      final runStyle = wordMarks ? strong : TextStyle(color: kind == SegmentKind.added ? colors.add : colors.rem);
-      spans.add(TextSpan(text: range.textInside(text), style: runStyle));
-      at = range.end;
-    }
-    if (at < text.length) {
-      spans.add(TextSpan(text: text.substring(at)));
-    }
     final paragraph = Text.rich(
-      TextSpan(children: spans),
+      TextSpan(children: _markedSpans(text, marks, colors, wordMarks: wordMarks)),
       maxLines: maxLines,
       softWrap: false,
       overflow: overflow,
