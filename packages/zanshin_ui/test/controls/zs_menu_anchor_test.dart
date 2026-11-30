@@ -454,6 +454,75 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('resting on a row inside the safe triangle for --delay-submenu-out highlights it; the submenu closes', (
+    tester,
+  ) async {
+    handle = tester.ensureSemantics();
+    await tester.pumpWidget(_host(button: button, controller: menu, alignment: Alignment.topLeft));
+    final TestGesture mouse = await _openSubmenuByPointer(tester);
+    final Offset point = _inTriangle(tester, tester.getCenter(find.text('More')), .3, .1, .6);
+    expect(tester.getRect(find.bySemanticsLabel('Commit')).contains(point), isTrue);
+    await mouse.moveTo(point);
+    await tester.pump(_m.delaySubmenuOut - const Duration(milliseconds: 1));
+    final Finder changeId = find.text('Change id');
+    expect(_highlighted(tester, 'More'), isTrue, reason: '1 ms before --delay-submenu-out nothing has changed');
+    expect(_highlighted(tester, 'Commit'), isFalse);
+    expect(changeId, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    expect(
+      _highlighted(tester, 'Commit'),
+      isTrue,
+      reason: 'after --delay-submenu-out the crossed row takes the highlight',
+    );
+    expect(_highlighted(tester, 'More'), isFalse);
+    await tester.pump(_m.durExit);
+    await tester.pump();
+    expect(changeId, findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('resting on a row with a submenu inside the safe triangle opens its submenu in place of the open one', (
+    tester,
+  ) async {
+    handle = tester.ensureSemantics();
+    // The rows of _entries(), with a submenu on Commit: the same geometry, so the same point lands on Commit.
+    final entries = <ZsMenuEntry>[
+      ..._entries().take(7),
+      const ZsMenuItem(
+        label: 'Commit',
+        danger: true,
+        submenu: <ZsMenuEntry>[ZsMenuItem(label: 'Amend')],
+      ),
+    ];
+    await tester.pumpWidget(_host(button: button, controller: menu, entries: entries, alignment: Alignment.topLeft));
+    final TestGesture mouse = await _openSubmenuByPointer(tester);
+    final Offset point = _inTriangle(tester, tester.getCenter(find.text('More')), .3, .1, .6);
+    expect(tester.getRect(find.bySemanticsLabel('Commit')).contains(point), isTrue);
+    await mouse.moveTo(point);
+    await tester.pump(_m.delaySubmenuOut - const Duration(milliseconds: 1));
+    final Finder changeId = find.text('Change id');
+    final Finder amend = find.text('Amend');
+    expect(_highlighted(tester, 'More'), isTrue, reason: '1 ms before --delay-submenu-out nothing has changed');
+    expect(_highlighted(tester, 'Commit'), isFalse);
+    expect(changeId, findsOneWidget);
+    expect(amend, findsNothing);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    expect(
+      _highlighted(tester, 'Commit'),
+      isTrue,
+      reason: 'after --delay-submenu-out the crossed row takes the highlight',
+    );
+    expect(_highlighted(tester, 'More'), isFalse);
+    expect(amend, findsOneWidget, reason: 'its submenu opens as the grace ends');
+    await tester.pump(_m.durExit);
+    await tester.pump();
+    expect(changeId, findsNothing);
+    expect(_highlighted(tester, 'Amend'), isFalse, reason: 'opened by pointer, not by key');
+    handle.dispose();
+  });
+
   testWidgets('leaving row and triangle for another row closes the submenu after --delay-submenu-out', (tester) async {
     handle = tester.ensureSemantics();
     await tester.pumpWidget(_host(button: button, controller: menu, alignment: Alignment.topLeft));
