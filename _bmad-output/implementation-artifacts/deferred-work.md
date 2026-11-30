@@ -3659,3 +3659,12 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **No test asserts the per-command text of the worker's invalid-handle warning.** Low.
   - `packages/zanshin_core/lib/src/worker/zanshin_worker.dart` `_withHandle` / `_lookUp` take the command name as a string literal; no test captures the `zanshin.worker.isolate` log. All 96 literals match their handler today.
   - **Follow-up:** none unless the log text matters; then a test that captures the worker log for one unknown-handle command per family.
+
+## Surfaced in Story 13.7 (bmad-build-auto, 2026-11-30)
+
+- **Question for Ralph: the 13 token-table functions in `zanshin_ui` keep 18 size-rule findings.** Medium.
+  - One line per token: `zs_colors.dart` — `ZsColors` constructor, `hashCode`, `copyWith`, `lerp`, `toCss`, `==` (158 colours); `zs_metrics.dart` — `ZsMetrics` constructor, `hashCode`, `copyWith`, `toCss`, `==` (80 metrics); `graph_theme.dart` — `copyWith`, `==` (34 values). The only shrink that keeps the `ThemeExtension` API is splitting the tokens into sub-objects, which changes every call site (a non-goal of Story 13.7).
+  - **Follow-up:** Ralph decides. Proposal: a function-level `// ignore: extra_lints/avoid_long_functions, extra_lints/avoid_high_cyclomatic_complexity` on each of the 13 with the reason "token table: one line per token" (a new accepted ignore reason). Alternative: `==`, `hashCode` and `toCss` share one private `(name, value)` entry list, which still leaves that list, the constructor, `copyWith` and `lerp` over 50 lines. Story 13.11 owns any finding left over.
+- **No test lets the menu panel's aim-grace timer fire.** Low.
+  - `packages/zanshin_ui/lib/src/controls/zs_menu_panel.dart` `_enterAfterAim` (was an inline closure) runs after `--delay-submenu-out` (300 ms) while the pointer rests on a row it crossed in the safe triangle; the `zs_menu_anchor_test.dart` triangle tests (:416-473) wait 200 ms, leave the triangle or enter the submenu first.
+  - **Follow-up:** a test that rests on Commit inside the triangle for `delaySubmenuOut` and asserts Commit is highlighted and the submenu closed (and, for a submenu row, that its submenu opens).
