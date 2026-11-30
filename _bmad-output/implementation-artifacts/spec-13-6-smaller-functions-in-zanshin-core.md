@@ -23,6 +23,10 @@ deferred:
     location: >-
       packages/zanshin_core/test/graph_layout/router_test.dart
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (spec-13-6-closing-router-golden, commit a23f2ca7): `router_golden_test.dart`
+      pins an FNV-1a hash and byte length of the full router output for 416 cases, written by
+      `router_cli goldens`; the digests equal the same computation at b4aa7c01.
   - summary: >-
       No test asserts the per-command text of the worker's invalid-handle warning, so a wrong
       command-name literal passed to `_withHandle` / `_lookUp` would ship unnoticed.

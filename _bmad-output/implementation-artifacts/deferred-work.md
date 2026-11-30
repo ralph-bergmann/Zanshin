@@ -3653,7 +3653,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 13.6 (bmad-build-auto, 2026-11-30)
 
-- **The line router's output is pinned byte for byte only by a manual `router_cli check` comparison, not by a committed golden.** Low.
+- ~~**The line router's output is pinned byte for byte only by a manual `router_cli check` comparison, not by a committed golden.**~~ — RESOLVED 2026-11-30 (spec-13-6-closing-router-golden, commit a23f2ca7): `router_golden_test.dart` pins an FNV-1a hash and byte length of the full router output for 416 cases. Low.
   - `packages/zanshin_core/test/graph_layout/router_test.dart` checks invariants, a few exact points and fuzz upper bounds (:644-680); the layout engine has byte-exact goldens and FNV hashes (`golden_test.dart`). 13.6 split 13 `route_classes.dart` functions and proved identity with a scratchpad byte-compare.
   - **Follow-up:** a committed golden (or FNV hash) of `benchmark/router_cli.dart check` output for the fixtures and fuzz cases.
 - **No test asserts the per-command text of the worker's invalid-handle warning.** Low.
