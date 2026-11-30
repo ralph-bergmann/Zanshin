@@ -34,6 +34,9 @@ deferred:
     location: >-
       app/test/features/graph/graph_gaps_test.dart:246
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (spec-13-9-closing-gap-stub-stack-card-behind-card-tests, commit 20b1f26d): a stub test in
+      graph_gaps_test.dart asserts the dashed lead's colours and the "~ elided" label's placement.
   - summary: >-
       No committed test asserts RenderGraphStackCard's paint calls (back layers, hatch, badge pill, focus ring).
     evidence: |-
@@ -43,6 +46,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_stack_card.dart (paint)
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (spec-13-9-closing-gap-stub-stack-card-behind-card-tests, commit 20b1f26d):
+      graph_stacks_test.dart asserts the stack card's paint order, hover colours and focus ring.
   - summary: >-
       No test feeds checkRouteLines an unexplained behind-card hit, so its `behindCard` counter is never seen above 0.
     evidence: |-
@@ -51,6 +57,9 @@ deferred:
     location: >-
       app/test/features/graph/layout_invariant_test.dart:190
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (spec-13-9-closing-gap-stub-stack-card-behind-card-tests, commit 20b1f26d):
+      layout_invariant_test.dart feeds an unexplained and an explained behind-card hit.
 ---
 
 <intent-contract>
