@@ -94,7 +94,7 @@ development_status:
   13-5-files-named-after-their-first-type: done  # [lint] prefer_match_file_name 43 (zanshin_core 42, app/lib/main.dart)
   13-6-smaller-functions-in-zanshin-core: done  # [lint] size rules, 62 functions (lib 39, test 23)
   13-7-smaller-functions-in-zanshin-ui: done  # [UI] size rules, 68 functions (lib 60, test 8)
-  13-8-smaller-functions-in-the-graph-part-1: backlog  # [UI] size rules, 62 functions: inspector, search, jj log Configurations, card menu, sheets
+  13-8-smaller-functions-in-the-graph-part-1: done  # [UI] size rules, 62 functions: inspector, search, jj log Configurations, card menu, sheets
   13-9-smaller-functions-in-the-graph-part-2: backlog  # [UI] size rules, 53 functions: canvas, cards, edges, gaps, minimap
   13-10-smaller-functions-in-the-other-app-features: backlog  # [UI] size rules, 65 functions outside the graph
   13-11-smaller-functions-in-tests-and-catalogue-gate-green: backlog  # [lint] size rules, 34 functions in app tests and widgetbook; ends with a green cargo make test-full

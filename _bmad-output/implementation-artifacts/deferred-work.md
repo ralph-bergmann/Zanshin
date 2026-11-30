@@ -3668,3 +3668,9 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**No test lets the menu panel's aim-grace timer fire.**~~ — RESOLVED 2026-11-30 (spec-13-7-closing-aim-grace-timer-test, commit cf2aa214): two tests rest on Commit inside the safe triangle and let the timer fire. Low.
   - `packages/zanshin_ui/lib/src/controls/zs_menu_panel.dart` `_enterAfterAim` (was an inline closure) runs after `--delay-submenu-out` (300 ms) while the pointer rests on a row it crossed in the safe triangle; the `zs_menu_anchor_test.dart` triangle tests (:416-473) wait 200 ms, leave the triangle or enter the submenu first.
   - **Follow-up:** a test that rests on Commit inside the triangle for `delaySubmenuOut` and asserts Commit is highlighted and the submenu closed (and, for a submenu row, that its submenu opens).
+
+## Surfaced in Story 13.8 (bmad-build-auto, 2026-11-30)
+
+- **Question for Ralph: the graph's toast text lost its compile-time check that every `GraphAction` has a case.** Medium.
+  - `app/lib/src/features/graph/graph_toasts.dart` `_text` was one exhaustive `switch` over the sealed `GraphAction` (cyclomatic 53); 13.8 split it into five family switches on `_OutcomeText`, each with `default: return null`, so a new verb compiles and shows an empty success toast. One exhaustive switch over 29 subtypes cannot get under cyclomatic 20 (each `case` and each pattern `||` adds 1), so restoring the check needs an ignore.
+  - **Follow-up:** Ralph decides. Proposal: one exhaustive `switch (outcome.action)` in `_text` that sends each type to its family method, with `// ignore: extra_lints/avoid_high_cyclomatic_complexity` and the reason "exhaustive switch over a sealed type: one case per subtype keeps the compile-time check" (a new accepted ignore reason). Alternative: keep the split and add a toast-text test per verb whenever a verb lands.
