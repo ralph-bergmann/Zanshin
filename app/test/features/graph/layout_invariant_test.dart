@@ -226,6 +226,28 @@ void main() {
       expect((one.collinear, one.passes), (1, false));
     });
 
+    test('a line over a third card fails the gate explained or not; only the unexplained one counts in behindCard', () {
+      // Edge 0 (parent 0, child 1) runs down x = 100 from y = 0 to 300 across node 2's card at (0, 100).
+      RouteReport overCard(Uint8List explained) => checkRouteLines(
+        pointStarts: Int32List.fromList(<int>[0, 2]),
+        points: Float64List.fromList(<double>[100, 0, 100, 300]),
+        edgeFroms: Int32List.fromList(<int>[0]),
+        edgeTos: Int32List.fromList(<int>[1]),
+        slots: Int32List.fromList(<int>[0]),
+        cardLefts: Float64List.fromList(<double>[double.nan, double.nan, 0]),
+        cardTops: Float64List.fromList(<double>[double.nan, double.nan, 100]),
+        cardWidth: 240,
+        cardHeight: 62,
+        explained: explained,
+        reportedOverlaps: Uint8List(1),
+        gate: true,
+      );
+      final RouteReport unexplained = overCard(Uint8List(1));
+      expect((unexplained.behindCard, unexplained.behindCardExplained, unexplained.passes), (1, 0, false));
+      final RouteReport explained = overCard(Uint8List.fromList(<int>[1]));
+      expect((explained.behindCard, explained.behindCardExplained, explained.passes), (0, 1, false));
+    });
+
     test('two lines of one parent leaving one exit point may overlap on the exit stub', () {
       // Both leave (0, 0) and climb to (0, −50) together, then part.
       final RouteReport report = checkRouteLines(

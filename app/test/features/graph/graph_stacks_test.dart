@@ -335,6 +335,77 @@ void main() {
       expect(expanded, <String>[stackKey, stackKey]);
       semantics.dispose();
     });
+
+    testWidgets('paint: the two layers behind, fill, hatch when immutable, border, the badge pill; the focus ring only '
+        'under traditional highlighting', (tester) async {
+      final cards = GraphCardController(now: _now);
+      addTearDown(cards.dispose);
+      addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
+      FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+      const member = GraphCardData(key: 'm', changeId: 'mmmmmmmm', prefixLength: 1);
+      GraphStackData stack({required bool immutable}) =>
+          GraphStackData(key: 's', count: 3, newest: member, oldest: member, immutable: immutable);
+      Future<RenderGraphStackCard> pump(GraphStackData data) async {
+        await tester.pumpWidget(
+          Center(
+            child: SizedBox(
+              width: 300,
+              height: ZsMetrics.standard.cardHDetailed + 2 * graphCardOverhang,
+              child: _StackLeaf(data, cards),
+            ),
+          ),
+        );
+        return tester.renderObject<RenderGraphStackCard>(find.byType(_StackLeaf));
+      }
+
+      final GraphTheme t = GraphTheme.night;
+      const ZsMetrics m = ZsMetrics.standard;
+      // One render object throughout: a rebuild with new facts updates it.
+      final RenderGraphStackCard render = await pump(stack(immutable: true));
+      final Rect card = render.cardRect;
+      RRect layer(double dy, double spread) => RRect.fromRectAndRadius(
+        card.shift(Offset(0, dy)).inflate(spread),
+        Radius.circular(math.max<double>(0, m.radiusCard + spread)),
+      );
+      final cardRRect = RRect.fromRectAndRadius(card, Radius.circular(m.radiusCard));
+      // The pill's radius is half the 18 px badge height (graph_stack_card.dart `_badgeH / 2`).
+      final pill = RRect.fromRectAndRadius(
+        render.debugSlots.firstWhere((s) => s.kind == GraphStackSlot.badge).rect,
+        const Radius.circular(9),
+      );
+      final (Symbol, int) hatch = (#hatch, t.hatch.toARGB32());
+      List<(Object, int)> expected({required bool hatched, bool hover = false}) {
+        final int fill = (hover ? t.cardFillHover : t.cardFill).toARGB32();
+        final int border = (hover ? t.cardBorderHover : t.cardBorder).toARGB32();
+        return <(Object, int)>[
+          // The (dy, spread) table of `_paintLayers`.
+          for (final (double dy, double spread) in const <(double, double)>[(14, -6), (7, -3)]) ...<(Object, int)>[
+            (layer(dy, spread), border),
+            (layer(dy, spread - 1), fill),
+            if (hatched) hatch,
+          ],
+          (cardRRect, fill),
+          if (hatched) hatch,
+          (cardRRect.deflate(.5), border),
+          (pill, ZsColors.night.bgCard2.toARGB32()),
+          (pill.deflate(.5), border),
+        ];
+      }
+
+      expect(_stackPaint(render), expected(hatched: true));
+      expect(await pump(stack(immutable: false)), same(render));
+      expect(_stackPaint(render), expected(hatched: false));
+      cards.focused.value = 's';
+      await tester.pump();
+      final RRect ring = cardRRect.inflate(m.focusOffsetCard + m.focusW / 2);
+      expect(_stackPaint(render), <(Object, int)>[...expected(hatched: false), (ring, t.focusRing.toARGB32())]);
+      FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+      await tester.pump();
+      expect(_stackPaint(render), expected(hatched: false));
+      cards.hovered.value = 's';
+      await tester.pump();
+      expect(_stackPaint(render), expected(hatched: false, hover: true));
+    });
   });
 
   group('the view model (items 4–6)', () {
@@ -1328,6 +1399,27 @@ GraphLayout _respond(GraphRequest request) {
   return RecordedGraphLayout.fromSpec(input, output, content: fakeContent);
 }
 
+/// The rrects [render] paints with their colours as ARGB (a [Paint] stores its colour in 32 bits), in order; each run
+/// of lines (a hatch) once, as `(#hatch, colour)`.
+List<(Object, int)> _stackPaint(RenderGraphStackCard render) {
+  final calls = <(Object, int)>[];
+  expect(
+    render,
+    paints..everything((method, arguments) {
+      if (method == #drawRRect) {
+        calls.add((arguments.first as RRect, (arguments[1] as Paint).color.toARGB32()));
+      } else if (method == #drawLine) {
+        final (Symbol, int) hatch = (#hatch, (arguments[2] as Paint).color.toARGB32());
+        if (calls.lastOrNull != hatch) {
+          calls.add(hatch);
+        }
+      }
+      return true;
+    }),
+  );
+  return calls;
+}
+
 RenderGraphStackCard? _stackRender(WidgetTester tester, String key) =>
     tester.allRenderObjects.whereType<RenderGraphStackCard>().where((r) => r.data.key == key).firstOrNull;
 
@@ -1338,3 +1430,26 @@ Finder _cardOf(String key) =>
     find.byWidgetPredicate((w) => w is GraphCard && w.layout.keyOf(w.node) == key, skipOffstage: false);
 
 Rect _cardRect(WidgetTester tester, String key) => tester.getRect(_cardOf(key)).deflate(graphCardOverhang);
+
+/// A stack card's render box over the given facts in the Night theme, outside a viewport.
+class _StackLeaf extends LeafRenderObjectWidget {
+  const _StackLeaf(this.data, this.controller);
+
+  final GraphStackData data;
+  final GraphCardController controller;
+
+  @override
+  RenderGraphStackCard createRenderObject(BuildContext context) => RenderGraphStackCard(
+    data: data,
+    theme: GraphTheme.night,
+    badgeFill: ZsColors.night.bgCard2,
+    metrics: ZsMetrics.standard,
+    inactive: false,
+    conflictIcon: null,
+    strings: AppLocalizationsEn(),
+    controller: controller,
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, RenderGraphStackCard renderObject) => renderObject.data = data;
+}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:math' as math;
-import 'dart:ui' show PictureRecorder;
+import 'dart:ui' show Paragraph, PictureRecorder;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -29,6 +29,9 @@ import '../../helpers/shell_host.dart';
 import 'graph_harness.dart';
 
 typedef _Placed = ({GraphLayout layout, RouteGeometry geometry, VerticalLayout rows, GraphGaps gaps});
+
+/// One drawPath call [_LoggingCanvas] recorded.
+typedef _PathCall = ({Color color, bool blurred, int contours});
 
 void main() {
   group('placement', () {
@@ -310,6 +313,69 @@ void main() {
         highlight: GraphEdgeHighlight(lineage: false, focus: Uint8List.fromList(<int>[0, 0, 1]), dim: 1),
       );
       expect(dimmed.a, closeTo(theme.gapCut.a * .28, 1e-6));
+    });
+
+    test('stubs: the dashed lead plain, hovered, in the lineage and dimmed; "~ elided" right or left of the glyph', () {
+      // Three Missing edges on @: centre (no label), +0.28·W (label right), −0.28·W (label left).
+      final RecordedGraphLayout base = handLayout(<(String, int, int)>[('a', 1, 0), ('b', 0, 0)], workingCopy: 0);
+      final _Placed p = _place(_withMissing(base, <int>[3, 0]));
+      final List<GraphGap> stubs = p.gaps.gaps;
+      expect(stubs.map((g) => g.label), <GraphGapLabel?>[null, GraphGapLabel.right, GraphGapLabel.left]);
+      final GraphTheme theme = GraphTheme.night;
+      final edges = GraphEdgePainter(layout: p.layout, geometry: p.geometry, theme: theme);
+      const origin = Offset(13, 7);
+      _LoggingCanvas paint({GraphEdgeHighlight highlight = const GraphEdgeHighlight(lineage: false), int? hovered}) {
+        final recorder = PictureRecorder();
+        final canvas = _LoggingCanvas(Canvas(recorder), <String>[]);
+        p.gaps.paint(
+          canvas,
+          origin,
+          const Rect.fromLTWH(0, 0, 4000, 4000),
+          edges: edges,
+          label: '~ elided',
+          highlight: highlight,
+          hovered: hovered,
+        );
+        recorder.endRecording().dispose();
+        return canvas;
+      }
+
+      final _LoggingCanvas plain = paint();
+      expect(plain.paths.map((l) => l.color), <Matcher>[for (final _ in stubs) isSameColorAs(theme.edge)]);
+      expect(plain.paths.map((l) => l.blurred), everyElement(isFalse));
+      // The lead's dashes over its 16 − 4 px span, one every dashPeriod.
+      expect(plain.paths.map((l) => l.contours), everyElement(((16 - 4) / GraphEdgePainter.dashPeriod).ceil()));
+      expect(plain.paragraphs, hasLength(2));
+      final [Rect right, Rect left] = plain.paragraphs;
+      expect(right.left, closeTo(origin.dx + stubs[1].labelBox!.left, 1e-6));
+      expect(right.center.dy, closeTo(origin.dy + stubs[1].y, 1e-6));
+      expect(left.right, closeTo(origin.dx + stubs[2].labelBox!.right, 1e-6));
+      expect(left.center.dy, closeTo(origin.dy + stubs[2].y, 1e-6));
+      expect(paint(hovered: 1).paths.map((l) => l.color), <Matcher>[
+        isSameColorAs(theme.edge),
+        isSameColorAs(theme.edgeHover),
+        isSameColorAs(theme.edge),
+      ]);
+      expect(paint(highlight: const GraphEdgeHighlight()).paths, <Matcher>[
+        for (final _ in stubs) ...<Matcher>[
+          _lead(theme.lineageGlow, blurred: true),
+          _lead(theme.lineage, blurred: false),
+        ],
+      ]);
+      final dimming = GraphEdgeHighlight(lineage: false, focus: Uint8List.fromList(<int>[0, 1]), dim: 1);
+      final _LoggingCanvas dimmed = paint(highlight: dimming);
+      expect(dimmed.paths.map((l) => l.color.a), <Matcher>[for (final _ in stubs) closeTo(theme.edge.a * .28, 1e-6)]);
+      // A node in the focus set hovers its stubs; the hovered stub is exempt from dimming.
+      final focused = GraphEdgeHighlight(lineage: false, focus: Uint8List.fromList(<int>[1, 0]), dim: 1);
+      expect(paint(highlight: focused).paths.map((l) => l.color), <Matcher>[
+        for (final _ in stubs) isSameColorAs(theme.edgeHover),
+      ]);
+      final Matcher dimEdge = isSameColorAs(theme.edge.withValues(alpha: theme.edge.a * .28));
+      expect(paint(highlight: dimming, hovered: 1).paths.map((l) => l.color), <Matcher>[
+        dimEdge,
+        isSameColorAs(theme.edgeHover),
+        dimEdge,
+      ]);
     });
   });
 
@@ -847,15 +913,26 @@ RecordedGraphLayout _withMissing(RecordedGraphLayout base, List<int> missing) =>
   edgeParents: Int32List.fromList(<int>[for (var k = 0; k < base.edgeCount; k++) base.parentOf(k)]),
   edgeKinds: <GraphEdgeKind>[for (var k = 0; k < base.edgeCount; k++) base.kindOf(k)],
   edgeShapes: <GraphEdgeShape>[for (var k = 0; k < base.edgeCount; k++) base.shapeOf(k)],
+  workingCopyIndex: base.workingCopyIndex,
 );
 
-/// A canvas that logs the drawLine calls the marks make.
+/// Matches a stub lead [_LoggingCanvas.paths] recorded in [color], [blurred] or not.
+Matcher _lead(Color color, {required bool blurred}) =>
+    isA<_PathCall>().having((l) => l.color, 'color', isSameColorAs(color)).having((l) => l.blurred, 'blurred', blurred);
+
+/// A canvas that logs the drawLine calls the marks make, and records the paths and paragraphs the stubs paint.
 class _LoggingCanvas implements Canvas {
   _LoggingCanvas(this._inner, this._log, [this._colors]);
 
   final Canvas _inner;
   final List<String> _log;
   final List<Color>? _colors;
+
+  /// Each drawPath's colour, whether it is blurred and its contour count, in paint order.
+  final paths = <_PathCall>[];
+
+  /// Each drawParagraph's box: its offset and its intrinsic width and height, in paint order.
+  final paragraphs = <Rect>[];
 
   @override
   void drawLine(Offset p1, Offset p2, Paint paint) {
@@ -865,7 +942,16 @@ class _LoggingCanvas implements Canvas {
   }
 
   @override
-  void drawPath(Path path, Paint paint) => _inner.drawPath(path, paint);
+  void drawPath(Path path, Paint paint) {
+    paths.add((color: paint.color, blurred: paint.maskFilter != null, contours: path.computeMetrics().length));
+    _inner.drawPath(path, paint);
+  }
+
+  @override
+  void drawParagraph(Paragraph paragraph, Offset offset) {
+    paragraphs.add(offset & Size(paragraph.maxIntrinsicWidth, paragraph.height));
+    _inner.drawParagraph(paragraph, offset);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
