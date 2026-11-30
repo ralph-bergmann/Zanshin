@@ -3623,31 +3623,31 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 13.4 (bmad-build-auto, 2026-11-29)
 
-- **Question for Ralph: 21 `prefer_widget_private_members` ignores on static lookups and public statics.** Low.
+- ~~**Question for Ralph: 21 `prefer_widget_private_members` ignores on static lookups and public statics.**~~ — RESOLVED 2026-11-30 (Ralph decided the narrow option, commit 1aa50371): `prefer_widget_private_members` and `avoid_returning_widgets` skip `of` and `maybeOf` (`ignored-names`); their ignores are gone, the other statics keep theirs. Low.
   - `InheritedWidget` lookups read by other libraries (`ShellScope.of` / `maybeOf` / `insetsOf`, `ZsFade.of`, `CodeStyleScope.of`, `IconRegistryScope.maybeOf`, …) and public statics of `zanshin_ui` controls (`ZsTooltip.resetWarmWindow`, `ZsSheet.openViews`, …) keep their shape with a `// WHY:` + `// ignore:` pair; the list with file:line is in spec-13-4 § Auto Run Result.
   - **Follow-up:** Ralph decides the shape. Proposal: `prefer_widget_private_members: ignore-static: true` plus `avoid_returning_widgets: ignored-names: [of, maybeOf]` in the root `analysis_options.yaml`, which would replace these ignores. Tradeoff: `ignore-static` also lets every new public static on a widget pass, including ones used only in their own library (this story made `_heightOf`, `_offsetFor`, `_step` private); the narrower option is `prefer_widget_private_members: ignored-names: [of, maybeOf]` for the lookups, keeping ignores on the other statics.
-- **Question for Ralph: 5 `prefer_widget_private_members` ignores on `State` fields read through a `GlobalKey` or `tester.state`.** Low.
+- ~~**Question for Ralph: 5 `prefer_widget_private_members` ignores on `State` fields read through a `GlobalKey` or `tester.state`.**~~ — RESOLVED 2026-11-30 (Ralph decided, commit 1aa50371; `../lints` 4f608c5): the two fields only tests read are `@visibleForTesting`, which the rule now skips; the three that product or catalogue code reads keep their ignores. Low.
   - `SettingsWindowContentState.controller`, `ProjectsTreeState.controller`, `ProjectsWindowState.controller`, `RevsetConfigsWindowState.draft`, `ZsMenuPanelState.controller`.
   - **Follow-up:** Ralph decides. Proposal: keep them, or move each to the controller the `State` already owns in a later story.
-- **Question for Ralph: 6 `avoid_returning_widgets` ignores where a function returns a concrete widget read as data.** Low.
+- ~~**Question for Ralph: 6 `avoid_returning_widgets` ignores where a function returns a concrete widget read as data.**~~ — RESOLVED 2026-11-30 (Ralph decided to keep them, commit 1aa50371): five stay; `ZsAppearanceOverride.maybeOf`'s went with the `of`/`maybeOf` `ignored-names`. Low.
   - `openReportToast`, `ZsToast.withActionFocusSkip`, the catalogue `_toastSample` (the `ShellToastBuilder` typedef), `zsTextContextMenu` (a field's `contextMenuBuilder`), `_RenderSliderTrack.config`, `ZsAppearanceOverride.maybeOf`.
   - **Follow-up:** Ralph decides. Proposal: keep them.
-- **`avoid_undisposed_instances` reports instances whose owner already disposes them.** Low.
+- ~~**`avoid_undisposed_instances` reports instances whose owner already disposes them.**~~ — RESOLVED 2026-11-30 (`../lints` 4f608c5 and cf619b2, commit 1aa50371): the rule keeps an instance added to a `List` or `Set`, reached through a switch expression, or disposed on the way (`Foo().dispose()`, `Foo()..dispose()`); the plain code is back at `zs_segmented`, `zs_toast`, `fake_bookmark_list` and `app_menu_model_test`. The rig arguments stay as 13.4 shaped them: the rule cannot see that a rig disposes what it gets. Low.
   - 13.4 reshaped these sites only so the rule stops reporting them; ownership did not change: an instance passed to `List.add` (`zs_segmented.dart:235`, `zs_toast.dart:226`, lists disposed by their owner), a constructor argument handed to a rig that disposes it (`floating_shell_test.dart` `_pump`, `graph_view_test.dart` `create` / `finish`), a `..dispose()` cascade on the new instance (`app_menu_model_test.dart:796`, `final _ = …`), a switch expression assigned to a field (`fake_bookmark_list.dart:140`).
   - **Follow-up:** teach the rule in `../lints` these kept forms (or list them in its README), then restore the plain code at these sites.
 
 ## Surfaced in the closing run of Story 13.2 (bmad-build-auto, 2026-11-29)
 
-- **Question for Ralph: which uses count for the typedef convention's rule (b), "the same callback meaning used in more than one file".** Low.
+- ~~**Question for Ralph: which uses count for the typedef convention's rule (b), "the same callback meaning used in more than one file".**~~ — RESOLVED 2026-11-30 (Ralph decided, commit 1aa50371): the files whose signatures spell the function type count, tests and catalogue included; installing a callback without spelling its type does not, so the sites below stay generic. Low.
   - The closing run named a type only when another file spells it (a test, fake or catalogue file included): `SearchFieldFocus` and `DecideInspectorPinned` got names because their tests spell the field's type, while `SettingsWindowState.confirmDiscard` (`settings_window_state.dart:31`, installed by `settings_window.dart`, never spelled elsewhere) and the library-private `confirm({ValueGetter<bool> closing})` methods (`graph_move_sheet.dart:446`, `graph_name_sheet.dart:217`) stay generic.
   - **Follow-up:** Ralph decides whether a test or catalogue file counts and whether installing a callback without spelling its type counts; the answer goes into the convention bullet in `project-context.md` § Code Quality & Style Rules, and the sites above follow.
 
 ## Surfaced in Story 13.5 (bmad-build-auto, 2026-11-29)
 
-- **`project-context.md` does not describe the file-level `ignore_for_file` headers and the single-file `exclude` that Story 13.5 added for `prefer_match_file_name`.** Medium.
+- ~~**`project-context.md` does not describe the file-level `ignore_for_file` headers and the single-file `exclude` that Story 13.5 added for `prefer_match_file_name`.**~~ — RESOLVED 2026-11-30 (commit 1aa50371): project-context.md names the `app/lib/main.dart` exclude and the file-level ignore with a WHY comment. Medium.
   - `_bmad-output/project-context.md:125-136` says a finding is ignored only by an `// ignore:` with a comment or a folder `exclude`, and that every file outside the excluded folders is named after its first type; 13.5 added `app/lib/main.dart` to the rule's `exclude` and 12 adapter files (`ffi/repo.dart`, `ffi/git.dart`, `revset_text.dart`, …) keep their names with `// ignore_for_file: extra_lints/prefer_match_file_name` and a WHY comment (Ralph's decision 3). A later agent reading the canonical rules may remove them.
   - **Follow-up:** add the third case (an adapter file for several verbs keeps its descriptive name with a file-level ignore and WHY) and the single-file exclude to that paragraph.
-- **Nothing in the gate compiles `spikes/graph-layout-lab` against the current `zanshin_core`.** Low.
+- ~~**Nothing in the gate compiles `spikes/graph-layout-lab` against the current `zanshin_core`.**~~ — RESOLVED 2026-11-30 (commit 934feec5): no longer applies; Ralph removed the spikes, the lab is in the git history. Low.
   - `crates/xtask/src/tasks/gate_plan.rs:154` maps `spikes/` to `Need::Nothing` and the root `analysis_options.yaml:15` excludes `spikes/**`; 13.5 re-pointed the lab's `graph_layout` imports and checked them only with a manual `dart compile kernel spikes/graph-layout-lab/bin/lab_check.dart`.
   - **Follow-up:** none unless the lab should stay buildable; then a gate step (or a `zanshin_core` dependent rule) that compiles `spikes/graph-layout-lab/bin/*.dart`.
 
@@ -3671,13 +3671,13 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 13.8 (bmad-build-auto, 2026-11-30)
 
-- **Question for Ralph: the graph's toast text lost its compile-time check that every `GraphAction` has a case.** Medium.
+- ~~**Question for Ralph: the graph's toast text lost its compile-time check that every `GraphAction` has a case.**~~ — RESOLVED 2026-11-30 (Ralph decided the proposal, commit 1aa50371): `_text` switches over every subtype to its family method, with the ignore and its reason. Medium.
   - `app/lib/src/features/graph/graph_toasts.dart` `_text` was one exhaustive `switch` over the sealed `GraphAction` (cyclomatic 53); 13.8 split it into five family switches on `_OutcomeText`, each with `default: return null`, so a new verb compiles and shows an empty success toast. One exhaustive switch over 29 subtypes cannot get under cyclomatic 20 (each `case` and each pattern `||` adds 1), so restoring the check needs an ignore.
   - **Follow-up:** Ralph decides. Proposal: one exhaustive `switch (outcome.action)` in `_text` that sends each type to its family method, with `// ignore: extra_lints/avoid_high_cyclomatic_complexity` and the reason "exhaustive switch over a sealed type: one case per subtype keeps the compile-time check" (a new accepted ignore reason). Alternative: keep the split and add a toast-text test per verb whenever a verb lands.
 
 ## Surfaced in Story 13.9 (bmad-build-auto, 2026-11-30)
 
-- **Question for Ralph: `RepoGraphActions.run` lost its compile-time check that every `GraphAction` has a case.** Medium.
+- ~~**Question for Ralph: `RepoGraphActions.run` lost its compile-time check that every `GraphAction` has a case.**~~ — RESOLVED 2026-11-30 (Ralph decided the proposal, commit 1aa50371): `run` switches over every subtype, with the ignore and its reason. Medium.
   - `app/lib/src/features/graph/graph_actions.dart` `run` was one exhaustive `switch` over the sealed `GraphAction` (cyclomatic 33); 13.9 split it into `run`, `_runTreeVerb` and `_runRefOrOperation`, chained with `_ =>` arms and ending in an unreachable `StateError`, so a new verb compiles and throws at runtime. Same root as the 13.8 toast-text question.
   - **Follow-up:** Ralph decides. Proposal: one exhaustive switch in `run` with `// ignore: extra_lints/avoid_high_cyclomatic_complexity` and the reason "exhaustive switch over a sealed type: one case per subtype keeps the compile-time check". Alternative: keep the split and add a `run` test per verb.
 - ~~**No committed test asserts a gap stub's dashed lead or its "~ elided" label.**~~ — RESOLVED 2026-11-30 (spec-13-9-closing-gap-stub-stack-card-behind-card-tests, commit 20b1f26d): a stub test asserts the dashed lead's colours and the label's placement. Low.
@@ -3692,7 +3692,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 13.10 (bmad-build-auto, 2026-11-30)
 
-- **Question for Ralph: `AppMenuModel.actionName` lost its compile-time check that every `GraphAction` has a case.** Medium.
+- ~~**Question for Ralph: `AppMenuModel.actionName` lost its compile-time check that every `GraphAction` has a case.**~~ — RESOLVED 2026-11-30 (Ralph decided the proposal, commit 1aa50371): `actionName` switches over every subtype, with the ignore and its reason. Medium.
   - `app/lib/src/app/menu/app_menu_model.dart` `actionName` was one exhaustive `switch` over the sealed `GraphAction` (cyclomatic 32); 13.10 split it into `actionName` (the change verbs) and `_refOrOperationName` (bookmark, tag and operation actions, undo/redo), chained with a `_ =>` arm and ending in an unreachable `StateError`, so a new verb compiles and throws at runtime. Same root as the 13.8 toast-text and 13.9 `run` questions.
   - **Follow-up:** Ralph decides. Proposal: one exhaustive switch in `actionName` with `// ignore: extra_lints/avoid_high_cyclomatic_complexity` and the reason "exhaustive switch over a sealed type: one case per subtype keeps the compile-time check". Alternative: keep the split and add a menu-label test per verb.
 - ~~**No test asserts `immutableSummary`, the hint on the Project tab's Immutable commits row.**~~ — RESOLVED 2026-11-30 (spec-13-10-closing-summary-unicode-bookmark-labels-tree-keys, commit c7ac7eca): an `immutableSummary` group in `immutable_heads_test.dart` covers all, partial, none and bookmark-first cases. Low.

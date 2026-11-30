@@ -24,6 +24,10 @@ deferred:
     location: >-
       app/lib/src/features/settings/settings_window_state.dart:31; app/lib/src/features/graph/graph_move_sheet.dart:446; app/lib/src/features/graph/graph_name_sheet.dart:217
     severity: low
+    resolved: >-
+      2026-11-30 — Ralph decided (commit 1aa50371): rule (b) counts the files whose signatures spell the function
+      type (tests and catalogue included); installing a callback without spelling its type does not count, so the
+      sites above stay generic. project-context.md says so.
 ---
 
 <intent-contract>

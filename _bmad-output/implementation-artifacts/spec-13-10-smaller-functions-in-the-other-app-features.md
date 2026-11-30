@@ -26,6 +26,9 @@ deferred:
     location: >-
       app/lib/src/app/menu/app_menu_model.dart (actionName, _refOrOperationName)
     severity: medium
+    resolved: >-
+      2026-11-30 — fixed (Ralph decided the proposal, commit 1aa50371): `actionName` switches over every GraphAction
+      subtype and sends the ref and operation verbs on, with an ignore of the size rules and the reason.
   - summary: >-
       No test asserts immutableSummary, the hint on the Project tab's Immutable commits row.
     evidence: |-

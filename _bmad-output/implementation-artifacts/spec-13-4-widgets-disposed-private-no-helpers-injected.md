@@ -19,17 +19,28 @@ deferred:
     location: >-
       see Auto Run Result, Ignores added
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (Ralph decided the narrow option, commit 1aa50371): prefer_widget_private_members and
+      avoid_returning_widgets skip `of` and `maybeOf` (`ignored-names`); their ignores are gone, the other statics keep
+      theirs.
   - summary: >-
       Question for Ralph: 5 prefer_widget_private_members ignores on State fields read through a GlobalKey or tester.state.
     evidence: |-
       SettingsWindowContentState.controller, ProjectsTreeState.controller, ProjectsWindowState.controller, RevsetConfigsWindowState.draft, ZsMenuPanelState.controller are test or catalogue seams.
       Proposal: keep them, or move each to the controller the State already owns in a later story.
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (Ralph decided, commit 1aa50371; ../lints 4f608c5): the two fields only tests read,
+      SettingsWindowContentState.controller and RevsetConfigsWindowState.draft, are @visibleForTesting, which
+      prefer_widget_private_members now skips; the three that product or catalogue code reads keep their ignores.
   - summary: >-
       Question for Ralph: 6 avoid_returning_widgets ignores where a function returns a concrete widget a caller reads as data or a builder typedef needs.
     evidence: |-
       openReportToast, ZsToast.withActionFocusSkip, the catalogue _toastSample, zsTextContextMenu, _RenderSliderTrack.config, ZsAppearanceOverride.maybeOf. Proposal: keep them.
     severity: low
+    resolved: >-
+      2026-11-30 — Ralph decided to keep them (commit 1aa50371): five ignores stay; ZsAppearanceOverride.maybeOf's
+      went with the `of`/`maybeOf` ignored-names.
   - summary: >-
       avoid_undisposed_instances reports instances whose owner already disposes them; 13.4 reshaped those sites only to silence it.
     evidence: |-
@@ -37,6 +48,11 @@ deferred:
     location: >-
       ../lints avoid_undisposed_instances
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (../lints 4f608c5 and cf619b2; commit 1aa50371): the rule keeps an instance added to a List
+      or Set, reached through a switch expression, or disposed on the way (`Foo().dispose()`, `Foo()..dispose()`);
+      zs_segmented, zs_toast, fake_bookmark_list and app_menu_model_test are plain again. The rig arguments stay as
+      13.4 shaped them: the rule cannot see that a rig disposes what it gets.
 ---
 
 <intent-contract>

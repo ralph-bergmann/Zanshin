@@ -26,6 +26,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_toasts.dart (_text, _OutcomeText)
     severity: medium
+    resolved: >-
+      2026-11-30 — fixed (Ralph decided the proposal, commit 1aa50371): `_text` switches over every GraphAction
+      subtype to its family method, with an ignore of avoid_high_cyclomatic_complexity and the reason.
 ---
 
 <intent-contract>

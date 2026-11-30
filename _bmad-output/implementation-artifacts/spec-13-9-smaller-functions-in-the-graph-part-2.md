@@ -24,6 +24,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_actions.dart (run, _runTreeVerb, _runRefOrOperation)
     severity: medium
+    resolved: >-
+      2026-11-30 — fixed (Ralph decided the proposal, commit 1aa50371): `run` switches over every GraphAction subtype
+      and sends the tree and ref verbs on, with an ignore of the size rules and the reason.
   - summary: >-
       No committed test asserts a gap stub's dashed lead or its "~ elided" label; the gaps test counts only the `//`
       lines.

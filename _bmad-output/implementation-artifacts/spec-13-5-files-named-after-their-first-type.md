@@ -23,6 +23,9 @@ deferred:
     location: >-
       _bmad-output/project-context.md:125-136
     severity: medium
+    resolved: >-
+      2026-11-30 — fixed (commit 1aa50371): project-context.md names the `app/lib/main.dart` exclude and the
+      file-level ignore with a WHY comment for a file that mainly holds functions.
   - summary: >-
       Nothing in the gate compiles `spikes/graph-layout-lab` against the current `zanshin_core`,
       so a rename of a `graph_layout` file it imports breaks the lab silently.
@@ -33,6 +36,8 @@ deferred:
     location: >-
       spikes/graph-layout-lab/bin/lab_check.dart
     severity: low
+    resolved: >-
+      2026-11-30 — no longer applies (commit 934feec5): Ralph removed the spikes; the lab is in the git history.
 ---
 
 <intent-contract>
