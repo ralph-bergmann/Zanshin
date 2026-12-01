@@ -27,9 +27,64 @@
 # - Developer typically creates next story after previous one is 'done' to incorporate learnings
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
+# Was als Nächstes kommt: Epic 14 in der empfohlenen Reihenfolge (Stand 2026-12-01)
+#
+#   So ist die Liste zu lesen: von oben nach unten abarbeiten. Hinter "Braucht" stehen Stories, die
+#   vorher fertig sein müssen. Alles andere ist eine Empfehlung; der Grund steht dabei. Innerhalb
+#   eines Blocks ist die Reihenfolge frei, soweit kein "Braucht" dagegen steht.
+#
+#   Vorab, keine Story: eine Design-Runde mit Ralph zu drei Punkten. Die Stories können vorher
+#   starten; nur der genannte Punkt wartet auf Ralphs Ja.
+#     - Wie der Graph einen ausgefallenen Watcher zeigt (Entscheidung 14.c): 14.4 Punkt 4.
+#     - Der Hinweis, wenn ein Tag den Namen eines Bookmarks trägt (14.j): 14.17 Punkt 4, 14.20 Punkt 3.
+#     - Ein Allow im Push-Sheet zurücknehmen (14.n): 14.18 Punkt 6.
+#
+#   Block 1: was Nutzer am stärksten trifft.
+#     14.3   Projekt schließen und wechseln, Clone, Menü. Enthält den einzigen schweren Fund (A1).
+#     14.18  Push-Sheet: Allow, Rename, Tasten. Heute lässt sich ein Change ohne Beschreibung nicht pushen.
+#     14.20  Settings: Was eine Seite schreibt, liest jj auch so. Heute scheitert ein Name mit Klammer.
+#
+#   Block 2: die Prüfwerkzeuge schärfen, bevor die übrigen Fixes ihre Nachweise schreiben.
+#     14.8   Das Gate sieht das Lint-Plugin, Swift und neue Advisories.
+#     14.21  Parity-Orakel: erwartetes Ergebnis je Szenario, mehr Aspekte. Vor 14.1 und 14.2, deren
+#            Szenarien das nutzen.
+#     14.23  Mutationstests für zanshin-jj als `cargo make mutants`. Vor 14.9 bis 14.11, die sich auf
+#            die Rust-Tests stützen.
+#
+#   Block 3: die übrigen Fixes.
+#     14.1   jj lesen wie die CLI.
+#     14.2   jj schreiben wie die CLI.
+#     14.7   Brücke und FFI: Reihenfolge beim Schließen, Prüfungen, Log.
+#     14.4   Graph: Scrollen, Ziehen und Neuladen kreuzen sich nicht.
+#     14.5   Inspektor: Was er zeigt, schickt er auch.
+#     14.17  Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
+#     14.19  Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.
+#     14.6   Zs-Controls und Fensterrahmen: Tastatur, Fokus, Hover.
+#
+#   Block 4: Tests nachziehen.
+#     14.22  Tests scheitern an dem, was ihr Name sagt. Nach 14.3, 14.4, 14.5 und 14.17 bis 14.20,
+#            damit sie keinen Test umschreibt, den ein Fix gerade ändert. Vor 14.13, das sich auf
+#            diese Tests stützt.
+#
+#   Block 5: Umbauten ohne Verhaltensänderung.
+#     14.9   Rust-Edition 2024 und Lints für die unsafe- und Panic-Regeln.
+#     14.10  zanshin-ffi: eine Aufruf-Hülle, ein Request-Leser, kleinere Dateien. Braucht 14.9.
+#            Am besten nach 14.7, das dieselben Dateien korrigiert.
+#     14.11  zanshin-jj: repo.rs und config.rs teilen. Braucht 14.9, 14.1 und 14.2.
+#     14.12  zanshin_core: Ein Verb steht an weniger Stellen. Am besten nach 14.7.
+#     14.13  Die größten App-Dateien teilen. Braucht 14.4, 14.5, 14.17, 14.18 und 14.19. Am besten
+#            auch nach 14.20, weil 14.13 dessen Quoting-Regel an eine Stelle legt.
+#     14.15  zanshin_ui: Token-Tabellen aus dem DS, doppelte Zustandsmaschinen zusammenlegen.
+#            Braucht 14.6.
+#
+#   Block 6: messen und dokumentieren.
+#     14.14  Erst messen, dann Rebuilds, Kopien und verworfene Arbeit streichen. Braucht 14.12 und 14.13.
+#     14.16  Die Dokumente sagen, was der Code tut. Zuletzt, weil der Kommentar-Durchgang (14.b) jede
+#            Datei anfasst. Die Isolate.run-Regel braucht den Benchmark aus 14.14.
+
 
 generated: 2026-05-15
-last_updated: 2026-11-26
+last_updated: 2026-12-01
 project: Zanshin
 project_key: NOKEY
 tracking_system: file-system
@@ -86,7 +141,7 @@ development_status:
 
   # Epic 13: All code follows the lint rules — added 2026-11-29 (Ralph, console session). The gate is red until 13-11.
   # Order: 13-1 -> 13-2 -> 13-3 -> 13-4 -> 13-5 -> 13-6..13-10 in any order -> 13-11. See epics.md Epic 13.
-  epic-13: in-progress
+  epic-13: done
   13-1-members-sorted-and-the-small-rules: done  # [lint] member_ordering 292 via bin/sort_members.dart + 10 small findings
   13-2-typedefs-for-callbacks: done  # [lint] prefer_typedefs_for_callbacks 300; Flutter's own typedefs where they match
   13-3-repeated-expressions-in-a-variable: done  # [lint] prefer_moving_to_variable 478
@@ -99,3 +154,32 @@ development_status:
   13-10-smaller-functions-in-the-other-app-features: done  # [UI] size rules, 65 functions outside the graph
   13-11-smaller-functions-in-tests-and-catalogue-gate-green: done  # [lint] size rules, 34 functions in app tests and widgetbook; ends with a green cargo make test-full
   epic-13-retrospective: optional
+
+  # Epic 14: Findings of the code review of 2026-11-30 — added 2026-12-01 (Ralph, console session).
+  # Order and dependencies: the block "Was als Nächstes kommt" at the top of this file. See epics.md Epic 14;
+  # the finding ids are those of planning-artifacts/research/technical-code-review-2026-11-30.md.
+  epic-14: backlog
+  14-1-jj-read-side-behaves-like-the-cli: backlog  # [fix] J1, J2, J4, J8, J9
+  14-2-jj-write-verbs-behave-like-the-cli: backlog  # [fix] J3, J5, J6, J7
+  14-3-closing-a-project-cloning-and-the-menu: backlog  # [fix] [UI] A1 (rated high), A2-A7, D22, D23; decision 14.d
+  14-4-graph-scroll-drag-and-reload-do-not-cross: backlog  # [fix] [UI] G1-G6, P7; item 4 waits for Ralph's go on the design (decision 14.c)
+  14-5-inspector-what-is-shown-is-what-is-sent: backlog  # [fix] [UI] I1-I9, N3, T13, P1; decisions 14.a, 14.i
+  14-6-zs-controls-and-the-window-chrome: backlog  # [fix] [UI] report 2.6 (U), N6-N9
+  14-7-bridge-and-ffi-close-order-guards-log: backlog  # [fix] report 2.5 (B), D1-D3, D5, D6
+  14-8-the-gate-sees-lint-plugin-swift-advisories: backlog  # [fix] report 2.7 (X)
+  14-9-rust-edition-2024-and-unsafe-panic-lints: backlog  # [refactor] decision 14.g (cancel.rs)
+  14-10-zanshin-ffi-one-call-shell-one-request-reader: backlog  # [refactor] needs 14-9; D4; decision 14.f
+  14-11-zanshin-jj-repo-and-config-split: backlog  # [refactor] needs 14-9, 14-1, 14-2
+  14-12-zanshin-core-a-verb-in-fewer-places: backlog  # [refactor] decision 14.e
+  14-13-the-apps-largest-files-split: backlog  # [refactor] [UI] needs 14-4, 14-5, 14-17, 14-18, 14-19
+  14-14-measure-then-cut-rebuilds-copies-discarded-work: backlog  # [refactor] [UI] needs 14-12, 14-13; holds the benchmark of decision 14.g
+  14-15-zanshin-ui-token-tables-and-state-machines: backlog  # [refactor] [UI] needs 14-6
+  14-16-the-documents-say-what-the-code-does: backlog  # [docs] decision 14.b; the Isolate.run rule needs 14-14's benchmark
+  14-17-card-bookmark-and-ref-actions-reach-the-picked-commit: backlog  # [fix] [UI] N1, N2, N4, N5, T2, P3, P4, P9, P11; decisions 14.h, 14.j, 14.l, 14.o; item 4 waits for the hint's design
+  14-18-push-sheet-allow-rename-and-keys-work: backlog  # [fix] [UI] D16-D21; item 6 waits for the design round (decision 14.n)
+  14-19-rail-panels-flyout-rows-timeline-widths: backlog  # [fix] [UI] D7-D15, P2, P8, P10
+  14-20-settings-what-a-page-writes-is-what-jj-reads: backlog  # [fix] [UI] D24-D34; decisions 14.j, 14.m; item 3 waits for the hint's design
+  14-21-the-parity-oracle-compares-what-its-scenarios-claim: backlog  # [fix] D35-D43, T20-T24
+  14-22-tests-fail-on-what-their-names-claim: backlog  # [test] T15-T19, T49-T56
+  14-23-mutation-testing-of-zanshin-jj-on-demand: backlog  # [test] decision 14.k; cargo make mutants, outside the gate
+  epic-14-retrospective: optional
