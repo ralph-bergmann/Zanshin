@@ -1,4 +1,7 @@
 ---
+type: prd
+title: "Product Requirements Document — Zanshin (Backend & Infrastructure)"
+created: 2026-05-15
 stepsCompleted: ['step-01-init', 'step-02-discovery', 'slim-path-drafted', 'scope-rust-only-rewrite', 'todos-resolved']
 inputDocuments:
   - _bmad-output/planning-artifacts/research/technical-zanshin-jj-flutter-dart-hooks-mcp-research-2026-05-15.md

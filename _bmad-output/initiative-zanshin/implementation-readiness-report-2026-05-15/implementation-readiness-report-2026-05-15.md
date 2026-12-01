@@ -1,4 +1,7 @@
 ---
+type: implementation-readiness
+title: "Implementation Readiness Assessment Report"
+created: 2026-05-15
 stepsCompleted:
   - step-01-document-discovery
   - step-02-prd-analysis
