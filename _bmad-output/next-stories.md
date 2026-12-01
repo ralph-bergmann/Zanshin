@@ -10,11 +10,12 @@ die Reihenfolge frei, soweit kein „Braucht“ dagegen steht.
 
 ## Vorab, keine Story: Design-Runde mit Ralph
 
-Drei Punkte. Die Stories können vorher starten; nur der genannte Punkt wartet auf Ralphs Ja.
+Drei Punkte, am 2026-12-01 entschieden (überall Claudes Vorschlag A). Die Entscheidungen stehen in den
+Stories und in den Notes des Epics.
 
-- [ ] Wie der Graph einen ausgefallenen Watcher zeigt (Entscheidung 14.c): 14.4 Punkt 4.
-- [ ] Der Hinweis, wenn ein Tag den Namen eines Bookmarks trägt (14.j): 14.17 Punkt 4, 14.20 Punkt 3.
-- [ ] Ein Allow im Push-Sheet zurücknehmen (14.n): 14.18 Punkt 6.
+- [x] Wie der Graph einen ausgefallenen Watcher zeigt (Entscheidung 14.c): 14.4 Punkt 4.
+- [x] Der Hinweis, wenn ein Tag den Namen eines Bookmarks trägt (14.j): 14.17 Punkt 4, 14.20 Punkt 3.
+- [x] Ein Allow im Push-Sheet zurücknehmen (14.n): 14.18 Punkt 6.
 
 ## Epic 14: Funde des Code-Reviews vom 2026-11-30
 
