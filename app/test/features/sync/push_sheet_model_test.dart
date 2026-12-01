@@ -248,6 +248,42 @@ void main() {
     expect(model.pushError?.code, 'jj.push_commit_rejected');
   });
 
+  group('dispose (the project closed or switched)', () {
+    test('cancels the running push', () async {
+      final sync = FakeRemoteSync()..pushAnswer = _plans;
+      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: () async {});
+      await model.load();
+      await pumpEventQueue();
+      sync.pushGate = Completer<void>();
+      final Future<void> push = model.push();
+      await pumpEventQueue();
+
+      model.dispose();
+      await push;
+      expect(sync.log, contains('cancel jj git push'));
+    });
+
+    test('cancels the dry runs still out and plans nothing more', () async {
+      final sync = FakeRemoteSync()
+        ..pushAnswer = _plans
+        ..dryRunGate = Completer<void>();
+      final model = PushSheetModel(
+        sync: sync,
+        change: (id: 'ovknlmro', rev: '@'),
+        onPushed: (_) {},
+        fetch: () async {},
+      );
+      final Future<void> load = model.load();
+      await pumpEventQueue();
+      final out = List<String>.of(sync.log);
+      expect(out, hasLength(4), reason: "the four modes' dry runs");
+
+      model.dispose();
+      await load;
+      expect(sync.log.skip(out.length), <String>[for (final String entry in out) 'cancel $entry']);
+    });
+  });
+
   test("a default remote no remote carries passes no --remote and shows jj's refusal", () async {
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
       configure: (sync) => sync
@@ -798,7 +834,13 @@ Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> _sheet({
   final sync = FakeRemoteSync()..pushAnswer = _plans;
   configure?.call(sync);
   final pushed = <GitPushResult>[];
-  final model = PushSheetModel(sync: sync, change: (id: 'ovknlmro', rev: '@'), onPushed: pushed.add);
+  final model = PushSheetModel(
+    sync: sync,
+    change: (id: 'ovknlmro', rev: '@'),
+    onPushed: pushed.add,
+    // The project's fetch, as `SyncModel.fetch` runs it.
+    fetch: () => sync.fetch().result,
+  );
   addTearDown(model.dispose);
   await model.load();
   await pumpEventQueue();

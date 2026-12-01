@@ -5799,6 +5799,8 @@ try { (() => {
 // The 18px modal sheet (--dur-dialog in, glide; --dur-exit-lg out).
 // choices: one decision with commands that differ (Story 10.44's delete sheet) — a radio group of rows, each its label (+ "default"),
 // its commands (mono, one per line) and a note; a danger row in --rem. The choice's commands replace the one-command well.
+// secondaryLabel: a third choice between Cancel and the confirm button (quiet, like Cancel); the "⌘↩ confirms" hint gives way to it.
+// confirmLabel null: no confirm button — the choices are Cancel and the secondary one, focus starts on Cancel, ↩ presses the focused button.
 function ConfirmDialog({
   title,
   children,
@@ -5809,9 +5811,11 @@ function ConfirmDialog({
   onChoose,
   choicesLabel = "Choices",
   confirmLabel = "Confirm",
+  secondaryLabel,
   cancelLabel = "Cancel",
   tone = "destructive",
   onConfirm,
+  onSecondary,
   onCancel,
   busy = false,
   closing = false,
@@ -5821,18 +5825,19 @@ function ConfirmDialog({
   const box = React.useRef(null);
   const id = React.useId();
   const destructive = tone === "destructive";
+  const confirms = confirmLabel != null;
   const [own, setOwn] = React.useState(defaultValue);
   const chosen = value !== undefined ? value : own;
   const choose = v => {
     setOwn(v);
     onChoose && onChoose(v);
   };
-  __ds_scope.useSheetFocus(box, destructive ? '[data-k="cancel"]' : '[data-k="ok"]');
+  __ds_scope.useSheetFocus(box, destructive || !confirms ? '[data-k="cancel"]' : '[data-k="ok"]');
   const onKey = e => {
     if (e.key === "Escape") {
       e.preventDefault();
       onCancel && onCancel();
-    } else if (e.key === "Enter" && (destructive ? e.metaKey || e.ctrlKey : true)) {
+    } else if (confirms && e.key === "Enter" && (destructive ? e.metaKey || e.ctrlKey : true)) {
       e.preventDefault();
       onConfirm && onConfirm();
     }
@@ -5891,13 +5896,17 @@ function ConfirmDialog({
     className: "zs-alert-cmd"
   }, cmd), /*#__PURE__*/React.createElement("div", {
     className: "zs-alert-ft"
-  }, destructive && /*#__PURE__*/React.createElement("span", {
+  }, destructive && confirms && !secondaryLabel && /*#__PURE__*/React.createElement("span", {
     className: "zs-alert-key"
   }, "\u2318\u21A9 confirms"), /*#__PURE__*/React.createElement(__ds_scope.Button, {
     size: "md",
     "data-k": "cancel",
     onClick: onCancel
-  }, cancelLabel), /*#__PURE__*/React.createElement(__ds_scope.Button, {
+  }, cancelLabel), secondaryLabel && /*#__PURE__*/React.createElement(__ds_scope.Button, {
+    size: "md",
+    "data-k": "second",
+    onClick: onSecondary
+  }, secondaryLabel), confirms && /*#__PURE__*/React.createElement(__ds_scope.Button, {
     size: "md",
     "data-k": "ok",
     variant: destructive ? "destructive" : "primary",

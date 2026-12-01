@@ -46,6 +46,9 @@ class FakeProjectRepos implements ProjectRepos {
   /// While set, a clone waits for it before it answers (a test sees the busy form).
   Completer<void>? cloneGate;
 
+  /// While set, a conversion or an init waits for it before it answers (a test acts while it runs).
+  Completer<void>? creationGate;
+
   /// While set, a clone's cancel waits for it before the clone ends (a test sees the cancelled form).
   Completer<void>? cancelGate;
 
@@ -57,6 +60,9 @@ class FakeProjectRepos implements ProjectRepos {
 
   /// While set, a reading waits for it before it answers.
   Completer<void>? readGate;
+
+  /// While set, a close waits for it before it answers, as the worker's close waits for the handle's running call.
+  Completer<void>? closeGate;
 
   /// A running clone's progress, which the test drives ([CloneTicket.attach] listens to it).
   StreamController<ProgressEvent>? cloneProgress;
@@ -90,12 +96,14 @@ class FakeProjectRepos implements ProjectRepos {
   @override
   Future<ProjectCreation> convert(String path) async {
     log.add('convert $path');
+    await _creating();
     return _created(path);
   }
 
   @override
   Future<ProjectCreation> init(String path) async {
     log.add('init $path');
+    await _creating();
     return _created(path);
   }
 
@@ -134,6 +142,13 @@ class FakeProjectRepos implements ProjectRepos {
     return created;
   }
 
+  /// Waits for [creationGate] while it is set.
+  Future<void> _creating() async {
+    if (creationGate case final Completer<void> gate) {
+      await gate.future;
+    }
+  }
+
   ProjectCreation _created(String path) {
     final ZanshinFfiException? failure = creationFailures[path];
     if (failure != null) {
@@ -168,6 +183,9 @@ class FakeProjectRepo implements ProjectRepo {
   /// Whether it was closed.
   var closed = false;
 
+  /// Whether its close was asked for; calls after it fail.
+  var _closeRequested = false;
+
   /// How often its [handle] was asked for (the Undo Timeline reads its op log through it, the graph its
   /// `logDefaults` once per layout request).
   var handleReads = 0;
@@ -199,6 +217,7 @@ class FakeProjectRepo implements ProjectRepo {
     _repos.log.add('read $path');
     reads++;
     _repos.onRead?.call(this);
+    _throwIfClosed();
     await _repos.readGate?.future;
     final ZanshinFfiException? failure = _repos.readFailures[path];
     if (failure != null) {
@@ -210,6 +229,7 @@ class FakeProjectRepo implements ProjectRepo {
   @override
   Future<void> trackBookmarks(List<String> symbols) async {
     _repos.log.add('track $path ${symbols.join(' ')}');
+    _throwIfClosed();
     final ZanshinFfiException? error = trackError;
     if (error != null) {
       throw error;
@@ -219,6 +239,18 @@ class FakeProjectRepo implements ProjectRepo {
   @override
   Future<void> close() async {
     _repos.log.add('close $path');
+    _closeRequested = true;
+    final Completer<void>? gate = _repos.closeGate;
+    if (gate != null) {
+      await gate.future;
+    }
     closed = true;
+  }
+
+  /// As the worker answers a call that comes after the handle's close: the close runs first, the call finds no handle.
+  void _throwIfClosed() {
+    if (_closeRequested) {
+      throw const ZanshinFfiException('ffi.invalid_handle', 'the repository is closed');
+    }
   }
 }

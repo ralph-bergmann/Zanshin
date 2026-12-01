@@ -760,6 +760,32 @@ void main() {
       expect(quiet.toasts.current?.stays, isFalse);
     });
 
+    _rigTest("the sheet's Fetch fix-it runs as the project's fetch: fetching, the dot syncing, the badge cleared", (
+      tester,
+    ) async {
+      final rig = _Rig(configure: (sync) => sync.changes['origin'] = <RemoteRefChange>[_change('main')]);
+      await tester.pump();
+      await rig.model.poll();
+      expect(rig.model.badge, 1);
+      rig.model.openPush();
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      rig.sync.fetchGate = Completer<void>();
+
+      final Future<void> fix = rig.model.pushSheet!.fetchAndReplan((kind: PushRefKind.bookmark, name: 'main'));
+      await tester.pump();
+      expect(rig.model.fetching, isTrue);
+      expect(rig.syncs, 1, reason: 'the dot reads syncing');
+
+      rig.sync.fetchGate!.complete();
+      await fix;
+      final bool fetchingAfter = rig.model.fetching;
+      expect(fetchingAfter, isFalse);
+      expect(rig.model.badge, isNull);
+      expect(rig.sync.log.where((call) => call == 'fetch'), hasLength(1));
+    });
+
     _rigTest('a real push runs inside the syncing dot', (tester) async {
       final rig = _Rig();
       rig.sync
@@ -1007,6 +1033,75 @@ void main() {
       expect(await _toastText(tester, rig.toasts), 'Nothing undone — another operation came after it');
     });
   });
+
+  group('dispose (the project closed or switched)', () {
+    _rigTest('cancels a running fetch; it ends without a toast', (tester) async {
+      final rig = _Rig();
+      await tester.pump();
+      rig.sync.fetchGate = Completer<void>();
+      final ValueGetter<bool> fetched = _ended(rig.model.fetch());
+      await tester.pump();
+
+      _disposeEarly(rig);
+      await tester.pump();
+      expect(fetched(), isTrue);
+      expect(rig.sync.log, <String>['fetch', 'cancel fetch']);
+      expect(rig.toasts.current, isNull);
+    });
+
+    _rigTest('cancels a running poll', (tester) async {
+      final rig = _Rig();
+      await tester.pump();
+      rig.sync.changesGate = Completer<void>();
+      final ValueGetter<bool> polled = _ended(rig.model.poll());
+      await tester.pump();
+
+      _disposeEarly(rig);
+      await tester.pump();
+      expect(polled(), isTrue);
+      expect(rig.sync.log, <String>['changes origin', 'cancel changes origin']);
+    });
+
+    _rigTest('cancels a running pushNow', (tester) async {
+      const request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
+      final rig = _Rig();
+      await tester.pump();
+      rig.sync.pushGate = Completer<void>();
+      final Future<bool> pushed = rig.model.pushNow(request);
+      final ValueGetter<bool> ended = _ended(pushed);
+      await tester.pump();
+
+      _disposeEarly(rig);
+      await tester.pump();
+      expect(ended(), isTrue);
+      expect(await pushed, isFalse);
+      expect(rig.sync.log, <String>[request.asPush.toString(), 'cancel ${request.asPush}']);
+      expect(rig.toasts.current, isNull);
+    });
+
+    _rigTest('a call that already ended is not cancelled', (tester) async {
+      final rig = _Rig();
+      await tester.pump();
+      await rig.model.fetch();
+
+      _disposeEarly(rig);
+      await tester.pump();
+      expect(rig.sync.log, <String>['fetch']);
+    });
+  });
+}
+
+/// Whether [call] has ended, read later: a test cannot await a call that may be held.
+ValueGetter<bool> _ended(Future<Object?> call) {
+  var ended = false;
+  unawaited(call.whenComplete(() => ended = true));
+  return () => ended;
+}
+
+/// Disposes [rig] inside the test, as the project's scope goes when the project closes.
+void _disposeEarly(_Rig rig) {
+  _rigs.remove(rig);
+  rig.dispose();
 }
 
 /// A widget test whose rigs are disposed at its end, before the pending-timer check.

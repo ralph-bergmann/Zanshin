@@ -19,6 +19,13 @@ Confirmation for the few things `jj undo` can't take back. Local edits never ask
   The bookmark is also on origin. Where should it go?
 </ConfirmDialog>
 ~~~
+- Three buttons (decision 14.d, 2026-12-01): `secondaryLabel` adds a third choice between Cancel and the confirm button, a quiet `Button` like Cancel; the "⌘↩ confirms" hint gives way to it, and the buttons sit right-aligned. `confirmLabel={null}` leaves the confirm button out: the choices are Cancel and the secondary one, focus starts on Cancel. The Projects window's close sheet is the one user: during a clone "Stop Clone" (destructive), "Close When Done", "Keep Open" (the cancel label; focused, Esc); during a creation only "Close When Done" and "Keep Open".
+
+~~~jsx
+<ConfirmDialog title="Close while the clone runs?" confirmLabel="Stop Clone" secondaryLabel="Close When Done" cancelLabel="Keep Open" onConfirm={stop} onSecondary={later} onCancel={close}>
+  <code>https://github.com/jj-vcs/jj.git</code> into <code>~/code/jj</code>
+</ConfirmDialog>
+~~~
 - destructive: `Button variant="destructive"` is the one primary (gold steps aside); focus starts on Cancel; ↩ presses the focused button, ⌘↩ confirms, Esc cancels. warn/default: gold primary, focused, ↩ confirms (warn adds the `conflict` mark in `--warn` to the title).
 - The 18px modal sheet over the blurred scrim; in = `--dur-dialog` glide from 8px below at .985; out = `closing`: the scrim fades, the sheet drops 4px (`--dur-exit-lg`, `--ease-exit`). While it runs: `busy`.
 - Keyboard · VoiceOver · Reduce motion: focus starts on Cancel (destructive) or the primary; Tab cycles inside; Esc and Cancel cancel, a click on the scrim does nothing; focus returns to the opener · alertdialog, labelled by the title, described by the body · fades only.

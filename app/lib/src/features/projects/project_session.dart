@@ -31,7 +31,8 @@ typedef _ProjectCreate = Future<ProjectCreation> Function(String path);
 /// - **Switch** (Claude's proposal): the new handle opens and is read first, then [current] and [repo] switch to it
 ///   and listeners hear it, then the old handle closes. A failed open or creation changes nothing about the current
 ///   project.
-/// - Opens, creations, closes and readings run one at a time, in call order.
+/// - Opens, creations, closes and readings run one at a time, in call order; a clone's network part runs beside them.
+///   A switch or a close asks for the old handle's close and does not wait for it.
 /// - **Reading** the open project on opening and after every jj operation in it ([ProjectRepo.changes]); operations
 ///   during a reading coalesce into one more. Every reading records the status and the bookmark label in the
 ///   project's registry entry — the one [current] returns — so the open project and a stored one are the same
@@ -152,14 +153,15 @@ class ProjectSession extends ChangeNotifier {
   /// clone at [index] in [group] and opens it. The verb applies the CLI's destination rules (`clone.rs:186-196`,
   /// `:259-270` @ v0.46.0; Story 11.8, I3): a folder that is not empty is refused with jj's text ([ProjectRefused]),
   /// and the session creates or removes no folder itself. [ticket] carries the clone's progress and its Cancel; a
-  /// cancelled clone ends as [ProjectSwitchCancelled], with no failure.
+  /// cancelled clone ends as [ProjectSwitchCancelled], with no failure. The clone itself runs outside the call order,
+  /// so opens and closes go on while it runs; its switch takes its turn when it ends.
   Future<ProjectOpenOutcome> clone({
     required String url,
     required String destination,
     String? group,
     int? index,
     CloneTicket? ticket,
-  }) => _serial(() => _clone(url, destination, group: group, index: index, ticket: ticket));
+  }) => _clone(url, destination, group: group, index: index, ticket: ticket);
 
   /// Closes the open project (11.13 binds ⌘W to it; 11.12's close intercept runs it): the handle closes and no
   /// project is open.
@@ -371,6 +373,7 @@ class ProjectSession extends ChangeNotifier {
     if (!await _mayLeaveFor(null)) {
       return const ProjectSwitchCancelled();
     }
+    final ProjectRepo? left = _repo;
     final String spelled = _target(canonicalPath(destination));
     _log.fine('cloning $url into $spelled');
     final ProjectCreation creation;
@@ -387,17 +390,25 @@ class ProjectSession extends ChangeNotifier {
       }
       return _failed('cloning', error, stack);
     }
-    // The folder exists now: the registry's key when another spelling of it is listed (a missing entry, say), else
-    // its canonical form.
-    final String target = _target(canonicalPath(spelled));
-    return _switchTo(
-      creation.repo,
-      target,
-      group: group,
-      index: index,
-      warnings: creation.warnings,
-      trackable: creation.trackableRemoteBookmarks,
-    );
+    return _serial(() async {
+      // The folder exists now: the registry's key when another spelling of it is listed (a missing entry, say), else
+      // its canonical form.
+      final String target = _target(canonicalPath(spelled));
+      // The clone ran outside the queue: a project opened meanwhile is asked about again before it is left.
+      if (!identical(_repo, left) && !await _mayLeaveFor(null)) {
+        await _registry.add(target, group: group, index: index);
+        unawaited(_closeRepo(creation.repo));
+        return ProjectAdded(target);
+      }
+      return _switchTo(
+        creation.repo,
+        target,
+        group: group,
+        index: index,
+        warnings: creation.warnings,
+        trackable: creation.trackableRemoteBookmarks,
+      );
+    });
   }
 
   /// The switch both an open and a creation end in (11.5's order): [repo] is read, the reading recorded with [path]
@@ -450,7 +461,9 @@ class ProjectSession extends ChangeNotifier {
       refresh();
     }
     if (old != null) {
-      await _closeRepo(old);
+      // Not awaited: the worker closes the handle after its running fetch, poll or push, which the project's sync
+      // cancels; the queue must not wait for that.
+      unawaited(_closeRepo(old));
     }
     return ProjectOpened(warnings: warnings);
   }
@@ -466,7 +479,8 @@ class ProjectSession extends ChangeNotifier {
     _path = null;
     await _registry.setOpen(null);
     _notify();
-    await _closeRepo(repo);
+    // Not awaited, as in a switch.
+    unawaited(_closeRepo(repo));
   }
 
   /// Closes [repo]; a failure is logged, the project it belonged to is no longer open either way.

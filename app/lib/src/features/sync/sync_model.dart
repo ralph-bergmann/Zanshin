@@ -49,6 +49,7 @@ Duration? remotePollInterval(RemotePollSetting setting) => switch (setting) {
 ///   at a time ([reloading]), then toasts "Up to date" or what changed: the graph's operation, the remotes, or both. A
 ///   graph that ends in an error shows that error and no toast; a failed project or remote read shows a warning that
 ///   names it instead. It fetches nothing.
+/// - **Dispose** (the project closes or switches) cancels the fetch, polls and push still in flight, and the sheet's.
 class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The sync of [_sync] beside [_graph]'s view model, toasting into [_toasts]; `pollSetting` reads the project's
   /// interval and `pollChanged` says when it may have changed; `changeTarget` is the Push sheet's change row; `refresh`
@@ -83,6 +84,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   // Its toasts that may still show: several can, in the stack.
   final _shown = <ShellToastEntry>[];
+
+  /// The fetch, polls and pushes in flight, which [dispose] cancels.
+  final _running = <NetworkOperation<Object?>>{};
 
   var _reloading = false;
   var _fetchRemotes = const <String>[];
@@ -234,7 +238,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _notify();
     StreamSubscription<ProgressEvent>? progress;
     try {
-      final NetworkOperation<GitFetchResult> operation = _sync.fetch();
+      final NetworkOperation<GitFetchResult> operation = _inFlight(_sync.fetch());
       progress = operation.progress.listen((event) {
         _fetchProgress = event.progress;
         _notify();
@@ -274,7 +278,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       final List<String> remotes = _fetchRemotes.isEmpty ? await _sync.fetchRemotes() : _fetchRemotes;
       final found = <String, List<String>>{};
       for (final remote in remotes) {
-        final List<RemoteRefChange> changes = await _sync.remoteChanges(remote).result;
+        final List<RemoteRefChange> changes = await _inFlight(_sync.remoteChanges(remote)).result;
         final names = <String>[
           for (final RemoteRefChange change in changes)
             if (change.kind == RemoteRefKind.bookmark) change.name,
@@ -311,8 +315,13 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     if (!canPush) {
       return;
     }
-    final model = PushSheetModel(sync: _sync, change: _changeTarget?.call(), syncing: _syncing, onPushed: _pushed)
-      ..addListener(_sheetChanged);
+    final model = PushSheetModel(
+      sync: _sync,
+      change: _changeTarget?.call(),
+      syncing: _syncing,
+      onPushed: _pushed,
+      fetch: fetch,
+    )..addListener(_sheetChanged);
     _push = model;
     _pushRequests++;
     unawaited(model.load());
@@ -331,7 +340,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _pushing = true;
     _notify();
     try {
-      final NetworkOperation<GitPushResult> operation = _sync.push(request.asPush);
+      final NetworkOperation<GitPushResult> operation = _inFlight(_sync.push(request.asPush));
       final SyncRun? syncing = _syncing;
       final GitPushResult result = await (syncing == null ? operation.result : syncing(() => operation.result));
       final PushFailure? failure = result.failure;
@@ -383,7 +392,18 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _push = null;
     // Their Retry or Undo would run on a disposed model.
     _shown.forEach(_toasts.dismiss);
+    // The project closes or switches: its handle closes only after its running call, so the call stops here.
+    for (final NetworkOperation<Object?> operation in _running.toList()) {
+      unawaited(operation.cancel());
+    }
     super.dispose();
+  }
+
+  /// Keeps [operation] in [_running] until it ends.
+  NetworkOperation<T> _inFlight<T>(NetworkOperation<T> operation) {
+    _running.add(operation);
+    operation.result.whenComplete(() => _running.remove(operation)).ignore();
+    return operation;
   }
 
   void _graphChanged() {

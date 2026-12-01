@@ -492,6 +492,55 @@ void main() {
     rig.unbindGraph();
   });
 
+  testWidgets('with Projects key the Change, Go and graph View items are grey; with the project window key they act', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    await rig.setUp(tester);
+    final remotes = FakeRemoteSync();
+    final toasts = ShellToasts();
+    late final SyncModel sync;
+    await rig.bindGraph(
+      tester,
+      sync: (model) => sync = SyncModel(
+        sync: remotes,
+        graph: model,
+        toasts: toasts,
+        pollSetting: () => RemotePollSetting.off,
+      ),
+    );
+    await tester.runAsync(sync.reloadRemotes);
+    await tester.pump();
+    rig.model!.select(_mid);
+    const graphItems = <String>[
+      'New Change', 'Edit kmnvxoqp', 'Squash kmnvxoqp into Parent', 'Absorb kmnvxoqp into Ancestors',
+      'Revert kmnvxoqp', 'Abandon kmnvxoqp', 'Fetch', 'Push…', //
+      'Selection', 'Working Copy (@)', 'Parent', 'Child', //
+      'Free', 'Compact', 'Detailed Cards', 'Group Stacks', 'Show Minimap',
+    ];
+
+    rig.focus(projectsWindowKey);
+    await tester.pump();
+    for (final label in graphItems) {
+      expect(rig.enabled(label), isFalse, reason: '$label while Projects is key');
+    }
+    expect(rig.item('Abandon kmnvxoqp').shortcut, const SingleActivator(LogicalKeyboardKey.backspace, meta: true));
+    for (final label in <String>['Reload', 'Edit Configurations…', 'Zoom In', 'All Projects…']) {
+      expect(rig.enabled(label), isTrue, reason: '$label is no graph item');
+    }
+
+    rig.focus(mainWindowKey);
+    await tester.pump();
+    for (final label in graphItems) {
+      expect(rig.enabled(label), isTrue, reason: '$label while the project window is key');
+    }
+    expect(rig.graphActions!.ran, isEmpty, reason: 'nothing acted on the graph');
+
+    rig.unbindGraph();
+    sync.dispose();
+    toasts.dispose();
+  });
+
   testWidgets('Go › Selection and Working Copy request the scroll and leave the selection', (tester) async {
     final rig = _Rig();
     await rig.setUp(tester);
@@ -1280,6 +1329,8 @@ class _Rig {
       squash: squash,
       sync: sync?.call(model),
     );
+    // The graph's items act only while the project window is key, as when the user works in it.
+    focus(mainWindowKey);
     await tester.pump();
   }
 

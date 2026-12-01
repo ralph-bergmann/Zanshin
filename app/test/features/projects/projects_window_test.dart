@@ -21,6 +21,7 @@ import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/projects/tree_drop_placement.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
+import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
@@ -29,6 +30,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/fake_projects.dart';
 import '../../helpers/fake_projects_environment.dart';
 import '../../helpers/fake_window_actions.dart';
+import '../../helpers/fake_windows.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/recording_shell.dart';
 import '../../helpers/settle_settings.dart';
@@ -530,6 +532,7 @@ void main() {
               registry: shown.registry,
               environment: shown.environment,
               searchFocus: moved,
+              windows: shown.windows,
               onOpened: shown.onOpened,
             ),
           ),
@@ -2088,6 +2091,209 @@ void main() {
     });
   });
 
+  group('closing the window', () {
+    /// Starts a clone of `https://example.com/repo.git` into `~/repo` that runs until its gate opens.
+    Future<void> startClone(_Rig rig) async {
+      await rig.tester.tap(rig.id('projects-clone'));
+      await rig.tester.pump();
+      await rig.tester.enterText(
+        find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText)),
+        'https://example.com/repo.git',
+      );
+      await rig.tester.pump();
+      rig.repos.cloneGate = Completer<void>();
+      await rig.tester.tap(rig.id('projects-clone-submit'));
+      await rig.tester.pump();
+    }
+
+    /// Presses [label] in the close sheet once it is in, and lets the sheet go.
+    Future<void> choose(_Rig rig, String label) async {
+      await rig.sheetIn();
+      await rig.tester.tap(find.descendant(of: rig.id('projects-close-prompt'), matching: find.text(label)));
+      await rig.sheetOut();
+    }
+
+    testWidgets('with nothing running the red button closes the window at once', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+
+      await rig.windows.redButton!();
+      await tester.pump();
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
+      expect(rig.id('projects-close-prompt'), findsNothing);
+    });
+
+    testWidgets('during a clone it asks; Keep Open has focus, Esc chooses it and only the sheet closes', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await startClone(rig);
+
+      await rig.windows.redButton!();
+      await rig.sheetIn();
+      expect(find.text('Close while the clone runs?'), findsOneWidget);
+      expect(find.text('https://example.com/repo.git into ~/repo', findRichText: true), findsOneWidget);
+      final Finder prompt = rig.id('projects-close-prompt');
+      for (final label in <String>['Keep Open', 'Close When Done', 'Stop Clone']) {
+        expect(
+          find.descendant(of: prompt, matching: find.text(label)),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+      expect(
+        tester.widget<ZsButton>(find.widgetWithText(ZsButton, 'Stop Clone')).variant,
+        ZsButtonVariant.destructive,
+      );
+      expect(rig.focused, 'ZsConfirmDialog cancel', reason: 'Keep Open is the default');
+
+      await rig.key(LogicalKeyboardKey.escape);
+      await rig.sheetOut();
+      expect(rig.id('projects-close-prompt'), findsNothing);
+      expect(rig.windows.closed, isEmpty);
+      expect(rig.progress(), findsOneWidget, reason: 'the clone runs on');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+      expect(rig.windows.closed, isEmpty, reason: 'Keep Open asked for nothing more');
+    });
+
+    testWidgets('Stop Clone stops the clone as Cancel does and closes the window', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await startClone(rig);
+
+      await rig.windows.redButton!();
+      await choose(rig, 'Stop Clone');
+      expect(rig.repos.log, contains('cancel clone'));
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
+    });
+
+    testWidgets('Close When Done closes the window once the clone opens', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await startClone(rig);
+
+      await rig.windows.redButton!();
+      await choose(rig, 'Close When Done');
+      expect(rig.windows.closed, isEmpty, reason: 'the clone still runs');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.windows.closed.isNotEmpty);
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
+      expect(rig.session.current?.path, '${rig.home}/repo');
+    });
+
+    testWidgets('a clone that fails after Close When Done keeps the window open with its error', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.network_error', 'no route');
+      await startClone(rig);
+
+      await rig.windows.redButton!();
+      await choose(rig, 'Close When Done');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('Clone failed').evaluate().isNotEmpty);
+      expect(find.text('no route'), findsOneWidget);
+      expect(rig.windows.closed, isEmpty);
+
+      await rig.windows.redButton!();
+      await tester.pump();
+      expect(rig.windows.closed, <String>[projectsWindowKey], reason: 'the request was forgotten; nothing runs now');
+    });
+
+    testWidgets('a clone that fails while the sheet still asks takes the sheet away; the window stays with its error', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.network_error', 'no route');
+      await startClone(rig);
+
+      await rig.windows.redButton!();
+      await rig.sheetIn();
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('Clone failed').evaluate().isNotEmpty);
+      await rig.sheetOut();
+      expect(rig.id('projects-close-prompt'), findsNothing);
+      expect(find.text('no route'), findsOneWidget);
+      expect(rig.windows.closed, isEmpty);
+    });
+
+    testWidgets('Keep Open after an earlier Close When Done keeps the window open when the clone opens', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await startClone(rig);
+
+      await rig.windows.redButton!();
+      await choose(rig, 'Close When Done');
+      await rig.windows.redButton!();
+      await choose(rig, 'Keep Open');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+      await tester.pump();
+      expect(rig.windows.closed, isEmpty);
+    });
+
+    testWidgets("Close When Done closes the window once the form's Cancel stopped the clone", (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await startClone(rig);
+
+      await rig.windows.redButton!();
+      await choose(rig, 'Close When Done');
+      await tester.tap(rig.id('projects-clone-cancel'));
+      await rig.settle(() => rig.windows.closed.isNotEmpty);
+      expect(rig.repos.log, contains('cancel clone'));
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
+    });
+
+    testWidgets('during a creation it asks without Stop; Close When Done closes once the project opens', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos
+        ..detections['${rig.home}/plain'] = const RepoDetectResult(kind: RepoKind.neither)
+        ..creationGate = Completer<void>();
+      rig.env.pickerAnswers.add('${rig.home}/plain');
+      await tester.tap(rig.id('projects-add-directory'));
+      await tester.pump();
+      await rig.sheetIn();
+      await tester.tap(find.descendant(of: rig.id('projects-offer'), matching: find.text('Create')));
+      await rig.settle(() => rig.repos.log.contains('init ${rig.home}/plain'));
+
+      await rig.windows.redButton!();
+      await rig.sheetIn();
+      expect(find.text('Close while the project is created?'), findsOneWidget);
+      final Finder prompt = rig.id('projects-close-prompt');
+      expect(find.descendant(of: prompt, matching: find.text('~/plain', findRichText: true)), findsOneWidget);
+      expect(find.descendant(of: prompt, matching: find.text('Stop Clone')), findsNothing);
+      expect(find.descendant(of: prompt, matching: find.text('Keep Open')), findsOneWidget);
+      expect(rig.focused, 'ZsConfirmDialog cancel', reason: 'Keep Open is the default');
+
+      await choose(rig, 'Close When Done');
+      expect(rig.windows.closed, isEmpty);
+      rig.repos.creationGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+      // The offer sheet leaves, then the creation's outcome is handled.
+      await rig.sheetOut();
+      expect(rig.session.current?.path, '${rig.home}/plain');
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
+    });
+  });
+
+  testWidgets('a minute later an idle window shows the new "last opened" times', (tester) async {
+    final rig = _Rig(tester);
+    await rig.pump();
+    expect(find.text('2h ago'), findsOneWidget);
+
+    rig.now = rig.now.add(const Duration(hours: 1));
+    await tester.pump(const Duration(minutes: 1));
+    expect(find.text('3h ago'), findsOneWidget, reason: 'no model changed; the minute tick read the clock');
+  });
+
   group('sidebar', () {
     testWidgets("the brand shows Zanshin, the app's version line and jj-lib's, top to bottom", (tester) async {
       final rig = _Rig(tester);
@@ -2261,6 +2467,12 @@ class _Rig {
 
   /// Where the content registers its search.
   final searchFocus = ProjectsSearchFocus();
+
+  /// The app's windows: they record the close handler and every close.
+  final windows = _Windows();
+
+  /// "Now" for the content's clock; the demo's times are relative to it.
+  var now = DateTime.now();
   late Directory dir;
   late SettingsStore store;
   late ProjectRegistry registry;
@@ -2292,7 +2504,7 @@ class _Rig {
     final SettingsStore loaded = store;
     addTearDown(() => settleSettingsWrites(tester, loaded));
     if (demo) {
-      await tester.runAsync(() => store.update((settings) => settings.copyWith(projects: _demo(home))));
+      await tester.runAsync(() => store.update((settings) => settings.copyWith(projects: _demo(home, now))));
     }
     registry = ProjectRegistry(store);
     session = ProjectSession(registry: registry, repos: repos);
@@ -2310,6 +2522,8 @@ class _Rig {
       registry: registry,
       environment: env,
       searchFocus: searchFocus,
+      windows: windows,
+      clock: () => now,
       onOpened: callbacks
           ? (outcome) {
               opened.add(outcome);
@@ -2400,40 +2614,58 @@ class _Rig {
   }
 }
 
-/// Work › (Mobile › MyApp, design-kit), api-server · top · gone (missing): the floating export's shape.
-ProjectsSettings _demo(String home) {
-  final now = DateTime.now();
-  return ProjectsSettings(
-    groups: const <ProjectGroup>[
-      ProjectGroup(id: 'g1', name: 'Work'),
-      ProjectGroup(id: 'g2', name: 'Mobile', parent: 'g1'),
-    ],
-    projects: <ProjectEntry>[
-      ProjectEntry(
-        path: '$home/code/work/mobile/myapp',
-        name: 'MyApp',
-        group: 'g2',
-        status: ProjectStatus.dirty,
-        bookmark: 'feature/new-ui',
-        lastOpened: now.subtract(const Duration(hours: 2)),
-      ),
-      ProjectEntry(
-        path: '$home/code/work/mobile/design-kit',
-        name: 'design-kit',
-        group: 'g2',
-        order: 1,
-        status: ProjectStatus.clean,
-      ),
-      ProjectEntry(
-        path: '$home/code/work/api-server',
-        name: 'api-server',
-        group: 'g1',
-        order: 1,
-        status: ProjectStatus.conflict,
-        bookmark: 'develop',
-      ),
-      ProjectEntry(path: '$home/code/top', name: 'top', order: 1, status: ProjectStatus.clean),
-      ProjectEntry(path: '$home/code/gone', name: 'gone', order: 2, status: ProjectStatus.missing),
-    ],
-  );
+/// The app's windows, recording the close handler set for Projects and every close instead of destroying a window.
+class _Windows extends AppWindows {
+  _Windows() : super(createController: FakeWindowFactory().call, exitProcess: () async {});
+
+  final closed = <String>[];
+
+  /// The handler the red button and ⌘W run.
+  CloseHandler? redButton;
+
+  @override
+  void close(String key) => closed.add(key);
+
+  @override
+  void setCloseHandler(String key, CloseHandler? handler) {
+    if (key == projectsWindowKey) {
+      redButton = handler;
+    }
+    super.setCloseHandler(key, handler);
+  }
 }
+
+/// Work › (Mobile › MyApp, design-kit), api-server · top · gone (missing): the floating export's shape.
+ProjectsSettings _demo(String home, DateTime now) => ProjectsSettings(
+  groups: const <ProjectGroup>[
+    ProjectGroup(id: 'g1', name: 'Work'),
+    ProjectGroup(id: 'g2', name: 'Mobile', parent: 'g1'),
+  ],
+  projects: <ProjectEntry>[
+    ProjectEntry(
+      path: '$home/code/work/mobile/myapp',
+      name: 'MyApp',
+      group: 'g2',
+      status: ProjectStatus.dirty,
+      bookmark: 'feature/new-ui',
+      lastOpened: now.subtract(const Duration(hours: 2)),
+    ),
+    ProjectEntry(
+      path: '$home/code/work/mobile/design-kit',
+      name: 'design-kit',
+      group: 'g2',
+      order: 1,
+      status: ProjectStatus.clean,
+    ),
+    ProjectEntry(
+      path: '$home/code/work/api-server',
+      name: 'api-server',
+      group: 'g1',
+      order: 1,
+      status: ProjectStatus.conflict,
+      bookmark: 'develop',
+    ),
+    ProjectEntry(path: '$home/code/top', name: 'top', order: 1, status: ProjectStatus.clean),
+    ProjectEntry(path: '$home/code/gone', name: 'gone', order: 2, status: ProjectStatus.missing),
+  ],
+);

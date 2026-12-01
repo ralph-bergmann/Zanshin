@@ -4,9 +4,9 @@ import '../../l10n/strings.dart';
 
 /// When a project was last opened, as the Projects tree's second line shows it in [strings] (Story 11.6; Claude's
 /// proposal; the floating export's "now" and "2h ago", design/data.js:305-338): under a minute "now", under an hour
-/// "‹n›m ago", under a day "‹n›h ago", the calendar day before [now] "yesterday", then "‹n›d ago" under a week, "‹n›w
-/// ago" under 30 days, "‹n›mo ago" under 365 days and "‹n›y ago" beyond. A time after [now] reads "now". Both are
-/// compared in local time.
+/// "‹n›m ago", under a day "‹n›h ago"; from then on it counts calendar days: the day before [now] "yesterday", then
+/// "‹n›d ago" under a week, "‹n›w ago" under 30 days, "‹n›mo ago" under 365 days and "‹n›y ago" beyond. A time after
+/// [now] reads "now". Both are compared in local time.
 String lastOpenedLabel(AppLocalizations strings, DateTime at, DateTime now) {
   final DateTime local = at.toLocal();
   final DateTime today = now.toLocal();
@@ -20,11 +20,19 @@ String lastOpenedLabel(AppLocalizations strings, DateTime at, DateTime now) {
   if (ago < const Duration(days: 1)) {
     return strings.lastOpenedHours(ago.inHours);
   }
-  final yesterday = DateTime(today.year, today.month, today.day - 1);
-  if (local.year == yesterday.year && local.month == yesterday.month && local.day == yesterday.day) {
+  // The dates as UTC midnights: a daylight saving change cannot shift the count.
+  final int days = DateTime.utc(
+    today.year,
+    today.month,
+    today.day,
+  ).difference(DateTime.utc(local.year, local.month, local.day)).inDays;
+  // A 25-hour fall-back day holds times 24 hours apart on the same date.
+  if (days < 1) {
+    return strings.lastOpenedHours(ago.inHours);
+  }
+  if (days == 1) {
     return strings.lastOpenedYesterday;
   }
-  final int days = ago.inDays;
   if (days < 7) {
     return strings.lastOpenedDays(days);
   }

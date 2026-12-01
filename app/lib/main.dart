@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
-import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
@@ -21,6 +20,7 @@ import 'src/app/app_module.dart';
 import 'src/app/boot/boot_module.dart';
 import 'src/app/boot/zanshin_boot_sequence.dart';
 import 'src/app/boot/zanshin_window_host.dart';
+import 'src/app/uncaught_error.dart';
 import 'src/app/zanshin_application.dart';
 import 'src/app/zanshin_marionette.dart';
 import 'src/features/projects/projects_module.dart';
@@ -86,13 +86,7 @@ Future<void> main() async {
         return first;
       });
     },
-    (error, stackTrace) {
-      developer.log(
-        'Uncaught zone error: $error',
-        stackTrace: stackTrace,
-        name: 'zanshin',
-      );
-    },
+    reportUncaughtError,
   );
 }
 

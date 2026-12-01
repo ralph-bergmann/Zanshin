@@ -36,13 +36,18 @@ typedef SyncRun = Future<T> Function<T>(AsyncValueGetter<T> run);
 ///   [PushSheetPhase.done] until [done]. A refusal before the network keeps the sheet ready with jj's text.
 class PushSheetModel extends ChangeNotifier {
   /// The sheet over [_sync]; [change] is the change row's target (none without one), `syncing` runs the push with the
-  /// project's dot on syncing, [onPushed] hears the push's result when the sheet finishes.
-  PushSheetModel({required this._sync, required this.onPushed, this.change, this._syncing});
+  /// project's dot on syncing, [onPushed] hears the push's result when the sheet finishes, `fetch` is the project's
+  /// fetch the Fetch fix-it runs.
+  PushSheetModel({required this._sync, required this.onPushed, required this._fetch, this.change, this._syncing});
 
   static const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMode.deleted];
 
   final RemoteSync _sync;
   final SyncRun? _syncing;
+  final AsyncCallback _fetch;
+
+  /// The push and dry runs in flight, which [dispose] cancels.
+  final _running = <NetworkOperation<GitPushResult>>{};
 
   /// The change row's target.
   final PushChangeTarget? change;
@@ -452,12 +457,9 @@ class PushSheetModel extends ChangeNotifier {
   /// [key]'s "Rename mine…": `jj bookmark rename <name> <newName>`, then the sheet re-plans.
   Future<void> rename(PushRowKey key, String newName) => _fix(key, () => _sync.rename(key.name, newName));
 
-  /// [key]'s Fetch fix-it: `jj git fetch` with the default remotes, then the sheet re-plans.
-  Future<void> fetchAndReplan(PushRowKey key) => _fix(key, () async {
-    final NetworkOperation<GitFetchResult> fetch = _sync.fetch();
-    final SyncRun? syncing = _syncing;
-    await (syncing == null ? fetch.result : syncing(() => fetch.result));
-  });
+  /// [key]'s Fetch fix-it: the project's fetch (`jj git fetch` with the default remotes, its failure in the project's
+  /// toast), then the sheet re-plans.
+  Future<void> fetchAndReplan(PushRowKey key) => _fix(key, _fetch);
 
   /// Runs the [tracks], each its own operation, then the command. A full success finishes the sheet; a partial one
   /// shows [PushSheetPhase.done]; a failed track (the push then does not run) or a refusal before the network keeps it
@@ -480,16 +482,20 @@ class PushSheetModel extends ChangeNotifier {
         await _runTrack(track.key.kind, track.symbol);
         tracked++;
       }
-      final NetworkOperation<GitPushResult> operation = _sync.push(run);
+      final NetworkOperation<GitPushResult> operation = _push(run);
       progress = operation.progress.listen((event) {
         _progress = event.progress;
         _notify();
       });
       final SyncRun? syncing = _syncing;
       result = await (syncing == null ? operation.result : syncing(() => operation.result));
-    } on ZanshinFfiException catch (error) {
-      _log.warning('the push failed: ${error.code}');
-      _pushError = error;
+    } on Object catch (error) {
+      // Not only jj's refusals: any failure (a closed handle) must leave the pushing state.
+      final ZanshinFfiException failure = error is ZanshinFfiException
+          ? error
+          : ZanshinFfiException('ffi.unknown', '$error');
+      _log.warning('the push failed: ${error is ZanshinFfiException ? error.code : error.runtimeType}');
+      _pushError = failure;
       _phase = PushSheetPhase.ready;
       _notify();
       // Tracking that ran stays and changed the plans; the graph's re-plan was dropped while the push ran.
@@ -533,7 +539,18 @@ class PushSheetModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    for (final NetworkOperation<GitPushResult> operation in _running.toList()) {
+      unawaited(operation.cancel());
+    }
     super.dispose();
+  }
+
+  /// Starts [request], kept in [_running] until it ends.
+  NetworkOperation<GitPushResult> _push(PushRequest request) {
+    final NetworkOperation<GitPushResult> operation = _sync.push(request);
+    _running.add(operation);
+    operation.result.whenComplete(() => _running.remove(operation)).ignore();
+    return operation;
   }
 
   /// [key]'s tracking: each remote whose untracked same-name ref is equal to or behind the local ref.
@@ -565,7 +582,9 @@ class PushSheetModel extends ChangeNotifier {
     // No chosen remote but the defaults: jj resolves them and refuses when none exists.
     if (_chosen.isNotEmpty || _remotesArg == null) {
       modes = await _planModes();
-      changed = await _planChange();
+      if (!_disposed) {
+        changed = await _planChange();
+      }
     }
     if (serial != _planSerial || _disposed) {
       return;
@@ -582,7 +601,7 @@ class PushSheetModel extends ChangeNotifier {
     final base = PushRequest(remotes: _remotesArg, dryRun: true);
     try {
       final List<GitPushResult> results = await Future.wait(<Future<GitPushResult>>[
-        for (final PushMode mode in _modes) _sync.push(base.inMode(mode)).result,
+        for (final PushMode mode in _modes) _push(base.inMode(mode)).result,
       ]);
       for (var i = 0; i < _modes.length; i++) {
         plans[_modes[i]] = results[i];
@@ -601,9 +620,9 @@ class PushSheetModel extends ChangeNotifier {
       return (plan: null, error: null);
     }
     try {
-      final GitPushResult plan = await _sync
-          .push(PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true))
-          .result;
+      final GitPushResult plan = await _push(
+        PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true),
+      ).result;
       return (plan: plan, error: null);
     } on ZanshinFfiException catch (error) {
       return (plan: null, error: error);
@@ -711,7 +730,7 @@ class PushSheetModel extends ChangeNotifier {
       GitPushResult? result;
       String? error;
       try {
-        result = await _sync.push(dry).result;
+        result = await _push(dry).result;
         final PushFailure? failure = result.failure;
         if (failure != null) {
           error = <String>[failure.message, ?failure.hint].join('\n');

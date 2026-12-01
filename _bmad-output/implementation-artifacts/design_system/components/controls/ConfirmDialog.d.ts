@@ -15,7 +15,11 @@ export interface ConfirmDialogProps {
   onChoose?: (id: string) => void;
   /** the radio group's accessible name */
   choicesLabel?: string;
-  confirmLabel?: string;
+  /** null: no confirm button (focus on Cancel) */
+  confirmLabel?: string | null;
+  /** a third choice between Cancel and the confirm button, quiet like Cancel; the ⌘↩ hint gives way to it */
+  secondaryLabel?: string;
+  onSecondary?: () => void;
   cancelLabel?: string;
   /** destructive (filled red, ⌘↩, focus on Cancel) · warn (amber mark, gold primary) · default (gold primary) */
   tone?: "destructive" | "warn" | "default";

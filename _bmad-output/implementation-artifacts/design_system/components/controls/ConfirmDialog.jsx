@@ -9,17 +9,20 @@ import { useSheetFocus } from "../surfaces/Dialog.jsx";
 // The 18px modal sheet (--dur-dialog in, glide; --dur-exit-lg out).
 // choices: one decision with commands that differ (Story 10.44's delete sheet) — a radio group of rows, each its label (+ "default"),
 // its commands (mono, one per line) and a note; a danger row in --rem. The choice's commands replace the one-command well.
-export function ConfirmDialog({ title, children, cmd, choices, value, defaultValue, onChoose, choicesLabel = "Choices", confirmLabel = "Confirm", cancelLabel = "Cancel", tone = "destructive", onConfirm, onCancel, busy = false, closing = false, scrim = true, width = 420 }) {
+// secondaryLabel: a third choice between Cancel and the confirm button (quiet, like Cancel); the "⌘↩ confirms" hint gives way to it.
+// confirmLabel null: no confirm button — the choices are Cancel and the secondary one, focus starts on Cancel, ↩ presses the focused button.
+export function ConfirmDialog({ title, children, cmd, choices, value, defaultValue, onChoose, choicesLabel = "Choices", confirmLabel = "Confirm", secondaryLabel, cancelLabel = "Cancel", tone = "destructive", onConfirm, onSecondary, onCancel, busy = false, closing = false, scrim = true, width = 420 }) {
   const box = React.useRef(null);
   const id = React.useId();
   const destructive = tone === "destructive";
+  const confirms = confirmLabel != null;
   const [own, setOwn] = React.useState(defaultValue);
   const chosen = value !== undefined ? value : own;
   const choose = (v) => { setOwn(v); onChoose && onChoose(v); };
-  useSheetFocus(box, destructive ? '[data-k="cancel"]' : '[data-k="ok"]');
+  useSheetFocus(box, destructive || !confirms ? '[data-k="cancel"]' : '[data-k="ok"]');
   const onKey = (e) => {
     if (e.key === "Escape") { e.preventDefault(); onCancel && onCancel(); }
-    else if (e.key === "Enter" && (destructive ? e.metaKey || e.ctrlKey : true)) { e.preventDefault(); onConfirm && onConfirm(); }
+    else if (confirms && e.key === "Enter" && (destructive ? e.metaKey || e.ctrlKey : true)) { e.preventDefault(); onConfirm && onConfirm(); }
   };
   const sheet = (
     <div ref={box} role="alertdialog" aria-modal="true" aria-labelledby={id + "t"} aria-describedby={id + "d"} className={"zs-alert is-" + tone}
@@ -46,9 +49,10 @@ export function ConfirmDialog({ title, children, cmd, choices, value, defaultVal
       )}
       {cmd && !choices && <code className="zs-alert-cmd">{cmd}</code>}
       <div className="zs-alert-ft">
-        {destructive && <span className="zs-alert-key">⌘↩ confirms</span>}
+        {destructive && confirms && !secondaryLabel && <span className="zs-alert-key">⌘↩ confirms</span>}
         <Button size="md" data-k="cancel" onClick={onCancel}>{cancelLabel}</Button>
-        <Button size="md" data-k="ok" variant={destructive ? "destructive" : "primary"} busy={busy} onClick={onConfirm} title={destructive ? "⌘↩" : "↩"}>{confirmLabel}</Button>
+        {secondaryLabel && <Button size="md" data-k="second" onClick={onSecondary}>{secondaryLabel}</Button>}
+        {confirms && <Button size="md" data-k="ok" variant={destructive ? "destructive" : "primary"} busy={busy} onClick={onConfirm} title={destructive ? "⌘↩" : "↩"}>{confirmLabel}</Button>}
       </div>
     </div>
   );

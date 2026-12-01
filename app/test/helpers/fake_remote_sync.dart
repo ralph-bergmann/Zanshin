@@ -10,9 +10,12 @@ import 'package:zanshin_core/zanshin_core.dart';
 typedef PushAnswer = GitPushResult Function(PushRequest request);
 
 /// [RemoteSync] for the sync tests (Story 11.8): scripted remotes, a log of every call (`fetch`, `changes <remote>`,
-/// and each push's command, a dry run with ` --dry-run`), gates that hold a fetch, a poll or a real push, and
-/// controllable progress. Never a real jj call.
+/// and each push's command, a dry run with ` --dry-run`; a cancel as `cancel <entry>`), gates that hold a fetch, a poll
+/// or a real push, and controllable progress. A cancel ends a held call as the worker does. Never a real jj call.
 class FakeRemoteSync implements RemoteSync {
+  /// A cancelled fetch or poll refuses, as the worker's does.
+  static Never _cancelled() => throw const ZanshinFfiException('jj.cancelled');
+
   /// Every call in order.
   final log = <String>[];
 
@@ -48,6 +51,9 @@ class FakeRemoteSync implements RemoteSync {
 
   /// While set, a real push waits for it.
   Completer<void>? pushGate;
+
+  /// While set, a dry run waits for it.
+  Completer<void>? dryRunGate;
 
   late ValueChanged<ProgressEvent> _emit;
 
@@ -93,23 +99,23 @@ class FakeRemoteSync implements RemoteSync {
   @override
   NetworkOperation<GitFetchResult> fetch() {
     log.add('fetch');
-    return _operation(() async {
+    return _operation('fetch', () async {
       await fetchGate?.future;
       return fetchAnswer();
-    });
+    }, _cancelled);
   }
 
   @override
   NetworkOperation<WarnedList<RemoteRefChange>> remoteChanges(String remote) {
     log.add('changes $remote');
-    return _operation(() async {
+    return _operation('changes $remote', () async {
       await changesGate?.future;
       final ZanshinFfiException? error = changesError;
       if (error != null) {
         throw error;
       }
       return WarnedList<RemoteRefChange>(changes[remote] ?? const <RemoteRefChange>[], const <ZanshinWarning>[]);
-    });
+    }, _cancelled);
   }
 
   @override
@@ -142,21 +148,62 @@ class FakeRemoteSync implements RemoteSync {
 
   @override
   NetworkOperation<GitPushResult> push(PushRequest request) {
-    log.add(request.toString());
-    return _operation(() async {
-      if (!request.dryRun) {
-        await pushGate?.future;
-      }
-      return pushAnswer(request);
-    });
+    final entry = request.toString();
+    log.add(entry);
+    return _operation(
+      entry,
+      () async {
+        if (!request.dryRun) {
+          await pushGate?.future;
+        } else if (dryRunGate case final Completer<void> gate) {
+          await gate.future;
+        }
+        return pushAnswer(request);
+      },
+      () => pushResult(
+        const <String, List<PushRef>>{},
+        failure: const PushFailure(kind: PushFailureKind.cancelled, message: 'Push cancelled'),
+      ),
+    );
   }
 
-  NetworkOperation<T> _operation<T>(AsyncValueGetter<T> run) {
+  /// A call logged as [entry] that [run] answers. Its cancel logs `cancel <entry>` and, while the call still runs,
+  /// ends it as the worker does with [cancelled]'s answer (a throw for a fetch or a poll); after the call ended it
+  /// changes nothing else.
+  NetworkOperation<T> _operation<T>(String entry, AsyncValueGetter<T> run, ValueGetter<T> cancelled) {
     final controller = StreamController<ProgressEvent>();
     _emit = controller.add;
+    final done = Completer<T>();
+    unawaited(
+      run().then(
+        (value) {
+          if (!done.isCompleted) {
+            done.complete(value);
+          }
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!done.isCompleted) {
+            done.completeError(error, stack);
+          }
+        },
+      ),
+    );
     // Not awaited: a progress stream nobody listens to never finishes closing.
-    final Future<T> result = run().whenComplete(() => unawaited(controller.close()));
-    return NetworkOperation<T>(result: result, progress: controller.stream, cancel: () async {});
+    final Future<T> result = done.future.whenComplete(() => unawaited(controller.close()));
+    return NetworkOperation<T>(
+      result: result,
+      progress: controller.stream,
+      cancel: () async {
+        log.add('cancel $entry');
+        if (!done.isCompleted) {
+          try {
+            done.complete(cancelled());
+          } on Object catch (error, stack) {
+            done.completeError(error, stack);
+          }
+        }
+      },
+    );
   }
 }
 

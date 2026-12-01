@@ -73,6 +73,11 @@ final projectsFolder = WidgetbookFolder(
             );
           },
         ),
+        // The red button while a clone runs (Marionette cannot press it).
+        WidgetbookUseCase(
+          name: 'Close prompt',
+          builder: (context) => const _Sized(DemoProjectsWindow(busyClone: true, setup: _closeDuringClone)),
+        ),
         WidgetbookUseCase(
           name: 'Drop hint',
           builder: (context) => _Sized(DemoProjectsWindow(setup: (state, _) => state.controller.previewDrop())),
@@ -121,6 +126,12 @@ void _openCloneForm(ProjectsWindowState state, {required bool busy}) {
   if (busy) {
     unawaited(state.controller.submitClone());
   }
+}
+
+/// Starts a clone the demo holds, then asks to close the window as its red button does: the close sheet shows.
+void _closeDuringClone(ProjectsWindowState state, String _) {
+  _openCloneForm(state, busy: true);
+  unawaited(state.controller.requestClose());
 }
 
 /// Presses a mouse on the row "workers…" and moves it to the middle of PERSONAL two frames later, never releasing

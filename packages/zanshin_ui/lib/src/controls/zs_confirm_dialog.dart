@@ -19,22 +19,26 @@ import 'zs_control_text.dart';
 /// (420 wide): padding 20 20 16, rows 10 apart — the title (600 `--fs-lg`/1.35, `--tracking-dialog`; warn adds
 /// `ZI.conflict` lg in `--warn`), the [body] (`--fs-control`/1.5 in `--text-muted`), the exact command [cmd] in a well
 /// (padding 8 10, radius `--radius-md`, `--code-bg`, a 1 px `--fl-border`, `--fs-id` mono/1.55), and the footer 8
-/// below: the destructive hint "⌘↩ confirms" (`--fs-sm`, `--text-faint`) on the left, then Cancel and the confirm
-/// button (md; destructive or the gold primary), 8 apart.
+/// below: the destructive hint "⌘↩ confirms" (`--fs-sm`, `--text-faint`) on the left, then Cancel, an optional
+/// secondary choice ([secondaryLabel], quiet like Cancel) and the confirm button (md; destructive or the gold primary),
+/// 8 apart. With a secondary choice the hint gives way and the buttons sit right-aligned. Without [confirmLabel] there
+/// is no confirm button and no hint: the choices are Cancel and the secondary one.
 ///
 /// **Keys.** Destructive: focus starts on Cancel, ↩ presses the focused button, ⌘↩ confirms. Warn and standard: the
-/// gold primary has focus, ↩ confirms. Esc cancels; Tab stays inside; a click on the scrim does nothing; focus
-/// returns to the opener (all `ZsSheet`'s). While [busy] the confirm button shows a spinner and ⌘↩, ↩ and Esc do
-/// nothing. VoiceOver: the sheet named by the title.
+/// gold primary has focus, ↩ confirms; without a confirm button focus starts on Cancel. Esc cancels; Tab stays inside;
+/// a click on the scrim does nothing; focus returns to the opener (all `ZsSheet`'s). While [busy] the confirm button
+/// shows a spinner and ⌘↩, ↩ and Esc do nothing. VoiceOver: the sheet named by the title.
 // WHY: Flutter needs a State for the Cancel and confirm buttons' FocusNodes it owns.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsConfirmDialog extends StatefulWidget implements ZsControl {
   /// A confirmation asking [title].
   const ZsConfirmDialog({
     required this.title,
-    required this.confirmLabel,
-    required this.onConfirm,
     required this.onCancel,
+    this.confirmLabel,
+    this.onConfirm,
+    this.secondaryLabel,
+    this.onSecondary,
     this.body,
     this.cmd,
     this.cancelLabel,
@@ -58,8 +62,11 @@ class ZsConfirmDialog extends StatefulWidget implements ZsControl {
   /// The exact jj command, shown in a mono well.
   final String? cmd;
 
-  /// The confirm button's verb ("Clear history").
-  final String confirmLabel;
+  /// The confirm button's verb ("Clear history"); no confirm button when null.
+  final String? confirmLabel;
+
+  /// The secondary choice's label, between Cancel and the confirm button; none when null.
+  final String? secondaryLabel;
 
   /// The cancel button's label; "Cancel" when null.
   final String? cancelLabel;
@@ -68,7 +75,10 @@ class ZsConfirmDialog extends StatefulWidget implements ZsControl {
   final ZsConfirmTone tone;
 
   /// Runs on the confirm button and ⌘↩.
-  final VoidCallback onConfirm;
+  final VoidCallback? onConfirm;
+
+  /// Runs on the secondary button.
+  final VoidCallback? onSecondary;
 
   /// Runs on Cancel and Esc.
   final VoidCallback onCancel;
@@ -125,7 +135,7 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
       busy: widget.busy,
       closing: widget.closing,
       onClosed: widget.onClosed,
-      initialFocus: destructive ? _nodes.cancel : _nodes.confirm,
+      initialFocus: destructive || dialog.confirmLabel == null ? _nodes.cancel : _nodes.confirm,
       width: ZsConfirmDialog._width,
       child: Semantics(
         identifier: widget.identifier,
@@ -224,36 +234,58 @@ class _ConfirmFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZsLocalizations strings = zsStrings(context);
+    final String? confirmLabel = dialog.confirmLabel;
+    final String? secondaryLabel = dialog.secondaryLabel;
+    final buttons = <Widget>[
+      ZsButton(
+        label: dialog.cancelLabel ?? strings.confirmCancel,
+        size: ZsButtonSize.md,
+        focusNode: nodes.cancel,
+        onPressed: () => _unlessBusy(dialog, dialog.onCancel),
+      ),
+      if (secondaryLabel != null)
+        ZsButton(
+          label: secondaryLabel,
+          size: ZsButtonSize.md,
+          onPressed: () => _unlessBusy(dialog, dialog.onSecondary),
+        ),
+      if (confirmLabel != null)
+        ZsButton(
+          label: confirmLabel,
+          size: ZsButtonSize.md,
+          variant: destructive ? ZsButtonVariant.destructive : ZsButtonVariant.primary,
+          focusNode: nodes.confirm,
+          busy: dialog.busy,
+          onPressed: () => _unlessBusy(dialog, dialog.onConfirm),
+        ),
+    ];
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        spacing: 8,
-        children: <Widget>[
-          Expanded(
-            child: destructive
-                ? Text(
-                    strings.confirmShortcutHint,
-                    style: zsSans(ZsType.fsSm, height: ZsType.lhSnug).copyWith(color: colors.textFaint),
-                  )
-                : const SizedBox.shrink(),
-          ),
-          ZsButton(
-            label: dialog.cancelLabel ?? strings.confirmCancel,
-            size: ZsButtonSize.md,
-            focusNode: nodes.cancel,
-            onPressed: () => dialog.busy ? null : dialog.onCancel(),
-          ),
-          ZsButton(
-            label: dialog.confirmLabel,
-            size: ZsButtonSize.md,
-            variant: destructive ? ZsButtonVariant.destructive : ZsButtonVariant.primary,
-            focusNode: nodes.confirm,
-            busy: dialog.busy,
-            onPressed: () => dialog.busy ? null : dialog.onConfirm(),
-          ),
-        ],
-      ),
+      // A secondary choice takes the hint's room: the buttons sit right-aligned and wrap rather than overflow.
+      child: secondaryLabel != null
+          ? Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: buttons)
+          : Row(
+              spacing: 8,
+              children: <Widget>[
+                Expanded(
+                  child: destructive && confirmLabel != null
+                      ? Text(
+                          strings.confirmShortcutHint,
+                          style: zsSans(ZsType.fsSm, height: ZsType.lhSnug).copyWith(color: colors.textFaint),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                ...buttons,
+              ],
+            ),
     );
+  }
+}
+
+/// Runs [action] unless [dialog]'s confirmed action runs.
+void _unlessBusy(ZsConfirmDialog dialog, VoidCallback? action) {
+  if (!dialog.busy) {
+    action?.call();
   }
 }
 
@@ -271,18 +303,26 @@ class _ConfirmNodes {
   }
 }
 
-/// ⌘↩ (or ⌃↩) confirms a [destructive] [dialog] unless the confirmed action runs.
+/// ⌘↩ (or ⌃↩) confirms a [destructive] [dialog] unless the confirmed action runs; without a confirm button it does
+/// nothing.
 KeyEventResult _confirmKey(KeyEvent event, {required bool destructive, required ZsConfirmDialog dialog}) {
   final LogicalKeyboardKey key = event.logicalKey;
   if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter) {
     return KeyEventResult.ignored;
   }
   final HardwareKeyboard keyboard = HardwareKeyboard.instance;
-  if (!destructive || !(keyboard.isMetaPressed || keyboard.isControlPressed)) {
+  if (!(keyboard.isMetaPressed || keyboard.isControlPressed)) {
+    return KeyEventResult.ignored;
+  }
+  final VoidCallback? confirm = dialog.onConfirm;
+  if (confirm == null) {
+    return KeyEventResult.handled;
+  }
+  if (!destructive) {
     return KeyEventResult.ignored;
   }
   if (event is KeyDownEvent && !dialog.busy) {
-    dialog.onConfirm();
+    confirm();
   }
   return KeyEventResult.handled;
 }

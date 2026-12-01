@@ -1,10 +1,10 @@
-<!-- @dsCard group="Components" viewport="1500x1290" name="Window" subtitle="The top bar from the system's traffic lights (block end + 12, centred on the block) · Settings and Projects as windows, Night and Paper, active and inactive" -->
+<!-- @dsCard group="Components" viewport="1500x1720" name="Window" subtitle="The top bar from the system's traffic lights (block end + 12, centred on the block) · Settings and Projects as windows, Night and Paper, active and inactive · closing Projects while a clone runs" -->
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
 <link rel="stylesheet" href="../../styles.css"/>
-<style>body{margin:0;background:#0b0e1c;min-height:100vh;color:var(--text);font-family:var(--font-sans)}.wrap{display:flex;flex-direction:column;gap:22px;padding:22px 26px}.h{font:600 var(--fs-base) var(--font-sans);color:#e7e9f2;margin:0 0 8px}.h span{font:var(--fs-sm) var(--font-mono);color:#9299b4;font-weight:400;margin-left:10px}.geo{display:grid;grid-template-columns:1fr 1fr;gap:22px}.frame{position:relative;height:150px;border-radius:12px;overflow:hidden;background:var(--canvas)}.frame .zs-traffic{position:absolute;left:var(--tl-x);top:calc(var(--tl-mid-y) - var(--tl-size) / 2)}.bar{position:absolute;left:var(--chrome-first-x);top:var(--chrome-bar-y);display:flex;gap:12px}.content{position:absolute;left:0;right:0;top:var(--chrome-top);border-top:1px dashed var(--accent-line);opacity:.8}.dim{position:absolute;font:var(--fs-xs) var(--font-mono);color:var(--text-dim);white-space:nowrap}.vline{position:absolute;top:0;bottom:0;border-left:1px dashed var(--border-strong)}.hline{position:absolute;left:0;right:0;border-top:1px dashed var(--border-strong)}.wins{display:grid;grid-template-columns:1fr 1fr;gap:22px}.theme{position:relative;height:560px;border-radius:12px;overflow:hidden;background:var(--canvas)}.theme>.lbl{position:absolute;left:16px;top:12px;font:var(--fs-sm) var(--font-mono);color:var(--text-dim)}.sc{position:absolute;transform-origin:top left}.tree{display:flex;flex-direction:column;gap:1px;padding:8px 10px}.brand{display:flex;align-items:center;gap:9px;padding:6px 14px 12px;font-weight:600}.nav{display:flex;flex-direction:column;gap:1px;padding:0 10px}.setbd{display:flex;flex-direction:column;gap:16px;padding:16px 22px 20px}.ia{display:grid;grid-template-columns:repeat(2,1fr);gap:22px}.ia .theme{height:auto;padding:38px 18px 18px}.ctl{display:flex;align-items:center;gap:16px;flex-wrap:wrap}</style>
+<style>body{margin:0;background:#0b0e1c;min-height:100vh;color:var(--text);font-family:var(--font-sans)}.wrap{display:flex;flex-direction:column;gap:22px;padding:22px 26px}.h{font:600 var(--fs-base) var(--font-sans);color:#e7e9f2;margin:0 0 8px}.h span{font:var(--fs-sm) var(--font-mono);color:#9299b4;font-weight:400;margin-left:10px}.geo{display:grid;grid-template-columns:1fr 1fr;gap:22px}.frame{position:relative;height:150px;border-radius:12px;overflow:hidden;background:var(--canvas)}.frame .zs-traffic{position:absolute;left:var(--tl-x);top:calc(var(--tl-mid-y) - var(--tl-size) / 2)}.bar{position:absolute;left:var(--chrome-first-x);top:var(--chrome-bar-y);display:flex;gap:12px}.content{position:absolute;left:0;right:0;top:var(--chrome-top);border-top:1px dashed var(--accent-line);opacity:.8}.dim{position:absolute;font:var(--fs-xs) var(--font-mono);color:var(--text-dim);white-space:nowrap}.vline{position:absolute;top:0;bottom:0;border-left:1px dashed var(--border-strong)}.hline{position:absolute;left:0;right:0;border-top:1px dashed var(--border-strong)}.wins{display:grid;grid-template-columns:1fr 1fr;gap:22px}.theme{position:relative;height:560px;border-radius:12px;overflow:hidden;background:var(--canvas)}.theme>.lbl{position:absolute;left:16px;top:12px;font:var(--fs-sm) var(--font-mono);color:var(--text-dim)}.sc{position:absolute;transform-origin:top left}.tree{display:flex;flex-direction:column;gap:1px;padding:8px 10px}.brand{display:flex;align-items:center;gap:9px;padding:6px 14px 12px;font-weight:600}.nav{display:flex;flex-direction:column;gap:1px;padding:0 10px}.setbd{display:flex;flex-direction:column;gap:16px;padding:16px 22px 20px}.ia{display:grid;grid-template-columns:repeat(2,1fr);gap:22px}.ia .theme{height:auto;padding:38px 18px 18px}.ctl{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.dim-over{position:absolute;border-radius:7px;background:var(--scrim, rgba(0,0,0,.32))}</style>
 </head>
 <body>
 <div id="root"></div>
@@ -14,7 +14,7 @@
 <script src="../../_ds_bundle.js"></script>
 <script type="text/babel">
 (() => {
-  const { TrafficLights, Island, NamiMark, Icon, Window, Segmented, SettingsGroup, SettingsRow, Switch, Select, SearchField, Button, ProjectRow, Checkbox, ChangeCard, TextField } = window.ZanshinDesignSystem_a33847;
+  const { TrafficLights, Island, NamiMark, Icon, Window, Segmented, SettingsGroup, SettingsRow, Switch, Select, SearchField, Button, ProjectRow, Checkbox, ChangeCard, TextField, ConfirmDialog } = window.ZanshinDesignSystem_a33847;
   const Capsule = () => <Island shape="bar" as="button" style={{ gap: 10, padding: "0 12px 0 8px" }}><NamiMark size={28} chip/><span style={{ fontWeight: 600 }}>MyApp</span><Icon name="chevron-down" size="md" style={{ color: "var(--text-dim)" }}/></Island>;
   const Geo = ({ full }) => (
     <div className="frame" data-fullscreen={full ? "" : undefined}>
@@ -54,6 +54,15 @@
       </div>
     </Window>
   );
+  // The red button while a clone runs (decision 14.d): ConfirmDialog's three-button variant over the Projects window.
+  const ClosePrompt = ({ creation }) => (
+    <div className="ask"><ConfirmDialog scrim={false} tone={creation ? "default" : "destructive"}
+      title={creation ? "Close while the project is created?" : "Close while the clone runs?"}
+      confirmLabel={creation ? null : "Stop Clone"} secondaryLabel="Close When Done" cancelLabel="Keep Open"
+      onConfirm={() => {}} onSecondary={() => {}} onCancel={() => {}}>
+      {creation ? <code>~/code/legacy-git</code> : <><code>https://github.com/jj-vcs/jj.git</code> into <code>~/code/jj</code></>}
+    </ConfirmDialog></div>
+  );
   const Controls = () => (
     <div className="ctl">
       <ChangeCard id="ovknlmro" subject="feat(onboarding): swipe gestures" author="Ralph" date="now" selected/>
@@ -75,6 +84,17 @@
           <div className="theme" data-theme="paper"><span className="lbl">Paper · Settings inactive, Projects key</span>
             <div className="sc" style={{ left: 300, top: 40, transform: "scale(.56)" }}><SettingsWin active={false} tab="project"/></div>
             <div className="sc" style={{ left: 16, top: 200, transform: "scale(.56)" }}><ProjectsWin active/></div></div>
+        </div></div>
+      <div><p className="h">Closing Projects while a clone or creation runs <span>the red button and ⌘W ask · Keep Open is the default (focus, Esc) · a creation can't be stopped</span></p>
+        <div className="wins">
+          <div className="theme" data-theme="night" style={{ height: 380 }}><span className="lbl">Night · during a clone</span>
+            <div className="sc" style={{ left: 16, top: 40, transform: "scale(.56)" }}><ProjectsWin active/></div>
+            <div className="dim-over" style={{ left: 16, top: 40, width: 504, height: 314 }}></div>
+            <div style={{ position: "absolute", left: 58, top: 120 }}><ClosePrompt/></div></div>
+          <div className="theme" data-theme="paper" style={{ height: 380 }}><span className="lbl">Paper · during a creation (init, convert)</span>
+            <div className="sc" style={{ left: 16, top: 40, transform: "scale(.56)" }}><ProjectsWin active/></div>
+            <div className="dim-over" style={{ left: 16, top: 40, width: 504, height: 314 }}></div>
+            <div style={{ position: "absolute", left: 58, top: 120 }}><ClosePrompt creation/></div></div>
         </div></div>
       <div><p className="h">The inactive window <span>the accent role goes neutral, nothing shows focus; gold, data colours and progress stay</span></p>
         <div className="ia">

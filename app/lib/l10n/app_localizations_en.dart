@@ -122,6 +122,26 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get projectsCloseCloneTitle => 'Close while the clone runs?';
+
+  @override
+  String projectsCloseCloneBody(String url, String folder) {
+    return '$url into $folder';
+  }
+
+  @override
+  String get projectsCloseCreationTitle => 'Close while the project is created?';
+
+  @override
+  String get projectsCloseStopClone => 'Stop Clone';
+
+  @override
+  String get projectsCloseWhenDone => 'Close When Done';
+
+  @override
+  String get projectsCloseKeepOpen => 'Keep Open';
+
+  @override
   String get cloneUrl => 'Repository URL';
 
   @override

@@ -12,6 +12,7 @@ import 'package:zanshin/src/features/projects/projects_environment.dart';
 import 'package:zanshin/src/features/projects/projects_search_focus.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
+import 'package:zanshin/src/features/window/app_windows.dart' show AppWindows;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_shell/zanshin_shell.dart';
@@ -86,6 +87,7 @@ class DemoProjectsWindow extends StatelessWidget {
               registry: registry,
               environment: DemoProjectsEnvironment(model.home, identity: identity),
               searchFocus: model.searchFocus,
+              windows: model.windows,
             ),
           );
         },
@@ -275,6 +277,9 @@ class _DemoProjectsModel extends ChangeNotifier {
   final DemoProjectsSetup? setup;
   final content = GlobalKey<ProjectsWindowState>();
   final searchFocus = ProjectsSearchFocus();
+
+  /// Windows with none open: the content's close handler closes nothing in the catalogue.
+  final windows = AppWindows();
   late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_projects');
   late final String home = _dir.resolveSymbolicLinksSync();
   late final _repos = DemoProjectRepos(home)..cloneGate = busyClone ? Completer<void>() : null;

@@ -71,6 +71,35 @@ void main() {
     expect(_calls, isEmpty);
   });
 
+  testWidgets('a secondary choice sits between Cancel and the confirm button; focus stays on Cancel', (tester) async {
+    await tester.pumpWidget(_dialog(secondary: true));
+    await tester.pump();
+    expect(
+      <String>[for (final ZsButton button in tester.widgetList<ZsButton>(find.byType(ZsButton))) button.label],
+      <String>['Cancel', 'Later', 'Clear history'],
+    );
+    expect(tester.widget<ZsButton>(find.widgetWithText(ZsButton, 'Later')).variant, ZsButtonVariant.quiet);
+    expect(find.text('⌘↩ confirms'), findsNothing, reason: 'the secondary choice takes its room');
+    expect(_buttonFocus(tester, 'Cancel').hasPrimaryFocus, isTrue);
+
+    await tester.tap(find.text('Later'));
+    await _cmdEnter(tester);
+    expect(_calls, <String>['secondary', 'confirm']);
+  });
+
+  testWidgets('without a confirm button focus starts on Cancel, ↩ presses it and ⌘↩ does nothing', (tester) async {
+    await tester.pumpWidget(_dialog(tone: ZsConfirmTone.standard, secondary: true, confirm: false));
+    await tester.pump();
+    expect(find.widgetWithText(ZsButton, 'Clear history'), findsNothing);
+    expect(find.text('⌘↩ confirms'), findsNothing);
+    expect(_buttonFocus(tester, 'Cancel').hasPrimaryFocus, isTrue);
+
+    await _cmdEnter(tester);
+    expect(_calls, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(_calls, <String>['cancel']);
+  });
+
   testWidgets('VoiceOver: the sheet is named by the title', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(_dialog());
@@ -83,7 +112,12 @@ void main() {
   });
 }
 
-Widget _dialog({ZsConfirmTone tone = ZsConfirmTone.destructive, bool busy = false}) => zsHost(
+Widget _dialog({
+  ZsConfirmTone tone = ZsConfirmTone.destructive,
+  bool busy = false,
+  bool secondary = false,
+  bool confirm = true,
+}) => zsHost(
   SizedBox.expand(
     child: Stack(
       children: <Widget>[
@@ -91,10 +125,12 @@ Widget _dialog({ZsConfirmTone tone = ZsConfirmTone.destructive, bool busy = fals
           title: 'Clear the operation history?',
           body: const Text('Undo can no longer reach the operations before now.'),
           cmd: 'jj op abandon ..@-',
-          confirmLabel: 'Clear history',
+          confirmLabel: confirm ? 'Clear history' : null,
+          secondaryLabel: secondary ? 'Later' : null,
+          onSecondary: secondary ? () => _calls.add('secondary') : null,
           tone: tone,
           busy: busy,
-          onConfirm: () => _calls.add('confirm'),
+          onConfirm: confirm ? () => _calls.add('confirm') : null,
           onCancel: () => _calls.add('cancel'),
           identifier: 'confirm',
         ),

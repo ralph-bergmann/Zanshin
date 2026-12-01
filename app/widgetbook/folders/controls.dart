@@ -1641,34 +1641,50 @@ Widget _popoverInteractive(BuildContext context) => _Live(
 
 // ---- ConfirmDialog ----
 
-/// The demo dialog in [tone].
+/// The demo dialog in [tone]; [threeButtons] shows the variant with a secondary choice (the Projects window's close
+/// sheet during a clone).
 class _Dialog extends StatelessWidget {
-  const _Dialog(this.tone, {this.busy = false, this.identifier});
+  const _Dialog(this.tone, {this.busy = false, this.threeButtons = false, this.identifier});
 
   final ZsConfirmTone tone;
   final bool busy;
+  final bool threeButtons;
   final String? identifier;
 
   @override
-  Widget build(BuildContext context) => ZsConfirmDialog(
-    title: switch (tone) {
-      ZsConfirmTone.destructive => 'Clear the operation history?',
-      ZsConfirmTone.warn => 'Push with conflicts?',
-      ZsConfirmTone.standard => 'Check out this change?',
-    },
-    body: const Text('Undo can no longer reach the operations before now.'),
-    cmd: 'jj op abandon ..@-',
-    confirmLabel: switch (tone) {
-      ZsConfirmTone.destructive => 'Clear history',
-      ZsConfirmTone.warn => 'Push anyway',
-      ZsConfirmTone.standard => 'Check out',
-    },
-    tone: tone,
-    busy: busy,
-    onConfirm: () {},
-    onCancel: () {},
-    identifier: identifier,
-  );
+  Widget build(BuildContext context) => threeButtons
+      ? ZsConfirmDialog(
+          title: 'Close while the clone runs?',
+          body: const Text('https://github.com/jj-vcs/jj.git into ~/code/jj'),
+          confirmLabel: 'Stop Clone',
+          secondaryLabel: 'Close When Done',
+          cancelLabel: 'Keep Open',
+          tone: tone,
+          busy: busy,
+          onConfirm: () {},
+          onSecondary: () {},
+          onCancel: () {},
+          identifier: identifier,
+        )
+      : ZsConfirmDialog(
+          title: switch (tone) {
+            ZsConfirmTone.destructive => 'Clear the operation history?',
+            ZsConfirmTone.warn => 'Push with conflicts?',
+            ZsConfirmTone.standard => 'Check out this change?',
+          },
+          body: const Text('Undo can no longer reach the operations before now.'),
+          cmd: 'jj op abandon ..@-',
+          confirmLabel: switch (tone) {
+            ZsConfirmTone.destructive => 'Clear history',
+            ZsConfirmTone.warn => 'Push anyway',
+            ZsConfirmTone.standard => 'Check out',
+          },
+          tone: tone,
+          busy: busy,
+          onConfirm: () {},
+          onCancel: () {},
+          identifier: identifier,
+        );
 }
 
 Widget _confirmMatrix(BuildContext context) => StateMatrix(columnWidth: 520, <MatrixRow>[
@@ -1683,6 +1699,16 @@ Widget _confirmMatrix(BuildContext context) => StateMatrix(columnWidth: 520, <Ma
         child: Stack(children: <Widget>[_Dialog(tone, busy: cell.state == MatrixState.busy)]),
       ),
     ),
+  MatrixRow(
+    'ConfirmDialog',
+    'three buttons',
+    const <MatrixState>[MatrixState.rest],
+    (cell) => const SizedBox(
+      width: 500,
+      height: 330,
+      child: Stack(children: <Widget>[_Dialog(ZsConfirmTone.destructive, threeButtons: true)]),
+    ),
+  ),
 ]);
 
 Widget _confirmInteractive(BuildContext context) {
@@ -1692,9 +1718,10 @@ Widget _confirmInteractive(BuildContext context) {
     labelBuilder: (value) => value.name,
   );
   final bool busy = context.knobs.boolean(label: 'busy');
+  final bool threeButtons = context.knobs.boolean(label: 'three buttons');
   return SizedBox.expand(
     child: Stack(
-      children: <Widget>[_Dialog(tone, busy: busy, identifier: 'confirm')],
+      children: <Widget>[_Dialog(tone, busy: busy, threeButtons: threeButtons, identifier: 'confirm')],
     ),
   );
 }

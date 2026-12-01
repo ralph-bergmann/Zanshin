@@ -1,4 +1,4 @@
-<!-- @dsCard group="Controls" viewport="1100x1080" name="Feedback — progress, toasts, confirmation" subtitle="Spinner, ProgressBar, Skeleton, the three toast tones and the stack, ConfirmDialog for what jj undo can't reverse, with choices" -->
+<!-- @dsCard group="Controls" viewport="1100x1320" name="Feedback — progress, toasts, confirmation" subtitle="Spinner, ProgressBar, Skeleton, the three toast tones and the stack, ConfirmDialog for what jj undo can't reverse, with choices" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -78,6 +78,14 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
             </ConfirmDialog>
           </div>
           <p className="p">Each choice shows the exact commands it runs, in order; the reversible middle choice is the default; a choice that can’t be undone is red.</p>
+          <span className="lbl" style={{ marginTop: 6 }}>Three buttons — closing Projects while a clone runs</span>
+          <div className="stage" style={{ height: "auto", padding: "16px 0" }}>
+            <ConfirmDialog scrim={false} tone="destructive" title="Close while the clone runs?" confirmLabel="Stop Clone" secondaryLabel="Close When Done" cancelLabel="Keep Open"
+              onConfirm={() => {}} onSecondary={() => {}} onCancel={() => {}}>
+              <code>https://github.com/jj-vcs/jj.git</code> into <code>~/code/jj</code>
+            </ConfirmDialog>
+          </div>
+          <p className="p">The secondary choice sits between Cancel and the confirm button and takes the ⌘↩ hint’s place; Keep Open has focus and Esc. During a creation there is no Stop: <code>confirmLabel={"{null}"}</code>.</p>
         </div>
       </div>
     );

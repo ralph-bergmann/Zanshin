@@ -13,14 +13,14 @@ import 'dart:ui' as _i27;
 
 import 'package:flutter/src/foundation/basic_types.dart' as _i49;
 import 'package:flutter/src/foundation/key.dart' as _i20;
-import 'package:flutter/src/widgets/framework.dart' as _i60;
+import 'package:flutter/src/widgets/framework.dart' as _i61;
 import 'package:inject_annotation/inject_annotation.dart' as _i10;
-import 'package:inject_flutter/src/view_model_factory.dart' as _i64;
-import 'package:zanshin_core/src/ffi/config.dart' as _i55;
+import 'package:inject_flutter/src/view_model_factory.dart' as _i65;
+import 'package:zanshin_core/src/ffi/config.dart' as _i56;
 import 'package:zanshin_core/src/ffi/diagnostics.dart' as _i2;
 import 'package:zanshin_core/src/ffi/operation.dart' as _i26;
-import 'package:zanshin_core/src/worker/zanshin_worker.dart' as _i69;
-import 'package:zanshin_settings/src/settings_store.dart' as _i61;
+import 'package:zanshin_core/src/worker/zanshin_worker.dart' as _i70;
+import 'package:zanshin_settings/src/settings_store.dart' as _i62;
 import 'package:zanshin_ui/src/icons/icon_registry.dart' as _i22;
 
 import 'main.dart' as _i1;
@@ -29,8 +29,9 @@ import 'src/app/app_module.dart' as _i5;
 import 'src/app/app_window_coordinator.dart' as _i16;
 import 'src/app/boot/boot_module.dart' as _i3;
 import 'src/app/menu/app_menu_model.dart' as _i14;
-import 'src/app/zanshin_app.dart' as _i67;
+import 'src/app/zanshin_app.dart' as _i68;
 import 'src/app/zanshin_application.dart' as _i6;
+import 'src/clock.dart' as _i50;
 import 'src/features/bookmarks/list_model.dart' as _i36;
 import 'src/features/bookmarks/ref_delete_flow.dart' as _i38;
 import 'src/features/graph/active_graph.dart' as _i11;
@@ -43,7 +44,7 @@ import 'src/features/graph/graph_view_model.dart' as _i32;
 import 'src/features/graph/immutable_reasons.dart' as _i33;
 import 'src/features/graph/inspector_viewed_store.dart' as _i35;
 import 'src/features/graph/project_files.dart' as _i37;
-import 'src/features/graph/revset_configs/revset_configs_window.dart' as _i51;
+import 'src/features/graph/revset_configs/revset_configs_window.dart' as _i52;
 import 'src/features/graph/view_state_cleanup.dart' as _i41;
 import 'src/features/home/home_page.dart' as _i19;
 import 'src/features/home/home_page_view_model.dart' as _i21;
@@ -57,18 +58,18 @@ import 'src/features/projects/projects_environment.dart' as _i46;
 import 'src/features/projects/projects_module.dart' as _i4;
 import 'src/features/projects/projects_search_focus.dart' as _i47;
 import 'src/features/projects/projects_window.dart' as _i48;
-import 'src/features/settings/settings_author_fact.dart' as _i52;
-import 'src/features/settings/settings_config_file_page.dart' as _i54;
-import 'src/features/settings/settings_general_tab.dart' as _i56;
-import 'src/features/settings/settings_immutable_page.dart' as _i57;
-import 'src/features/settings/settings_project_tab.dart' as _i58;
-import 'src/features/settings/settings_remotes_group.dart' as _i59;
-import 'src/features/settings/settings_view_model.dart' as _i53;
-import 'src/features/settings/settings_window.dart' as _i62;
-import 'src/features/settings/settings_window_state.dart' as _i63;
+import 'src/features/settings/settings_author_fact.dart' as _i53;
+import 'src/features/settings/settings_config_file_page.dart' as _i55;
+import 'src/features/settings/settings_general_tab.dart' as _i57;
+import 'src/features/settings/settings_immutable_page.dart' as _i58;
+import 'src/features/settings/settings_project_tab.dart' as _i59;
+import 'src/features/settings/settings_remotes_group.dart' as _i60;
+import 'src/features/settings/settings_view_model.dart' as _i54;
+import 'src/features/settings/settings_window.dart' as _i63;
+import 'src/features/settings/settings_window_state.dart' as _i64;
 import 'src/features/shell/floating_shell_view_model.dart' as _i18;
 import 'src/features/shell/shell_toasts.dart' as _i9;
-import 'src/features/sync/push_window.dart' as _i50;
+import 'src/features/sync/push_window.dart' as _i51;
 import 'src/features/sync/sync_model.dart' as _i39;
 import 'src/features/undo_timeline/operation_changes_model.dart' as _i25;
 import 'src/features/undo_timeline/undo_timeline_model.dart' as _i40;
@@ -76,9 +77,9 @@ import 'src/features/window/active_window_tracker.dart' as _i12;
 import 'src/features/window/app_window_actions.dart' as _i15;
 import 'src/features/window/app_windows.dart' as _i17;
 import 'src/features/window/installed_code_fonts.dart' as _i23;
-import 'src/features/window/window_appearance_sync.dart' as _i66;
-import 'src/features/window/zanshin_app_view_model.dart' as _i65;
-import 'src/features/window/zanshin_window_root.dart' as _i68;
+import 'src/features/window/window_appearance_sync.dart' as _i67;
+import 'src/features/window/zanshin_app_view_model.dart' as _i66;
+import 'src/features/window/zanshin_window_root.dart' as _i69;
 import 'src/links.dart' as _i24;
 
 class MainComponent$Component implements _i1.MainComponent {
@@ -196,6 +197,7 @@ class MainComponent$Component implements _i1.MainComponent {
       projectRegistry$Provider,
       _projectsEnvironment$Provider,
       projectsSearchFocus$Provider,
+      appWindows$Provider,
     );
     final openUrl$Provider = _OpenUrl$Provider(appModule);
     final revsetConfigsWindowFactory$Provider =
@@ -1784,6 +1786,7 @@ class _ProjectsWindowFactory$Factory implements _i48.ProjectsWindowFactory {
     this._projectRegistry$Provider,
     this._projectsEnvironment$Provider,
     this._projectsSearchFocus$Provider,
+    this._appWindows$Provider,
   );
 
   final _ProjectSession$Provider _projectSession$Provider;
@@ -1794,16 +1797,21 @@ class _ProjectsWindowFactory$Factory implements _i48.ProjectsWindowFactory {
 
   final _ProjectsSearchFocus$Provider _projectsSearchFocus$Provider;
 
+  final _AppWindows$Provider _appWindows$Provider;
+
   @override
   _i48.ProjectsWindow create({
     _i49.ValueChanged<_i45.ProjectOpened>? onOpened,
+    _i50.Clock? clock,
     _i20.Key? key,
   }) => _i48.ProjectsWindow(
     session: _projectSession$Provider.get(),
     registry: _projectRegistry$Provider.get(),
     environment: _projectsEnvironment$Provider.get(),
     searchFocus: _projectsSearchFocus$Provider.get(),
+    windows: _appWindows$Provider.get(),
     onOpened: onOpened,
+    clock: clock,
     key: key,
   );
 }
@@ -1815,6 +1823,7 @@ class _ProjectsWindowFactory$Provider
     this._projectRegistry$Provider,
     this._projectsEnvironment$Provider,
     this._projectsSearchFocus$Provider,
+    this._appWindows$Provider,
   );
 
   final _ProjectSession$Provider _projectSession$Provider;
@@ -1825,19 +1834,22 @@ class _ProjectsWindowFactory$Provider
 
   final _ProjectsSearchFocus$Provider _projectsSearchFocus$Provider;
 
+  final _AppWindows$Provider _appWindows$Provider;
+
   late final _i48.ProjectsWindowFactory _factory =
       _ProjectsWindowFactory$Factory(
         _projectSession$Provider,
         _projectRegistry$Provider,
         _projectsEnvironment$Provider,
         _projectsSearchFocus$Provider,
+        _appWindows$Provider,
       );
 
   @override
   _i48.ProjectsWindowFactory get() => _factory;
 }
 
-class _PushWindowFactory$Factory implements _i50.PushWindowFactory {
+class _PushWindowFactory$Factory implements _i51.PushWindowFactory {
   const _PushWindowFactory$Factory(
     this._activeGraph$Provider,
     this._appWindows$Provider,
@@ -1851,7 +1863,7 @@ class _PushWindowFactory$Factory implements _i50.PushWindowFactory {
   final _SettingsStore$Provider _settingsStore$Provider;
 
   @override
-  _i50.PushWindow create({String? windowKey, _i20.Key? key}) => _i50.PushWindow(
+  _i51.PushWindow create({String? windowKey, _i20.Key? key}) => _i51.PushWindow(
     graph: _activeGraph$Provider.get(),
     windows: _appWindows$Provider.get(),
     settings: _settingsStore$Provider.get(),
@@ -1861,7 +1873,7 @@ class _PushWindowFactory$Factory implements _i50.PushWindowFactory {
 }
 
 class _PushWindowFactory$Provider
-    implements _i10.Provider<_i50.PushWindowFactory> {
+    implements _i10.Provider<_i51.PushWindowFactory> {
   _PushWindowFactory$Provider(
     this._activeGraph$Provider,
     this._appWindows$Provider,
@@ -1874,14 +1886,14 @@ class _PushWindowFactory$Provider
 
   final _SettingsStore$Provider _settingsStore$Provider;
 
-  late final _i50.PushWindowFactory _factory = _PushWindowFactory$Factory(
+  late final _i51.PushWindowFactory _factory = _PushWindowFactory$Factory(
     _activeGraph$Provider,
     _appWindows$Provider,
     _settingsStore$Provider,
   );
 
   @override
-  _i50.PushWindowFactory get() => _factory;
+  _i51.PushWindowFactory get() => _factory;
 }
 
 class _RefListSourceOf$Provider implements _i10.Provider<_i7.RefListSourceOf> {
@@ -1909,7 +1921,7 @@ class _RemoteSyncOf$Provider implements _i10.Provider<_i7.RemoteSyncOf> {
 }
 
 class _RevsetConfigsWindowFactory$Factory
-    implements _i51.RevsetConfigsWindowFactory {
+    implements _i52.RevsetConfigsWindowFactory {
   const _RevsetConfigsWindowFactory$Factory(
     this._settingsStore$Provider,
     this._activeGraph$Provider,
@@ -1926,8 +1938,8 @@ class _RevsetConfigsWindowFactory$Factory
   final _OpenUrl$Provider _openUrl$Provider;
 
   @override
-  _i51.RevsetConfigsWindow create({String? windowKey, _i20.Key? key}) =>
-      _i51.RevsetConfigsWindow(
+  _i52.RevsetConfigsWindow create({String? windowKey, _i20.Key? key}) =>
+      _i52.RevsetConfigsWindow(
         settings: _settingsStore$Provider.get(),
         graph: _activeGraph$Provider.get(),
         windows: _appWindows$Provider.get(),
@@ -1938,7 +1950,7 @@ class _RevsetConfigsWindowFactory$Factory
 }
 
 class _RevsetConfigsWindowFactory$Provider
-    implements _i10.Provider<_i51.RevsetConfigsWindowFactory> {
+    implements _i10.Provider<_i52.RevsetConfigsWindowFactory> {
   _RevsetConfigsWindowFactory$Provider(
     this._settingsStore$Provider,
     this._activeGraph$Provider,
@@ -1954,7 +1966,7 @@ class _RevsetConfigsWindowFactory$Provider
 
   final _OpenUrl$Provider _openUrl$Provider;
 
-  late final _i51.RevsetConfigsWindowFactory _factory =
+  late final _i52.RevsetConfigsWindowFactory _factory =
       _RevsetConfigsWindowFactory$Factory(
         _settingsStore$Provider,
         _activeGraph$Provider,
@@ -1963,44 +1975,44 @@ class _RevsetConfigsWindowFactory$Provider
       );
 
   @override
-  _i51.RevsetConfigsWindowFactory get() => _factory;
+  _i52.RevsetConfigsWindowFactory get() => _factory;
 }
 
 class _SettingsAuthorFactFactory$Factory
-    implements _i52.SettingsAuthorFactFactory {
+    implements _i53.SettingsAuthorFactFactory {
   const _SettingsAuthorFactFactory$Factory();
 
   @override
-  _i52.SettingsAuthorFact create({
-    required _i53.SettingsViewModel vm,
+  _i53.SettingsAuthorFact create({
+    required _i54.SettingsViewModel vm,
     _i20.Key? key,
-  }) => _i52.SettingsAuthorFact(vm: vm, key: key);
+  }) => _i53.SettingsAuthorFact(vm: vm, key: key);
 }
 
 class _SettingsAuthorFactFactory$Provider
-    implements _i10.Provider<_i52.SettingsAuthorFactFactory> {
+    implements _i10.Provider<_i53.SettingsAuthorFactFactory> {
   _SettingsAuthorFactFactory$Provider();
 
-  late final _i52.SettingsAuthorFactFactory _factory =
+  late final _i53.SettingsAuthorFactFactory _factory =
       _SettingsAuthorFactFactory$Factory();
 
   @override
-  _i52.SettingsAuthorFactFactory get() => _factory;
+  _i53.SettingsAuthorFactFactory get() => _factory;
 }
 
 class _SettingsConfigFilePageFactory$Factory
-    implements _i54.SettingsConfigFilePageFactory {
+    implements _i55.SettingsConfigFilePageFactory {
   const _SettingsConfigFilePageFactory$Factory();
 
   @override
-  _i54.SettingsConfigFilePage create({
-    required _i53.SettingsViewModel vm,
-    required _i55.ConfigScope scope,
+  _i55.SettingsConfigFilePage create({
+    required _i54.SettingsViewModel vm,
+    required _i56.ConfigScope scope,
     required String back,
     required _i27.VoidCallback onBack,
     required _i49.ValueChanged<bool> onEditing,
     _i20.Key? key,
-  }) => _i54.SettingsConfigFilePage(
+  }) => _i55.SettingsConfigFilePage(
     vm: vm,
     scope: scope,
     back: back,
@@ -2011,18 +2023,18 @@ class _SettingsConfigFilePageFactory$Factory
 }
 
 class _SettingsConfigFilePageFactory$Provider
-    implements _i10.Provider<_i54.SettingsConfigFilePageFactory> {
+    implements _i10.Provider<_i55.SettingsConfigFilePageFactory> {
   _SettingsConfigFilePageFactory$Provider();
 
-  late final _i54.SettingsConfigFilePageFactory _factory =
+  late final _i55.SettingsConfigFilePageFactory _factory =
       _SettingsConfigFilePageFactory$Factory();
 
   @override
-  _i54.SettingsConfigFilePageFactory get() => _factory;
+  _i55.SettingsConfigFilePageFactory get() => _factory;
 }
 
 class _SettingsGeneralTabFactory$Factory
-    implements _i56.SettingsGeneralTabFactory {
+    implements _i57.SettingsGeneralTabFactory {
   const _SettingsGeneralTabFactory$Factory(
     this._settingsAuthorFactFactory$Provider,
   );
@@ -2030,11 +2042,11 @@ class _SettingsGeneralTabFactory$Factory
   final _SettingsAuthorFactFactory$Provider _settingsAuthorFactFactory$Provider;
 
   @override
-  _i56.SettingsGeneralTab create({
-    required _i53.SettingsViewModel vm,
+  _i57.SettingsGeneralTab create({
+    required _i54.SettingsViewModel vm,
     _i37.DetectEditors? editors,
     _i20.Key? key,
-  }) => _i56.SettingsGeneralTab(
+  }) => _i57.SettingsGeneralTab(
     vm: vm,
     authorFacts: _settingsAuthorFactFactory$Provider.get(),
     editors: editors,
@@ -2043,29 +2055,29 @@ class _SettingsGeneralTabFactory$Factory
 }
 
 class _SettingsGeneralTabFactory$Provider
-    implements _i10.Provider<_i56.SettingsGeneralTabFactory> {
+    implements _i10.Provider<_i57.SettingsGeneralTabFactory> {
   _SettingsGeneralTabFactory$Provider(this._settingsAuthorFactFactory$Provider);
 
   final _SettingsAuthorFactFactory$Provider _settingsAuthorFactFactory$Provider;
 
-  late final _i56.SettingsGeneralTabFactory _factory =
+  late final _i57.SettingsGeneralTabFactory _factory =
       _SettingsGeneralTabFactory$Factory(_settingsAuthorFactFactory$Provider);
 
   @override
-  _i56.SettingsGeneralTabFactory get() => _factory;
+  _i57.SettingsGeneralTabFactory get() => _factory;
 }
 
 class _SettingsImmutablePageFactory$Factory
-    implements _i57.SettingsImmutablePageFactory {
+    implements _i58.SettingsImmutablePageFactory {
   const _SettingsImmutablePageFactory$Factory();
 
   @override
-  _i57.SettingsImmutablePage create({
-    required _i53.SettingsViewModel vm,
+  _i58.SettingsImmutablePage create({
+    required _i54.SettingsViewModel vm,
     required String project,
     required _i27.VoidCallback onBack,
     _i20.Key? key,
-  }) => _i57.SettingsImmutablePage(
+  }) => _i58.SettingsImmutablePage(
     vm: vm,
     project: project,
     onBack: onBack,
@@ -2074,18 +2086,18 @@ class _SettingsImmutablePageFactory$Factory
 }
 
 class _SettingsImmutablePageFactory$Provider
-    implements _i10.Provider<_i57.SettingsImmutablePageFactory> {
+    implements _i10.Provider<_i58.SettingsImmutablePageFactory> {
   _SettingsImmutablePageFactory$Provider();
 
-  late final _i57.SettingsImmutablePageFactory _factory =
+  late final _i58.SettingsImmutablePageFactory _factory =
       _SettingsImmutablePageFactory$Factory();
 
   @override
-  _i57.SettingsImmutablePageFactory get() => _factory;
+  _i58.SettingsImmutablePageFactory get() => _factory;
 }
 
 class _SettingsProjectTabFactory$Factory
-    implements _i58.SettingsProjectTabFactory {
+    implements _i59.SettingsProjectTabFactory {
   const _SettingsProjectTabFactory$Factory(
     this._settingsRemotesGroupFactory$Provider,
     this._settingsAuthorFactFactory$Provider,
@@ -2097,11 +2109,11 @@ class _SettingsProjectTabFactory$Factory
   final _SettingsAuthorFactFactory$Provider _settingsAuthorFactFactory$Provider;
 
   @override
-  _i58.SettingsProjectTab create({
-    required _i53.SettingsViewModel vm,
+  _i59.SettingsProjectTab create({
+    required _i54.SettingsViewModel vm,
     required _i27.VoidCallback onImmutableCommits,
     _i20.Key? key,
-  }) => _i58.SettingsProjectTab(
+  }) => _i59.SettingsProjectTab(
     vm: vm,
     onImmutableCommits: onImmutableCommits,
     remotesGroups: _settingsRemotesGroupFactory$Provider.get(),
@@ -2111,7 +2123,7 @@ class _SettingsProjectTabFactory$Factory
 }
 
 class _SettingsProjectTabFactory$Provider
-    implements _i10.Provider<_i58.SettingsProjectTabFactory> {
+    implements _i10.Provider<_i59.SettingsProjectTabFactory> {
   _SettingsProjectTabFactory$Provider(
     this._settingsRemotesGroupFactory$Provider,
     this._settingsAuthorFactFactory$Provider,
@@ -2122,54 +2134,54 @@ class _SettingsProjectTabFactory$Provider
 
   final _SettingsAuthorFactFactory$Provider _settingsAuthorFactFactory$Provider;
 
-  late final _i58.SettingsProjectTabFactory _factory =
+  late final _i59.SettingsProjectTabFactory _factory =
       _SettingsProjectTabFactory$Factory(
         _settingsRemotesGroupFactory$Provider,
         _settingsAuthorFactFactory$Provider,
       );
 
   @override
-  _i58.SettingsProjectTabFactory get() => _factory;
+  _i59.SettingsProjectTabFactory get() => _factory;
 }
 
 class _SettingsRemotesGroupFactory$Factory
-    implements _i59.SettingsRemotesGroupFactory {
+    implements _i60.SettingsRemotesGroupFactory {
   const _SettingsRemotesGroupFactory$Factory();
 
   @override
-  _i59.SettingsRemotesGroup create({
-    required _i53.SettingsViewModel vm,
-    required List<_i60.Widget> children,
+  _i60.SettingsRemotesGroup create({
+    required _i54.SettingsViewModel vm,
+    required List<_i61.Widget> children,
     _i20.Key? key,
-  }) => _i59.SettingsRemotesGroup(vm: vm, children: children, key: key);
+  }) => _i60.SettingsRemotesGroup(vm: vm, children: children, key: key);
 }
 
 class _SettingsRemotesGroupFactory$Provider
-    implements _i10.Provider<_i59.SettingsRemotesGroupFactory> {
+    implements _i10.Provider<_i60.SettingsRemotesGroupFactory> {
   _SettingsRemotesGroupFactory$Provider();
 
-  late final _i59.SettingsRemotesGroupFactory _factory =
+  late final _i60.SettingsRemotesGroupFactory _factory =
       _SettingsRemotesGroupFactory$Factory();
 
   @override
-  _i59.SettingsRemotesGroupFactory get() => _factory;
+  _i60.SettingsRemotesGroupFactory get() => _factory;
 }
 
-class _SettingsStore$Provider implements _i10.Provider<_i61.SettingsStore> {
+class _SettingsStore$Provider implements _i10.Provider<_i62.SettingsStore> {
   _SettingsStore$Provider(this._module);
 
   final _i3.BootModule _module;
 
-  late final _i61.SettingsStore _singleton = _create();
+  late final _i62.SettingsStore _singleton = _create();
 
-  _i61.SettingsStore _create() => _module.settings();
+  _i62.SettingsStore _create() => _module.settings();
 
   @override
-  _i61.SettingsStore get() => _singleton;
+  _i62.SettingsStore get() => _singleton;
 }
 
 class _SettingsViewModel$Provider
-    implements _i10.Provider<_i53.SettingsViewModel> {
+    implements _i10.Provider<_i54.SettingsViewModel> {
   const _SettingsViewModel$Provider(
     this._settingsStore$Provider,
     this._projectsEnvironment$Provider,
@@ -2189,7 +2201,7 @@ class _SettingsViewModel$Provider
   final _InstalledCodeFonts$Provider _installedCodeFonts$Provider;
 
   @override
-  _i53.SettingsViewModel get() => _i53.SettingsViewModel(
+  _i54.SettingsViewModel get() => _i54.SettingsViewModel(
     store: _settingsStore$Provider.get(),
     environment: _projectsEnvironment$Provider.get(),
     session: _projectSession$Provider.get(),
@@ -2198,7 +2210,7 @@ class _SettingsViewModel$Provider
   );
 }
 
-class _SettingsWindowFactory$Factory implements _i62.SettingsWindowFactory {
+class _SettingsWindowFactory$Factory implements _i63.SettingsWindowFactory {
   const _SettingsWindowFactory$Factory(
     this._appWindows$Provider,
     this._settingsWindowState$Provider,
@@ -2226,8 +2238,8 @@ class _SettingsWindowFactory$Factory implements _i62.SettingsWindowFactory {
   final _SettingsProjectTabFactory$Provider _settingsProjectTabFactory$Provider;
 
   @override
-  _i62.SettingsWindow create({String? windowKey, _i20.Key? key}) =>
-      _i62.SettingsWindow(
+  _i63.SettingsWindow create({String? windowKey, _i20.Key? key}) =>
+      _i63.SettingsWindow(
         windows: _appWindows$Provider.get(),
         state: _settingsWindowState$Provider.get(),
         viewModel: _settingsViewModel$Provider.get(),
@@ -2241,7 +2253,7 @@ class _SettingsWindowFactory$Factory implements _i62.SettingsWindowFactory {
 }
 
 class _SettingsWindowFactory$Provider
-    implements _i10.Provider<_i62.SettingsWindowFactory> {
+    implements _i10.Provider<_i63.SettingsWindowFactory> {
   _SettingsWindowFactory$Provider(
     this._appWindows$Provider,
     this._settingsWindowState$Provider,
@@ -2268,7 +2280,7 @@ class _SettingsWindowFactory$Provider
 
   final _SettingsProjectTabFactory$Provider _settingsProjectTabFactory$Provider;
 
-  late final _i62.SettingsWindowFactory _factory =
+  late final _i63.SettingsWindowFactory _factory =
       _SettingsWindowFactory$Factory(
         _appWindows$Provider,
         _settingsWindowState$Provider,
@@ -2280,24 +2292,24 @@ class _SettingsWindowFactory$Provider
       );
 
   @override
-  _i62.SettingsWindowFactory get() => _factory;
+  _i63.SettingsWindowFactory get() => _factory;
 }
 
 class _SettingsWindowState$Provider
-    implements _i10.Provider<_i63.SettingsWindowState> {
+    implements _i10.Provider<_i64.SettingsWindowState> {
   _SettingsWindowState$Provider();
 
-  late final _i63.SettingsWindowState _singleton = _create();
+  late final _i64.SettingsWindowState _singleton = _create();
 
-  _i63.SettingsWindowState _create() => _i63.SettingsWindowState();
+  _i64.SettingsWindowState _create() => _i64.SettingsWindowState();
 
   @override
-  _i63.SettingsWindowState get() => _singleton;
+  _i64.SettingsWindowState get() => _singleton;
 }
 
 class _ViewModelFactoryOfFloatingShellViewModel$Provider
     implements
-        _i10.Provider<_i64.ViewModelFactory<_i18.FloatingShellViewModel>> {
+        _i10.Provider<_i65.ViewModelFactory<_i18.FloatingShellViewModel>> {
   const _ViewModelFactoryOfFloatingShellViewModel$Provider(
     this._floatingShellViewModel$Provider,
   );
@@ -2305,16 +2317,16 @@ class _ViewModelFactoryOfFloatingShellViewModel$Provider
   final _FloatingShellViewModel$Provider _floatingShellViewModel$Provider;
 
   @override
-  _i64.ViewModelFactory<_i18.FloatingShellViewModel> get() =>
+  _i65.ViewModelFactory<_i18.FloatingShellViewModel> get() =>
       ({
-        required _i64.ViewModelWidgetBuilder<_i18.FloatingShellViewModel>
+        required _i65.ViewModelWidgetBuilder<_i18.FloatingShellViewModel>
         builder,
-        _i60.Widget? child,
-        _i64.ViewModelErrorBuilder? error,
-        _i64.ViewModelInitializer<_i18.FloatingShellViewModel>? init,
+        _i61.Widget? child,
+        _i65.ViewModelErrorBuilder? error,
+        _i65.ViewModelInitializer<_i18.FloatingShellViewModel>? init,
         _i20.Key? key,
-        _i60.Widget? loading,
-      }) => _i64.ViewModelBuilder<_i18.FloatingShellViewModel>(
+        _i61.Widget? loading,
+      }) => _i65.ViewModelBuilder<_i18.FloatingShellViewModel>(
         key: key,
         viewModelProvider: _floatingShellViewModel$Provider,
         init: init,
@@ -2326,7 +2338,7 @@ class _ViewModelFactoryOfFloatingShellViewModel$Provider
 }
 
 class _ViewModelFactoryOfHomePageViewModel$Provider
-    implements _i10.Provider<_i64.ViewModelFactory<_i21.HomePageViewModel>> {
+    implements _i10.Provider<_i65.ViewModelFactory<_i21.HomePageViewModel>> {
   const _ViewModelFactoryOfHomePageViewModel$Provider(
     this._homePageViewModel$Provider,
   );
@@ -2334,15 +2346,15 @@ class _ViewModelFactoryOfHomePageViewModel$Provider
   final _HomePageViewModel$Provider _homePageViewModel$Provider;
 
   @override
-  _i64.ViewModelFactory<_i21.HomePageViewModel> get() =>
+  _i65.ViewModelFactory<_i21.HomePageViewModel> get() =>
       ({
-        required _i64.ViewModelWidgetBuilder<_i21.HomePageViewModel> builder,
-        _i60.Widget? child,
-        _i64.ViewModelErrorBuilder? error,
-        _i64.ViewModelInitializer<_i21.HomePageViewModel>? init,
+        required _i65.ViewModelWidgetBuilder<_i21.HomePageViewModel> builder,
+        _i61.Widget? child,
+        _i65.ViewModelErrorBuilder? error,
+        _i65.ViewModelInitializer<_i21.HomePageViewModel>? init,
         _i20.Key? key,
-        _i60.Widget? loading,
-      }) => _i64.ViewModelBuilder<_i21.HomePageViewModel>(
+        _i61.Widget? loading,
+      }) => _i65.ViewModelBuilder<_i21.HomePageViewModel>(
         key: key,
         viewModelProvider: _homePageViewModel$Provider,
         init: init,
@@ -2355,7 +2367,7 @@ class _ViewModelFactoryOfHomePageViewModel$Provider
 
 class _ViewModelFactoryOfProjectGraphHostViewModel$Provider
     implements
-        _i10.Provider<_i64.ViewModelFactory<_i43.ProjectGraphHostViewModel>> {
+        _i10.Provider<_i65.ViewModelFactory<_i43.ProjectGraphHostViewModel>> {
   const _ViewModelFactoryOfProjectGraphHostViewModel$Provider(
     this._projectGraphHostViewModel$Provider,
   );
@@ -2363,16 +2375,16 @@ class _ViewModelFactoryOfProjectGraphHostViewModel$Provider
   final _ProjectGraphHostViewModel$Provider _projectGraphHostViewModel$Provider;
 
   @override
-  _i64.ViewModelFactory<_i43.ProjectGraphHostViewModel> get() =>
+  _i65.ViewModelFactory<_i43.ProjectGraphHostViewModel> get() =>
       ({
-        required _i64.ViewModelWidgetBuilder<_i43.ProjectGraphHostViewModel>
+        required _i65.ViewModelWidgetBuilder<_i43.ProjectGraphHostViewModel>
         builder,
-        _i60.Widget? child,
-        _i64.ViewModelErrorBuilder? error,
-        _i64.ViewModelInitializer<_i43.ProjectGraphHostViewModel>? init,
+        _i61.Widget? child,
+        _i65.ViewModelErrorBuilder? error,
+        _i65.ViewModelInitializer<_i43.ProjectGraphHostViewModel>? init,
         _i20.Key? key,
-        _i60.Widget? loading,
-      }) => _i64.ViewModelBuilder<_i43.ProjectGraphHostViewModel>(
+        _i61.Widget? loading,
+      }) => _i65.ViewModelBuilder<_i43.ProjectGraphHostViewModel>(
         key: key,
         viewModelProvider: _projectGraphHostViewModel$Provider,
         init: init,
@@ -2384,7 +2396,7 @@ class _ViewModelFactoryOfProjectGraphHostViewModel$Provider
 }
 
 class _ViewModelFactoryOfZanshinAppViewModel$Provider
-    implements _i10.Provider<_i64.ViewModelFactory<_i65.ZanshinAppViewModel>> {
+    implements _i10.Provider<_i65.ViewModelFactory<_i66.ZanshinAppViewModel>> {
   const _ViewModelFactoryOfZanshinAppViewModel$Provider(
     this._zanshinAppViewModel$Provider,
   );
@@ -2392,15 +2404,15 @@ class _ViewModelFactoryOfZanshinAppViewModel$Provider
   final _ZanshinAppViewModel$Provider _zanshinAppViewModel$Provider;
 
   @override
-  _i64.ViewModelFactory<_i65.ZanshinAppViewModel> get() =>
+  _i65.ViewModelFactory<_i66.ZanshinAppViewModel> get() =>
       ({
-        required _i64.ViewModelWidgetBuilder<_i65.ZanshinAppViewModel> builder,
-        _i60.Widget? child,
-        _i64.ViewModelErrorBuilder? error,
-        _i64.ViewModelInitializer<_i65.ZanshinAppViewModel>? init,
+        required _i65.ViewModelWidgetBuilder<_i66.ZanshinAppViewModel> builder,
+        _i61.Widget? child,
+        _i65.ViewModelErrorBuilder? error,
+        _i65.ViewModelInitializer<_i66.ZanshinAppViewModel>? init,
         _i20.Key? key,
-        _i60.Widget? loading,
-      }) => _i64.ViewModelBuilder<_i65.ZanshinAppViewModel>(
+        _i61.Widget? loading,
+      }) => _i65.ViewModelBuilder<_i66.ZanshinAppViewModel>(
         key: key,
         viewModelProvider: _zanshinAppViewModel$Provider,
         init: init,
@@ -2412,21 +2424,21 @@ class _ViewModelFactoryOfZanshinAppViewModel$Provider
 }
 
 class _WindowAppearanceSync$Provider
-    implements _i10.Provider<_i66.WindowAppearanceSync> {
+    implements _i10.Provider<_i67.WindowAppearanceSync> {
   _WindowAppearanceSync$Provider(this._settingsStore$Provider);
 
   final _SettingsStore$Provider _settingsStore$Provider;
 
-  late final _i66.WindowAppearanceSync _singleton = _create();
+  late final _i67.WindowAppearanceSync _singleton = _create();
 
-  _i66.WindowAppearanceSync _create() =>
-      _i66.WindowAppearanceSync(_settingsStore$Provider.get());
+  _i67.WindowAppearanceSync _create() =>
+      _i67.WindowAppearanceSync(_settingsStore$Provider.get());
 
   @override
-  _i66.WindowAppearanceSync get() => _singleton;
+  _i67.WindowAppearanceSync get() => _singleton;
 }
 
-class _ZanshinAppFactory$Factory implements _i67.ZanshinAppFactory {
+class _ZanshinAppFactory$Factory implements _i68.ZanshinAppFactory {
   const _ZanshinAppFactory$Factory(
     this._homePageFactory$Provider,
     this._zanshinWindowRootFactory$Provider,
@@ -2437,7 +2449,7 @@ class _ZanshinAppFactory$Factory implements _i67.ZanshinAppFactory {
   final _ZanshinWindowRootFactory$Provider _zanshinWindowRootFactory$Provider;
 
   @override
-  _i67.ZanshinApp create({_i20.Key? key}) => _i67.ZanshinApp(
+  _i68.ZanshinApp create({_i20.Key? key}) => _i68.ZanshinApp(
     homePageFactory: _homePageFactory$Provider.get(),
     rootFactory: _zanshinWindowRootFactory$Provider.get(),
     key: key,
@@ -2445,7 +2457,7 @@ class _ZanshinAppFactory$Factory implements _i67.ZanshinAppFactory {
 }
 
 class _ZanshinAppFactory$Provider
-    implements _i10.Provider<_i67.ZanshinAppFactory> {
+    implements _i10.Provider<_i68.ZanshinAppFactory> {
   _ZanshinAppFactory$Provider(
     this._homePageFactory$Provider,
     this._zanshinWindowRootFactory$Provider,
@@ -2455,17 +2467,17 @@ class _ZanshinAppFactory$Provider
 
   final _ZanshinWindowRootFactory$Provider _zanshinWindowRootFactory$Provider;
 
-  late final _i67.ZanshinAppFactory _factory = _ZanshinAppFactory$Factory(
+  late final _i68.ZanshinAppFactory _factory = _ZanshinAppFactory$Factory(
     _homePageFactory$Provider,
     _zanshinWindowRootFactory$Provider,
   );
 
   @override
-  _i67.ZanshinAppFactory get() => _factory;
+  _i68.ZanshinAppFactory get() => _factory;
 }
 
 class _ZanshinAppViewModel$Provider
-    implements _i10.Provider<_i65.ZanshinAppViewModel> {
+    implements _i10.Provider<_i66.ZanshinAppViewModel> {
   const _ZanshinAppViewModel$Provider(
     this._settingsStore$Provider,
     this._installedCodeFonts$Provider,
@@ -2476,7 +2488,7 @@ class _ZanshinAppViewModel$Provider
   final _InstalledCodeFonts$Provider _installedCodeFonts$Provider;
 
   @override
-  _i65.ZanshinAppViewModel get() => _i65.ZanshinAppViewModel(
+  _i66.ZanshinAppViewModel get() => _i66.ZanshinAppViewModel(
     _settingsStore$Provider.get(),
     _installedCodeFonts$Provider.get(),
   );
@@ -2525,7 +2537,7 @@ class _ZanshinApplication$Provider
 }
 
 class _ZanshinWindowRootFactory$Factory
-    implements _i68.ZanshinWindowRootFactory {
+    implements _i69.ZanshinWindowRootFactory {
   const _ZanshinWindowRootFactory$Factory(
     this._viewModelFactoryOfZanshinAppViewModel$Provider,
     this._activeWindowTracker$Provider,
@@ -2540,12 +2552,12 @@ class _ZanshinWindowRootFactory$Factory
   final _IconRegistry$Provider _iconRegistry$Provider;
 
   @override
-  _i68.ZanshinWindowRoot create({
+  _i69.ZanshinWindowRoot create({
     required String windowKey,
-    required _i60.Widget child,
+    required _i61.Widget child,
     bool? sizeToContent,
     _i20.Key? key,
-  }) => _i68.ZanshinWindowRoot(
+  }) => _i69.ZanshinWindowRoot(
     viewModelFactory: _viewModelFactoryOfZanshinAppViewModel$Provider.get(),
     tracker: _activeWindowTracker$Provider.get(),
     icons: _iconRegistry$Provider.get(),
@@ -2557,7 +2569,7 @@ class _ZanshinWindowRootFactory$Factory
 }
 
 class _ZanshinWindowRootFactory$Provider
-    implements _i10.Provider<_i68.ZanshinWindowRootFactory> {
+    implements _i10.Provider<_i69.ZanshinWindowRootFactory> {
   _ZanshinWindowRootFactory$Provider(
     this._viewModelFactoryOfZanshinAppViewModel$Provider,
     this._activeWindowTracker$Provider,
@@ -2571,7 +2583,7 @@ class _ZanshinWindowRootFactory$Provider
 
   final _IconRegistry$Provider _iconRegistry$Provider;
 
-  late final _i68.ZanshinWindowRootFactory _factory =
+  late final _i69.ZanshinWindowRootFactory _factory =
       _ZanshinWindowRootFactory$Factory(
         _viewModelFactoryOfZanshinAppViewModel$Provider,
         _activeWindowTracker$Provider,
@@ -2579,18 +2591,18 @@ class _ZanshinWindowRootFactory$Provider
       );
 
   @override
-  _i68.ZanshinWindowRootFactory get() => _factory;
+  _i69.ZanshinWindowRootFactory get() => _factory;
 }
 
-class _ZanshinWorker$Provider implements _i10.Provider<_i69.ZanshinWorker> {
+class _ZanshinWorker$Provider implements _i10.Provider<_i70.ZanshinWorker> {
   _ZanshinWorker$Provider(this._module);
 
   final _i3.BootModule _module;
 
-  late final _i69.ZanshinWorker _singleton = _create();
+  late final _i70.ZanshinWorker _singleton = _create();
 
-  _i69.ZanshinWorker _create() => _module.worker();
+  _i70.ZanshinWorker _create() => _module.worker();
 
   @override
-  _i69.ZanshinWorker get() => _singleton;
+  _i70.ZanshinWorker get() => _singleton;
 }

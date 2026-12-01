@@ -20,7 +20,7 @@ import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_controls.dart';
 import 'package:zanshin/src/features/graph/new_change_button.dart';
 import 'package:zanshin/src/features/home/home_page.dart';
-import 'package:zanshin/src/features/home/project_scope.dart' show GraphSourceOf, RefListSourceOf;
+import 'package:zanshin/src/features/home/project_scope.dart' show GraphSourceOf, RefListSourceOf, RemoteSyncOf;
 import 'package:zanshin/src/features/projects/project_capsule.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
@@ -38,6 +38,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/fake_projects.dart';
+import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/recording_shell.dart';
 import '../../helpers/scripted_graph_source.dart';
@@ -82,8 +83,9 @@ void main() {
 
   /// Pumps the DI graph's home page over a fresh settings store and the graph's project session on fake repositories
   /// ([repos], a fresh one when null) in a 1440 × 900 window showing [appearance], wrapped by [wrap]; returns the
-  /// session, which [before] sees first. The graph is published to [activeGraph], the graph's. [graphSources] and
-  /// [refListSources] replace what the graph and the Bookmarks and Tags lists read, the app's when null.
+  /// session, which [before] sees first. The graph is published to [activeGraph], the graph's. [graphSources],
+  /// [refListSources] and [remoteSyncs] replace what the graph, the Bookmarks and Tags lists and the sync read, the
+  /// app's when null.
   Future<ProjectSession> pumpHome(
     WidgetTester tester, {
     ZsAppearance appearance = const ZsAppearance(),
@@ -92,11 +94,17 @@ void main() {
     AsyncValueSetter<ProjectSession>? before,
     GraphSourceOf? graphSources,
     RefListSourceOf? refListSources,
+    RemoteSyncOf? remoteSyncs,
   }) async {
     useShellWindow(tester);
     final TestComponent component = await testComponent(
       tester,
-      testModule: TestModule(repos: repos, graphSources: graphSources, refListSources: refListSources),
+      testModule: TestModule(
+        repos: repos,
+        graphSources: graphSources,
+        refListSources: refListSources,
+        remoteSyncs: remoteSyncs,
+      ),
     );
     final ProjectSession session = component.session;
     addTearDown(session.dispose);
@@ -232,6 +240,41 @@ void main() {
     expect(emptyIsland, findsNWidgets(3));
     final State shellAfterClose = tester.state(floatingShell);
     expect(shellAfterClose, sameShell, reason: 'closing remounts no shell');
+  });
+
+  testWidgets('a switch and a close during a fetch that never ends return at once and cancel the fetch', (
+    tester,
+  ) async {
+    final remotes = FakeRemoteSync()..fetchGate = Completer<void>();
+    final repos = FakeProjectRepos();
+    final ProjectSession session = await pumpHome(tester, repos: repos, remoteSyncs: (_, _) => remotes);
+    await tester.runAsync(() => session.open('/r/zanshin'));
+    await tester.pump();
+    await tester.pump();
+    // The worker closes a handle only after its running call: its close waits as long as the fetch does.
+    repos.closeGate = Completer<void>();
+    addTearDown(repos.closeGate!.complete);
+
+    unawaited(activeGraph.value!.sync!.fetch());
+    await settle(tester, () => session.current?.status == ProjectStatus.syncing);
+    expect(remotes.log, <String>['fetch']);
+    var switched = false;
+    unawaited(session.open('/r/jj').then((_) => switched = true));
+    await settle(tester, () => switched);
+    expect(session.current?.path, '/r/jj');
+    expect(remotes.log, <String>['fetch', 'cancel fetch']);
+    expect(repos.log, contains('close /r/zanshin'));
+
+    await tester.pump();
+    unawaited(activeGraph.value!.sync!.fetch());
+    await settle(tester, () => session.current?.status == ProjectStatus.syncing);
+    var closed = false;
+    unawaited(session.closeProject().then((_) => closed = true));
+    await settle(tester, () => closed);
+    expect(session.current, isNull);
+    expect(remotes.log, <String>['fetch', 'cancel fetch', 'fetch', 'cancel fetch']);
+    expect(repos.log, contains('close /r/jj'));
+    expect(find.bySemanticsIdentifier('sync-toast'), findsNothing, reason: 'a cancelled fetch shows no toast');
   });
 
   testWidgets("Edit › Find's binding focuses the graph search field", (tester) async {
@@ -518,24 +561,30 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
-  testWidgets('Story 11.22: Track acts on the converted repository even after a switch to another one', (tester) async {
-    final repos = FakeProjectRepos()..creationTrackable['/r/two'] = const <String>['main@origin'];
-    final ProjectSession session = await pumpHome(tester, repos: repos);
+  for (final (String how, AsyncValueSetter<ProjectSession> leave) in <(String, AsyncValueSetter<ProjectSession>)>[
+    ('a switch to another project', (session) => session.open('/r/other')),
+    ('closing the project', (session) => session.closeProject()),
+  ]) {
+    testWidgets('the "Opened" toast with Track goes with its repository on $how', (tester) async {
+      final repos = FakeProjectRepos()..creationTrackable['/r/two'] = const <String>['main@origin'];
+      final ProjectSession session = await pumpHome(tester, repos: repos);
 
-    await tester.runAsync(() => session.convert('/r/two'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    final VoidCallback track = tester.widget<ZsToast>(find.byType(ZsToast)).actions.single.onPressed;
+      await tester.runAsync(() => session.convert('/r/two'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.bySemanticsIdentifier('project-toast'), findsOneWidget);
 
-    await tester.runAsync(() => session.open('/r/other'));
-    await tester.pump();
-    track();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(repos.log.where((entry) => entry.startsWith('track')), <String>['track /r/two main@origin']);
-    await tester.pump(const Duration(seconds: 7));
-    await tester.pump(const Duration(milliseconds: 300));
-  });
+      await tester.runAsync(() => leave(session));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.bySemanticsIdentifier('project-toast'),
+        findsNothing,
+        reason: 'its Track would run on a closed handle',
+      );
+      expect(repos.log.where((entry) => entry.startsWith('track')), isEmpty);
+    });
+  }
 
   testWidgets('a report the session holds before the window mounts shows once it mounts, and is taken', (tester) async {
     const warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.');

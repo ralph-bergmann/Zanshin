@@ -26,6 +26,9 @@ class HomePageViewModel extends ChangeNotifier {
   /// The project capsule's menu, kept across project switches as the capsule is.
   final capsuleMenu = ProjectCapsuleMenu();
 
+  /// The report toasts that may still show, with the repository each is about.
+  final _reported = <(ShellToastEntry, ProjectRepo?)>[];
+
   /// The window's toast queue, while the reports show in it.
   ShellToasts? _toasts;
 
@@ -48,6 +51,7 @@ class HomePageViewModel extends ChangeNotifier {
   void showOpenReports(ShellToasts toasts) {
     if (_toasts == null) {
       _session.openReport.addListener(_report);
+      _session.addListener(_repoChanged);
     }
     _toasts = toasts;
     // After this frame: showing notifies the toast slot's builder, which may not build during this one.
@@ -63,9 +67,29 @@ class HomePageViewModel extends ChangeNotifier {
     _disposed = true;
     if (_toasts != null) {
       _session.openReport.removeListener(_report);
+      _session.removeListener(_repoChanged);
     }
     capsuleMenu.dispose();
     super.dispose();
+  }
+
+  /// A report toast goes once its repository is no longer the open one: its Track would run on a closed handle.
+  void _repoChanged() {
+    final ShellToasts? toasts = _toasts;
+    if (toasts == null) {
+      return;
+    }
+    _reported.removeWhere((reported) {
+      final (ShellToastEntry entry, ProjectRepo? repo) = reported;
+      if (!toasts.shows(entry)) {
+        return true;
+      }
+      if (identical(repo, _session.repo)) {
+        return false;
+      }
+      toasts.dismiss(entry);
+      return true;
+    });
   }
 
   void _report() {
@@ -74,23 +98,25 @@ class HomePageViewModel extends ChangeNotifier {
     }
     final ShellToasts toasts = _toasts!;
     final ProjectOpenReport report = _session.takeOpenReport()!;
-    // Story 11.22: Track acts in the repository the report is about, even after a later switch.
+    // Track acts in the repository the report is about; the toast goes when that repository closes.
     final ProjectRepo? repo = _session.repo;
-    toasts.show(
-      ShellToastEntry(
-        tone: report.trackableRemoteBookmarks.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
-        stays: report.warnings.isNotEmpty,
-        build: (context, dismiss) => openReportToast(
-          context,
-          report,
-          onTrack: () {
-            dismiss();
-            unawaited(_track(toasts, repo, report.trackableRemoteBookmarks));
-          },
-          onDismiss: dismiss,
-        ),
+    final entry = ShellToastEntry(
+      tone: report.trackableRemoteBookmarks.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
+      stays: report.warnings.isNotEmpty,
+      build: (context, dismiss) => openReportToast(
+        context,
+        report,
+        onTrack: () {
+          dismiss();
+          unawaited(_track(toasts, repo, report.trackableRemoteBookmarks));
+        },
+        onDismiss: dismiss,
       ),
     );
+    _reported
+      ..retainWhere((reported) => toasts.shows(reported.$1))
+      ..add((entry, repo));
+    toasts.show(entry);
   }
 
   /// `jj bookmark track` of [symbols] in [repo]; a failure shows jj's text (else the error) as an error toast.

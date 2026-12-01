@@ -300,7 +300,7 @@ class AppMenuModel extends ChangeNotifier {
     label: s.menuChange,
     menus: <PlatformMenuItem>[
       _changeVerbs(s, m),
-      _syncGroup(s, m.ready?.sync),
+      _syncGroup(s, m.projectKey ? m.ready?.sync : null),
     ],
   );
 
@@ -323,7 +323,7 @@ class AppMenuModel extends ChangeNotifier {
         ),
         PlatformMenuItem(
           label: named == null ? s.menuSquash : s.menuSquashTarget(named),
-          onSelected: switch (m.ready?.squash) {
+          onSelected: switch (m.projectKey ? m.ready?.squash : null) {
             final ValueChanged<String> squash when target != null => () => squash(target),
             _ => m.change((id) => GraphSquash(revision: id)),
           },
@@ -377,12 +377,12 @@ class AppMenuModel extends ChangeNotifier {
             PlatformMenuItem(
               label: s.menuGoSelection,
               shortcut: const SingleActivator(LogicalKeyboardKey.keyJ, meta: true),
-              onSelected: m.selected == null ? null : model!.scrollToSelection,
+              onSelected: !m.projectKey || m.selected == null ? null : model!.scrollToSelection,
             ),
             PlatformMenuItem(
               label: s.menuGoWorkingCopy,
               shortcut: const SingleActivator(LogicalKeyboardKey.keyJ, meta: true, shift: true),
-              onSelected: m.atNode == null ? null : model!.scrollToWorkingCopy,
+              onSelected: !m.projectKey || m.atNode == null ? null : model!.scrollToWorkingCopy,
             ),
           ],
         ),
@@ -600,9 +600,11 @@ class AppMenuModel extends ChangeNotifier {
     final ({String? parent, String? child}) go = selectedNode == null
         ? (parent: null, child: null)
         : _goTargets(layout!, selectedNode);
+    final String? key = _keyWindow;
     return _MenuState(
-      key: _keyWindow,
+      key: key,
       projectSheet: projectSheet,
+      projectKey: key == mainWindowKey,
       ready: ready,
       model: model,
       target: target,
@@ -712,7 +714,7 @@ class AppMenuModel extends ChangeNotifier {
 
   /// View: the layout, the card toggles, the tools, Zoom and full screen.
   PlatformMenu _viewMenu(AppLocalizations s, _MenuState m) {
-    final GraphPreferences? preferences = m.ready?.preferences;
+    final GraphPreferences? preferences = m.projectKey ? m.ready?.preferences : null;
     return PlatformMenu(
       label: s.menuView,
       menus: <PlatformMenuItem>[
@@ -836,6 +838,7 @@ class _MenuState {
   const _MenuState({
     required this.key,
     required this.projectSheet,
+    required this.projectKey,
     required this.ready,
     required this.model,
     required this.target,
@@ -855,6 +858,10 @@ class _MenuState {
 
   /// Whether a sheet shows in the project window.
   final bool projectSheet;
+
+  /// Whether the project window is key: the graph's Change, Go and View items act only then, so a shortcut pressed in
+  /// another window never changes the graph.
+  final bool projectKey;
 
   /// The bound graph while its items may act.
   final GraphMenuBinding? ready;
@@ -892,17 +899,19 @@ class _MenuState {
   /// Window › Projects and File › All Projects.
   final VoidCallback openProjects;
 
-  /// [action] on the target; grey without one, and while the target is @ when [notOnAt].
+  /// [action] on the target; grey without one, while the target is @ when [notOnAt], and without [projectKey].
   VoidCallback? change(GraphActionFor action, {bool notOnAt = false}) {
     final String? target = this.target;
     final GraphViewModel? model = this.model;
-    return target == null || (notOnAt && targetIsAt) ? null : AppMenuModel._run(() => model!.run(action(target)));
+    return !projectKey || target == null || (notOnAt && targetIsAt)
+        ? null
+        : AppMenuModel._run(() => model!.run(action(target)));
   }
 
-  /// Selects and reveals [key]; grey without one.
+  /// Selects and reveals [key]; grey without one, and without [projectKey].
   VoidCallback? goTo(String? key) {
     final GraphViewModel? model = this.model;
-    return key == null
+    return !projectKey || key == null
         ? null
         : () {
             model!

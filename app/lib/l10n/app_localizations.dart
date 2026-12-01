@@ -268,6 +268,42 @@ abstract class AppLocalizations {
   /// **'{path} stays on disk; only the list forgets it.'**
   String removeProjectBody(String path);
 
+  /// Title of the sheet asking before the Projects window closes while a clone runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Close while the clone runs?'**
+  String get projectsCloseCloneTitle;
+
+  /// Body of the sheet asking before the Projects window closes while a clone runs; the URL and the folder are shown in monospace.
+  ///
+  /// In en, this message translates to:
+  /// **'{url} into {folder}'**
+  String projectsCloseCloneBody(String url, String folder);
+
+  /// Title of the sheet asking before the Projects window closes while a jj repository is created in a folder or a Git repository is converted; its body is the folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Close while the project is created?'**
+  String get projectsCloseCreationTitle;
+
+  /// Destructive button of the close sheet: stops the running clone and closes the Projects window.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop Clone'**
+  String get projectsCloseStopClone;
+
+  /// Button of the close sheet: the Projects window closes once the clone or creation ends.
+  ///
+  /// In en, this message translates to:
+  /// **'Close When Done'**
+  String get projectsCloseWhenDone;
+
+  /// Default button of the close sheet (Esc): only the sheet closes.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Open'**
+  String get projectsCloseKeepOpen;
+
   /// Placeholder and name of the clone form's URL field.
   ///
   /// In en, this message translates to:

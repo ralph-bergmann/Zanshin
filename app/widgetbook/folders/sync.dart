@@ -616,6 +616,7 @@ class _SheetModel extends ChangeNotifier {
         ),
         change: (id: 'ovknlmro', rev: '@'),
         onPushed: (_) {},
+        fetch: () async {},
       );
 
   final _Sheet sheet;

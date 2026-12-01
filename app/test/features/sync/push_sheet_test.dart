@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:zanshin/src/features/graph/graph_name_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
@@ -364,6 +365,28 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(note(tester, 'push-error'), 'Invalid revset\nDid you mean `main`?\nsecond hint');
+      rig.dispose();
+    });
+
+    testWidgets('a push that fails with an error that is not jj\'s leaves pushing and shows it', (tester) async {
+      final _Rig rig = await open(tester);
+      rig.sync.pushAnswer = (request) => request.dryRun ? _bare(request) : throw StateError('the worker is gone');
+      final logged = <String>[];
+      final StreamSubscription<LogRecord> logs = Logger.root.onRecord.listen((record) => logged.add(record.message));
+      addTearDown(logs.cancel);
+      await tester.tap(_id('push-submit'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(note(tester, 'push-error'), 'Bad state: the worker is gone');
+      expect(logged, contains('the push failed: StateError'), reason: 'the log names what failed, not its text');
+      final ZsButton push = tester.widget<ZsButton>(
+        find.ancestor(of: _id('push-submit'), matching: find.byType(ZsButton)).first,
+      );
+      expect(push.busy, isFalse, reason: 'the sheet is no longer pushing');
+      final ZsButton cancel = tester.widget<ZsButton>(
+        find.ancestor(of: _id('push-cancel'), matching: find.byType(ZsButton)).first,
+      );
+      expect(cancel.onPressed, isNotNull);
       rig.dispose();
     });
   });

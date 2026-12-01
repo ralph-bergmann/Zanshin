@@ -95,6 +95,21 @@
     "description": "Confirmation body before a project is removed; the path is shown in monospace.",
     "placeholders": {"path": {"type": "String", "example": "~/code/zanshin"}}
   },
+  "projectsCloseCloneTitle": "Close while the clone runs?",
+  "@projectsCloseCloneTitle": {"description": "Title of the sheet asking before the Projects window closes while a clone runs."},
+  "projectsCloseCloneBody": "{url} into {folder}",
+  "@projectsCloseCloneBody": {
+    "description": "Body of the sheet asking before the Projects window closes while a clone runs; the URL and the folder are shown in monospace.",
+    "placeholders": {"url": {"type": "String", "example": "https://github.com/jj-vcs/jj.git"}, "folder": {"type": "String", "example": "~/code/jj"}}
+  },
+  "projectsCloseCreationTitle": "Close while the project is created?",
+  "@projectsCloseCreationTitle": {"description": "Title of the sheet asking before the Projects window closes while a jj repository is created in a folder or a Git repository is converted; its body is the folder."},
+  "projectsCloseStopClone": "Stop Clone",
+  "@projectsCloseStopClone": {"description": "Destructive button of the close sheet: stops the running clone and closes the Projects window."},
+  "projectsCloseWhenDone": "Close When Done",
+  "@projectsCloseWhenDone": {"description": "Button of the close sheet: the Projects window closes once the clone or creation ends."},
+  "projectsCloseKeepOpen": "Keep Open",
+  "@projectsCloseKeepOpen": {"description": "Default button of the close sheet (Esc): only the sheet closes."},
   "cloneUrl": "Repository URL",
   "@cloneUrl": {"description": "Placeholder and name of the clone form's URL field."},
   "cloneDestination": "Destination",

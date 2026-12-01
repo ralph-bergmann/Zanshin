@@ -13,6 +13,9 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 
 import '../../helpers/fake_projects.dart';
 
+/// Long beyond any disk write: a call still out after it waits on something held.
+const _held = Duration(seconds: 5);
+
 void main() {
   late Directory dir;
   late SettingsStore store;
@@ -342,6 +345,27 @@ void main() {
       expect(registry.entry('/r/a')!.bookmark, 'fix');
       await session.closeProject();
       expect(repos.log.where((line) => line.startsWith('close')), hasLength(1));
+    });
+
+    test("a switch and a close return while the old handle's close waits on its running call", () async {
+      await register(<String>['/r/a', '/r/b']);
+      await session.open('/r/a');
+      repos.closeGate = Completer<void>();
+
+      // The settings store writes to disk: a timeout, not an emptied event queue, tells waiting from slow.
+      await session.open('/r/b').timeout(_held);
+      expect(session.current?.path, '/r/b');
+      expect(repos.log, contains('close /r/a'), reason: 'the close is asked for at once');
+      expect(repos.repoAt('/r/a').closed, isFalse);
+
+      await session.closeProject().timeout(_held);
+      expect(session.current, isNull);
+      expect(repos.log, contains('close /r/b'));
+
+      repos.closeGate!.complete();
+      await pumpEventQueue();
+      expect(repos.repoAt('/r/a').closed, isTrue);
+      expect(repos.repoAt('/r/b').closed, isTrue);
     });
   });
 
@@ -736,6 +760,64 @@ void main() {
       expect(warnings, isEmpty);
       expect(registry.value.projects, isEmpty);
     });
+
+    test('a running clone holds no open, close or switch; it still opens when it ends', () async {
+      await register(<String>['/r/a', '/r/b']);
+      repos.cloneGate = Completer<void>();
+      final Future<ProjectOpenOutcome> cloned = session.clone(
+        url: 'https://example.com/repo.git',
+        destination: '${dir.path}/repo',
+      );
+      await pumpEventQueue();
+
+      // The settings store writes to disk: a timeout, not an emptied event queue, tells waiting from slow.
+      await session.open('/r/a').timeout(_held);
+      await session.closeProject().timeout(_held);
+      await session.open('/r/b').timeout(_held);
+      expect(session.current?.path, '/r/b');
+
+      repos.cloneGate!.complete();
+      expect(await cloned, isA<ProjectOpened>());
+      expect(session.current?.path, endsWith('/repo'), reason: 'the clone switches when it ends');
+      expect(repos.repoAt('/r/b').closed, isTrue);
+    });
+
+    test(
+      'a clone that ends after another project opened asks to leave it; refused, the clone is only listed',
+      () async {
+        await register(<String>['/r/a']);
+        var asked = 0;
+        final guarded = ProjectSession(
+          registry: registry,
+          repos: repos,
+          clock: () => now,
+          mayLeave: () async {
+            asked++;
+            return false;
+          },
+        );
+        addTearDown(guarded.dispose);
+        repos.cloneGate = Completer<void>();
+        final Future<ProjectOpenOutcome> cloned = guarded.clone(
+          url: 'https://example.com/repo.git',
+          destination: '${dir.path}/repo',
+        );
+        await pumpEventQueue();
+        await guarded.open('/r/a').timeout(_held);
+        expect(asked, 0, reason: 'nothing was open to leave yet');
+
+        repos.cloneGate!.complete();
+        final ProjectOpenOutcome outcome = await cloned;
+        expect(asked, 1, reason: '/r/a opened while the clone ran');
+        expect(outcome, isA<ProjectAdded>());
+        expect(guarded.current?.path, '/r/a');
+        final String clonePath = (outcome as ProjectAdded).path;
+        expect(registry.registered(clonePath), isNotNull);
+        await pumpEventQueue();
+        expect(repos.opened.last.path, endsWith('/repo'));
+        expect(repos.opened.last.closed, isTrue, reason: "the clone's handle is not kept");
+      },
+    );
 
     test('a clone into a folder listed under another spelling keeps that one entry', () async {
       final String real = (await Directory('${dir.path}/real').create()).resolveSymbolicLinksSync();
