@@ -33,6 +33,8 @@ deferred:
     evidence: |-
       design_system/ holds the tokens, content.css, DiffHunk.prompt.md and "Synced through #42"; the publish needs a console session.
     severity: low
+    resolved: >-
+      2026-12-01 — fixed (console session): design-artifacts A and B ran; Design System artifact version 64, Zanshin canvas version 81.
   - summary: >-
       The witness "picking the tied part under -w and splitting gives the same file as picking A and B in the exact view" is checked on the composer's split selection only, not against a real worker.
     evidence: |-
