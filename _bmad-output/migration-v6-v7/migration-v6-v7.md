@@ -123,8 +123,11 @@ The ids keep the v6 epic numbers, so "14.3" stays "14.3".
   - `covers`: the epic `R` ids of the findings it owns.
   - `after`: from its "Depends on" line and the `needs` notes in `sprint-status.yaml`.
   - `risk = "high"` for 14.3 (holds the one finding rated high); otherwise `low` unless the text says more.
-  - `hitl = true` where a person does part of the work (a design round or a decision by Ralph:
-    14.3, 14.17, 14.18, 14.20); otherwise `false`.
+  - `hitl = true` where a person does part of the work (one item waits on Ralph's go after a design
+    round: 14.4, 14.17, 14.18, 14.20); otherwise `false`. (Corrected during the run: the draft named
+    14.3 instead of 14.4; 14.3 waits on no one.)
+  - `after`: only the stories `sprint-status.yaml` names as "Braucht" (14.10, 14.11, 14.13, 14.14,
+    14.15, 14.24); the rest of the epic's sequencing is the table order and a Notes line.
   - `refine = true` for every entry: Epic 14 writes full acceptance criteria per story when it is
     scheduled.
   - `v6_key` = its `sprint-status.yaml` key.

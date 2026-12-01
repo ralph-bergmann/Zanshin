@@ -1,0 +1,56 @@
+# Epic 8's stories, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Produce an unsigned `Zanshin.app` for local development"
+description = '''
+As a developer iterating on Zanshin locally,
+I want `cargo make build` to produce an unsigned, unnotarized `.app` bundle that opens a test repo, exercises the FFI surface, and fires the watcher callback,
+So that the WIP scaffold is observable as a working macOS application without any release-grade overhead.
+
+**Acceptance Criteria:**
+
+**Given** the workspace from Epic 1 + the artefacts from Epics 2–7
+**When** `cargo make build` is invoked from a clean checkout
+**Then** the build succeeds end-to-end (Rust workspace + Dart Hooks + Flutter macOS build)
+**And** the output is `app/build/macos/Build/Products/Release/Zanshin.app` (unsigned, unnotarized)
+**And** the build does NOT shell out to `codesign`, `notarytool`, or any signing/notarization tooling.
+
+**Given** the unsigned `.app`
+**When** double-clicked on a developer's macOS machine
+**Then** macOS Gatekeeper warns the user (expected — unsigned app)
+**And** with `xattr -d com.apple.quarantine` (or right-click → Open) the app launches.
+
+**Given** the running app
+**When** it opens a known test fixture repo
+**Then** the FFI surface (read path) returns valid JSON
+**And** the watcher fires at least one Dart callback when the repo's `op_heads/heads/` is mutated
+**And** the diagnostics API returns the WIP-minimal `{ app_version, git_sha, log_path }` payload.
+
+**Given** the Makefile.toml `build` target
+**When** inspected
+**Then** it documents (via comments) that the `sign`, `notarize`, `release` targets are deferred — pointer to PRD § 4.7
+**And** stub targets (`cargo make sign`, `cargo make notarize`, `cargo make release`) either are absent or print a "deferred — see PRD § 4.7" message and exit non-zero.
+
+**Edge case — Hardened-runtime entitlements:**
+
+**Given** the unsigned `.app` still has `Info.plist` entitlements declared (placeholder values from Story 1.2)
+**When** launched in WIP
+**Then** the placeholder entitlements do not block local execution
+**And** real entitlement values are populated when codesigning lands in the release phase.
+
+**Edge case — `flutter run` parity:**
+
+**Given** Ralph also uses `flutter run -d macos` for UI iteration
+**When** that command runs (after `cargo make build` has produced the cdylib)
+**Then** the running app behaves identically to the bundled `.app`
+**And** both paths consume the same `bindings.dart` + `zanshin_ffi.dylib`.
+'''
+verify = "`cargo make build` on a clean checkout produces an unsigned Zanshin.app that opens a fixture repository."
+covers = ["R1"]
+after = []
+hitl = false
+risk = "low"
+refine = true
+v6_key = "8-1-produce-an-unsigned-zanshin-app-for-local-development"
