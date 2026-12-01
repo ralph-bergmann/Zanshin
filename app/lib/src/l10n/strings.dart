@@ -12,8 +12,8 @@ import '../../l10n/app_localizations.dart';
 export '../../l10n/app_localizations.dart' show AppLocalizations;
 
 /// The localization delegates every window's `MaterialApp` registers (Story 11.16): the app's and `zanshin_ui`'s
-/// strings. Not `AppLocalizations.localizationsDelegates`, whose `GlobalMaterialLocalizations` is
-/// `package:flutter/material`'s, not `material_ui`'s.
+/// strings. Not `AppLocalizations.localizationsDelegates`, which also registers `material_ui`'s
+/// `GlobalMaterialLocalizations.delegates`; the windows keep Material's default (English) strings.
 const zanshinLocalizationsDelegates = <LocalizationsDelegate<Object>>[
   AppLocalizations.delegate,
   ZsLocalizations.delegate,
@@ -41,7 +41,7 @@ AppLocalizations platformStrings() {
 
 final _platformStrings = <Locale, AppLocalizations>{};
 
-/// Loads `intl`'s date data once, before the first `DateFormat` (Story 11.16): no window registers flutter's
+/// Loads `intl`'s date data once, before the first `DateFormat` (Story 11.16): no window registers a
 /// `GlobalMaterialLocalizations`, which would load it.
 void ensureDateFormatting() {
   if (!_dateFormattingLoaded) {

@@ -2014,6 +2014,36 @@ void main() {
       expect(shape(diffBlockRows(block)), <String>['removed 1 null p0', 'context 2 1', 'changed 3 3 p0']);
     });
 
+    test('the tied fixture at -w: two parts; the moved o line, exact context, takes the part above, right before the '
+        "tied part's m line", () {
+      final DiffBlock block = diffBlocks(_tiedExact(), _tiedIgnoring()).single;
+      expect(block.parts, <List<HunkKey>>[
+        <HunkKey>[_tiedS0],
+        <HunkKey>[_tiedS1, _tiedS2],
+      ]);
+      final List<DiffRow> rows = diffBlockRows(block);
+      expect(shape(rows), <String>[
+        'changed 1 1 p0',
+        'context 2 2',
+        'removed 3 null p0',
+        'added null 3 p1',
+        'context 4 4 p1',
+        'added null 5 p1',
+      ]);
+      expect(
+        <bool>[for (final DiffLineRow row in rows.whereType<DiffLineRow>()) row.joined],
+        <bool>[
+          false,
+          false,
+          true,
+          false,
+          false,
+          true,
+        ],
+        reason: 'the moved o line, both its sides, is joined',
+      );
+    });
+
     test('without the ignoring read every exact line shows with its part', () {
       expect(shape(exactRows(farHunk)), <String>['changed 1 1 p0', 'changed 6 6 p1']);
     });
@@ -2295,6 +2325,182 @@ void main() {
         expect(find.bySemanticsIdentifier('inspector-part-check'), findsNWidgets(2), reason: 'A+B and C');
       });
     }
+
+    testWidgets("side by side at -w with the tied part picked: the row pairing the moved o line with the tied part's m "
+        "line carries the tied part's picked strip and its checkbox; a→A its own unpicked strip", (tester) async {
+      await tester.pumpWidget(
+        wsView(
+          exact: _tiedExact(),
+          ignoring: _tiedIgnoring(),
+          picked: <HunkKey>{_tiedS1, _tiedS2},
+          layout: DiffLayoutSetting.sideBySide,
+        ),
+      );
+      final Finder checks = find.bySemanticsIdentifier('inspector-part-check');
+      final Finder paired = _rowOf('m1 m2 m3 m4', DiffLayoutSetting.sideBySide);
+      final Finder first = _rowOf('A', DiffLayoutSetting.sideBySide);
+      expect(
+        find.descendant(of: paired, matching: find.text('o1 o2 o3 o4')),
+        findsOneWidget,
+        reason: 'one row',
+      );
+      expect(_stripOf(tester, paired)?.pick, ZsColors.night.accentLine, reason: "the tied part's picked strip");
+      expect(
+        find.descendant(of: paired, matching: checks),
+        findsOneWidget,
+        reason: "the tied part's checkbox",
+      );
+      expect(_stripOf(tester, first)?.pick.a, 0, reason: 'a→A is not picked');
+      expect(find.descendant(of: first, matching: checks), findsOneWidget);
+      expect(checks, findsNWidgets(2));
+    });
+
+    testWidgets("side by side, a joined cell alone keeps its part: the tied fixture's added o line (new 5) carries the "
+        "tied part's picked strip", (tester) async {
+      await tester.pumpWidget(
+        wsView(
+          exact: _tiedExact(),
+          ignoring: _tiedIgnoring(),
+          picked: <HunkKey>{_tiedS1, _tiedS2},
+          layout: DiffLayoutSetting.sideBySide,
+        ),
+      );
+      // The o line shows twice, old 3 (left, paired with the m line) and new 5 (right, alone): the last is new 5.
+      final Finder alone = find
+          .ancestor(of: find.text('o1 o2 o3 o4').last, matching: find.byType(IntrinsicHeight))
+          .first;
+      expect(
+        find.descendant(of: alone, matching: find.text('5')),
+        findsOneWidget,
+        reason: 'the row of new 5',
+      );
+      expect(_stripOf(tester, alone)?.pick, ZsColors.night.accentLine);
+    });
+
+    // Exact: old `c P x Q z` → new `c x R z`: P removed (S0), Q→R (S1). The `-w` read is shaped by hand so that x
+    // moves: removed as old 3 and added as new 2, both in no section, so each takes the part of the row above it.
+    const rowS0 = HunkKey(oldStart: 1, oldCount: 1, newStart: 1, newCount: 0);
+    const rowS1 = HunkKey(oldStart: 3, oldCount: 1, newStart: 2, newCount: 1);
+    final FileDiff ownLeftExact = exactFile(<Hunk>[
+      sectioned(
+        <String>['    1    1|c', '-   2     |[-P-]', '    3    2|x', '~   4    3|[-Q-]{+R+}', '    5    4|z'],
+        const <HunkKey>[rowS0, rowS1],
+      ),
+    ]);
+    final FileDiff ownLeftIgnoring = ignoring(<String>[
+      '    1    1|c',
+      '-   2     |[-P-]',
+      '-   3     |[-x-]',
+      '-   4     |[-Q-]',
+      '+        2|{+x+}',
+      '+        3|{+R+}',
+      '    5    4|z',
+    ]);
+
+    testWidgets('side by side, a removed line of its own part paired with a joined added line: the row has the removed '
+        "line's part", (tester) async {
+      final List<DiffRow> rows = diffBlockRows(diffBlocks(ownLeftExact, ownLeftIgnoring).single);
+      expect(shape(rows), <String>[
+        'context 1 1',
+        'removed 2 null p0',
+        'removed 3 null p0',
+        'removed 4 null p1',
+        'added null 2 p1',
+        'added null 3 p1',
+        'context 5 4',
+      ]);
+      expect(
+        <bool>[for (final DiffLineRow row in rows.whereType<DiffLineRow>()) row.joined],
+        <bool>[false, false, true, false, true, false, false],
+        reason: 'x, both its sides, is joined',
+      );
+      await tester.pumpWidget(
+        wsView(
+          exact: ownLeftExact,
+          ignoring: ownLeftIgnoring,
+          picked: <HunkKey>{rowS1},
+          layout: DiffLayoutSetting.sideBySide,
+        ),
+      );
+      final Finder checks = find.bySemanticsIdentifier('inspector-part-check');
+      // Old 2 (P, S0's) pairs with new 2 (x, joined to S1's part).
+      final Finder paired = _rowOf('P', DiffLayoutSetting.sideBySide);
+      expect(
+        find.descendant(of: paired, matching: find.text('x')),
+        findsOneWidget,
+        reason: 'one row',
+      );
+      expect(_stripOf(tester, paired)?.pick.a, 0, reason: "P's part, not picked");
+      expect(
+        find.descendant(of: paired, matching: checks),
+        findsOneWidget,
+        reason: "P's part's checkbox",
+      );
+      expect(_stripOf(tester, _rowOf('R', DiffLayoutSetting.sideBySide))?.pick, ZsColors.night.accentLine);
+      expect(checks, findsNWidgets(2));
+    });
+
+    // Exact: old `a c x Q z` → new `A c x z`: a→A (S0), Q removed (S1). The `-w` read is shaped by hand so that x
+    // moves: removed as old 3 (joined to a→A's part, the part above) and added as new 3 right after Q (joined to Q's).
+    const bothS0 = HunkKey(oldStart: 0, oldCount: 1, newStart: 0, newCount: 1);
+    const bothS1 = HunkKey(oldStart: 3, oldCount: 1, newStart: 3, newCount: 0);
+    final FileDiff bothExact = exactFile(<Hunk>[
+      sectioned(
+        <String>['~   1    1|[-a-]{+A+}', '    2    2|c', '    3    3|x', '-   4     |[-Q-]', '    5    4|z'],
+        const <HunkKey>[bothS0, bothS1],
+      ),
+    ]);
+    final FileDiff bothIgnoring = ignoring(<String>[
+      '~   1    1|[-a-]{+A+}',
+      '    2    2|c',
+      '-   3     |[-x-]',
+      '-   4     |[-Q-]',
+      '+        3|{+x+}',
+      '    5    4|z',
+    ]);
+
+    testWidgets("side by side, two joined cells paired: the row has the left cell's part", (tester) async {
+      final List<DiffRow> rows = diffBlockRows(diffBlocks(bothExact, bothIgnoring).single);
+      expect(shape(rows), <String>[
+        'changed 1 1 p0',
+        'context 2 2',
+        'removed 3 null p0',
+        'removed 4 null p1',
+        'added null 3 p1',
+        'context 5 4',
+      ]);
+      expect(
+        <bool>[for (final DiffLineRow row in rows.whereType<DiffLineRow>()) row.joined],
+        <bool>[false, false, true, false, true, false],
+        reason: 'x, both its sides, is joined',
+      );
+      await tester.pumpWidget(
+        wsView(
+          exact: bothExact,
+          ignoring: bothIgnoring,
+          picked: <HunkKey>{bothS1},
+          layout: DiffLayoutSetting.sideBySide,
+        ),
+      );
+      // Old 3 (x, joined to a→A's part) pairs with new 3 (x, joined to Q's part, which is picked).
+      final Finder paired = _rowOf('x', DiffLayoutSetting.sideBySide);
+      expect(
+        find.descendant(of: paired, matching: find.text('x')),
+        findsNWidgets(2),
+        reason: 'one row',
+      );
+      expect(_stripOf(tester, paired)?.pick.a, 0, reason: "the left cell's part, a→A's, not picked");
+      final Finder q = _rowOf('Q', DiffLayoutSetting.sideBySide);
+      expect(_stripOf(tester, q)?.pick, ZsColors.night.accentLine);
+      final Finder checks = find.bySemanticsIdentifier('inspector-part-check');
+      expect(find.descendant(of: paired, matching: checks), findsNothing);
+      expect(
+        find.descendant(of: q, matching: checks),
+        findsOneWidget,
+        reason: "Q's part starts on its row",
+      );
+      expect(checks, findsNWidgets(2));
+    });
 
     for (final ZsTheme theme in ZsTheme.values) {
       testWidgets('Story 10.55 on ${theme.name}: a context row\'s numbers are --rem-ln-ctx left, --add-ln-ctx right — '
@@ -3476,6 +3682,64 @@ FileDiff _parseTestIgnoring() => FileDiff(
   added: 0,
   fingerprint: 'w',
   whitespaceLines: <HunkLine>[for (final (int left, int right) in _parseWsPairs) _line(_parseWs(left, right))],
+);
+
+// `a c o… pp` → `A c m… "  pp" o…`, as the real-worker split test in graph_actions_test.dart reads it. Exact: a→A
+// (S0), the m line and `  pp` added (S1) above the context o line, pp removed (S2) below it. At `-w` the pair pp/`  pp`
+// ties S1 and S2, and the o line reads as moved: removed right above the m line (S1's), added below the pair.
+const _tiedS0 = HunkKey(oldStart: 0, oldCount: 1, newStart: 0, newCount: 1);
+const _tiedS1 = HunkKey(oldStart: 2, oldCount: 0, newStart: 2, newCount: 2);
+const _tiedS2 = HunkKey(oldStart: 3, oldCount: 1, newStart: 5, newCount: 0);
+const _tiedSections = <HunkKey>[_tiedS0, _tiedS1, _tiedS2];
+
+/// A file of the tied fixture whose one hunk holds [specs] and [hunkSections].
+FileDiff _tiedFile(List<String> specs, List<HunkKey> hunkSections, {List<String> spaces = const <String>[]}) =>
+    FileDiff(
+      path: 'src/main.rs',
+      kind: FileChangeKind.modified,
+      fromPath: null,
+      binary: false,
+      modeChange: false,
+      sections: _tiedSections,
+      hunks: <Hunk>[
+        Hunk(
+          before: (start: 0, end: 4),
+          after: (start: 0, end: 5),
+          symbol: null,
+          sections: hunkSections,
+          removed: 2,
+          added: 3,
+          lines: <HunkLine>[for (final String spec in specs) _line(spec)],
+        ),
+      ],
+      removed: 2,
+      added: 3,
+      fingerprint: spaces.isEmpty ? 'f' : 'w',
+      whitespaceLines: <HunkLine>[for (final String spec in spaces) _line(spec)],
+    );
+
+/// The exact read of the tied fixture.
+FileDiff _tiedExact() => _tiedFile(const <String>[
+  '~   1    1|[-a-]{+A+}',
+  '    2    2|c',
+  '+        3|{+m1 m2 m3 m4+}',
+  '+        4|{+  pp+}',
+  '    3    5|o1 o2 o3 o4',
+  '-   4     |[-pp-]',
+], _tiedSections);
+
+/// The read at `-w` of the tied fixture.
+FileDiff _tiedIgnoring() => _tiedFile(
+  const <String>[
+    '~   1    1|[-a-]{+A+}',
+    '    2    2|c',
+    '-   3     |[-o1-] [-o2-] [-o3-] [-o4-]',
+    '+        3|{+m1+} {+m2+} {+m3+} {+m4+}',
+    '    4    4|{+  +}pp',
+    '+        5|{+o1 o2 o3 o4+}',
+  ],
+  const <HunkKey>[_tiedS0, _tiedS1],
+  spaces: const <String>['    4    4|{+  +}pp'],
 );
 
 /// The row showing [text]: unified the row's stack, side by side the row.

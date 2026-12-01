@@ -887,6 +887,88 @@ void main() {
       expect(await addedLines(repo, born), <String>['three\n']);
     });
 
+    test('under -w the tied part splits like its sections picked exactly; jj pairs an exact context line, removed at '
+        '-w, with an added line of the tied part', () async {
+      // Exact: a→A (S0), then the m line and `  pp` added (S1) above the context o line, and pp removed (S2) below it.
+      // At -w the pair pp/`  pp` ties S1 and S2, and the o line reads as moved: removed above the m line, added below
+      // the pair. Four words a line: with one, jj inlines o→m as one changed line (max-inline-alternation).
+      const before = 'a\nc\no1 o2 o3 o4\npp\n';
+      const after = 'A\nc\nm1 m2 m3 m4\n  pp\no1 o2 o3 o4\n';
+      final (ProjectRepo wRepo, GraphViewModel wModel, String wAt, ShowEntry wEntry) = await rewriteRepo(
+        'tied-split-w',
+        before,
+        after,
+      );
+      final (:FileDiff exact, ignoring: _, :List<DiffBlock> blocks, :List<DiffRow> rows) = await shown(
+        wRepo,
+        wEntry.change.commitId,
+        DiffWhitespace.ignoreAllSpace,
+      );
+      expect(exact.sections, hasLength(3));
+      final DiffBlock block = blocks.single;
+      expect(block.parts, <List<HunkKey>>[
+        <HunkKey>[exact.sections[0]],
+        <HunkKey>[exact.sections[1], exact.sections[2]],
+      ]);
+      // The rows as `kind left right part joined`: the shape the side-by-side fixture in inspector_diff_view_test.dart
+      // (`_tiedExact` / `_tiedIgnoring`) stands in for. The o line (exact context) takes a→A's part above the tied
+      // part's m line: side by side they share a row.
+      expect(
+        <String>[
+          for (final DiffRow row in rows)
+            if (row case DiffLineRow(:final HunkLine line, :final int? part, :final bool joined))
+              '${line.kind.name} ${line.left} ${line.right} $part${joined ? ' joined' : ''}',
+        ],
+        <String>[
+          'changed 1 1 0',
+          'context 2 2 null',
+          'removed 3 null 0 joined',
+          'added null 3 1',
+          'context 4 4 1',
+          'added null 5 1 joined',
+        ],
+      );
+      expect(rows.whereType<DiffLineRow>(), hasLength(rows.length), reason: 'no gap row');
+
+      Future<(String, String)> split(
+        GraphViewModel model,
+        ProjectRepo repo,
+        String at,
+        ShowEntry entry,
+        List<HunkKey> keys,
+      ) async {
+        final GraphActionResult result = await model.run(
+          GraphSplit(
+            at,
+            message: const <String>['Part'],
+            hunks: HunkChoice(
+              left: entry.parentTreeIds,
+              files: <FileSelection>[FileSelection.hunks('x.txt', keys)],
+            ),
+          ),
+        );
+        expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+        final String rest = (result as GraphActionDone).outcome.born.single;
+        Future<String> file(String revision) async => utf8.decode(
+          (await repo.handle.fileShow(paths: const <String>['x.txt'], revision: revision)).files.single.content,
+        );
+        return (await file(at), await file(rest));
+      }
+
+      final (ProjectRepo xRepo, GraphViewModel xModel, String xAt, ShowEntry xEntry) = await rewriteRepo(
+        'tied-split-exact',
+        before,
+        after,
+      );
+      final (String, String) underW = await split(wModel, wRepo, wAt, wEntry, block.parts[1]);
+      // The exact view's sections, picked one by one.
+      final List<HunkKey> sections = (await shown(xRepo, xEntry.change.commitId, DiffWhitespace.exact)).exact.sections;
+      final (String, String) picked = await split(xModel, xRepo, xAt, xEntry, <HunkKey>[sections[1], sections[2]]);
+      expect(underW, picked);
+      expect(underW.$1, isNot(anyOf(before, after)), reason: 'the split keeps a part only');
+      expect(underW.$2, after);
+    }, skip: unpinnedJjConfigSkip);
+
     test('Story 10.26: split -i through the runner keeps the hunk on the change, the rest on its child', () async {
       final (ProjectRepo repo, GraphViewModel model, String at, List<HunkKey> sections, List<String> left) =
           await threeHunkRepo('split-hunks');

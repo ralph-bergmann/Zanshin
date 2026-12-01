@@ -637,13 +637,17 @@ sealed class DiffRow {
 /// the part of the nearest row above, else below, [diffBlockRows]): the part's checkbox goes on its first shown row.
 final class DiffLineRow extends DiffRow {
   /// A row showing [line].
-  const DiffLineRow(this.line, {this.part});
+  const DiffLineRow(this.line, {this.part, this.joined = false});
 
   /// The line.
   final HunkLine line;
 
   /// The index of its part in the hunk's parts ([InspectorDiffHunk.parts]); null for none.
   final int? part;
+
+  /// Whether [part] is not the line's own but the part of a row near it ([diffBlockRows] gives it to a changed line in
+  /// no section): side by side such a cell yields the row to the part of the cell it pairs with.
+  final bool joined;
 }
 
 /// A run of whitespace-only lines the ignoring read does not show, in one row at their place (Story 10.41): closed
@@ -897,7 +901,7 @@ List<DiffRow> _orphansJoined(List<DiffRow> rows) {
   final joined = <DiffRow>[];
   for (final row in rows) {
     if (row case DiffLineRow(:final HunkLine line, part: null) when _isChange(line)) {
-      joined.add(DiffLineRow(line, part: above));
+      joined.add(DiffLineRow(line, part: above, joined: above != null));
     } else {
       above = partOf(row) ?? above;
       joined.add(row);

@@ -1091,7 +1091,7 @@ class _SideBySideHunk extends StatelessWidget {
       view: view,
       colors: colors,
       gutters: picks.hasGutter(entries),
-      partBy: _partsByNumber(entries),
+      rowBy: _rowsByNumber(entries),
     );
     for (final entry in entries) {
       switch (entry) {
@@ -1117,33 +1117,33 @@ class _SideBySideHunk extends StatelessWidget {
   }
 }
 
-/// The part of each line row of [entries] by its left number and by its right number, the first row's for a number.
-({Map<int, int> left, Map<int, int> right}) _partsByNumber(List<DiffRow> entries) {
-  final partByLeft = <int, int>{};
-  final partByRight = <int, int>{};
+/// Each line row of [entries] with a part, by its left number and by its right number, the first row for a number.
+({Map<int, DiffLineRow> left, Map<int, DiffLineRow> right}) _rowsByNumber(List<DiffRow> entries) {
+  final rowByLeft = <int, DiffLineRow>{};
+  final rowByRight = <int, DiffLineRow>{};
   for (final entry in entries) {
-    if (entry case DiffLineRow(:final HunkLine line, :final int part)) {
+    if (entry case DiffLineRow(:final HunkLine line, part: int())) {
       if (line.left case final int left) {
-        partByLeft.putIfAbsent(left, () => part);
+        rowByLeft.putIfAbsent(left, () => entry);
       }
       if (line.right case final int right) {
-        partByRight.putIfAbsent(right, () => part);
+        rowByRight.putIfAbsent(right, () => entry);
       }
     }
   }
-  return (left: partByLeft, right: partByRight);
+  return (left: rowByLeft, right: rowByRight);
 }
 
 /// [_SideBySideHunk]'s rows, added one entry after the other; line entries gather into a run that [flush] pairs.
 class _SideBySideRowList extends _RowList {
-  _SideBySideRowList({required this.view, required this.colors, required this.gutters, required this.partBy});
+  _SideBySideRowList({required this.view, required this.colors, required this.gutters, required this.rowBy});
 
   final InspectorDiffHunk view;
   final ZsColors colors;
   final bool gutters;
 
-  // A row's part: its line's (a rebuilt cell finds it by its number); a whitespace line's by either number.
-  final ({Map<int, int> left, Map<int, int> right}) partBy;
+  // A cell's line row (a rebuilt cell finds it by its number); a whitespace line's by either number.
+  final ({Map<int, DiffLineRow> left, Map<int, DiffLineRow> right}) rowBy;
 
   // The parts whose checkbox already shows, on their first row.
   final shown = <int>{};
@@ -1170,7 +1170,11 @@ class _SideBySideRowList extends _RowList {
                 ),
               ],
             );
-      final int? part = !view._parts || header ? null : _partOf(left) ?? _partOf(right);
+      final DiffLineRow? l = _rowOf(left);
+      final DiffLineRow? r = _rowOf(right);
+      // A joined cell yields to a cell of its own part, so a part's own line decides the row.
+      final DiffLineRow? owner = r != null && !r.joined && (l == null || l.joined) ? r : l ?? r;
+      final int? part = !view._parts || header ? null : owner?.part;
       final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
       add(
         part,
@@ -1229,7 +1233,7 @@ class _SideBySideRowList extends _RowList {
     ),
   );
 
-  int? _partOf(HunkLine? line) => line == null ? null : (partBy.left[line.left] ?? partBy.right[line.right]);
+  DiffLineRow? _rowOf(HunkLine? line) => line == null ? null : (rowBy.left[line.left] ?? rowBy.right[line.right]);
 }
 
 /// A side-by-side cell of [line] on the [left] or right side; without a line, the empty side's faint fill.
