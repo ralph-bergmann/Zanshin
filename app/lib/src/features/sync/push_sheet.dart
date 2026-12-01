@@ -70,21 +70,26 @@ class _PushSheetState extends State<PushSheet> {
     listenable: widget.model,
     builder: (context, _) {
       final PushSheetModel model = widget.model;
-      _sheet.showGeneratedName();
+      _sheet
+        ..showGeneratedName()
+        ..followPush(enabled: model.canPush);
       final AppLocalizations strings = context.l10n;
       final _RenamePopover rename = _sheet.rename;
+      // The keys sit above the sheet's scope, so they work while the scope itself holds focus (a disabled Push gave it
+      // up); the popover in the overlay stays outside them and keeps its own Esc.
       return OverlayPortal(
         controller: rename.portal,
         overlayLocation: OverlayChildLocation.rootOverlay,
         overlayChildBuilder: (context) => _RenameOverlay(model: model, rename: rename, strings: strings),
-        child: FocusScope(
-          autofocus: true,
-          child: CallbackShortcuts(
-            bindings: <ShortcutActivator, VoidCallback>{
-              const SingleActivator(LogicalKeyboardKey.enter): _sheet.enter,
-              const SingleActivator(LogicalKeyboardKey.numpadEnter): _sheet.enter,
-              const SingleActivator(LogicalKeyboardKey.escape): model.cancel,
-            },
+        child: CallbackShortcuts(
+          bindings: <ShortcutActivator, VoidCallback>{
+            const SingleActivator(LogicalKeyboardKey.enter): _sheet.enter,
+            const SingleActivator(LogicalKeyboardKey.numpadEnter): _sheet.enter,
+            const SingleActivator(LogicalKeyboardKey.escape): model.cancel,
+          },
+          child: FocusScope(
+            node: _sheet.scope,
+            autofocus: true,
             child: _SheetWindow(model: model, sheet: _sheet, fill: widget.fill),
           ),
         ),
@@ -114,12 +119,15 @@ class _RenameOverlay extends StatelessWidget {
       }
       return Positioned.fill(
         child: GraphNameSheet(
+          // A popover reopened for another row while it fades starts afresh on that row's name.
+          key: ValueKey<PushRowKey>(row),
           request: GraphNameRequest(
             title: strings.nameSheetRenameTitle(row.name),
             label: strings.nameSheetNameLabel,
             confirm: strings.nameSheetRename,
             action: (text, _) => GraphBookmarkRename(row.name, text),
             initialText: _proposedRename(model, row),
+            proposed: true,
           ),
           // Beside the row it was asked from.
           anchor: (card: at, chip: null),
@@ -185,6 +193,9 @@ class _PushSheetController {
   /// Push (or Done), where focus starts.
   final push = FocusNode(debugLabel: 'Push');
 
+  /// The sheet's focus scope.
+  final scope = FocusScopeNode(debugLabel: 'Push sheet');
+
   /// The change row's bookmark name.
   final name = ZsTextEditingController();
 
@@ -201,6 +212,22 @@ class _PushSheetController {
   PushSheetModel model;
 
   String? _generated;
+  var _pushEnabled = false;
+  var _disposed = false;
+
+  /// Push turned [enabled]: once it is built enabled, it takes focus back when a disabled Push left it to the sheet's
+  /// scope — never from a control or field that holds it, nor from another window.
+  void followPush({required bool enabled}) {
+    final bool turnedOn = enabled && !_pushEnabled;
+    _pushEnabled = enabled;
+    if (turnedOn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed && scope.hasPrimaryFocus && _pushEnabled) {
+          push.requestFocus();
+        }
+      });
+    }
+  }
 
   /// Puts the model's generated name into the field whenever it changes, until the user names the bookmark.
   void showGeneratedName() {
@@ -221,7 +248,9 @@ class _PushSheetController {
   }
 
   void dispose() {
+    _disposed = true;
     push.dispose();
+    scope.dispose();
     name.dispose();
     nameFocus.dispose();
     scroll.dispose();
@@ -325,7 +354,6 @@ class _RemoteChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final bool isDefault = model.defaultRemotes.contains(remote);
-    final ready = model.phase == PushSheetPhase.ready;
     return ZsTooltip(
       message: isDefault ? strings.tipPushRemoteDefault(remote) : strings.tipPushRemoteExtra(remote),
       cmd: isDefault ? null : '--remote $remote', // l10n-ignore: jj flag
@@ -334,7 +362,7 @@ class _RemoteChip extends StatelessWidget {
         mono: true,
         size: ZsChipSize.sm,
         on: model.chosen.contains(remote),
-        onChanged: ready ? (_) => model.toggleRemote(remote) : null,
+        onChanged: model.ready ? (_) => model.toggleRemote(remote) : null,
         identifier: 'push-remote-$remote',
       ),
     );
@@ -577,7 +605,7 @@ class _BulkChip extends StatelessWidget {
       label: label,
       size: ZsChipSize.sm,
       on: model.mode == mode,
-      onChanged: model.phase == PushSheetPhase.ready ? (_) => model.setMode(mode) : null,
+      onChanged: model.ready ? (_) => model.setMode(mode) : null,
       identifier: 'push-mode-${mode.name}',
     ),
   );
@@ -599,8 +627,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final bool sent = model.sent(row);
-    final bool tickable = model.tickable(row);
-    final bool ready = model.phase == PushSheetPhase.ready && model.fixing == null;
+    final bool open = sent || model.tickable(row);
     final PushRemoteRefusal? explicit = model.explicitRefusalOf(row);
     final PushCommitRejection? rejection = model.rejectionOf(row);
     final PushBlock? blocked = model.blockedOf(row);
@@ -611,14 +638,15 @@ class _Row extends StatelessWidget {
     // it skips on) is a quieter line, only while ticking would still push the row.
     final bool refused = !sent && explicit != null;
     final id = 'push-row-${row.kind.name}-${row.name}';
-    final PushAllow? inlineAllow = !multi && rejection != null ? _inlineAllow(model, rejection) : null;
+    final PushAllow? inlineAllow = !multi && rejection != null ? _inlineAllow(rejection) : null;
     return _RowShell(
       identifier: id,
       checkbox: ZsCheckbox(
         value: sent,
         label: row.kind == PushRefKind.tag ? '${strings.pushSheetTag} ${row.name}' : row.name,
-        onChanged: ready && (sent || tickable) ? (_) => model.toggle(row) : null,
-        disabledReason: _disabledReason(strings, row, explicit, blocked, splitNote, rejection),
+        onChanged: model.ready && open ? (_) => model.toggle(row) : null,
+        // A reason disables the control, so it stands only while the row cannot be ticked.
+        disabledReason: open ? null : _disabledReason(strings, row, explicit, blocked, splitNote, rejection),
         identifier: '$id-check',
       ),
       name: _Name(name: row.name, tag: row.kind == PushRefKind.tag),
@@ -776,7 +804,7 @@ class _Refused extends StatelessWidget {
                 child: ZsChip(
                   label: fix.label,
                   size: ZsChipSize.sm,
-                  onChanged: model.phase == PushSheetPhase.ready && model.fixing == null ? (_) => fix.run() : null,
+                  onChanged: model.ready ? (_) => fix.run() : null,
                   identifier: 'push-fix-${row.kind.name}-${row.name}',
                 ),
               ),
@@ -935,7 +963,7 @@ class _ActionChip extends StatelessWidget {
     child: ZsChip(
       label: label,
       size: ZsChipSize.sm,
-      onChanged: model.phase == PushSheetPhase.ready && model.fixing == null ? (_) => onPressed() : null,
+      onChanged: model.ready ? (_) => onPressed() : null,
       identifier: identifier,
     ),
   );
@@ -968,10 +996,8 @@ class _Rejection extends StatelessWidget {
     final List<PushAllow?> flags = rejection.reasonKinds.map(PushAllow.of).toList();
     final Set<PushAllow> allowedFlags = model.allowed;
     final bool allowed = flags.every((flag) => flag != null && allowedFlags.contains(flag));
-    final open = <PushAllow>[
-      for (final PushAllow? flag in flags)
-        if (flag != null && !allowedFlags.contains(flag)) flag,
-    ];
+    // The chips follow every reason, allowed or not, so an allowed one can be taken back; none when a reason has no
+    // flag.
     final bool hard = flags.contains(null);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -987,31 +1013,27 @@ class _Rejection extends StatelessWidget {
           _Sub(text: <String>[rejection.message, ...rejection.hints].join('\n'), tone: _Tone.warn),
           _Sub(text: _rejectionHelp(context.l10n, rejection), tone: _Tone.quiet, identifier: identifier),
         ],
-        if (!hard && (open.length > 1 || (!inline && open.isNotEmpty)))
+        if (!hard && (flags.length > 1 || !inline))
           Wrap(
             spacing: 6,
             runSpacing: 6,
-            children: <Widget>[for (final PushAllow flag in open) _AllowChip(model: model, flag: flag, short: false)],
+            children: <Widget>[
+              for (final PushAllow flag in flags.nonNulls) _AllowChip(model: model, flag: flag, short: false),
+            ],
           ),
       ],
     );
   }
 }
 
-/// The flag of the one inline "Allow" chip, for a single allowable open reason; null without one.
-PushAllow? _inlineAllow(PushSheetModel model, PushCommitRejection rejection) {
-  final List<PushAllow?> flags = rejection.reasonKinds.map(PushAllow.of).toList();
-  final open = <PushAllow?>[
-    for (final PushAllow? flag in flags)
-      if (flag == null || !model.allowed.contains(flag)) flag,
-  ];
-  if (open.length != 1 || open.single == null) {
-    return null;
-  }
-  return open.single;
+/// The flag of the one inline "Allow" chip, for a rejection of a single allowable reason; null otherwise. Allowed or
+/// not: the chip stays, so a second tap takes the allow back.
+PushAllow? _inlineAllow(PushCommitRejection rejection) {
+  final List<PushRejectReason> reasons = rejection.reasonKinds;
+  return reasons.length == 1 ? PushAllow.of(reasons.single) : null;
 }
 
-/// An "Allow" chip for [flag]: short inline, long under several reasons.
+/// An "Allow" chip for [flag], on while it is allowed: short inline, long under several reasons.
 class _AllowChip extends StatelessWidget {
   const _AllowChip({required this.model, required this.flag, required this.short});
 
@@ -1037,7 +1059,8 @@ class _AllowChip extends StatelessWidget {
       child: ZsChip(
         label: short ? strings.pushSheetAllow : long,
         size: ZsChipSize.sm,
-        onChanged: model.phase == PushSheetPhase.ready ? (on) => model.setAllow(flag, on) : null,
+        on: model.allowed.contains(flag),
+        onChanged: model.ready ? (on) => model.setAllow(flag, on) : null,
         identifier: 'push-allow-${flag.name}',
       ),
     );
@@ -1057,7 +1080,7 @@ class _ChangeRow extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final PushChangeTarget target = model.change!;
-    final ready = model.phase == PushSheetPhase.ready;
+    final bool open = model.changeOn || model.changeTickable;
     final PushCommitRejection? rejection = model.changeRejection;
     final String? refusal = model.changeRefusal;
     return Semantics(
@@ -1077,8 +1100,8 @@ class _ChangeRow extends StatelessWidget {
               ZsCheckbox(
                 value: model.changeOn,
                 label: strings.pushSheetChange(target.rev),
-                onChanged: ready && (model.changeOn || model.changeTickable) ? model.setChange : null,
-                disabledReason: refusal ?? rejection?.message,
+                onChanged: model.ready && open ? model.setChange : null,
+                disabledReason: open ? null : refusal ?? rejection?.message,
                 identifier: 'push-change-check',
               ),
               Expanded(
@@ -1124,7 +1147,7 @@ class _ChangeDetails extends StatelessWidget {
     final ready = model.phase == PushSheetPhase.ready;
     final PushCommitRejection? rejection = this.rejection;
     final String? refusal = this.refusal;
-    final PushAllow? inlineAllow = rejection == null ? null : _inlineAllow(model, rejection);
+    final PushAllow? inlineAllow = rejection == null ? null : _inlineAllow(rejection);
     final Widget? inline = inlineAllow == null ? null : _AllowChip(model: model, flag: inlineAllow, short: true);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1549,16 +1572,14 @@ class _SkippedCommits extends StatelessWidget {
   }
 }
 
-/// The tone of jj's dry-run words: add green, forward quiet, backward, sideways and delete warn.
-_Tone _actionTone(String action) {
-  if (action.startsWith('add')) {
-    return _Tone.add;
-  }
-  if (action.startsWith('move forward')) {
-    return _Tone.quiet;
-  }
-  return _Tone.warn;
-}
+/// The tone of a move by its [kind], never by jj's words: add green, forward quiet, backward, sideways and delete warn;
+/// dim without a kind.
+_Tone _actionTone(PushActionKind? kind) => switch (kind) {
+  PushActionKind.add => _Tone.add,
+  PushActionKind.forward => _Tone.quiet,
+  PushActionKind.backward || PushActionKind.sideways || PushActionKind.delete => _Tone.warn,
+  null => _Tone.none,
+};
 
 /// The rows' well (DS push.css:20).
 class _List extends StatelessWidget {
@@ -1694,9 +1715,7 @@ class _RemoteLine extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final String? action = ref?.action;
     final TextStyle mono = ZsType.id.copyWith(fontSize: ZsType.fsSm);
-    final TextStyle style = mono.copyWith(
-      color: action == null ? colors.textDim : _toneColor(colors, _actionTone(action)),
-    );
+    final TextStyle style = mono.copyWith(color: _toneColor(colors, _actionTone(ref?.actionKind)));
     final PushRef? row = ref;
     final (String, _Tone)? pill = this.pill;
     return Row(

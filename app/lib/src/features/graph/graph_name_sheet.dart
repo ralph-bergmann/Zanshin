@@ -74,6 +74,7 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
     refName: widget.request.refName,
     initialText: widget.initialText,
     selectedText: widget.request.initialText,
+    proposed: widget.request.proposed,
   );
   late final _changes = Listenable.merge(<Listenable>[_sheet, _sheet.unsigned]);
 
@@ -199,10 +200,14 @@ String _emptyCommand(GraphNameRequest request, String id) =>
 /// characters were replaced, the error and the confirm. It notifies where the sheet used to rebuild.
 class _NameSheetController extends ChangeNotifier {
   /// The field starts on [initialText], cleaned when it is a [refName]; while that is empty, on [selectedText] fully
-  /// selected, so typing replaces it.
-  _NameSheetController({required bool refName, required String initialText, required String selectedText})
-    : text = ZsTextEditingController(text: refName ? graphCleanRefName(initialText) : initialText),
-      _selectedText = selectedText {
+  /// selected, so typing replaces it. A proposed [selectedText] confirms as it stands.
+  _NameSheetController({
+    required bool refName,
+    required String initialText,
+    required String selectedText,
+    required this._proposed,
+  }) : text = ZsTextEditingController(text: refName ? graphCleanRefName(initialText) : initialText),
+       _selectedText = selectedText {
     replaced = text.text != initialText;
     if (initialText.isEmpty && selectedText.isNotEmpty) {
       text.value = TextEditingValue(
@@ -216,6 +221,7 @@ class _NameSheetController extends ChangeNotifier {
   final ZsTextEditingController text;
 
   final String _selectedText;
+  final bool _proposed;
 
   /// The field's focus.
   final focus = FocusNode(debugLabel: 'name sheet');
@@ -233,7 +239,7 @@ class _NameSheetController extends ChangeNotifier {
   String get _typed => text.text.trim();
 
   /// Whether [text] is still the name the field started on: Rename… to the same name, which jj refuses.
-  bool unchanged(String text) => _selectedText.isNotEmpty && text == _selectedText;
+  bool unchanged(String text) => !_proposed && _selectedText.isNotEmpty && text == _selectedText;
 
   /// The broken whole-name rule of [text], for a [refName].
   String? error(AppLocalizations strings, String text, {required bool refName}) =>

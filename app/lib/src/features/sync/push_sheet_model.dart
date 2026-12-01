@@ -223,6 +223,9 @@ class PushSheetModel extends ChangeNotifier {
     }
   }
 
+  /// Whether the sheet takes a choice: ready, and no fix-it runs.
+  bool get ready => !_busy;
+
   bool get _busy => _phase != PushSheetPhase.ready || _fixing != null;
 
   /// The allowed commit checks a sent row or the ticked change needs: the flags [request] writes.
@@ -437,7 +440,7 @@ class PushSheetModel extends ChangeNotifier {
     _changed();
   }
 
-  /// Allows or disallows [allow] for every commit.
+  /// Allows or disallows [allow] for every commit; a disallow unticks the rows and the change it freed.
   void setAllow(PushAllow allow, bool on) {
     if (_busy) {
       return;
@@ -446,6 +449,8 @@ class PushSheetModel extends ChangeNotifier {
       _allow.add(allow);
     } else {
       _allow.remove(allow);
+      _custom.removeWhere((key) => !tickable(key) && _needs(rejectionOf(key), allow));
+      _changeOn = _changeOn && (changeTickable || !_needs(changeRejection, allow));
     }
     _changed();
   }
@@ -670,6 +675,9 @@ class PushSheetModel extends ChangeNotifier {
   bool _allows(PushCommitRejection? rejection) =>
       rejection == null || rejection.reasonKinds.every((reason) => _allow.contains(PushAllow.of(reason)));
 
+  bool _needs(PushCommitRejection? rejection, PushAllow allow) =>
+      rejection != null && rejection.reasonKinds.any((reason) => PushAllow.of(reason) == allow);
+
   void _toCustom() {
     if (_mode == PushMode.custom) {
       return;
@@ -694,8 +702,10 @@ class PushSheetModel extends ChangeNotifier {
       ? _log.warning('the push failed: ${error.code}')
       : _log.warning('the push failed: ${error.runtimeType}', null, stack);
 
+  /// Runs [key]'s fix-it, then re-plans. A re-plan in flight does not refuse it: the fix-it's own re-plan supersedes
+  /// that one. Refused while the push runs, after it, and while another fix-it runs.
   Future<void> _fix(PushRowKey key, AsyncCallback run) async {
-    if (_busy) {
+    if (_phase == PushSheetPhase.pushing || _phase == PushSheetPhase.done || _fixing != null) {
       return;
     }
     _fixing = key;

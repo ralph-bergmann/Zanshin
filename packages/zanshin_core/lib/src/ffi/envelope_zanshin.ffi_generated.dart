@@ -1947,6 +1947,57 @@ class _PushUntrackedReader extends fb.Reader<PushUntracked> {
       PushUntracked.fromValue(const fb.Uint8Reader().read(bc, offset));
 }
 
+///  Which move a push row's `action` names: `Add` ("add to"), `Forward`, `Backward`, `Sideways`
+///  ("move … from … to …"), `Delete` ("delete from"). `None = 0` (the absent-field default) = no
+///  action. Member order IS the wire value — APPEND only.
+enum PushActionKind {
+  None(0),
+  Add(1),
+  Forward(2),
+  Backward(3),
+  Sideways(4),
+  Delete(5);
+
+  final int value;
+  const PushActionKind(this.value);
+
+  factory PushActionKind.fromValue(int value) {
+    switch (value) {
+      case 0:
+        return PushActionKind.None;
+      case 1:
+        return PushActionKind.Add;
+      case 2:
+        return PushActionKind.Forward;
+      case 3:
+        return PushActionKind.Backward;
+      case 4:
+        return PushActionKind.Sideways;
+      case 5:
+        return PushActionKind.Delete;
+      default:
+        throw StateError('Invalid value $value for bit flag enum');
+    }
+  }
+
+  static PushActionKind? _createOrNull(int? value) => value == null ? null : PushActionKind.fromValue(value);
+
+  static const int minValue = 0;
+  static const int maxValue = 5;
+  static const fb.Reader<PushActionKind> reader = _PushActionKindReader();
+}
+
+class _PushActionKindReader extends fb.Reader<PushActionKind> {
+  const _PushActionKindReader();
+
+  @override
+  int get size => 1;
+
+  @override
+  PushActionKind read(fb.BufferContext bc, int offset) =>
+      PushActionKind.fromValue(const fb.Uint8Reader().read(bc, offset));
+}
+
 ///  What a tree entry IS (Story 9.4) — the CLI's `TreeEntry.file_type` keyword
 ///  (`cli/src/commit_templater.rs::describe_file_type` @ v0.46.0).
 ///  `Tree` is UNREACHABLE through `zanshin_file_list` (jj-lib's `entries_matching` recurses
@@ -19087,7 +19138,7 @@ class PushCommitRejectionObjectBuilder extends fb.ObjectBuilder {
 ///  `status` / `status_reason` after a real push.
 ///  Story 11.22: `before_change_id` / `after_change_id` are the change ids (reverse hex) of
 ///  `before` / `after` — ABSENT with them — and the `*_change_prefix_len`s their shortest unique
-///  prefixes (0 without an id).
+///  prefixes (0 without an id). `action_kind` = which move `action` names (`None` without one).
 class PushRef {
   PushRef._(this._bc, this._bcOffset);
   factory PushRef(List<int> bytes) {
@@ -19116,10 +19167,11 @@ class PushRef {
   String? get afterChangeId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 30);
   int get afterChangePrefixLen => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 32, 0);
   PushUntracked get untracked => PushUntracked.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 34, 0));
+  PushActionKind get actionKind => PushActionKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 36, 0));
 
   @override
   String toString() {
-    return 'PushRef{kind: ${kind}, name: ${name}, before: ${before}, after: ${after}, action: ${action}, path: ${path}, refusal: ${refusal}, explicitRefusal: ${explicitRefusal}, rejection: ${rejection}, status: ${status}, statusReason: ${statusReason}, beforeChangeId: ${beforeChangeId}, beforeChangePrefixLen: ${beforeChangePrefixLen}, afterChangeId: ${afterChangeId}, afterChangePrefixLen: ${afterChangePrefixLen}, untracked: ${untracked}}';
+    return 'PushRef{kind: ${kind}, name: ${name}, before: ${before}, after: ${after}, action: ${action}, path: ${path}, refusal: ${refusal}, explicitRefusal: ${explicitRefusal}, rejection: ${rejection}, status: ${status}, statusReason: ${statusReason}, beforeChangeId: ${beforeChangeId}, beforeChangePrefixLen: ${beforeChangePrefixLen}, afterChangeId: ${afterChangeId}, afterChangePrefixLen: ${afterChangePrefixLen}, untracked: ${untracked}, actionKind: ${actionKind}}';
   }
 }
 
@@ -19136,7 +19188,7 @@ class PushRefBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(16);
+    fbBuilder.startTable(17);
   }
 
   int addKind(PushRefKind? kind) {
@@ -19219,6 +19271,11 @@ class PushRefBuilder {
     return fbBuilder.offset;
   }
 
+  int addActionKind(PushActionKind? actionKind) {
+    fbBuilder.addUint8(16, actionKind?.value);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -19241,6 +19298,7 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
   final String? _afterChangeId;
   final int? _afterChangePrefixLen;
   final PushUntracked? _untracked;
+  final PushActionKind? _actionKind;
 
   PushRefObjectBuilder({
     PushRefKind? kind,
@@ -19259,6 +19317,7 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
     String? afterChangeId,
     int? afterChangePrefixLen,
     PushUntracked? untracked,
+    PushActionKind? actionKind,
   }) : _kind = kind,
        _name = name,
        _before = before,
@@ -19274,7 +19333,8 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
        _beforeChangePrefixLen = beforeChangePrefixLen,
        _afterChangeId = afterChangeId,
        _afterChangePrefixLen = afterChangePrefixLen,
-       _untracked = untracked;
+       _untracked = untracked,
+       _actionKind = actionKind;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -19289,7 +19349,7 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
     final int? statusReasonOffset = _statusReason == null ? null : fbBuilder.writeString(_statusReason!);
     final int? beforeChangeIdOffset = _beforeChangeId == null ? null : fbBuilder.writeString(_beforeChangeId!);
     final int? afterChangeIdOffset = _afterChangeId == null ? null : fbBuilder.writeString(_afterChangeId!);
-    fbBuilder.startTable(16);
+    fbBuilder.startTable(17);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, nameOffset);
     fbBuilder.addOffset(2, beforeOffset);
@@ -19306,6 +19366,7 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addOffset(13, afterChangeIdOffset);
     fbBuilder.addUint32(14, _afterChangePrefixLen);
     fbBuilder.addUint8(15, _untracked?.value);
+    fbBuilder.addUint8(16, _actionKind?.value);
     return fbBuilder.endTable();
   }
 

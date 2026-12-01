@@ -83,6 +83,7 @@ PushRef _ref(
   PushRefKind kind = PushRefKind.bookmark,
   PushPath path = PushPath.push,
   String action = 'move forward from 4c1d0e2a9b77 to 9e8f7a6b5c4d', // l10n-ignore: demo data
+  PushActionKind? actionKind = PushActionKind.forward,
   PushRefusal? refusal,
   PushRefusal? explicitRefusal,
   PushCommitRejection? rejection,
@@ -99,6 +100,7 @@ PushRef _ref(
   name: name,
   path: path,
   action: action,
+  actionKind: actionKind,
   before: before,
   after: after,
   beforeChangeId: beforeChangeId,
@@ -145,6 +147,7 @@ GitPushResult _gitSwitcherPlan(PushRequest request, {required bool tracked}) {
           _ref(
             'push-ovknlmrozxyw',
             action: 'add to 7d6c5b4a3f2e', // l10n-ignore: demo data
+            actionKind: PushActionKind.add,
             path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
             rejection: _noDescription('7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c', workingCopy: true),
           ),
@@ -158,33 +161,34 @@ GitPushResult _gitSwitcherPlan(PushRequest request, {required bool tracked}) {
       if (tracked)
         _main()
       else
-        _ref('main', action: '', path: PushPath.skip, refusal: untracked, explicitRefusal: untracked),
+        _ref('main', action: '', actionKind: null, path: PushPath.skip, refusal: untracked, explicitRefusal: untracked),
       if (request.mode == PushMode.bare)
-        _ref(
-          'fresh',
-          action: 'add to 2d0dbb65bad8', // l10n-ignore: demo data
-          after: '2d0dbb65bad8${'0' * 28}',
-          afterChangeId: _freshChange,
-          path: PushPath.skip,
-          refusal: const PushRefusal(
-            kind: PushRefusalKind.newRemote,
-            message: 'Refusing to create new remote bookmark fresh@origin', // l10n-ignore: jj's text
-            hint: 'Run `jj bookmark track fresh@origin` and try again.', // l10n-ignore: jj's text
-          ),
-        )
+        _fresh(skipped: true)
       else if (request.mode == PushMode.all || request.mode == PushMode.custom)
-        _ref(
-          'fresh',
-          action: 'add to 2d0dbb65bad8', // l10n-ignore: demo data
-          after: '2d0dbb65bad8${'0' * 28}',
-          afterChangeId: _freshChange,
-        ),
+        _fresh(skipped: false),
     ],
   });
 }
 
 /// `fresh`'s change id (Story 11.22: the row names it before the commit id).
 const _freshChange = 'ovvzwvxvqnqnzzzzzzzzzzzzzzzzzzzz'; // l10n-ignore: demo data
+
+/// `fresh`, new on origin: the bare push skips it ([skipped]), `--all` and `--bookmark` push it.
+PushRef _fresh({required bool skipped}) => _ref(
+  'fresh',
+  action: 'add to 2d0dbb65bad8', // l10n-ignore: demo data
+  actionKind: PushActionKind.add,
+  after: '2d0dbb65bad8${'0' * 28}',
+  afterChangeId: _freshChange,
+  path: skipped ? PushPath.skip : PushPath.push,
+  refusal: skipped
+      ? const PushRefusal(
+          kind: PushRefusalKind.newRemote,
+          message: 'Refusing to create new remote bookmark fresh@origin', // l10n-ignore: jj's text
+          hint: 'Run `jj bookmark track fresh@origin` and try again.', // l10n-ignore: jj's text
+        )
+      : null,
+);
 
 GitPushResult _result(
   Map<String, List<PushRef>> remotes, {
@@ -210,6 +214,7 @@ GitPushResult _untrackedPlan(PushRequest request) {
   PushRef untracked(String name, PushUntracked kind) => _ref(
     name,
     action: '',
+    actionKind: null,
     path: PushPath.skip,
     untracked: kind,
     refusal: PushRefusal(
@@ -218,20 +223,7 @@ GitPushResult _untrackedPlan(PushRequest request) {
       hint: 'Run `jj bookmark track $name@origin` to import the remote bookmark.', // l10n-ignore: jj's text
     ),
   );
-  final PushRef fresh = _ref(
-    'fresh',
-    action: 'add to 2d0dbb65bad8', // l10n-ignore: demo data
-    after: '2d0dbb65bad8${'0' * 28}',
-    afterChangeId: _freshChange,
-    path: request.mode == PushMode.bare ? PushPath.skip : PushPath.push,
-    refusal: request.mode != PushMode.bare
-        ? null
-        : const PushRefusal(
-            kind: PushRefusalKind.newRemote,
-            message: 'Refusing to create new remote bookmark fresh@origin', // l10n-ignore: jj's text
-            hint: 'Run `jj bookmark track fresh@origin` and try again.', // l10n-ignore: jj's text
-          ),
-  );
+  final PushRef fresh = _fresh(skipped: request.mode == PushMode.bare);
   return _result(<String, List<PushRef>>{
     'origin': switch (request.mode) {
       PushMode.tracked || PushMode.deleted => <PushRef>[_main()],
@@ -354,6 +346,7 @@ class _DemoSync implements RemoteSync {
           _ref(
             'push-ovknlmrozxyw',
             action: 'add to 7d6c5b4a3f2e', // l10n-ignore: demo data
+            actionKind: PushActionKind.add,
             path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
             rejection: _noDescription('7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c', workingCopy: true),
           ),
@@ -387,8 +380,14 @@ class _DemoSync implements RemoteSync {
             action: remote == 'upstream'
                 ? 'add to 9e8f7a6b5c4d' // l10n-ignore: demo data
                 : 'move sideways from 1a2b3c4d5e6f to 9e8f7a6b5c4d', // l10n-ignore: demo data
+            actionKind: remote == 'upstream' ? PushActionKind.add : PushActionKind.sideways,
           ),
-          _ref('v1.5.0', kind: PushRefKind.tag, action: 'add to 9e8f7a6b5c4d'), // l10n-ignore: demo data
+          _ref(
+            'v1.5.0',
+            kind: PushRefKind.tag,
+            action: 'add to 9e8f7a6b5c4d', // l10n-ignore: demo data
+            actionKind: PushActionKind.add,
+          ),
         ],
       },
   }, signPlan: signSkips ? _signPlan : null);
@@ -404,6 +403,7 @@ class _DemoSync implements RemoteSync {
             'feature/ZAN-412',
             status: PushRefStatus.leaseRejected,
             action: 'move sideways from 1a2b3c4d5e6f to 9e8f7a6b5c4d', // l10n-ignore: demo data
+            actionKind: PushActionKind.sideways,
           ),
         ],
         alreadyMatches: const <PushRefName>[],

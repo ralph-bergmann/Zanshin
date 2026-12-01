@@ -123,6 +123,7 @@ class GraphNameRequest extends GraphSheetRequest {
     this.refName = true,
     this.tag = false,
     this.initialText = '',
+    this.proposed = false,
   });
 
   /// The sheet's title.
@@ -145,6 +146,10 @@ class GraphNameRequest extends GraphSheetRequest {
 
   /// The text the field starts on, fully selected (Story 10.51: Rename… starts on the old name).
   final String initialText;
+
+  /// Whether [initialText] is a proposal the user may confirm as it stands; false: it is the old name, which the
+  /// sheet refuses to confirm unchanged.
+  final bool proposed;
 }
 
 /// "Move existing here…" (Story 10.46): the move picker over the existing bookmarks, or the tags when [tag].

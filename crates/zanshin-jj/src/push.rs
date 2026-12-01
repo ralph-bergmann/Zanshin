@@ -158,6 +158,21 @@ pub enum PushRefusalKind {
     Deleted,
 }
 
+/// Which move [`PushRef::action`] names (`cli/src/commands/git/push.rs:1090-1108` @ v0.47.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PushActionKind {
+    /// "add to <new>": the remote has no such ref yet.
+    Add,
+    /// "move forward from <old> to <new>": the new commit descends from the old one.
+    Forward,
+    /// "move backward from <old> to <new>": the old commit descends from the new one.
+    Backward,
+    /// "move sideways from <old> to <new>": neither descends from the other.
+    Sideways,
+    /// "delete from <old>": the push deletes the remote ref.
+    Delete,
+}
+
 /// How a remote ref the user does not track relates to the local ref of the same name: the case
 /// jj-core's ref merge takes when `jj bookmark track` / `jj tag track` merges the two (equal, one
 /// target an ancestor of the other, or diverged), by the index's ancestry.
@@ -276,9 +291,12 @@ pub struct PushRef {
     /// The length of `after_change_id`'s shortest unique prefix (0 without one).
     pub after_change_prefix_len: u32,
     /// The move in jj's words — "move forward|backward|sideways from <old> to <new>", "add to
-    /// <new>", "delete from <old>" (12-hex ids, `push.rs:1057-1085`); `None` for a conflicted
-    /// ref.
+    /// <new>", "delete from <old>" (12-hex ids, `cli/src/commands/git/push.rs:1090-1108` @
+    /// v0.47.1); `None` for a conflicted ref.
     pub action: Option<String>,
+    /// The kind of [`PushRef::action`], so a consumer reads the move without parsing jj's words;
+    /// `None` exactly when `action` is `None`.
+    pub action_kind: Option<PushActionKind>,
     /// What the push does with it.
     pub path: PushPath,
     /// The mode's refusal (with [`PushPath::Skip`] or [`PushPath::Abort`]).
@@ -2135,26 +2153,26 @@ fn render_row(repo: &dyn jj_lib::repo::Repo, prefixes: &IdPrefixIndex<'_>, row: 
         .update
         .as_ref()
         .map_or((None, None), |update| (update.before.clone(), update.after.clone()));
-    let action = match (&before, &after) {
+    let (action, action_kind) = match (&before, &after) {
         (Some(old), Some(new)) => {
             let forward = pollster::block_on(repo.index().is_ancestor(old, new)).map_err(be)?;
             let backward = !forward && pollster::block_on(repo.index().is_ancestor(new, old)).map_err(be)?;
-            let direction = if forward {
-                "forward"
+            let (direction, kind) = if forward {
+                ("forward", PushActionKind::Forward)
             } else if backward {
-                "backward"
+                ("backward", PushActionKind::Backward)
             } else {
-                "sideways"
+                ("sideways", PushActionKind::Sideways)
             };
-            Some(format!(
-                "move {direction} from {} to {}",
-                short_hash(old),
-                short_hash(new)
-            ))
+            let text = format!("move {direction} from {} to {}", short_hash(old), short_hash(new));
+            (Some(text), Some(kind))
         }
-        (Some(old), None) => Some(format!("delete from {}", short_hash(old))),
-        (None, Some(new)) => Some(format!("add to {}", short_hash(new))),
-        (None, None) => None,
+        (Some(old), None) => (
+            Some(format!("delete from {}", short_hash(old))),
+            Some(PushActionKind::Delete),
+        ),
+        (None, Some(new)) => (Some(format!("add to {}", short_hash(new))), Some(PushActionKind::Add)),
+        (None, None) => (None, None),
     };
     let (before_change_id, before_change_prefix_len) = change_of(repo, prefixes, before.as_ref())?;
     let (after_change_id, after_change_prefix_len) = change_of(repo, prefixes, after.as_ref())?;
@@ -2168,6 +2186,7 @@ fn render_row(repo: &dyn jj_lib::repo::Repo, prefixes: &IdPrefixIndex<'_>, row: 
         after_change_id,
         after_change_prefix_len,
         action,
+        action_kind,
         path: row.path,
         refusal: row.refusal,
         explicit_refusal: row.explicit_refusal,

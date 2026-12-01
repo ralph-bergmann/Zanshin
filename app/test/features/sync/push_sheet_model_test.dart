@@ -314,7 +314,14 @@ void main() {
               if (tracked())
                 pushRef('main')
               else
-                pushRef('main', action: null, path: PushPath.skip, refusal: untracked, explicitRefusal: untracked),
+                pushRef(
+                  'main',
+                  action: null,
+                  actionKind: null,
+                  path: PushPath.skip,
+                  refusal: untracked,
+                  explicitRefusal: untracked,
+                ),
             ],
           },
         );
@@ -473,6 +480,7 @@ void main() {
         name,
         kind: refKind,
         action: null,
+        actionKind: null,
         path: PushPath.skip,
         untracked: kind,
         refusal: refusal,
@@ -719,7 +727,9 @@ void main() {
             ..names = <String>['origin', 'upstream']
             ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
               'origin': <PushRef>[pushRef('main'), untracked('side', PushUntracked.equal)],
-              'upstream': <PushRef>[pushRef('side', action: 'add to bbbbbbbbbbbb', after: 'b' * 40)],
+              'upstream': <PushRef>[
+                pushRef('side', action: 'add to bbbbbbbbbbbb', actionKind: PushActionKind.add, after: 'b' * 40),
+              ],
             }),
         );
         model.toggleRemote('upstream');
@@ -782,12 +792,8 @@ List<PushRef> _planRows(PushRequest request, String remote) {
   return switch (request.mode) {
     PushMode.bare => <PushRef>[
       pushRef('main'),
-      pushRef(
-        'wip',
-        path: PushPath.skip,
-        rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription]),
-      ),
-      pushRef('v1', kind: PushRefKind.tag, action: 'add to dddddddddddd'),
+      pushRef('wip', path: PushPath.skip, rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription])),
+      pushRef('v1', kind: PushRefKind.tag, action: 'add to dddddddddddd', actionKind: PushActionKind.add),
       if (upstream)
         pushRef(
           'feature',
@@ -805,6 +811,7 @@ List<PushRef> _planRows(PushRequest request, String remote) {
       pushRef(
         'feature',
         action: 'add to eeeeeeeeeeee',
+        actionKind: PushActionKind.add,
         explicitRefusal: const PushRefusal(
           kind: PushRefusalKind.newRemote,
           message: 'Refusing to create new remote bookmark feature@origin',
@@ -818,6 +825,7 @@ List<PushRef> _planRows(PushRequest request, String remote) {
         pushRef(
           'push-ovknlmro',
           action: 'add to ffffffffffff',
+          actionKind: PushActionKind.add,
           path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
           rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription], workingCopy: true),
         ),

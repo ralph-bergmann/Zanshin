@@ -262,6 +262,33 @@ void main() {
       }
     });
 
+    test('the action kind decodes; None and absent are null', () {
+      PushActionKind? decode(fbs.PushActionKind? wire) => decodeGitPushResultEnvelope(
+        _envelope(
+          fbs.GitPushResultObjectBuilder(
+            newOpId: 'op',
+            remotes: [
+              fbs.PushRemoteObjectBuilder(
+                name: 'origin',
+                refs: [fbs.PushRefObjectBuilder(kind: fbs.PushRefKind.Bookmark, name: 'main', actionKind: wire)],
+              ),
+            ],
+          ),
+        ),
+      ).remotes.single.refs.single.actionKind;
+      for (final (fbs.PushActionKind? wire, PushActionKind? dart) in [
+        (null, null),
+        (fbs.PushActionKind.None, null),
+        (fbs.PushActionKind.Add, PushActionKind.add),
+        (fbs.PushActionKind.Forward, PushActionKind.forward),
+        (fbs.PushActionKind.Backward, PushActionKind.backward),
+        (fbs.PushActionKind.Sideways, PushActionKind.sideways),
+        (fbs.PushActionKind.Delete, PushActionKind.delete),
+      ]) {
+        expect(decode(wire), dart, reason: '$wire');
+      }
+    });
+
     test('every failure kind and an empty result decode', () {
       for (final (fbs.PushFailureKind wire, PushFailureKind dart) in [
         (fbs.PushFailureKind.RefRefused, PushFailureKind.refRefused),

@@ -170,6 +170,7 @@ fn a_real_push_returns_its_result_on_the_wire() {
         (fbs::PushPath::Push, fbs::PushRefStatus::Pushed)
     );
     assert!(row.action().is_some_and(|a| a.starts_with("move forward from ")));
+    assert_eq!(row.action_kind(), fbs::PushActionKind::Forward);
     close(handle);
 }
 

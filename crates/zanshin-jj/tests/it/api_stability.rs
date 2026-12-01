@@ -2892,6 +2892,17 @@ fn push_untracked_resolves() {
     }
 }
 
+/// The kind of a push row's move: every variant named by its public path.
+#[test]
+fn push_action_kind_resolves() {
+    use zanshin_jj::PushActionKind as A;
+    for kind in [A::Add, A::Forward, A::Backward, A::Sideways, A::Delete] {
+        match kind {
+            A::Add | A::Forward | A::Backward | A::Sideways | A::Delete => {}
+        }
+    }
+}
+
 /// Story 9.20: the push outcome's types — every public type, field and variant named by its
 /// public path.
 #[test]
@@ -2911,6 +2922,7 @@ fn story_9_20_push_outcome_resolves() {
         after_change_id: None,
         after_change_prefix_len: 0,
         action: None,
+        action_kind: None,
         path: zanshin_jj::PushPath::Skip,
         refusal: Some(refusal.clone()),
         explicit_refusal: Some(refusal),

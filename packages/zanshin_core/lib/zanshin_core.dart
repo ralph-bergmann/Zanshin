@@ -64,6 +64,7 @@ export 'src/ffi/git_fetch_result.dart'
 export 'src/ffi/git_push_result.dart'
     show
         GitPushResult,
+        PushActionKind,
         PushCommitRejection,
         PushCreatedBookmark,
         PushFailure,

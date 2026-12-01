@@ -59,6 +59,9 @@
     const [a2, setA2] = React.useState({});
     const [a5, setA5] = React.useState({});
     const [s7, setS7] = React.useState(["feature/ZAN-412_swipe", "review/ZAN-412-v2", "main"]);
+    const [a10, setA10] = React.useState({ emptyDescription: true });
+    const [s10, setS10] = React.useState(["feature/ZAN-412_swipe", "wip/offline"]);
+    const [c10, setC10] = React.useState({ ...change, on: true, refused: "empty-description" });
     return (
       <div className="grid">
         <div className="cell"><span className="cap"><b>Ready</b> · the preselection is what jj git push alone sends — tracked bookmarks and tracked tags; the new review/… is not ticked, and has no refusal · @ has no description: refused until allowed</span>
@@ -75,6 +78,8 @@
           {P({ bookmarks: [M.main, M.swipe, M.docs, M.tag], defaultRemotes: ["origin", "upstream"], selected: ["main", "feature/ZAN-412_swipe", "tag:v1.5.0"] })}</div>
         <div className="cell"><span className="cap"><b>Refused</b> · two reasons, each with its Allow · no author · conflicted — no switch, jj’s hint instead</span>
           {P({ bookmarks: [B.swipe, R.two, R.author, R.conflicted], allow: a5, onAllow: setA5 })}</div>
+        <div className="cell"><span className="cap"><b>Allowed</b> · the Allow chips stay and show on — the flag joins the command · a second tap takes it back: the refusal returns and the checkboxes it freed turn off</span>
+          {P({ bookmarks: [B.swipe, B.wip], selected: s10, onSelect: setS10, change: c10, onChange: setC10, allow: a10, onAllow: setA10 })}</div>
         <div className="cell"><span className="cap"><b>Done — some pushed, some not</b> · the lease failed for one, the remote rejected one; the push is recorded</span>
           {P({ bookmarks: [B.swipe, B.docs, B.back, B.tag], selected: ["feature/ZAN-412_swipe", "docs/api-reference", "release/1.5", "tag:v1.5.0"], state: "done", onFetch: noop, onDone: noop,
             results: [{ ref: "feature/ZAN-412_swipe", remote: "origin", status: "pushed" }, { ref: "tag:v1.5.0", remote: "origin", status: "pushed" }, { ref: "docs/api-reference", remote: "origin", status: "lease" }, { ref: "release/1.5", remote: "origin", status: "rejected", message: "protected branch — force-push is not allowed" }] })}</div>

@@ -159,6 +159,20 @@ void main() {
     expect(find.byType(PushSheet), findsNothing);
   });
 
+  testWidgets('Esc closes the window with nothing to push, while Push is off and the sheet itself holds focus', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    rig.sync.pushAnswer = (_) => pushResult(const <String, List<PushRef>>{});
+    await rig.setUp(tester);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('Push'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await rig.settle(tester);
+    expect(rig.windows.closed, <String>[pushWindowKey]);
+    expect(rig.model.pushSheet, isNull);
+    await rig.done(tester);
+  });
+
   _testWindow('the red button cancels', (tester, rig) async {
     await rig.windows.redButton!();
     await rig.settle(tester);

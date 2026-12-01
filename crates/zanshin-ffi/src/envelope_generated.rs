@@ -4123,6 +4123,119 @@ pub mod zanshin {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
+        pub const ENUM_MIN_PUSH_ACTION_KIND: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_PUSH_ACTION_KIND: u8 = 5;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_PUSH_ACTION_KIND: [PushActionKind; 6] = [
+            PushActionKind::None,
+            PushActionKind::Add,
+            PushActionKind::Forward,
+            PushActionKind::Backward,
+            PushActionKind::Sideways,
+            PushActionKind::Delete,
+        ];
+
+        /// Which move a push row's `action` names: `Add` ("add to"), `Forward`, `Backward`, `Sideways`
+        /// ("move … from … to …"), `Delete` ("delete from"). `None = 0` (the absent-field default) = no
+        /// action. Member order IS the wire value — APPEND only.
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct PushActionKind(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl PushActionKind {
+            pub const None: Self = Self(0);
+            pub const Add: Self = Self(1);
+            pub const Forward: Self = Self(2);
+            pub const Backward: Self = Self(3);
+            pub const Sideways: Self = Self(4);
+            pub const Delete: Self = Self(5);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 5;
+            pub const ENUM_VALUES: &'static [Self] = &[
+                Self::None,
+                Self::Add,
+                Self::Forward,
+                Self::Backward,
+                Self::Sideways,
+                Self::Delete,
+            ];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::None => Some("None"),
+                    Self::Add => Some("Add"),
+                    Self::Forward => Some("Forward"),
+                    Self::Backward => Some("Backward"),
+                    Self::Sideways => Some("Sideways"),
+                    Self::Delete => Some("Delete"),
+                    _ => None,
+                }
+            }
+        }
+        impl ::core::fmt::Debug for PushActionKind {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> ::flatbuffers::Follow<'a> for PushActionKind {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = unsafe { ::flatbuffers::read_scalar_at::<u8>(buf, loc) };
+                Self(b)
+            }
+        }
+
+        impl ::flatbuffers::Push for PushActionKind {
+            type Output = PushActionKind;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                unsafe { ::flatbuffers::emplace_scalar::<u8>(dst, self.0) };
+            }
+        }
+
+        impl ::flatbuffers::EndianScalar for PushActionKind {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> ::flatbuffers::Verifiable for PushActionKind {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl ::flatbuffers::SimpleToVerifyInSlice for PushActionKind {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
         pub const ENUM_MIN_FILE_TYPE: i8 = 0;
         #[deprecated(
             since = "2.0.0",
@@ -33250,7 +33363,7 @@ pub mod zanshin {
         /// `status` / `status_reason` after a real push.
         /// Story 11.22: `before_change_id` / `after_change_id` are the change ids (reverse hex) of
         /// `before` / `after` — ABSENT with them — and the `*_change_prefix_len`s their shortest unique
-        /// prefixes (0 without an id).
+        /// prefixes (0 without an id). `action_kind` = which move `action` names (`None` without one).
         pub struct PushRef<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -33282,6 +33395,7 @@ pub mod zanshin {
             pub const VT_AFTER_CHANGE_ID: ::flatbuffers::VOffsetT = 30;
             pub const VT_AFTER_CHANGE_PREFIX_LEN: ::flatbuffers::VOffsetT = 32;
             pub const VT_UNTRACKED: ::flatbuffers::VOffsetT = 34;
+            pub const VT_ACTION_KIND: ::flatbuffers::VOffsetT = 36;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -33325,6 +33439,7 @@ pub mod zanshin {
                 if let Some(x) = args.name {
                     builder.add_name(x);
                 }
+                builder.add_action_kind(args.action_kind);
                 builder.add_untracked(args.untracked);
                 builder.add_status(args.status);
                 builder.add_path(args.path);
@@ -33498,6 +33613,17 @@ pub mod zanshin {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn action_kind(&self) -> PushActionKind {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<PushActionKind>(PushRef::VT_ACTION_KIND, Some(PushActionKind::None))
+                        .unwrap()
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for PushRef<'_> {
@@ -33543,6 +33669,7 @@ pub mod zanshin {
                     )?
                     .visit_field::<u32>("after_change_prefix_len", Self::VT_AFTER_CHANGE_PREFIX_LEN, false)?
                     .visit_field::<PushUntracked>("untracked", Self::VT_UNTRACKED, false)?
+                    .visit_field::<PushActionKind>("action_kind", Self::VT_ACTION_KIND, false)?
                     .finish();
                 Ok(())
             }
@@ -33564,6 +33691,7 @@ pub mod zanshin {
             pub after_change_id: Option<::flatbuffers::WIPOffset<&'a str>>,
             pub after_change_prefix_len: u32,
             pub untracked: PushUntracked,
+            pub action_kind: PushActionKind,
         }
         impl<'a> Default for PushRefArgs<'a> {
             #[inline]
@@ -33585,6 +33713,7 @@ pub mod zanshin {
                     after_change_id: None,
                     after_change_prefix_len: 0,
                     untracked: PushUntracked::None,
+                    action_kind: PushActionKind::None,
                 }
             }
         }
@@ -33679,6 +33808,11 @@ pub mod zanshin {
                     .push_slot::<PushUntracked>(PushRef::VT_UNTRACKED, untracked, PushUntracked::None);
             }
             #[inline]
+            pub fn add_action_kind(&mut self, action_kind: PushActionKind) {
+                self.fbb_
+                    .push_slot::<PushActionKind>(PushRef::VT_ACTION_KIND, action_kind, PushActionKind::None);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> PushRefBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 PushRefBuilder {
@@ -33712,6 +33846,7 @@ pub mod zanshin {
                 ds.field("after_change_id", &self.after_change_id());
                 ds.field("after_change_prefix_len", &self.after_change_prefix_len());
                 ds.field("untracked", &self.untracked());
+                ds.field("action_kind", &self.action_kind());
                 ds.finish()
             }
         }

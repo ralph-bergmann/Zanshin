@@ -13,8 +13,8 @@
 use flatbuffers::{FlatBufferBuilder, ForwardsUOffset, Vector, VerifierOptions, WIPOffset};
 use tracing::debug;
 use zanshin_jj::{
-    GitPushArgs, GitPushOutcome, PushFailureKind, PushPath, PushRef, PushRefKind, PushRefStatus, PushRefusal,
-    PushRefusalKind, PushRejectReason, PushSignPlan, PushUntracked, UnsignedCommit,
+    GitPushArgs, GitPushOutcome, PushActionKind, PushFailureKind, PushPath, PushRef, PushRefKind, PushRefStatus,
+    PushRefusal, PushRefusalKind, PushRejectReason, PushSignPlan, PushUntracked, UnsignedCommit,
 };
 
 use crate::envelope::{
@@ -127,6 +127,17 @@ fn untracked_of(untracked: Option<PushUntracked>) -> fbs::PushUntracked {
     }
 }
 
+fn action_kind_of(kind: Option<PushActionKind>) -> fbs::PushActionKind {
+    match kind {
+        None => fbs::PushActionKind::None,
+        Some(PushActionKind::Add) => fbs::PushActionKind::Add,
+        Some(PushActionKind::Forward) => fbs::PushActionKind::Forward,
+        Some(PushActionKind::Backward) => fbs::PushActionKind::Backward,
+        Some(PushActionKind::Sideways) => fbs::PushActionKind::Sideways,
+        Some(PushActionKind::Delete) => fbs::PushActionKind::Delete,
+    }
+}
+
 fn reject_reason_of(reason: PushRejectReason) -> fbs::PushRejectReason {
     match reason {
         PushRejectReason::NoDescription => fbs::PushRejectReason::NoDescription,
@@ -210,6 +221,7 @@ fn build_ref<'b>(b: &mut FlatBufferBuilder<'b>, row: &PushRef) -> WIPOffset<fbs:
             after_change_id,
             after_change_prefix_len: row.after_change_prefix_len,
             untracked: untracked_of(row.untracked),
+            action_kind: action_kind_of(row.action_kind),
         },
     )
 }
@@ -454,6 +466,7 @@ mod tests {
                     after_change_id: Some("kz".repeat(16)),
                     after_change_prefix_len: 3,
                     action: Some("add to abababababab".to_owned()),
+                    action_kind: Some(PushActionKind::Add),
                     path: PushPath::Skip,
                     refusal: Some(PushRefusal {
                         kind: PushRefusalKind::NewRemote,
@@ -560,6 +573,7 @@ mod tests {
         );
         assert_eq!(row.refusal().expect("refusal").kind(), fbs::PushRefusalKind::NewRemote);
         assert_eq!(row.untracked(), fbs::PushUntracked::LocalAhead);
+        assert_eq!(row.action_kind(), fbs::PushActionKind::Add);
         let rejection = row.rejection().expect("rejection");
         assert_eq!(rejection.reasons().expect("reasons").get(0), "is private");
         assert_eq!(
@@ -642,6 +656,16 @@ mod tests {
             (Some(PushUntracked::Diverged), fbs::PushUntracked::Diverged),
         ] {
             assert_eq!(untracked_of(untracked), wire);
+        }
+        for (kind, wire) in [
+            (None, fbs::PushActionKind::None),
+            (Some(PushActionKind::Add), fbs::PushActionKind::Add),
+            (Some(PushActionKind::Forward), fbs::PushActionKind::Forward),
+            (Some(PushActionKind::Backward), fbs::PushActionKind::Backward),
+            (Some(PushActionKind::Sideways), fbs::PushActionKind::Sideways),
+            (Some(PushActionKind::Delete), fbs::PushActionKind::Delete),
+        ] {
+            assert_eq!(action_kind_of(kind), wire);
         }
         assert_eq!(saturate(usize::MAX), u32::MAX);
     }

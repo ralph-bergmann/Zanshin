@@ -2500,6 +2500,11 @@ enum PushRejectReason : ubyte { NoDescription, NoAuthor, Conflicts, Private }
 /// targets is not a single commit. Member order IS the wire value — APPEND only.
 enum PushUntracked : ubyte { None, Equal, LocalAhead, RemoteAhead, Diverged }
 
+/// Which move a push row's `action` names: `Add` ("add to"), `Forward`, `Backward`, `Sideways`
+/// ("move … from … to …"), `Delete` ("delete from"). `None = 0` (the absent-field default) = no
+/// action. Member order IS the wire value — APPEND only.
+enum PushActionKind : ubyte { None, Add, Forward, Backward, Sideways, Delete }
+
 /// The CLI's message and hint for a refused ref, verbatim. `hint` ABSENT where the CLI gives
 /// none. `kind` (Story 11.22) names the refusal.
 table PushRefusal {
@@ -2531,7 +2536,7 @@ table PushCommitRejection {
 /// `status` / `status_reason` after a real push.
 /// Story 11.22: `before_change_id` / `after_change_id` are the change ids (reverse hex) of
 /// `before` / `after` — ABSENT with them — and the `*_change_prefix_len`s their shortest unique
-/// prefixes (0 without an id).
+/// prefixes (0 without an id). `action_kind` = which move `action` names (`None` without one).
 table PushRef {
   kind: PushRefKind;
   name: string;
@@ -2549,6 +2554,7 @@ table PushRef {
   after_change_id: string;
   after_change_prefix_len: uint;
   untracked: PushUntracked;
+  action_kind: PushActionKind;
 }
 
 /// A ref and its kind — an explicitly named ref that already matches (the CLI's "Bookmark

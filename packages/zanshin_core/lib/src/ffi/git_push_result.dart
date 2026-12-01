@@ -252,6 +252,24 @@ enum PushUntracked {
   diverged,
 }
 
+/// Which move [PushRef.action] names.
+enum PushActionKind {
+  /// "add to …": the remote has no such ref yet.
+  add,
+
+  /// "move forward from … to …": the new commit descends from the old one.
+  forward,
+
+  /// "move backward from … to …": the old commit descends from the new one.
+  backward,
+
+  /// "move sideways from … to …": neither descends from the other.
+  sideways,
+
+  /// "delete from …".
+  delete,
+}
+
 /// A refusal of a ref, verbatim from the CLI.
 final class PushRefusal {
   const PushRefusal({required this.kind, required this.message, this.hint});
@@ -311,6 +329,7 @@ final class PushRef {
     this.afterChangeId,
     this.afterChangePrefixLen = 0,
     this.action,
+    this.actionKind,
     this.refusal,
     this.explicitRefusal,
     this.rejection,
@@ -349,6 +368,9 @@ final class PushRef {
   /// jj's words: "move forward from … to …", "add to …", "delete from …"; `null` for a
   /// ref refused as conflicted or untracked.
   final String? action;
+
+  /// Which move [action] names; null exactly when [action] is null.
+  final PushActionKind? actionKind;
 
   /// Push, skip or abort.
   final PushPath path;
@@ -592,6 +614,7 @@ PushRef _ref(fbs.PushRef row) {
     afterChangeId: row.afterChangeId,
     afterChangePrefixLen: row.afterChangePrefixLen,
     action: row.action,
+    actionKind: _actionKind(row.actionKind),
     path: _path(row.path),
     refusal: _refusal(row.refusal),
     explicitRefusal: _refusal(row.explicitRefusal),
@@ -617,6 +640,15 @@ PushUntracked? _untracked(fbs.PushUntracked untracked) => switch (untracked) {
   fbs.PushUntracked.LocalAhead => PushUntracked.localAhead,
   fbs.PushUntracked.RemoteAhead => PushUntracked.remoteAhead,
   fbs.PushUntracked.Diverged => PushUntracked.diverged,
+};
+
+PushActionKind? _actionKind(fbs.PushActionKind kind) => switch (kind) {
+  fbs.PushActionKind.None => null,
+  fbs.PushActionKind.Add => PushActionKind.add,
+  fbs.PushActionKind.Forward => PushActionKind.forward,
+  fbs.PushActionKind.Backward => PushActionKind.backward,
+  fbs.PushActionKind.Sideways => PushActionKind.sideways,
+  fbs.PushActionKind.Delete => PushActionKind.delete,
 };
 
 PushRefusal? _refusal(fbs.PushRefusal? refusal) => refusal == null

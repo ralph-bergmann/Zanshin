@@ -13,8 +13,8 @@ use std::process::Command;
 
 use tempfile::TempDir;
 use zanshin_jj::{
-    ChangeId, CloneOptions, GitPushArgs, GitPushOutcome, MutateError, ProgressEvent, PushFailureKind, PushPath,
-    PushRef, PushRefKind, PushRefName, PushRefStatus, PushRefusalKind, PushRejectReason, PushUntracked, Repo,
+    ChangeId, CloneOptions, GitPushArgs, GitPushOutcome, MutateError, ProgressEvent, PushActionKind, PushFailureKind,
+    PushPath, PushRef, PushRefKind, PushRefName, PushRefStatus, PushRefusalKind, PushRejectReason, PushUntracked, Repo,
     WarningKind,
 };
 
@@ -205,6 +205,7 @@ fn a_bare_push_moves_a_tracked_bookmark_forward_and_records() {
         row.action.as_deref(),
         Some(format!("move forward from {} to {}", short(&old), short(&third)).as_str())
     );
+    assert_eq!(row.action_kind, Some(PushActionKind::Forward));
     assert_eq!(row.status, Some(PushRefStatus::Pushed));
     // Story 11.22: both sides carry their change ids and unique-prefix lengths.
     let (old_change, third_change) = (w.change(&old).0 .0, w.change(&third).0 .0);
@@ -512,9 +513,10 @@ fn an_untracked_remote_ref_is_classified_by_ancestry() {
                 row.action,
                 Some(format!("move forward from {} to {}", short(&remote), short(&ahead)))
             );
+            assert_eq!(row.action_kind, Some(PushActionKind::Forward));
         } else {
             assert!(
-                row.before.is_none() && row.after.is_none() && row.action.is_none(),
+                row.before.is_none() && row.after.is_none() && row.action.is_none() && row.action_kind.is_none(),
                 "{row:?}"
             );
         }
@@ -787,6 +789,7 @@ fn deleted_bookmarks_need_the_deleted_flag() {
         Some("Push deleted bookmarks with --deleted or forget the bookmark to suppress this warning.")
     );
     assert_eq!(row.action, Some(format!("delete from {}", short(&side))));
+    assert_eq!(row.action_kind, Some(PushActionKind::Delete));
     assert!(
         plan.nothing_changed && plan.description.is_none(),
         "nothing left to push"
@@ -804,6 +807,54 @@ fn deleted_bookmarks_need_the_deleted_flag() {
         Some("push all deleted bookmarks/tags to git remote origin")
     );
     assert!(!w.remote_refs().contains_key("refs/heads/side"));
+}
+
+/// A tracked bookmark moved back to an ancestor of its remote commit reads as a backward move, one
+/// moved onto another branch as a sideways move, a bookmark the remote lacks as an add: jj's words
+/// and their kind.
+#[test]
+fn add_backward_and_sideways_moves_carry_their_kind() {
+    let mut w = world();
+    let remote = w.hex("main@origin");
+    let first = w.hex("main@origin-");
+    let side = w.hex("side@origin");
+    test_helpers::set_local_bookmark(&w.root, "fresh", &[&first]);
+    for (name, target, action, kind) in [
+        (
+            "fresh",
+            first.clone(),
+            format!("add to {}", short(&first)),
+            PushActionKind::Add,
+        ),
+        (
+            "main",
+            first.clone(),
+            format!("move backward from {} to {}", short(&remote), short(&first)),
+            PushActionKind::Backward,
+        ),
+        (
+            "main",
+            side.clone(),
+            format!("move sideways from {} to {}", short(&remote), short(&side)),
+            PushActionKind::Sideways,
+        ),
+    ] {
+        if name == "main" {
+            test_helpers::set_local_bookmark(&w.root, "main", &[&target]);
+        }
+        w.reopen();
+        let plan = w
+            .push(&GitPushArgs {
+                bookmarks: vec![name.to_owned()],
+                dry_run: true,
+                ..Default::default()
+            })
+            .expect("--bookmark plans");
+        let row = &plan.remotes[0].refs[0];
+        assert_eq!((row.name.as_str(), row.path), (name, PushPath::Push), "{row:?}");
+        assert_eq!(row.action, Some(action));
+        assert_eq!(row.action_kind, Some(kind));
+    }
 }
 
 /// A `--named` revision resolving to several commits: `resolve_single_rev`'s refusal with its

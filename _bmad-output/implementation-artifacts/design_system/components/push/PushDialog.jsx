@@ -45,7 +45,9 @@ const zsSends = (b, r, byDefault) => { const t = zsAt(b, r); return t.kind !== "
 function zsRefusal(b, to, allow, byDefault) {
   const top = zsList(b.refused);
   const commit = top.filter((x) => ZS_ALLOW[x] || x === "no-author");
-  const open = commit.filter((x) => ZS_ALLOW[x] && !allow[ZS_ALLOW[x][3]]);
+  // the Allow chips follow every allowable reason, allowed or not, so a second tap takes an allow back
+  const allowable = commit.filter((x) => ZS_ALLOW[x]);
+  const open = allowable.filter((x) => !allow[ZS_ALLOW[x][3]]);
   const hard = [];
   if (commit.includes("no-author")) hard.push({ id: "no-author", commit: true });
   if (top.includes("conflicted")) hard.push({ id: "conflicted" });
@@ -57,7 +59,7 @@ function zsRefusal(b, to, allow, byDefault) {
     if (b.remotes) zsList(b.remotes[r].refused).forEach((id) => hard.push({ id, remote: r }));
     if (ZS_UNTRACKED[zsAt(b, r).untracked]) ask.push({ kind: zsAt(b, r).untracked, remote: r });
   });
-  return { commit, open, hard, ask, blocked: open.length > 0 || hard.length > 0 || ask.length > 0 };
+  return { commit, allowable, open, hard, ask, blocked: open.length > 0 || hard.length > 0 || ask.length > 0 };
 }
 const zsBulk = (rows, k, to) => rows.filter((b) => to.some((r) => { const t = zsAt(b, r); return t.kind !== "none" && (k === "deleted" ? t.kind === "delete" : t.kind !== "delete" && (k === "all" || t.tracked)); }));
 
@@ -98,7 +100,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const done = state === "done", busy = state === "pushing";
   const ref = (b) => zsRefusal(b, to, allow, byDefault);
   // the change's one allowable reason: a short "Allow" at the end of its label line, the reason right below it (as a row's kind column)
-  const chgInline = !!(chg && chg.open.length === 1 && !chg.hard.length && !done);
+  const chgInline = !!(chg && chg.commit.length === 1 && chg.allowable.length === 1 && !chg.hard.length && !done);
   const pushSet = rows.filter((b) => sel.has(zsKey(b)) && !ref(b).blocked);
   const cmd = PushDialog.command({ bookmarks, selected: [...sel], bulk, remotes: to, defaultRemotes: defs, change, allow });
   const warnN = pushSet.filter((b) => to.some((r) => (!byDefault || zsAt(b, r).inDefault) && ZS_KIND[zsAt(b, r).kind][1] === "warn")).length;
@@ -112,13 +114,15 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); !busy && close && close(); }
     else if (e.key === "Enter" && !e.target.matches("input,textarea")) { e.preventDefault(); if (done) close && close(); else if (!empty && !busy) onPush && onPush(cmd); }
   };
-  // inline (the kind column, one reason): "Allow" — the reason stands beside it; in the chip row under several reasons: the long label
-  const allowChip = (id, short) => <Tooltip key={id} label={ZS_ALLOW[id][4]} cmd={ZS_ALLOW[id][1]}><Chip kind="toggle" size="sm" on={false} onChange={() => onAllow && onAllow({ ...allow, [ZS_ALLOW[id][3]]: true })} onClick={(e) => e.stopPropagation()}>{short ? "Allow" : ZS_ALLOW[id][2]}</Chip></Tooltip>;
+  // inline (the kind column, one reason): "Allow" — the reason stands beside it; in the chip row under several reasons: the long label.
+  // On while allowed; a second tap takes it back (the refusal returns, a checkbox only it freed turns off)
+  const allowChip = (id, short) => { const k = ZS_ALLOW[id][3];
+    return <Tooltip key={id} label={ZS_ALLOW[id][4]} cmd={ZS_ALLOW[id][1]}><Chip kind="toggle" size="sm" on={!!allow[k]} onChange={() => onAllow && onAllow({ ...allow, [k]: !allow[k] })} onClick={(e) => e.stopPropagation()}>{short ? "Allow" : ZS_ALLOW[id][2]}</Chip></Tooltip>; };
   // the sub-lines under a name: commit reasons, hard reasons with jj's hint, then the per-remote outcome of a push that failed in part
   const why = (b, rf, at, chipInline) => {
     const n = b.name, out = [];
     if (rf.commit.length) out.push(<span key="c" className="zs-push-sub is-refused">{rf.blocked && (rf.open.length || rf.hard.some((h) => h.commit)) ? "Refused — " : "Allowed — "}<ChangeId id={at} length={8}/> {rf.commit.map((x) => (ZS_ALLOW[x] ? ZS_ALLOW[x][0] : ZS_HARD[x].text())).join(" and ")}</span>);
-    if (rf.open.length > (chipInline ? 1 : 0) && !rf.hard.length) out.push(<span key="a" className="zs-push-allow">{rf.open.map((id) => allowChip(id))}</span>);
+    if (rf.allowable.length > (chipInline ? 1 : 0) && !rf.hard.length) out.push(<span key="a" className="zs-push-allow">{rf.allowable.map((id) => allowChip(id))}</span>);
     rf.hard.filter((h) => !h.commit).forEach((h, i) => {
       const hint = ZS_HARD[h.id].hint && ZS_HARD[h.id].hint(n, h.remote);
       out.push(<span key={"h" + i} className="zs-push-sub is-refused">Refused{multi && h.remote ? " on " + h.remote : ""} — {ZS_HARD[h.id].text(n, h.remote)}{hint && <> · <code>{hint}</code></>}</span>);
@@ -195,7 +199,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
             <div className="zs-push-list" role="group">
               {rows.map((b) => {
                 const key = zsKey(b), rf = ref(b), blocked = rf.blocked, on = sel.has(key) && !blocked;
-                const chipInline = !multi && rf.open.length === 1 && !rf.hard.length && !done;
+                const chipInline = !multi && rf.commit.length === 1 && rf.allowable.length === 1 && !rf.hard.length && !done;
                 return (
                   <div key={key} className={"zs-push-row" + (on ? " is-sel" : "") + (blocked ? " is-refused" : "") + (multi ? " is-multi" : "")} onClick={() => !blocked && !done && !busy && toggle(key)}>
                     <Checkbox checked={on} disabled={blocked || done || busy} label={(b.type === "tag" ? "tag " : "") + b.name} onChange={() => toggle(key)} onClick={(e) => e.stopPropagation()}/>
@@ -205,7 +209,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
                     </span>
                     {multi ? (
                       <span className="zs-push-dests">{to.map((r) => <span key={r} className="zs-push-dest"><span className="zs-push-remote">{r}</span>{move(zsAt(b, r))}{kindOf(b, r, rf)}</span>)}</span>
-                    ) : <>{move(zsAt(b, to[0]))}{chipInline ? allowChip(rf.open[0], true) : kindOf(b, to[0], rf)}</>}
+                    ) : <>{move(zsAt(b, to[0]))}{chipInline ? allowChip(rf.allowable[0], true) : kindOf(b, to[0], rf)}</>}
                   </div>
                 );
               })}
@@ -216,10 +220,10 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
           <section className={"zs-push-change" + (withChange ? " is-on" : "") + (chg.blocked ? " is-refused" : "")} aria-label="Push a change">
             <Checkbox checked={withChange} disabled={chg.blocked || done || busy} label="Push @ as a new bookmark" onChange={(v) => onChange && onChange({ ...change, on: v })}/>
             <div className="zs-push-change-t">
-              <span className="zs-push-change-l"><span>Push <ChangeId id={change.id} length={8}/> as a new bookmark</span>{chgInline && allowChip(chg.open[0], true)}</span>
+              <span className="zs-push-change-l"><span>Push <ChangeId id={change.id} length={8}/> as a new bookmark</span>{chgInline && allowChip(chg.allowable[0], true)}</span>
               {chg.commit.length || chg.hard.length ? <>
                 <span className="zs-push-sub is-refused">{chg.blocked ? "Refused — " : "Allowed — "}<ChangeId id={change.refusedAt || change.id} length={8}/> {chg.commit.map((x) => (ZS_ALLOW[x] ? ZS_ALLOW[x][0] : ZS_HARD[x].text())).join(" and ")}{!chg.blocked && <> · pushed with <code>{chg.commit.map((x) => ZS_ALLOW[x][1]).join(" ")}</code></>}</span>
-                {chg.open.length > (chgInline ? 1 : 0) && !chg.hard.length && <span className="zs-push-allow">{chg.open.map((id) => allowChip(id))}</span>}
+                {chg.allowable.length > (chgInline ? 1 : 0) && !chg.hard.length && <span className="zs-push-allow">{chg.allowable.map((id) => allowChip(id))}</span>}
               </> : null}
               <input className="zs-field zs-field--sm is-mono zs-push-change-in" value={change.name != null ? change.name : change.generated} disabled={!withChange || done || busy} spellCheck="false" aria-label="Bookmark name"
                 onChange={(e) => onChange && onChange({ ...change, name: e.target.value })}/>

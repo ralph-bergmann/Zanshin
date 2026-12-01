@@ -267,12 +267,14 @@ GitPushResult pushResult(
   failure: failure,
 );
 
-/// One push row: [name] moved by [action], on [path].
+/// One push row: [name] moved by [action], on [path]. The bridge sends [actionKind] with every action, so a row with
+/// another action names its kind too (`add to` → add, `delete from` → delete, no action → null).
 PushRef pushRef(
   String name, {
   PushRefKind kind = PushRefKind.bookmark,
   PushPath path = PushPath.push,
   String? action = 'move forward from aaaaaaaaaaaa to bbbbbbbbbbbb',
+  PushActionKind? actionKind = PushActionKind.forward,
   PushRefusal? refusal,
   PushRefusal? explicitRefusal,
   PushCommitRejection? rejection,
@@ -291,6 +293,7 @@ PushRef pushRef(
   path: path,
   status: status,
   action: action,
+  actionKind: action == null ? null : actionKind,
   before: before,
   after: after,
   beforeChangeId: beforeChangeId,

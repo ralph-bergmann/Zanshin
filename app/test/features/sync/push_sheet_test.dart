@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
+import 'dart:ui' show CheckedState, Tristate;
 
+import 'package:flutter/rendering.dart' show SemanticsData;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -483,13 +485,26 @@ void main() {
       return pushResult(<String, List<PushRef>>{
         'origin': <PushRef>[
           if (request.mode == PushMode.bare)
-            pushRef('fresh', action: 'add to 2d0dbb65bad8', path: PushPath.skip, refusal: fresh)
+            pushRef(
+              'fresh',
+              action: 'add to 2d0dbb65bad8',
+              actionKind: PushActionKind.add,
+              path: PushPath.skip,
+              refusal: fresh,
+            )
           else if (request.mode != PushMode.deleted)
-            pushRef('fresh', action: 'add to 2d0dbb65bad8'),
+            pushRef('fresh', action: 'add to 2d0dbb65bad8', actionKind: PushActionKind.add),
           if (tracked)
             pushRef('main')
           else if (request.mode == PushMode.all)
-            pushRef('main', action: null, path: PushPath.skip, refusal: untracked, explicitRefusal: untracked),
+            pushRef(
+              'main',
+              action: null,
+              actionKind: null,
+              path: PushPath.skip,
+              refusal: untracked,
+              explicitRefusal: untracked,
+            ),
         ],
       });
     };
@@ -564,6 +579,7 @@ void main() {
             pushRef(
               'main',
               action: 'add to 2d0dbb65bad8',
+              actionKind: PushActionKind.add,
               after: '2d0dbb65bad8${'0' * 28}',
               afterChangeId: 'ksxypqwmzz',
             ),
@@ -709,14 +725,24 @@ void main() {
     });
 
     /// One refused row per refusal kind and one rejected row per reason kind: each shows its explanation.
+    const localConflicted = PushRefusal(
+      kind: PushRefusalKind.localConflicted,
+      message: 'Bookmark main is conflicted',
+    );
+    const remoteConflicted = PushRefusal(
+      kind: PushRefusalKind.remoteConflicted,
+      message: 'Bookmark main@origin is conflicted',
+    );
     final cases = <(String, PushRef, String)>[
       (
         'local conflicted',
         pushRef(
           'main',
           action: null,
+          actionKind: null,
           path: PushPath.skip,
-          refusal: const PushRefusal(kind: PushRefusalKind.localConflicted, message: 'Bookmark main is conflicted'),
+          refusal: localConflicted,
+          explicitRefusal: localConflicted,
         ),
         'Your main points at more than one commit',
       ),
@@ -725,17 +751,24 @@ void main() {
         pushRef(
           'main',
           action: null,
+          actionKind: null,
           path: PushPath.skip,
-          refusal: const PushRefusal(
-            kind: PushRefusalKind.remoteConflicted,
-            message: 'Bookmark main@origin is conflicted',
-          ),
+          refusal: remoteConflicted,
+          explicitRefusal: remoteConflicted,
         ),
         "origin's main moved two ways since your last fetch.",
       ),
       (
+        // No class: one of its targets is not a single commit.
         'remote untracked',
-        pushRef('main', action: null, path: PushPath.skip, refusal: untracked),
+        pushRef(
+          'main',
+          action: null,
+          actionKind: null,
+          path: PushPath.skip,
+          refusal: untracked,
+          explicitRefusal: untracked,
+        ),
         'In Git, main would follow origin/main.',
       ),
       (
@@ -748,6 +781,7 @@ void main() {
         pushRef(
           'old',
           action: 'delete from aaaaaaaaaaaa',
+          actionKind: PushActionKind.delete,
           path: PushPath.skip,
           refusal: const PushRefusal(kind: PushRefusalKind.deleted, message: 'Refusing to push deleted bookmark old'),
         ),
@@ -807,15 +841,15 @@ void main() {
               pushRef(
                 'main',
                 action: null,
+                actionKind: null,
                 path: PushPath.skip,
-                refusal: const PushRefusal(
-                  kind: PushRefusalKind.remoteConflicted,
-                  message: 'Bookmark main@origin is conflicted',
-                ),
+                refusal: remoteConflicted,
+                explicitRefusal: remoteConflicted,
               ),
               pushRef(
                 'old',
                 action: 'delete from aaaaaaaaaaaa',
+                actionKind: PushActionKind.delete,
                 path: PushPath.skip,
                 refusal: const PushRefusal(
                   kind: PushRefusalKind.deleted,
@@ -850,6 +884,7 @@ void main() {
       name,
       kind: refKind,
       action: kind == PushUntracked.localAhead ? 'move forward from aaaaaaaaaaaa to bbbbbbbbbbbb' : null,
+      actionKind: kind == PushUntracked.localAhead ? PushActionKind.forward : null,
       path: PushPath.skip,
       untracked: kind,
       refusal: untrackedRefusal(name, tag: refKind == PushRefKind.tag),
@@ -865,6 +900,7 @@ void main() {
           pushRef(
             'fresh',
             action: 'add to 2d0dbb65bad8',
+            actionKind: PushActionKind.add,
             path: PushPath.skip,
             refusal: const PushRefusal(
               kind: PushRefusalKind.newRemote,
@@ -899,7 +935,12 @@ void main() {
       final ZsCheckbox box = tester.widget<ZsCheckbox>(
         find.ancestor(of: _id('push-row-$row-check'), matching: find.byType(ZsCheckbox)),
       );
-      return (value: box.value, enabled: box.onChanged != null, reason: box.disabledReason);
+      // A reason disables the control even with a callback (ZsControlCore).
+      return (
+        value: box.value,
+        enabled: box.onChanged != null && box.disabledReason == null,
+        reason: box.disabledReason,
+      );
     }
 
     testWidgets('as jj git push ticks only the bare plan\'s pushed rows and stays bare', (tester) async {
@@ -1138,6 +1179,396 @@ void main() {
       expect(text(tester, 'push-nothing'), 'Nothing to push. Tick a bookmark.');
       rig.dispose();
       semantics.dispose();
+    });
+  });
+
+  group('Allow, rename and keys', () {
+    final PushCommitRejection wipRejection = rejected(<PushRejectReason>[PushRejectReason.noDescription]);
+    final PushCommitRejection changeRejection = rejected(<PushRejectReason>[
+      PushRejectReason.noDescription,
+    ], workingCopy: true);
+    const newRemote = PushRefusal(
+      kind: PushRefusalKind.newRemote,
+      message: 'Refusing to create new remote bookmark fresh@origin',
+    );
+
+    /// `main` to push; `wip` skipped by the bulk modes for its commit without a description; `fresh` new (ticked, it
+    /// pushes); @ without a description unless [cleanChange]; untracked same-name refs on origin per [untracked].
+    PushAnswer answer({bool cleanChange = false, Map<String, PushUntracked> untracked = const {}}) => (request) {
+      if (request.changes.isNotEmpty) {
+        final bool refused = !cleanChange && !request.allowEmptyDescription;
+        return pushResult(
+          <String, List<PushRef>>{
+            'origin': <PushRef>[
+              pushRef(
+                'push-ovknlmro',
+                action: 'add to 7d6c5b4a3f2e',
+                actionKind: PushActionKind.add,
+                path: refused ? PushPath.abort : PushPath.push,
+                rejection: cleanChange ? null : changeRejection,
+              ),
+            ],
+          },
+          created: const <PushCreatedBookmark>[PushCreatedBookmark(name: 'push-ovknlmro', changeId: 'ovknlmro')],
+        );
+      }
+      PushRef blocked(String name, PushUntracked kind) {
+        final refusal = PushRefusal(
+          kind: PushRefusalKind.remoteUntracked,
+          message: 'Non-tracking remote bookmark $name@origin exists',
+        );
+        return pushRef(
+          name,
+          action: null,
+          actionKind: null,
+          path: PushPath.skip,
+          untracked: kind,
+          refusal: refusal,
+          explicitRefusal: refusal,
+        );
+      }
+
+      return pushResult(<String, List<PushRef>>{
+        'origin': <PushRef>[
+          if (request.mode == PushMode.custom)
+            for (final String name in request.bookmarks) pushRef(name)
+          else if (request.mode != PushMode.deleted) ...<PushRef>[
+            pushRef('main'),
+            pushRef('wip', path: PushPath.skip, rejection: wipRejection),
+            if (request.mode == PushMode.bare) ...<PushRef>[
+              pushRef(
+                'fresh',
+                action: 'add to 2d0dbb65bad8',
+                actionKind: PushActionKind.add,
+                path: PushPath.skip,
+                refusal: newRemote,
+              ),
+              for (final MapEntry<String, PushUntracked>(:key, :value) in untracked.entries) blocked(key, value),
+            ],
+          ],
+        ],
+      });
+    };
+
+    Finder allowIn(String row) => find.descendant(of: _id(row), matching: _id('push-allow-emptyDescription'));
+    bool chipOn(WidgetTester tester, Finder chip) =>
+        tester.widget<ZsChip>(find.ancestor(of: chip, matching: find.byType(ZsChip)).first).on;
+
+    /// The checkbox [id] as the user meets it: ticked, enabled, and the reason it shows.
+    ({bool value, bool enabled, String? reason}) box(WidgetTester tester, String id) {
+      final SemanticsData data = tester.getSemantics(_id(id)).getSemanticsData();
+      final ZsCheckbox widget = tester.widget<ZsCheckbox>(
+        find.ancestor(of: _id(id), matching: find.byType(ZsCheckbox)),
+      );
+      return (
+        value: data.flagsCollection.isChecked == CheckedState.isTrue,
+        enabled: data.flagsCollection.isEnabled == Tristate.isTrue,
+        reason: widget.disabledReason,
+      );
+    }
+
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('Allow frees a ref row: its checkbox turns on and enabled, the reason only while disabled', (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer());
+      expect(box(tester, 'push-row-bookmark-wip-check'), (value: false, enabled: false, reason: wipRejection.message));
+
+      await tester.tap(allowIn('push-row-bookmark-wip'));
+      await settle(tester);
+      expect(chipOn(tester, allowIn('push-row-bookmark-wip')), isTrue);
+      expect(
+        box(tester, 'push-row-bookmark-wip-check'),
+        (value: true, enabled: true, reason: null),
+        reason: 'the bare push sends it with the flag',
+      );
+      expect(_command(tester), 'jj git push --allow-empty-description');
+
+      // By hand: the first tap leaves it out, the second sends it.
+      await tester.tap(_id('push-row-bookmark-wip-check'));
+      await settle(tester);
+      await tester.tap(_id('push-row-bookmark-wip-check'));
+      await settle(tester);
+      expect(box(tester, 'push-row-bookmark-wip-check'), (value: true, enabled: true, reason: null));
+      expect(_command(tester), 'jj git push --bookmark main --bookmark wip --allow-empty-description');
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('Allow frees the change row: its checkbox ticks and the command carries the flag', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer());
+      expect(box(tester, 'push-change-check'), (value: false, enabled: false, reason: changeRejection.message));
+
+      await tester.tap(allowIn('push-change'));
+      await settle(tester);
+      expect(box(tester, 'push-change-check'), (value: false, enabled: true, reason: null));
+      await tester.tap(_id('push-change-check'));
+      await settle(tester);
+      expect(box(tester, 'push-change-check'), (value: true, enabled: true, reason: null));
+      expect(_command(tester), allOf(contains('--change @'), endsWith('--allow-empty-description')));
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('a second tap on Allow takes it back: refusals return and the freed checkboxes turn off', (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer());
+      await tester.tap(allowIn('push-row-bookmark-wip'));
+      await settle(tester);
+      await tester.tap(_id('push-row-bookmark-wip-check'));
+      await settle(tester);
+      await tester.tap(_id('push-row-bookmark-wip-check'));
+      await settle(tester);
+      await tester.tap(_id('push-change-check'));
+      await settle(tester);
+      expect(_command(tester), contains('--allow-empty-description'));
+      expect(chipOn(tester, allowIn('push-change')), isTrue, reason: 'one flag covers every commit');
+
+      await tester.tap(allowIn('push-row-bookmark-wip'));
+      await settle(tester);
+      for (final row in <String>['push-row-bookmark-wip', 'push-change']) {
+        expect(chipOn(tester, allowIn(row)), isFalse, reason: row);
+      }
+      expect(
+        find.descendant(of: _id('push-row-bookmark-wip'), matching: find.text(wipRejection.message)),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: _id('push-change'), matching: find.text(changeRejection.message)), findsOneWidget);
+      expect(box(tester, 'push-row-bookmark-wip-check'), (value: false, enabled: false, reason: wipRejection.message));
+      expect(box(tester, 'push-change-check'), (value: false, enabled: false, reason: changeRejection.message));
+      expect(_command(tester), 'jj git push --bookmark main');
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('two reasons: a long Allow chip stays and shows on, a second tap takes it back', (tester) async {
+      final PushCommitRejection twoReasons = rejected(<PushRejectReason>[
+        PushRejectReason.noDescription,
+        PushRejectReason.conflicts,
+      ]);
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync.pushAnswer = (request) => request.changes.isEmpty
+            ? _bare(request)
+            : pushResult(
+                <String, List<PushRef>>{
+                  'origin': <PushRef>[pushRef('push-ovknlmro', path: PushPath.abort, rejection: twoReasons)],
+                },
+                created: const <PushCreatedBookmark>[PushCreatedBookmark(name: 'push-ovknlmro', changeId: 'ovknlmro')],
+              ),
+      );
+      final Finder description = _id('push-allow-emptyDescription');
+      final Finder conflicts = _id('push-allow-conflicts');
+
+      await tester.tap(description);
+      await settle(tester);
+      expect(description, findsOneWidget);
+      expect(conflicts, findsOneWidget);
+      expect((chipOn(tester, description), chipOn(tester, conflicts)), (true, false));
+
+      await tester.tap(description);
+      await settle(tester);
+      expect(chipOn(tester, description), isFalse);
+      expect(find.descendant(of: _id('push-change'), matching: find.text(twoReasons.message)), findsOneWidget);
+      rig.dispose();
+    });
+
+    testWidgets('a row ticked with the pointer: once the check passed, Push holds focus again and ↩ pushes', (
+      tester,
+    ) async {
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer());
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push');
+      rig.sync.dryRunGate = Completer<void>();
+      await tester.tap(_id('push-row-bookmark-fresh-check'));
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('Push'), reason: 'Push is off while the check runs');
+      rig.sync.dryRunGate!.complete();
+      rig.sync.dryRunGate = null;
+      await settle(tester);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(rig.sync.pushes, <String>['jj git push --bookmark main --bookmark fresh']);
+      rig.dispose();
+    });
+
+    testWidgets('Esc closes the sheet from the name field', (tester) async {
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer(cleanChange: true));
+      await tester.tap(_id('push-change-check'));
+      await settle(tester);
+      await tester.tap(find.descendant(of: _id('push-change-name'), matching: find.byType(EditableText)));
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push bookmark name');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(rig.model.pushSheet, isNull);
+      rig.dispose();
+    });
+
+    testWidgets('a name typed while the check runs keeps focus in the name field, and ↩ there does not push', (
+      tester,
+    ) async {
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer(cleanChange: true));
+      await tester.tap(_id('push-change-check'));
+      await settle(tester);
+      final Finder field = find.descendant(of: _id('push-change-name'), matching: find.byType(EditableText));
+      await tester.tap(field);
+      await tester.pump();
+      rig.sync.dryRunGate = Completer<void>();
+      await tester.enterText(field, 'ralph/polish');
+      await tester.pump();
+      rig.sync.dryRunGate!.complete();
+      rig.sync.dryRunGate = null;
+      await settle(tester);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push bookmark name');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(rig.sync.pushes, isEmpty);
+      rig.dispose();
+    });
+
+    testWidgets('while a fix-it runs the remote, mode and Allow chips and the change checkbox are off', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync
+          ..names = <String>['origin', 'upstream']
+          ..pushAnswer = answer(
+            cleanChange: true,
+            untracked: <String, PushUntracked>{'docs': PushUntracked.remoteAhead},
+          )
+          ..trackGate = Completer<void>(),
+      );
+      const controls = <String>[
+        'push-remote-origin',
+        'push-remote-upstream',
+        'push-mode-bare',
+        'push-mode-tracked',
+        'push-mode-all',
+        'push-mode-deleted',
+        'push-allow-emptyDescription',
+        'push-change-check',
+      ];
+      for (final id in controls) {
+        expect(tester.getSemantics(_id(id)), isSemantics(isEnabled: true), reason: '$id before');
+      }
+      await tester.tap(_id('push-bring-bookmark-docs'));
+      await tester.pump();
+      for (final id in controls) {
+        expect(tester.getSemantics(_id(id)), isSemantics(isEnabled: false), reason: id);
+      }
+      rig.sync.trackGate!.complete();
+      await settle(tester);
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('a rename confirmed while the sheet re-plans runs, and the sheet re-plans after it', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) =>
+            sync.pushAnswer = answer(untracked: <String, PushUntracked>{'fix': PushUntracked.diverged}),
+      );
+      await tester.tap(_id('push-rename-fix'));
+      await settle(tester);
+      await tester.enterText(
+        find.descendant(of: find.byType(GraphNameSheet), matching: find.byType(EditableText)),
+        'mine',
+      );
+      await tester.pump();
+      rig.sync.dryRunGate = Completer<void>();
+      unawaited(rig.model.pushSheet!.replan());
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(rig.sync.log, contains('rename fix mine'));
+      final int renamed = rig.sync.log.indexOf('rename fix mine');
+      rig.sync.dryRunGate!.complete();
+      rig.sync.dryRunGate = null;
+      await settle(tester);
+      expect(rig.sync.log.skip(renamed + 1), contains('jj git push --dry-run'), reason: 'the sheet re-plans');
+      expect(rig.model.pushSheet!.phase, PushSheetPhase.ready);
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('Rename mine… confirms its proposed name with ↩', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) =>
+            sync.pushAnswer = answer(untracked: <String, PushUntracked>{'fix': PushUntracked.diverged}),
+      );
+      await tester.tap(_id('push-rename-fix'));
+      await settle(tester);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(rig.sync.log, contains('rename fix fix-2'));
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('the rename popover reopened for another row while it fades shows that row\'s name', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync.pushAnswer = answer(
+          untracked: <String, PushUntracked>{'fix': PushUntracked.diverged, 'feat': PushUntracked.diverged},
+        ),
+      );
+      await tester.tap(_id('push-rename-fix'));
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.tap(_id('push-rename-feat'));
+      await settle(tester);
+      expect(tester.widget<EditableText>(find.byType(EditableText).last).controller.text, 'feat-2');
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey<String>('name-sheet-command'))).data,
+        'jj bookmark rename feat feat-2',
+      );
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('an action line\'s tone follows its kind, not its words', (tester) async {
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[
+            if (request.mode == PushMode.bare) ...<PushRef>[
+              pushRef('a', action: 'created at 111111111111', actionKind: PushActionKind.add),
+              pushRef('b', action: 'went ahead to 222222222222'),
+              pushRef('c', action: 'went back to 333333333333', actionKind: PushActionKind.backward),
+              pushRef('d', action: 'went across to 444444444444', actionKind: PushActionKind.sideways),
+              pushRef('e', action: 'removed from 555555555555', actionKind: PushActionKind.delete),
+              pushRef('f', action: 'move forward from 666666666666', actionKind: null),
+            ],
+          ],
+        }),
+      );
+      final ZsColors colors = ZsColors.of(tester.element(find.byType(PushSheet)));
+      Color? tone(String line) => tester.widget<Text>(find.text(line)).style?.color;
+      expect(tone('created at 111111111111'), colors.add);
+      expect(tone('went ahead to 222222222222'), colors.textMuted);
+      for (final line in <String>[
+        'went back to 333333333333',
+        'went across to 444444444444',
+        'removed from 555555555555',
+      ]) {
+        expect(tone(line), colors.warn, reason: line);
+      }
+      expect(tone('move forward from 666666666666'), colors.textDim, reason: 'no kind: dim');
+      rig.dispose();
     });
   });
 

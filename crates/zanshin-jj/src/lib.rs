@@ -134,9 +134,9 @@ pub use op_log::{
     OperationTag, RestoreWhat,
 };
 pub use push::{
-    GitPushArgs, GitPushOutcome, PushCommitRejection, PushCreatedBookmark, PushFailure, PushFailureKind, PushPath,
-    PushRef, PushRefKind, PushRefName, PushRefStatus, PushRefusal, PushRefusalKind, PushRejectReason, PushRemote,
-    PushSignPlan, PushSigning, PushUntracked, UnsignedCommit,
+    GitPushArgs, GitPushOutcome, PushActionKind, PushCommitRejection, PushCreatedBookmark, PushFailure,
+    PushFailureKind, PushPath, PushRef, PushRefKind, PushRefName, PushRefStatus, PushRefusal, PushRefusalKind,
+    PushRejectReason, PushRemote, PushSignPlan, PushSigning, PushUntracked, UnsignedCommit,
 };
 pub use rebase::RebaseOptions;
 pub use remote_changes::{RemoteRefChange, RemoteRefChangeKind, RemoteRefKind};
