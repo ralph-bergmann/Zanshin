@@ -392,6 +392,23 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   That arm never runs and drops a 100 % file below its coverage baseline (it failed
   the gate twice: 46031ea, b4fff0b).
 
+**What a test must prove (Ralph 2026-12-01, after the review of the tests):**
+- A test for a change of behaviour is seen failing without the change. Write it
+  first and run it red, or take the change back for one run of that test and put it
+  back. A test that passes either way proves nothing. The story's verification notes
+  name the test and the failure seen.
+- The test runs at the level of the defect. A defect in a widget is shown by a widget
+  test that taps or types into the control and reads the control; reading the model
+  behind it shows the model only. What jj reads, writes or refuses is shown against a
+  real worker or the parity oracle.
+- A stand-in (a fake, a fixture, a scripted source) follows the rule of what it stands
+  in for: what it accepts, what it refuses, what it returns and when it answers. A
+  stand-in with a rule of its own hides the defect the test was written for. Correct
+  the stand-in in the same change that needs it.
+- A test against the real worker uses arguments that differ from jj's defaults. A
+  squash from `@` into its parent that moves the only changed file passes with every
+  argument dropped.
+
 **Coverage ratchet (local-only; part of `cargo make test`):**
 - `cargo make coverage` measures **Rust** line coverage — the source-level union
   of the FFI-path coverage (the instrumented `zanshin-ffi` cdylib exercised by

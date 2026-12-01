@@ -16478,13 +16478,13 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 
 **House rules for this epic.**
 - **Reproduce first** (above).
-- **The witness runs at the level of the defect.** The pilot on the tests looked at 26 known defects: 13 had no test, and 9 passed a test that ran against a stand-in or checked something next to the defect (report §11.6). A witness for a defect in a widget taps or types into the control in a widget test and reads the control. A witness for what jj reads, writes or refuses runs against a real worker or the oracle. A stand-in the witness leans on gets the real thing's rule in the same story (report §11.3); the stories below name theirs.
+- **The witness runs at the level of the defect.** The pilot on the tests looked at 26 known defects: 13 had no test, and 9 passed a test that ran against a stand-in or checked something next to the defect (report §11.6). A witness for a defect in a widget taps or types into the control in a widget test and reads the control. A witness for what jj reads, writes or refuses runs against a real worker or the oracle. A stand-in the witness leans on gets the real thing's rule in the same story (report §11.3); the stories below name theirs. Once 14.24 has landed, it also gets a case in the conformance test there. Since 2026-12-01 the rule also stands in `project-context.md` (Testing Rules), and `/story-loop` sends it with every story run.
 - **CLI parity is decided.** A finding whose fix is to match the CLI's observable behaviour (J1–J3, J5–J9) needs no decision from Ralph: fix it. Each gets a scenario in the parity oracle (`crates/zanshin-parity/tests/oracle/scenarios.rs`) where the oracle can see it.
 - **Measure before optimising.** No performance finding of the report was measured. 14.14 measures first and drops what does not show.
 - **`[refactor]` stories change no behaviour**, as in Epics 12 and 13. Existing tests change only where a symbol is renamed or a file moves.
 - **The gate** is the definition of done for every story, as always.
 
-**Sequencing.** 14.1–14.8 and 14.17–14.21 are fixes and independent of each other; 14.3 first, because it holds the one finding rated high, then 14.18 and 14.20, whose findings block everyday paths (pushing a change without a description, saving a name with a bracket). 14.9 before 14.10 and 14.11 (the edition changes the code they move). 14.13 after 14.4, 14.5 and 14.17–14.19, so the fixes land in the files before they are split. 14.14's benchmark before 14.16 writes the `Isolate.run` rule (decision 14.g); the rest of 14.16 can run at any time. 14.21 before the 14.1 and 14.2 scenarios, so they are written with an expected outcome. 14.22 after 14.3, 14.4, 14.5 and 14.17–14.20, so it does not rewrite a test a fix is about to change. 14.23 before 14.10 and 14.11: their refactorings lean on the Rust tests, so it helps to know first what those tests miss.
+**Sequencing.** 14.1–14.8 and 14.17–14.21 are fixes and independent of each other; 14.3 first, because it holds the one finding rated high, then 14.18 and 14.20, whose findings block everyday paths (pushing a change without a description, saving a name with a bracket). 14.9 before 14.10 and 14.11 (the edition changes the code they move). 14.13 after 14.4, 14.5 and 14.17–14.19, so the fixes land in the files before they are split. 14.14's benchmark before 14.16 writes the `Isolate.run` rule (decision 14.g); the rest of 14.16 can run at any time. 14.21 before the 14.1 and 14.2 scenarios, so they are written with an expected outcome. 14.22 after 14.3, 14.4, 14.5 and 14.17–14.20, so it does not rewrite a test a fix is about to change. 14.23 before 14.10 and 14.11: their refactorings lean on the Rust tests, so it helps to know first what those tests miss. 14.24 after 14.3, 14.18 and 14.20, whose stand-ins it checks first, and before 14.4, 14.5, 14.17 and 14.19, which use its fixture repository.
 
 ---
 
@@ -16826,20 +16826,25 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 ### Story 14.14: Measure, then cut rebuilds, copies and discarded work [refactor] [UI]
 *(Added 2026-11-30, Claude — code review.)*
 
-**Motivation.** The report lists performance findings (§4); none was measured.
+**Motivation.** The report lists performance findings (§4); none was measured. Ralph asked on 2026-12-01 how to keep them from coming back without reading the code again: items 4–6 make the fixes checkable.
 
 **Scope.**
 1. Measure these on a large repository and keep the numbers in the story: a menu-bar rebuild per model notification; an inspector rebuild per content page; a diff hover; a change of the pinned cards; a window resize (`ZsRoot` builds a `ThemeData` per build); the worker calls per jj operation; the copies per reply. From the second pass (report §9.4): the edge paths rebuilt on every paint; the gap placer on a long dashed edge; the router's detour phase on a merge-heavy recording; `ZsMetrics.of` resolving on every call. From the third pass (report §10.7): tree-id lists that may carry their whole reply buffer back to the worker; the rail panels and the operation view rebuilding on every graph notify; `_menuEntriesOf` per Projects row; the config editor laying out its whole draft per rebuild.
 2. Benchmark `Isolate.run` against a long-lived helper isolate for the minimap raster and the edge router (decision 14.g), if such a benchmark can be built; say so if it cannot. The numbers decide whether the two sites change or become exceptions to the `Isolate.run` rule (14.16).
 3. Fix what the numbers show, in the order of cost. Candidates the report names: a value-equal menu state; narrower inspector listeners; a per-hunk hover notifier; `pinnedKeys` out of the child delegate; a memoised theme; `TransferableTypedData` for every reply; `FlatBufferBuilder::collapse()`; the summary diff without hunks; pending search entries dropped when superseded.
+4. Rebuild limits in the gate: each fix of item 3 that narrows a rebuild gets a widget test that counts the builds during the interaction and asserts an upper limit, so the next widening fails. Flutter reports every rebuilt widget through `debugOnRebuildDirtyWidget`. First check on one site that the count is the same on every run; if it is not, say so and keep that number in the story only.
+5. Paint scope, which a narrower rebuild does not change. Look at the running app with `debugRepaintRainbowEnabled` at three candidates: the controls that animate without end (`ZsSpinner`, `ZsSkeleton`, `ZsProgressBar` have no boundary of their own), a hover in the diff, and a panel while the graph animates. Add a `RepaintBoundary` only where the debug counts of `RenderRepaintBoundary` show that one side paints without the other (`debugAsymmetricPaintCount` against `debugSymmetricPaintCount`); a boundary costs a layer. The graph cards, the minimap, `ZsSheet` and `ZsCanvas` already have one. Glass is not a candidate: its blur is computed again whenever what lies under it changes (`docs/perf/glass-profile-2026-11-02.md`: about 3.3 ms of raster time per frame). Where a boundary lands, a widget test asserts that the neighbour is not marked for paint after the interaction.
+6. `cargo make perf`: a task that runs fixed scenarios in profile mode and writes the build and raster times per frame beside those of the run before, into `docs/perf/`. It builds on `app/integration_test/glass_profile_test.dart`, which collects `FrameTiming` already. Scenarios: scroll the large recorded graph, open the inspector on a large diff, hover through that diff, type into the search. The task is not part of the gate: times vary from run to run, and a run takes long.
 
-**Non-goals.** A fix without a number.
+**Non-goals.** A fix without a number. A time limit in the gate.
 
 **Depends on.** 14.12 for the reply path; 14.13 for the inspector and canvas.
 
 **Witnesses.**
 - Before and after numbers for every fix.
 - No behaviour change.
+- A rebuild-limit test fails when the fix it guards is taken back. Run once by hand and reverted; the story notes say so.
+- `cargo make perf` run twice in a row prints the second run's numbers beside the first's.
 
 **Related:** `docs/perf/`.
 
@@ -16880,6 +16885,7 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 4. The "jj-lib shortcut" in `CLAUDE.md` and `project-context.md` names `$CARGO_HOME/registry/src/` with `~/.cargo` as its default. On Ralph's machine `CARGO_HOME` points elsewhere, and `~/.cargo/registry/src` holds no jj-lib 0.47.1.
 5. References to things that are gone (report §6, §9.4): `spikes/graph-layout-lab/` in `route_classes.dart`, `layout_engine.dart` and `docs/graph-layout.md` (14 lines); the root-merge refusal in the doc comments of `revert.rs`, `duplicate.rs`, `repo.rs`, `rebase.rs` and three rows of the oracle's `refusal_order.rs`, after checking each against v0.47.1; `remote.dart:22-23`; the counts in `request_bytes.dart:22-27`; `dsSyncedThrough`.
 6. Doc comments that describe an older state (report §10.7; the third-pass reports list each line): in `repo_handle.dart` the five "no warning" notes and the `lastPrecondition` list; nine in `worker_command.dart`; about fifteen in `crates/zanshin-ffi/src` and `schemas/envelope.fbs`, among them the request-kind note that omits `MovementRequest`; the wrapper counts in `docs/ffi-abi.md`; what `project-context.md` says the oracle reads; the fixture-hash note in `gen_fixture.rs`.
+7. Done ahead of this story on 2026-12-01, at Ralph's request, so that the stories of this epic already run under it: the "Testing Rules" of `project-context.md` hold the four rules the review of the tests led to (report §11, §12), and `/story-loop` carries a witness rule in its story-run and closing-run prompts and checks the spec's witness entries (`.claude/skills/story-loop/SKILL.md`). What is left for this story: the stand-in rule names the conformance test once 14.24 has built it, and the block loses its date when item 1 moves the amendment history out of the rules.
 
 **Non-goals.** `epics.md`, the ledger and the story files.
 
@@ -16888,8 +16894,9 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 **Witnesses.**
 - Each corrected statement is checked against the file it describes.
 - `rg` finds no `Story N` or `Epic N` in a comment of the swept folders.
+- The four test rules in `project-context.md` and the witness rule in the story-loop say the same thing.
 
-**Related:** 14.9.
+**Related:** 14.9, 14.24.
 
 ---
 
@@ -17106,5 +17113,29 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 - The gate plan for a change of the settings file alone names no test step.
 
 **Related:** 14.10, 14.11, 14.21, 14.22.
+
+---
+
+### Story 14.24: Stand-ins are checked against the real thing; one fixture repository like a real one [test]
+*(Added 2026-12-01, Claude — Ralph's question how to avoid reading all the code again.)*
+
+**Motivation.** A stand-in with a rule of its own hid five of the 26 known defects the pilot looked at and eight of the 31 of the round after it (report §11.6, §12.5), and nearly every UI fixture has key, change id and commit id equal (T12, T46). The fix stories correct each stand-in, but nothing keeps it right afterwards. This story adds the two things that do.
+
+**Scope.**
+1. One recorded repository in `test-fixtures/repos/`, built by `cargo xtask gen-fixture` as the two graph recordings are. It holds what the uniform fixtures lack: a divergent change with a bookmark on its second commit, a hidden commit that a revset still shows, a tag and a bookmark of one name on different commits, a merge, a conflicted commit, an immutable commit with a mutable child, and a remote with one tracked bookmark that is behind and one that is not tracked. The ledger says the Dart API cannot make a divergent change (`deferred-work.md:1941`); the generator can.
+2. The UI tests can use it: a hand layout recorded from that repository, in which key, change id and commit id differ where they do in jj, and a helper that opens the repository with a real worker. Propose first how a Dart test reaches the archive.
+3. A conformance test per stand-in: the same expectations run once against the stand-in and once against the real worker. This story writes the harness and the cases for the stand-ins that 14.3, 14.18 and 14.20 have corrected by then: `FakeProjectsEnvironment` (config set, unset and list), `FakeProjectRepo` (calls after `close()`), `FakeRemoteSync` (the plans of the three push modes against a local bare remote).
+4. The house rule of this epic gets its second half: a stand-in that a later story corrects gets its case in the conformance test in that story.
+
+**Non-goals.** Replacing the stand-ins by the real worker: the widget tests stay fast. A mutation tool for Dart.
+
+**Depends on.** 14.3, 14.18 and 14.20, for item 3 only.
+
+**Witnesses.**
+- With the config stand-in's old quoting rule put back, the conformance test fails. Run once by hand and reverted; the story notes say so.
+- A test with a real worker reads the divergent change of the fixture and gets two commits with one change id.
+- `cargo xtask gen-fixture` run twice gives the same repository, or the story says which ids move and why.
+
+**Related:** 14.4, 14.5, 14.17, 14.19 (they use the fixture and add their stand-ins), 14.21, 14.22.
 
 ---

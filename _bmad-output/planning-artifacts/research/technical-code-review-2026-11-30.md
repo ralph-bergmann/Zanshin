@@ -1048,3 +1048,34 @@ Weg zum Commit vor.
 
 Zu 14.o: Die Story listet die Wortlaute aus der CLI am gepinnten Tag auf. Die Liste muss bei jedem
 Pin-Wechsel geprüft werden; das steht dann in den Pin-Schritten von `project-context.md`.
+
+## 14. Was ein erneutes Komplettlesen vermeiden soll (2026-12-01)
+
+Ralphs Frage: Was können wir tun, damit wir in drei Monaten nicht wieder den ganzen Code lesen müssen? Die
+Antwort ist, die Eigenschaften prüfbar zu machen, die diese Review durch Lesen geprüft hat. Dann reichen der
+Diff seit dem Stand `e1f92511` und einige Zahlen.
+
+| Was geprüft werden soll | Womit | Im Gate | Story |
+|---|---|---|---|
+| Ein Test für einen Fix scheitert ohne den Fix | Regel in `project-context.md`; `/story-loop` schickt sie mit jedem Story-Lauf und prüft die Einträge im Spec | nein, im Story-Lauf | seit 2026-12-01 eingetragen |
+| Eine Attrappe verhält sich wie das Echte | Dieselben Erwartungen laufen gegen Attrappe und echten Worker | ja | 14.24 |
+| Fixtures sehen aus wie ein echtes Repository | Ein aufgezeichnetes Repository mit divergentem Change, verborgenem Commit, Tag und Bookmark mit einem Namen, Merge und Konflikt | ja | 14.24 |
+| Die Rust-Tests bemerken eine Änderung am Code | `cargo make mutants` | nein, auf Abruf | 14.23 |
+| Ein Orakel-Szenario endet so, wie sein Name sagt | Erwartetes Ergebnis je Szenario | ja | 14.21 |
+| Ein Widget baut bei einer Interaktion nicht mehr neu als nötig | Widget-Test mit Obergrenze, über `debugOnRebuildDirtyWidget` | ja | 14.14 Punkt 4 |
+| Neben einer Änderung wird nichts unnötig neu gemalt | Repaint-Rainbow zum Finden, `RepaintBoundary` nur bei einseitigem Malen, Widget-Test zum Festhalten | ja | 14.14 Punkt 5 |
+| Die Frame-Zeiten bleiben im Rahmen | `cargo make perf` im Profile-Mode, Zahlen neben dem letzten Lauf | nein, auf Abruf | 14.14 Punkt 6 |
+
+Zwei Abgrenzungen, die im Gespräch wichtig waren:
+
+- Bauen und Malen sind verschiedene Phasen. Die Funde aus §4 betreffen das Bauen; eine `RepaintBoundary`
+  ändert daran nichts. Sie trennt nur das Malen und lohnt, wenn eine Seite oft malt und die andere selten.
+  Die App hat sie schon an den Graph-Karten, der Minimap, `ZsSheet` und `ZsCanvas`. Kandidaten sind die
+  Daueranimationen (`ZsSpinner`, `ZsSkeleton`, `ZsProgressBar`) und der Hover im Diff. Beim Glas hilft sie
+  nicht: Der Blur wird neu berechnet, sobald sich darunter etwas ändert.
+- Zeiten gehören in den Profile-Mode, weil im Debug-Mode Asserts und der JIT mitlaufen. Ins Gate gehören sie
+  nicht, weil sie von Lauf zu Lauf schwanken. Zähler für Rebuilds und Mal-Markierungen sind dagegen fest und
+  laufen im Gate.
+
+Nichts in diesem Abschnitt ist gemessen. Ob die Zähler in diesem Code stabil genug für das Gate sind, klärt
+14.14 an einer Stelle, bevor es weitere schreibt.

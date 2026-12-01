@@ -50,6 +50,9 @@
 #            Szenarien das nutzen.
 #     14.23  Mutationstests für zanshin-jj als `cargo make mutants`. Vor 14.9 bis 14.11, die sich auf
 #            die Rust-Tests stützen.
+#     14.24  Attrappen gegen das Echte prüfen; ein Fixture-Repository wie ein echtes (divergenter
+#            Change, Tag und Bookmark mit einem Namen, Konflikt). Braucht 14.3, 14.18 und 14.20 für
+#            die ersten Fälle. Vor 14.4, 14.5, 14.17 und 14.19, die das Fixture nutzen.
 #
 #   Block 3: die übrigen Fixes.
 #     14.1   jj lesen wie die CLI.
@@ -79,8 +82,11 @@
 #
 #   Block 6: messen und dokumentieren.
 #     14.14  Erst messen, dann Rebuilds, Kopien und verworfene Arbeit streichen. Braucht 14.12 und 14.13.
+#            Dazu Rebuild-Grenzen als Tests, der Mal-Umfang (RepaintBoundary) und `cargo make perf`.
 #     14.16  Die Dokumente sagen, was der Code tut. Zuletzt, weil der Kommentar-Durchgang (14.b) jede
-#            Datei anfasst. Die Isolate.run-Regel braucht den Benchmark aus 14.14.
+#            Datei anfasst. Die Isolate.run-Regel braucht den Benchmark aus 14.14. Punkt 7 ist seit
+#            2026-12-01 erledigt: Die vier Testregeln stehen in project-context.md, und der story-loop
+#            verlangt zu jeder Verhaltensänderung einen Test, der ohne sie rot war.
 
 
 generated: 2026-05-15
@@ -172,9 +178,9 @@ development_status:
   14-11-zanshin-jj-repo-and-config-split: backlog  # [refactor] needs 14-9, 14-1, 14-2
   14-12-zanshin-core-a-verb-in-fewer-places: backlog  # [refactor] decision 14.e
   14-13-the-apps-largest-files-split: backlog  # [refactor] [UI] needs 14-4, 14-5, 14-17, 14-18, 14-19
-  14-14-measure-then-cut-rebuilds-copies-discarded-work: backlog  # [refactor] [UI] needs 14-12, 14-13; holds the benchmark of decision 14.g
+  14-14-measure-then-cut-rebuilds-copies-discarded-work: backlog  # [refactor] [UI] needs 14-12, 14-13; holds the benchmark of decision 14.g; rebuild limits as tests, paint scope, cargo make perf
   14-15-zanshin-ui-token-tables-and-state-machines: backlog  # [refactor] [UI] needs 14-6
-  14-16-the-documents-say-what-the-code-does: backlog  # [docs] decision 14.b; the Isolate.run rule needs 14-14's benchmark
+  14-16-the-documents-say-what-the-code-does: backlog  # [docs] decision 14.b; the Isolate.run rule needs 14-14's benchmark; item 7 (the four test rules, the story-loop's witness rule) was done ahead on 2026-12-01
   14-17-card-bookmark-and-ref-actions-reach-the-picked-commit: backlog  # [fix] [UI] N1, N2, N4, N5, T2, P3, P4, P9, P11; decisions 14.h, 14.j, 14.l, 14.o; item 4 waits for the hint's design
   14-18-push-sheet-allow-rename-and-keys-work: backlog  # [fix] [UI] D16-D21; item 6 waits for the design round (decision 14.n)
   14-19-rail-panels-flyout-rows-timeline-widths: backlog  # [fix] [UI] D7-D15, P2, P8, P10
@@ -182,4 +188,5 @@ development_status:
   14-21-the-parity-oracle-compares-what-its-scenarios-claim: backlog  # [fix] D35-D43, T20-T24
   14-22-tests-fail-on-what-their-names-claim: backlog  # [test] T15-T19, T49-T56
   14-23-mutation-testing-of-zanshin-jj-on-demand: backlog  # [test] decision 14.k; cargo make mutants, outside the gate
+  14-24-stand-ins-checked-against-the-real-thing: backlog  # [test] needs 14-3, 14-18, 14-20 for its first cases; conformance tests for stand-ins, one recorded fixture repository (T12, T46)
   epic-14-retrospective: optional

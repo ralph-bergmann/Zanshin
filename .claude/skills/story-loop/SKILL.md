@@ -24,6 +24,7 @@ From here on, never ask Ralph anything; collect questions for the final report.
 2. **Story run.** Dispatch `story-builder` (`run_in_background: false`) with the story-run prompt below. Never pass `model` or `effort` to any `story-builder` dispatch: it inherits this session's model and effort.
 3. **Check the result** — the report is a claim, not proof. Take the spec path from the report, check the file exists, read its frontmatter `status` and run `git status --short`.
    - `done` / `built` and clean tree → step 4. A red targeted check in its verification notes goes into the final report; it does not stop the loop (the final gate catches it).
+   - Witness entries (the witness rule below): the spec's verification notes list, for each change of behaviour, the test and the failure seen without the change, or say in one line that the run changed no behaviour. A missing list, or a change of behaviour without an entry, goes into the final report; it does not stop the loop.
    - No final report, or the spec is still `in-progress` / `in-review` (rate limit, cut-off) → dispatch a fresh `story-builder` whose whole intent is the spec's path; build-auto resumes it. At most two resumes, then treat it as blocked.
    - `blocked` → no closing run; its inbound items stay open, untouched. Continue with the next story unless that story builds on this one (its `sprint-status.yaml` comment or epics.md text names it); then stop the loop and go to the final report.
 4. **Close inbound items** — only when step 1 found some. The spec's `## Auto Run Result` lists each by its number:
@@ -89,6 +90,19 @@ Coverage is not measured here: still add the tests a new or changed line needs. 
 check you ran and its outcome under the spec's verification notes.
 ```
 
+## Witness rule (goes into the story-run and closing-run prompts, before the gate rule)
+
+```text
+Witness rule for this run (Ralph, 2026-12-01; project-context.md, Testing Rules): every change of behaviour
+gets a test that you saw failing without the change. Write the test first and run it red, or take the change
+back for one run of that test and put it back. The test runs at the level of the defect: a widget test taps
+or types into the control and reads the control; what jj reads, writes or refuses is shown against a real
+worker or the parity oracle, with arguments that differ from jj's defaults. A stand-in the test leans on
+follows the rule of what it stands in for; correct it in this run if it does not. Under the spec's
+verification notes, list each of these tests under "Witnesses": its name and the failure you saw (the
+assertion line is enough). A run that changes no behaviour (a refactoring, comments, documents) says so
+there in one line.
+```
 
 ## Ledger-bullet shape
 
@@ -104,7 +118,7 @@ Under a heading `## Surfaced in <Story <id> | the closing run of Story <id> | th
 
 Never put a spec's path into a closing-run prompt or an inbound item: build-auto would treat it as the plan to resume and start a follow-up review of the finished story instead. The follow-up prompt is the one place where that is wanted. Quote the items in full instead, rewriting self-references ("this spec", "this story") and spec paths as "Story <id>'s spec" / "Story <id>".
 
-Every prompt below except the fix-up prompt ends with the gate rule above, verbatim.
+Every prompt below except the fix-up prompt ends with the gate rule above, verbatim. The story-run and closing-run prompts carry the witness rule right before it, verbatim.
 
 **Story run** — the block from `Also part of` to `or not done (why).` goes in only when step 1 found inbound items:
 
@@ -165,6 +179,9 @@ _bmad-output/implementation-artifacts/deferred-work.md, in the same commit as th
 
 Follow-up review pass of Story <id>'s finished spec (or: of the closing run of Story <id>).
 
+Read the spec's "Witnesses" entries against the tests they name: a test that cannot fail on the change it is
+listed for, or a change of behaviour with no entry, is a finding of this pass.
+
 Extra rule for this run: mirror every item you add to the spec's `deferred:` list into
 _bmad-output/implementation-artifacts/deferred-work.md, in the same commit as the spec, in this shape:
 <the ledger-bullet shape above, with the heading for the follow-up review of Story <id>>
@@ -189,4 +206,4 @@ every failure by its number with what fixed it (commit hash), or why it is still
 
 ## Final report
 
-One block per story: final status and commits; inbound items counted as fixed / rejected / partly done / not done; deferred items counted as fixed / rejected / record / covered (with the story) / handed on (with the story) / for Ralph; follow-up review passes run (per spec) and their patched counts; a `followup_review_recommended: true` still set after the second pass, with its named risk. Then the final gate: green or red, its duration, the fix-up runs it needed and their commits, and a raised coverage baseline. Then one list of everything waiting for Ralph across all stories — the for-Ralph items with their reasons and ledger sections, the inbound bullets step 1 left out, inbound items not done for a reason Ralph must settle, manual checks of handed-on items, closing-run deferrals, and blocked conditions — merging items that ask Ralph for the same action.
+One block per story: final status and commits; inbound items counted as fixed / rejected / partly done / not done; deferred items counted as fixed / rejected / record / covered (with the story) / handed on (with the story) / for Ralph; follow-up review passes run (per spec) and their patched counts; a `followup_review_recommended: true` still set after the second pass, with its named risk; changes of behaviour without a witness entry. Then the final gate: green or red, its duration, the fix-up runs it needed and their commits, and a raised coverage baseline. Then one list of everything waiting for Ralph across all stories — the for-Ralph items with their reasons and ledger sections, the inbound bullets step 1 left out, inbound items not done for a reason Ralph must settle, manual checks of handed-on items, closing-run deferrals, and blocked conditions — merging items that ask Ralph for the same action.
