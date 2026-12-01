@@ -125,9 +125,9 @@ complete enough that the UI never has to work around missing Rust functionality.
 - prd — _bmad-output/initiative-zanshin/prd-zanshin/prd-zanshin.md, §2 Success Criterion, §4 Functional Requirements
 - architecture — _bmad-output/initiative-zanshin/architecture-zanshin/architecture-zanshin.md
 - companion — _bmad-output/project-context.md (implementation rules)
-- companion — _bmad-output/initiative-zanshin/deferred-work.md (v6 ledger, open items only)
 
 ## Notes
 
 - Decision: 2026-12-01 — Epics 1–7 and 9–13 delivered or declined the requirements they covered and were removed before the migration to v7; their stories, specs and the closed ledger items are in tag `v6-final` (`git show v6-final:<path>`). Most R lines therefore have no entry.
 - Decision: 2026-12-01 — epic ids keep their v6 numbers, so Story 14.3 is entry 3 of epic 14.
+- Decision: 2026-12-01 — the v6 ledger `deferred-work.md` is gone (in tag `v6-final`). Follow-ups become notes on later tickets or new tickets, as the story loop describes (`.claude/skills/story-loop/SKILL.md`).
