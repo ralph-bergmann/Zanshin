@@ -44,8 +44,8 @@ shape, so the witnesses run against what the bridge sends (C2).
    **Given** the push sheet, with focus on any of its controls (a row checkbox ticked with the pointer, say)
    **When** the plan's check has finished and the user presses ↩
    **Then** the push runs
-   **And** on an empty plan, Esc closes the sheet
-   **And** Push takes focus again when it turns enabled while the sheet's scope itself holds focus
+   **And** Esc closes the sheet whichever control has focus, also on an empty plan
+   **And** when Push turns enabled while no control of the sheet has focus, Push takes focus
 
 5. **Nothing looks active that does nothing** (R18; D19)
    **Given** a fix-it is running, or the plan is not ready
@@ -64,10 +64,10 @@ shape, so the witnesses run against what the bridge sends (C2).
    **Then** it shows that row's proposed name
 
 8. **An action line's tone follows its kind** (R18; report §10.7)
-   **Given** an action line in the push sheet
+   **Given** an action line in the push sheet whose text is reworded
    **When** it is shown
-   **Then** its tone comes from a typed kind of the action, not from the start of its text
-   **And** every action line looks as it does today
+   **Then** its tone stays that of its kind (the tone comes from a typed kind, not from the start of its text)
+   **And** every action line of today keeps its tone
 
 ## Boundaries
 
@@ -80,7 +80,8 @@ shape, so the witnesses run against what the bridge sends (C2).
 
 - parent — _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/epic-findings-of-the-code-review-of-2026-11-30.md, R18, C1–C2, decision 14.n
 - research — _bmad-output/initiative-zanshin/research/technical-code-review-2026-11-30.md, §10.4 (D16–D21), §10.7 (push sheet), §11.3 (T8, T9)
-- design — _bmad-output/implementation-artifacts/design_system/components/push/PushDialog
+- design — _bmad-output/implementation-artifacts/design_system/components/push/PushDialog.prompt.md
+- design — _bmad-output/implementation-artifacts/design_system/components/push/push.card.html (the DS card of item 2)
 - related — 14.3 (A5, A7), 14.13
 
 ## Notes

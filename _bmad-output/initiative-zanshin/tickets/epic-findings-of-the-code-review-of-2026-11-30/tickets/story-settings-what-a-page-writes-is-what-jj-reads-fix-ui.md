@@ -64,6 +64,8 @@ one that does not reproduce is recorded in the plan's `## Auto Run Result` with 
    **When** the list above it changes, or its remote is renamed or gone
    **Then** the form keeps its text while its remote exists, and closes when its remote is gone (the empty-list
    text then shows)
+   **And** after a successful rename the form is closed, and does not reopen when a remote with the old name
+   appears
    **And** VoiceOver reads a remote's push URL when it differs from its fetch URL
 
 7. **The author fact and the splash** (R20; D33, D34, decision 14.m)
@@ -72,14 +74,13 @@ one that does not reproduce is recorded in the plan's `## Auto Run Result` with 
    **Then** it takes no gap
    **And** a failing splash call does not block the main window, and a failing main window does not leave the
    splash up, if either call can fail (found out first; recorded if not)
-   **And** the splash stays at least 1 s (`splashIndicatorMinShow`), and its comment loses the sentence about the
-   card being worked on
+   **And** once shown, the splash stays at least 1 s
 
-8. **Three reviewer reports, reproduced first** (R20; T5 and report §10.5)
+8. **Three reviewer reports, reproduced first** (R20; T5, report §11.2; report §11.7)
    **Given** each of these reports
    **When** it reproduces
    **Then** it is fixed: the Custom field of Immutable commits is checked as the whole alias the page would write
-   (T5); a text with a backslash is valid in `tomlString`; Trunk › Custom with an empty field does not remove, in
+   (T5); a value with a backslash is saved and read back unchanged; Trunk › Custom with an empty field does not remove, in
    the repo scope, a value the user scope holds
 
 9. **One path from a page through a real worker** (R20; C2)
@@ -98,8 +99,11 @@ one that does not reproduce is recorded in the plan's `## Auto Run Result` with 
 ## References
 
 - parent — _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/epic-findings-of-the-code-review-of-2026-11-30.md, R20, C1–C3, decisions 14.j, 14.m
-- research — _bmad-output/initiative-zanshin/research/technical-code-review-2026-11-30.md, §10.5 (D24–D34), §11.2 (T3, T5), §11.3 (T6, T7, T14)
-- design — _bmad-output/implementation-artifacts/design_system/components/settings/ImmutablePage
+- research — _bmad-output/initiative-zanshin/research/technical-code-review-2026-11-30.md, §10.5 (D24–D34), §11.2 (T3, T4, T5), §11.3 (T6, T7, T14), §11.7 (two possible product faults)
+- design — _bmad-output/implementation-artifacts/design_system/components/settings/ImmutablePage.prompt.md
+- design — _bmad-output/implementation-artifacts/design_system/components/settings/immutable-page.card.html (the card of item 3)
+- design — _bmad-output/implementation-artifacts/design_system/components/settings/ConfigFilePage.prompt.md (item 5)
+- design — _bmad-output/implementation-artifacts/design_system/components/settings/RemotesGroup.prompt.md, remotes-config.card.html (item 6)
 - related — 14.1 (J1: all switches off writes `none()`), 14.13, 14.17
 
 ## Notes
@@ -114,6 +118,10 @@ one that does not reproduce is recorded in the plan's `## Auto Run Result` with 
   Identity › Name `Jane Doe [C]` is saved and read back unchanged; Trunk › Custom `"my trunk"` is stored with its
   quotes. D29: edit, change the file to X and back, Reload, expect the saved text. `repo_settings_reads_test.dart`
   already starts a real worker.
+- Decision 14.m in code: `splashIndicatorMinShow` in `zanshin_boot_sequence.dart` becomes 1 s, and its comment
+  loses the sentence about the card being worked on (`zanshin_boot_sequence.dart:18-21`).
+- T4 (added after the Ticket check): `immutable_heads_test.dart:25-32` and `settings_window_test.dart:782-795` use
+  only names that the old rule and jj's rule quote alike; they get names that differ (criterion 1).
 - The tests that pin the raw text change with criterion 2 (T3: `settings_window_test.dart:273`, `:309`, `:793`,
   `:806`, `:897`).
 - Stand-ins (T6, T7, T14): the config stand-in records the bytes it was sent (decision above); `configUnset` fails for a key the file does not hold, as jj does, and a write records

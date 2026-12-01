@@ -36,10 +36,13 @@ reproduce is recorded in the plan's `## Auto Run Result` with its reason and get
 3. **Closing Projects during a clone asks** (R3; A2, decision 14.d)
    **Given** a clone that is running from the Projects window
    **When** the user closes the Projects window
-   **Then** a confirm dialog titled "A clone is still running", with the text "‹url› into ‹folder›", offers
+   **Then** a confirm dialog titled "Close while the clone runs?", with the text "‹url› into ‹folder›", offers
    "Stop Clone" (destructive), "Close When Done" and "Keep Open" (the default; Esc chooses it)
-   **And** each choice does what it says; no clone is left running without a window that can stop it
-   **And** the DS card of the Projects window shows the dialog (`design-artifacts`)
+   **And** Stop Clone stops the clone as the clone form's Cancel does and closes the window; Close When Done keeps
+   the window until the clone ends, then closes it; Keep Open only closes the dialog
+   **And** when the clone fails after Close When Done, the window stays open and shows the clone's error
+   **And** the DS card of the Projects window shows the dialog, and the ConfirmDialog card records its
+   three-button variant (`design-artifacts`)
 
 3a. **Closing Projects during a creation asks without Stop** (R3; A2, decision 14.d)
    **Given** a creation (init or convert) that is running from the Projects window
@@ -48,8 +51,8 @@ reproduce is recorded in the plan's `## Auto Run Result` with its reason and get
 
 4. **Uncaught asynchronous errors reach the log** (R3; A3)
    **Given** an asynchronous error that no code catches
-   **When** it reaches the app's zone handler
-   **Then** it is written through the logging façade, so a release build's log holds it
+   **When** it happens in a release build
+   **Then** the app's log holds it, written through the logging façade
 
 5. **Graph commands act only on a key project window** (R3; A4)
    **Given** the Projects window (or any other non-project window) is key
@@ -94,7 +97,8 @@ reproduce is recorded in the plan's `## Auto Run Result` with its reason and get
 
 - parent — _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/epic-findings-of-the-code-review-of-2026-11-30.md, R3, C1–C3, decision 14.d
 - research — _bmad-output/initiative-zanshin/research/technical-code-review-2026-11-30.md, §2.1 (A1–A7), §10.4 (D22, D23), §11.3 (T8), §12.2 (T29–T31), §12.3 (T39, T43)
-- design — _bmad-output/implementation-artifacts/design_system/components/controls/ConfirmDialog (the prompt of item 3)
+- design — _bmad-output/implementation-artifacts/design_system/components/controls/ConfirmDialog.prompt.md (the prompt of item 3)
+- design — _bmad-output/implementation-artifacts/design_system/components/window/window.card.html, Projects window (the DS card of item 3)
 - related — 14.7 (the worker side of close), 14.18 (push sheet), 14.13
 
 ## Notes
@@ -102,6 +106,9 @@ reproduce is recorded in the plan's `## Auto Run Result` with its reason and get
 - Decision: 2026-12-01 — the prompt of decision 14.d is a ConfirmDialog in the Projects window: "A clone is still
   running", "‹url› into ‹folder›", buttons "Stop Clone" (destructive), "Close When Done", "Keep Open" (default, Esc).
   A creation (init, convert) cannot be stopped, so its prompt has only "Close When Done" and "Keep Open" (Ralph).
+- Decision: 2026-12-01 — after the Ticket check: the title is the question "Close while the clone runs?", as the
+  ConfirmDialog rule asks; the three buttons stay and the ConfirmDialog card records that variant. A clone that
+  fails after Close When Done leaves the window open with its error (Ralph).
 - Witness hints (from the ticket's first version): `FakeRemoteSync.cancel` records its call and ends a held call
   as cancelled; today it is empty (T8). `FakeProjectRepo.close()` can be held, and `read` and `trackBookmarks`
   fail after it, as a closed handle does (T39). `home_page_test.dart:521-538` expects Track on the old repository

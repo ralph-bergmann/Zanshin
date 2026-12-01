@@ -30,7 +30,7 @@ change that breaks them turns a test red.
 
 - R1 (report §2.4): jj read side behaves like the CLI. Five places where `zanshin-jj` keeps its own copy of something the CLI builds once, and the copies drifted (report §2.4).
 - R2 (report §2.4): jj write verbs behave like the CLI. Four small differences from `jj` in the write path; none changes repository data (report §2.4).
-- R3 (report §2.1): Closing a project, cloning and the menu do not wait on the network or act on the wrong window. Closing or switching a project waits for the old repository's fetch, poll or push, and nothing cancels it (A1, rated high).
+- R3 (report §2.1, §10.4): Closing a project, cloning and the menu do not wait on the network or act on the wrong window. Closing or switching a project waits for the old repository's fetch, poll or push, and nothing cancels it (A1, rated high). Two findings of the third pass in the Projects window (D22, D23, report §10.4).
 - R4 (report §2.2): Graph — scroll, drag and reload do not cross. Six findings where scroll, drag and reload reactions meet in `_CanvasController` and `GraphViewModel` (report §2.2).
 - R5 (report §2.3): Inspector — what is shown is what is sent. Nine findings in the inspector, the diff and the search (report §2.3), and one of the second pass (N3, report §9.2).
 - R6 (report §2.6): Zs controls and the window chrome — keyboard, focus and hover. Six findings in `packages/zanshin_ui` and the runner (report §2.6), and four of the second pass (N6–N9, report §9.2).
