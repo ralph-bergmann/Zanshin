@@ -97,70 +97,11 @@ tracking_system: file-system
 story_location: "{project-root}/_bmad-output/implementation-artifacts"
 
 development_status:
-  # Epic 1: Workspace & Build Foundation (WIP-shrunk)
-  epic-1: done
-  1-9-github-actions-ci-workflow-wip-minimal-gate: backlog
-
-  # Epic 2: zanshin-jj Adapter & Read Path
-  epic-2: done
-
-  # Epic 3: zanshin-ffi & Watcher (Keystone)
-  epic-3: done
-
-  # Epic 4: zanshin-graph — DAG Lane Assignment (2026-10-01: the lane crate was removed in 4.12)
-  epic-4: done
-
-  # Epic 5: Diff — Word-Diff (the zanshin-diff crate was removed 2026-11-12)
-  epic-5: done
-
-  # Epic 6: Write Path & extern "C" Mutation Exposure
-  epic-6: done
-
-  # Epic 7: zanshin-mcp Binary
-  epic-7: declined
-
   # Epic 8: Build Output (WIP) — collapsed from 11 release stories to 1
   epic-8: backlog
   8-1-produce-an-unsigned-zanshin-app-for-local-development: backlog  # replaces all original 8-* stories
   # 8-2 through 8-11: DELETED (WIP-rework 2026-05-17 — release pipeline deferred to release phase)
   epic-8-retrospective: optional
-
-  # Epic 9: jj Operation Surface Build-Out (ADR-0003) — post-WIP-minimal; scheduling TBD.
-  # Derived from the jj-0.42 feasibility map (research 2026-06-27). Supersedes deferred 6-8/6-9.
-  # Each verb: .fbs -> zanshin-jj typed op (tx Rust-side) -> zanshin-ffi + codegen -> Dart WorkerCommand
-  # -> optional MCP tool -> tests (+ coverage attribution + ratchet). Tier A (cheap) -> B (medium) -> C (thick).
-  # Per-operation detail (helper, thickness, typed-API sketch) lives in the feasibility map + epics.md Epic 9.
-  epic-9: done  # 9-0 precursor (0.41->0.42) done; 9-0a (bump to latest) + 9-1..9-23 scheduled 2026-09-02 (unattended bmad-build-auto run)
-  9-43-converge-divergent-changes: declined  # [M] added 2026-10-08 (console session; new CLI verb since jj 0.45). PRODUCT DECISION PENDING (Ralph): whether Zanshin offers it at all. jj converge (converge.rs @ v0.46.0): groups --revision (default revsets.converge) by change id, picks one divergent change (CLI prompts if several), heuristics solve author/description/parents, prompt fallback (--no-interactive warns, changes nothing); descendants rebased onto the solution, local bookmarks on divergent revisions move to it; solution may carry conflicts. If taken: two-phase ADR-0003 verb — read-only query (divergent changes + per change the heuristic proposal or open choices) then converge(change_id, choices) with the CLI's effects + op description; --revision passed through, revsets.converge the editable default. See epics.md Story 9.43. DECLINED 2026-10-26 (Ralph): Zanshin does not build it; the entry stays as the record.
-  epic-9-retrospective: optional
-
-  # Epic 10: Commit-Graph View (Flutter UI)
-  epic-10: in-progress  # 10-0 done 2026-09-26; 10-13 done 2026-09-27 (outcome decided by Ralph via the spike viewer; closing it = Claude's call); 10-35..10-39 added 2026-11-14 (console session); their design round is done (design/Inspector Study.html, DESIGN-SYSTEM-SYNC #25, approved by Ralph 2026-11-14); 10-48 added 2026-11-17 (console session); 10-49, 10-50 added 2026-11-17 (console session); the design round for 10-48..10-50 is done (design/Inspector Extras Study.html, approved by Ralph 2026-11-17); 10-51..10-53 added 2026-11-26 (Ralph's feedback list); 10-54 added 2026-11-27 (console session; design round done: design/Parent Peek Study.html, DESIGN-SYSTEM-SYNC #37, approved by Ralph 2026-11-27); 10-55 added 2026-12-01 (console session; design round done: design/Whitespace Picks Study.html, DESIGN-SYSTEM-SYNC #42, approved by Ralph 2026-12-01)
-  10-55-picks-under-w-cleared-on-switch-grip-strip-context-numbers: done  # [UI] design round done (Whitespace Picks Study, sync #42); see epics.md Story 10.55
-  10-18-ai-stack-titles: declined  # [UI] IDEA, NOT DECIDED -- added 2026-09-28 (Ralph, console session; backlog only, Ralph wants to think it over, so no ACs). WHAT: name a collapsed stack card by its contents (an AI title from the members' subjects) instead of 10-17's newest-member subject. That subject is the one right below the next visible card (a tip is never a member: a candidate needs exactly one child, 4-13 item 1), often housekeeping ("fix tests", "format code"); an anonymous branch has no other name. ENGINE: only Apple's on-device model (Foundation Models) fits: free, offline, no download, no API key; macOS 26+ on Apple silicon with Apple Intelligence on; context 4,096 tokens on 26, 8,192 on 27; Swift-only -> a small Swift bridge in the runner, not the worker/FFI (the pub.dev wrappers are all 0.x). Deployment target 12.0 -> every other Mac needs the fallback. RULED OUT: cloud models (Claude, Gemini) and Private Cloud Compute send the commit messages off the Mac (PRD 5.3, no phone-home); a bundled llama.cpp/Gemma model = 0.5-2 GB download + RAM for one label. SPIKE 2026-09-28 (spikes/stack-titles/, real 1.4k-commit client repo, M4 Pro, macOS 27, title + summary per stack): the default jj log view (12 commits) formed NO stack; all() gave 103 (all immutable, 2/6/119 members); median 1.06 s per stack, p90 1.81, max 3.74, cold start 1.0 s, 132 s for all 103, no errors; the AI title was clearly better than the newest subject in about half the stacks (mostly >= 5 members, often the feature commit at the bottom), the rest about equal, 1 misleading (named the one feature commit of a stack of tests/refactorings), no invented facts; "<= 6 words" often ignored, casing varied; the summaries mostly re-list the subjects and cost most of the time; a non-AI ticket-key/scope label names the ticket, not the content. CLAUDE'S RECOMMENDATION if built: title only, stacks of ~4-5+ members, visible collapsed stacks only, lazy, one request at a time after 10-11's content, cached by a hash of the members' descriptions (a rebase keeps it), marked as generated, truncated/normalised by the view, newest subject as fallback + in the semantics, opt-in switch next to "Group stacks" (10-7). OPEN (Ralph): build it at all?; card label vs popover head; opt-in vs default; minimum size; own Swift bridge vs a pub.dev wrapper. Depends on 10-17, 10-11. See epics.md Story 10.18. DECLINED 2026-10-26 (Ralph): Zanshin does not build it; the entry and the spike stay as the record.
-  epic-10-retrospective: optional
-
-  # Epic 11: Floating app shell (Flutter UI)
-  epic-11: done
-
-  # Epic 12: The new lint rules — inject_lints and DCM
-  epic-12: done
-
-  # Epic 13: All code follows the lint rules — added 2026-11-29 (Ralph, console session). The gate is red until 13-11.
-  # Order: 13-1 -> 13-2 -> 13-3 -> 13-4 -> 13-5 -> 13-6..13-10 in any order -> 13-11. See epics.md Epic 13.
-  epic-13: done
-  13-1-members-sorted-and-the-small-rules: done  # [lint] member_ordering 292 via bin/sort_members.dart + 10 small findings
-  13-2-typedefs-for-callbacks: done  # [lint] prefer_typedefs_for_callbacks 300; Flutter's own typedefs where they match
-  13-3-repeated-expressions-in-a-variable: done  # [lint] prefer_moving_to_variable 478
-  13-4-widgets-disposed-private-no-helpers-injected: done  # [UI] avoid_undisposed_instances 77, avoid_returning_widgets 50, prefer_widget_private_members 38, avoid_constructing_injected_class 9
-  13-5-files-named-after-their-first-type: done  # [lint] prefer_match_file_name 43 (zanshin_core 42, app/lib/main.dart)
-  13-6-smaller-functions-in-zanshin-core: done  # [lint] size rules, 62 functions (lib 39, test 23)
-  13-7-smaller-functions-in-zanshin-ui: done  # [UI] size rules, 68 functions (lib 60, test 8)
-  13-8-smaller-functions-in-the-graph-part-1: done  # [UI] size rules, 62 functions: inspector, search, jj log Configurations, card menu, sheets
-  13-9-smaller-functions-in-the-graph-part-2: done  # [UI] size rules, 53 functions: canvas, cards, edges, gaps, minimap
-  13-10-smaller-functions-in-the-other-app-features: done  # [UI] size rules, 65 functions outside the graph
-  13-11-smaller-functions-in-tests-and-catalogue-gate-green: done  # [lint] size rules, 34 functions in app tests and widgetbook; ends with a green cargo make test-full
-  epic-13-retrospective: optional
 
   # Epic 14: Findings of the code review of 2026-11-30 — added 2026-12-01 (Ralph, console session).
   # Order and dependencies: the block "Was als Nächstes kommt" at the top of this file. See epics.md Epic 14;
