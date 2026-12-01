@@ -3716,3 +3716,15 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**The process-spawn guard's scanner throws a `RangeError` on an unclosed, non-raw string literal whose last character is a backslash.**~~ — RESOLVED 2026-11-30 (spec-13-11-closing-string-literal-end-clamp, commit 334923ec): `_stringLiteral` clamps `end` to `source.length`; a test covers `"a\` and `"""a\`. Low.
   - `app/test/process_spawn_guard_test.dart` `_stringLiteral` steps `j += 2` past `source.length`, and `_blank` then reads `source[source.length]`; the same code stood inline in `_blankCommentsAndStrings` before 13.11 moved it. It needs a Dart source file that ends inside an unclosed string, which the analyzer would refuse first.
   - **Follow-up:** clamp `end` with `math.min(j, source.length)` in `_stringLiteral`.
+
+## Surfaced in Story 10.55 (bmad-build-auto, 2026-12-01)
+
+- **The real-app check of Story 10.55 has not run.** Medium.
+  - The story's witness: Marionette on the TWMS-Controller change `qrxplumm` (`parse_test.go`), both whitespace modes, Paper and Night, compared with `design/Whitespace Picks Study.html`. An unattended run has no Marionette session.
+  - **Follow-up:** run it in a console session.
+- **DESIGN-SYSTEM-SYNC #42 is in the repo-kept DS but not published to the Design System artifact.** Low.
+  - `design_system/` holds the new tokens `--rem-ln-ctx` / `--add-ln-ctx`, `content.css`, `DiffHunk.prompt.md` and "Synced through #42"; design-artifacts steps A and B (publish, update the canvas) need a console session.
+  - **Follow-up:** design-artifacts A and B.
+- **The witness "picking the tied part under `-w` and splitting gives the same file as picking A and B in the exact view" is checked on the composer's split selection only, not against a real worker.** Medium.
+  - `app/test/features/graph/graph_inspector_test.dart`, group "Story 10.55: picks across a whitespace-mode switch", compares the `GraphSplit` hunk keys and the command from fake details; no split runs. The tie itself is 10.41's and unchanged here.
+  - **Follow-up:** a real-repo test (as in `graph_actions_test.dart`) that splits once with the tied part picked at `-w` and once with both sections picked exactly, and compares the resulting trees.
