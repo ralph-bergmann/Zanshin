@@ -1,7 +1,7 @@
 ---
 type: migration
 title: "Zanshin: BMad v6 planning to the v7 ticket tree"
-status: approved
+status: done
 approved: 2026-12-01
 created: 2026-12-01
 ---
@@ -181,6 +181,25 @@ cleanup), each naming its step. The backup is never staged. Nothing is pushed.
 
 ## Checklist
 
-Filled in after the run. Known in advance: item 7 ("every requirement in the PRD's coverage map has
-at least one entry") cannot pass, because the epics that covered most requirements were removed on
-purpose before the migration. The result will name the requirements without an entry.
+| # | Item | Result |
+|---|---|---|
+| 1 | Every source file is under the initiative, `backlog/`, `archive/`, or listed as left in place | Pass. All 600 backed-up files (`.DS_Store` aside) are at their old or new path. `specs/` held only an untracked `.DS_Store` and was removed. |
+| 2 | Moved document folders keep name and files; main file per folder; `backlog/`, `archive/` exist | Pass. PRD, architecture and readiness report each have a main file named after their folder; `research/` stays one folder (answer 3). `backlog/` and `archive/` hold a `.gitkeep`. |
+| 3 | Dated or numbered versions all present | Pass. The three `design-system-validation` rounds are kept (answer 4). |
+| 4 | `tickets.py status` exits 0; story counts match | Pass. Exit 0. 25 entries (Epic 8: 1, Epic 14: 24) = 25 story keys in the archived `sprint-status.yaml`, all backlog. |
+| 5 | Every story is one entry, build records one plan, no epic story files | Pass. 25 entries, no build records left, so no plans; no story files written. |
+| 6 | Every plan has a build type and a mapped status | Not applicable: no plans. |
+| 7 | Every `covers` id resolves; every PRD requirement has an entry | Partly. Every `covers` id resolves (`tickets.py` checks it). The PRD has 72 functional requirements (with the a/b/c splits); only R67 (FR-BO-1, Epic 8) has an entry. The other 71 were covered by Epics 1–7 and 9–13, removed on purpose before the migration (tag `v6-final`). Epic 14's `covers` at initiative level is empty: the code review is not in the PRD's coverage map. |
+| 8 | No pre-release spec folder remains | Pass. There were none. |
+| 9 | Every live path resolves | Pass for what the migration moved. Dead paths in live files: 9 point at story specs and context files removed by the cleanup commit `84bb5af4` (in tag `v6-final`); 1, `design/splash-flutter-screenshot.png` in `deferred-work.md`, was already missing in `v6-final`. 3 hits were false positives of the check (file names with spaces: `design/JJ Desktop Client*.html` exist). |
+| 10 | `config.user.toml` names the active initiative; `output_folder` resolves | Pass. `tickets.py status` without a folder finds `initiative-zanshin`. |
+| 11 | Module config keys inside the planning folder point to the new location | Pass. None lies inside it; `design_system` stays in `implementation-artifacts/`, which stays. |
+| 12 | Store under git as answered; no file tracked twice | Pass. One repository, no workspace. |
+| 13 | Backup holds every file; no commit includes it | Pass. `diff -rq` was clean before the run; no commit touches `.v6-v7-migration-backup-*`. |
+| 14 | The plan records questions, answers, backup and results | Pass. |
+
+## Commits
+
+`git log v6-final..v7-migration`: the cleanup (`84bb5af4`), the approved plan (`0b221bcb`), step 7
+(`61e22585`), step 8 (`21b4a805`), step 13 (`4c1757c7`), step 14 (`332d068a`), and this record.
+History follows the moved files: `git log --follow` on the PRD reaches the first commit.
