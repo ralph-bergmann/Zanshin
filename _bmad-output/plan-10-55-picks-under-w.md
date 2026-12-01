@@ -40,6 +40,8 @@ deferred:
     location: >-
       app/test/features/graph/graph_inspector_test.dart
     severity: medium
+    resolved: >-
+      2026-12-01 — fixed (plan-10-55-closing-picks-under-w, commit f90cdbfc): a real-worker test in graph_actions_test.dart splits once with the tied part picked at -w and once with both sections picked exactly; both leave the same x.txt.
   - summary: >-
       Side by side, an orphan row under -w that pairs with an added line of another part may now take the wrong part, so that part's strip breaks and its checkbox may not show.
     evidence: |-
@@ -47,6 +49,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/inspector_diff_hunk.dart:1173
     severity: medium (unverified)
+    resolved: >-
+      2026-12-01 — fixed (plan-10-55-closing-picks-under-w, commit f90cdbfc): real jj -w output pairs a removed orphan with another part's added line; DiffLineRow carries `joined`, and a side-by-side row takes its non-joined cell's part.
   - summary: >-
       The regenerated app_localizations.dart follows a newer flutter gen-l10n (material_ui import, GlobalMaterialLocalizations.delegates), and three comments still describe the old output.
     evidence: |-
@@ -54,6 +58,8 @@ deferred:
     location: >-
       app/lib/src/l10n/strings.dart:15
     severity: low
+    resolved: >-
+      2026-12-01 — fixed (plan-10-55-closing-picks-under-w, commit f90cdbfc): the deprecated_member_use header and the app's flutter_localizations dependency are gone; the comments describe the material_ui output.
 ---
 
 <intent-contract>
