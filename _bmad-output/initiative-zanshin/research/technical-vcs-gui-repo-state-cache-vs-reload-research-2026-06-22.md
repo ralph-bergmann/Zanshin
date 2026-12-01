@@ -1,6 +1,6 @@
 ---
 stepsCompleted: ['survey', 'verify', 'concepts', 'synthesis']
-inputDocuments: ['_bmad-output/project-context.md', '_bmad-output/planning-artifacts/architecture.md', '_bmad-output/planning-artifacts/epics.md']
+inputDocuments: ['_bmad-output/project-context.md', '_bmad-output/initiative-zanshin/architecture-zanshin/architecture-zanshin.md', '_bmad-output/initiative-zanshin/archive-v6/epics.md']
 workflowType: 'research'
 research_type: 'technical'
 research_topic: 'VCS GUI repository state: held in-memory cache vs reload-per-operation, and how the cache is kept coherent with disk'

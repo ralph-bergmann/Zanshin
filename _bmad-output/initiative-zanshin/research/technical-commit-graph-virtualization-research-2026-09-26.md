@@ -4,7 +4,7 @@
 **Fragen:** Wie baut man die Ansicht performant ohne ListView? Ist die Virtualisierung schwer nachzubauen? Wie berechnet man die Größe für die Scrollbalken, wenn nicht alles gerendert und nicht alle Commits geladen sind?
 **Methode:** Drei Agents haben die Flutter-Framework-Quellen (SDK 3.49.0-1.0.pre-96, master, 2026-09-23), jj-lib 0.44.0 (vendored) samt jj-CLI @ v0.44.0 und `zanshin-graph` gelesen und mit Datei:Zeile belegt. Ein vierter hat einen Proof-of-Concept gebaut und getestet, ein fünfter ihn adversarial reviewt. Die jj-Zahlen stammen aus Release-Benchmarks auf der 10k-Fixture.
 **Folge-Stories:** 4.10–4.12 (Graph-Backend, Epic 4 wieder geöffnet) und Epic 10 (UI, Stories 10.0–10.12), siehe `epics.md` und `sprint-status.yaml`.
-**Mockup:** `_bmad-output/planning-artifacts/research/commit-graph-mockup-2026-09-26.webp`
+**Mockup:** `_bmad-output/initiative-zanshin/research/commit-graph-mockup-2026-09-26.webp`
 **POC im Repo:** `app/lib/main4.dart` + `app/lib/src/features/graph_poc/` + `app/test/features/graph_poc/` (Start: `flutter run -d macos -t lib/main4.dart` aus `app/`).
 
 ---

@@ -4,8 +4,8 @@ title: "Architecture Decision Document"
 created: 2026-05-15
 stepsCompleted: [1, 2, 3, 4, 5, 6, 7, 8]
 inputDocuments:
-  - _bmad-output/planning-artifacts/prd.md
-  - _bmad-output/planning-artifacts/research/technical-zanshin-jj-flutter-dart-hooks-mcp-research-2026-05-15.md
+  - _bmad-output/initiative-zanshin/prd-zanshin/prd-zanshin.md
+  - _bmad-output/initiative-zanshin/research/technical-zanshin-jj-flutter-dart-hooks-mcp-research-2026-05-15.md
   - .claude/projects/-Users-ralph-bergmann-development-projects-privat-Zanshin/memory/project_zanshin.md
 workflowType: 'architecture'
 project_name: 'Zanshin'
@@ -187,7 +187,7 @@ Toolchain pins, workspace layout, FFI tooling chain, async patterns, MCP framewo
 
 ### AD-1: FFI Error Model
 
-> **⚠️ AMENDED by [ADR-0001](../../docs/adr/0001-ffi-data-transport-flatbuffers.md) (2026-06-15):**
+> **⚠️ AMENDED by [ADR-0001](../../../docs/adr/0001-ffi-data-transport-flatbuffers.md) (2026-06-15):**
 > the transport is now **FlatBuffers**, not JSON. The envelope is a FlatBuffers table
 > `Envelope { ok: bool; error: FfiError; data: Payload (union); }` returned as an owned
 > buffer (`*mut u8` + len, freed via `zanshin_buffer_free`). Lone strings stay CString
@@ -209,7 +209,7 @@ returned as a `*mut c_char` (owned by Rust, freed via dedicated `zanshin_free_st
 
 **Decision:** Rust owns all opaque handles via `Box<T>`; Dart holds raw `*mut c_void` pointers. Lifecycle pairs: `zanshin_X_open(...) -> *mut X` / `zanshin_X_close(ptr)`.
 
-Per [ADR-0002](../../docs/adr/0002-repository-state-model-warm-loader-reload-per-operation.md), the repo handle is a **warm `Workspace` loader and owner of the op-heads watcher**, not a cache of repo state — reads re-resolve to the latest operation per call (cheap: ~100–250µs at ≤1k commits, benchmarked Story 3.11). The app is **multi-repo** (holds 0..N handles concurrently); the single-threaded model holds for N repos (one worker isolate serializes all access).
+Per [ADR-0002](../../../docs/adr/0002-repository-state-model-warm-loader-reload-per-operation.md), the repo handle is a **warm `Workspace` loader and owner of the op-heads watcher**, not a cache of repo state — reads re-resolve to the latest operation per call (cheap: ~100–250µs at ≤1k commits, benchmarked Story 3.11). The app is **multi-repo** (holds 0..N handles concurrently); the single-threaded model holds for N repos (one worker isolate serializes all access).
 
 **Dart-side safety net:** Every handle-wrapping Dart class registers a finalizer pointing at the corresponding `_close` (a `NativeFinalizer` for synchronous frees like `FfiBuffer`; a Dart `Finalizer` for the repo handle whose close is async across the isolate) — guards against forgotten explicit close. The Dart worker also keeps a `handleId → raw pointer` table (Story 3.9), which removes the mapping on close so a stale handle never reaches Rust.
 
@@ -219,7 +219,7 @@ Per [ADR-0002](../../docs/adr/0002-repository-state-model-warm-loader-reload-per
 
 ### AD-3: Schemas as Wire Contract
 
-> **⚠️ AMENDED by [ADR-0001](../../docs/adr/0001-ffi-data-transport-flatbuffers.md) (2026-06-15):**
+> **⚠️ AMENDED by [ADR-0001](../../../docs/adr/0001-ffi-data-transport-flatbuffers.md) (2026-06-15):**
 > the wire contract is now **FlatBuffers `.fbs` schemas** at `schemas/*.fbs`
 > (`flatc`-generated, committed accessors on both sides), not JSON Schema. The
 > correctness backstop survives in a stronger form: typed accessors make a wrong shape
@@ -237,7 +237,7 @@ Per [ADR-0002](../../docs/adr/0002-repository-state-model-warm-loader-reload-per
 
 **Decision:**
 - **Commands (UI → Worker):** Dart `sealed class WorkerCommand` with concrete subclasses per operation (`OpenRepo`, `GetStatus`, `Describe`, etc.). Sent over `SendPort` as Dart objects.
-- **Responses (Worker → UI):** FlatBuffers byte buffers (the same bytes that crossed the FFI boundary; see [ADR-0001](../../docs/adr/0001-ffi-data-transport-flatbuffers.md)). Read by the requesting code via the generated typed accessors.
+- **Responses (Worker → UI):** FlatBuffers byte buffers (the same bytes that crossed the FFI boundary; see [ADR-0001](../../../docs/adr/0001-ffi-data-transport-flatbuffers.md)). Read by the requesting code via the generated typed accessors.
 - **Correlation:** each command carries a `commandId` (incrementing int); worker echoes it in the response. A `Map<int, Completer<String>>` in the main isolate resolves the appropriate future.
 - **Async events (watcher, progress):** separate `SendPort` per stream type. The worker isolate fans these out from the corresponding `NativeCallable.listener` callbacks.
 

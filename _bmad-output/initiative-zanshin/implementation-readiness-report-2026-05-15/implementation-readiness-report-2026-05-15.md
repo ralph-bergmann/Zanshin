@@ -12,10 +12,10 @@ stepsCompleted:
 assessor: Claude (BMad implementation-readiness skill)
 verdict: READY
 filesIncluded:
-  - _bmad-output/planning-artifacts/prd.md
-  - _bmad-output/planning-artifacts/architecture.md
-  - _bmad-output/planning-artifacts/epics.md
-  - _bmad-output/planning-artifacts/research/technical-zanshin-jj-flutter-dart-hooks-mcp-research-2026-05-15.md
+  - _bmad-output/initiative-zanshin/prd-zanshin/prd-zanshin.md
+  - _bmad-output/initiative-zanshin/architecture-zanshin/architecture-zanshin.md
+  - _bmad-output/initiative-zanshin/archive-v6/epics.md
+  - _bmad-output/initiative-zanshin/research/technical-zanshin-jj-flutter-dart-hooks-mcp-research-2026-05-15.md
 filesAbsent:
   - UX design document (intentionally out of scope — Rust+infra only)
   - Separate story files (stories inline in epics.md)
@@ -32,10 +32,10 @@ filesAbsent:
 
 | Type | Format | Path | Size | Modified |
 |------|--------|------|------|----------|
-| PRD | Whole | `_bmad-output/planning-artifacts/prd.md` | 28 KB | 2026-05-15 13:55 |
-| Architecture | Whole | `_bmad-output/planning-artifacts/architecture.md` | 49 KB | 2026-05-15 14:38 |
-| Epics & Stories | Whole | `_bmad-output/planning-artifacts/epics.md` | 256 KB | 2026-05-15 19:35 |
-| Research (supporting) | Whole | `_bmad-output/planning-artifacts/research/technical-zanshin-jj-flutter-dart-hooks-mcp-research-2026-05-15.md` | — | 2026-05-15 13:14 |
+| PRD | Whole | `_bmad-output/initiative-zanshin/prd-zanshin/prd-zanshin.md` | 28 KB | 2026-05-15 13:55 |
+| Architecture | Whole | `_bmad-output/initiative-zanshin/architecture-zanshin/architecture-zanshin.md` | 49 KB | 2026-05-15 14:38 |
+| Epics & Stories | Whole | `_bmad-output/initiative-zanshin/archive-v6/epics.md` | 256 KB | 2026-05-15 19:35 |
+| Research (supporting) | Whole | `_bmad-output/initiative-zanshin/research/technical-zanshin-jj-flutter-dart-hooks-mcp-research-2026-05-15.md` | — | 2026-05-15 13:14 |
 
 ### Notes
 
@@ -48,7 +48,7 @@ filesAbsent:
 
 ## 2. PRD Analysis
 
-**Source:** `_bmad-output/planning-artifacts/prd.md` (slim path, scope = Rust workspace + FFI + MCP server + build/distribution; Flutter UI explicitly OUT)
+**Source:** `_bmad-output/initiative-zanshin/prd-zanshin/prd-zanshin.md` (slim path, scope = Rust workspace + FFI + MCP server + build/distribution; Flutter UI explicitly OUT)
 
 ### 2.1 Functional Requirements Extracted
 
@@ -289,7 +289,7 @@ filesAbsent:
 
 ## 3. Epic Coverage Validation
 
-**Source:** `_bmad-output/planning-artifacts/epics.md` (8 epics, ~76 stories, FR Coverage Map at lines 233-307)
+**Source:** `_bmad-output/initiative-zanshin/archive-v6/epics.md` (8 epics, ~76 stories, FR Coverage Map at lines 233-307)
 
 ### 3.1 Epic Structure Overview
 
@@ -417,7 +417,7 @@ Eight FRs are intentionally **deferred-stories** (P1/P2) but remain in scope as 
 
 **Not Found — and intentionally so.**
 
-A search of `_bmad-output/planning-artifacts/` for `*ux*.md` / `*ux*/index.md` returns nothing. Cross-checked: `epics.md` line 229-231 explicitly states *"UX Design Requirements > Not applicable. Per PRD §3.2 and `feedback_scaffolding_scope`, Flutter UI is explicitly OUT OF SCOPE. No UX design document exists."*
+A search of `_bmad-output/initiative-zanshin/` for `*ux*.md` / `*ux*/index.md` returns nothing. Cross-checked: `epics.md` line 229-231 explicitly states *"UX Design Requirements > Not applicable. Per PRD §3.2 and `feedback_scaffolding_scope`, Flutter UI is explicitly OUT OF SCOPE. No UX design document exists."*
 
 ### 4.2 Is UX Implied?
 
