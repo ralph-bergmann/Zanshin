@@ -393,10 +393,11 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   the gate twice: 46031ea, b4fff0b).
 
 **What a test must prove (Ralph 2026-12-01, after the review of the tests):**
-- A test for a change of behaviour is seen failing without the change. Write it
-  first and run it red, or take the change back for one run of that test and put it
-  back. A test that passes either way proves nothing. The story's verification notes
-  name the test and the failure seen.
+- A test for a change of behaviour is seen failing without the change. Test-first
+  (TDD) is the normal way: write the test, run it red, then make the change. Where a
+  test comes after its change, take the change back for one run of that test and put
+  it back. A test that passes either way proves nothing. The story's verification
+  notes name the test and the failure seen.
 - The test runs at the level of the defect. A defect in a widget is shown by a widget
   test that taps or types into the control and reads the control; reading the model
   behind it shows the model only. What jj reads, writes or refuses is shown against a

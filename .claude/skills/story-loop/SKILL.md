@@ -94,14 +94,14 @@ check you ran and its outcome under the spec's verification notes.
 
 ```text
 Witness rule for this run (Ralph, 2026-12-01; project-context.md, Testing Rules): every change of behaviour
-gets a test that you saw failing without the change. Write the test first and run it red, or take the change
-back for one run of that test and put it back. The test runs at the level of the defect: a widget test taps
-or types into the control and reads the control; what jj reads, writes or refuses is shown against a real
-worker or the parity oracle, with arguments that differ from jj's defaults. A stand-in the test leans on
-follows the rule of what it stands in for; correct it in this run if it does not. Under the spec's
-verification notes, list each of these tests under "Witnesses": its name and the failure you saw (the
-assertion line is enough). A run that changes no behaviour (a refactoring, comments, documents) says so
-there in one line.
+gets a test that you saw failing without the change. Work test-first (TDD): write the test, run it red, then
+make the change. Where a test comes after its change, take the change back for one run of that test and put
+it back. The test runs at the level of the defect: a widget test taps or types into the control and reads
+the control; what jj reads, writes or refuses is shown against a real worker or the parity oracle, with
+arguments that differ from jj's defaults. A stand-in the test leans on follows the rule of what it stands in
+for; correct it in this run if it does not. Under the spec's verification notes, list each of these tests
+under "Witnesses": its name and the failure you saw (the assertion line is enough). A run that changes no
+behaviour (a refactoring, comments, documents) says so there in one line.
 ```
 
 ## Ledger-bullet shape
