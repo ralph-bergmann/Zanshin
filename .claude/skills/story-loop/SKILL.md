@@ -8,11 +8,12 @@ argument-hint: "<story-id> [<story-id> …]"
 
 You orchestrate; `story-builder` subagents implement. Each story gets one story run and **at most one closing run** that works off the deferrals the story run left behind. A run whose spec ends with `followup_review_recommended: true` gets **follow-up review passes** until that flag is `false` (at most two per spec). **The full quality gate runs once, at the end of the loop** (Ralph, 2026-10-20): every run inside the loop verifies with targeted checks only (the gate rule below), and a red final gate gets fix-up runs. Open ledger items that name a story travel into that story's run as **inbound items**: build-auto never reads the ledger, so the story-run prompt is their only way in. You edit only bookkeeping (spec frontmatter, `deferred-work.md`), never code, and judge ledger items by their text — the story and closing runs verify them against the code.
 
-Paths: specs, `deferred-work.md` ("the ledger") and `sprint-status.yaml` live in `_bmad-output/implementation-artifacts/`. "The spec" = the story run's spec/plan file (newer build-auto calls it a plan and ends with `built` instead of `done`).
+Paths: `deferred-work.md` ("the ledger") and `sprint-status.yaml` live in `_bmad-output/implementation-artifacts/`. "The spec" = the story run's spec/plan file; always take its path from the run's report. Since BMad 7 (2026-12-01) build-auto writes it as `_bmad-output/plan-<slug>.md` and ends with `built` instead of `done`; older runs left `spec-*.md` in `implementation-artifacts/`.
 
 ## Preflight (once, while Ralph is still there)
 
 1. `bmad-method:bmad-build-auto` (plugin `bmad-method@bmad`) is in this session's available-skills list — that exact name is what `story-builder` invokes. If it is missing or named differently, stop and tell Ralph — every `story-builder` would fail.
+1a. The project's BMad install matches the plugin: run the skill's render command once, output to the scratchpad — `uv run --no-cache _bmad/scripts/render_skill.py --project-root "$PWD" --skill <the loaded bmad-build-auto skill's folder> --require-version 2` (copy the command from that skill's `SKILL.md` if it changed). A non-zero exit, or a halt over `--require-version`, means `_bmad/` is out of date: stop and tell Ralph that BMad setup must run first (the `bmad` skill of `bmad-core-tools`, `references/setup.md`). Every story run would block on it otherwise.
 2. `git status --short` is empty and the branch is `main`.
 3. The story ids come from the arguments, in that order. None given → ask Ralph which stories, then start.
 
@@ -123,7 +124,11 @@ Every prompt below except the fix-up prompt ends with the gate rule above, verba
 **Story run** — the block from `Also part of` to `or not done (why).` goes in only when step 1 found inbound items:
 
 ```text
-Story <id> — <title> (sprint-status.yaml key <key>; epics.md Story <id>).
+Story <id> — <title> (sprint-status.yaml key <key>).
+
+The intent is the section `### Story <id>` in _bmad-output/planning-artifacts/epics.md: read it in full. Also
+read _bmad-output/implementation-artifacts/epic-<epic number>-context.md when it exists, and
+_bmad-output/project-context.md (the canonical rules).
 
 Also part of Story <id>: these open items in _bmad-output/implementation-artifacts/deferred-work.md name
 Story <id> as the one to fix or settle them.
