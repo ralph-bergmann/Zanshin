@@ -1,0 +1,77 @@
+# Was als Nächstes kommt
+
+Stand 2026-12-01. Die Stories stehen im Ticket-Baum (`_bmad-output/initiative-zanshin/tickets/`); diese
+Datei sagt nur, in welcher Reihenfolge sie dran sind. Der `/story-loop` liest sie, wenn er ohne Stories
+aufgerufen wird, und hakt eine Story ab, sobald sie `done` ist.
+
+So ist die Liste zu lesen: von oben nach unten abarbeiten. Hinter „Braucht“ stehen Stories, die vorher
+fertig sein müssen. Alles andere ist eine Empfehlung; der Grund steht dabei. Innerhalb eines Blocks ist
+die Reihenfolge frei, soweit kein „Braucht“ dagegen steht.
+
+## Vorab, keine Story: Design-Runde mit Ralph
+
+Drei Punkte. Die Stories können vorher starten; nur der genannte Punkt wartet auf Ralphs Ja.
+
+- [ ] Wie der Graph einen ausgefallenen Watcher zeigt (Entscheidung 14.c): 14.4 Punkt 4.
+- [ ] Der Hinweis, wenn ein Tag den Namen eines Bookmarks trägt (14.j): 14.17 Punkt 4, 14.20 Punkt 3.
+- [ ] Ein Allow im Push-Sheet zurücknehmen (14.n): 14.18 Punkt 6.
+
+## Epic 14: Funde des Code-Reviews vom 2026-11-30
+
+### Block 1: was Nutzer am stärksten trifft
+
+- [ ] **14.3** Projekt schließen und wechseln, Clone, Menü. Enthält den einzigen schweren Fund (A1).
+- [ ] **14.18** Push-Sheet: Allow, Rename, Tasten. Heute lässt sich ein Change ohne Beschreibung nicht pushen.
+- [ ] **14.20** Settings: Was eine Seite schreibt, liest jj auch so. Heute scheitert ein Name mit Klammer.
+
+### Block 2: die Prüfwerkzeuge schärfen, bevor die übrigen Fixes ihre Nachweise schreiben
+
+- [ ] **14.8** Das Gate sieht das Lint-Plugin, Swift und neue Advisories.
+- [ ] **14.21** Parity-Orakel: erwartetes Ergebnis je Szenario, mehr Aspekte. Vor 14.1 und 14.2, deren
+  Szenarien das nutzen.
+- [ ] **14.23** Mutationstests für zanshin-jj als `cargo make mutants`. Vor 14.9 bis 14.11, die sich auf
+  die Rust-Tests stützen.
+- [ ] **14.24** Attrappen gegen das Echte prüfen; ein Fixture-Repository wie ein echtes (divergenter
+  Change, Tag und Bookmark mit einem Namen, Konflikt). Braucht 14.3, 14.18 und 14.20 für die ersten
+  Fälle. Vor 14.4, 14.5, 14.17 und 14.19, die das Fixture nutzen.
+
+### Block 3: die übrigen Fixes
+
+- [ ] **14.1** jj lesen wie die CLI.
+- [ ] **14.2** jj schreiben wie die CLI.
+- [ ] **14.7** Brücke und FFI: Reihenfolge beim Schließen, Prüfungen, Log.
+- [ ] **14.4** Graph: Scrollen, Ziehen und Neuladen kreuzen sich nicht.
+- [ ] **14.5** Inspektor: Was er zeigt, schickt er auch.
+- [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
+- [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.
+- [ ] **14.6** Zs-Controls und Fensterrahmen: Tastatur, Fokus, Hover.
+
+### Block 4: Tests nachziehen
+
+- [ ] **14.22** Tests scheitern an dem, was ihr Name sagt. Nach 14.3, 14.4, 14.5 und 14.17 bis 14.20,
+  damit sie keinen Test umschreibt, den ein Fix gerade ändert. Vor 14.13, das sich auf diese Tests stützt.
+
+### Block 5: Umbauten ohne Verhaltensänderung
+
+- [ ] **14.9** Rust-Edition 2024 und Lints für die unsafe- und Panic-Regeln.
+- [ ] **14.10** zanshin-ffi: eine Aufruf-Hülle, ein Request-Leser, kleinere Dateien. Braucht 14.9.
+  Am besten nach 14.7, das dieselben Dateien korrigiert.
+- [ ] **14.11** zanshin-jj: repo.rs und config.rs teilen. Braucht 14.9, 14.1 und 14.2.
+- [ ] **14.12** zanshin_core: Ein Verb steht an weniger Stellen. Am besten nach 14.7.
+- [ ] **14.13** Die größten App-Dateien teilen. Braucht 14.4, 14.5, 14.17, 14.18 und 14.19. Am besten
+  auch nach 14.20, weil 14.13 dessen Quoting-Regel an eine Stelle legt.
+- [ ] **14.15** zanshin_ui: Token-Tabellen aus dem DS, doppelte Zustandsmaschinen zusammenlegen.
+  Braucht 14.6.
+
+### Block 6: messen und dokumentieren
+
+- [ ] **14.14** Erst messen, dann Rebuilds, Kopien und verworfene Arbeit streichen. Braucht 14.12 und
+  14.13. Dazu Rebuild-Grenzen als Tests, der Mal-Umfang (RepaintBoundary) und `cargo make perf`.
+- [ ] **14.16** Die Dokumente sagen, was der Code tut. Zuletzt, weil der Kommentar-Durchgang (14.b) jede
+  Datei anfasst. Die Isolate.run-Regel braucht den Benchmark aus 14.14. Punkt 7 ist seit 2026-12-01
+  erledigt: Die vier Testregeln stehen in project-context.md, und der story-loop verlangt zu jeder
+  Verhaltensänderung einen Test, der ohne sie rot war.
+
+## Irgendwann, ohne Termin
+
+- [ ] **8.1** Ein unsigniertes `Zanshin.app` für die lokale Entwicklung mit `cargo make build`.

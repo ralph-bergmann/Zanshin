@@ -333,6 +333,7 @@ behind the code stays readable:
   `tickets.toml`, and a plan per built story. `archive-v6/` holds the older
   epic list and sprint status; the story specs of Epics 1–13 are in the git
   tag `v6-final`.
+- `_bmad-output/next-stories.md` — which stories come next, grouped and in order.
 - `_bmad-output/implementation-artifacts/` — the design system
   (`design_system/`) and the clickable design prototype (`design/`).
 - `CLAUDE.md`, `.claude/` — agent instructions, skills and hooks for Claude Code.

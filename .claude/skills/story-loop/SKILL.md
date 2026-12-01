@@ -45,8 +45,10 @@ that path from the run's report. A plan's frontmatter holds `status` (`built` wh
    changed). A non-zero exit, or a halt over `--require-version`, means `_bmad/` is out of date: stop and
    tell Ralph that BMad setup must run first. Every story run would block on it otherwise.
 3. `git status --short` is empty and the branch is `main`.
-4. The story refs come from the arguments, in that order. None given → run `T status`, propose the next
-   stories in the tree's order whose `after` is done, and ask Ralph which to run.
+4. The story refs come from the arguments, in that order. None given → read `_bmad-output/next-stories.md`
+   (the order Ralph wants, grouped in blocks; a ticked box is done), propose the next unticked stories from
+   the top whose "Braucht" stories are done, and ask Ralph which to run. A story the list does not name
+   (a new ticket) → ask Ralph where it goes in the list, and add it there in the preflight commit.
 5. Check each story with `T find <ref>`:
    - a non-zero exit → tell Ralph the ref is unknown; drop it.
    - `status` `done` or `dropped` → tell Ralph; drop it.
@@ -145,9 +147,10 @@ code):
    - `coverage` fails with "missing …/llvm-profdata" → rerun that step alone as
      `RUSTUP_HOME=$HOME/.rustup cargo make --allow-private coverage`, then `cargo make --allow-private
      gate-stamp` and `cargo make --allow-private gate-sweep`.
-2. **Green** → for every story of this loop whose plan is `built`: `T mark <ref> done`. If
-   `coverage-baseline.txt` changed (the ratchet raises it), stage it too. Commit: `chore(tickets): Stories
-   <refs> done`. Done.
+2. **Green** → for every story of this loop whose plan is `built`: `T mark <ref> done`, and tick its box in
+   `_bmad-output/next-stories.md` (`- [x]`). A design-round item at the top of that file that a story
+   settled gets ticked too. If `coverage-baseline.txt` changed (the ratchet raises it), stage it too.
+   Commit: `chore(tickets): Stories <refs> done`. Done.
 3. **Red** → dispatch `story-builder` with the fix-up prompt below, quoting the failing steps and their
    error lines from the log (not the whole log). Check its result as in step 2 of "Per story", then rerun
    the gate (step 1). At most two fix-up runs; still red → stop, leave the stories at `built`, and the
