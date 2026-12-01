@@ -11,7 +11,7 @@ overrides:
   - 'architecture.md § P-9 (no per-file license headers) — superseded by SPDX-Identifier rule in Code Quality & Style'
   - 'architecture.md AD-1/AD-3/AD-4 + epics.md AR-AD-1/AR-AD-3/AR-P-2 (JSON envelope + JSON Schemas as the FFI wire) — superseded by docs/adr/0001: FlatBuffers for composite FFI data, lone strings stay CString, MCP keeps JSON-RPC'
   - 'prd.md FR-GR-3/FR-GR-5 + epics.md Story 4.3/4.6 (full materialized lane-cache on open / op_heads) — superseded by docs/adr/0002 (AC-4 resolved 2026-06-22): lazy revset stream (GG model), no long-lived materialized lane cache; full graph derive ~3 ms @ 10k (AMENDED 2026-09-30, Story 4.10: the ~3 ms is the index-only TOPOLOGY walk; the whole topology call is 22 ms @ 10k packed incl. its precondition, and since Story 4.8 a full row costs the commit loads — re-measured numbers in spec-4-10 § Measurements and the ADR-0002 Addendum 2026-09-30)'
-  - 'prd.md FR-GR-4/NFR-P-2 + epics.md Story 4.4 (render-slice over a row range, O(slice-size), no scan of the lane-cache) — superseded by the 2026-05-17 WIP-rework + ADR-0002 (no cache to slice): Story 4.4 delivered `zanshin_graph::collect_lanes` (return-all lanes per revset call, 2026-08-23); windowing deferred past WIP. AMENDED 2026-09-26 (Ralph, Story 4.10; research `_bmad-output/planning-artifacts/research/technical-commit-graph-virtualization-research-2026-09-26.md` §3): row-range windowing is REPLACED, not built, because lanes depend on the whole prefix — the graph call returns the complete index-only geometry for the whole revset per operation, and card content is loaded lazily per visible page in O(page). Still open (Ralph, 2026-09-26): a fixed row-based layout or a free layout whose vertical spacing follows commit time (DECIDED 2026-09-27, Ralph: the free layout is the default and compact the only other mode; time is dropped, so the default layout needs every timestamp); time-based layouts need every commit''s committer timestamp, which lives in the commit object, not in jj''s index — Story 4.10 loads them per call on request (measured 2026-09-26: 6.7 ms for a real 1.4k-commit repo, 33.6 ms at 10k in a packed store; the earlier ~1.2 s was the loose-object fixture). AMENDED 2026-10-01 (Story 4.12): `zanshin_graph::collect_lanes` was removed together with the `zanshin-graph` crate and `zanshin_graph_slice`; the graph read is now the topology call `zanshin_graph_topology` (Story 4.10''s `Repo::graph_topology` on the wire, read in Dart through `GraphTopologyView`), and the layout is computed in Dart (Story 4.11)'
+  - 'prd.md FR-GR-4/NFR-P-2 + epics.md Story 4.4 (render-slice over a row range, O(slice-size), no scan of the lane-cache) — superseded by the 2026-05-17 WIP-rework + ADR-0002 (no cache to slice): Story 4.4 delivered `zanshin_graph::collect_lanes` (return-all lanes per revset call, 2026-08-23); windowing deferred past WIP. AMENDED 2026-09-26 (Ralph, Story 4.10; research `_bmad-output/initiative-zanshin/research/technical-commit-graph-virtualization-research-2026-09-26.md` §3): row-range windowing is REPLACED, not built, because lanes depend on the whole prefix — the graph call returns the complete index-only geometry for the whole revset per operation, and card content is loaded lazily per visible page in O(page). Still open (Ralph, 2026-09-26): a fixed row-based layout or a free layout whose vertical spacing follows commit time (DECIDED 2026-09-27, Ralph: the free layout is the default and compact the only other mode; time is dropped, so the default layout needs every timestamp); time-based layouts need every commit''s committer timestamp, which lives in the commit object, not in jj''s index — Story 4.10 loads them per call on request (measured 2026-09-26: 6.7 ms for a real 1.4k-commit repo, 33.6 ms at 10k in a packed store; the earlier ~1.2 s was the loose-object fixture). AMENDED 2026-10-01 (Story 4.12): `zanshin_graph::collect_lanes` was removed together with the `zanshin-graph` crate and `zanshin_graph_slice`; the graph read is now the topology call `zanshin_graph_topology` (Story 4.10''s `Repo::graph_topology` on the wire, read in Dart through `GraphTopologyView`), and the layout is computed in Dart (Story 4.11)'
 scope_reminder: 'Rust workspace + FFI + MCP + build (unsigned) + minimal Dart bootstrap. Flutter UI is OUT OF SCOPE (Ralph''s separate work). Exception 2026-09-26 (Ralph): Epic 10, the commit-graph view (epics.md), is built by Claude at Ralph''s request; the rest of the Flutter UI stays Ralph''s. Changed 2026-10-14 (Ralph): the rest of the Flutter UI is built by Claude too (Epic 11, the floating app shell); Ralph accompanies and reviews. Release pipeline (codesign, notarize, Sparkle, GitHub Releases, reproducibility) is DEFERRED — see prd.md § 4.7.'
 posture: 'Code quality is production-grade from day 1. Scope/release-readiness is WIP — breaking changes between WIP versions are allowed, callers update, no _v2 suffixes, no in-wire schema_version. See feedback-no-mvp-shortcuts in memory.'
 ---
@@ -955,11 +955,11 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 - Read this file before implementing any code in the Zanshin workspace.
 - When a rule here conflicts with `architecture.md`, this file wins. The
   `overrides:` list in the frontmatter tracks known conflicts.
-- When a rule here conflicts with `prd.md` or `epics.md`, raise it — those
-  are upstream source documents and an inconsistency is a bug to fix, not
+- When a rule here conflicts with the PRD or the ticket tree
+  (`_bmad-output/initiative-zanshin/`), raise it — those are upstream source documents and an inconsistency is a bug to fix, not
   a choice to make silently.
 - Cross-references to architecture identifiers (AD-1..AD-7, P-1..P-9) point
-  at `_bmad-output/planning-artifacts/architecture.md` for the original
+  at `_bmad-output/initiative-zanshin/architecture-zanshin/architecture-zanshin.md` for the original
   rationale.
 - When in doubt between two valid implementations, prefer the one this file
   shows first; if neither is shown, prefer the more restrictive option.
@@ -976,14 +976,14 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 - `docs/adr/0002-repository-state-model-warm-loader-reload-per-operation.md` — repository
   state model (warm loader + re-resolve-per-operation; refines AD-2/AD-4/AD-5; resolves the
   FR-GR-3 lane-cache decision → lazy revset stream, no materialized cache)
-- `_bmad-output/planning-artifacts/research/technical-vcs-gui-repo-state-cache-vs-reload-research-2026-06-22.md`
+- `_bmad-output/initiative-zanshin/research/technical-vcs-gui-repo-state-cache-vs-reload-research-2026-06-22.md`
   — research backing ADR-0002 (29-agent survey of 13 Git/jj GUIs; coherency patterns; jj cost model)
 - `docs/adr/0001-ffi-data-transport-flatbuffers.md` — FFI transport decision
   (FlatBuffers for composite data; supersedes the JSON-envelope parts of AD-1/AD-3/AD-4)
 - `docs/adr/0003-jj-operation-api-surface.md` — the operation API surface (CLI-operation-set
   as a typed verb-level API over jj-lib; we compose; no mutation primitives over FFI; revset
   read joker; refines AD-2/AD-4)
-- `_bmad-output/planning-artifacts/research/technical-jj-operation-api-cli-vs-lib-surface-research-2026-06-27.md`
+- `_bmad-output/initiative-zanshin/research/technical-jj-operation-api-cli-vs-lib-surface-research-2026-06-27.md`
   — research backing ADR-0003 (30-agent jj-0.42 feasibility map; 69 ops mapped+verified; prior art GG/JayJay/VisualJJ)
 - `../jj` (local, read-only) — upstream jj **monorepo** checkout (sibling of the repo root):
   both `lib/` (jj-lib source) and `cli/` (the jj CLI). Read at the pinned tag: `git -C ../jj show
@@ -997,12 +997,13 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   `~/.cargo/registry/.../jj-lib-0.47.1/src/…` and `…/jj-core-0.47.1/src/…` (read directly, no
   `git show`). Optional convenience;
   the build never depends on `../jj`. See CLAUDE.md § "jj source reference" for the full convention.
-- `_bmad-output/planning-artifacts/architecture.md` — full architecture
+- `_bmad-output/initiative-zanshin/architecture-zanshin/architecture-zanshin.md` — full architecture
   rationale (AD-1..AD-7, P-1..P-9, anti-patterns, structure)
-- `_bmad-output/planning-artifacts/prd.md` — functional + non-functional
+- `_bmad-output/initiative-zanshin/prd-zanshin/prd-zanshin.md` — functional + non-functional
   requirements (FR-*, NFR-*)
-- `_bmad-output/planning-artifacts/epics.md` — epic + story breakdown
-- `_bmad-output/planning-artifacts/research/technical-zanshin-jj-flutter-dart-hooks-mcp-research-2026-05-15.md`
+- `_bmad-output/initiative-zanshin/tickets/` — the open epics and stories (BMad v7 ticket tree;
+  `uv run _bmad/method/scripts/tickets.py status`); the v6 epic list is in `archive-v6/epics.md`
+- `_bmad-output/initiative-zanshin/research/technical-zanshin-jj-flutter-dart-hooks-mcp-research-2026-05-15.md`
   — technical research backing the architecture
 - `~/.claude/projects/.../memory/project_zanshin.md` — auto-memory snapshot
   of the 12 validated architectural decisions (2026-05-15)

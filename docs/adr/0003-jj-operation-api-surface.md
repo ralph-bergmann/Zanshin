@@ -8,7 +8,7 @@
 - **Refines:** AD-2 (handle ownership / single-consumer), AD-4 (worker isolate) in `architecture.md`;
   builds on ADR-0001 (FlatBuffers FFI transport) and ADR-0002 (warm loader, reload-per-operation).
 - **Touches:** FR-JJ-16 (`zanshin-jj` public API surface), the whole Epic-2…7 per-operation story line.
-- **Backed by:** `_bmad-output/planning-artifacts/research/technical-jj-operation-api-cli-vs-lib-surface-research-2026-06-27.md`
+- **Backed by:** `_bmad-output/initiative-zanshin/research/technical-jj-operation-api-cli-vs-lib-surface-research-2026-06-27.md`
   (30-agent feasibility study against jj `v0.42.0`).
 
 ## Context

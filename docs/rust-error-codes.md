@@ -234,7 +234,7 @@ These CLI warnings have no code, each for the reason given (and the story that o
 1. Choose a `<domain>.<reason>` that is lowercase, dotted, and human-readable.
 2. Add a `pub const` for it in `crates/zanshin-ffi/src/envelope.rs` (single-emission-point rule).
 3. Add a row to this table with domain, meaning, and the story that introduces it.
-4. Update the story file to reference this registry.
+4. Name this registry in the story's plan.
 
 A new **warning** code (§ Warning Codes) needs, in one change:
 

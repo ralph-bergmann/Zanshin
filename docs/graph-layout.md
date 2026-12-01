@@ -1606,7 +1606,7 @@ None of these blocks the spike.
 ## 12. Product decisions 2026-09-27
 
 Ralph's decisions after using the viewer on a real 1.4k-commit repo (console session; recorded in
-`_bmad-output/planning-artifacts/epics.md`, Epic 10 and Stories 4.11 and 10.4; README "Product
+`_bmad-output/initiative-zanshin/archive-v6/epics.md`, Epic 10 and Stories 4.11 and 10.4; README "Product
 decisions 2026-09-27"). Nothing above is deleted: the spike keeps every mode and order as its
 reference and history.
 

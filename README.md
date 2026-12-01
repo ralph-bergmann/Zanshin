@@ -198,7 +198,7 @@ to run `cargo make test` first so you don't ship a broken artefact.
 
 **Note:** the `.app` is unsigned and unnotarized. Codesigning, notarization,
 Sparkle auto-update and GitHub Releases automation are deferred to the release
-phase (see `_bmad-output/planning-artifacts/prd.md` § 4.7). For local use the
+phase (see `_bmad-output/initiative-zanshin/prd-zanshin/prd-zanshin.md` § 4.7). For local use the
 unsigned bundle is fine; macOS will warn on first launch.
 
 ### How do I run the quality gate before pushing?
@@ -278,7 +278,7 @@ the files manually and run `cargo make codegen`.
 
 `cargo make test` runs `cargo deny --workspace check advisories bans` as
 the security backstop. The full license-gate (`cargo deny check licenses`)
-and Dart-side `pana` integration are deferred to the release phase (see `_bmad-output/planning-artifacts/prd.md` § 5.4).
+and Dart-side `pana` integration are deferred to the release phase (see `_bmad-output/initiative-zanshin/prd-zanshin/prd-zanshin.md` § 5.4).
 
 ### First-run advisory database download
 
@@ -317,7 +317,7 @@ comment explaining its choice.
 - `docs/graph-layout.md` — the commit-graph layout engine
 - `docs/coverage.md` — the coverage ratchet
 - `schemas/README.md` — FlatBuffers wire-contract schemas + regeneration discipline
-- `_bmad-output/planning-artifacts/` — PRD, architecture, epics, research
+- `_bmad-output/initiative-zanshin/` — PRD, architecture, research and the ticket tree (epics and stories)
 - `_bmad-output/project-context.md` — the implementation rules (tech stack, FFI, errors, testing)
 
 ## How this project is built
@@ -328,10 +328,13 @@ the [BMad Method](https://docs.bmad-method.org/) for planning and story-sized
 work. The planning is kept in the repository on purpose, so the reasoning
 behind the code stays readable:
 
-- `_bmad-output/planning-artifacts/` — PRD, architecture, epics and research.
-- `_bmad-output/implementation-artifacts/` — one spec per story or run, the
-  sprint status, deferred work, the design system (`design_system/`) and the
-  clickable design prototype (`design/`).
+- `_bmad-output/initiative-zanshin/` — PRD, architecture, research and the
+  ticket tree: one folder per epic under `tickets/`, its stories in
+  `tickets.toml`, and a plan per built story. `archive-v6/` holds the older
+  epic list and sprint status; the story specs of Epics 1–13 are in the git
+  tag `v6-final`.
+- `_bmad-output/implementation-artifacts/` — the design system
+  (`design_system/`) and the clickable design prototype (`design/`).
 - `CLAUDE.md`, `.claude/` — agent instructions, skills and hooks for Claude Code.
 - `docs/superpowers/` — design notes and plans from earlier agent sessions.
 

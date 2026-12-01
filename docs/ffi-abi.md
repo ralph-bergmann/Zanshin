@@ -584,9 +584,8 @@ adapters can still set it by hand. What it removes is the silent
 mis-**execution** — a mis-routed buffer is now a refusal.
 
 This closes the former "request tables verify interchangeably" caveat, one of the
-cross-cutting must-haves on the central ledger,
-`_bmad-output/implementation-artifacts/deferred-work.md` (others there remain
-open).
+cross-cutting must-haves on the former central ledger, `deferred-work.md`
+(in the git tag `v6-final`).
 
 ---
 
