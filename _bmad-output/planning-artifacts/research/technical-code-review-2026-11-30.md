@@ -22,7 +22,7 @@ Die in §1 und §9.5 genannten Lücken sind damit geschlossen.
 
 Ein Pilot hat danach einen Teil der Tests geprüft (§11): 444 Tests der Oberfläche und alle 511 Szenarien des
 Parity-Orakels. Die Tests schreiben selten etwas Falsches fest. Zwei Tests nageln den Kopier-Fehler I1 fest, und
-einer erwartet im Kartenmenü einen Text, der von Story und Design-System abweicht (T2, Ralphs Entscheidung).
+einer erwartet im Kartenmenü einen Text, der von Story und Design-System abweicht (T2, entschieden in §13).
 Häufiger können die Tests einen Fehler nicht sehen: Der Nachweis läuft gegen das Modell oder eine Attrappe, und
 kein Orakel-Szenario nennt das Ergebnis, das es erwartet.
 
@@ -30,7 +30,8 @@ Eine zweite Runde hat die Tests von Inspektor, Graph-Aktionen, Rail-Panels und P
 Tests. Dort schreiben mehr Tests einen bekannten Fehler fest: sechs der 31 betrachteten Fehler, darunter die
 Dateiform `root:` aus I7, die in 58 Zeilen von vier Testdateien steht. Acht Fehler verdeckt eine Attrappe, elf haben keinen Test. Die
 Reviewer bemerkten dabei elf mögliche Fehler am Produkt (P1 bis P11); zwei kleine habe ich selbst nachgelesen.
-Ungelesen bleiben rund 163.000 Testzeilen und generierter Code (§10.8, §12.8).
+Ungelesen bleiben rund 163.000 Testzeilen und generierter Code (§10.8, §12.8). Die acht Fragen, die danach
+offen waren, hat Ralph am 2026-12-01 entschieden (§13).
 
 Die Schwächen sind struktureller Art:
 
@@ -725,7 +726,7 @@ aus Design-System, Story oder CLI? Kann der Test scheitern? Misst ein Helfer nur
 | T5 | Die Tests zur Custom-Revset-Prüfung hinterlegen den Fehler für den eigenen Ausdruck allein (`settings_window_test.dart:933-942`, `:959-970`). Die Story verlangt, den ganzen Alias zu prüfen (`epics.md:14499`). | Reviewer |
 
 Zu T2: Ob eine spätere Entscheidung den Grund im Menü gestrichen hat, hat der Reviewer nicht gefunden. Das ist
-ein neuer Befund am Produkt und eine Frage an Ralph. Dieselbe DS-Karte zeigt zwischen „Insert after" und
+ein neuer Befund am Produkt und eine Frage an Ralph (entschieden, §13). Dieselbe DS-Karte zeigt zwischen „Insert after" und
 „Revert" einen Trenner, den die Story nicht nennt; der Test folgt der Story.
 
 Zu T3: D25 steckt damit schon in der Story 11.7 und nicht erst im Code.
@@ -1010,7 +1011,7 @@ der Vorschlag, sie zu mutieren.
 
 In Epic 14 steht die Runde so: Die festgeschriebenen Tests und die Attrappen bei der Fix-Story, die sie
 ändert (14.3, 14.4, 14.5, 14.17, 14.19). T49 bis T56 in Story 14.22. P1 bis P10 als „erst reproduzieren" in
-der Story ihres Bereichs. T37 und P11 als Fragen an Ralph.
+der Story ihres Bereichs. T37 und P11 als Fragen an Ralph; beide sind in §13 entschieden.
 
 ### 12.9 Zum Ablauf
 
@@ -1025,3 +1026,25 @@ der Story ihres Bereichs. T37 und P11 als Fragen an Ralph.
 - Nach den drei Läufen zeigte `git status` dieselben zwei geänderten Planungsdateien wie davor.
 - Der Zuschnitt wich von meiner Ankündigung ab: Der zweite Reviewer las auch die Drag- und Toast-Tests, der
   dritte nur die Dateien mit bekannten Fehlern.
+
+## 13. Entscheidungen nach der Prüfung der Tests (Ralph, 2026-12-01)
+
+Acht Fragen waren nach §11 und §12 offen. In Epic 14 stehen die Antworten als 14.h bis 14.o.
+
+| # | Frage | Entscheidung | Story |
+|---|---|---|---|
+| 14.h | T2: Was zeigt das Menü einer unveränderlichen Karte? | „Immutable · ‹Grund›", wie Story 10.15 und das Design-System. Den Grund liefert der vorhandene `ImmutableReasonBuilder`. | 14.17 |
+| 14.i | T37: Welche Farbe hat das Konflikt-Zeichen einer Dateizeile? | `conflict`, auch für die Ordnerzeile und die Konflikt-Flag im Kopf des Inspektors. | 14.5 |
+| 14.j | D31, N5: Meint ein Name, den Tag und Bookmark tragen, das Bookmark? | Nein, jjs Regel bleibt: Der Tag gewinnt. Settings und die Bookmark-Zeile zeigen einen Hinweis. | 14.17, 14.20 |
+| 14.k | Sollen die Rust-Tests mit Mutationen geprüft werden? | Einmal messen, aber wiederholbar: als `cargo make`-Aufgabe, kein Wegwerfcode. | 14.23 (neu) |
+| 14.l | P11: Welchen Commit trifft eine Bookmark-Zeile bei einem divergenten Change? | So, wie ein Nutzer der jj-CLI es erwartet: den Commit, auf dem das Bookmark liegt. | 14.17 |
+| 14.m | Wie lange bleibt der Splash mindestens stehen? | 1 Sekunde, wie die Spec. | 14.20 |
+| 14.n | Soll sich ein Allow im Push-Sheet zurücknehmen lassen? | Vertagt. Wenn 14.18 ansteht, zeige ich den Fall erst im Design; Ralph ist er noch nicht begegnet. | 14.18 |
+| 14.o | Welchen Text zeigt ein Verb ohne Wirkung? | Den Wortlaut der CLI je Verb. | 14.17 |
+
+Zu 14.l: Die frühere Regel „der erste Commit des Change im Layout" aus Story 10.14 (f) war mein Vorschlag
+von damals. `Bookmark.target` trägt heute nur die Change-Id; die Story schlägt deshalb zuerst den kleinsten
+Weg zum Commit vor.
+
+Zu 14.o: Die Story listet die Wortlaute aus der CLI am gepinnten Tag auf. Die Liste muss bei jedem
+Pin-Wechsel geprüft werden; das steht dann in den Pin-Schritten von `project-context.md`.
