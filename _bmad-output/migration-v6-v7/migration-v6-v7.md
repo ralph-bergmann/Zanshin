@@ -1,0 +1,183 @@
+---
+type: migration
+title: "Zanshin: BMad v6 planning to the v7 ticket tree"
+status: approved
+approved: 2026-12-01
+created: 2026-12-01
+---
+
+# Zanshin: BMad v6 planning to the v7 ticket tree
+
+This plan follows `migration-1.toml` of the method module (bmad-method 7.1.0). The `bmad` skill that
+runs `bmad migrate` is not installed, so Claude follows the guide by hand. Nothing moves before Ralph
+approves this plan. The only writes so far are the backup and this file.
+
+## Starting point
+
+- Branch `v7-migration`. Commit `84bb5af4` already removed everything finished in v6 (Epics 1–13,
+  every story spec and story file, the epic context files, the closed ledger items). All of it is in
+  the annotated tag `v6-final`: `git show v6-final:<path>`.
+- Open work: Epic 8 with Story 8.1, and Epic 14 with Stories 14.1–14.24. All are `backlog`. No story
+  is in progress or in review, so no story has to be finished in v6 first.
+- No build records remain, so no `story-*-plan.md` is written. No retrospectives, no
+  `action_items`, no 6.13 pre-release spec folders, no `stories.yaml` spec folders.
+
+## Source folders
+
+Read from `.v6-v7-migration-backup-20261201-1511/_bmad/config.toml`, because `bmad setup` already
+removed the keys from `_bmad/config.toml`:
+
+| Key | Value |
+|---|---|
+| `core.output_folder` | `_bmad-output` |
+| `modules.bmm.planning_artifacts` | `_bmad-output/planning-artifacts` |
+| `modules.bmm.implementation_artifacts` | `_bmad-output/implementation-artifacts` |
+| `core.project_name` | `Zanshin` |
+
+## Backup
+
+`.v6-v7-migration-backup-20261201-1511/` (made by `bmad setup`, holds `_bmad/`). Claude copied the
+whole `_bmad-output/` into it: 605 files, `diff -rq` finds no difference. Its `.gitignore` holds `*`;
+git sees no file in it.
+
+## Questions
+
+| Question | Answer | Reason |
+|---|---|---|
+| Planning content is `_bmad-output/planning-artifacts` (PRD, architecture, readiness report, `epics.md`, 18 research files and one mockup image); implementation content is `_bmad-output/implementation-artifacts` (`sprint-status.yaml`, `deferred-work.md`, `design/`, `design_system/`). Right, and none elsewhere? | Yes, none elsewhere (Ralph, 2026-12-01) | — |
+| Workspace: should the planning files get their own git history or another repository? | No (Ralph, 2026-12-01) | — |
+| Research files: move each into its own folder at the initiative's top level, as the guide says, or keep `research/` as one folder? | Keep `research/` (Ralph, 2026-12-01) | Docs, ADRs and code comments cite `planning-artifacts/research/<file>`. With `research/` kept, every one of them is fixed later by one prefix change. The guide's layout would give 19 top-level folders and a different path per file. |
+| `design-system-validation` exists in three rounds (2026-10-15, round 2, round 3). Archive the older two? | Keep all three (Ralph, 2026-12-01) | They are frozen research snapshots; nothing reads them. |
+
+## Target layout
+
+```
+_bmad-output/
+  initiative-zanshin/                     # planning-artifacts/, renamed with git mv
+    initiative-zanshin.md                 # new: the envelope
+    prd-zanshin/prd-zanshin.md            # prd.md
+    architecture-zanshin/architecture-zanshin.md            # architecture.md
+    implementation-readiness-report-2026-05-15/implementation-readiness-report-2026-05-15.md
+    research/                             # unchanged, if the question above is answered so
+    deferred-work.md                      # from implementation-artifacts/, unchanged
+    tickets/
+      tickets.toml                        # [[epic]] 8 and 14, in that order
+      epic-build-output-wip/
+        epic-build-output-wip.md
+        tickets/tickets.toml              # [[entry]] 1 = Story 8.1
+      epic-findings-of-the-code-review-of-2026-11-30/
+        epic-findings-of-the-code-review-of-2026-11-30.md
+        tickets/tickets.toml              # [[entry]] 1–24 = Stories 14.1–14.24
+    archive-v6/
+      epics.md                            # unchanged
+      sprint-status.yaml                  # unchanged
+  backlog/.gitkeep
+  archive/.gitkeep
+  migration-v6-v7/migration-v6-v7.md      # this file
+  implementation-artifacts/design/        # stays (see "Left in place")
+  implementation-artifacts/design_system/ # stays
+  project-context.md                      # stays
+```
+
+The main files get `type`, `title` and `created` frontmatter where they lack it. Nothing else inside
+a moved document changes, apart from the path rewrites below.
+
+## The ticket tree
+
+### Initiative envelope `initiative-zanshin.md`
+
+- Title "Zanshin". Description and Outcome from the PRD's summary.
+- Requirements: one `R<n> (FR-…): <the PRD's line>` per functional requirement of the PRD, 67 lines.
+- Constraints: the PRD's constraints. `Done when` from the PRD's goals. `sources:` the PRD;
+  `companions:` the architecture.
+- Notes: `Decision: 2026-12-01 — Epics 1–13 delivered the requirements they covered and were removed
+  before the migration; their stories and specs are in tag v6-final.`
+
+### Initiative `tickets/tickets.toml`
+
+| id | slug | covers | after |
+|---|---|---|---|
+| 8 | `epic-build-output-wip` | the `R` id of FR-BO-1 | — |
+| 14 | `epic-findings-of-the-code-review-of-2026-11-30` | none (the code review is not in the PRD's coverage map) | — |
+
+The ids keep the v6 epic numbers, so "14.3" stays "14.3".
+
+### Epic 8 envelope and entry
+
+- Envelope from the Epic 8 section: goal, outcome, the deferred release items as Boundaries. No
+  `status` line (backlog).
+- Entry 1, Story 8.1: `description` holds its intent and its full acceptance criteria (it has no
+  build record); `verify` is one line from the criteria; `v6_key = "8-1-produce-an-unsigned-zanshin-app-for-local-development"`;
+  `refine = true`.
+
+### Epic 14 envelope and entries
+
+- Envelope: Description and Outcome from the epic's opening; Requirements one `R<n> (report §…)` line
+  per finding group of `technical-code-review-2026-11-30.md` that a story owns; Constraints the
+  "House rules for this epic"; Notes one `Decision:` line each for 14.a–14.o, with its date;
+  `sources:` the code review report. No `status` line (backlog).
+- Entries 1–24 = Stories 14.1–14.24, in that order, `id` = the story number.
+  - `description`: the motivation in one or two sentences, then the story's Scope, Non-goals and
+    Witnesses in full, because no build record holds them.
+  - `verify`: one line from its Witnesses.
+  - `covers`: the epic `R` ids of the findings it owns.
+  - `after`: from its "Depends on" line and the `needs` notes in `sprint-status.yaml`.
+  - `risk = "high"` for 14.3 (holds the one finding rated high); otherwise `low` unless the text says more.
+  - `hitl = true` where a person does part of the work (a design round or a decision by Ralph:
+    14.3, 14.17, 14.18, 14.20); otherwise `false`.
+  - `refine = true` for every entry: Epic 14 writes full acceptance criteria per story when it is
+    scheduled.
+  - `v6_key` = its `sprint-status.yaml` key.
+
+### Statuses
+
+Every story is `backlog` and has no build record: entry only, no plan. Story count in the archived
+`sprint-status.yaml` without epic and retrospective keys: 25. Entries in the tree: 25.
+
+## Left in place
+
+| Path | Reason |
+|---|---|
+| `_bmad-output/project-context.md` | `bmad-project-context` offers to absorb it. |
+| `_bmad-output/implementation-artifacts/design/` | Not recognized. The design-artifacts skill reads it. |
+| `_bmad-output/implementation-artifacts/design_system/` | Not recognized. Tests, `gate_plan.rs` and the design-artifacts skill read it. |
+| `_bmad-output/specs/` | Holds only an untracked `.DS_Store`; Claude removes the folder. |
+
+## Path rewrites
+
+Inside the store, live references to the moved files are rewritten: the PRD, the architecture,
+the research files and the two epic envelopes. `archive-v6/` and the files left in place keep their
+text. `project-context.md` stays unchanged and still names `planning-artifacts/` and `epics.md`
+(8 places); it is on the list below.
+
+Outside the store, nothing is edited. These files name `planning-artifacts/`, `epics.md`,
+`sprint-status.yaml` or `deferred-work.md` and are Ralph's to update:
+
+- Agent and skill files: `.claude/skills/story-loop/SKILL.md` (29), `.claude/agents/story-builder.md`,
+  `CLAUDE.md`.
+- `_bmad-output/project-context.md` (8).
+- Docs: `README.md`, `docs/adr/0002-…`, `docs/adr/0003-…`, `docs/ffi-abi.md`, `docs/graph-layout.md`,
+  `docs/rust-error-codes.md`, `docs/perf/glass-profile-2026-11-02.md`, `docs/superpowers/` (3 files).
+- Code comments in `app/`, `packages/`, `crates/`, `scripts/`, `deny.toml` (about 40 files). None of
+  them reads a file; they cite story numbers and paths.
+- `crates/xtask/src/tasks/gate_plan.rs`: its test classifies the path string
+  `implementation-artifacts/sprint-status.yaml`; the rule `_bmad-output/` → planning still holds.
+
+## Configuration
+
+- `_bmad/custom/config.user.toml` gets `[core] active_initiative = "initiative-zanshin"`. That file
+  is gitignored, so the setting is personal to this checkout.
+- `_bmad/custom/bmad-agent-po.toml` does not exist; the v6 cleanup has nothing to drop.
+- `planning_artifacts` and `implementation_artifacts` are already gone from `_bmad/config.toml`.
+- No store config: the repo store needs none.
+
+## Commits
+
+One commit per step after approval (documents, ticket tree, path rewrites, configuration and
+cleanup), each naming its step. The backup is never staged. Nothing is pushed.
+
+## Checklist
+
+Filled in after the run. Known in advance: item 7 ("every requirement in the PRD's coverage map has
+at least one entry") cannot pass, because the epics that covered most requirements were removed on
+purpose before the migration. The result will name the requirements without an entry.
