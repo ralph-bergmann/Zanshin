@@ -1,0 +1,56 @@
+/* WHITESPACE PICKS STUDY (2026-12-01, Story 10.55). Builds on inspector-study.css (isd-*), calm-study.css (cs-*),
+   hunk-grip-study.css (hg-*, the approved 8 px grip strip) and inspector.css (.gck). */
+.wp-diff{max-width:1100px}
+.wp-diff .isd-dbar{gap:10px}
+.wp-diff .isd-seg button{width:auto;padding:0 10px}
+.wp-reset{margin-left:auto;padding:3px 9px;border-radius:6px;font-size:11.5px;color:var(--text-dim);background:var(--fl-hover)}
+.wp-reset:hover{color:var(--text)}
+.wp-body{max-height:none;overflow-x:auto}
+.wp-line .isd-txt{tab-size:4}
+.gck.mixed{color:var(--accent-ink)}
+
+/* row kinds: c context, r removed, a added, x changed (both numbers in their hue, no fill, --text ink) */
+.wp-line.kr{background:var(--rem-bg)}
+.wp-line.kr .isd-nums{background:linear-gradient(var(--rem-bg),var(--rem-bg)),var(--isd-code);color:var(--rem)}
+.wp-line.kr .isd-txt{color:var(--rem)}
+.wp-line.ka{background:var(--add-bg)}
+.wp-line.ka .isd-nums{background:linear-gradient(var(--add-bg),var(--add-bg)),var(--isd-code);color:var(--add)}
+.wp-line.ka .isd-txt{color:var(--add)}
+.wp-line.kr .cs-gut{background:linear-gradient(var(--rem-bg),var(--rem-bg)),var(--isd-code)}
+.wp-line.ka .cs-gut{background:linear-gradient(var(--add-bg),var(--add-bg)),var(--isd-code)}
+.wp-line.kx .isd-nums .l{color:var(--rem)}
+.wp-line.kx .isd-nums .r{color:var(--add)}
+.wp-line.kx .isd-txt{color:var(--text)}
+
+/* word marks (DS content.css .w): the changed words in --text on their side's tint */
+.wp-line .wm{color:var(--text);border-radius:2px}
+.wp-line .wm.rem{background:color-mix(in oklch,var(--rem) 30%,transparent)}
+.wp-line .wm.add{background:color-mix(in oklch,var(--add) 30%,transparent)}
+
+/* context numbers: grey today; jj prints them dimmed in their side's hue */
+.wp-num-jj .wp-line.kc .isd-nums .l{color:color-mix(in oklch,var(--rem) var(--wp-dim),transparent)}
+.wp-num-jj .wp-line.kc .isd-nums .r{color:color-mix(in oklch,var(--add) var(--wp-dim),transparent)}
+
+/* the pick column of the strip: picked, and the half-picked variants */
+.wp-pick-on .hg-thin{background-color:var(--accent-line,var(--accent))}
+.wp-pick-faded .hg-thin{background-color:color-mix(in oklch,var(--accent-line,var(--accent)) 40%,transparent)}
+.wp-pick-part .hg-thin{background-color:color-mix(in oklch,var(--accent-line,var(--accent)) 22%,transparent)}
+.wp-pick-dashed .hg-thin{background:repeating-linear-gradient(to bottom,var(--accent-line,var(--accent)) 0 3px,transparent 3px 6px)}
+.hg-hover .hg-wide{background-color:color-mix(in oklch,var(--accent-line,var(--accent)) 38%,transparent)}
+.hg-hover:not([class*="wp-pick-"]) .hg-thin{background-color:color-mix(in oklch,var(--accent-line,var(--accent)) 38%,transparent)}
+
+/* the rows -w shows as removed on lines the exact diff keeps */
+.wp-orphan .isd-nums .l{text-decoration:underline dotted;text-underline-offset:3px}
+
+.wp-takes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--text-dim)}
+.wp-sec{padding:2px 8px;border-radius:6px;background:var(--fl-hover);font:11.5px var(--font-mono);color:var(--text-dim)}
+.wp-sec.on{color:var(--text);box-shadow:inset 2px 0 0 var(--accent-line,var(--accent))}
+/* the toast pill after a switch cleared picks (DS Toast, as feedback-study.css .fs-t), bottom centre */
+.wp-toast-at{position:fixed;left:0;right:0;bottom:24px;display:flex;justify-content:center;pointer-events:none;z-index:30}
+.wp-toast{pointer-events:auto;display:inline-flex;align-items:center;gap:8px;max-width:calc(100% - 32px);height:36px;box-sizing:border-box;padding:0 5px 0 15px;border-radius:999px;background:var(--fl-sheen),var(--fl-bg-strong);border:1px solid var(--fl-border);box-shadow:var(--fl-shadow);font-size:12.5px;color:var(--text);white-space:nowrap}
+.wp-toast>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wp-toast-b{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;height:26px;padding:0 11px;margin-left:4px;border-radius:999px;background:var(--fl-hover);font-weight:500;color:var(--text)}
+.wp-toast-b:hover{background:var(--fl-on)}
+.wp-toast-x{display:grid;place-items:center;flex-shrink:0;width:26px;height:26px;border-radius:50%;color:var(--text-dim)}
+.wp-toast-x:hover{color:var(--text);background:var(--fl-hover)}
+.wp-win code{font:11.5px var(--font-mono);color:var(--text)}

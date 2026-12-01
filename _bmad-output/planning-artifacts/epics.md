@@ -13474,10 +13474,10 @@ The label always names the command that runs. The app never shows "Split" while 
 
 ---
 
-### Story 10.55: Picks under `-w` — the grip strip covers every row the view shows as changed, a half-picked part looks half-picked, context numbers keep their side's hue [UI]
+### Story 10.55: Picks under `-w` — switching the whitespace mode clears the picks, the grip strip covers every row the view shows as changed, context numbers keep their side's hue [UI]
 *(Added 2026-12-01, Ralph — console session. Ralph found it on the change `qrxplumm` in the TWMS-Controller repo, file `rule-engine/engine/automation/parse_test.go`.)*
 
-**Design round: open. Ralph clicks through a demo first.** Before any code, an interactive study `design/Whitespace Picks Study.html` (next to `Hunk Grip Study.html`, built with the `design-artifacts` skill) shows exactly this story's example: the hunk below in both modes, with a toggle between "Show all whitespace" and "Ignore all whitespace", working part checkboxes, the grip strip and the line numbers. The picks persist across the toggle, as in the app, so Ralph can try both paths: pick under `-w`, then switch to the exact view; pick only part A in the exact view, then switch to `-w`. The story's code starts only after Ralph approves the study; what he changes in it becomes the scope.
+**Design round: done.** `design/Whitespace Picks Study.html` (`whitespace-picks-study.jsx/.css`, rows generated from jj into `whitespace-picks-data.js`), DESIGN-SYSTEM-SYNC #42, approved by Ralph on 2026-12-01 ("ja passt so") with the context numbers at 60 % in Paper and 45 % in Night. Ralph clicked through it before any code, as he asked. On the way he rejected every look for a half-picked part (dashed, faded, per line: the line never fit after a switch); a quick look at other clients found none that keeps picks across a whitespace toggle (GitHub Desktop allows no line picks while whitespace is hidden; Sourcetree silently leaves the whitespace out of a commit). So switching now clears the picks (Ralph's choice, "Weg 1"), and no half-picked state is needed.
 
 **The example.** The exact hunk is old 141–197 / new 141–159. Its sections include **A** (old 144–170 removed, new 144–146 added) and **B** (old 174–189 removed, new 150–151 added); between them old 171–173 equals new 147–149 (context). Under `-w` jj (and Zanshin, Story 10.41) aligns differently: new 147–149 pair with old 156–158 and new 151–152 with old 163–164, so old 171–173 show as removed. `jj diff -w --color-words` prints the same rows.
 
@@ -13486,22 +13486,26 @@ The label always names the command that runs. The app never shows "Split" while 
 2. **Picks look inconsistent between the modes.** The whitespace pair `163 151` has its left line in A and its right line in B, so 10.41 ties A and B into one part under `-w` (correct: picking A alone would commit half of a line the view shows as one). Picking under `-w` picks both, and the exact view then shows both picked. Picking only A in the exact view leaves the tied part half-picked under `-w`: the checkbox shows "–", but the strip is drawn fully picked (`_Grip`, `stateOf(part) ?? true`, `app/lib/src/features/graph/inspector_diff_hunk.dart`), so it reads as "everything picked".
 3. **Grey context numbers.** `jj diff --color-words` prints a context line's numbers dimmed in their side's hue (left dim red, right dim green: SGR 2 with 1 / 2), in both modes. Zanshin prints them in `--text-faint` (DS `content.css`: "context faint numbers"). Under `-w` this concerns the whitespace-only pairs too (`164 152`).
 
-**Scope.**
-1. **Rows the ignoring read shows as changed on exact context lines** (old 171–173 here) belong to a part: the part of the nearest rows with a part before and after them. When those are two different parts, the two are tied into one, as 10.41 ties a pair that spans two sections; with a part on one side only, that part. The strip runs through them, and the part's checkbox covers them. Picking the part then commits what the `-w` rows show.
-2. **A half-picked part** (some of its exact sections picked, for example after a pick in the exact view) gets its own look in the grip strip, distinct from picked and from unpicked. The look is decided in the study; the checkbox keeps its "–".
-3. **Context line numbers** are drawn dimmed in their side's hue, as jj does: left `--rem`, right `--add`, each at reduced strength (the exact value is decided in the study, readable in Paper and Night). This applies in both modes and both layouts, to every context line, the whitespace-only pairs under `-w` included. Added, removed and changed lines keep their present number colours. The line fills stay as they are *(Ralph 2026-12-01: only the numbers, no change to the fills)*.
-4. **DS.** DiffHunk: the strip's half-picked state and the context number colour (`content.css`, the DiffHunk card, a DESIGN-SYSTEM-SYNC entry); the publish follows the design-artifacts skill.
+Under `-w` the same happens to old 190 (`}`): jj pairs new 152 with old 164, so 190 shows as removed although the exact diff keeps it.
 
-**Non-goals.** Changing jj's `-w` alignment or the rows it produces (10.41 stays); `-w` for Split; the line fills.
+**Scope.**
+1. **Switching the whitespace mode clears the picks** of the shown change (the mode is the inspector's, not the file's), wherever the switch comes from. Each view then only ever shows picks made in its own parts, and no part can be half-picked across a switch. The tie of 10.41 stays: under `-w` A and B are one part, in the exact view two.
+   - **A toast says so** when the switch cleared at least one pick (none when nothing was picked), so it does not read as a fault *(Ralph 2026-12-01; in the study since the same day)*: "Picks cleared — ignoring whitespace splits this change into different parts." (to `-w` / `-b`), "Picks cleared — showing all whitespace splits this change into different parts." (to the exact view), with **Undo**: it switches the mode back and restores the cleared picks. A plain toast (DS Toast, no tone), it leaves after 6 s and stays while the pointer is on it. The strings go to `app/lib/l10n/app_en.arb`.
+2. **Rows the ignoring read shows as changed on exact context lines** (old 171–173 and 190 here) belong to the part of the nearest row above them that has a part; with none above, the nearest below. They tie nothing: tying the parts above and below would tie old 190 to section C, which it has nothing to do with (seen in the study). The pick line and the grip strip run through them without a gap, and the part's checkbox covers them.
+3. **Context line numbers** are drawn dimmed in their side's hue, as jj does: left `--rem`, right `--add`, at 60 % in Paper and 45 % in Night *(Ralph 2026-12-01)*. This applies in both modes and both layouts, to every context line, the whitespace-only pairs under `-w` included. Added, removed and changed lines keep their present number colours. The line fills stay as they are *(Ralph 2026-12-01: only the numbers, no change to the fills)*.
+4. **DS.** DiffHunk: the context number colour (a token per theme in `tokens/`, `content.css`, the DiffHunk card and `DiffHunk.prompt.md`: the rows that take the part above, the picks cleared on a mode switch); the readme's Sync section ("Synced through #42"); the publish follows the design-artifacts skill.
+
+**Non-goals.** Changing jj's `-w` alignment or the rows it produces (10.41 stays); `-w` for Split; the line fills; a half-picked look for the strip.
 
 **Depends on.** 10.41, 10.43 (done).
 
 **Witnesses.**
 - Widget tests built on this story's example (an exact read and a `-w` read with the alignments above):
-  - Under `-w` old 171–173 carry A+B's strip; the strip has no gap from the part's first row to its last.
-  - Picking A+B under `-w` picks A and B in the exact view; picking only A in the exact view shows the `-w` part half-picked in the strip and the checkbox.
-  - Picking the tied part and splitting gives the same file as picking A and B in the exact view.
-  - A context row's numbers use the dimmed side hues in both modes and both layouts; a removed, added and changed row keep theirs.
+  - Under `-w` old 171–173 and 190 carry A+B's strip; the strip has no gap from the part's first row (new 144) to its last (old 190); C keeps its own part.
+  - Picking under `-w`, then switching to the exact view, leaves nothing picked; the same the other way round, and when the mode changes from the diff options menu or from Settings.
+  - The switch shows the toast with the text for its direction only when something was picked; Undo restores the mode and the picks.
+  - Picking the tied part under `-w` and splitting gives the same file as picking A and B in the exact view.
+  - A context row's numbers use the dimmed side hues (60 % Paper, 45 % Night) in both modes and both layouts; a removed, added and changed row keep theirs.
 - Real app (Marionette): the TWMS-Controller change, both modes, Paper and Night, compared with `design/Whitespace Picks Study.html`.
 
 **Related:** 10.38, 10.41, 10.43.
