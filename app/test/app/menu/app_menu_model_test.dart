@@ -500,8 +500,11 @@ void main() {
     final remotes = FakeRemoteSync();
     final toasts = ShellToasts();
     late final SyncModel sync;
+    final squashed = <String>[];
     await rig.bindGraph(
       tester,
+      // The squash sheet the app binds: Squash takes it, not the plain verb, so its own gate is tested too.
+      squash: squashed.add,
       sync: (model) => sync = SyncModel(
         sync: remotes,
         graph: model,
@@ -535,6 +538,7 @@ void main() {
       expect(rig.enabled(label), isTrue, reason: '$label while the project window is key');
     }
     expect(rig.graphActions!.ran, isEmpty, reason: 'nothing acted on the graph');
+    expect(squashed, isEmpty);
 
     rig.unbindGraph();
     sync.dispose();

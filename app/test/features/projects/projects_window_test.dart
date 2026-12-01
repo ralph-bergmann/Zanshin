@@ -2219,7 +2219,9 @@ void main() {
       expect(rig.windows.closed, isEmpty);
     });
 
-    testWidgets('Keep Open after an earlier Close When Done keeps the window open when the clone opens', (
+    // A clone that opens closes Projects in the app whatever the answer (the window coordinator's rule); a cancelled
+    // one is where Keep Open and Close When Done differ.
+    testWidgets("Keep Open after an earlier Close When Done keeps the window open when the form's Cancel stops it", (
       tester,
     ) async {
       final rig = _Rig(tester);
@@ -2230,10 +2232,31 @@ void main() {
       await choose(rig, 'Close When Done');
       await rig.windows.redButton!();
       await choose(rig, 'Keep Open');
-      rig.repos.cloneGate!.complete();
-      await rig.settle(() => rig.session.current != null);
+      await tester.tap(rig.id('projects-clone-cancel'));
+      await rig.settle(() => rig.repos.log.contains('cancel clone') && rig.progress().evaluate().isEmpty);
       await tester.pump();
       expect(rig.windows.closed, isEmpty);
+    });
+
+    testWidgets('Close When Done closes the window when the clone is only listed: leaving a project was refused', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      final answers = <bool>[false];
+      rig.mayLeave = () async => answers.removeAt(0);
+      await rig.pump();
+      await startClone(rig);
+
+      await rig.windows.redButton!();
+      await choose(rig, 'Close When Done');
+      final opened = '${rig.home}/code/top';
+      rig.repos.readings[opened] = const ProjectReading(status: ProjectStatus.clean);
+      await tester.runAsync(() => rig.session.open(opened));
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.windows.closed.isNotEmpty);
+      expect(answers, isEmpty, reason: 'leaving ~/code/top was asked and refused');
+      expect(rig.session.current?.path, opened);
+      expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
     });
 
     testWidgets("Close When Done closes the window once the form's Cancel stopped the clone", (tester) async {
@@ -2280,6 +2303,37 @@ void main() {
       // The offer sheet leaves, then the creation's outcome is handled.
       await rig.sheetOut();
       expect(rig.session.current?.path, '${rig.home}/plain');
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
+    });
+
+    testWidgets('during a conversion it asks without Stop; Close When Done closes once the project opens', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final git = '${rig.home}/legacy';
+      rig.repos
+        ..detections[git] = const RepoDetectResult(kind: RepoKind.git)
+        ..creationGate = Completer<void>();
+      rig.env.pickerAnswers.add(git);
+      await tester.tap(rig.id('projects-add-directory'));
+      await tester.pump();
+      await rig.sheetIn();
+      await tester.tap(find.descendant(of: rig.id('projects-offer'), matching: find.text('Convert')));
+      await rig.settle(() => rig.repos.log.contains('convert $git'));
+
+      await rig.windows.redButton!();
+      await rig.sheetIn();
+      expect(find.text('Close while the project is created?'), findsOneWidget);
+      final Finder prompt = rig.id('projects-close-prompt');
+      expect(find.descendant(of: prompt, matching: find.text('Stop Clone')), findsNothing);
+
+      await choose(rig, 'Close When Done');
+      expect(rig.windows.closed, isEmpty);
+      rig.repos.creationGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      expect(rig.session.current?.path, git);
       expect(rig.windows.closed, <String>[projectsWindowKey]);
     });
   });
@@ -2481,6 +2535,9 @@ class _Rig {
   /// Runs when the content reports an open, after it is recorded in [opened].
   ValueChanged<ProjectOpened>? whenOpened;
 
+  /// The session's leave guard, set before [pump].
+  CloseGuard? mayLeave;
+
   late Widget _content;
 
   String get home => env.home;
@@ -2507,7 +2564,7 @@ class _Rig {
       await tester.runAsync(() => store.update((settings) => settings.copyWith(projects: _demo(home, now))));
     }
     registry = ProjectRegistry(store);
-    session = ProjectSession(registry: registry, repos: repos);
+    session = ProjectSession(registry: registry, repos: repos, mayLeave: mayLeave);
     addTearDown(session.dispose);
     if (openUnderHome != null) {
       final path = '$home/$openUnderHome';

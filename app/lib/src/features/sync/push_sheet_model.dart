@@ -489,12 +489,12 @@ class PushSheetModel extends ChangeNotifier {
       });
       final SyncRun? syncing = _syncing;
       result = await (syncing == null ? operation.result : syncing(() => operation.result));
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       // Not only jj's refusals: any failure (a closed handle) must leave the pushing state.
       final ZanshinFfiException failure = error is ZanshinFfiException
           ? error
           : ZanshinFfiException('ffi.unknown', '$error');
-      _log.warning('the push failed: ${error is ZanshinFfiException ? error.code : error.runtimeType}');
+      _logPushFailure(error, stack);
       _pushError = failure;
       _phase = PushSheetPhase.ready;
       _notify();
@@ -688,6 +688,11 @@ class PushSheetModel extends ChangeNotifier {
     PushRefKind.bookmark => _sync.track(<String>[symbol]),
     PushRefKind.tag => _sync.trackTags(<String>[symbol]),
   };
+
+  /// Logs a failed push by what failed, not its text; a failure that is not jj's is a bug, logged with its stack.
+  void _logPushFailure(Object error, StackTrace stack) => error is ZanshinFfiException
+      ? _log.warning('the push failed: ${error.code}')
+      : _log.warning('the push failed: ${error.runtimeType}', null, stack);
 
   Future<void> _fix(PushRowKey key, AsyncCallback run) async {
     if (_busy) {

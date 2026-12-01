@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/project-context.md'
   - '{project-root}/_bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-closing-a-project-cloning-and-the-menu-do-not-wait-on-the-ne.md'
@@ -32,6 +32,17 @@ deferred:
       quitting during a clone in the running app.
     location: >-
       app/lib/src/app/app_exit_handler.dart, app/lib/src/features/projects/projects_window.dart
+    severity: medium
+  - summary: >-
+      Question for Ralph: Edit › Undo and Redo still act on the open project while Projects (or Settings) is key; ⌘Z
+      there with no text field focused runs `jj undo` on the project. Gate them by the key window as Change, Go and
+      View now are? (Recommendation: yes, the same `projectKey` gate; a one-line change per item plus a menu test.)
+    evidence: |-
+      `_undoRedoGroup` (app_menu_model.dart) checks only `m.undoable` / `m.redoable`, not `m.projectKey`. The story's
+      item list (Change, Fetch, Push…, Go, the View graph items) leaves Edit out and the plan kept Undo/Redo as they
+      were, so this is pre-existing behaviour, not caused by this change.
+    location: >-
+      app/lib/src/app/menu/app_menu_model.dart (_undoRedoGroup)
     severity: medium
 ---
 
@@ -122,7 +133,8 @@ deferred:
 ## Implementation Notes
 
 - Stand-ins: `FakeRemoteSync.cancel` logs `cancel <entry>` and ends a held fetch/poll with `jj.cancelled`, a held push with `PushFailureKind.cancelled`; `dryRunGate` holds dry runs. `FakeProjectRepos.closeGate` holds `close()`, `read`/`trackBookmarks` throw `ffi.invalid_handle` once a close was asked for; `creationGate` holds `convert`/`init`.
-- `ProjectSession`: switch and close request the old handle's close unawaited; `clone` asks `mayLeave`, runs the clone outside `_serial`, then switches in `_serial`.
+- `ProjectSession`: switch and close request the old handle's close unawaited; `clone` asks `mayLeave`, runs the clone outside `_serial`, then switches in `_serial`, asking `mayLeave` again first (the open project may have been opened or edited while the clone ran); refused, the clone is only listed (`ProjectAdded`).
+- Follow-up review: `_workEnded` also closes after Close When Done on `ProjectAdded`; a non-jj push failure is logged with its stack (`_logPushFailure`).
 - `SyncModel` and `PushSheetModel` keep their `NetworkOperation`s in flight and cancel them on `dispose`; `PushSheetModel` plans no change row after dispose, wraps any push error as `ffi.unknown`, and its Fetch fix-it is the `fetch` callback (`SyncModel.fetch`).
 - `HomePageViewModel` dismisses a shown "Opened" toast once `session.repo` is no longer its repository.
 - `reportUncaughtError` (`app/lib/src/app/uncaught_error.dart`) is the zone handler: a SEVERE `LogRecord` (logger `zanshin`) through `forwardLogRecord`.
@@ -175,13 +187,61 @@ deferred:
   - `[false]` `[reject]` Intent: a failed fix-it fetch now shows in the project toast, not the row — the story asks the fix-it to run "as the project's fetch does", which toasts its failure.
   - `[false]` `[reject]` Intent: the broad calendar-day reading also moves week/month/year boundaries — item 9 asks the label to count calendar days from 24 h on; that is the reading.
 
+### 2026-12-02 — Review pass (follow-up)
+- verdicts: 44 findings — high 0, medium 4, low 34, false 6, maybe-false 0
+- findings:
+  - `[medium]` `[defer]` Blind: Edit › Undo/Redo is not gated by `projectKey`, so ⌘Z in Projects undoes the project's operation — real (`_undoRedoGroup` checks only `undoable`), but pre-existing and outside the story's item list; the plan kept Undo/Redo as they were. Added to `deferred:` as a question for Ralph.
+  - `[low]` `[patch]` Blind: Keep Open cannot keep the window open after a successful clone (the window coordinator closes Projects on every open), and the test "Keep Open after an earlier Close When Done keeps the window open when the clone opens" asserts what the app does not do — the test now ends the clone with the form's Cancel, where Keep Open and Close When Done really differ; red with the Keep Open reset removed: `Expected: empty Actual: ['projects']`.
+  - `[false]` `[reject]` Blind: `_workEnded` has no `_disposed` guard after `await _handle(...)` — for `ProjectOpened` `_handle` returns without awaiting, so `_workEnded` runs one microtask later; the coordinator's close waits behind `_ready`, `_serial` and `_ensureProjectWindow`, and the controller is disposed only after the window goes.
+  - `[medium]` `[patch]` Blind: the clone's switch skips the leave guard when the same project stayed open, so edits made during a long clone are left without asking — the switch step now always asks `mayLeave` (the `left` identity check is gone); test "a clone asks again before it leaves the project that stayed open while it ran", red with the old condition: `Expected: <Instance of 'ProjectAdded'> Actual: <Instance of 'ProjectOpened'>`.
+  - `[low]` `[reject]` Blind: the clone's start runs outside `_serial`, so its Discard prompt can show beside a queued open's, and the session no longer stops two clones — needs an open started while the clone's own prompt is up; only the Projects form starts clones and `_cloneBusy` holds it to one; the fix adds sequencing.
+  - `[low]` `[reject]` Blind: unawaited closes allow two handles on one repository (A → B → A) — jj merges concurrent operations on one repository, and the old handle only finishes a cancelled call; the order of close against later commands is the worker's (14.7), which the intent excludes.
+  - `[low]` `[reject]` Blind: the Fetch fix-it lost its error row and does nothing while `canFetch` is false — carried: same claims as the earlier canFetch row (rejected) and the "failure shows in the project toast" row (false).
+  - `[low]` `[patch]` Blind: the push catch-all drops the stack trace of a non-jj error — a failure that is not jj's is now logged with its stack (`_logPushFailure`), still without its text; `push_sheet_test` asserts the record's `stackTrace` is set and `error` is null (not mutation-run: without the stack argument `LogRecord.stackTrace` is null by default).
+  - `[low]` `[reject]` Blind: `ZsConfirmDialog` no longer pairs `confirmLabel` with `onConfirm` (and ⌘↩ decides by one, the footer by the other) — carried: same claim as the earlier pairing row; the only caller passes both or neither.
+  - `[low]` `[reject]` Blind: ⌘↩ still runs Stop Clone while its hint is hidden; the DS JSX lets plain ↩ confirm from the secondary button — ⌘↩ confirms in every `ZsConfirmDialog`, the app's convention; the hint gave way for room only; the JSX is the DS reference and no shipped dialog has a non-destructive three-button form.
+  - `[low]` `[reject]` Blind: `dispose` clears the Projects close handler without checking whose it is — carried: same as the earlier remount row.
+  - `[false]` `[reject]` Blind: dismissing the "Opened" toast on a switch drops Story 11.22's Track-after-switch — the intent names the Track outliving its repository as defect A6 and its matrix says "toast gone".
+  - `[low]` `[reject]` Blind: DS artifacts half-synced (bundle hash, `.ask` class, hard-coded `.dim-over` sizes) — the hash is already in `deferred:` and `.ask` is carried; the `.dim-over` sizes belong to a static card demo that follows the window's current size.
+  - `[low]` `[reject]` Blind: the minute tick is not aligned to the minute and runs while the window is hidden — labels have minute resolution; a rebuild a minute is cheap; pausing needs visibility tracking.
+  - `[low]` `[reject]` Blind: a second ⌘W during the close sheet's exit is lost; "1d ago" can no longer be produced; 25 h can jump from "23h ago" to "2d ago" — pressing again works; an unused plural branch is harmless; the jump is the intent's calendar-day rule ("Sun 23:00" on "Tue 00:30" reads "2d ago").
+  - `[low]` `[reject]` Edge: Stop Clone pressed, then the clone ends during the sheet's exit animation, and `_workEnded` turns the choice into Keep Open — only within the exit animation; an opened clone closes Projects through the coordinator anyway, and a failed one keeps its notice (Stop's cancel never reached it).
+  - `[low]` `[reject]` Edge: with a creation and a clone running together, the first to end after Close When Done closes the window — needs both to run at once, and an open closes Projects through the coordinator's pre-existing rule either way.
+  - `[low]` `[patch]` Edge: a clone that ends as `ProjectAdded` (leaving a project opened meanwhile was refused) after Close When Done leaves the window open and forgets the request — `_workEnded` now closes on `ProjectAdded` too; test "Close When Done closes the window when the clone is only listed: leaving a project was refused", red without it: `settings writes not done after 10002 ms` (`Expected: true Actual: <false>`).
+  - `[low]` `[reject]` Edge: Close When Done answered while the finished creation's offer sheet animates out closes at once and loses a failure notice — only within the offer sheet's exit animation; the fix needs a new running flag.
+  - `[low]` `[reject]` Edge: an old controller's `dispose` clears the new close handler — carried: same as the earlier remount row.
+  - `[false]` `[reject]` Edge: `didUpdateWidget` keeps a stale `AppWindows` or clock — carried for `windows` (a DI singleton); the clock is set only by the catalogue and tests, which never rebuild with another.
+  - `[low]` `[patch]` Edge: `left` is captured after the clone's `mayLeave`, so a project opened during that prompt is left without asking — same root cause as the Blind leave-guard row: `left` is gone and the switch always asks.
+  - `[low]` `[reject]` Edge: `_registry.add` throwing in the refused branch leaks the clone's handle — a failing settings write is not shown reachable there; the fix adds a try/finally.
+  - `[low]` `[reject]` Edge: a non-FFI error from the unawaited `repo.close()` escapes — carried: it reaches the zone handler, which logs it (A3).
+  - `[low]` `[reject]` Edge: Fetch fix-it silent while `canFetch` is false — carried.
+  - `[low]` `[reject]` Edge: `confirmLabel`/`onConfirm` given inconsistently — carried.
+  - `[medium]` `[defer]` Edge: ⌘Z / ⌘⇧Z in Projects or Settings undoes a graph operation — same as the Blind Undo/Redo row; in `deferred:`.
+  - `[medium]` `[patch]` Verification gap: Change › Squash's own `projectKey` gate (the bound squash sheet) is not exercised; the Projects-key test bound no squash — the test now binds `squash:` and asserts nothing was squashed; red with the gate dropped: `Expected: false Actual: <true>` (`Squash kmnvxoqp into Parent while Projects is key`).
+  - `[low]` `[patch]` Verification gap: the close sheet during a conversion is untested (only init) — test "during a conversion it asks without Stop; Close When Done closes once the project opens", red with `_OfferKind.convert` dropped from `_whileRunning`: `Found 0 widgets with text "Close while the project is created?"`.
+  - `[low]` `[patch]` Verification gap (other): `ProjectAdded` after Close When Done keeps the window open — same as the Edge `ProjectAdded` row.
+  - `[false]` `[reject]` Verification gap (other): each Fetch fix-it plans twice (`SyncModel.fetch`'s `finally` plus `_fix`) — `replan()` is a no-op while `_fixing` is set (`_busy` includes `_fixing != null`); the failed-fetch-as-success half is carried (false).
+  - `[low]` `[reject]` Verification gap (other): the push-sheet test helper's `fetch` rethrows jj failures unlike `SyncModel.fetch` — test-only; no test drives a failing fix-it fetch through it.
+  - `[low]` `[reject]` Intent: A1's cancel is driven by the widget lifecycle; poll and push cancellation on switch are shown at model level only — carried.
+  - `[low]` `[reject]` Intent: `closeGate` is independent of the held fetch, so the witness does not model "close waits on the call" — the witness shows the session waits on neither; tying the close to the running call is the worker's (14.7).
+  - `[low]` `[reject]` Intent: the close-sheet tests call the stored handler, not the red button or ⌘W — carried.
+  - `[low]` `[patch]` Intent: the Keep Open test asserts a state the production coordinator contradicts — same as the Blind Keep Open row.
+  - `[false]` `[reject]` Intent: the clone's re-ask and `ProjectAdded` fallback go beyond the matrix — names no defect; it is the session's leave guard, asked before every switch.
+  - `[low]` `[reject]` Intent: A3's witness runs the extracted function, not `main.dart`'s wiring — carried.
+  - `[low]` `[reject]` Intent: A4's test reads item state rather than pressing shortcuts, and its "graph unchanged" check holds trivially — an item without `onSelected` is disabled and its shortcut does not fire; the enabled checks fail without the change.
+  - `[low]` `[reject]` Intent: A6 dismisses every report toast on a repository change, not only those with Track — a creation's warnings belong to the closed repository too.
+  - `[low]` `[reject]` Intent: A7's witness calls `fetchAndReplan` instead of tapping the fix-it, and its failure half is not witnessed — the routing lives in `SyncModel.openPush`; `SyncModel.fetch`'s failure toast has its own tests.
+  - `[false]` `[reject]` Intent: calendar days also drive week/month/year — carried.
+  - `[low]` `[reject]` Intent: labels now read a cached "now" that a model change does not refresh — at most one minute stale, the tick's resolution.
+  - `[low]` `[patch]` Witness check (dispatch): the Witnesses entry "Close When Done closes the window once the form's Cancel stopped the clone" had no failure line — mutation run (`ProjectSwitchCancelled` dropped from `_workEnded`): `settings writes not done after 10002 ms` (`Expected: true Actual: <false>`); line added to Witnesses.
+
 ## Design Notes
 
 - Close of the old handle stays requested right away; only the session stops awaiting it. The worker still runs `CloseRepoCommand` after the (now cancelled) call — that is the "closed once it has ended" part, and why 14.7 stays untouched.
 - Cancel is best effort: `NetworkOperation.cancel` is a no-op after the call ended. `SyncModel` keeps a `Set<NetworkOperation<Object?>>` of calls in flight (add on start, remove in `whenComplete`); `dispose` cancels each, unawaited.
 - Clone outside the queue keeps the order of the creation's end: the switch to the clone still runs in `_serial`, after whatever the user did meanwhile.
 - Prompt copy (decision 14.d, Notes of the story): title "Close while the clone runs?", body "‹url› into ‹folder›" (folder via `displayPath`), buttons "Stop Clone" (destructive confirm), "Close When Done" (secondary), "Keep Open" (cancel label; focus; Esc). For a creation the story fixes only the buttons: use the title "Close while the project is created?" and the folder as body, and add a `deferred:` question for Ralph on that wording.
-- Close When Done: remember it; when the clone/creation ends — opened or cancelled → `windows.close(projectsWindowKey)`; failed or refused → stay open (the notice already shows the error) and forget the request.
+- Close When Done: remember it; when the clone/creation ends — opened, only listed (`ProjectAdded`) or cancelled → `windows.close(projectsWindowKey)`; failed or refused → stay open (the notice already shows the error) and forget the request.
 
 ## Verification
 
@@ -209,6 +269,14 @@ deferred:
 - `projects_window_test` group "closing the window" (red button with nothing running, Keep Open/Esc, Stop Clone, Close When Done, failure after Close When Done, creation without Stop) — new behaviour; without the change no close handler is registered (`redButton!` is null).
 - Review fixes: `projects_window_test` "a clone that fails while the sheet still asks takes the sheet away …" — `Expected: no matching candidates` (the sheet stayed); "Keep Open after an earlier Close When Done …" — `Expected: empty Actual: ['projects']`; "Close When Done closes the window once the form's Cancel stopped the clone" — covers the `ProjectSwitchCancelled` branch. `project_session_test` "a clone that ends after another project opened asks to leave it …" — `Expected: <1> Actual: <0>`. `relative_time_test` "over 24 hours on the same date of a fall-back day reads in hours" — `Expected: '24h ago' Actual: '0d ago'` (skipped where the local zone has no daylight saving). `push_sheet_test` "a push that fails with an error that is not jj's …" — `Actual: ['the push failed: ffi.unknown']`.
 - `zs_confirm_dialog_test` "a secondary choice sits between Cancel and the confirm button …", "without a confirm button focus starts on Cancel …" — compile error `No named parameter with the name 'secondaryLabel'` before the change.
+- Follow-up review fixes (each red under a mutation of the line it witnesses, then reverted):
+  - `projects_window_test` "Keep Open after an earlier Close When Done keeps the window open when the form's Cancel stops it" (replaces "… when the clone opens", which the window coordinator contradicts in the app) — Keep Open's reset removed: `Expected: empty Actual: ['projects']`.
+  - `projects_window_test` "Close When Done closes the window when the clone is only listed: leaving a project was refused" — `ProjectAdded` dropped from `_workEnded`: `settings writes not done after 10002 ms` (`Expected: true Actual: <false>`).
+  - `projects_window_test` "Close When Done closes the window once the form's Cancel stopped the clone" — `ProjectSwitchCancelled` dropped from `_workEnded`: `settings writes not done after 10002 ms` (`Expected: true Actual: <false>`).
+  - `projects_window_test` "during a conversion it asks without Stop; Close When Done closes once the project opens" — `_OfferKind.convert` dropped from `_whileRunning`: `Found 0 widgets with text "Close while the project is created?"`.
+  - `project_session_test` "a clone asks again before it leaves the project that stayed open while it ran" — the re-ask skipped for the project that stayed open: `Expected: <Instance of 'ProjectAdded'> Actual: <Instance of 'ProjectOpened'>`.
+  - `app_menu_model_test` "with Projects key the Change, Go and graph View items are grey; …" (now binds the squash sheet) — Squash's `projectKey` gate dropped: `Expected: false Actual: <true>` (`Squash kmnvxoqp into Parent while Projects is key`).
+  - `push_sheet_test` "a push that fails with an error that is not jj's …" — asserts the log record carries the stack and no error text; not mutation-run (a `warning` without a stack leaves `LogRecord.stackTrace` null).
 
 **Manual checks:**
 - Catalogue: the Projects close-prompt use case matches the DS card; Esc and Keep Open close the dialog only.
@@ -223,6 +291,13 @@ deferred:
 - `flutter gen-l10n` and `build_runner` run twice by the implementer — identical output.
 - Catalogue (Marionette `zanshinCatalogue.open`): `projects/projects-window/close-prompt`, `controls/confirmdialog/state-matrix` compared with the DS cards. Running-app high-risk check not run (see `deferred:`).
 - No Rust, FFI, schema or jj verb changed: no cargo, codegen or parity-oracle run needed.
+- Follow-up review pass (2026-12-02), after its fixes:
+  - `flutter test` in `app/` — 3019 passed, 8 skipped (before the push-log helper was moved for `member_ordering`).
+  - `flutter test test/features/sync test/features/projects test/app` in `app/` — 591 passed, 6 skipped (after the last edit).
+  - `flutter test test/features/projects/projects_window_test.dart --plain-name "closing the window"` — 11 passed; `project_session_test.dart` — 53 passed.
+  - `cargo make --allow-private test-dart-analyze` — 0 findings (one `avoid_long_functions` and one `member_ordering` finding on the way, fixed).
+  - `dart format --set-exit-if-changed app packages/zanshin_ui` — 0 changed.
+  - `packages/zanshin_ui`, l10n and DI untouched by this pass: no `zanshin_ui` test, `gen-l10n` or `build_runner` run.
 
 ## Auto Run Result
 
@@ -246,11 +321,23 @@ Status: built
 
 **Review:** 34 findings — 0 high, 7 medium, 20 low, 7 false. Patched: 4 medium entries (close sheet left up when the work ends, incl. its two duplicates; clone switch skipping `mayLeave`; Keep Open not clearing Close When Done; the ConfirmDialog card) and 6 low ones (form-Cancel test, fall-back-day "0d ago", push log, DS wrap claim). Deferred: quitting during a clone does not ask (medium, pre-existing). Rejected: the remaining low and false rows, each with its reason in the Review Triage Log.
 
-**Follow-up review recommended:** true — four medium entries were patched after the review; the patched close-sheet end-of-work logic (`_workEnded` taking an open sheet away) and the clone's re-ask path (`ProjectAdded` when leaving is refused) were not reviewed again. Patched counts: high 0, medium 4, low 6.
+**Follow-up review (2026-12-02):** 44 findings — 0 high, 4 medium, 34 low, 6 false. The pass read each Witnesses entry against its test. Patched:
+- the clone's switch now always asks `mayLeave` (medium; the Edge "`left` captured after the prompt" row shares the root cause);
+- the Squash gate is tested with the bound squash sheet (medium);
+- Close When Done closes after a clone that is only listed (`ProjectAdded`) (low);
+- a conversion's close sheet is tested (low);
+- the Keep Open witness now ends in a cancelled clone, because in the app the window coordinator closes Projects after every open (low);
+- a non-jj push failure is logged with its stack (low);
+- the missing failure line of the form-Cancel witness was added after a mutation run (low).
 
-**Verification:** see Verification › Checks run; all green.
+Deferred: Edit › Undo/Redo still act on the project while Projects is key (medium, pre-existing; a question for Ralph). Every rejected row has its reason in the Review Triage Log.
+
+**Follow-up review recommended:** false. This follow-up pass patched no high entry. Patched counts: high 0, medium 2, low 5.
+
+**Verification:** see Verification › Checks run, including the follow-up pass's own runs; all green.
 
 **Residual risks:**
 - The Visual-check task stays open in part: the running-app check (close/switch during a fetch to an unreachable remote; ⌘⌫ with Projects key) was not run; it is in `deferred:`.
 - The DS is not published to its claude.ai artifact; the hand-edited `_ds_bundle.js` block keeps its old source hash (`deferred:`).
 - The creation-prompt wording is a question for Ralph (`deferred:`).
+- Undo/Redo gating while Projects is key is a question for Ralph (`deferred:`).

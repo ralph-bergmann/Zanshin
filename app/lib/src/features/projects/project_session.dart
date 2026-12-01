@@ -373,7 +373,6 @@ class ProjectSession extends ChangeNotifier {
     if (!await _mayLeaveFor(null)) {
       return const ProjectSwitchCancelled();
     }
-    final ProjectRepo? left = _repo;
     final String spelled = _target(canonicalPath(destination));
     _log.fine('cloning $url into $spelled');
     final ProjectCreation creation;
@@ -394,8 +393,9 @@ class ProjectSession extends ChangeNotifier {
       // The folder exists now: the registry's key when another spelling of it is listed (a missing entry, say), else
       // its canonical form.
       final String target = _target(canonicalPath(spelled));
-      // The clone ran outside the queue: a project opened meanwhile is asked about again before it is left.
-      if (!identical(_repo, left) && !await _mayLeaveFor(null)) {
+      // The clone ran outside the queue: the open project (one opened meanwhile, or edited meanwhile) is asked about
+      // again before it is left.
+      if (!await _mayLeaveFor(null)) {
         await _registry.add(target, group: group, index: index);
         unawaited(_closeRepo(creation.repo));
         return ProjectAdded(target);

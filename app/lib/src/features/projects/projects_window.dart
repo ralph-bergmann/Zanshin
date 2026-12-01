@@ -71,7 +71,7 @@ final _log = Logger('zanshin.projects');
 /// **Closing** (the red button and ⌘W, through [windows]' close handler): the window closes at once, unless a clone or
 /// a creation (init, convert) runs; then a sheet asks "Close while the clone runs?" with Stop Clone (destructive),
 /// Close When Done and Keep Open (focused, Esc) — a creation offers no Stop. After Close When Done the window closes
-/// when the work opens or is cancelled; a failure keeps it open with its notice.
+/// when the work opens, is only listed or is cancelled; a failure keeps it open with its notice.
 ///
 /// Every successful open reaches [onOpened] (11.12's window coordinator closes the `projects` dialog window there; a
 /// creation's warnings show in the project window's toast, Story 10.23). The identity is read again whenever the window
@@ -768,8 +768,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   /// A clone or creation ended in [outcome]: a close sheet still up leaves as Keep Open (an answer of Close When Done
-  /// given as it ended still counts); after Close When Done the window closes when the work opened or was cancelled;
-  /// a failure keeps it open with its notice, and the request is forgotten.
+  /// given as it ended still counts); after Close When Done the window closes when the work opened, was only listed
+  /// (leaving the open project was refused) or was cancelled; a failure keeps it open with its notice, and the request
+  /// is forgotten.
   void _workEnded(ProjectOpenOutcome outcome) {
     if (_closePrompt case final _ClosePrompt prompt) {
       _closeWhenDone = _closeWhenDone || (prompt.closing && prompt.choice == _CloseChoice.whenDone);
@@ -782,7 +783,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       return;
     }
     _closeWhenDone = false;
-    if (outcome is ProjectOpened || outcome is ProjectSwitchCancelled) {
+    if (outcome is ProjectOpened || outcome is ProjectAdded || outcome is ProjectSwitchCancelled) {
       _windows.close(projectsWindowKey);
     }
   }

@@ -819,6 +819,31 @@ void main() {
       },
     );
 
+    test('a clone asks again before it leaves the project that stayed open while it ran', () async {
+      await register(<String>['/r/a']);
+      final answers = <bool>[true, false];
+      final guarded = ProjectSession(
+        registry: registry,
+        repos: repos,
+        clock: () => now,
+        mayLeave: () async => answers.removeAt(0),
+      );
+      addTearDown(guarded.dispose);
+      await guarded.open('/r/a');
+      repos.cloneGate = Completer<void>();
+      final Future<ProjectOpenOutcome> cloned = guarded.clone(
+        url: 'https://example.com/repo.git',
+        destination: '${dir.path}/repo',
+      );
+      await pumpEventQueue();
+      expect(answers, <bool>[false], reason: 'asked once as the clone starts');
+
+      repos.cloneGate!.complete();
+      expect(await cloned, isA<ProjectAdded>(), reason: 'the project may have been edited while the clone ran');
+      expect(answers, isEmpty);
+      expect(guarded.current?.path, '/r/a');
+    });
+
     test('a clone into a folder listed under another spelling keeps that one entry', () async {
       final String real = (await Directory('${dir.path}/real').create()).resolveSymbolicLinksSync();
       await Link('${dir.path}/alias').create(real);

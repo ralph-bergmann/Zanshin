@@ -371,14 +371,16 @@ void main() {
     testWidgets('a push that fails with an error that is not jj\'s leaves pushing and shows it', (tester) async {
       final _Rig rig = await open(tester);
       rig.sync.pushAnswer = (request) => request.dryRun ? _bare(request) : throw StateError('the worker is gone');
-      final logged = <String>[];
-      final StreamSubscription<LogRecord> logs = Logger.root.onRecord.listen((record) => logged.add(record.message));
+      final logged = <LogRecord>[];
+      final StreamSubscription<LogRecord> logs = Logger.root.onRecord.listen(logged.add);
       addTearDown(logs.cancel);
       await tester.tap(_id('push-submit'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(note(tester, 'push-error'), 'Bad state: the worker is gone');
-      expect(logged, contains('the push failed: StateError'), reason: 'the log names what failed, not its text');
+      final LogRecord failed = logged.singleWhere((record) => record.message == 'the push failed: StateError');
+      expect(failed.error, isNull, reason: 'the log names what failed, not its text');
+      expect(failed.stackTrace, isNotNull, reason: 'a failure that is not jj\'s is a bug; its stack shows where');
       final ZsButton push = tester.widget<ZsButton>(
         find.ancestor(of: _id('push-submit'), matching: find.byType(ZsButton)).first,
       );
