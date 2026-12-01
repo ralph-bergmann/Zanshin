@@ -28,6 +28,8 @@ deferred:
     evidence: |-
       The story's real-app witness; an unattended run has no Marionette session.
     severity: medium
+    resolved: >-
+      2026-12-01 — checked: Night through Marionette (strip through the orphan rows, picks cleared both ways, toast texts, dimmed context numbers); Undo and Paper by Ralph by hand.
   - summary: >-
       Publish the DS to claude.ai (design-artifacts steps A and B) for sync #42: console session
     evidence: |-

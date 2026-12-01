@@ -3719,7 +3719,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 10.55 (bmad-build-auto, 2026-12-01)
 
-- **The real-app check of Story 10.55 has not run.** Medium.
+- ~~**The real-app check of Story 10.55 has not run.**~~ — RESOLVED 2026-12-01: Night checked through Marionette, Undo and Paper by Ralph by hand; all as in the study. Medium.
   - The story's witness: Marionette on the TWMS-Controller change `qrxplumm` (`parse_test.go`), both whitespace modes, Paper and Night, compared with `design/Whitespace Picks Study.html`. An unattended run has no Marionette session.
   - **Follow-up:** run it in a console session.
   - **2026-12-01, console session:** checked in Night on `qrxplumm`: under `-w` with the tied part picked, the strip runs unbroken through the orphan rows 171–173; a switch either way clears the picks and shows the toast with the right text ("ignoring" / "showing all"); context numbers show dimmed in their side's hue. Left: Undo by a real tap (the toast's hold and Marionette's tap timing never met; widget tests cover it), and the same check in Paper.
