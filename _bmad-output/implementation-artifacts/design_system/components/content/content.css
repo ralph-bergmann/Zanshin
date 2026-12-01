@@ -51,7 +51,8 @@
 .zs-diff-file.is-copy:hover{background:var(--fl-hover)}
 .zs-diff-body{padding:4px 0 6px;font:var(--type-code);overflow:auto}
 /* color-words rows (Story 5.10): left number, right number, text. Numbers right-aligned in --ln columns (the largest number's digits),
-   outside the selection; context faint numbers + muted text; removed / added the hue's number + text on its fill; changed both numbers
+   outside the selection; context muted text, its numbers in their side's hue dimmed as jj diff --color-words prints them (left
+   --rem-ln-ctx, right --add-ln-ctx; 2026-12-01, Story 10.55); removed / added the hue's number + text on its fill; changed both numbers
    in their hue, no fill, --text ink; a conflict header --text-dim without numbers */
 .zs-diff-line{display:flex;white-space:pre;padding:0 10px}
 .zs-diff-line .ln,.zs-diff-side .ln{width:var(--ln,2ch);flex-shrink:0;margin-right:8px;text-align:right;color:var(--text-faint);user-select:none}
@@ -59,6 +60,7 @@
 .zs-diff-line.add{background:var(--add-bg)}.zs-diff-line.add .ln,.zs-diff-line.add .tx{color:var(--add)}
 .zs-diff-line.rem{background:var(--rem-bg)}.zs-diff-line.rem .ln,.zs-diff-line.rem .tx{color:var(--rem)}
 .zs-diff-line.chg .ln.l{color:var(--rem)}.zs-diff-line.chg .ln.r{color:var(--add)}.zs-diff-line.chg .tx{color:var(--text)}
+.zs-diff-line.ctx .ln.l,.zs-diff-side.ctx:not(:last-child) .ln{color:var(--rem-ln-ctx)}.zs-diff-line.ctx .ln.r,.zs-diff-side.ctx:last-child .ln{color:var(--add-ln-ctx)}
 .zs-diff-line.hdr .tx,.zs-diff-side.hdr .tx{color:var(--text-dim)}
 .zs-diff-hunk{margin:4px 0;padding:2px 10px;font-size:var(--fs-xs);color:var(--hunk);background:var(--hunk-bg)}
 .zs-diff-split .zs-diff-row{display:grid;grid-template-columns:1fr 1fr}

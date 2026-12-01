@@ -3,7 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -76,17 +76,14 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -2822,11 +2819,23 @@ abstract class AppLocalizations {
   /// **'Redid {command}'**
   String toastRedid(String command);
 
-  /// Toast button that runs jj undo.
+  /// Toast button that runs jj undo; also the button that takes back a switch of the whitespace mode that cleared the picks.
   ///
   /// In en, this message translates to:
   /// **'Undo'**
   String get toastUndo;
+
+  /// Toast after switching the inspector diff to ignore whitespace (jj diff -w or -b) cleared the change's picked lines, because that view groups the lines into other parts.
+  ///
+  /// In en, this message translates to:
+  /// **'Picks cleared — ignoring whitespace splits this change into different parts.'**
+  String get toastPicksClearedIgnoring;
+
+  /// Toast after switching the inspector diff back to show all whitespace (jj diff) cleared the change's picked lines, because that view groups the lines into other parts.
+  ///
+  /// In en, this message translates to:
+  /// **'Picks cleared — showing all whitespace splits this change into different parts.'**
+  String get toastPicksClearedShowing;
 
   /// Toast button that runs jj redo.
   ///
@@ -6097,6 +6106,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Takes back the last operation.'**
   String get tipUndo;
+
+  /// Tooltip of the Undo button on the toast that says a whitespace-mode switch cleared the picks: what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Switches the whitespace mode back and restores the cleared picks.'**
+  String get tipUndoPicksCleared;
 
   /// Tooltip of a Redo button (toast, Undo timeline), above the command jj redo: what it does.
   ///

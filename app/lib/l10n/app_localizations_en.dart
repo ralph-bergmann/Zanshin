@@ -2007,6 +2007,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toastUndo => 'Undo';
 
   @override
+  String get toastPicksClearedIgnoring =>
+      'Picks cleared — ignoring whitespace splits this change into different parts.';
+
+  @override
+  String get toastPicksClearedShowing =>
+      'Picks cleared — showing all whitespace splits this change into different parts.';
+
+  @override
   String get toastRedo => 'Redo';
 
   @override
@@ -4124,6 +4132,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tipUndo => 'Takes back the last operation.';
+
+  @override
+  String get tipUndoPicksCleared => 'Switches the whitespace mode back and restores the cleared picks.';
 
   @override
   String get tipRedo => 'Brings back what the last undo took back.';

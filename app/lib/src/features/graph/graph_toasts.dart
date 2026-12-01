@@ -6,23 +6,30 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_settings/zanshin_settings.dart' show DiffWhitespaceSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../shell/shell_toasts.dart';
 import 'graph_actions.dart';
 import 'graph_drag.dart';
+import 'graph_inspector.dart' show InspectorPicksCleared, InspectorViewModel;
 import 'graph_layout.dart';
 import 'graph_view_model.dart';
 
 /// The graph's toasts (Story 10.23): every published [GraphViewModel.outcome] that toasts per [graphOutcomeEntry], and
-/// each new stale-recovery result or failure of [GraphViewModel.updateStale], shown through [toasts]. 10.12 creates it
-/// where it mounts the graph in the project window; [dispose] stops listening.
+/// each new stale-recovery result or failure of [GraphViewModel.updateStale], shown through [toasts]. With an
+/// [inspector], also each whitespace-mode switch that cleared its picks ([InspectorViewModel.picksCleared]), with Undo;
+/// the toast goes when the inspector reports none any more. 10.12 creates it where it mounts the graph in the project
+/// window; [dispose] stops listening.
 class GraphToasts {
-  /// The toasts of [model] in [toasts].
-  GraphToasts(this.model, this.toasts) : _recovery = model.lastStaleRecovery, _failure = model.staleUpdateError {
+  /// The toasts of [model], and of [inspector] when given, in [toasts].
+  GraphToasts(this.model, this.toasts, {this.inspector})
+    : _recovery = model.lastStaleRecovery,
+      _failure = model.staleUpdateError {
     model.outcome.addListener(_outcome);
     model.addListener(_changed);
+    inspector?.picksCleared.addListener(_picksCleared);
   }
 
   /// The graph's view model.
@@ -31,15 +38,22 @@ class GraphToasts {
   /// The window's toast queue.
   final ShellToasts toasts;
 
+  /// The inspector of [model]'s selection; null for none.
+  final InspectorViewModel? inspector;
+
   // Its toasts that may still show: several can, in the stack.
   final _shown = <ShellToastEntry>[];
   StaleRecovery? _recovery;
   ZanshinFfiException? _failure;
 
+  // The toast of the last switch that cleared picks, while it may still show.
+  ShellToastEntry? _cleared;
+
   /// Stops listening and hides its toasts that still show: their Undo, Redo or Retry would run on a disposed model.
   void dispose() {
     model.outcome.removeListener(_outcome);
     model.removeListener(_changed);
+    inspector?.picksCleared.removeListener(_picksCleared);
     _shown.forEach(toasts.dismiss);
   }
 
@@ -74,6 +88,47 @@ class GraphToasts {
       }
     }
   }
+
+  // A new switch replaces the toast of the one before; none reported takes it away.
+  void _picksCleared() {
+    if (_cleared case final ShellToastEntry old) {
+      toasts.dismiss(old);
+      _cleared = null;
+    }
+    if (inspector?.picksCleared.value case final InspectorPicksCleared cleared) {
+      final ShellToastEntry entry = _picksClearedEntry(cleared);
+      _cleared = entry;
+      _show(entry);
+    }
+  }
+
+  /// A plain toast that the switch to [cleared]'s mode cleared the picks, with Undo.
+  ShellToastEntry _picksClearedEntry(InspectorPicksCleared cleared) => ShellToastEntry(
+    tone: ZsToastTone.success,
+    build: (context, dismiss) {
+      final AppLocalizations strings = context.l10n;
+      return ZsToast(
+        message: TextSpan(
+          text: cleared.to == DiffWhitespaceSetting.showAll
+              ? strings.toastPicksClearedShowing
+              : strings.toastPicksClearedIgnoring,
+        ),
+        actions: <ZsToastAction>[
+          ZsToastAction(
+            label: strings.toastUndo,
+            tooltip: strings.tipUndoPicksCleared,
+            identifier: 'inspector-picks-toast-undo',
+            onPressed: () {
+              dismiss();
+              inspector?.undoClearedPicks();
+            },
+          ),
+        ],
+        onDismiss: dismiss,
+        identifier: 'inspector-picks-toast',
+      );
+    },
+  );
 
   ShellToastEntry _staleResultEntry(StaleRecovery recovery) => ShellToastEntry(
     tone: ZsToastTone.success,

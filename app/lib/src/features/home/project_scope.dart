@@ -146,6 +146,10 @@ class ProjectScope {
     sync: sync,
   );
 
+  /// The graph's toasts, the inspector's cleared picks among them; only tests read it, to check the wiring.
+  @visibleForTesting
+  GraphToasts get graphToasts => _toasts;
+
   /// The bookmark popover's `jj bookmark list --all-remotes`.
   Future<List<Bookmark>> remoteBookmarks() => _repo.handle.bookmarks(allRemotes: true);
 
@@ -299,12 +303,13 @@ class ProjectModule {
             repo.handle.revsetCounts(operationId, expressions, cap: cap),
       );
 
-  /// Provides the graph's toasts in the window's queue.
+  /// Provides the graph's toasts in the window's queue, the inspector's cleared picks among them.
   @provides
   @singleton
   // WHY: the provider scopes a singleton to the project subcomponent, one per open repository.
   // ignore: inject_lints/prefer_inject_over_provides
-  GraphToasts graphToasts(GraphViewModel model, ShellToasts toasts) => GraphToasts(model, toasts);
+  GraphToasts graphToasts(GraphViewModel model, ShellToasts toasts, InspectorViewModel inspector) =>
+      GraphToasts(model, toasts, inspector: inspector);
 
   /// Provides Fetch, Push and the remote-change poll.
   @provides

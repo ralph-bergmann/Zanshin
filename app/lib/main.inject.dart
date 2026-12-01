@@ -367,19 +367,6 @@ class ProjectComponent$Subcomponent implements _i7.ProjectComponent {
         );
     _projectComponent$shellToasts$Provider =
         _ProjectComponent$ShellToasts$Provider(toasts);
-    final projectComponent$graphToasts$Provider =
-        _ProjectComponent$GraphToasts$Provider(
-          projectComponent$graphViewModel$Provider,
-          _projectComponent$shellToasts$Provider,
-          projectModule,
-        );
-    final projectComponent$immutableReasons$Provider =
-        _ProjectComponent$ImmutableReasons$Provider(
-          _projectComponent$projectRepo$Provider,
-          _parent._projectsEnvironment$Provider,
-          _projectComponent$stringProjectRoot$Provider,
-          projectModule,
-        );
     final projectComponent$inspectorViewedStore$Provider =
         _ProjectComponent$InspectorViewedStore$Provider(
           _parent._settingsStore$Provider,
@@ -401,6 +388,20 @@ class ProjectComponent$Subcomponent implements _i7.ProjectComponent {
           projectComponent$inspectorViewedStore$Provider,
           _parent._projectsEnvironment$Provider,
           projectComponent$projectFiles$Provider,
+          projectModule,
+        );
+    final projectComponent$graphToasts$Provider =
+        _ProjectComponent$GraphToasts$Provider(
+          projectComponent$graphViewModel$Provider,
+          _projectComponent$shellToasts$Provider,
+          projectComponent$inspectorViewModel$Provider,
+          projectModule,
+        );
+    final projectComponent$immutableReasons$Provider =
+        _ProjectComponent$ImmutableReasons$Provider(
+          _projectComponent$projectRepo$Provider,
+          _parent._projectsEnvironment$Provider,
+          _projectComponent$stringProjectRoot$Provider,
           projectModule,
         );
     final projectComponent$syncModel$Provider =
@@ -1021,6 +1022,7 @@ class _ProjectComponent$GraphToasts$Provider
   _ProjectComponent$GraphToasts$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$shellToasts$Provider,
+    this._projectComponent$inspectorViewModel$Provider,
     this._module,
   );
 
@@ -1030,6 +1032,9 @@ class _ProjectComponent$GraphToasts$Provider
   final _ProjectComponent$ShellToasts$Provider
   _projectComponent$shellToasts$Provider;
 
+  final _ProjectComponent$InspectorViewModel$Provider
+  _projectComponent$inspectorViewModel$Provider;
+
   final _i7.ProjectModule _module;
 
   late final _i31.GraphToasts _singleton = _create();
@@ -1037,6 +1042,7 @@ class _ProjectComponent$GraphToasts$Provider
   _i31.GraphToasts _create() => _module.graphToasts(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$shellToasts$Provider.get(),
+    _projectComponent$inspectorViewModel$Provider.get(),
   );
 
   @override

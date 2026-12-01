@@ -633,8 +633,8 @@ sealed class DiffRow {
   const DiffRow();
 }
 
-/// A line of a hunk and its [part] ([hunkPartOf]; in a block, [DiffBlock.partOf]): the part's checkbox goes on its
-/// first shown row.
+/// A line of a hunk and its [part] ([hunkPartOf]; in a block, [DiffBlock.partOf], or for a changed line in no section
+/// the part of the nearest row above, else below, [diffBlockRows]): the part's checkbox goes on its first shown row.
 final class DiffLineRow extends DiffRow {
   /// A row showing [line].
   const DiffLineRow(this.line, {this.part});
@@ -683,7 +683,7 @@ final class DiffGapRow extends DiffRow {
 /// shown rows (or before the first / after the last) is one [DiffGapRow] at its place, split where a whitespace-only
 /// part's lines start or end. A run with no whitespace-only line (only identical lines) gets no row and stays hidden,
 /// as jj's "..." between hunks. A gap whose key is in [opened], or every gap when [revealed] (a pick), is open: its
-/// lines follow it.
+/// lines follow it. A changed row on lines no exact section holds takes the part of the row above it ([_orphansJoined]).
 List<DiffRow> diffBlockRows(DiffBlock block, {Set<int> opened = const <int>{}, bool revealed = false}) {
   // A listed line shows when an ignoring line has its left or its right number (a context pair the CLI split over the
   // alternation limit shows as a left-only and a right-only line).
@@ -706,7 +706,7 @@ List<DiffRow> diffBlockRows(DiffBlock block, {Set<int> opened = const <int>{}, b
     walk.hide(hidden[h++]);
   }
   walk.flush();
-  return walk.rows;
+  return _orphansJoined(walk.rows);
 }
 
 /// [diffBlockRows]' walk over a block: the rows so far, and the run of hidden listed lines not yet in a row.
@@ -881,6 +881,30 @@ String diffWhitespaceLabel(AppLocalizations strings, DiffWhitespaceSetting setti
 
 bool _isChange(HunkLine line) =>
     line.kind == HunkLineKind.removed || line.kind == HunkLineKind.added || line.kind == HunkLineKind.changed;
+
+/// [rows] with every changed line row of no part given the part of the nearest row above that has one, else of the
+/// nearest below. The ignoring read can show an exact context line as changed (it aligns its lines differently); such a
+/// row lies in no exact section, and without a part the strip and the checkbox would break off at it. It ties nothing:
+/// tying the parts above and below could join parts that have nothing to do with each other.
+List<DiffRow> _orphansJoined(List<DiffRow> rows) {
+  int? partOf(DiffRow row) => switch (row) {
+    DiffLineRow(:final int? part) => part,
+    DiffGapRow(:final int? part, :final int? owner) => part ?? owner,
+    DiffUnchangedRow() => null,
+  };
+  // Before the first row with a part, the nearest below is the first part at all.
+  int? above = rows.map(partOf).nonNulls.firstOrNull;
+  final joined = <DiffRow>[];
+  for (final row in rows) {
+    if (row case DiffLineRow(:final HunkLine line, part: null) when _isChange(line)) {
+      joined.add(DiffLineRow(line, part: above));
+    } else {
+      above = partOf(row) ?? above;
+      joined.add(row);
+    }
+  }
+  return joined;
+}
 
 /// The context-line choices of the diff options menu and Settings › General › Diffs.
 const diffContextChoices = <int>[0, 1, 2, 3, 5, 10, 20];

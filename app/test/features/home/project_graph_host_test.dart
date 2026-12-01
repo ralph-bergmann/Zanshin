@@ -285,6 +285,9 @@ void main() {
     expect(one.binding.sync, same(one.sync));
     expect(one.inspector.settings, isAppSettings);
     expect(other.inspector.settings, isAppSettings, reason: 'one store for the app');
+    // The graph's toasts show the inspector's cleared picks, the scope's own inspector's.
+    expect(one.graphToasts.model, isOneModel);
+    expect(one.graphToasts.inspector, same(one.inspector));
 
     final OperationChangesModel changes = one.operationChanges(operation: 'an operation');
     expect(changes.operation, 'an operation');

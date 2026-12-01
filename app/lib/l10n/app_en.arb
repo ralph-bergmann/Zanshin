@@ -1297,7 +1297,11 @@
     "placeholders": {"command": {"type": "String", "example": "jj abandon ovknlmro"}}
   },
   "toastUndo": "Undo",
-  "@toastUndo": {"description": "Toast button that runs jj undo."},
+  "@toastUndo": {"description": "Toast button that runs jj undo; also the button that takes back a switch of the whitespace mode that cleared the picks."},
+  "toastPicksClearedIgnoring": "Picks cleared — ignoring whitespace splits this change into different parts.",
+  "@toastPicksClearedIgnoring": {"description": "Toast after switching the inspector diff to ignore whitespace (jj diff -w or -b) cleared the change's picked lines, because that view groups the lines into other parts."},
+  "toastPicksClearedShowing": "Picks cleared — showing all whitespace splits this change into different parts.",
+  "@toastPicksClearedShowing": {"description": "Toast after switching the inspector diff back to show all whitespace (jj diff) cleared the change's picked lines, because that view groups the lines into other parts."},
   "toastRedo": "Redo",
   "@toastRedo": {"description": "Toast button that runs jj redo."},
   "toastRetry": "Retry",
@@ -2873,6 +2877,8 @@
 
   "tipUndo": "Takes back the last operation.",
   "@tipUndo": {"description": "Tooltip of an Undo button (toast, Undo timeline), above the command jj undo: what it does."},
+  "tipUndoPicksCleared": "Switches the whitespace mode back and restores the cleared picks.",
+  "@tipUndoPicksCleared": {"description": "Tooltip of the Undo button on the toast that says a whitespace-mode switch cleared the picks: what it does."},
   "tipRedo": "Brings back what the last undo took back.",
   "@tipRedo": {"description": "Tooltip of a Redo button (toast, Undo timeline), above the command jj redo: what it does."},
   "tipRetryFetch": "Tries again to download new commits and bookmarks from the remotes.",

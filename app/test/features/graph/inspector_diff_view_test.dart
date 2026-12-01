@@ -339,8 +339,8 @@ void main() {
       // A removed line of the block: the red fill, its number red.
       expect(fill('  // The phone layout on a device.'), colors.remBg);
       expect(ink('   9'), colors.rem, reason: 'four columns: the file\'s largest number is 2459');
-      // A context line: faint numbers, muted text.
-      expect(ink('2453'), colors.textFaint);
+      // A context line: its numbers in their side's dimmed hue, muted text.
+      expect(ink('2453'), colors.remLnCtx);
       expect(tester.widget<Text>(find.text('        .into_inner()')).style!.color, colors.textMuted);
       // No sigil column.
       expect(find.text('−'), findsNothing);
@@ -1756,7 +1756,8 @@ void main() {
         'context 30 32 p0',
         'context 31 33 p0',
         'context 32 34 p0',
-        'added null 35',
+        // Exact context (old 25), in no section: the part above.
+        'added null 35 p0',
         'context 33 36',
         'context 34 37',
         'context 35 38',
@@ -1980,6 +1981,37 @@ void main() {
       expect(shape(diffBlockRows(blocks[1])), <String>['gap 1', 'changed 12 12']);
       expect(diffBlocks(exactFile(<Hunk>[first]), ignoringOf('src/main.rs', null)), isEmpty);
       expect(ignoringOf('src/main.rs', null).hunks, isEmpty);
+    });
+
+    test('Story 10.55: parse_test at -w — old 171–173 and 190, context in the exact read, take A+B\'s part (the part '
+        'above); C keeps its own; every changed row has a part', () {
+      final DiffBlock block = diffBlocks(_parseTestFile(), _parseTestIgnoring()).single;
+      expect(block.parts, <List<HunkKey>>[
+        <HunkKey>[_parseA, _parseB],
+        <HunkKey>[_parseC],
+      ], reason: 'the pair 163 151 ties A and B; nothing ties C');
+      final List<String> rows = shape(diffBlockRows(block));
+      expect(rows, containsAllInOrder(<String>['removed 170 null p0', 'removed 171 null p0', 'removed 172 null p0']));
+      expect(rows, containsAllInOrder(<String>['removed 173 null p0', 'removed 174 null p0']));
+      expect(rows, containsAllInOrder(<String>['removed 189 null p0', 'removed 190 null p0', 'context 191 153']));
+      expect(rows, contains('changed 194 156 p1'));
+      expect(
+        rows.where((row) => !row.startsWith('context') && !row.contains(' p')),
+        isEmpty,
+        reason: 'no changed row without a part',
+      );
+    });
+
+    test('Story 10.55: a changed row in no section before every part takes the part below', () {
+      // Old 1 shows as removed but lies in no section; the first part starts at old 3.
+      const late = HunkKey(oldStart: 2, oldCount: 1, newStart: 2, newCount: 1);
+      final DiffBlock block = diffBlocks(
+        exactFile(<Hunk>[
+          sectioned(<String>['    1    1|a', '    2    2|b', '~   3    3|[-c-]{+C+}'], const <HunkKey>[late]),
+        ]),
+        ignoring(<String>['-   1     |[-a-]', '    2    1|b', '~   3    3|[-c-]{+C+}']),
+      ).single;
+      expect(shape(diffBlockRows(block)), <String>['removed 1 null p0', 'context 2 1', 'changed 3 3 p0']);
     });
 
     test('without the ignoring read every exact line shows with its part', () {
@@ -2223,6 +2255,88 @@ void main() {
       expect(find.bySemanticsIdentifier('inspector-gap-hide'), findsNothing);
       expect(find.bySemanticsIdentifier('inspector-gap-show'), findsNothing);
     });
+
+    for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+      testWidgets('Story 10.55: $layout parse_test at -w with A+B picked — every row from new 144 to old 190 carries '
+          'the part\'s picked strip, no gap; C\'s row its own unpicked strip', (tester) async {
+        await tester.pumpWidget(
+          wsView(
+            exact: _parseTestFile(),
+            ignoring: _parseTestIgnoring(),
+            picked: <HunkKey>{_parseA, _parseB},
+            layout: layout,
+          ),
+        );
+        final Color accent = ZsColors.night.accentLine;
+        final unified = layout == DiffLayoutSetting.unified;
+        // Each row by its text: unified the line's, side by side its left cell's.
+        final ignoringLines = <HunkLine>[for (final Hunk hunk in _parseTestIgnoring().hunks) ...hunk.lines];
+        final int from = ignoringLines.indexWhere((line) => line.left == null && line.right == 144);
+        final int to = ignoringLines.indexWhere((line) => line.left == 190);
+        final texts = <String>[
+          for (final HunkLine line in ignoringLines.sublist(from, to + 1))
+            if (unified)
+              line.text.trimRight()
+            else if (line.left case final int left)
+              if (line.kind == HunkLineKind.context) 'w$left' else 'o$left',
+        ];
+        expect(texts, hasLength(unified ? 48 : 47));
+        expect(
+          <String>[
+            for (final String text in texts)
+              if (_stripOf(tester, _rowOf(text, layout))?.pick != accent) text,
+          ],
+          isEmpty,
+          reason: 'rows without the picked strip',
+        );
+        final ({Color pick, Color grip})? c = _stripOf(tester, _rowOf(unified ? 'o194n156' : 'o194', layout));
+        expect(c, isNotNull, reason: 'C has its own part');
+        expect(c!.pick.a, 0, reason: 'C is not picked');
+        expect(find.bySemanticsIdentifier('inspector-part-check'), findsNWidgets(2), reason: 'A+B and C');
+      });
+    }
+
+    for (final ZsTheme theme in ZsTheme.values) {
+      testWidgets('Story 10.55 on ${theme.name}: a context row\'s numbers are --rem-ln-ctx left, --add-ln-ctx right — '
+          'both modes, both layouts (a whitespace-only pair at -w too); removed, added and changed rows keep theirs', (
+        tester,
+      ) async {
+        final appearance = ZsAppearance(theme: theme);
+        final colors = ZsColors.resolve(appearance);
+        for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+          for (final whitespace in <DiffWhitespaceSetting>[
+            DiffWhitespaceSetting.showAll,
+            DiffWhitespaceSetting.ignoreAll,
+          ]) {
+            await tester.pumpWidget(
+              wsView(
+                exact: _parseTestFile(),
+                ignoring: _parseTestIgnoring(),
+                whitespace: whitespace,
+                layout: layout,
+                appearance: appearance,
+              ),
+            );
+            final at = '$theme $layout $whitespace';
+            // The ink of [number] on the row showing [text]; the right column's when the row holds it twice.
+            Color ink(String text, String number) => tester
+                .widget<Text>(find.descendant(of: _rowOf(text, layout), matching: find.text(number)).last)
+                .style!
+                .color!;
+            expect((ink('c195', '195'), ink('c195', '157')), (colors.remLnCtx, colors.addLnCtx), reason: at);
+            expect(ink('o170', '170'), colors.rem, reason: '$at: removed');
+            if (whitespace == DiffWhitespaceSetting.ignoreAll) {
+              final pair = layout == DiffLayoutSetting.unified ? '  w164' : 'w164';
+              expect((ink(pair, '164'), ink(pair, '152')), (colors.remLnCtx, colors.addLnCtx), reason: '$at: pair');
+            } else {
+              expect(ink('n145', '145'), colors.add, reason: '$at: added');
+            }
+            final changed = layout == DiffLayoutSetting.unified ? 'o194n156' : 'o194';
+            expect((ink(changed, '194'), ink(changed, '156')), (colors.rem, colors.add), reason: '$at: changed');
+          }
+        }
+      });
+    }
 
     testWidgets('text_field side by side after Show: a whitespace-only line is a pair, the right cell marks the two '
         'spaces; the gap row is full width', (tester) async {
@@ -3266,6 +3380,102 @@ FileDiff _textFieldIgnoring() => FileDiff(
   added: 4,
   fingerprint: 'w',
   whitespaceLines: <HunkLine>[for (var i = 0; i < 27; i++) _textFieldMoved(' ', i)],
+);
+
+// Ralph's `parse_test.go` hunk from the change `qrxplumm` (design `whitespace-picks-data.js`): the rows'
+// kinds and numbers as jj prints them, the text replaced by `o<old>` / `n<new>` (`c<old>` for context, `w<old>` for a
+// pair that changed only in whitespace) so each row is found by its text. Exact sections A (old 144–170 / new 144–146),
+// B (old 174–189 / new 150–151) and C (old 194 / new 156); under `-w` new 147–149 pair with old 156–158 and new
+// 151–152 with old 163–164, so old 171–173 and 190, context in the exact read, show as removed.
+const _parseA = HunkKey(oldStart: 143, oldCount: 27, newStart: 143, newCount: 3);
+const _parseB = HunkKey(oldStart: 173, oldCount: 16, newStart: 149, newCount: 2);
+const _parseC = HunkKey(oldStart: 193, oldCount: 1, newStart: 155, newCount: 1);
+const _parseSections = <HunkKey>[_parseA, _parseB, _parseC];
+
+String _parseCtx(int left, int right) => ' ${_num(left)} ${_num(right)}|c$left';
+String _parseRem(int left) => '-${_num(left)}     |[-o$left-]';
+String _parseAdd(int right) => '+     ${_num(right)}|{+n$right+}';
+String _parseChg(int left, int right) => '~${_num(left)} ${_num(right)}|[-o$left-]{+n$right+}';
+String _parseWs(int left, int right) => ' ${_num(left)} ${_num(right)}|{+  +}w$left';
+
+const _parseWsPairs = <(int, int)>[(156, 147), (157, 148), (158, 149), (163, 151), (164, 152)];
+
+/// The exact read: one hunk, old 141–197 / new 141–159, of sections A, B and C.
+FileDiff _parseTestFile() => FileDiff(
+  path: 'src/main.rs',
+  kind: FileChangeKind.modified,
+  fromPath: null,
+  binary: false,
+  modeChange: false,
+  sections: _parseSections,
+  hunks: <Hunk>[
+    Hunk(
+      before: (start: 140, end: 197),
+      after: (start: 140, end: 159),
+      symbol: null,
+      sections: _parseSections,
+      removed: 44,
+      added: 6,
+      lines: <HunkLine>[
+        for (var n = 141; n <= 143; n++) _line(_parseCtx(n, n)),
+        for (var n = 144; n <= 170; n++) _line(_parseRem(n)),
+        for (var n = 144; n <= 146; n++) _line(_parseAdd(n)),
+        for (var n = 171; n <= 173; n++) _line(_parseCtx(n, n - 24)),
+        for (var n = 174; n <= 189; n++) _line(_parseRem(n)),
+        for (var n = 150; n <= 151; n++) _line(_parseAdd(n)),
+        for (var n = 190; n <= 193; n++) _line(_parseCtx(n, n - 38)),
+        _line(_parseChg(194, 156)),
+        for (var n = 195; n <= 197; n++) _line(_parseCtx(n, n - 38)),
+      ],
+    ),
+  ],
+  removed: 44,
+  added: 6,
+  fingerprint: 'f',
+);
+
+/// The read at `-w`, as `jj diff -w --color-words` prints it, and its pairs that changed only in whitespace.
+FileDiff _parseTestIgnoring() => FileDiff(
+  path: 'src/main.rs',
+  kind: FileChangeKind.modified,
+  fromPath: null,
+  binary: false,
+  modeChange: false,
+  sections: _parseSections,
+  hunks: <Hunk>[
+    Hunk(
+      before: (start: 140, end: 197),
+      after: (start: 140, end: 159),
+      symbol: null,
+      sections: const <HunkKey>[],
+      removed: 0,
+      added: 0,
+      lines: <HunkLine>[
+        for (var n = 141; n <= 143; n++) _line(_parseCtx(n, n)),
+        _line(_parseAdd(144)),
+        _line(_parseChg(144, 145)),
+        _line(_parseChg(145, 146)),
+        for (var n = 146; n <= 152; n++) _line(_parseRem(n)),
+        _line(_parseChg(153, 146)),
+        _line(_parseRem(154)),
+        _line(_parseChg(155, 146)),
+        for (final (int left, int right) in _parseWsPairs.take(3)) _line(_parseWs(left, right)),
+        _line(_parseChg(159, 150)),
+        _line(_parseRem(160)),
+        _line(_parseRem(161)),
+        _line(_parseChg(162, 150)),
+        for (final (int left, int right) in _parseWsPairs.skip(3)) _line(_parseWs(left, right)),
+        for (var n = 165; n <= 190; n++) _line(_parseRem(n)),
+        for (var n = 191; n <= 193; n++) _line(_parseCtx(n, n - 38)),
+        _line(_parseChg(194, 156)),
+        for (var n = 195; n <= 197; n++) _line(_parseCtx(n, n - 38)),
+      ],
+    ),
+  ],
+  removed: 0,
+  added: 0,
+  fingerprint: 'w',
+  whitespaceLines: <HunkLine>[for (final (int left, int right) in _parseWsPairs) _line(_parseWs(left, right))],
 );
 
 /// The row showing [text]: unified the row's stack, side by side the row.

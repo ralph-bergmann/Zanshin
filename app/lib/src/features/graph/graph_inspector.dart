@@ -5,7 +5,7 @@ import 'dart:io' show FileSystemException;
 import 'dart:math' as math;
 import 'dart:ui' show FlutterView;
 
-import 'package:flutter/foundation.dart' show clampDouble, listEquals, setEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, clampDouble, listEquals, setEquals;
 import 'package:flutter/rendering.dart' show SemanticsProperties;
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/semantics.dart' show SemanticsService;
@@ -122,6 +122,29 @@ enum ComposerPart {
   selected,
 }
 
+/// The picks a whitespace-mode switch cleared: the change's key, the mode they were made in, the files picked whole and
+/// the partial picks.
+typedef _ClearedPicks = ({
+  String? key,
+  DiffWhitespaceSetting from,
+  Set<String> picked,
+  Map<String, ({Set<HunkKey> keys, bool mode})> partial,
+});
+
+/// A whitespace-mode switch that cleared the shown change's picks ([InspectorViewModel.picksCleared]): the mode it left
+/// and the mode it set. Each switch is a new instance, so a second equal one still reaches the listeners.
+@immutable
+final class InspectorPicksCleared {
+  /// The switch from [from] to [to].
+  const InspectorPicksCleared({required this.from, required this.to});
+
+  /// The mode the picks were made in.
+  final DiffWhitespaceSetting from;
+
+  /// The mode shown now.
+  final DiffWhitespaceSetting to;
+}
+
 /// The inspector's model (Story 10.8): what [details] answers for the graph's selection, and the describe form's state.
 ///
 /// - **Fetch.** On every change of the selected key or the layout's operation it reads `show` (the commit id) and,
@@ -142,6 +165,9 @@ enum ComposerPart {
 ///   Story 10.33: `general.diffWhitespace` ([whitespace]) is followed too; while it ignores whitespace the focused file
 ///   is also read at `-b` / `-w` ([focusedIgnoring]), and the diff options menu writes `diff.color-words.context`
 ///   ([contextLines]) through [details]. The summary and the Viewed fingerprints stay exact.
+///   A change of the mode, from anywhere, clears the shown change's picks — a part under `-w` can tie
+///   exact parts, so a pick made in one mode can be half a part in the other — and [picksCleared] reports it when
+///   something was picked; [undoClearedPicks] sets the mode back and the picks with it.
 /// - **Composer** (Story 10.25): the checked files of the selection — @ starts with all, another change with none,
 ///   reset on a selection change, kept to the still-listed paths on a reload — and a composer draft per change key;
 ///   [runComposer] runs [composerAction] (`jj commit` / `jj split -r`); the verb follows the pick ([composerVerb], on @
@@ -244,6 +270,11 @@ class InspectorViewModel extends ChangeNotifier {
   final _partial = <String, ({Set<HunkKey> keys, bool mode})>{};
   final _composerDrafts = <String, InspectorDraft>{};
 
+  // The picks the last whitespace-mode switch cleared, for [undoClearedPicks]; [_restoring] while its switch back runs.
+  final _picksCleared = ValueNotifier<InspectorPicksCleared?>(null);
+  _ClearedPicks? _cleared;
+  var _restoring = false;
+
   DiffLayoutSetting _layout;
   DiffFileListSetting _fileList;
   bool _wordMarks;
@@ -333,6 +364,10 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// How the diff treats whitespace: `general.diffWhitespace` in [settings] (Story 10.33).
   DiffWhitespaceSetting get whitespace => _whitespace;
+
+  /// The last whitespace-mode switch that cleared picks of the shown change; null when the last switch cleared
+  /// nothing, after [undoClearedPicks] and once another change is selected.
+  ValueListenable<InspectorPicksCleared?> get picksCleared => _picksCleared;
 
   /// `diff.color-words.context` as `jj diff` in the workspace reads it; null when jj cannot read it.
   int? get contextLines => _context.lines;
@@ -489,6 +524,19 @@ class InspectorViewModel extends ChangeNotifier {
   /// [path]'s summary entry (± and fingerprint); null until the summary is read, after its refusal, and for a path
   /// it does not list.
   FileDiff? summaryOf(String path) => _summary?[path];
+
+  /// Takes back the switch [picksCleared] reports: the mode it left is set again and the picks it cleared come back,
+  /// without the files the change no longer lists. Nothing while it reports none.
+  void undoClearedPicks() {
+    final DiffWhitespaceSetting? from = _cleared?.from;
+    if (from == null || _picksCleared.value == null) {
+      return;
+    }
+    // The store tells its listeners at once, so the switch back arrives while this is set.
+    _restoring = true;
+    setWhitespace(from);
+    _restoring = false;
+  }
 
   /// Writes the whitespace mode (a failed write is swallowed; the store keeps the value); the diff reloads once the
   /// store has it.
@@ -1056,6 +1104,7 @@ class InspectorViewModel extends ChangeNotifier {
     for (final ZsMenuController menu in _chipMenus.values) {
       menu.dispose();
     }
+    _picksCleared.dispose();
     super.dispose();
   }
 
@@ -1205,6 +1254,7 @@ class InspectorViewModel extends ChangeNotifier {
     // The mode changes the reads: the focused diff loads again, the old one stays meanwhile.
     final DiffWhitespaceSetting whitespace = general.diffWhitespace;
     if (whitespace != _whitespace) {
+      _picksForMode(_whitespace, whitespace);
       _whitespace = whitespace;
       _reloadFocus();
       changed = true;
@@ -1212,6 +1262,36 @@ class InspectorViewModel extends ChangeNotifier {
     if (changed) {
       _notify();
     }
+  }
+
+  /// The picks across a switch of the whitespace mode from [from] to [to]: they are cleared — under `-w` one part can
+  /// tie exact parts, so a pick of one mode can be half a part in the other — and [picksCleared] reports it when
+  /// something was picked; the switch back of [undoClearedPicks] brings the cleared picks back instead.
+  void _picksForMode(DiffWhitespaceSetting from, DiffWhitespaceSetting to) {
+    final _ClearedPicks? cleared = _cleared;
+    _cleared = null;
+    if (_restoring && cleared != null && cleared.key == _key && cleared.from == to) {
+      final Set<String> listed = _listed.toSet();
+      _picked
+        ..clear()
+        ..addAll(cleared.picked.where(listed.contains));
+      _partial
+        ..clear()
+        ..addAll(cleared.partial);
+      _remapPartials();
+      _composerError = null;
+      _picksCleared.value = null;
+      return;
+    }
+    if (_picked.isEmpty && _partial.isEmpty) {
+      _picksCleared.value = null;
+      return;
+    }
+    _cleared = (key: _key, from: from, picked: Set<String>.of(_picked), partial: Map.of(_partial));
+    _picked.clear();
+    _partial.clear();
+    _composerError = null;
+    _picksCleared.value = InspectorPicksCleared(from: from, to: to);
   }
 
   // Another writer (a second window of the repo, the cleanup, Settings' reset, the store's limit) changed the marks.
@@ -1570,6 +1650,9 @@ class InspectorViewModel extends ChangeNotifier {
       _pickedFor = null;
       _composerError = null;
       _showMasked = false;
+      // The cleared picks belong to the change left: no Undo restores them into another.
+      _cleared = null;
+      _picksCleared.value = null;
     }
     // A new operation may have rewritten the change or its parent: the combined description is gone with it.
     if (key != _key || op != _op || stale) {

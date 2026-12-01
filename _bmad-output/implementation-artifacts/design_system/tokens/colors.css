@@ -70,6 +70,7 @@
   /* ---- semantic ---- */
   --add:#4ade80;--add-bg:rgba(74,222,128,.13);--rem:#f87171;--rem-bg:rgba(248,113,113,.13);--add-word-bg:rgba(74,222,128,.38);--rem-word-bg:rgba(220,38,38,.44);/* changed words: a stronger tint, glyphs in --text; removed darker, added lighter (ΔL* 13.1 on a changed line) so they differ without hue; the removed fill is a deeper red than --rem, or it hardly shows on the dark well — on --code-bg over --fl-bg-solid: 5.9:1 (add) · 9.5:1 (rem); plus the line fill: 4.8:1 · 8.1:1 */
   --add-bg-hi:rgba(74,222,128,.18);--add-edge:rgba(74,222,128,.24);--add-ring:rgba(74,222,128,.35);/* viewed: folded-diff hover · diff border · chip border */
+  --rem-ln-ctx:rgba(248,113,113,.45);--add-ln-ctx:rgba(74,222,128,.45);/* a context line's numbers: left --rem, right --add, dimmed as jj diff --color-words prints them (45 % in night) */
   --conflict:#fbbf24;--warn:#f7c243;/* oklch(84.0% .150 85.2) */--warn-bg:rgba(234,181,50,.16);/* #eab532 oklch(80.1% .150 84.9) / .16 */
 
   /* ---- readable aliases ---- */
@@ -106,6 +107,7 @@
   /* diff colours darkened for paper: the night greens/reds fall below 2:1 here */
   --add:#1a7f45;--add-bg:rgba(26,127,69,.10);--rem:#c23a3a;--rem-bg:rgba(194,58,58,.09);--add-word-bg:rgba(26,127,69,.18);--rem-word-bg:rgba(194,58,58,.40);/* stacked as in night; removed darker (ΔL* 13.6): 11.9:1 (add) · 8.2:1 (rem); plus the line fill: 10.6:1 · 7.4:1 */
   --add-bg-hi:rgba(26,127,69,.14);--add-edge:rgba(26,127,69,.28);--add-ring:rgba(26,127,69,.35);
+  --rem-ln-ctx:rgba(194,58,58,.60);--add-ln-ctx:rgba(26,127,69,.60);/* context-line numbers at 60 % on paper */
   /* sRGB-safe: conflict oklch(52.1% .111 70.3) 5.5:1 · warn oklch(49.9% .107 69.7) 6.1:1 on the card */
   --conflict:#915c05;--warn:#895604;--warn-bg:rgba(234,181,50,.16);
   --surface-window:var(--canvas);/* @kind other */--surface-card:var(--card-solid);--surface-card-hover:var(--card-solid-hi);--surface-glass:var(--fl-bg);--surface-glass-strong:var(--fl-bg-strong);--surface-popover:var(--fl-bg-solid);--surface-menu:var(--fl-bg-solid);--surface-hover:var(--fl-hover);--surface-pressed:var(--fl-on);--surface-code:var(--code-bg);

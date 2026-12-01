@@ -21,6 +21,7 @@ import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_peek.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
+import 'package:zanshin/src/features/graph/graph_toasts.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/hatch_swatch.dart';
@@ -470,6 +471,8 @@ void main() {
     bool withGraph = false,
     // How far down the window the inspector starts.
     double top = 0,
+    // The window's toasts, the graph's toasts with the inspector's in them, under the inspector.
+    ShellToasts? toasts,
   }) async {
     // The group's tearDown deletes the folder after postTest; the writes must be done before then.
     addTearDown(() => settleSettingsWrites(tester, settings));
@@ -506,6 +509,24 @@ void main() {
           Positioned.fill(child: GraphView(model: graph)),
           host,
         ],
+      );
+    }
+    if (toasts != null) {
+      final binding = GraphToasts(graph, toasts, inspector: inspector);
+      addTearDown(binding.dispose);
+      host = BackdropGroup(
+        child: Stack(
+          children: <Widget>[
+            host,
+            Align(
+              alignment: Alignment.bottomLeft,
+              child: ListenableBuilder(
+                listenable: toasts,
+                builder: (context, _) => toasts.occupied ? ShellToastView(toasts: toasts) : const SizedBox.shrink(),
+              ),
+            ),
+          ],
+        ),
       );
     }
     await tester.pumpWidget(
@@ -6893,6 +6914,311 @@ void main() {
       await settle(tester);
       expect(second.maskedPaths, <String>['b.g.dart']);
       second.dispose();
+      await unmount(tester);
+    });
+  });
+
+  group('Story 10.55: picks across a whitespace-mode switch', () {
+    // Exact: A changes line 1, B removes old 6–7, C adds new 8–10. At -w new 8–9 pair with old 6–7 (only their indent
+    // changed), which ties B and C into one part: two part boxes at -w, three in the exact view.
+    const sA = HunkKey(oldStart: 0, oldCount: 1, newStart: 0, newCount: 1);
+    const sB = HunkKey(oldStart: 5, oldCount: 2, newStart: 5, newCount: 0);
+    const sC = HunkKey(oldStart: 7, oldCount: 0, newStart: 7, newCount: 3);
+    const ignoring = 'Picks cleared — ignoring whitespace splits this change into different parts.';
+    const showing = 'Picks cleared — showing all whitespace splits this change into different parts.';
+
+    setUp(() {
+      HunkLine line(HunkLineKind kind, String text, {int? left, int? right}) =>
+          HunkLine(kind: kind, text: '$text\n', left: left, right: right);
+      HunkLine indented(String text, int left, int right) => HunkLine(
+        kind: HunkLineKind.context,
+        text: '    $text\n',
+        segments: <Segment>[
+          const Segment(kind: SegmentKind.equal, text: '  '),
+          const Segment(kind: SegmentKind.added, text: '  '),
+          Segment(kind: SegmentKind.equal, text: '$text\n'),
+        ],
+        left: left,
+        right: right,
+      );
+      details
+        ..files[_mutable] = const <FileChange>[FileChange(path: 'p.txt', kind: FileChangeKind.modified)]
+        ..fileDiffs[_mutable] = <FileDiff>[
+          fileDiff(
+            'p.txt',
+            added: 4,
+            removed: 3,
+            fingerprint: 'fp',
+            sections: const <HunkKey>[sA, sB, sC],
+            hunks: <Hunk>[
+              hunk(
+                before: (start: 0, end: 20),
+                after: (start: 0, end: 20),
+                sections: const <HunkKey>[sA, sB, sC],
+                lines: <HunkLine>[
+                  line(HunkLineKind.changed, 'A', left: 1, right: 1),
+                  line(HunkLineKind.removed, '  x', left: 6),
+                  line(HunkLineKind.removed, '  y', left: 7),
+                  line(HunkLineKind.added, '    x', right: 8),
+                  line(HunkLineKind.added, '    y', right: 9),
+                  line(HunkLineKind.added, 'z', right: 10),
+                ],
+              ),
+            ],
+          ),
+        ]
+        ..ignoredDiffs[_mutable] = <FileDiff>[
+          FileDiff(
+            path: 'p.txt',
+            kind: FileChangeKind.modified,
+            fromPath: null,
+            binary: false,
+            modeChange: false,
+            sections: const <HunkKey>[],
+            hunks: <Hunk>[
+              hunk(
+                before: (start: 0, end: 20),
+                after: (start: 0, end: 20),
+                lines: <HunkLine>[
+                  line(HunkLineKind.changed, 'A', left: 1, right: 1),
+                  line(HunkLineKind.context, 'b', left: 2, right: 2),
+                  line(HunkLineKind.added, 'z', right: 10),
+                ],
+              ),
+            ],
+            removed: 1,
+            added: 2,
+            fingerprint: 'w',
+            whitespaceLines: <HunkLine>[indented('x', 6, 8), indented('y', 7, 9)],
+          ),
+        ];
+    });
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 3; i++) {
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    Finder partBox(int i) =>
+        find.byWidgetPredicate((w) => w is ZsCheckbox && w.identifier == 'inspector-part-check').at(i);
+    List<bool?> boxes(WidgetTester tester) => <bool?>[
+      for (final Element box
+          in find
+              .byWidgetPredicate(
+                (w) => w is ZsCheckbox && w.identifier == 'inspector-part-check',
+              )
+              .evaluate())
+        (box.widget as ZsCheckbox).value,
+    ];
+    Future<void> tapPart(WidgetTester tester, int i) async {
+      await tester.ensureVisible(partBox(i));
+      await tester.pump();
+      await tester.tap(partBox(i));
+      await settle(tester);
+    }
+
+    // The diff options menu's row for [setting], as a click on it runs it.
+    Future<void> fromMenu(WidgetTester tester, DiffWhitespaceSetting setting) async {
+      tester
+          .widget<ZsMenuButton>(
+            find.byWidgetPredicate((w) => w is ZsMenuButton && w.identifier == 'inspector-diff-options'),
+          )
+          .entries
+          .whereType<ZsMenuItem>()
+          .singleWhere((item) => item.identifier == 'diff-options-whitespace-${setting.name}')
+          .onSelected!();
+      await settle(tester);
+    }
+
+    // The same row reached as a user does: a tap on the options button, then a tap on the row.
+    Future<void> fromMenuTaps(WidgetTester tester, DiffWhitespaceSetting setting) async {
+      final Finder button = _id('inspector-diff-options').first;
+      await tester.ensureVisible(button);
+      await tester.pump();
+      await tester.tap(button);
+      await settle(tester);
+      await tester.tap(find.bySemanticsIdentifier('diff-options-whitespace-${setting.name}'));
+      await settle(tester);
+      // The menu still shows after the row's tap here; Esc closes it, so the next tap reaches the diff.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(find.bySemanticsIdentifier('diff-options-whitespace-${setting.name}'), findsNothing, reason: 'closed');
+    }
+
+    // Settings › General › Diffs writes the store; the inspector hears it as any other writer.
+    Future<void> fromSettings(WidgetTester tester, DiffWhitespaceSetting setting) async {
+      unawaited(settings.update((s) => s.copyWith.general(diffWhitespace: setting)));
+      await settle(tester);
+    }
+
+    Finder toastText(String text) => find.text(text, findRichText: true);
+
+    testWidgets('a pick under -w is cleared by switching to show all from the options menu, a pick in the exact view '
+        'by switching to -w; the boxes read unchecked', (tester) async {
+      await tester.runAsync(
+        () => settings.update((s) => s.copyWith.general(diffWhitespace: DiffWhitespaceSetting.ignoreAll)),
+      );
+      await pump(tester, width: 1000);
+      await settle(tester);
+      expect(boxes(tester), <bool?>[false, false], reason: 'A, and B+C tied');
+      await tapPart(tester, 1);
+      expect((inspector.partPicked('p.txt', sB), inspector.partPicked('p.txt', sC)), (true, true));
+      expect(boxes(tester), <bool?>[false, true]);
+
+      await fromMenuTaps(tester, DiffWhitespaceSetting.showAll);
+      expect(inspector.whitespace, DiffWhitespaceSetting.showAll);
+      expect(inspector.pickedCount, 0);
+      expect(boxes(tester), <bool?>[false, false, false], reason: 'A, B, C: nothing picked');
+
+      await tapPart(tester, 1);
+      expect(inspector.partPicked('p.txt', sB), isTrue);
+      await fromMenu(tester, DiffWhitespaceSetting.ignoreAll);
+      expect(inspector.pickedCount, 0);
+      expect(boxes(tester), <bool?>[false, false], reason: 'the tied box is not half picked');
+      await unmount(tester);
+    });
+
+    testWidgets('a switch from Settings clears the picks too, -w to -b and -b to show all', (tester) async {
+      await tester.runAsync(
+        () => settings.update((s) => s.copyWith.general(diffWhitespace: DiffWhitespaceSetting.ignoreAll)),
+      );
+      await pump(tester, width: 1000);
+      await settle(tester);
+      await tapPart(tester, 0);
+      expect(inspector.partPicked('p.txt', sA), isTrue);
+      await fromSettings(tester, DiffWhitespaceSetting.ignoreChangesInAmount);
+      expect(inspector.whitespace, DiffWhitespaceSetting.ignoreChangesInAmount);
+      expect(inspector.pickedCount, 0);
+      expect(boxes(tester), everyElement(isFalse));
+
+      inspector.togglePick('p.txt');
+      await settle(tester);
+      expect(inspector.isPicked('p.txt'), isTrue, reason: 'a whole file pick');
+      await fromSettings(tester, DiffWhitespaceSetting.showAll);
+      expect(inspector.pickedCount, 0);
+      expect(boxes(tester), <bool?>[false, false, false]);
+      await unmount(tester);
+    });
+
+    testWidgets('the toast says what the switch did, only when something was picked; Undo brings back the mode and the '
+        'picks; no new toast', (tester) async {
+      final toasts = ShellToasts();
+      addTearDown(toasts.dispose);
+      await pump(tester, width: 1000, toasts: toasts);
+      await settle(tester);
+      // Nothing picked: no toast.
+      await fromMenu(tester, DiffWhitespaceSetting.ignoreAll);
+      expect(toasts.current, isNull);
+      expect(toastText(ignoring), findsNothing);
+
+      await tapPart(tester, 1);
+      await fromMenu(tester, DiffWhitespaceSetting.showAll);
+      expect(toastText(showing), findsOneWidget);
+      expect(toasts.current?.tone, ZsToastTone.success);
+
+      await tester.tap(find.bySemanticsIdentifier('inspector-picks-toast-undo'));
+      await settle(tester);
+      expect(inspector.whitespace, DiffWhitespaceSetting.ignoreAll);
+      expect(settings.value.general.diffWhitespace, DiffWhitespaceSetting.ignoreAll);
+      expect((inspector.partPicked('p.txt', sB), inspector.partPicked('p.txt', sC)), (true, true));
+      expect(boxes(tester), <bool?>[false, true]);
+      await tester.pump(const Duration(seconds: 1));
+      expect(toasts.current, isNull, reason: 'the toast went and the switch back showed none');
+      expect(toastText(showing), findsNothing);
+
+      // The other direction names it.
+      await fromMenu(tester, DiffWhitespaceSetting.showAll);
+      await tapPart(tester, 0);
+      await fromMenu(tester, DiffWhitespaceSetting.ignoreAll);
+      expect(toastText(ignoring), findsOneWidget);
+      // A switch with nothing picked takes the older toast away.
+      await fromMenu(tester, DiffWhitespaceSetting.showAll);
+      await tester.pump(const Duration(seconds: 1));
+      expect(toasts.current, isNull);
+      expect(toastText(ignoring), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('Undo brings back a file picked whole; a picked file the change no longer lists stays unpicked', (
+      tester,
+    ) async {
+      details
+        ..files[_mutable] = <FileChange>[
+          ...details.files[_mutable]!,
+          const FileChange(path: 'q.txt', kind: FileChangeKind.modified),
+        ]
+        ..fileDiffs[_mutable] = <FileDiff>[...details.fileDiffs[_mutable]!, fileDiff('q.txt', fingerprint: 'fq')];
+      final toasts = ShellToasts();
+      addTearDown(toasts.dispose);
+      await pump(tester, width: 1000, toasts: toasts);
+      await settle(tester);
+      inspector
+        ..togglePick('p.txt')
+        ..togglePick('q.txt');
+      await settle(tester);
+      expect((inspector.isPicked('p.txt'), inspector.isPicked('q.txt')), (true, true));
+      await fromMenu(tester, DiffWhitespaceSetting.ignoreAll);
+      expect(inspector.pickedCount, 0);
+
+      // A new operation drops q.txt from the change before Undo.
+      details
+        ..files[_mutable] = details.files[_mutable]!.where((file) => file.path != 'q.txt').toList()
+        ..fileDiffs[_mutable] = details.fileDiffs[_mutable]!.where((file) => file.path != 'q.txt').toList();
+      await reload(tester);
+      await settle(tester);
+      expect(toastText(ignoring), findsOneWidget, reason: 'the same change: Undo still applies');
+
+      await tester.tap(find.bySemanticsIdentifier('inspector-picks-toast-undo'));
+      await settle(tester);
+      expect(inspector.whitespace, DiffWhitespaceSetting.showAll);
+      expect(inspector.isPicked('p.txt'), isTrue, reason: 'picked whole, back whole');
+      expect(inspector.isPicked('q.txt'), isFalse, reason: 'no longer listed');
+      expect(inspector.pickedCount, 1);
+      await unmount(tester);
+    });
+
+    testWidgets('selecting another change takes the toast away; Undo then restores nothing', (tester) async {
+      final toasts = ShellToasts();
+      addTearDown(toasts.dispose);
+      await pump(tester, width: 1000, toasts: toasts);
+      await settle(tester);
+      await tapPart(tester, 0);
+      await fromMenu(tester, DiffWhitespaceSetting.ignoreAll);
+      expect(toastText(ignoring), findsOneWidget);
+      graph.select(_at);
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(toasts.current, isNull);
+      expect(inspector.picksCleared.value, isNull);
+      inspector.undoClearedPicks();
+      await settle(tester);
+      expect(inspector.whitespace, DiffWhitespaceSetting.ignoreAll, reason: 'nothing to undo for this change');
+      graph.select(_mutable);
+      await settle(tester);
+      expect(inspector.pickedCount, 0);
+      await unmount(tester);
+    });
+
+    testWidgets('the tied part picked under -w gives the same split as B and C picked in the exact view (unchanged '
+        'behaviour)', (tester) async {
+      await tester.runAsync(
+        () => settings.update((s) => s.copyWith.general(diffWhitespace: DiffWhitespaceSetting.ignoreAll)),
+      );
+      await pump(tester, width: 1000);
+      await settle(tester);
+      await tapPart(tester, 1);
+      final atW = inspector.composerAction! as GraphSplit;
+      final String? commandAtW = inspector.composerCommand;
+      inspector.clearPicks();
+      await fromMenu(tester, DiffWhitespaceSetting.showAll);
+      await tapPart(tester, 1);
+      await tapPart(tester, 2);
+      final exact = inspector.composerAction! as GraphSplit;
+      expect(exact.hunks!.files.single.hunks.toSet(), <HunkKey>{sB, sC});
+      expect(atW.hunks!.files.single.hunks.toSet(), exact.hunks!.files.single.hunks.toSet());
+      expect(inspector.composerCommand, commandAtW);
       await unmount(tester);
     });
   });

@@ -443,13 +443,14 @@ class _PartBox extends StatelessWidget {
   }
 }
 
-/// A line's look (Story 5.10): its fill, its text ink and its left / right number inks. Context: faint numbers,
-/// muted text. Removed / added: the side's hue for its number and text on the side's fill. Changed: both numbers
-/// in their hue, no fill, `--text` ink. A conflict header: `--text-dim`, no numbers.
+/// A line's look: its fill, its text ink and its left / right number inks. Context: muted text, its
+/// numbers in their side's hue dimmed (`--rem-ln-ctx` / `--add-ln-ctx`), as `jj diff --color-words` prints them.
+/// Removed / added: the side's hue for its number and text on the side's fill. Changed: both numbers in their hue, no
+/// fill, `--text` ink. A conflict header: `--text-dim`, no numbers.
 _Look _lookOf(ZsColors colors, HunkLineKind kind) {
   final Color none = colors.textMuted.withValues(alpha: 0);
   return switch (kind) {
-    HunkLineKind.context => (fill: none, ink: colors.textMuted, left: colors.textFaint, right: colors.textFaint),
+    HunkLineKind.context => (fill: none, ink: colors.textMuted, left: colors.remLnCtx, right: colors.addLnCtx),
     HunkLineKind.added => (fill: colors.addBg, ink: colors.add, left: colors.add, right: colors.add),
     HunkLineKind.removed => (fill: colors.remBg, ink: colors.rem, left: colors.rem, right: colors.rem),
     HunkLineKind.changed => (fill: none, ink: colors.text, left: colors.rem, right: colors.add),

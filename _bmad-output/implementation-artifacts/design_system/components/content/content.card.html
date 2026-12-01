@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="700x760" name="Content" subtitle="FileRow (name first, the tree, calm: quiet words, checkboxes on demand, the conflict glyph), DiffView (copyable path) + DiffHunk (calm: no header, a checkbox per part with its hover bar, unchanged gap rows with ↑ / ↓ / ↕ / Show all, the diff options menu, whitespace ignored as jj diff -w with marked lines, a whitespace gap row and a folded part, word marks on and off, pinned numbers), ProjectRow (incl. moving rows), Kbd" -->
+<!-- @dsCard group="Components" viewport="700x760" name="Content" subtitle="FileRow (name first, the tree, calm: quiet words, checkboxes on demand, the conflict glyph), DiffView (copyable path) + DiffHunk (calm: no header, a checkbox per part with its hover bar, unchanged gap rows with ↑ / ↓ / ↕ / Show all, the diff options menu, whitespace ignored as jj diff -w with marked lines, a whitespace gap row and a folded part, word marks on and off, pinned numbers, context numbers in their side's dimmed hue), ProjectRow (incl. moving rows), Kbd" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -95,7 +95,8 @@
           {/* Story 10.43: no header — one checkbox per part on its first changed row; resting the pointer on it draws the bar on
               every row of the part (the whitespace gap row included); gap rows of unchanged lines, their controls only while the
               pointer or focus is in this pane. Story 10.41: whitespace ignored — exactly jj diff -w's rows; a whitespace gap row
-              with Show / Hide; a part that only re-indents is the same band, hatched, with its checkbox. */}
+              with Show / Hide; a part that only re-indents is the same band, hatched, with its checkbox. Story 10.55: every
+              context row's numbers in their side's hue, dimmed (left --rem-ln-ctx, right --add-ln-ctx), in both modes and layouts. */}
           <DiffHunk mode={mode} selectable parts={wsParts} picked={wsPicked} onTogglePart={(p) => setWsPicked(flip(wsPicked, p))} onExpand={expand("top")}
             onShow={(row) => (row.t === "gap" ? setGapOpen(true) : setFoldOpen(true))} onHide={(row) => (row.t === "gap" ? setGapOpen(false) : setFoldOpen(false))} lines={wsLines}/>
           <DiffHunk mode={mode} selectable picked={hs.a ? [0] : []} onTogglePart={() => setHs({ ...hs, a: !hs.a })} lines={[

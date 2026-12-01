@@ -119,6 +119,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
     required this.addBg,
     required this.rem,
     required this.remBg,
+    required this.remLnCtx,
+    required this.addLnCtx,
     required this.addBgHi,
     required this.addEdge,
     required this.addRing,
@@ -326,6 +328,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
     addBg: Color.fromRGBO(74, 222, 128, .13),
     rem: Color(0xFFF87171),
     remBg: Color.fromRGBO(248, 113, 113, .13),
+    remLnCtx: Color.fromRGBO(248, 113, 113, .45),
+    addLnCtx: Color.fromRGBO(74, 222, 128, .45),
     addBgHi: Color.fromRGBO(74, 222, 128, .18),
     addEdge: Color.fromRGBO(74, 222, 128, .24),
     addRing: Color.fromRGBO(74, 222, 128, .35),
@@ -512,6 +516,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
     addBg: Color.fromRGBO(26, 127, 69, .10),
     rem: Color(0xFFC23A3A),
     remBg: Color.fromRGBO(194, 58, 58, .09),
+    remLnCtx: Color.fromRGBO(194, 58, 58, .60),
+    addLnCtx: Color.fromRGBO(26, 127, 69, .60),
     addBgHi: Color.fromRGBO(26, 127, 69, .14),
     addEdge: Color.fromRGBO(26, 127, 69, .28),
     addRing: Color.fromRGBO(26, 127, 69, .35),
@@ -974,6 +980,13 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--rem-bg` (DS tokens/colors.css:68; paper :103).
   final Color remBg;
 
+  /// `--rem-ln-ctx` (DS tokens/colors.css:73; paper :110): a context line's left number, [rem] dimmed as
+  /// `jj diff --color-words` prints it.
+  final Color remLnCtx;
+
+  /// `--add-ln-ctx` (DS tokens/colors.css:73; paper :110): a context line's right number, [add] dimmed likewise.
+  final Color addLnCtx;
+
   /// `--add-bg-hi` (DS tokens/colors.css:69; paper :104).
   final Color addBgHi;
 
@@ -1328,6 +1341,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
     addBg,
     rem,
     remBg,
+    remLnCtx,
+    addLnCtx,
     addBgHi,
     addEdge,
     addRing,
@@ -1490,6 +1505,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
     Color? addBg,
     Color? rem,
     Color? remBg,
+    Color? remLnCtx,
+    Color? addLnCtx,
     Color? addBgHi,
     Color? addEdge,
     Color? addRing,
@@ -1647,6 +1664,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
     addBg: addBg ?? this.addBg,
     rem: rem ?? this.rem,
     remBg: remBg ?? this.remBg,
+    remLnCtx: remLnCtx ?? this.remLnCtx,
+    addLnCtx: addLnCtx ?? this.addLnCtx,
     addBgHi: addBgHi ?? this.addBgHi,
     addEdge: addEdge ?? this.addEdge,
     addRing: addRing ?? this.addRing,
@@ -1814,6 +1833,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
       addBg: Color.lerp(addBg, other.addBg, t)!,
       rem: Color.lerp(rem, other.rem, t)!,
       remBg: Color.lerp(remBg, other.remBg, t)!,
+      remLnCtx: Color.lerp(remLnCtx, other.remLnCtx, t)!,
+      addLnCtx: Color.lerp(addLnCtx, other.addLnCtx, t)!,
       addBgHi: Color.lerp(addBgHi, other.addBgHi, t)!,
       addEdge: Color.lerp(addEdge, other.addEdge, t)!,
       addRing: Color.lerp(addRing, other.addRing, t)!,
@@ -1977,6 +1998,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
     '--add-bg': addBg,
     '--rem': rem,
     '--rem-bg': remBg,
+    '--rem-ln-ctx': remLnCtx,
+    '--add-ln-ctx': addLnCtx,
     '--add-bg-hi': addBgHi,
     '--add-edge': addEdge,
     '--add-ring': addRing,
@@ -2164,6 +2187,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
           other.addBg == addBg &&
           other.rem == rem &&
           other.remBg == remBg &&
+          other.remLnCtx == remLnCtx &&
+          other.addLnCtx == addLnCtx &&
           other.addBgHi == addBgHi &&
           other.addEdge == addEdge &&
           other.addRing == addRing &&
