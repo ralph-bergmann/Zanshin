@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/epics.md'
   - '{project-root}/_bmad-output/project-context.md'
@@ -40,6 +40,20 @@ deferred:
     location: >-
       app/test/features/graph/graph_inspector_test.dart
     severity: medium
+  - summary: >-
+      Side by side, an orphan row under -w that pairs with an added line of another part may now take the wrong part, so that part's strip breaks and its checkbox may not show.
+    evidence: |-
+      _SideBySideRowList.flush takes `_partOf(left) ?? _partOf(right)`; before 10.55 a removed orphan had no part and the row took the added line's part, now _orphansJoined gives it the part above. Not seen: the story's example has no added line in the orphans' run. Settle with a diffBlockRows fixture where a removed orphan sits right before an added line of a different part, rendered side by side, and a look at real `jj diff -w` output for such a pairing.
+    location: >-
+      app/lib/src/features/graph/inspector_diff_hunk.dart:1173
+    severity: medium (unverified)
+  - summary: >-
+      The regenerated app_localizations.dart follows a newer flutter gen-l10n (material_ui import, GlobalMaterialLocalizations.delegates), and three comments still describe the old output.
+    evidence: |-
+      app/lib/l10n/app_localizations.dart:6,79-87 changed with the toolchain; app/lib/src/l10n/strings.dart:15-16, app/pubspec.yaml:17 and app/l10n.yaml:7-8 still speak of flutter_localizations and flutter/material's deprecated delegate. Whether that dependency and the deprecated_member_use header are still needed is open.
+    location: >-
+      app/lib/src/l10n/strings.dart:15
+    severity: low
 ---
 
 <intent-contract>
@@ -118,6 +132,11 @@ Witnesses:
 - Review fix: "each repository gets its own objects …" (`project_graph_host_test.dart`) now checks the real scope's `graphToasts.inspector` is its `inspector` (`ProjectScope.graphToasts`, a new `@visibleForTesting` getter: the fake repository has no worker handle, so no pick can be made through the real scope). With the provider reverted to `GraphToasts(model, toasts)`: `Expected: same instance as <Instance of 'InspectorViewModel'>  Actual: <null>`.
 - Review fix: the first switch of "a pick under -w is cleared …" now taps the `inspector-diff-options` button, taps the row `diff-options-whitespace-showAll` and closes the menu with Esc (the menu still showed after the row's tap), then reads the part checkboxes.
 - Review fix: `tipUndoPicksCleared` reads "Switches the whitespace mode back and restores the cleared picks."; `flutter gen-l10n` run.
+- Follow-up review (2026-12-01), new tests in the group "Story 10.55: picks across a whitespace-mode switch", each run with one line of the change taken back:
+  - "Undo puts back only the cleared picks: the picks made after the switch go" — without `_picked..clear()` in the restore branch of `_picksForMode`: `Expected: false Actual: <true>  picked after the switch`; without `_partial..clear()`: `Expected: false Actual: <null>  its part was picked after the switch`.
+  - "Undo leaves out a partly picked file the change no longer lists" — without the restore branch's `_remapPartials()`: `Expected: false Actual: <null>  no longer listed`.
+  - "a second switch that clears picks leaves one toast, the newer one; -b reads as ignoring" — with the toast text chosen by `cleared.to != ignoreAll`: `Found 0 widgets with text "Picks cleared — ignoring whitespace …"`. Its "one toast" part also passed with `toasts.dismiss(old)` taken back: the shell's slot replaces a non-staying toast by itself, so that line is witnessed only where the inspector reports none (the two rows below).
+- Follow-up review, red runs for existing tests on lines their entries did not name: "selecting another change takes the toast away …" without `_picksCleared.value = null` in `_graphChanged`: `Expected: null Actual: <Instance of 'ShellToastEntry'>`; "the toast says what the switch did …" without `_picksCleared.value = null` in the nothing-picked branch of `_picksForMode`: `Expected: null Actual: <Instance of 'ShellToastEntry'>`. `_cleared = null` in `_graphChanged` has no test that can fail on it: `undoClearedPicks` also returns on a null `picksCleared`, and the restore checks the key.
 - Updated, not new: "unified on night/paper: two number columns …" now expects `colors.remLnCtx` for a context number (was `colors.textFaint`); "text_field at -w: …" now expects `added null 35 p0`.
 
 Checks:
@@ -128,6 +147,7 @@ Checks:
 - `dart format --set-exit-if-changed app packages/zanshin_ui` — 0 changed.
 - After the review fixes: `cd app && flutter test test/features/graph/graph_inspector_test.dart test/features/home/project_graph_host_test.dart test/l10n` — pass (248). Wider checks left to the orchestrating run.
 - After the review fixes (orchestrating run): `test-dart-analyze` first found `member_ordering` on the new getter (moved below `binding`), then 0 findings; `test-ui-analyze` 0 findings; `cd app && flutter test` — pass (2978, 7 skipped); `project_graph_host_test.dart` — pass; `dart format --set-exit-if-changed app packages/zanshin_ui` — no changes.
+- Follow-up review (2026-12-01, targeted checks only, no `cargo make test`): `cd app && flutter test test/features/graph/graph_inspector_test.dart --plain-name "Story 10.55"` — pass (9); `cd app && flutter test test/features/graph/graph_inspector_test.dart test/features/graph/graph_toasts_test.dart test/features/home/project_graph_host_test.dart` — pass (281); `dart format --set-exit-if-changed app packages/zanshin_ui` — 0 changed (after formatting the new tests once); `cargo make --allow-private test-dart-analyze` — 0 findings. No Rust, FFI or `zanshin_ui` change, so no cargo, codegen, parity or `test-ui-analyze` run.
 - `flutter gen-l10n` and `dart run build_runner build --delete-conflicting-outputs` run in `app/`; their output (`app/lib/l10n/app_localizations*.dart`, `app/lib/main.inject.dart`, `app/test/helpers/test_component.inject.dart`) is in the change.
 
 ## Plan Change Log
@@ -167,6 +187,46 @@ Checks:
   - `[low]` `[reject]` (intent) The toast hold (6 s, pause under the pointer) is untested — the shell's standard hold (`--dur-toast-hold`, 6.5 s; the token wins over prose) is the shell's own tested behaviour.
   - `[false]` `[reject]` (intent) The inspector group was not written test-first — the run rule allows taking the change back for one run; each failure is recorded under Witnesses.
   - `[low]` `[reject]` (intent) The DS card (reading R5b) — same as the blind card row.
+
+### 2026-12-01 — Review pass
+Follow-up pass (dispatch rule: a Witnesses entry whose test cannot fail on its change, or a behaviour change with no entry, is a finding). 32 lens findings (blind 12, edge 3, verification-gap 2, intent 15) plus 3 from the witness audit.
+- verdicts: 35 findings — high 0, medium 5, low 22, false 7, maybe-false 1
+- findings:
+  - `[low]` `[defer]` (blind) The regenerated `app_localizations.dart` carries toolchain drift (material_ui import, `...GlobalMaterialLocalizations.delegates`) — the Flutter master generator changed upstream; the generated file must match it, but `strings.dart:15-16`, `pubspec.yaml:17` and `l10n.yaml:7-8` still describe the old output; deferred with the edge and intent rows of the same root.
+  - `[low]` `[reject]` (blind) `sprint-status.yaml` sets 10.55 to done while the real-app witness waits — the story loop's convention; the open witnesses are in `deferred:` and `deferred-work.md`; no code defect.
+  - `[false]` `[reject]` (blind) The DS says "a plain `Toast` (no tone …)" while the code uses `ZsToastTone.success` — the DS `Toast`'s default tone is success (`Toast.jsx:8`, `tone = "success"`), which is neutral and has no glyph; "no tone" means no tone prop.
+  - `[false]` `[reject]` (blind) The saved picks outlive their toast — `undoClearedPicks` has one caller, the toast's Undo; with the toast gone nothing reaches the record, and the next switch or selection resets it.
+  - `[false]` `[reject]` (blind) Undo during a same-change reload drops the partial picks — `_graphChanged` clears `_summary` only on a key change (which also drops the record) or when stale; a same-change reload keeps it until `_showFetched`, so `hunkable` holds. The stale case is the edge row below.
+  - `[low]` `[reject]` (blind) The context-number test skips opened unchanged lines, which the DS names — `_lookOf` picks the number colours by line kind only, and opened unchanged lines are context-kind lines through the same calls (`inspector_diff_hunk.dart` 877, 1258).
+  - `[low]` `[patch]` (blind) The replacement path of `GraphToasts._picksCleared` (a cleared toast replaced by a newer one) is untested — test "a second switch that clears picks leaves one toast, the newer one; -b reads as ignoring" added; it passed with `toasts.dismiss(old)` taken back (the shell's slot replaces a non-staying toast), recorded under Witnesses.
+  - `[false]` `[reject]` (blind) A leading orphan puts the part's checkbox on an exact-context line, against "on its first changed row" — in the shown `-w` view that row is a changed row, which is what the DS rule names.
+  - `[low]` `[reject]` (blind) Clear only when the two modes give different parts — the intent's matrix requires every switch, `-w ↔ -b` included, to clear; out of scope by the intent.
+  - `[low]` `[reject]` (blind) The cleared state is held twice (`_cleared` and `_picksCleared.value`; `InspectorPicksCleared.from` unused outside) — developer-only; it leaves `_cleared = null` in `_graphChanged` unwitnessable (witness audit row) but no wrong outcome; merging them is a refactor.
+  - `[low]` `[patch]` (blind) A rewritten doc line in `graph_toasts.dart` keeps the story reference "10.12 creates it …" — now "`ProjectModule.graphToasts` provides it for the project window".
+  - `[low]` `[reject]` (blind) The plan's Design Notes describe a pending-restore record the code does not use — about the plan only; the Implementation Notes describe the `_restoring` flag the code uses.
+  - `[maybe-false]` `[defer]` (edge) Side by side, an orphan removed row paired with an added line of another part now takes the orphan's part, breaking the added line's part — would be medium; settle with a side-by-side fixture where a removed orphan sits before an added line of a different part, and with real `jj diff -w` output; deferred (unverified).
+  - `[low]` `[reject]` (edge) Undo while the graph is stale or the change is off the layout drops every cleared pick (`_listed` is empty) — needs Undo within the toast's hold while the graph is stale; the picks are lost, never misapplied; the fix adds a branch.
+  - `[low]` `[defer]` (edge) gen-l10n drift leaves `strings.dart` and `pubspec.yaml` comments wrong — same root as the blind row; deferred together.
+  - `[medium]` `[patch]` (verification-gap) Undo replacing (not merging) picks made after the switch is unpinned — test "Undo puts back only the cleared picks: the picks made after the switch go" added; red without either `..clear()`.
+  - `[medium]` `[patch]` (verification-gap) The restore branch's `_remapPartials()` is untested for partial picks after a reload — test "Undo leaves out a partly picked file the change no longer lists" added; red without the call.
+  - `[low]` `[patch]` (intent) The `-b` direction's toast text is not asserted — asserted in the new replacement test; red with the text chosen by `!= ignoreAll`.
+  - `[low]` `[reject]` (intent) carried — The toast hold (6 s, pause under the pointer) is untested — the shell's standard hold, its own tested behaviour.
+  - `[low]` `[reject]` (intent) An Undo whose write fails is untested — the restore runs on the store's synchronous notify, before any write; swallowing the write error is `setWhitespace`'s existing behaviour.
+  - `[medium]` `[patch]` (intent) Undo restoring partials of a file no longer listed is untested — grouped with the verification-gap `_remapPartials` row; same test.
+  - `[low]` `[reject]` (intent) carried — The Settings switch writes the store, not the Settings control.
+  - `[medium]` `[defer]` (intent) carried — The tied-split witness is not checked against a real worker (already in `deferred:`).
+  - `[low]` `[reject]` (intent) Opened unchanged lines' numbers are not asserted — same as the blind row: kind-only `_lookOf`.
+  - `[false]` `[reject]` (intent) carried — The inspector group was not written test-first.
+  - `[low]` `[defer]` (intent) The regenerated l10n file and inject files change beyond the new strings — the l10n part is the deferred drift row; the inject reorder is `build_runner` output.
+  - `[low]` `[reject]` (intent) `sprint-status.yaml` done with deferred witnesses — same as the blind row.
+  - `[false]` `[reject]` (intent) The 10.41 expectation `added null 35` became `p0` — the orphan rule applied, recorded under "Updated, not new".
+  - `[low]` `[reject]` (intent) carried — Orphan visuals beyond the strip (unpicked grip, hover, a block with no part) are not asserted.
+  - `[medium]` `[defer]` (intent) carried — The real-app Marionette witness is not run.
+  - `[false]` `[reject]` (intent) The production wiring is checked only by identity — the provider decides only which inspector the toasts listen to, and that is what the test checks; the toast behaviour behind it is tested on the same class.
+  - `[low]` `[reject]` (intent) carried — The switch tests use a synthetic example.
+  - `[low]` `[patch]` (witness audit) The entry for "selecting another change takes the toast away …" records a red run with `_picksForMode` taken back, not the selection-move reset it stands for — re-run without `_picksCleared.value = null` in `_graphChanged`: red, recorded.
+  - `[low]` `[patch]` (witness audit) The toast test's nothing-picked branch (no toast, an older toast goes) had no recorded red run — re-run without the empty branch's `_picksCleared.value = null`: red, recorded.
+  - `[low]` `[reject]` (witness audit) `_cleared = null` in `_graphChanged` has no test that can fail on it — the `picksCleared` null check in `undoClearedPicks` and the key check in the restore cover it twice; named under Witnesses; same root as the blind "held twice" row.
 
 ## Design Notes
 
@@ -209,11 +269,14 @@ Status: built
 
 **Review findings.** 30 findings: 5 patched (medium: Undo whole-file/unlisted test, provider wiring test; low: the edge-case Undo rows with them, tooltip wording, the menu switch driven by taps), 3 deferred (real-app Marionette check, DS publish, tied-split witness against a real worker), 22 rejected (6 false, 16 per intent or low) with reasons in the Review Triage Log.
 
-**Follow-up review recommendation:** true — two medium entries were patched (0 high, 2 medium, 3 low patched). Unverified risk: the patches added production surface (`ProjectScope.graphToasts`) and new tests that no review lens has read.
+**Follow-up review pass (2026-12-01).** 35 findings (32 from the four lenses, 3 from the witness audit the dispatch asked for): 7 patched — medium: a test that Undo replaces picks made after the switch, a test that Undo leaves out a partly picked file a reload dropped; low: a test for one toast after two clearing switches with the `-b` text, the story reference in `GraphToasts`' doc, and red runs recorded for two Witnesses entries that named the wrong line. 2 new deferrals, mirrored to `deferred-work.md`: a side-by-side orphan pairing with an added line of another part (medium, unverified) and the gen-l10n toolchain drift with three stale comments (low). Rejected with reasons in the Review Triage Log: 7 false, 13 low or per intent (6 of them carried from the first pass). Files changed: `app/test/features/graph/graph_inspector_test.dart` (three tests), `app/lib/src/features/graph/graph_toasts.dart` (doc line), this plan, `deferred-work.md`.
 
-**Verification.** `cd app && flutter test` pass (2978, 7 skipped); `packages/zanshin_ui` `flutter test` pass (527, parity test included); `test-dart-analyze` and `test-ui-analyze` 0 findings; `dart format --set-exit-if-changed` no changes. Witnesses and their red runs are under Implementation Notes. No `cargo make test` / `test-full` / `coverage` (story-loop gate rule); no Rust changed.
+**Follow-up review recommendation:** false — this follow-up pass patched no high entry (0 high, 2 medium, 5 low patched); the work has converged.
+
+**Verification.** Follow-up pass: the Story 10.55 inspector group pass (9), `graph_inspector_test` + `graph_toasts_test` + `project_graph_host_test` pass (281), `dart format --set-exit-if-changed` no changes, `test-dart-analyze` 0 findings; each new test seen red with its line taken back (Implementation Notes). First pass: `cd app && flutter test` pass (2978, 7 skipped); `packages/zanshin_ui` `flutter test` pass (527, parity test included); `test-dart-analyze` and `test-ui-analyze` 0 findings; `dart format --set-exit-if-changed` no changes. Witnesses and their red runs are under Implementation Notes. No `cargo make test` / `test-full` / `coverage` (story-loop gate rule); no Rust changed.
 
 **Residual risks.**
 - The new number tokens are about 2.3–2.6:1 against the code background (below `--text-faint`), and they have no increased-contrast variant: under Increase contrast the context numbers are dimmer than before. Both follow the values Ralph approved; a contrast variant would be his design call.
 - On @, a whitespace switch that clears a pick turns the composer into "Commit all" (10.51's rule); the toast is the only signal.
 - The real-app check (Marionette, Paper and Night) and the DS publish wait for a console session.
+- Side by side, an orphan row paired with an added line of another part may show the wrong part (deferred, unverified). Undo while the graph is stale drops the cleared picks (rejected as rare).

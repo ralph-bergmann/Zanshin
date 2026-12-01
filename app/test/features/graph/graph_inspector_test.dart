@@ -7179,6 +7179,116 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('Undo puts back only the cleared picks: the picks made after the switch go', (tester) async {
+      const qa = HunkKey(oldStart: 0, oldCount: 1, newStart: 0, newCount: 1);
+      const qb = HunkKey(oldStart: 4, oldCount: 1, newStart: 4, newCount: 1);
+      details
+        ..files[_mutable] = <FileChange>[
+          ...details.files[_mutable]!,
+          const FileChange(path: 'q.txt', kind: FileChangeKind.modified),
+          const FileChange(path: 'r.txt', kind: FileChangeKind.modified),
+        ]
+        ..fileDiffs[_mutable] = <FileDiff>[
+          ...details.fileDiffs[_mutable]!,
+          fileDiff('q.txt', fingerprint: 'fq', sections: const <HunkKey>[qa, qb]),
+          fileDiff('r.txt', fingerprint: 'fr'),
+        ];
+      final toasts = ShellToasts();
+      addTearDown(toasts.dispose);
+      await tester.runAsync(
+        () => settings.update((s) => s.copyWith.general(diffWhitespace: DiffWhitespaceSetting.ignoreAll)),
+      );
+      await pump(tester, width: 1000, toasts: toasts);
+      await settle(tester);
+      await tapPart(tester, 1);
+      await fromMenu(tester, DiffWhitespaceSetting.showAll);
+      expect(inspector.pickedCount, 0);
+
+      // Picked in the exact view: A of p.txt, a part of q.txt, r.txt whole.
+      await tapPart(tester, 0);
+      inspector
+        ..togglePart('q.txt', qb)
+        ..togglePick('r.txt');
+      await settle(tester);
+      expect(inspector.pickedCount, 3);
+
+      await tester.tap(find.bySemanticsIdentifier('inspector-picks-toast-undo'));
+      await settle(tester);
+      expect(inspector.whitespace, DiffWhitespaceSetting.ignoreAll);
+      expect(
+        (
+          inspector.partPicked('p.txt', sA),
+          inspector.partPicked('p.txt', sB),
+          inspector.partPicked('p.txt', sC),
+        ),
+        (false, true, true),
+      );
+      expect(inspector.fileState('q.txt'), isFalse, reason: 'its part was picked after the switch');
+      expect(inspector.isPicked('r.txt'), isFalse, reason: 'picked after the switch');
+      expect(inspector.pickedCount, 1);
+      expect(boxes(tester), <bool?>[false, true], reason: 'the tied part is whole again, not half picked');
+      await unmount(tester);
+    });
+
+    testWidgets('Undo leaves out a partly picked file the change no longer lists', (tester) async {
+      const qa = HunkKey(oldStart: 0, oldCount: 1, newStart: 0, newCount: 1);
+      const qb = HunkKey(oldStart: 4, oldCount: 1, newStart: 4, newCount: 1);
+      details
+        ..files[_mutable] = <FileChange>[
+          ...details.files[_mutable]!,
+          const FileChange(path: 'q.txt', kind: FileChangeKind.modified),
+        ]
+        ..fileDiffs[_mutable] = <FileDiff>[
+          ...details.fileDiffs[_mutable]!,
+          fileDiff('q.txt', fingerprint: 'fq', sections: const <HunkKey>[qa, qb]),
+        ];
+      final toasts = ShellToasts();
+      addTearDown(toasts.dispose);
+      await pump(tester, width: 1000, toasts: toasts);
+      await settle(tester);
+      await tapPart(tester, 0);
+      inspector.togglePart('q.txt', qa);
+      await settle(tester);
+      expect((inspector.partPicked('p.txt', sA), inspector.fileState('q.txt')), (true, null));
+      await fromMenu(tester, DiffWhitespaceSetting.ignoreAll);
+      expect(inspector.pickedCount, 0);
+
+      // A new operation drops q.txt from the change before Undo.
+      details
+        ..files[_mutable] = details.files[_mutable]!.where((file) => file.path != 'q.txt').toList()
+        ..fileDiffs[_mutable] = details.fileDiffs[_mutable]!.where((file) => file.path != 'q.txt').toList();
+      await reload(tester);
+      await settle(tester);
+
+      await tester.tap(find.bySemanticsIdentifier('inspector-picks-toast-undo'));
+      await settle(tester);
+      expect(inspector.whitespace, DiffWhitespaceSetting.showAll);
+      expect(inspector.partPicked('p.txt', sA), isTrue, reason: 'a part picked, back');
+      expect(inspector.fileState('q.txt'), isFalse, reason: 'no longer listed');
+      expect(inspector.pickedCount, 1);
+      await unmount(tester);
+    });
+
+    testWidgets('a second switch that clears picks leaves one toast, the newer one; -b reads as ignoring', (
+      tester,
+    ) async {
+      final toasts = ShellToasts();
+      addTearDown(toasts.dispose);
+      await pump(tester, width: 1000, toasts: toasts);
+      await settle(tester);
+      await tapPart(tester, 0);
+      await fromMenu(tester, DiffWhitespaceSetting.ignoreChangesInAmount);
+      expect(toastText(ignoring), findsOneWidget);
+
+      await tapPart(tester, 0);
+      await fromMenu(tester, DiffWhitespaceSetting.showAll);
+      await tester.pump(const Duration(seconds: 1));
+      expect(toastText(showing), findsOneWidget);
+      expect(toastText(ignoring), findsNothing, reason: 'the older toast went');
+      expect(find.bySemanticsIdentifier('inspector-picks-toast'), findsOneWidget);
+      await unmount(tester);
+    });
+
     testWidgets('selecting another change takes the toast away; Undo then restores nothing', (tester) async {
       final toasts = ShellToasts();
       addTearDown(toasts.dispose);

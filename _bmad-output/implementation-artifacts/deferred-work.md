@@ -3728,3 +3728,12 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **The witness "picking the tied part under `-w` and splitting gives the same file as picking A and B in the exact view" is checked on the composer's split selection only, not against a real worker.** Medium.
   - `app/test/features/graph/graph_inspector_test.dart`, group "Story 10.55: picks across a whitespace-mode switch", compares the `GraphSplit` hunk keys and the command from fake details; no split runs. The tie itself is 10.41's and unchanged here.
   - **Follow-up:** a real-repo test (as in `graph_actions_test.dart`) that splits once with the tied part picked at `-w` and once with both sections picked exactly, and compares the resulting trees.
+
+## Surfaced in the follow-up review of Story 10.55 (bmad-build-auto, 2026-12-01)
+
+- **Side by side, an orphan row under `-w` that pairs with an added line of another part may now take the wrong part, so that part's strip breaks and its checkbox may not show.** Medium (unverified).
+  - `_SideBySideRowList.flush` takes `_partOf(left) ?? _partOf(right)` (`app/lib/src/features/graph/inspector_diff_hunk.dart:1173`); before 10.55 a removed orphan had no part and the row took the added line's part, now `_orphansJoined` (`app/lib/src/features/graph/inspector_diff_view.dart`) gives it the part above. Not seen: the story's example has no added line in the orphans' run, and no real `jj diff -w` output with such a pairing was checked.
+  - **Follow-up:** a `diffBlockRows` fixture with a removed orphan right before an added line of a different part, rendered side by side; if the pairing occurs in real `-w` output, prefer the non-orphan cell's part for the row.
+- **The regenerated `app_localizations.dart` follows a newer `flutter gen-l10n`, and three comments still describe the old output.** Low.
+  - The Flutter master toolchain now writes `import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;` and `...GlobalMaterialLocalizations.delegates` (`app/lib/l10n/app_localizations.dart:6,79-87`); `app/lib/src/l10n/strings.dart:15-16`, `app/pubspec.yaml:17` and `app/l10n.yaml:7-8` still speak of `flutter_localizations` and flutter/material's deprecated delegate.
+  - **Follow-up:** reword those comments, and check whether the `flutter_localizations` dependency and the `deprecated_member_use` header are still needed.

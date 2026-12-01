@@ -20,7 +20,7 @@ import 'graph_view_model.dart';
 /// The graph's toasts (Story 10.23): every published [GraphViewModel.outcome] that toasts per [graphOutcomeEntry], and
 /// each new stale-recovery result or failure of [GraphViewModel.updateStale], shown through [toasts]. With an
 /// [inspector], also each whitespace-mode switch that cleared its picks ([InspectorViewModel.picksCleared]), with Undo;
-/// the toast goes when the inspector reports none any more. 10.12 creates it where it mounts the graph in the project
+/// the toast goes when the inspector reports none any more. `ProjectModule.graphToasts` provides it for the project
 /// window; [dispose] stops listening.
 class GraphToasts {
   /// The toasts of [model], and of [inspector] when given, in [toasts].
