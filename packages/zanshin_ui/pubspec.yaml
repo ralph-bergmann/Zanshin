@@ -11,9 +11,8 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
-  # The generated ZsLocalizations (lib/l10n/, `flutter gen-l10n`) import both; `any` takes flutter_localizations' pin.
-  flutter_localizations:
-    sdk: flutter
+  # The generated ZsLocalizations (lib/l10n/, `flutter gen-l10n`) import it; `any` takes the pin flutter_localizations
+  # sets through material_ui.
   intl: any
   # WHY: the app's Material library is material_ui, whose ThemeMode and ThemeData are distinct types from
   # package:flutter/material.dart's — the theme built here must use the ones the app feeds into MaterialApp.
