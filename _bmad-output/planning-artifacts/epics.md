@@ -13474,6 +13474,40 @@ The label always names the command that runs. The app never shows "Split" while 
 
 ---
 
+### Story 10.55: Picks under `-w` — the grip strip covers every row the view shows as changed, a half-picked part looks half-picked, context numbers keep their side's hue [UI]
+*(Added 2026-12-01, Ralph — console session. Ralph found it on the change `qrxplumm` in the TWMS-Controller repo, file `rule-engine/engine/automation/parse_test.go`.)*
+
+**Design round: open. Ralph clicks through a demo first.** Before any code, an interactive study `design/Whitespace Picks Study.html` (next to `Hunk Grip Study.html`, built with the `design-artifacts` skill) shows exactly this story's example: the hunk below in both modes, with a toggle between "Show all whitespace" and "Ignore all whitespace", working part checkboxes, the grip strip and the line numbers. The picks persist across the toggle, as in the app, so Ralph can try both paths: pick under `-w`, then switch to the exact view; pick only part A in the exact view, then switch to `-w`. The story's code starts only after Ralph approves the study; what he changes in it becomes the scope.
+
+**The example.** The exact hunk is old 141–197 / new 141–159. Its sections include **A** (old 144–170 removed, new 144–146 added) and **B** (old 174–189 removed, new 150–151 added); between them old 171–173 equals new 147–149 (context). Under `-w` jj (and Zanshin, Story 10.41) aligns differently: new 147–149 pair with old 156–158 and new 151–152 with old 163–164, so old 171–173 show as removed. `jj diff -w --color-words` prints the same rows.
+
+**What Ralph found.**
+1. **Red rows without a strip.** Under `-w` old 171–173 show as removed, but they lie in no exact section, so they get no part, no grip strip and no checkbox (`DiffBlock.partOf`, `app/lib/src/features/graph/inspector_diff_view.dart`). The strip has a gap where the view shows a change.
+2. **Picks look inconsistent between the modes.** The whitespace pair `163 151` has its left line in A and its right line in B, so 10.41 ties A and B into one part under `-w` (correct: picking A alone would commit half of a line the view shows as one). Picking under `-w` picks both, and the exact view then shows both picked. Picking only A in the exact view leaves the tied part half-picked under `-w`: the checkbox shows "–", but the strip is drawn fully picked (`_Grip`, `stateOf(part) ?? true`, `app/lib/src/features/graph/inspector_diff_hunk.dart`), so it reads as "everything picked".
+3. **Grey context numbers.** `jj diff --color-words` prints a context line's numbers dimmed in their side's hue (left dim red, right dim green: SGR 2 with 1 / 2), in both modes. Zanshin prints them in `--text-faint` (DS `content.css`: "context faint numbers"). Under `-w` this concerns the whitespace-only pairs too (`164 152`).
+
+**Scope.**
+1. **Rows the ignoring read shows as changed on exact context lines** (old 171–173 here) belong to a part: the part of the nearest rows with a part before and after them. When those are two different parts, the two are tied into one, as 10.41 ties a pair that spans two sections; with a part on one side only, that part. The strip runs through them, and the part's checkbox covers them. Picking the part then commits what the `-w` rows show.
+2. **A half-picked part** (some of its exact sections picked, for example after a pick in the exact view) gets its own look in the grip strip, distinct from picked and from unpicked. The look is decided in the study; the checkbox keeps its "–".
+3. **Context line numbers** are drawn dimmed in their side's hue, as jj does: left `--rem`, right `--add`, each at reduced strength (the exact value is decided in the study, readable in Paper and Night). This applies in both modes and both layouts, to every context line, the whitespace-only pairs under `-w` included. Added, removed and changed lines keep their present number colours. The line fills stay as they are *(Ralph 2026-12-01: only the numbers, no change to the fills)*.
+4. **DS.** DiffHunk: the strip's half-picked state and the context number colour (`content.css`, the DiffHunk card, a DESIGN-SYSTEM-SYNC entry); the publish follows the design-artifacts skill.
+
+**Non-goals.** Changing jj's `-w` alignment or the rows it produces (10.41 stays); `-w` for Split; the line fills.
+
+**Depends on.** 10.41, 10.43 (done).
+
+**Witnesses.**
+- Widget tests built on this story's example (an exact read and a `-w` read with the alignments above):
+  - Under `-w` old 171–173 carry A+B's strip; the strip has no gap from the part's first row to its last.
+  - Picking A+B under `-w` picks A and B in the exact view; picking only A in the exact view shows the `-w` part half-picked in the strip and the checkbox.
+  - Picking the tied part and splitting gives the same file as picking A and B in the exact view.
+  - A context row's numbers use the dimmed side hues in both modes and both layouts; a removed, added and changed row keep theirs.
+- Real app (Marionette): the TWMS-Controller change, both modes, Paper and Night, compared with `design/Whitespace Picks Study.html`.
+
+**Related:** 10.38, 10.41, 10.43.
+
+---
+
 ## Epic 11: Floating app shell (Flutter UI)
 
 > **Granularity:** backlog-level, like Epics 9 and 10. Full acceptance criteria are written per story (via `bmad-create-story`) when it is scheduled.
