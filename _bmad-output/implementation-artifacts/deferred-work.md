@@ -3737,3 +3737,9 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **The regenerated `app_localizations.dart` follows a newer `flutter gen-l10n`, and three comments still describe the old output.** Low.
   - The Flutter master toolchain now writes `import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;` and `...GlobalMaterialLocalizations.delegates` (`app/lib/l10n/app_localizations.dart:6,79-87`); `app/lib/src/l10n/strings.dart:15-16`, `app/pubspec.yaml:17` and `app/l10n.yaml:7-8` still speak of `flutter_localizations` and flutter/material's deprecated delegate.
   - **Follow-up:** reword those comments, and check whether the `flutter_localizations` dependency and the `deprecated_member_use` header are still needed.
+
+## Surfaced in the closing run of Story 10.55 (bmad-build-auto, 2026-12-01)
+
+- **`packages/zanshin_ui`'s generated `zs_localizations.dart` and its `l10n.yaml` still follow the old gen-l10n output; the current toolchain regenerates the file to the `material_ui` shape on `flutter pub get`.** Low.
+  - `packages/zanshin_ui/lib/l10n/zs_localizations.dart:6` imports `flutter_localizations`; `flutter pub get` (Flutter 3.51.0-1.0.pre-456) rewrote it to `material_ui ... show GlobalMaterialLocalizations` and `...GlobalMaterialLocalizations.delegates`. `packages/zanshin_ui/l10n.yaml:7-9` and `pubspec.yaml:14` carry the stale comments the app had (fixed there in f90cdbfc).
+  - **Follow-up:** regenerate `zs_localizations.dart`, and do for `zanshin_ui` what the app's closing run did: drop the `deprecated_member_use` header, check whether its `flutter_localizations` dependency is still needed, reword the comments.
