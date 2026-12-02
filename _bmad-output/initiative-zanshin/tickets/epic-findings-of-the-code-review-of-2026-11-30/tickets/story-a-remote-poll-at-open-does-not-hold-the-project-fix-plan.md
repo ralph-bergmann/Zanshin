@@ -40,6 +40,9 @@ deferred:
     location: >-
       packages/zanshin_core/lib/src/worker/zanshin_worker.dart (_NetworkScheduler)
     severity: low
+    resolved: >-
+      2026-12-02 — decided (Ralph): keep it; reads and mutations both go on beside a poll, network calls and the close
+      still wait.
   - summary: >-
       A network call cancelled while queued keeps its id in `_NetworkScheduler._cancelledWhileQueued` when it never
       reaches `run` (its handle lookup or, new with the poll, its root read refuses).
