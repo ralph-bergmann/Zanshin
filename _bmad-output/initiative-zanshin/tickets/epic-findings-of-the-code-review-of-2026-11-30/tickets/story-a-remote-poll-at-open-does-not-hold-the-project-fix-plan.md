@@ -45,6 +45,9 @@ deferred:
     location: >-
       packages/zanshin_core/lib/src/worker/zanshin_worker.dart (_gitRemoteChanges, _lookUp, _NetworkScheduler.cancel)
     severity: low
+    resolved: >-
+      2026-12-02 — fixed (plan-14-29-closing-run, commit bcb1e206): `_drain` drops the cancel once it dispatched the
+      call.
 ---
 
 <intent-contract>
