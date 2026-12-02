@@ -746,10 +746,21 @@ fn sections_one_and_three(repo: &mut zanshin_jj::Repo) -> (zanshin_jj::ChangeId,
 /// `@`'s `f.txt` selected by `choice` through `select_tree`: `@`'s change id and the tree arm's
 /// selection, its `left` read from `show`.
 fn select_f_txt(repo: &mut zanshin_jj::Repo, choice: FileChoice) -> (zanshin_jj::ChangeId, TreeSelection) {
-    let entry = repo.show(None, None).expect("show @").swap_remove(0);
+    select_f_txt_of(repo, None, choice)
+}
+
+/// `revision`'s (`None`: `@`) `f.txt` selected by `choice` through `select_tree`: its change id and
+/// the tree arm's selection, its `left` read from `show`.
+fn select_f_txt_of(
+    repo: &mut zanshin_jj::Repo,
+    revision: Option<zanshin_jj::ChangeId>,
+    choice: FileChoice,
+) -> (zanshin_jj::ChangeId, TreeSelection) {
+    let revset = revision.as_ref().map(|change| change.0.as_str());
+    let entry = repo.show(revset, None).expect("show the revision").swap_remove(0);
     let tree = repo
         .select_tree(&SelectTreeOptions {
-            revision: None,
+            revision,
             from: None,
             left: entry.parent_tree_ids.clone(),
             files: vec![FileSelection {
@@ -6682,11 +6693,44 @@ fn revert_scenarios() -> Vec<Scenario> {
     ]
 }
 
-/// A squash and a split whose result is conflicted, so `conflict labels` compares what each side
-/// labels it: the squash moves `b.txt`'s change into A, which lacks the file (labels from jj-lib's
-/// squash); the parallel split takes `c.txt` out of the conflicted merge M (the parents' labels).
-/// The labels `squash_split.rs` sets by hand for a path selection do not survive into either
-/// result: `restore_tree`'s merge drops them for every resolved input.
+/// F (`f.txt`: `a` → `f`, made executable) rebased from C onto its sibling E (`a` → `e`): F holds
+/// the conflict `e - a + f`, executable, over E's resolved `e`; `@` is a new commit on C. The diff
+/// editor `zs` writes the left text `e` into the right side, keeping its `+x`: the mode toggle
+/// alone of a conflicted file.
+const CONFLICTED_MODE_TOOL: &[Step] = &[
+    Step::Write("f.txt", "a\n"),
+    Step::Jj(&["new", "-m", "E"]),
+    Step::Write("f.txt", "e\n"),
+    Step::Jj(&["new", "@-", "-m", "F"]),
+    Step::Write("f.txt", "f\n"),
+    Step::Jj(&["util", "snapshot"]),
+    Step::Jj(&["file", "chmod", "x", "f.txt"]),
+    Step::Jj(&["new", "@-"]),
+    Step::Jj(&[
+        "rebase",
+        "-r",
+        "description(substring:\"F\")",
+        "-o",
+        "description(substring:\"E\")",
+    ]),
+    Step::Jj(&["config", "set", "--repo", "merge-tools.zs.program", "\"sh\""]),
+    Step::Jj(&[
+        "config",
+        "set",
+        "--repo",
+        "merge-tools.zs.edit-args",
+        r#"["-c", 'printf "e\n" > "$1/f.txt"', "sh", "$right"]"#,
+    ]),
+];
+
+/// A squash and two splits whose result is conflicted, so `conflict labels` compares what each
+/// side labels it: the squash moves `b.txt`'s change into A, which lacks the file (labels from
+/// jj-lib's squash); the parallel split takes `c.txt` out of the conflicted merge M (the parents'
+/// labels); the parallel split of [`CONFLICTED_MODE_TOOL`]'s F selects only the `+x` of its
+/// conflicted `f.txt`, so the remaining commit is a five-sided conflict that keeps the labels
+/// `squash_split.rs` sets by hand for it. The labels it sets by hand for a squash's path selection
+/// survive into no result: `restore_tree`'s merge drops them for every resolved input, and a tool
+/// selection does not use them.
 fn conflict_result_scenarios() -> Vec<Scenario> {
     vec![
         Scenario {
@@ -6726,6 +6770,31 @@ fn conflict_result_scenarios() -> Vec<Scenario> {
                     let mut argv = verb_argv(s, "split", &[("-r", "M")], &["-m", "first", "--parallel"]);
                     argv.push("c.txt".to_owned());
                     argv
+                },
+            )
+        },
+        Scenario {
+            setup: CONFLICTED_MODE_TOOL,
+            ..simple(
+                "split_parallel_tool_conflict",
+                |repo, _, s| {
+                    let (_, tree) = select_f_txt_of(repo, Some(s.change("F")), FileChoice::ModeAndHunks(Vec::new()));
+                    let options = SplitOptions {
+                        revision: Some(s.change("F")),
+                        tree: Some(tree),
+                        parallel: true,
+                        message: Some(vec!["first".to_owned()]),
+                        ..SplitOptions::default()
+                    };
+                    split_outcome(repo, &options)
+                },
+                |s| {
+                    verb_argv(
+                        s,
+                        "split",
+                        &[("-r", "F")],
+                        &["--tool", "zs", "-m", "first", "--parallel"],
+                    )
                 },
             )
         },

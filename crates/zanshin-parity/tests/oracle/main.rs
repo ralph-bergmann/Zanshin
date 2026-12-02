@@ -504,6 +504,7 @@ parity!(
     revert_root_merge_succeeds => Done,
     squash_conflict => Done,
     split_conflict => Done,
+    split_parallel_tool_conflict => Done,
     rebase_i1_source_insert_before_merge => Done,
     rebase_source_onto_itself_refused => Refused,
     rebase_several_revisions => Done,
@@ -607,7 +608,7 @@ fn assert_one_test_per_scenario(tests: &[&str], defined: &[&str]) {
 fn every_scenario_has_a_test() {
     let tests: Vec<&str> = SCENARIO_IDS.iter().map(|(id, _)| *id).collect();
     assert_one_test_per_scenario(&tests, &defined_id_list());
-    assert_eq!(SCENARIO_IDS.len(), 513);
+    assert_eq!(SCENARIO_IDS.len(), 514);
 }
 
 #[test]
@@ -749,6 +750,28 @@ fn a_description_difference_shows_in_descriptions_without_ids() {
     assert!(found
         .iter()
         .all(|d| !has_commit_id(&d.zanshin) && !has_commit_id(&d.cli)));
+}
+
+/// `jj util snapshot` in `../ws2` records ws2's working copy at the head without writing an
+/// operation: the only difference is the second workspace's working-copy operation.
+#[test]
+fn a_second_workspace_s_working_copy_operation_shows() {
+    test_helpers::pin_test_env();
+    let steps: &[driver::Step] = &[
+        driver::Step::Jj(&["workspace", "add", "../ws2"]),
+        driver::Step::Jj(&["describe", "-m", "moved on"]),
+    ];
+    let (_a, a) = driver::fresh_repo(&["git", "init", "--no-colocate"], &[scenarios::BASE, steps]);
+    let (_b, b) = driver::fresh_repo(&["git", "init", "--no-colocate"], &[scenarios::BASE, steps]);
+    let before_a = state::capture(&a, None);
+    let before_b = state::capture(&b, None);
+    driver::jj(&b.join("..").join("ws2"), &["util", "snapshot"]).ok();
+    let found = compare::compare(
+        &state::capture(&a, Some(&before_a)).aspects,
+        &state::capture(&b, Some(&before_b)).aspects,
+    );
+    let aspects: Vec<&str> = found.iter().map(|d| d.aspect.as_str()).collect();
+    assert_eq!(aspects, ["working-copy operation"]);
 }
 
 #[test]

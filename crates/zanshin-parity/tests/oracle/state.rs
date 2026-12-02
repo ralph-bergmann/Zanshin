@@ -131,7 +131,7 @@ async fn capture_async(root: &Path, before: Option<&State>) -> State {
 
     let mut aspects = commit_aspects(&repo, &order, &commits, &labels, before).await;
     aspects.extend(view_aspects(root, &repo, &labels));
-    let operations = operation_aspects(&repo, &labels, before, &working_copy_operation(root)).await;
+    let operations = operation_aspects(&repo, &labels, before, &working_copy_operations(root)).await;
     aspects.extend(operations.aspects);
     State {
         aspects,
@@ -142,18 +142,26 @@ async fn capture_async(root: &Path, before: Option<&State>) -> State {
     }
 }
 
-/// The operation the default workspace's working copy at `root` is recorded at (hex).
-fn working_copy_operation(root: &Path) -> String {
-    test_helpers::load_workspace(
-        &test_helpers::test_settings(),
-        root,
-        &default_backend_factories(),
-        &jj_lib::default_backend_factories::default_working_copy_factories(),
-    )
-    .expect("load the workspace")
-    .working_copy()
-    .operation_id()
-    .hex()
+/// The operation each workspace's working copy is recorded at (hex): the default workspace at
+/// `root`, then the second workspace `../ws2` when a scenario added it.
+fn working_copy_operations(root: &Path) -> Vec<(&'static str, String)> {
+    [("default", root.to_path_buf()), ("ws2", root.join("..").join("ws2"))]
+        .into_iter()
+        .filter(|(_, dir)| dir.join(".jj").exists())
+        .map(|(name, dir)| {
+            let operation = test_helpers::load_workspace(
+                &test_helpers::test_settings(),
+                &dir,
+                &default_backend_factories(),
+                &jj_lib::default_backend_factories::default_working_copy_factories(),
+            )
+            .expect("load the workspace")
+            .working_copy()
+            .operation_id()
+            .hex();
+            (name, operation)
+        })
+        .collect()
 }
 
 impl State {
@@ -473,21 +481,28 @@ struct OperationAspects {
     wrote_non_snapshot: bool,
 }
 
-/// The operation aspects; `wc_op` (hex) is the operation the working copy is recorded at.
+/// The operation aspects; `wc_ops` names each workspace with the operation (hex) its working
+/// copy is recorded at.
 async fn operation_aspects(
     repo: &ReadonlyRepo,
     labels: &Labels,
     before: Option<&State>,
-    wc_op: &str,
+    wc_ops: &[(&str, String)],
 ) -> OperationAspects {
     let head = repo.operation().clone();
     let new_ops = operations_since(&head, before.map(|state| state.op_head.as_str())).await;
     let names = id_names(labels, before, &new_ops);
-    let wc_op_name = if wc_op == head.id().hex() {
-        "head".to_owned()
-    } else {
-        names.get(wc_op).cloned().unwrap_or_else(|| "op:?".to_owned())
-    };
+    let wc_op_names: Vec<String> = wc_ops
+        .iter()
+        .map(|(workspace, wc_op)| {
+            let name = if *wc_op == head.id().hex() {
+                "head".to_owned()
+            } else {
+                names.get(wc_op).cloned().unwrap_or_else(|| "op:?".to_owned())
+            };
+            format!("{workspace}={name}")
+        })
+        .collect();
     let store = repo.store();
     let mut descriptions = Vec::new();
     let mut attributes = Vec::new();
@@ -514,7 +529,7 @@ async fn operation_aspects(
     aspects.insert("op descriptions", list_or_none(&descriptions));
     aspects.insert("op attributes (except args)", list_or_none(&attributes));
     aspects.insert("op is_snapshot/workspace_name", list_or_none(&metadata));
-    aspects.insert("working-copy operation", wc_op_name);
+    aspects.insert("working-copy operation", list_or_none(&wc_op_names));
     OperationAspects {
         aspects,
         head: head.id().hex(),
