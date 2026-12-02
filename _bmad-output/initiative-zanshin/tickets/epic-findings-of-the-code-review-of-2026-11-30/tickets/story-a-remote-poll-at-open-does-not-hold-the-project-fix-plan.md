@@ -24,6 +24,11 @@ deferred:
       while the poll runs, switch (returns at once, log shows the poll ending jj.cancelled); close and switch during a
       fetch to that remote; ⌘⌫ with Projects key changes nothing. Not run unattended: it drives the real app on the
       user's own project registry, and the app activation and ⌘⌫ need Computer Use, which asks the user for access.
+    resolved: >-
+      2026-12-02 — checked in the running app (Ralph asked for it after the loop; Marionette and Computer Use, test
+      repos, settings restored): the activation's poll ran beside the refresh's reads; a switch during the poll returned
+      at once and the poll ended jj.cancelled, the old handle closed; a switch and a close during a fetch with a Reload
+      queued behind it cancelled the fetch (jj.cancelled) and closed the handle; ⌘⌫ with Projects key changed nothing.
   - summary: >-
       Question for Ralph: the ticket's boundary says "only reads stop waiting behind a poll"; the run lets mutations
       go on beside a poll too (the close still waits). Keep that? (Recommendation: keep it. The poll runs on a
