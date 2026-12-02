@@ -5481,6 +5481,10 @@ final class _NetworkScheduler {
   final Set<int> _polling = {};
   final Map<int, Queue<WorkerCommand>> _waiting = {};
   final Map<int, int> _tokens = {};
+
+  /// Command ids of queued network calls that were cancelled: [run] takes an
+  /// entry when its call starts, [_drain] drops one whose call answered
+  /// without starting.
   final Set<int> _cancelledWhileQueued = {};
   var _inFlight = 0;
   var _shuttingDown = false;
@@ -5558,8 +5562,9 @@ final class _NetworkScheduler {
   }
 
   /// Cancels the network call of [targetCommandId]: its token if it runs, else
-  /// — when it waits in a queue — the token it will start with. Otherwise a
-  /// no-op (finished, unknown, or not a network call).
+  /// — when it waits in a queue — the token it will start with (forgotten if
+  /// the call answers without starting). Otherwise a no-op (finished, unknown,
+  /// or not a network call).
   void cancel(int targetCommandId) {
     final int? token = _tokens[targetCommandId];
     if (token != null) {
@@ -5598,7 +5603,11 @@ final class _NetworkScheduler {
   void _drain(int handleId) {
     final Queue<WorkerCommand>? queue = _waiting[handleId];
     while (queue != null && queue.isNotEmpty && !_waits(queue.first)) {
-      _dispatch(queue.removeFirst());
+      final WorkerCommand command = queue.removeFirst();
+      _dispatch(command);
+      // A call that started took its cancel in [run]; one answered without
+      // starting (its handle or root refused) must not leave it behind.
+      _cancelledWhileQueued.remove(command.commandId);
     }
     if (queue != null && queue.isEmpty) {
       _waiting.remove(handleId);

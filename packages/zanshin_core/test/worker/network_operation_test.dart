@@ -20,14 +20,23 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/config.dart';
-import 'package:zanshin_core/src/ffi/git_fetch_result.dart' show NamedFetchRemotes, PatternFetchRefs;
+import 'package:zanshin_core/src/ffi/git_fetch_result.dart'
+    show
+        DefaultFetchRefs,
+        DefaultFetchRemotes,
+        NamedFetchRemotes,
+        PatternFetchRefs,
+        decodeGitFetchResultEnvelopeInternal;
 import 'package:zanshin_core/src/ffi/git_push_result.dart';
+import 'package:zanshin_core/src/ffi/remote.dart' show decodeRemoteChangesEnvelopeInternal;
 import 'package:zanshin_core/src/worker/network_operation.dart';
 import 'package:zanshin_core/src/worker/repo_event.dart';
 import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_command.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
@@ -214,6 +223,47 @@ void main() {
       await fetch.cancel();
       await expectLater(fetch.result, ffiError('jj.cancelled'));
       await expectLater(queued.result, ffiError('jj.cancelled'));
+    });
+
+    test('a queued fetch cancelled and then refused leaves no cancel behind for its command id', () async {
+      final RepoHandle repo = await repoWithOrigin('a');
+      final RepoHandle other = await repoWithOrigin('b');
+      await slowGit('a', slowAfterGit);
+      final NetworkOperation<Object?> first = repo.gitFetch();
+      await first.progress.first.timeout(const Duration(seconds: 20));
+      // The close and then the fetch queue behind the running fetch: when the fetch's
+      // turn comes its handle is gone, so it answers without ever starting.
+      final Future<void> closed = repo.close();
+      late final int queuedId;
+      final Future<WorkerResponse> queued = worker.sendRaw((id) {
+        queuedId = id;
+        return GitFetchCommand(
+          commandId: id,
+          handleId: repo.handleId,
+          remotes: const DefaultFetchRemotes(),
+          refs: const DefaultFetchRefs(),
+        );
+      });
+      await worker.sendRaw((id) => NetworkCancelCommand(commandId: id, targetCommandId: queuedId));
+      await first.cancel();
+      await expectLater(first.result, ffiError('jj.cancelled'));
+      await closed;
+      final Uint8List refused = ((await queued) as BufferResult).bytes;
+      expect(() => decodeGitFetchResultEnvelopeInternal(refused), ffiError('ffi.invalid_handle'));
+
+      // Ids are never reused by the worker's callers; a reused one is the only way to
+      // see whether the refused call's cancel stayed behind. A stale cancel makes this
+      // poll start cancelled; it must instead reach git.
+      try {
+        decodeRemoteChangesEnvelopeInternal(
+          await worker.send(
+            GitRemoteChangesCommand(commandId: queuedId, handleId: other.handleId, remoteName: 'origin'),
+          ),
+        );
+      } on ZanshinFfiException catch (e) {
+        // The only failure a poll that ran git may have here: the Dart VM reaped git first.
+        expect((e.code, e.context), ('jj.network_error', 'Failed to wait for the git process'));
+      }
     });
 
     test('a remote-change poll cancelled while its git runs is killed and refuses (Story 9.24)', () async {
