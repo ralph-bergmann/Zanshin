@@ -93,6 +93,7 @@ change that breaks them turns a test red.
 - Decision: 2026-12-01 — 14.i: The conflict glyph of file and folder rows and the Conflict flag in the inspector's header use the `conflict` token, as the design system does (T37).
 - Decision: 2026-12-01 — 14.j: jj's rule stays: a name that is a tag and a bookmark means the tag. Settings and the bookmark row show a hint when a tag has the bookmark's name (D31, N5).
 - Decision: 2026-12-01 — 14.k: Mutation testing of the Rust code is measured once, and built so that it can be run again when needed: a `cargo make` task like the ones the repo has, no throwaway code (14.23).
+- Decision: 2026-12-02 — 14.k narrowed: 14.23 builds the task and mutates a sample of three to five verb modules with an estimate of the full run. The full run of `zanshin-jj` is Ralph's, later; its findings get a story of their own.
 - Decision: 2026-12-01 — 14.l: A bookmark on a divergent change behaves as a jj CLI user expects: the row acts on the commit the bookmark points at, as `jj new <bookmark>` does (P11). Story 10.14 (f) said "the first of its commits in the layout"; that was Claude's proposal.
 - Decision: 2026-12-01 — 14.m: The splash stays for at least 1 s, as the spec says; the code has 3 s.
 - Decision: 2026-12-01 — 14.n: Whether an Allow in the push sheet can be taken back is decided when 14.18 is scheduled. Claude first shows Ralph in the design what the case is; he has not met it.

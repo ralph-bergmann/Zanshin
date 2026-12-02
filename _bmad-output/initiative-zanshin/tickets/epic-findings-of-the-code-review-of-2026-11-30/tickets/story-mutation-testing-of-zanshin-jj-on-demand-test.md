@@ -29,12 +29,12 @@ About 80,000 lines of Rust tests are unread (report §12.8), and a green test do
 2. **The settings live in the repo** (R23)
    **Given** the task's settings file
    **When** the task runs
-   **Then** the time limit per mutant and the excluded paths (generated code, the FFI of the cancel module) come from that file, not from the command line.
+   **Then** the time limit per mutant and the excluded paths (the FFI of the cancel module) come from that file, not from the command line.
 
 3. **A missing tool says how to get it** (R23)
    **Given** `cargo-mutants` is not installed
    **When** `cargo make mutants` runs
-   **Then** it stops with the install command, as `gate-sweep` does for `cargo-sweep`
+   **Then** it stops with a non-zero exit and names the install command `cargo install --locked cargo-mutants`, the way `gate-sweep` names the install command for `cargo-sweep`
    **And** `docs/development-setup.md` names the tool and its install command.
 
 4. **The gate does not run it** (R23)
@@ -76,5 +76,6 @@ About 80,000 lines of Rust tests are unread (report §12.8), and a green test do
 ## Notes
 
 - Related: 14.10, 14.11, 14.21, 14.22.
+- The gate's first matching rule wins, and the `.cargo/` prefix plans every step today; a settings file there needs its own rule before that one.
 - Decision: 2026-12-02 — Ralph installs `cargo-mutants` (`cargo install --locked cargo-mutants`) before the story runs; the story run installs nothing.
 - Decision: 2026-12-02 — the story runs a sample of three to five verb modules and estimates the full run; the full run of `zanshin-jj` is Ralph's, later, and its findings get a story of their own. This narrows item 4 of the entry ("the first run covers `zanshin-jj`").
