@@ -47,5 +47,5 @@ export declare namespace ImmutablePage {
   /** the set in words, for the navigation row's hint ("jj’s default (trunk, tags, remote bookmarks you don’t track)") */
   function summary(config: ImmutableConfig): string;
   /** the [revset-aliases] block exactly as written to .jj/repo/config.toml */
-  function toml(config: ImmutableConfig, trunkName?: string): string;
+  function toml(config: ImmutableConfig): string;
 }

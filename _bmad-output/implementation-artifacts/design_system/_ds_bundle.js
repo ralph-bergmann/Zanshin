@@ -5115,7 +5115,7 @@ function ImmutablePage({
     className: "zs-imm-out"
   }, /*#__PURE__*/React.createElement("pre", {
     className: "zs-imm-toml"
-  }, "[revset-aliases]\n", trunkName !== "main" ? '"trunk()" = ' + zsTomlStr(trunkName) + "\n" : "", /*#__PURE__*/React.createElement("b", null, '"immutable_heads()"'), " = " + zsTomlStr(expr)), count != null && /*#__PURE__*/React.createElement("div", {
+  }, "[revset-aliases]\n", /*#__PURE__*/React.createElement("b", null, '"immutable_heads()"'), " = " + zsTomlStr(expr)), count != null && /*#__PURE__*/React.createElement("div", {
     className: "zs-imm-sum"
   }, /*#__PURE__*/React.createElement("span", {
     className: "zs-imm-n"
@@ -5143,7 +5143,7 @@ ImmutablePage.summary = config => zsImmSummary({
   ...ZS_IMM_DEFAULTS,
   ...(config || {})
 });
-ImmutablePage.toml = (config, trunkName = "main") => "[revset-aliases]\n" + (trunkName !== "main" ? '"trunk()" = ' + zsTomlStr(trunkName) + "\n" : "") + '"immutable_heads()" = ' + zsTomlStr(ImmutablePage.expr(config));
+ImmutablePage.toml = (config) => "[revset-aliases]\n" + '"immutable_heads()" = ' + zsTomlStr(ImmutablePage.expr(config));
 Object.assign(__ds_scope, { ImmutablePage });
 })(); } catch (e) { __ds_ns.__errors.push({ path: "components/settings/ImmutablePage.jsx", error: String((e && e.message) || e) }); }
 

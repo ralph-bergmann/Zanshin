@@ -104,7 +104,7 @@ export function ImmutablePage({ config, onChange, trunkName = "main", project = 
       </SettingsGroup>
       <SettingsGroup title="Result" bare>
         <div className="zs-imm-out">
-          <pre className="zs-imm-toml">{"[revset-aliases]\n"}{trunkName !== "main" ? '"trunk()" = ' + zsTomlStr(trunkName) + "\n" : ""}<b>{'"immutable_heads()"'}</b>{" = " + zsTomlStr(expr)}</pre>
+          <pre className="zs-imm-toml">{"[revset-aliases]\n"}<b>{'"immutable_heads()"'}</b>{" = " + zsTomlStr(expr)}</pre>
           {count != null && (
             <div className="zs-imm-sum">
               <span className="zs-imm-n"><HatchSwatch /><span><b>{count}</b> {count === 1 ? "change is" : "changes are"} immutable</span></span>
@@ -125,4 +125,4 @@ ImmutablePage.builtins = ZS_IMM_BUILT.map(([key, fn, name]) => ({ key, fn, name 
 ImmutablePage.expr = (config) => zsImmExpr({ ...ZS_IMM_DEFAULTS, ...(config || {}) });
 ImmutablePage.isDefault = (config) => ImmutablePage.expr(config) === "builtin_immutable_heads()";
 ImmutablePage.summary = (config) => zsImmSummary({ ...ZS_IMM_DEFAULTS, ...(config || {}) });
-ImmutablePage.toml = (config, trunkName = "main") => "[revset-aliases]\n" + (trunkName !== "main" ? '"trunk()" = ' + zsTomlStr(trunkName) + "\n" : "") + '"immutable_heads()" = ' + zsTomlStr(ImmutablePage.expr(config));
+ImmutablePage.toml = (config) => "[revset-aliases]\n" + '"immutable_heads()" = ' + zsTomlStr(ImmutablePage.expr(config));
