@@ -1017,7 +1017,7 @@ title = "A remote poll at open does not hold the project [fix]"
 description = '''
 *(Added 2026-12-02, Ralph — found in the running app after the story loop 14.3/14.18/14.20.)*
 
-**Motivation.** On the first open after the app started, a repository whose remote never answers ran its remote poll (`zanshin_git_remote_changes`) one second after the open, before the card reads. Every call on that handle waited behind it: the cards stayed skeletons, and a project switch waited 75 s, until the poll failed with `jj.network_error` (the TCP timeout). The switch did not cancel the poll. A switch during a later poll did cancel it (`jj.cancelled`). This is a gap in Story 14.3's A1: closing or switching must not wait on the network.
+**Motivation.** On the first open after the app started, a repository whose remote never answers ran its remote poll (`zanshin_git_remote_changes`) when the app became active, one second after the open, before the card reads. Every call on that handle waited behind it: the cards stayed skeletons, and a project switch waited 75 s, until the poll failed with `jj.network_error` (the TCP timeout). The switch did not cancel the poll. A switch during a later poll did cancel it (`jj.cancelled`). This is a gap in Story 14.3's A1: closing or switching must not wait on the network.
 
 **Scope.**
 1. Reproduce first, with a repository whose origin is `ssh://git@10.255.255.1/x.git`.
