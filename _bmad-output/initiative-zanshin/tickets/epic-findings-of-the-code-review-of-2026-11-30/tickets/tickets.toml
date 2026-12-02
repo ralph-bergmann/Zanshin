@@ -263,7 +263,7 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-24-stand-ins-checked-against-the-real-thing"
-notes = ["The config stand-in has no quoting rule of its own after 14.20 (decision 2026-12-01: it records the bytes it was sent; read-back tests use a real worker). This entry's verify (\"with the config stand-in's old quoting rule put back, the conformance test fails\") needs rewording when 14.24 is refined."]
+notes = ["The config stand-in has no quoting rule of its own after 14.20 (decision 2026-12-01: it records the bytes it was sent; read-back tests use a real worker). This entry's verify (\"with the config stand-in's old quoting rule put back, the conformance test fails\") needs rewording when 14.24 is refined.", "Stand-in shape: ralph() in push_sheet_test.dart and _gitSwitcherPlan in widgetbook/folders/sync.dart keep main@origin untracked without an ancestry class; the bridge sends a class when both targets are single commits — deferred by Story 14.18: kept because the Track fix-it test needs the unclassified shape; give that test its own fixture and classify the rest."]
 
 [[entry]]
 id = 1

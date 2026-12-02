@@ -21,7 +21,10 @@ warnings: [oversized]
 deferred:
   - 'DS publish (design-artifacts A, then B for canvas 6sAzL5mDcVpWXevbTcempu): refused by the permission classifier. The repo edits stay (PushDialog.jsx, _ds_bundle.js, PushDialog.prompt.md, both push cards, readme Sync line); the built tree is ready from build_ds.py. The published bundle.js would also carry 14.3''s unpublished ConfirmDialog code, so publish together with its README, index.d.ts and the Window card.'
   - 'Visual check in the running app (push a change without a description from the sheet against a local bare remote): not done. The app opens a project only through the Projects window''s native folder picker, which Marionette cannot drive, and the run is unattended. The catalogue check (sync/push-sheet/git-switcher: Allow off, on, taken back) was done and matches the DS card.'
-  - '14.24 (stand-in conformance): ralph() in push_sheet_test.dart and _gitSwitcherPlan in widgetbook/folders/sync.dart keep main@origin untracked without an ancestry class (the shape of a target that is not a single commit); the bridge sends a class when both targets are single commits. Kept because the Track fix-it test needs the unclassified shape.'
+  - summary: >-
+      14.24 (stand-in conformance): ralph() in push_sheet_test.dart and _gitSwitcherPlan in widgetbook/folders/sync.dart keep main@origin untracked without an ancestry class (the shape of a target that is not a single commit); the bridge sends a class when both targets are single commits. Kept because the Track fix-it test needs the unclassified shape.
+    resolved: >-
+      2026-12-02 — handed on: noted on 14.24 (stand-in conformance).
   - summary: >-
       With keyboard focus on a row checkbox or a chip of the push sheet, Return toggles that control instead of pushing; question for Ralph whether Zs checkboxes and chips should leave Return to the sheet's default button (macOS convention), which criterion 4's literal "focus on any of its controls" would need.
     evidence: |-
