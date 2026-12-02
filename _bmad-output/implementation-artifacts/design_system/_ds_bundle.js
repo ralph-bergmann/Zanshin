@@ -4925,15 +4925,43 @@ const ZS_IMM_DEFAULTS = {
   bookmarks: [],
   custom: ""
 };
-const zsImmSym = n => /^[\w./@+-]+$/.test(n) ? n : '"' + n.replace(/"/g, '\\"') + '"';
-const zsTomlStr = s => s.includes('"') ? "'" + s + "'" : '"' + s + '"';
+// A name as jj prints a revset symbol (format_symbol, dsl/src/revset_parser.rs @ v0.47.1): plain when it is a revset
+// identifier (dsl/src/revset.pest), else a
+// string literal with jj's escapes — the app's jjRevsetSymbol.
+const zsImmEsc = {
+  '"': '\\"',
+  "\\": "\\\\",
+  "\t": "\\t",
+  "\r": "\\r",
+  "\n": "\\n",
+  "\0": "\\0"
+};
+const zsImmSym = n => /^[\p{XID_Continue}_*/]+(?:(?:\.|-+|\+)[\p{XID_Continue}_*/]+)*$/u.test(n) ? n : '"' + n.replace(/[\0-\x1f"\\\x7f]/g, ch => zsImmEsc[ch] || "\\x" + ch.charCodeAt(0).toString(16).padStart(2, "0")) + '"';
+// A TOML string as the app writes it (tomlString): "…" unless it holds ", \, tab or a control character; then '…'
+// unless it holds ' or a control character but tab; else an escaped "…".
+const zsTomlEsc = {
+  '"': '\\"',
+  "\\": "\\\\",
+  "\b": "\\b",
+  "\t": "\\t",
+  "\n": "\\n",
+  "\f": "\\f",
+  "\r": "\\r"
+};
+function zsTomlStr(s) {
+  const ctl = /[\0-\x08\x0a-\x1f\x7f]/.test(s);
+  if (!ctl && !/["\\\t]/.test(s)) return '"' + s + '"';
+  if (!ctl && !s.includes("'")) return "'" + s + "'";
+  return '"' + s.replace(/[\0-\x1f"\\\x7f]/g, ch => zsTomlEsc[ch] || "\\u" + ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")) + '"';
+}
+// Joined with | (the lowest precedence), so no term needs parentheses: the custom revset goes in as typed.
 function zsImmExpr(c) {
   const on = ZS_IMM_BUILT.filter(([k]) => c[k]);
   const parts = on.length === ZS_IMM_BUILT.length ? ["builtin_immutable_heads()"] : on.map(b => b[1]);
-  (c.bookmarks || []).forEach(b => parts.push(zsImmSym(b)));
+  (c.bookmarks || []).forEach(b => parts.push("present(" + zsImmSym(b) + ")"));
   if (c.others) parts.push("(trunk().. & ~mine())");
   const cu = (c.custom || "").trim();
-  if (cu) parts.push(/[\s|&~]/.test(cu) && !/^\(.*\)$/.test(cu) ? "(" + cu + ")" : cu);
+  if (cu) parts.push(cu);
   return parts.length ? parts.join(" | ") : "none()";
 }
 function zsImmSummary(c) {
@@ -5033,7 +5061,7 @@ function ImmutablePage({
     key: b,
     kind: "filter",
     mono: true,
-    warning: tags.includes(b) ? "A tag is named " + b + " too. jj reads present(" + b + ") as the tag." : undefined,
+    warning: tags.includes(b) ? "A tag is named " + b + " too. jj reads present(" + zsImmSym(b) + ") as the tag." : undefined,
     onRemove: () => set({
       bookmarks: c.bookmarks.filter(x => x !== b)
     })
