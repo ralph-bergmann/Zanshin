@@ -85,6 +85,7 @@ button.zs-chip--add:hover,.zs-chip--add.st-hover{border-style:solid;background:v
 button.zs-chip--add:active,.zs-chip--add.st-press{border-style:solid;background:var(--fl-on);color:var(--text)}
 .zs-chip--filter{padding:0 3px 0 9px;gap:4px;background:var(--fl-on);color:var(--text)}
 .zs-chip-l{min-width:0;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.zs-chip-warn{display:grid;place-items:center;flex-shrink:0;color:var(--warn)}
 .zs-chip-x{width:20px;height:20px;display:grid;place-items:center;flex-shrink:0;padding:0;border:0;border-radius:var(--radius-tag);background:none;color:var(--text-dim);cursor:default;transition:background var(--dur-hover) var(--ease-state),color var(--dur-hover) var(--ease-state)}
 .zs-chip-x:hover{background:var(--fl-on);color:var(--text)}
 .zs-chip-x:active{background:var(--fl-press)}

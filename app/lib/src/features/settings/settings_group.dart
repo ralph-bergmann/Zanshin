@@ -44,16 +44,19 @@ class SettingsGroup extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
+                  // One wrapper type for every row, keyed by the row's key: a keyed row keeps its element (and its
+                  // state) when a row before it comes or goes.
                   for (var i = 0; i < children.length; i++)
-                    if (i == 0)
-                      children[i]
-                    else
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border(top: BorderSide(color: colors.flBorder)),
-                        ),
-                        child: children[i],
+                    DecoratedBox(
+                      key: switch (children[i].key) {
+                        final Key key => ValueKey<Key>(key),
+                        null => null,
+                      },
+                      decoration: BoxDecoration(
+                        border: i == 0 ? null : Border(top: BorderSide(color: colors.flBorder)),
                       ),
+                      child: children[i],
+                    ),
                 ],
               ),
             ),

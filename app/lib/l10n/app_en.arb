@@ -2339,6 +2339,11 @@
     "description": "VoiceOver reading of a remote row: its name and its fetch URL (credentials hidden).",
     "placeholders": {"name": {"type": "String", "example": "origin"}, "url": {"type": "String", "example": "git@github.com:ralph/myapp.git"}}
   },
+  "settingsRemoteRowPush": "{name}, {url}, push {pushUrl}",
+  "@settingsRemoteRowPush": {
+    "description": "VoiceOver reading of a remote row whose push URL differs from its fetch URL: its name, fetch URL and push URL (credentials hidden).",
+    "placeholders": {"name": {"type": "String", "example": "upstream"}, "url": {"type": "String", "example": "https://github.com/acme/myapp.git"}, "pushUrl": {"type": "String", "example": "git@github.com:ralph/myapp.git"}}
+  },
   "settingsRemoteMore": "More for {name}",
   "@settingsRemoteMore": {
     "description": "VoiceOver name of a remote row's ••• button.",
@@ -2525,6 +2530,11 @@
   "@settingsImmutableTagsNamed": {
     "description": "The Tags switch's hint naming this repository's tags (or settingsImmutableNoneHere).",
     "placeholders": {"names": {"type": "String", "example": "v1.0.0, v1.4.2"}}
+  },
+  "settingsImmutableChipTag": "A tag is named {name} too. jj reads present({symbol}) as the tag.",
+  "@settingsImmutableChipTag": {
+    "description": "Tooltip and VoiceOver hint of a bookmark chip on the Immutable commits page whose name a local tag also has: jj resolves the chip's present(…) term to the tag.",
+    "placeholders": {"name": {"type": "String", "example": "v1.0"}, "symbol": {"type": "String", "example": "v1.0"}}
   },
   "settingsImmutableRemoteBookmarksNamed": "Fetched, but not yours to rewrite: {names}.",
   "@settingsImmutableRemoteBookmarksNamed": {

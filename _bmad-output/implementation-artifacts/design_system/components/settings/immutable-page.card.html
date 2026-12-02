@@ -24,7 +24,7 @@
     </Window>
   );
   function Demo() {
-    const [cfg, setCfg] = React.useState({ ...ImmutablePage.defaults, others: true, bookmarks: ["release/1.1.0-rc1"], custom: 'description(glob:"hotfix:*") | heads(remote_bookmarks())' });
+    const [cfg, setCfg] = React.useState({ ...ImmutablePage.defaults, others: true, bookmarks: ["release/1.1.0-rc1", "v1.4.2"], custom: 'description(glob:"hotfix:*") | heads(remote_bookmarks())' });
     const [trunk, setTrunk] = React.useState("main");
     const def = ImmutablePage.defaults;
     return (
@@ -48,10 +48,10 @@
           </Shell>
         </div>
         <div>
-          <p className="cap"><b>2 · The page</b> — inside the Project tab; the window's title becomes “Immutable commits”. Shown changed: a bookmark, other people's changes and a custom revset with a term the preview can't evaluate — so <b>Reset to jj's default</b> appears. Every change applies at once; the graph re-hatches.</p>
+          <p className="cap"><b>2 · The page</b> — inside the Project tab; the window's title becomes “Immutable commits”. Shown changed: two bookmarks (<b>v1.4.2</b> is a tag's name too, so its chip warns: jj reads <code>present(v1.4.2)</code> as the tag), other people's changes and a custom revset with a term the preview can't evaluate — so <b>Reset to jj's default</b> appears. Every change applies at once; the graph re-hatches.</p>
           <Shell title="Immutable commits">
             <ImmutablePage config={cfg} onChange={setCfg} project="MyApp" trunkName={trunk} onBack={() => {}}
-              tags={["v1.0.0", "v1.4.2"]} remoteBookmarks={["release/1.5.x@origin"]} bookmarks={["develop", "docs/api-reference", "release/1.1.0-rc1", "exp/riverpod-3"]}
+              tags={["v1.0.0", "v1.4.2"]} remoteBookmarks={["release/1.5.x@origin"]} bookmarks={["develop", "docs/api-reference", "release/1.1.0-rc1", "exp/riverpod-3", "v1.4.2"]}
               count={cfg.others ? 14 : 3} heads={["main", "v1.0.0", "v1.4.2", ...cfg.bookmarks, ...(cfg.custom.trim() ? ["custom revset"] : []), ...(cfg.others ? ["9 changes by others"] : [])]}
               unknown={/heads\(remote_bookmarks\(\)\)/.test(cfg.custom) ? ["heads(remote_bookmarks())"] : []}/>
           </Shell>

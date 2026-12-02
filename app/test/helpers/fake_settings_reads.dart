@@ -7,12 +7,19 @@ import 'package:zanshin/src/features/settings/immutable_heads.dart';
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
-/// The Settings window's repository reads for tests: two remotes, `origin` the default fetch remote, `main` and `dev`
-/// on it; [count], [errors] and [members] scripted. The remote verbs log their call in [verbs] and change [remoteList]
-/// unless [verbError] fails them; an add answers [addWarnings].
+/// The Settings window's repository reads for tests: two remotes, `origin` the default fetch remote, `main`, `dev` and
+/// `c++20` on it; [count], [errors] and [members] scripted. As jj, a revset count resolves only what the test
+/// registered in [resolves] (the page's own count is registered), and refuses everything else. The remote verbs log
+/// their call in [verbs] and change [remoteList] unless [verbError] fails them; an add answers [addWarnings].
 class FakeSettingsReads implements SettingsRepoReads {
+  /// The Immutable commits count's expression.
+  static const immutableCountExpression = '::immutable_heads() ~ root()';
+
   /// Expressions whose count is an error.
   final errors = <String, ZanshinFfiException>{};
+
+  /// Expressions jj resolves, each to [count].
+  final resolves = <String>{immutableCountExpression};
 
   /// Each revset's members; an unscripted revset fails like an unread repository.
   final members = <String, List<RevsetMember>>{};
@@ -34,6 +41,9 @@ class FakeSettingsReads implements SettingsRepoReads {
 
   /// While set, a remote verb waits for it.
   Completer<void>? verbGate;
+
+  /// While set, a revset count waits for it (the recount after a remote verb's re-read, for one).
+  Completer<void>? countGate;
 
   /// While set, a remote verb fails with it.
   ZanshinFfiException? verbError;
@@ -91,22 +101,31 @@ class FakeSettingsReads implements SettingsRepoReads {
   Future<List<String>> defaultPushRemotes() async => const <String>['upstream'];
 
   @override
-  Future<List<String>> remoteBookmarks(String remote) async => const <String>['main', 'dev'];
+  Future<List<String>> remoteBookmarks(String remote) async => const <String>['main', 'dev', 'c++20'];
 
   @override
-  Future<List<String>> localBookmarks() async => const <String>['develop', 'main'];
+  Future<List<String>> localBookmarks() async => const <String>['c++20', 'develop', 'main'];
 
   @override
-  Future<RevsetCounts> revsetCounts(List<String> expressions, {required int cap}) async => RevsetCounts(
-    <RevsetCount>[
-      for (final String expression in expressions)
-        if (errors[expression] case final ZanshinFfiException error)
-          RevsetCount(n: 0, capped: false, error: error)
-        else
-          count,
-    ],
-    const <ZanshinWarning>[],
-  );
+  Future<RevsetCounts> revsetCounts(List<String> expressions, {required int cap}) async {
+    await countGate?.future;
+    return RevsetCounts(
+      <RevsetCount>[
+        for (final String expression in expressions)
+          if (errors[expression] case final ZanshinFfiException error)
+            RevsetCount(n: 0, capped: false, error: error)
+          else if (resolves.contains(expression))
+            count
+          else
+            RevsetCount(
+              n: 0,
+              capped: false,
+              error: ZanshinFfiException('jj.revset_resolution_error', "Revision `$expression` doesn't exist"),
+            ),
+      ],
+      const <ZanshinWarning>[],
+    );
+  }
 
   @override
   Future<List<RevsetMember>> revsetMembers(String revset) async =>

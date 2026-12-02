@@ -31,10 +31,13 @@ class AppMarker extends StatelessWidget {
 /// window controllers, none of which a widget test can reach — the interface
 /// exists so the sequencing can be tested without them.
 class FakeBootWindowHost implements BootWindowHost {
-  FakeBootWindowHost({this.failOnOpenMain = false});
+  FakeBootWindowHost({this.failOnOpenMain = false, this.failOnOpenSplash = false});
 
   /// Stands in for a window layer that cannot open a window at all.
   final bool failOnOpenMain;
+
+  /// Stands in for a window layer that cannot open the splash window.
+  final bool failOnOpenSplash;
 
   final calls = <String>[];
 
@@ -56,6 +59,9 @@ class FakeBootWindowHost implements BootWindowHost {
     this.status = status;
     this.version = version;
     calls.add('splash');
+    if (failOnOpenSplash) {
+      throw StateError('the engine refused the splash window');
+    }
   }
 
   @override
@@ -381,6 +387,71 @@ void main() {
             .having((r) => r.error, 'error', isA<StateError>()),
       ),
     );
+  });
+
+  /// Starts a slow boot on [host] that answers [app] (with [onShown]) once it completes; records the log; [finished]
+  /// turns true when the sequence's run completes.
+  Future<List<LogRecord>> startSlow(
+    WidgetTester tester,
+    FakeBootWindowHost host,
+    Completer<Widget> app,
+    ValueChanged<bool> finished, {
+    AsyncCallback? onShown,
+  }) async {
+    final records = <LogRecord>[];
+    final StreamSubscription<LogRecord> logs = Logger.root.onRecord.listen(records.add);
+    addTearDown(logs.cancel);
+    await tester.pumpWidget(const SizedBox.shrink());
+    unawaited(
+      ZanshinBootSequence(host: host)
+          .run((_) async => BootFirstWindow(content: await app.future, onShown: onShown))
+          .then((_) => finished(true)),
+    );
+    return records;
+  }
+
+  testWidgets('a splash window that cannot open is logged at SEVERE; the main window still opens, nothing dismissed', (
+    tester,
+  ) async {
+    final host = FakeBootWindowHost(failOnOpenSplash: true);
+    final app = Completer<Widget>();
+    var finished = false;
+    final List<LogRecord> records = await startSlow(tester, host, app, (done) => finished = done);
+
+    await tester.pump(splashIndicatorDelay + splashIndicatorMinShow + _tick);
+    app.complete(const AppMarker());
+    await flush(tester);
+
+    expect(host.calls, <String>['splash', 'main']);
+    expect(finished, isTrue);
+    expect(records, severeFailureOf<StateError>());
+  });
+
+  testWidgets('a main window that cannot open still dismisses the splash that came up; onShown does not run', (
+    tester,
+  ) async {
+    final host = FakeBootWindowHost(failOnOpenMain: true);
+    final app = Completer<Widget>();
+    var finished = false;
+    final List<LogRecord> records = await startSlow(
+      tester,
+      host,
+      app,
+      (done) => finished = done,
+      onShown: () async => host.calls.add('shown'),
+    );
+
+    await tester.pump(splashIndicatorDelay + splashIndicatorMinShow + _tick);
+    app.complete(const AppMarker());
+    await flush(tester);
+
+    expect(host.calls, <String>['splash', 'main', 'dismiss']);
+    expect(finished, isTrue);
+    expect(records, severeFailureOf<StateError>());
+  });
+
+  test('a splash that came up stays at least one second', () {
+    expect(splashIndicatorMinShow, const Duration(seconds: 1));
   });
 
   testWidgets('the boot steps show up in the splash status line, and a failure leaves the last one standing', (

@@ -105,7 +105,8 @@ class SettingsGeneralTab extends StatelessWidget {
         _DiffsGroup(vm: vm, general: general),
         _EditorGroup(vm: vm, editor: general.editor, detect: editors),
         _IdentityGroup(vm: vm),
-        authorFacts.create(vm: vm),
+        // Not a child while it shows nothing: the Column would put its spacing before an empty box.
+        if (vm.workingCopyAuthor != null) authorFacts.create(vm: vm),
       ],
     );
   }
@@ -463,7 +464,7 @@ class _IdentityGroup extends StatelessWidget {
                 error: vm.errors[key],
                 register: vm.registerFlush,
                 unregister: vm.unregisterFlush,
-                onCommit: (text) => vm.setConfig(ConfigScope.user, key, text),
+                onCommit: (text) => vm.setString(ConfigScope.user, key, text),
               ),
             ),
           ),

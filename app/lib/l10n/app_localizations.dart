@@ -4984,6 +4984,12 @@ abstract class AppLocalizations {
   /// **'{name}, {url}'**
   String settingsRemoteRow(String name, String url);
 
+  /// VoiceOver reading of a remote row whose push URL differs from its fetch URL: its name, fetch URL and push URL (credentials hidden).
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {url}, push {pushUrl}'**
+  String settingsRemoteRowPush(String name, String url, String pushUrl);
+
   /// VoiceOver name of a remote row's ••• button.
   ///
   /// In en, this message translates to:
@@ -5445,6 +5451,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Released versions: {names}.'**
   String settingsImmutableTagsNamed(String names);
+
+  /// Tooltip and VoiceOver hint of a bookmark chip on the Immutable commits page whose name a local tag also has: jj resolves the chip's present(…) term to the tag.
+  ///
+  /// In en, this message translates to:
+  /// **'A tag is named {name} too. jj reads present({symbol}) as the tag.'**
+  String settingsImmutableChipTag(String name, String symbol);
 
   /// The remote bookmarks switch's hint naming this repository's untracked remote bookmarks (or settingsImmutableNoneHere).
   ///

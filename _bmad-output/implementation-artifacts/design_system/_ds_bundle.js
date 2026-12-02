@@ -628,6 +628,7 @@ Object.assign(__ds_scope, { IconButton });
 try { (() => {
 function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
 // Chip — small pressable tokens. kind: toggle (on/off, e.g. "Aa" match case) · not (the "~" negation: on = red) · filter (a value with ✕) · add (dashed, "+ author")
+// A filter chip's `warning`: a --warn tag glyph before its ✕, the sentence as its tooltip and accessible description.
 function Chip({
   kind = "toggle",
   on = false,
@@ -637,6 +638,7 @@ function Chip({
   label,
   mono = false,
   icon,
+  warning,
   size = "md",
   disabled,
   title,
@@ -648,13 +650,21 @@ function Chip({
   const cls = ["zs-chip", "zs-chip--" + kind, size === "sm" && "zs-chip--sm", mono && "is-mono", on && "is-on", className].filter(Boolean).join(" ");
   if (kind === "filter") return /*#__PURE__*/React.createElement("span", _extends({
     className: cls,
-    title: title
+    title: title,
+    "aria-description": warning
   }, rest), icon && /*#__PURE__*/React.createElement(__ds_scope.Icon, {
     name: icon,
     size: "sm"
   }), /*#__PURE__*/React.createElement("span", {
     className: "zs-chip-l"
-  }, text), /*#__PURE__*/React.createElement("button", {
+  }, text), warning && /*#__PURE__*/React.createElement("span", {
+    className: "zs-chip-warn",
+    title: warning,
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
+    name: "tag",
+    size: "sm"
+  })), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "zs-chip-x",
     "aria-label": "Remove " + (typeof text === "string" ? text : "filter"),
@@ -5023,6 +5033,7 @@ function ImmutablePage({
     key: b,
     kind: "filter",
     mono: true,
+    warning: tags.includes(b) ? "A tag is named " + b + " too. jj reads present(" + b + ") as the tag." : undefined,
     onRemove: () => set({
       bookmarks: c.bookmarks.filter(x => x !== b)
     })

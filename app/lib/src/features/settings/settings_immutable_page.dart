@@ -8,6 +8,7 @@ import 'package:zanshin_core/zanshin_core.dart' show RevsetCount;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import '../graph/graph_layout.dart' show jjRevsetSymbol;
 import '../graph/hatch_swatch.dart';
 import '../graph/immutable_reasons.dart' show builtinImmutableHeads, immutableBuiltins;
 import 'immutable_heads.dart';
@@ -169,7 +170,9 @@ class _AlsoGroup extends StatelessWidget {
             error: vm.errors[immutableHeadsKey],
             register: vm.registerFlush,
             unregister: vm.unregisterFlush,
-            validate: (text) async => text.trim().isEmpty ? null : vm.revsetError(text.trim()),
+            // The alias as it would be written: a term can parse alone and still not within it.
+            validate: (text) async =>
+                text.trim().isEmpty ? null : vm.revsetError(heads.copyWith(custom: text.trim()).compose()),
             onCommit: (text) => vm.writeImmutable(heads.copyWith(custom: text.trim())),
           ),
         ),
@@ -190,6 +193,7 @@ class _BookmarksRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final List<String> bookmarks = heads.bookmarks;
+    final List<String> tags = vm.builtinMatches['tags()'] ?? const <String>[]; // l10n-ignore: jj's revset
     final choices = <String>[
       for (final String name in vm.bookmarks)
         if (!bookmarks.contains(name)) name,
@@ -208,6 +212,8 @@ class _BookmarksRow extends StatelessWidget {
               label: name,
               kind: ZsChipKind.filter,
               mono: true,
+              // jj resolves a symbol to a tag before a bookmark, so `present(name)` locks the tag.
+              warning: tags.contains(name) ? s.settingsImmutableChipTag(name, jjRevsetSymbol(name)) : null,
               identifier: 'settings-immutable-chip-$name',
               onRemove: () => write(heads.copyWith(bookmarks: <String>[...bookmarks.where((b) => b != name)])),
             ),

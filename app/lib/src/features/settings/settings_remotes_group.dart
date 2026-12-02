@@ -74,9 +74,12 @@ class _SettingsRemotesGroupState extends State<SettingsRemotesGroup> {
 }
 
 /// What the Remotes group does beside showing it: the open form, the open ••• menu, the rows' and Add remote…'s focus.
-/// Notifies when a form or a menu opens or closes.
+/// Notifies when a form or a menu opens or closes. A form whose remote leaves the list (its rename landed, or another
+/// window removed it) closes.
 class _RemotesController extends ChangeNotifier {
-  _RemotesController(this.vm);
+  _RemotesController(this._vm) {
+    _vm.addListener(_remotesChanged);
+  }
 
   final _more = <String, FocusNode>{};
   final _menus = <String, ZsMenuController>{};
@@ -84,14 +87,24 @@ class _RemotesController extends ChangeNotifier {
   /// Add remote…'s focus.
   final add = FocusNode(debugLabel: 'add remote');
 
-  /// The view model; the group's State swaps it when it gets another one.
-  SettingsViewModel vm;
+  SettingsViewModel _vm;
 
   /// The open form and the remote it edits (null for Add).
   ({_Mode mode, String? of})? form;
 
   /// The remote whose ••• menu is open.
   String? menuOpen;
+
+  /// The view model; the group's State swaps it when it gets another one.
+  SettingsViewModel get vm => _vm;
+
+  set vm(SettingsViewModel next) {
+    if (identical(next, _vm)) {
+      return;
+    }
+    _vm.removeListener(_remotesChanged);
+    _vm = next..addListener(_remotesChanged);
+  }
 
   /// The ••• button's focus of the remote [name].
   FocusNode moreOf(String name) => _more.putIfAbsent(name, () => FocusNode(debugLabel: 'remote $name more'));
@@ -130,6 +143,7 @@ class _RemotesController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _vm.removeListener(_remotesChanged);
     for (final FocusNode node in _more.values) {
       node.dispose();
     }
@@ -138,6 +152,16 @@ class _RemotesController extends ChangeNotifier {
     }
     add.dispose();
     super.dispose();
+  }
+
+  /// The form's remote left the list: the form goes, so a remote later added under that name opens no form. A form
+  /// whose run is still waiting cannot call its own done once the row is gone.
+  void _remotesChanged() {
+    final String? of = form?.of;
+    if (of != null && !_vm.remoteList.any((remote) => remote.name == of)) {
+      form = null;
+      notifyListeners();
+    }
   }
 }
 
@@ -253,7 +277,9 @@ class _RemoteLabel extends StatelessWidget {
     return Semantics(
       container: true,
       identifier: 'settings-remote-$name',
-      label: s.settingsRemoteRow(name, url ?? s.settingsRemoteNoFetchUrl),
+      label: push == null
+          ? s.settingsRemoteRow(name, url ?? s.settingsRemoteNoFetchUrl)
+          : s.settingsRemoteRowPush(name, url ?? s.settingsRemoteNoFetchUrl, push),
       child: ExcludeSemantics(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

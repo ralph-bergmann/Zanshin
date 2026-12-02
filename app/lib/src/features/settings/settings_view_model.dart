@@ -12,7 +12,7 @@ import 'package:zanshin_ui/zanshin_ui.dart' show ZsMenuController;
 
 import '../graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
 import '../graph/graph_actions.dart' show jjCommand;
-import '../graph/graph_layout.dart' show jjRefSymbol;
+import '../graph/graph_layout.dart' show jjRefSymbol, jjRevsetSymbol;
 import '../graph/graph_view_model.dart' show GraphViewModel;
 import '../graph/immutable_reasons.dart' show builtinImmutableHeads, immutableBuiltins;
 import '../graph/project_files.dart' show DetectEditors;
@@ -134,7 +134,7 @@ class SettingsViewModel extends ChangeNotifier {
   /// The remotes a push without `--remote` uses.
   var pushDefault = const <String>[];
 
-  /// The trunk choices: the default fetch remote's bookmarks as `<name>@<remote>`.
+  /// The trunk choices: the default fetch remote's bookmarks as `<name>@<remote>` ([trunkChoice]).
   var trunkChoices = const <String>[];
 
   /// The local bookmarks (the Immutable commits page's chips).
@@ -302,6 +302,10 @@ class SettingsViewModel extends ChangeNotifier {
     return true;
   }
 
+  /// [setConfig] with [text] as a TOML string, so jj stores the text as written: `jj config set` reads a value that
+  /// parses as TOML (`Jane Doe [C]` is no string, `"my trunk"` loses its quotes) as that value.
+  Future<bool> setString(ConfigScope scope, String name, String text) => setConfig(scope, name, tomlString(text));
+
   /// `jj config unset --<scope> NAME`; true when it landed. A failure is the key's [errors] entry.
   Future<bool> unsetConfig(ConfigScope scope, String name) async {
     try {
@@ -330,7 +334,7 @@ class SettingsViewModel extends ChangeNotifier {
         (alias == builtinImmutableHeads && effective(immutableHeadsKey, project: true) == null)) {
       return Future<bool>.value(true);
     }
-    return setConfig(ConfigScope.repo, immutableHeadsKey, alias);
+    return setString(ConfigScope.repo, immutableHeadsKey, alias);
   }
 
   /// Reset to jj's default: unsets the alias at repo scope.
@@ -616,7 +620,7 @@ class SettingsViewModel extends ChangeNotifier {
       final String? remote = fetch.firstOrNull;
       final trunk = remote == null
           ? const <String>[]
-          : <String>[for (final String name in await reads.remoteBookmarks(remote)) '$name@$remote'];
+          : <String>[for (final String name in await reads.remoteBookmarks(remote)) trunkChoice(name, remote)];
       if (generation != _generation) {
         return;
       }
@@ -820,6 +824,9 @@ class RepoSettingsReads implements SettingsRepoReads {
     ];
   }
 }
+
+/// The trunk choice for [remote]'s bookmark [name], as jj's `format_remote_symbol` spells `name@remote`.
+String trunkChoice(String name, String remote) => '${jjRevsetSymbol(name)}@${jjRevsetSymbol(remote)}';
 
 /// The text of an [error] for a row.
 String settingsErrorText(ZanshinFfiException error) => error.context ?? error.code;

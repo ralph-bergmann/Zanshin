@@ -71,7 +71,7 @@ export function ImmutablePage({ config, onChange, trunkName = "main", project = 
         <SettingsRow label="Other people’s changes" hint="Everything after trunk() that isn’t yours. What’s below them is locked too, your own changes included." configKey="trunk().. & ~mine()">{sw("others", "Other people’s changes")}</SettingsRow>
         <SettingsRow label="Bookmarks" hint="A release or shared branch you never rewrite." stack>
           <div className="zs-imm-chips">
-            {c.bookmarks.map((b) => <Chip key={b} kind="filter" mono onRemove={() => set({ bookmarks: c.bookmarks.filter((x) => x !== b) })}>{b}</Chip>)}
+            {c.bookmarks.map((b) => <Chip key={b} kind="filter" mono warning={tags.includes(b) ? "A tag is named " + b + " too. jj reads present(" + b + ") as the tag." : undefined} onRemove={() => set({ bookmarks: c.bookmarks.filter((x) => x !== b) })}>{b}</Chip>)}
             <span className="zs-imm-add" ref={addRef} title={choices.length ? undefined : "Every bookmark is in already"}>
               <Chip kind="add" disabled={!choices.length} aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding(!adding)}>Bookmark…</Chip>
               {adding && (

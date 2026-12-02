@@ -4,8 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_chip.dart';
+import 'package:zanshin_ui/src/controls/zs_tooltip.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
+import 'package:zanshin_ui/src/icons/zanshin_icon.dart';
 
 import '../helpers/controls.dart';
 import '../helpers/icon_registry.dart';
@@ -69,6 +71,34 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a filter chip with a warning: a --warn tag glyph before its ✕, the sentence as tooltip and hint', (
+    tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    const sentence = 'A tag is named main too.';
+    await tester.pumpWidget(
+      _host(
+        ZsChip(label: 'main', kind: ZsChipKind.filter, onRemove: () {}, warning: sentence, identifier: 'chip'),
+      ),
+    );
+    final Finder glyph = find.descendant(of: find.byType(ZsChip), matching: find.byType(ZanshinIcon));
+    expect(tester.widgetList<ZanshinIcon>(glyph).map((icon) => (icon.name, icon.color)), <(String, Color?)>[
+      (ZI.tag, c.warn),
+      (ZI.close, c.textDim),
+    ]);
+    expect(tester.getRect(glyph.first).right, lessThanOrEqualTo(tester.getRect(glyph.last).left), reason: 'before ✕');
+    expect(tester.widget<ZsTooltip>(find.byType(ZsTooltip)).message, sentence);
+    expect(
+      tester.getSemantics(find.bySemanticsIdentifier('chip')),
+      isSemantics(label: 'main', hint: sentence),
+    );
+
+    await tester.pumpWidget(_host(ZsChip(label: 'main', kind: ZsChipKind.filter, onRemove: () {})));
+    expect(find.byType(ZsTooltip), findsNothing, reason: 'no warning, no glyph');
+    expect(find.descendant(of: find.byType(ZsChip), matching: find.byType(ZanshinIcon)), findsOneWidget);
+    handle.dispose();
+  });
+
   testWidgets('an add chip is a dashed --border-strong pill that turns solid with --fl-hover', (tester) async {
     var added = 0;
     await tester.pumpWidget(_host(ZsChip(label: 'Add rule', kind: ZsChipKind.add, onPressed: () => added++)));
@@ -120,6 +150,6 @@ void main() {
 }
 
 Widget _host(Widget chip, {ZsAppearance appearance = const ZsAppearance()}) =>
-    zsHost(chip, appearance: appearance, icons: true);
+    zsHost(chip, appearance: appearance, icons: true, overlay: true);
 
 Color? _textColor(WidgetTester tester, String label) => tester.widget<Text>(find.text(label)).style?.color;

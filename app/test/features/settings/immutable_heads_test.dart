@@ -31,6 +31,55 @@ void main() {
       expect(const ImmutableHeads(builtins: <String>{}).compose(), 'none()');
     });
 
+    test("compose quotes a chip that is no revset identifier, as jj's format_symbol does", () {
+      const heads = ImmutableHeads(bookmarks: <String>['c++20', 'foo-', 'a@b', 'main', 'feature/x-1.2+b']);
+      expect(
+        heads.compose(),
+        'builtin_immutable_heads() | present("c++20") | present("foo-") | present("a@b") | present(main) '
+        '| present(feature/x-1.2+b)',
+      );
+    });
+
+    test("parse: a chip only in the page's own spelling; everything else stays custom", () {
+      expect(
+        ImmutableHeads.parse('present(main) | present("c++20") | present("a\\"b\\\\c")'),
+        const ImmutableHeads(builtins: <String>{}, bookmarks: <String>['main', 'c++20', 'a"b\\c']),
+      );
+      for (final term in <String>[
+        'present("main"@"origin")',
+        'present(main@origin)',
+        'present(c++20)',
+        'present( "x"  )',
+        'present( main )',
+        "present('c++20')",
+        'present("main")',
+        'present("")',
+        'present("a\\x")',
+      ]) {
+        expect(
+          ImmutableHeads.parse(term),
+          ImmutableHeads(builtins: const <String>{}, custom: term),
+          reason: term,
+        );
+      }
+      expect(
+        ImmutableHeads.parse('c++20 | main', bookmarks: const <String>['c++20', 'main']),
+        const ImmutableHeads(builtins: <String>{}, bookmarks: <String>['main'], custom: 'c++20'),
+        reason: 'a bare known name that is no identifier is no chip',
+      );
+    });
+
+    test('an alias the page wrote parses and composes back to the same text', () {
+      for (final heads in const <ImmutableHeads>[
+        ImmutableHeads(bookmarks: <String>['c++20', 'foo-', 'a@b', 'main', 'q"b\\s\t\u0001']),
+        ImmutableHeads(builtins: <String>{'trunk()'}, bookmarks: <String>['my branch'], others: true, custom: 'x'),
+      ]) {
+        final String alias = heads.compose();
+        expect(ImmutableHeads.parse(alias), heads, reason: alias);
+        expect(ImmutableHeads.parse(alias).compose(), alias);
+      }
+    });
+
     test('parse maps the terms onto the controls; unset is the default', () {
       expect(
         ImmutableHeads.parse('builtin_immutable_heads() | present(develop) | heads(foo)'),
@@ -79,6 +128,36 @@ void main() {
       "'"
       r'b\"c\\d"',
     );
+  });
+
+  test('tomlString: a backslash or a tab is a literal string, another control an escaped basic string', () {
+    expect(tomlString(r'a\b'), r"'a\b'");
+    expect(tomlString('a\tb'), "'a\tb'");
+    expect(tomlString('Jane Doe [C]'), '"Jane Doe [C]"');
+    expect(tomlString('"my trunk"'), '\'"my trunk"\'');
+    expect(
+      tomlString("it's\\"),
+      r'"it'
+      "'"
+      r's\\"',
+    );
+    expect(tomlString('a\nb\r\u0000\u007f\b\f'), r'"a\nb\r\u0000\u007F\b\f"');
+  });
+
+  test('tomlStringValue reads back what tomlString writes', () {
+    for (final text in <String>[
+      '',
+      'main',
+      'Jane Doe [C]',
+      '"my trunk"',
+      r'a\b',
+      'a\tb',
+      'a\'b"c\\d',
+      "it's\\",
+      'line\nbreak\r\u0000\u001f\u007f\b\f\t\'"\\é😀',
+    ]) {
+      expect(tomlStringValue(tomlString(text)), text, reason: tomlString(text));
+    }
   });
 
   test('tomlStringValue reads basic and literal strings; anything else is null', () {

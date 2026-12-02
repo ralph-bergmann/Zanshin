@@ -233,7 +233,12 @@ void main() {
       expect(await details.diffContext(), (lines: 7, fromRepo: true));
       env.configEntries[diffContextKey] = <ConfigEntry>[entry('4', ConfigValueSource.workspace)];
       expect(await details.diffContext(), (lines: 4, fromRepo: true));
-      env.configEntries[diffContextKey] = <ConfigEntry>[userThree];
+      env
+        ..configEntries[diffContextKey] = <ConfigEntry>[userThree]
+        // What jj lists after the write: the user layer holds the value sent.
+        ..onConfigSet = (_, name, value) => env.configEntries[name] = <ConfigEntry>[
+          entry(value, ConfigValueSource.user),
+        ];
       var writes = 0;
       void count() => writes++;
       env.configWrites.addListener(count);

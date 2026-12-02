@@ -350,7 +350,17 @@ class _ConfigFilePageController extends ChangeNotifier {
       return;
     }
     focus.requestFocus();
-    text.selection = TextSelection.collapsed(offset: math.min(range.start, text.text.length));
+    final int offset = math.min(range.start, text.text.length);
+    text.selection = TextSelection.collapsed(offset: offset);
+    // A selection set in code does not scroll the editor; once the frame has laid it out, the caret is brought into
+    // the well's view (its scroll views are the editor's ancestors).
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!_disposed) {
+          focus.context?.findAncestorStateOfType<EditableTextState>()?.bringIntoView(TextPosition(offset: offset));
+        }
+      })
+      ..ensureVisualUpdate();
   }
 
   @override
@@ -420,7 +430,15 @@ class _ConfigFilePageController extends ChangeNotifier {
     } on ZanshinFfiException {
       return;
     }
-    if (_disposed || file.text == _saved) {
+    if (_disposed) {
+      return;
+    }
+    if (file.text == _saved) {
+      // The file is back to the saved text: an earlier change's notice no longer holds.
+      if (disk != null) {
+        disk = null;
+        notifyListeners();
+      }
       return;
     }
     if (dirty && file.text != text.text) {

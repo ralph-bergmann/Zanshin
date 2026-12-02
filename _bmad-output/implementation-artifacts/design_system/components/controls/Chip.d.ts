@@ -10,6 +10,8 @@ export interface ChipProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonEle
   label?: React.ReactNode;
   mono?: boolean;
   icon?: string;
+  /** filter: a --warn tag glyph before the ✕, this sentence as its tooltip and the chip's accessible description */
+  warning?: string;
   size?: "md" | "sm";
   children?: React.ReactNode;
 }

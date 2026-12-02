@@ -18,6 +18,7 @@ import 'zs_control_core.dart';
 import 'zs_control_text.dart';
 import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
+import 'zs_tooltip.dart';
 
 /// A small pressable token for rule building and filters (DS components/controls/Chip.{d.ts,jsx,prompt.md};
 /// controls.css:69-89): 26 (sm 22), padding 0 10, gap 5, radius `--radius-chip`, 500 `--fs-md` (mono `--fs-id`) in
@@ -33,7 +34,7 @@ import 'zs_lerp_builder.dart';
 ///
 /// A Tab stop each (the ring outside, the ✕'s inside); Space / ↩ toggle; the filter chip's ✕ is its own Tab stop and
 /// Delete / Backspace on the chip remove it. VoiceOver: toggle and not are buttons with a toggled state; filter
-/// reads its value, its ✕ "Remove ‹label›".
+/// reads its value (and its [warning] as the hint), its ✕ "Remove ‹label›".
 class ZsChip extends StatelessWidget implements ZsControl {
   /// A chip labelled [label].
   const ZsChip({
@@ -45,6 +46,7 @@ class ZsChip extends StatelessWidget implements ZsControl {
     this.onRemove,
     this.mono = false,
     this.icon,
+    this.warning,
     this.size = ZsChipSize.md,
     this.statesController,
     this.identifier,
@@ -77,6 +79,10 @@ class ZsChip extends StatelessWidget implements ZsControl {
 
   /// A `ZI` glyph before the label (sm).
   final String? icon;
+
+  /// A filter chip's warning: a `--warn` tag glyph before its ✕ with this sentence as tooltip; VoiceOver reads the
+  /// sentence as the chip's hint. Only a filter chip takes one.
+  final String? warning;
 
   /// md or sm.
   final ZsChipSize size;
@@ -118,6 +124,7 @@ class ZsChip extends StatelessWidget implements ZsControl {
         button: kind == ZsChipKind.filter ? null : true,
         toggled: _toggle ? on : null,
         label: label,
+        hint: warning,
       ),
       excludeChildSemantics: kind != ZsChipKind.filter,
       ring: ZsRingPlacement.outside,
@@ -218,6 +225,13 @@ class _ChipContent extends StatelessWidget {
             ),
           ),
         ),
+        if (chip.warning case final String warning when kind == ZsChipKind.filter)
+          ZsTooltip(
+            message: warning,
+            child: ExcludeSemantics(
+              child: ZanshinIcon(ZI.tag, size: ZsIconSize.sm, color: ZsColors.of(context).warn),
+            ),
+          ),
         if (kind == ZsChipKind.filter) _RemoveButton(label: chip.label, onPressed: remove),
       ],
     );

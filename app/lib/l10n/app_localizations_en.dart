@@ -3368,6 +3368,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String settingsRemoteRowPush(String name, String url, String pushUrl) {
+    return '$name, $url, push $pushUrl';
+  }
+
+  @override
   String settingsRemoteMore(String name) {
     return 'More for $name';
   }
@@ -3622,6 +3627,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String settingsImmutableTagsNamed(String names) {
     return 'Released versions: $names.';
+  }
+
+  @override
+  String settingsImmutableChipTag(String name, String symbol) {
+    return 'A tag is named $name too. jj reads present($symbol) as the tag.';
   }
 
   @override

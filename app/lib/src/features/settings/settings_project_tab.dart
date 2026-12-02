@@ -139,7 +139,8 @@ class SettingsProjectTab extends StatelessWidget {
         ),
         _HistoryGroup(vm: vm, onImmutableCommits: onImmutableCommits),
         _ProjectIdentityGroup(vm: vm),
-        authorFacts.create(vm: vm),
+        // Not a child while it shows nothing: the Column would put its spacing around an empty box.
+        if (vm.workingCopyAuthor != null) authorFacts.create(vm: vm),
         SettingsGroup(
           title: s.settingsViewState,
           children: <Widget>[
@@ -212,9 +213,12 @@ class _HistoryGroup extends StatelessWidget {
               register: vm.registerFlush,
               unregister: vm.unregisterFlush,
               validate: (text) async => text.trim().isEmpty ? null : vm.revsetError(text),
-              onCommit: (text) => text.trim().isEmpty
+              // An empty field removes the repo's own trunk; without one there is nothing to remove (jj refuses).
+              onCommit: (text) => text.trim().isNotEmpty
+                  ? vm.setString(ConfigScope.repo, trunkKey, text.trim())
+                  : vm.hasRepoValue(trunkKey)
                   ? vm.unsetConfig(ConfigScope.repo, trunkKey)
-                  : vm.setConfig(ConfigScope.repo, trunkKey, text.trim()),
+                  : Future<bool>.value(true),
             ),
           ),
         SettingsRow(
@@ -253,7 +257,7 @@ class _ProjectIdentityGroup extends StatelessWidget {
             value: ownEmail,
             onChanged: (on) => unawaited(
               on
-                  ? vm.setConfig(
+                  ? vm.setString(
                       ConfigScope.repo,
                       SettingsKeys.userEmail,
                       vm.stringValue(SettingsKeys.userEmail, project: true) ?? '',
@@ -274,7 +278,7 @@ class _ProjectIdentityGroup extends StatelessWidget {
                 identifier: 'settings-project-email',
                 register: vm.registerFlush,
                 unregister: vm.unregisterFlush,
-                onCommit: (text) => vm.setConfig(ConfigScope.repo, SettingsKeys.userEmail, text),
+                onCommit: (text) => vm.setString(ConfigScope.repo, SettingsKeys.userEmail, text),
               ),
             ),
           ),
@@ -440,6 +444,6 @@ class _TrunkRow extends StatelessWidget {
 /// Writes a picked [choice] to `trunk()` unless the row shows it already.
 void _setTrunk(SettingsViewModel vm, String shown, String choice) {
   if (choice != shown && choice.isNotEmpty) {
-    unawaited(vm.setConfig(ConfigScope.repo, trunkKey, choice));
+    unawaited(vm.setString(ConfigScope.repo, trunkKey, choice));
   }
 }

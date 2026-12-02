@@ -3,7 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryMouseButton;
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderEditable, RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +14,7 @@ import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show GeneralSettings;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsScrollArea;
 
 import '../../helpers/icon_registry.dart';
 import '../../helpers/settings_rig.dart';
@@ -329,6 +330,44 @@ void main() {
       expect(errorRow, findsNothing);
     });
 
+    testWidgets('a refused Save and Show bring a marked spot out of view onto the screen', (tester) async {
+      final rig = SettingsRig(tester);
+      final draft = '${'a = 1\n' * 200}${'k' * 300} = bad';
+      final int spot = draft.length - 3;
+      rig.env.configFileWriteFailure = ZanshinFfiException('jj.config_parse_error', '$spot..${spot + 3}\ninvalid');
+      await rig.openConfig();
+      await rig.edit(draft);
+      final Finder well = find.ancestor(of: rig.editor, matching: find.byType(ZsScrollArea));
+      final EditableTextState editor = tester.state<EditableTextState>(rig.editor);
+      Rect caret() {
+        final RenderEditable box = editor.renderEditable;
+        return MatrixUtils.transformRect(
+          box.getTransformTo(null),
+          box.getLocalRectForCaret(TextPosition(offset: spot)),
+        );
+      }
+
+      // Both scroll views back to the start: the spot, at the end of the last line, is out of view.
+      Future<void> scrollHome() async {
+        for (final ScrollableState scrollable in tester.stateList<ScrollableState>(
+          find.descendant(of: well, matching: find.byType(Scrollable)),
+        )) {
+          scrollable.position.jumpTo(0);
+        }
+        await rig.settle();
+      }
+
+      await scrollHome();
+      expect(tester.getRect(well).contains(caret().center), isFalse, reason: 'the setup');
+
+      await rig.tap('settings-config-save');
+      expect(tester.getRect(well).contains(caret().center), isTrue, reason: 'the refused Save');
+
+      await scrollHome();
+      await rig.tap('settings-config-show');
+      expect(tester.getRect(well).contains(caret().center), isTrue, reason: 'Show');
+    });
+
     testWidgets('a parse error without a span and another failure show "Not saved" and the text, nothing marked', (
       tester,
     ) async {
@@ -475,6 +514,31 @@ void main() {
       expect(rig.editorText, 'd = 4\n');
       expect(staleNotice, findsNothing);
       expect(find.text('Edited'), findsNothing);
+    });
+
+    testWidgets('a change on disk and back to the saved text drops the notice; the draft and saved text stay', (
+      tester,
+    ) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfig();
+      final StreamController<void> disk = rig.env.fileChangeControllers[_userPath]!;
+      addTearDown(disk.close);
+      await rig.edit('c = 3\n');
+
+      final Map<ConfigScope, String> texts = rig.env.configFileTexts;
+      texts[ConfigScope.user] = 'd = 4\n';
+      disk.add(null);
+      await rig.settle();
+      final Finder staleNotice = rig.id('settings-config-stale');
+      expect(staleNotice, findsOneWidget);
+
+      texts[ConfigScope.user] = _userText;
+      disk.add(null);
+      await rig.settle();
+      expect(staleNotice, findsNothing);
+      expect(rig.editorText, 'c = 3\n');
+      await rig.tap('settings-config-revert');
+      expect(rig.editorText, _userText, reason: 'the saved text is still the file');
     });
 
     testWidgets('a saved alias reaches the Immutable commits page', (tester) async {

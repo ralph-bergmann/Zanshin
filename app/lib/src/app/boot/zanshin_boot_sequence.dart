@@ -15,10 +15,8 @@ typedef SplashVersion = ({String version, String build});
 /// How long a boot may take before the splash window appears at all.
 const splashIndicatorDelay = Duration(milliseconds: 250);
 
-/// Once shown, the splash stays at least this long. Well past the point where
-/// it would only blink: it is held long enough to be looked at while the card
-/// is being worked on.
-const splashIndicatorMinShow = Duration(seconds: 3);
+/// Once shown, the splash stays at least this long, so it never only blinks.
+const splashIndicatorMinShow = Duration(seconds: 1);
 
 /// Fade-out of the splash window once the main window is up.
 const splashFadeOut = Duration(milliseconds: 200);
@@ -71,8 +69,11 @@ class ZanshinBootSequence implements BootProgress {
 
   /// The native splash window while it is coming up; awaited before the main
   /// window opens so the two can never cross. Already complete while there is
-  /// no splash.
+  /// no splash; it never fails ([_openSplash] logs a failure).
   var _splashOpening = Future<void>.value();
+
+  /// Whether the splash window came up, and so must be dismissed.
+  var _splashUp = false;
 
   @override
   ThemeMode persistedTheme = ThemeMode.system;
@@ -130,7 +131,18 @@ class ZanshinBootSequence implements BootProgress {
     // the main window.
     Timer(splashIndicatorMinShow, _onMinShowElapsed);
     unawaited(_readVersion());
-    _splashOpening = host.openSplash(status: status, version: version);
+    _splashOpening = _openSplash();
+  }
+
+  /// Opens the splash window. A failure is logged and the boot goes on without it: the main window still opens.
+  Future<void> _openSplash() async {
+    try {
+      await host.openSplash(status: status, version: version);
+      _splashUp = true;
+    } catch (error, stackTrace) {
+      // Same blanket catch as _boot: the window layer may fail with an Error (a refused window controller).
+      _log.severe('Opening the splash window failed', error, stackTrace);
+    }
   }
 
   /// The splash's version line, read only once a splash is actually coming up.
@@ -165,26 +177,33 @@ class ZanshinBootSequence implements BootProgress {
     try {
       await _splashOpening;
       final BootFirstWindow first = _first;
-      switch (first.kind) {
-        case BootWindowKind.project:
-          await host.openMain(first.content);
-        case BootWindowKind.projects:
-          await host.openProjects(first.content);
+      var opened = false;
+      try {
+        switch (first.kind) {
+          case BootWindowKind.project:
+            await host.openMain(first.content);
+          case BootWindowKind.projects:
+            await host.openProjects(first.content);
+        }
+        opened = true;
+      } catch (error, stackTrace) {
+        // Same blanket catch as _boot, and for a harder reason: `main` awaits
+        // [run], and AppKit no longer quits on the last closed window, so a host
+        // that threw would leave the process alive with no window and no way out.
+        _log.severe('Opening the app window failed', error, stackTrace);
       }
-      if (_splashShown) {
+      // A splash that came up goes even when the app window failed: it must not hang on.
+      if (_splashUp) {
         // The cross-fade is opacity, so it keeps its duration under Reduce
         // motion too (decision 16.4).
         await host.dismissSplash(splashFadeOut);
       }
       final AsyncCallback? onShown = first.onShown;
-      if (onShown != null) {
+      if (opened && onShown != null) {
         unawaited(_runOnShown(onShown));
       }
     } catch (error, stackTrace) {
-      // Same blanket catch as _boot, and for a harder reason: `main` awaits
-      // [run], and AppKit no longer quits on the last closed window, so a host
-      // that threw would leave the process alive with no window and no way out.
-      _log.severe('Opening the app window failed', error, stackTrace);
+      _log.severe('Closing the splash window failed', error, stackTrace);
     } finally {
       if (!_done.isCompleted) {
         _done.complete();

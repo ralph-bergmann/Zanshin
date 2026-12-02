@@ -3,6 +3,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show TopologyRef, TopologyRefKind;
 
+import '../graph/graph_layout.dart' show jjRevsetSymbol;
 import '../graph/immutable_reasons.dart' show builtinImmutableHeads, immutableBuiltins, splitRevsetUnion;
 
 export '../projects/projects_environment.dart' show effectiveConfigEntry;
@@ -27,9 +28,9 @@ class ImmutableHeads {
 
   /// Maps [alias] — the effective alias's text, or null when it is unset (jj's default) — onto the controls: its
   /// top-level `|` terms; `builtin_immutable_heads()` turns all four built-ins on, a built-in its switch,
-  /// `present(x)` or a bare name among the local [bookmarks] a chip (any other bare symbol — `@-`, `main@origin`, a
-  /// change id, a tag — stays custom), [othersImmutableTerm] its switch, the rest the custom revset in order,
-  /// `none()` nothing.
+  /// `present(x)` with `x` spelled as [compose] writes it, or a bare identifier among the local [bookmarks], a chip
+  /// (any other bare symbol — `@-`, `main@origin`, a change id, a tag — stays custom), [othersImmutableTerm] its
+  /// switch, the rest the custom revset in order, `none()` nothing.
   factory ImmutableHeads.parse(String? alias, {Iterable<String> bookmarks = const <String>[]}) {
     if (alias == null) {
       return const ImmutableHeads();
@@ -58,18 +59,16 @@ class ImmutableHeads {
     return ImmutableHeads(builtins: builtins, bookmarks: chips, others: others, custom: custom.join(' | '));
   }
 
-  static String _quoted(String name) => '"${name.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
-
-  /// The bookmark name of a `present(x)` [term], or of a bare [term] among the [known] bookmarks, else null.
+  /// The bookmark name of a `present(x)` [term] whose `x` is the name as [jjRevsetSymbol] spells it, or of a bare
+  /// identifier [term] among the [known] bookmarks, else null. Only the page's own spelling is a chip, so a parsed
+  /// alias composes back to the same text.
   static String? _bookmarkOf(String term, Set<String> known) {
     if (term.startsWith('present(') && term.endsWith(')')) {
-      final String inner = term.substring('present('.length, term.length - 1).trim();
-      if (_bareSymbol.hasMatch(inner)) {
-        return inner;
-      }
-      return inner.startsWith('"') ? tomlStringValue(inner) : null;
+      final String inner = term.substring('present('.length, term.length - 1);
+      final String? name = inner.startsWith('"') ? _revsetStringValue(inner) : inner;
+      return name != null && name.isNotEmpty && jjRevsetSymbol(name) == inner ? name : null;
     }
-    return known.contains(term) ? term : null;
+    return known.contains(term) && jjRevsetSymbol(term) == term ? term : null;
   }
 
   /// The built-ins on, as their revset calls.
@@ -98,7 +97,7 @@ class ImmutableHeads {
     final String customText = custom.trim();
     final parts = <String>[
       if (all) builtinImmutableHeads else ...immutableBuiltins.where(builtins.contains),
-      for (final String name in bookmarks) 'present(${_bareSymbol.hasMatch(name) ? name : _quoted(name)})',
+      for (final String name in bookmarks) 'present(${jjRevsetSymbol(name)})',
       if (others) othersImmutableTerm,
       if (customText.isNotEmpty) customText,
     ];
@@ -200,22 +199,40 @@ String? tomlStringValue(String? toml) {
   return _unescape(text.substring(1, text.length - 1));
 }
 
-/// [text] as a TOML string as the DS shows it: double quotes, single quotes when it holds a double quote, an escaped
-/// basic string when it holds both quotes.
-String tomlString(String text) => !text.contains('"')
-    ? '"$text"'
-    : !text.contains("'")
-    ? "'$text'"
-    : '"${text.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+/// [text] as a TOML string, in the DS's order: double quotes when it holds no double quote, backslash or control
+/// character; else single quotes when it holds no single quote and no control character but tab; else an escaped
+/// basic string. [tomlStringValue] reads it back as [text].
+String tomlString(String text) {
+  // TOML allows no control character but tab in a literal string, and none unescaped in a basic one.
+  final bool control = text.runes.any((c) => (c < 0x20 && c != 0x09) || c == 0x7F);
+  if (!control && !text.contains(RegExp('["\\\\\t]'))) {
+    return '"$text"';
+  }
+  if (!control && !text.contains("'")) {
+    return "'$text'";
+  }
+  final out = StringBuffer('"');
+  for (final int c in text.runes) {
+    out.write(switch (c) {
+      0x22 => r'\"',
+      0x5C => r'\\',
+      0x08 => r'\b',
+      0x09 => r'\t',
+      0x0A => r'\n',
+      0x0C => r'\f',
+      0x0D => r'\r',
+      < 0x20 || 0x7F => '\\u${c.toRadixString(16).toUpperCase().padLeft(4, '0')}',
+      _ => String.fromCharCode(c),
+    });
+  }
+  return (out..write('"')).toString();
+}
 
 /// "Other people's changes", jj's own example term.
 const othersImmutableTerm = '(trunk().. & ~mine())'; // l10n-ignore: jj's revset
 
 /// [othersImmutableTerm] without whitespace, for matching.
 const _othersCompact = '(trunk()..&~mine())';
-
-/// A bookmark name jj takes bare as a revset symbol.
-final _bareSymbol = RegExp(r'^[\w./@+-]+$');
 
 /// A remote ref's display name, `name@remote`.
 String _remoteName(TopologyRef ref) => '${ref.name}@${ref.remote}';
@@ -296,4 +313,47 @@ int _writeUnicodeEscape(StringBuffer out, {required String body, required int at
   }
   out.writeCharCode(code);
   return length;
+}
+
+/// The text of [literal] when it is exactly one revset string literal (`"…"` with jj's escapes `\" \\ \t \r \n \0
+/// \e \xHH`, revset.pest), else null.
+String? _revsetStringValue(String literal) {
+  if (literal.length < 2 || !literal.endsWith('"')) {
+    return null;
+  }
+  final out = StringBuffer();
+  final int end = literal.length - 1;
+  for (var i = 1; i < end; i++) {
+    final String c = literal[i];
+    if (c == '"') {
+      return null;
+    }
+    if (c != r'\') {
+      out.write(c);
+      continue;
+    }
+    if (++i >= end) {
+      return null;
+    }
+    switch (literal[i]) {
+      case '"' || r'\':
+        out.write(literal[i]);
+      case 't':
+        out.write('\t');
+      case 'r':
+        out.write('\r');
+      case 'n':
+        out.write('\n');
+      case '0':
+        out.writeCharCode(0);
+      case 'e':
+        out.writeCharCode(0x1B);
+      case 'x' when i + 2 < end && RegExp('[0-9a-fA-F]{2}').matchAsPrefix(literal, i + 1) != null:
+        out.writeCharCode(int.parse(literal.substring(i + 1, i + 3), radix: 16));
+        i += 2;
+      default:
+        return null;
+    }
+  }
+  return out.toString();
 }

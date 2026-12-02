@@ -86,6 +86,11 @@ void main() {
     expect(find.textContaining('git@github.com:ralph/x.git', findRichText: true), findsOneWidget);
     expect(find.text('https://•••@git.example.com/t.git', findRichText: true), findsOneWidget);
     expect(find.bySemanticsLabel('mirror, https://•••@git.example.com/t.git'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('upstream, https://github.com/acme/x.git, push git@github.com:ralph/x.git'),
+      findsOneWidget,
+      reason: 'VoiceOver reads a push URL that differs',
+    );
     expect(rig.id('settings-remote-add'), findsOneWidget);
     // Its tooltip says what Add remote does, over the command; not the row's label.
     final ZsTooltip addTip = tester.widget(
@@ -397,6 +402,82 @@ void main() {
     expect(find.text('20'), findsOneWidget);
   });
 
+  testWidgets('an open form keeps its text when the remote above it goes', (tester) async {
+    final source = ScriptedGraphSource(respond: bookmarkLayout);
+    final SettingsRig rig = await _pump(tester, configure: (rig) => rig.model.init(source));
+    try {
+      await rig.menu('upstream', 'set-url');
+      await rig.type('Push URL', 'git@github.com:ralph/x.git');
+
+      // `jj git remote remove origin` in a terminal.
+      rig.reads.remoteList = <Remote>[
+        for (final Remote remote in rig.reads.remoteList)
+          if (remote.name != 'origin') remote,
+      ];
+      source.emitOperation('op2');
+      await rig.settle();
+
+      expect(rig.id('settings-remote-origin'), findsNothing);
+      expect(rig.command, 'jj git remote set-url upstream --push git@github.com:ralph/x.git');
+    } finally {
+      rig.model.dispose();
+    }
+  });
+
+  testWidgets('a landed rename closes its form while the recount still runs; the old name opens no form', (
+    tester,
+  ) async {
+    final source = ScriptedGraphSource(respond: bookmarkLayout);
+    final SettingsRig rig = await _pump(tester, configure: (rig) => rig.model.init(source));
+    try {
+      await rig.menu('upstream', 'rename');
+      await rig.type('New name', 'fork');
+      // The recount after the re-read waits, so the page rebuilds with the renamed list before the verb returns.
+      rig.reads.countGate = Completer<void>();
+      await rig.run();
+      expect(rig.id('settings-remote-fork'), findsOneWidget);
+      rig.reads.countGate!.complete();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await rig.settle();
+      expect(rig.id('settings-remote-form'), findsNothing);
+
+      // `jj git remote add upstream …` in a terminal.
+      rig.reads.remoteList = <Remote>[
+        ...rig.reads.remoteList,
+        const Remote(name: 'upstream', url: 'https://github.com/acme/myapp.git', pushUrl: null),
+      ];
+      source.emitOperation('op2');
+      await rig.settle();
+      expect(rig.id('settings-remote-upstream'), findsOneWidget);
+      expect(rig.id('settings-remote-form'), findsNothing);
+    } finally {
+      rig.model.dispose();
+    }
+  });
+
+  testWidgets('a form whose remote another window removes closes, and the empty list says so', (tester) async {
+    final source = ScriptedGraphSource(respond: bookmarkLayout);
+    final SettingsRig rig = await _pump(
+      tester,
+      configure: (rig) {
+        rig.model.init(source);
+        rig.reads.remoteList = <Remote>[rig.reads.remoteList.first];
+      },
+    );
+    try {
+      await rig.menu('origin', 'rename');
+      expect(rig.id('settings-remote-form'), findsOneWidget);
+
+      rig.reads.remoteList = <Remote>[];
+      source.emitOperation('op2');
+      await rig.settle();
+      expect(rig.id('settings-remote-form'), findsNothing);
+      expect(find.text('No remotes yet. Fetch and push need one.'), findsOneWidget);
+    } finally {
+      rig.model.dispose();
+    }
+  });
+
   testWidgets('a project switch while a verb runs drops its results', (tester) async {
     final sync = FakeRemoteSync()..names = <String>[];
     final SettingsRig rig = await _pump(tester, sync: sync);
@@ -478,6 +559,14 @@ extension on SettingsRig {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await settle();
   }
+}
+
+extension on ScriptedGraphSource {
+  /// The graph lands at the operation [op], as after a jj command in a terminal: the Settings window reads the remotes
+  /// again.
+  void emitOperation(String op) => this
+    ..respond = ((request) => bookmarkLayout(request, op: op))
+    ..emit(const OpHeadsChangedEvent(0, <String>[]));
 }
 
 /// The rig on Settings › Project with a project window sync over [sync] (no remotes until a test names some).

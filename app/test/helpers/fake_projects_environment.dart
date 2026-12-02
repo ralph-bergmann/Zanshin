@@ -9,6 +9,9 @@ import 'package:zanshin_core/zanshin_core.dart';
 /// Runs on a landed config file write with its [path] and [text].
 typedef ConfigFileWrite = void Function(String path, String text);
 
+/// Runs on a landed `jj config set` with its [scope], [name] and [value].
+typedef ConfigSet = void Function(ConfigScope scope, String name, String value);
+
 /// [ProjectsEnvironment] for the Projects window tests: scripted versions and identity (or an identity read that
 /// throws), the folder picker's answers in order, and logs of every picker call and every Reveal in Finder.
 class FakeProjectsEnvironment implements ProjectsEnvironment {
@@ -39,8 +42,11 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
     ConfigScope.repo: '/Users/me/.config/jj/repos/abc/config.toml',
   };
 
-  /// Every write as `set <scope> <name> <value>` or `unset <scope> <name>`.
+  /// Every write as `set <scope> <name> <value>` (the value's exact bytes) or `unset <scope> <name>`.
   final configCalls = <String>[];
+
+  /// The workspace root each write in [configCalls] was sent with.
+  final configCallRoots = <String?>[];
 
   final _writes = ConfigWrites();
 
@@ -92,6 +98,10 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   /// Runs on every landed write with its path and text (before [configWrites] fires).
   ConfigFileWrite? onConfigFileWrite;
 
+  /// Runs on every landed [configSet] (before [configWrites] fires). The fake stores nothing: a test that reads a value
+  /// back after a write says here what jj lists then.
+  ConfigSet? onConfigSet;
+
   @override
   Listenable get configWrites => _writes;
 
@@ -141,21 +151,11 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   @override
   Future<ConfigSetResult> configSet(ConfigScope scope, String name, String value, {String? workspaceRoot}) async {
     configCalls.add('set ${scope.name} $name $value');
+    configCallRoots.add(workspaceRoot);
     if (configFailure case final ZanshinFfiException failure) {
       throw failure;
     }
-    final ConfigValueSource source = _source(scope);
-    configEntries[name] = <ConfigEntry>[
-      ...?configEntries[name]?.where((entry) => entry.source != source),
-      ConfigEntry(
-        name: name,
-        // The fake keeps integers and arrays bare and quotes everything else.
-        value: value.startsWith('[') || int.tryParse(value) != null ? value : '"${value.replaceAll('"', r'\"')}"',
-        source: source,
-        path: configPaths[scope],
-        overridden: false,
-      ),
-    ]..sort((a, b) => a.source.index.compareTo(b.source.index));
+    onConfigSet?.call(scope, name, value);
     _writes.fire();
     return ConfigSetResult(path: configPaths[scope] ?? '', workingCopyAuthor: workingCopyAuthor, precondition: null);
   }
@@ -163,11 +163,17 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   @override
   Future<void> configUnset(ConfigScope scope, String name, {String? workspaceRoot}) async {
     configCalls.add('unset ${scope.name} $name');
+    configCallRoots.add(workspaceRoot);
     if (configFailure case final ZanshinFfiException failure) {
       throw failure;
     }
     final ConfigValueSource source = _source(scope);
-    configEntries[name] = <ConfigEntry>[...?configEntries[name]?.where((entry) => entry.source != source)];
+    final List<ConfigEntry> entries = configEntries[name] ?? const <ConfigEntry>[];
+    // As jj: the scope's file must hold the key.
+    if (!entries.any((entry) => entry.source == source)) {
+      throw ZanshinFfiException('jj.config_not_found', '"$name" doesn\'t exist');
+    }
+    configEntries[name] = <ConfigEntry>[...entries.where((entry) => entry.source != source)];
     _writes.fire();
   }
 

@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:zanshin/src/features/graph/project_files.dart' show DetectEditors;
 import 'package:zanshin/src/features/settings/immutable_heads.dart';
 import 'package:zanshin/src/features/settings/settings_general_tab.dart';
+import 'package:zanshin/src/features/settings/settings_group.dart';
 import 'package:zanshin/src/features/settings/settings_row.dart';
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
@@ -22,7 +23,8 @@ import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
-import 'package:zanshin_ui/zanshin_ui.dart' show ZsAppearance, ZsDensity, ZsNamiMark, ZsRoot, ZsSwitch;
+import 'package:zanshin_ui/zanshin_ui.dart'
+    show ZI, ZanshinIcon, ZsAppearance, ZsDensity, ZsNamiMark, ZsRoot, ZsSwitch, ZsTooltip;
 
 import '../../helpers/icon_registry.dart';
 import '../../helpers/settings_rig.dart';
@@ -270,7 +272,7 @@ void main() {
       expect(rig.calls, isEmpty, reason: 'the text is the value read');
 
       await rig.submit('settings-user-name', 'Ralph Stein');
-      expect(rig.calls, <String>['set user user.name Ralph Stein']);
+      expect(rig.calls, <String>['set user user.name "Ralph Stein"']);
       expect(writes, 1, reason: 'the Projects footer reads again');
       expect(
         find.text('@ keeps the author Ralph <old@example.com>. jj metaedit --update-author changes it.'),
@@ -306,7 +308,23 @@ void main() {
 
       FocusManager.instance.primaryFocus?.unfocus();
       await rig.settle();
-      expect(rig.calls, <String>['set user user.email me@example.com']);
+      expect(rig.calls, <String>['set user user.email "me@example.com"']);
+    });
+
+    testWidgets('Name and Email send their text as a TOML string, so jj stores it as typed', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump(project: false);
+
+      await rig.submit('settings-user-name', 'Jane Doe [C]');
+      await rig.submit('settings-user-email', r'a\b');
+      expect(rig.calls, <String>['set user user.name "Jane Doe [C]"', r"set user user.email 'a\b'"]);
+    });
+
+    testWidgets('without an author fact the General tab ends with Identity: no gap after it', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump(project: false);
+      final Rect identity = tester.getRect(_group('Identity'));
+      expect(tester.getRect(find.byType(SettingsGeneralTab)).bottom, identity.bottom);
     });
   });
 
@@ -655,7 +673,7 @@ void main() {
     });
 
     testWidgets('a choice writes at user scope, defaults too, and the row shows it', (tester) async {
-      final rig = _Rig(tester);
+      final rig = _Rig(tester)..listWrites();
       await rig.pump(project: false);
 
       await pick(tester, rig, 'settings-diff-context', '10');
@@ -686,7 +704,7 @@ void main() {
     });
 
     testWidgets("a value jj can't read chooses nothing and says so; picking the default writes it", (tester) async {
-      final rig = _Rig(tester);
+      final rig = _Rig(tester)..listWrites();
       rig.env.configEntries[context] = <ConfigEntry>[_entry(context, '"many"', ConfigValueSource.user)];
       await rig.pump(project: false);
       expect(find.text('jj can\'t read "many".'), findsOneWidget);
@@ -790,12 +808,67 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await rig.settle();
 
-      expect(rig.calls, <String>['set repo revset-aliases."trunk()" main@origin']);
+      expect(rig.calls, <String>['set repo revset-aliases."trunk()" "main@origin"']);
       expect(rig.model.configChanges, 1);
     });
 
-    testWidgets('the identity switch sets and unsets the repo email', (tester) async {
+    testWidgets('a Trunk pick of a name that is no identifier quotes it as jj does: "c++20"@origin', (tester) async {
       final rig = _Rig(tester);
+      await rig.pump(target: SettingsTarget.project);
+
+      await rig.tap('settings-trunk');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('"c++20"@origin'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await rig.settle();
+
+      expect(rig.calls, <String>['set repo revset-aliases."trunk()" \'"c++20"@origin\'']);
+    });
+
+    testWidgets('Trunk › Custom sends its text as a TOML string; empty with only a user trunk removes nothing', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.env.configEntries[trunkKey] = <ConfigEntry>[_entry(trunkKey, '"main@origin"', ConfigValueSource.user)];
+      await rig.pump(target: SettingsTarget.project);
+      await rig.tap('settings-trunk');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Custom…'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await rig.settle();
+
+      await rig.submit('settings-trunk-custom', '');
+      expect(rig.calls, isEmpty, reason: 'the repo file holds no trunk to remove');
+      expect(find.textContaining("doesn't exist"), findsNothing);
+
+      rig.reads.resolves.add('"my trunk"');
+      await rig.submit('settings-trunk-custom', '"my trunk"');
+      expect(rig.calls, <String>['set repo revset-aliases."trunk()" \'"my trunk"\'']);
+      expect(rig.env.configCallRoots, <String?>[settingsRigProject], reason: "the write reaches the project's repo");
+    });
+
+    testWidgets("Trunk › Custom empty with the repo's own trunk unsets it at repo scope", (tester) async {
+      final rig = _Rig(tester);
+      rig.env.configEntries[trunkKey] = <ConfigEntry>[_entry(trunkKey, '"main@origin"', ConfigValueSource.repo)];
+      await rig.pump(target: SettingsTarget.project);
+      await rig.tap('settings-trunk');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Custom…'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await rig.settle();
+
+      await rig.submit('settings-trunk-custom', '');
+      expect(rig.calls, <String>['unset repo revset-aliases."trunk()"']);
+    });
+
+    testWidgets('without an author fact Identity and View state stand one gap apart', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump(target: SettingsTarget.project);
+      expect(tester.getRect(_group('View state')).top - tester.getRect(_group('Identity')).bottom, 18);
+    });
+
+    testWidgets('the identity switch sets and unsets the repo email', (tester) async {
+      final rig = _Rig(tester)..listWrites();
       rig.env.configEntries['user.email'] = <ConfigEntry>[
         _entry('user.email', '"ralph@example.com"', ConfigValueSource.user),
       ];
@@ -803,9 +876,11 @@ void main() {
       expect(find.text('From user config'), findsNothing, reason: 'no Email row while off');
 
       await rig.tap('settings-own-email');
-      expect(rig.calls, <String>['set repo user.email ralph@example.com']);
+      expect(rig.calls, <String>['set repo user.email "ralph@example.com"']);
       final Finder emailRow = rig.id('settings-project-email');
       expect(emailRow, findsOneWidget);
+      await rig.submit('settings-project-email', r'a\b');
+      expect(rig.calls.last, r"set repo user.email 'a\b'", reason: 'the Email field sends a TOML string');
 
       await rig.tap('settings-own-email');
       expect(rig.calls.last, 'unset repo user.email');
@@ -888,13 +963,13 @@ void main() {
     testWidgets('switches write the alias at repo scope, each re-requests the graph once; Reset unsets it', (
       tester,
     ) async {
-      final rig = _Rig(tester);
+      final rig = _Rig(tester)..listWrites();
       await rig.pump(target: SettingsTarget.immutableCommits);
       expect(rig.id('settings-immutable-reset'), findsNothing, reason: "jj's default");
 
       await rig.tap('settings-immutable-tags');
       expect(rig.calls, <String>[
-        'set repo revset-aliases."immutable_heads()" trunk() | untracked_remote_bookmarks() | untracked_remote_tags()',
+        'set repo revset-aliases."immutable_heads()" "trunk() | untracked_remote_bookmarks() | untracked_remote_tags()"',
       ]);
       expect(rig.model.configChanges, 1);
       expect(
@@ -926,13 +1001,71 @@ void main() {
       expect(
         rig.calls.single,
         'set repo revset-aliases."immutable_heads()" '
-        'builtin_immutable_heads() | present(develop) | (trunk().. & ~mine()) | heads(foo)',
+        '"builtin_immutable_heads() | present(develop) | (trunk().. & ~mine()) | heads(foo)"',
       );
     });
 
-    testWidgets('a custom revset jj cannot resolve shows its error and writes nothing', (tester) async {
+    testWidgets('a chip whose name is no identifier is written quoted, the alias as a TOML string', (tester) async {
       final rig = _Rig(tester);
-      rig.reads.errors['bad(('] = const ZanshinFfiException('jj.revset_parse_error', 'Failed to parse revset');
+      await rig.pump(target: SettingsTarget.immutableCommits);
+
+      await rig.tap('settings-immutable-add');
+      await tester.pumpAndSettle();
+      await tester.tap(rig.id('settings-immutable-add-c++20'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+
+      expect(rig.calls, <String>[
+        'set repo revset-aliases."immutable_heads()" \'builtin_immutable_heads() | present("c++20")\'',
+      ]);
+    });
+
+    testWidgets('a chip a tag shares its name with warns before its ✕ and still writes present(<name>)', (
+      tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      final rig = _Rig(tester);
+      rig.reads.members['tags()'] = <RevsetMember>[
+        RevsetMember(refs: <TopologyRef>[_ref('main', kind: TopologyRefKind.tag)]),
+      ];
+      rig.env.configEntries[immutableHeadsKey] = <ConfigEntry>[
+        _entry(immutableHeadsKey, '"trunk() | present(main) | present(develop)"', ConfigValueSource.repo),
+      ];
+      await rig.pump(target: SettingsTarget.immutableCommits);
+
+      const sentence = 'A tag is named main too. jj reads present(main) as the tag.';
+      Iterable<String> glyphs(String chip) => tester
+          .widgetList<ZanshinIcon>(find.descendant(of: rig.id(chip), matching: find.byType(ZanshinIcon)))
+          .map((icon) => icon.name);
+      expect(glyphs('settings-immutable-chip-main'), <String>[ZI.tag, ZI.close]);
+      expect(glyphs('settings-immutable-chip-develop'), <String>[ZI.close], reason: 'no tag of that name');
+      expect(
+        tester
+            .widget<ZsTooltip>(
+              find.descendant(of: rig.id('settings-immutable-chip-main'), matching: find.byType(ZsTooltip)),
+            )
+            .message,
+        sentence,
+      );
+      expect(tester.getSemantics(rig.id('settings-immutable-chip-main')), isSemantics(label: 'main', hint: sentence));
+
+      await rig.tap('settings-immutable-others');
+      expect(
+        rig.calls.single,
+        'set repo revset-aliases."immutable_heads()" "trunk() | present(main) | present(develop) | (trunk().. & ~mine())"',
+      );
+      handle.dispose();
+    });
+
+    testWidgets('a custom revset jj cannot resolve within the alias shows its error and writes nothing', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      // The field checks the alias it would write, not the term alone.
+      rig.reads.errors['builtin_immutable_heads() | bad(('] = const ZanshinFfiException(
+        'jj.revset_parse_error',
+        'Failed to parse revset',
+      );
       await rig.pump(target: SettingsTarget.immutableCommits);
 
       await rig.submit('settings-immutable-custom', 'bad((');
@@ -945,20 +1078,26 @@ void main() {
       tester,
     ) async {
       final rig = _Rig(tester);
+      rig.reads.resolves.add('builtin_immutable_heads() | heads(foo)');
       await rig.pump(target: SettingsTarget.immutableCommits);
 
       await tester.enterText(rig.field('settings-immutable-custom'), 'heads(foo)');
       await tester.runAsync(rig.content.close);
       await rig.settle();
 
-      expect(rig.calls, <String>['set repo revset-aliases."immutable_heads()" builtin_immutable_heads() | heads(foo)']);
+      expect(rig.calls, <String>[
+        'set repo revset-aliases."immutable_heads()" "builtin_immutable_heads() | heads(foo)"',
+      ]);
       expect(rig.state.page, isNull);
       expect(rig.state.tab, SettingsTab.project);
     });
 
     testWidgets('a pending invalid custom revset is dropped when the window closes', (tester) async {
       final rig = _Rig(tester);
-      rig.reads.errors['bad(('] = const ZanshinFfiException('jj.revset_parse_error', 'Failed to parse revset');
+      rig.reads.errors['builtin_immutable_heads() | bad(('] = const ZanshinFfiException(
+        'jj.revset_parse_error',
+        'Failed to parse revset',
+      );
       await rig.pump(target: SettingsTarget.immutableCommits);
 
       await tester.enterText(rig.field('settings-immutable-custom'), 'bad((');
@@ -1122,6 +1261,9 @@ TopologyRef _ref(String name, {TopologyRefKind kind = TopologyRefKind.bookmark, 
       conflicted: false,
       tracked: remote != null && synced,
     );
+
+/// The Settings group titled [title].
+Finder _group(String title) => find.byWidgetPredicate((widget) => widget is SettingsGroup && widget.title == title);
 
 ConfigEntry _entry(String name, String value, ConfigValueSource source) =>
     ConfigEntry(name: name, value: value, source: source, path: null, overridden: false);

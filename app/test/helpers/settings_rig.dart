@@ -24,7 +24,7 @@ import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
-import 'package:zanshin_core/zanshin_core.dart' show ConfigScope;
+import 'package:zanshin_core/zanshin_core.dart' show ConfigEntry, ConfigScope, ConfigValueSource;
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
 
@@ -90,6 +90,20 @@ class SettingsRig {
       tester.state<SettingsWindowContentState>(find.byType(SettingsWindow)).controller;
 
   List<String> get calls => env.configCalls;
+
+  /// From now on `jj config list` shows each value the window sets as the TOML it sent, at the scope's layer: for a
+  /// test that reads a row back after a write. Only values that are valid TOML read back as jj would list them.
+  void listWrites() => env.onConfigSet = (scope, name, value) {
+    final ConfigValueSource source = switch (scope) {
+      ConfigScope.user => ConfigValueSource.user,
+      ConfigScope.repo => ConfigValueSource.repo,
+      ConfigScope.workspace => ConfigValueSource.workspace,
+    };
+    env.configEntries[name] = <ConfigEntry>[
+      ...?env.configEntries[name]?.where((entry) => entry.source != source),
+      ConfigEntry(name: name, value: value, source: source, path: null, overridden: false),
+    ]..sort((a, b) => a.source.index.compareTo(b.source.index));
+  };
 
   Future<void> pump({bool project = true, SettingsTarget? target}) async {
     // Taller than the window's 740, so every row is on screen without scrolling.
