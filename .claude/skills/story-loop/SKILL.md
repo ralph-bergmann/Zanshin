@@ -97,9 +97,9 @@ From here on, never ask Ralph anything; collect questions for the final report.
    the result as in step 2 (status back at `built`, clean tree). Repeat while the flag is `true`, at most
    two passes per plan; still `true` after the second → the named risk goes into the final report.
    Findings a pass adds to `deferred:` are collected in step 4 like the story run's.
-4. **Collect** the plan's `deferred:` items without a `resolved:` field. build-auto writes some items as
-   plain strings instead of maps; when you sort one, rewrite it as a map with the string as its `summary`,
-   so it can carry `resolved:`.
+4. **Collect** the plan's `deferred:` items without a `resolved:` field. An item a run wrote outside
+   build-auto's review step (one the story-run prompt asks for) can be a plain string instead of a map; when
+   you sort one, rewrite it as a map with the string as its `summary`, so it can carry `resolved:`.
 5. **Sort** each item into the first bucket that fits, in this order:
    - **record** — the item says it is a record only, or nothing is to be done. No action.
    - **covered** — a later ticket that is not done yet already names this same fix in its description or
@@ -213,7 +213,7 @@ and its epic file give you.
 
 Where the ticket or its epic file says "the ledger", there is none any more: record a finding that does not
 reproduce in `## Auto Run Result` with its reason, and a defect or result for later in the plan's `deferred:`
-list. Matching the jj CLI's observable behavior is never a decision for Ralph (Ralph, 2026-10-23): do it.
+list, as a map with `summary`, and `evidence` where there is one. Matching the jj CLI's observable behavior is never a decision for Ralph (Ralph, 2026-10-23): do it.
 Design-system changes go to the repo files under `_bmad-output/implementation-artifacts/design_system/`
 only; publishing to claude.ai (design-artifacts A and B) is Ralph's, after the loop (Ralph, 2026-12-02).
 ```
