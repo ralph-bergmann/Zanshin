@@ -42,6 +42,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/settings/ImmutablePage.jsx
     severity: low
+    resolved: >-
+      2026-12-02 — fixed (plan-14-20-closing-run, commit dfff46b7): the demo quotes chips as jj does, takes the
+      custom revset as typed and writes TOML strings as the app does.
   - summary: >-
       A splash window that openSplash creates and then fails to configure may never be dismissed (unverified).
     evidence: |-
@@ -49,6 +52,9 @@ deferred:
     location: >-
       app/lib/src/app/boot/zanshin_boot_sequence.dart (_openSplash)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-02 — rejected (plan-14-20-closing-run): the engine creates the dialog window hidden and shows it only
+      on its first frame; a failed configure never presents it, so nothing is on screen to dismiss.
 ---
 
 <intent-contract>
