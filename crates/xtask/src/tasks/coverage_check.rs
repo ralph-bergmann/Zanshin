@@ -775,6 +775,15 @@ SF:/home/u/.rustup/toolchains/x/lib/std.rs\nDA:1,1\nend_of_record\n";
         );
         assert!(!ev.passed());
         assert_eq!(ev.stale_acks, ["renamed crates/a/src/a.rs crates/a/src/bb.rs"]);
+        // `renamed` from an entry still measured.
+        let ev = evaluate(
+            &cur,
+            0.10,
+            80.0,
+            &prev,
+            &acks("removed crates/a/src/a.rs\nrenamed crates/a/src/kept.rs crates/a/src/b.rs\n"),
+        );
+        assert_eq!(ev.stale_acks, ["renamed crates/a/src/kept.rs crates/a/src/b.rs"]);
         // `removed` of an entry still measured, or of no baseline entry at all.
         let ev = evaluate(
             &cur,

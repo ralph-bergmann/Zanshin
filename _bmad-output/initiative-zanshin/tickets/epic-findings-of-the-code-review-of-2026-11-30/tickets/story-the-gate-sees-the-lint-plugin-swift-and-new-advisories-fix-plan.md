@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context: []
 warnings: [oversized]
 deferred:
@@ -147,6 +147,41 @@ deferred:
   - (edge-case) `[low]` `[reject]` a future `#[no_mangle] recording_callback` would skip the guard — unlikely name collision; the allow entry is reviewed.
   - (edge-case) `[low]` `[patch]` guard output on stdout — grouped with the stderr patch.
 
+### 2026-12-02 — Review pass (follow-up, witness check)
+- verdicts: 31 findings — high 0, medium 2, low 24, false 5, maybe-false 0
+- findings:
+  - (verification-gap) `[medium]` `[patch]` no test drives a real `extra_lints` checkout through `lints_state` → `run_plan` → `run_stamp`; the witness `plan_and_stamp_record_…_carry_lints_…` compared `none` with `none`, so a constant lint state or a dropped carry-over passed it (the earlier triage row "the round-trip test now runs `lints_state` on a real repo too" was wrong) — patch: the test's fixture names a scratch lint checkout in `analysis_options.yaml` and asserts `pending.lints` is that checkout's state, not `none`; seen failing with `run_plan` storing `NO_LINTS`.
+  - (intent-alignment) `[medium]` `[patch]` the lint rows are tested only at split layers (`checkout_state` on a scratch repo, `decide` on hand-written strings) — grouped with the row above.
+  - (intent-alignment) `[low]` `[patch]` the fixed `error` token of `checkout_state` has no test and no witness entry — patch: `a_checkout_git_cannot_read_records_a_fixed_error_token` (repo without a commit); seen failing with the error text kept.
+  - (intent-alignment) `[low]` `[reject]` carried: the real `flutter --version --machine` call has no test — an external tool; the parse is tested.
+  - (intent-alignment) `[false]` `[reject]` the Swift rule covers all of `macos/`, not only `.swift` — podspec, headers and resources there are built into the runner too; the plan named the prefix.
+  - (intent-alignment) `[low]` `[reject]` carried: the deny time is the plan time of a green run, not the step's own run time — the stamp is written only on green; a red run re-runs deny.
+  - (intent-alignment) `[low]` `[reject]` "deny not run keeps the old time" runs through `run_plan` only in a unit test of `deny_time` — `run_plan` only passes its result on; the round-trip test pins the assignment.
+  - (intent-alignment) `[false]` `[reject]` the future-deny rule exceeds the intent — the earlier pass's reviewed patch; it only plans `cargo deny` more often, no bad outcome.
+  - (intent-alignment) `[false]` `[reject]` an old-format pending stamp makes `gate-stamp` fail — `gate-plan` and `gate-stamp` run from the same xtask build in one gate run, so pending always has four lines.
+  - (intent-alignment) `[low]` `[reject]` carried: `run`'s printed report, exit code and forced ack rewrite are untested — `process::exit`; helpers tested, `render` never emits acks.
+  - (intent-alignment) `[low]` `[reject]` carried: the extern guard's order before the baseline write and the real FFI scan are untested by a unit test — same reason; the gate's coverage run exercises the real scan.
+  - (intent-alignment) `[low]` `[reject]` carried: `recording_callback` joins the allow list because the scan is textual — reviewed allow entry.
+  - (edge-case) `[low]` `[reject]` a persistent git failure in the lint checkout gives `error` on both stamps, so plugin edits plan nothing — needs git to fail in the plugin's own checkout run after run, which also stops work there; a fix adds a branch, and the earlier pass chose a stable token on purpose.
+  - (edge-case) `[low]` `[reject]` carried: a plugin that is a plain directory or a subdirectory of a repository records `none` — the plugin is its own repository; documented.
+  - (edge-case) `[low]` `[reject]` carried: `lints_path` misses other YAML layouts — the repo's own file; an edit of it plans every step.
+  - (edge-case) `[false]` `[reject]` `renamed old new` with `new` measured but without instrumented lines consumes the ack and drops `old`'s floor — a file with no instrumented lines has no coverage to ratchet, exactly like such a new file today.
+  - (edge-case) `[low]` `[reject]` carried: two `renamed` lines with the same `<new>` overwrite each other — unlikely.
+  - (blind-hunter) `[low]` `[reject]` carried: `extern_fns` matches every textual `extern "C" fn`, not only `#[no_mangle]` — the port of the shell regex the plan asked for.
+  - (blind-hunter) `[low]` `[reject]` `renamed old new` with `new` already in the baseline keeps `new`'s own value; duplicate targets; `renamed` plus `removed` of one path — unlikely merges; `new` still ratchets on its own value; duplicate target carried.
+  - (blind-hunter) `[low]` `[reject]` carried: the wiring in `run` has no test and exits through `process::exit` — see the intent-alignment row.
+  - (blind-hunter) `[low]` `[reject]` the baseline header does not name the ack syntax — the `UNACKED` failure line prints both forms and `docs/coverage.md` documents them; the consumed ack shows in `git status` like any raise.
+  - (blind-hunter) `[low]` `[patch]` `docs/coverage.md`'s "removed file — not a failure" bullet contradicts the rename bullet below it — patch: the bullet now says so only when the run adds no new file.
+  - (blind-hunter) `[low]` `[reject]` `checkout_state` hides a persistent git failure — grouped with the edge-case `error` row.
+  - (blind-hunter) `[low]` `[reject]` carried: `lints_path` treats an unreadable config like no plugin — see the layout row.
+  - (blind-hunter) `[low]` `[defer]` carried: pub-resolved lint inputs (`inject_lints ^0.5.0`, the plugin's own dependencies) are not stamped — already in `deferred`, not added again.
+  - (blind-hunter) `[low]` `[reject]` the lint snapshot counts an untracked, unignored `.idea/vcs.xml` and writes loose objects into the lint repository — the intent counts every new file git does not ignore; the objects are the accepted `snapshot_tree` side effect (Never section).
+  - (blind-hunter) `[low]` `[patch]` the rewrapped comment in `buffer_free_test.dart` is 122 characters, over `page_width: 120` — patch: wrapped like its neighbours.
+  - (blind-hunter) `[false]` `[reject]` the Swift rule also plans the package's Dart steps — the intent's matrix asks for the previous shell-macos plan plus `test-runner`.
+  - (blind-hunter) `[low]` `[reject]` carried: `flutter --version --machine` runs on every plan without a timeout — about 1 s; the same holds for `rustc` and `dart`.
+  - (witness check) `[low]` `[patch]` the `!dropped(old)` clause of the `renamed` stale-ack check had no test (only `removed` lines exercised it) — patch: `an_ack_that_matches_nothing_fails_naming_its_line` adds `renamed` from a still-measured entry; seen failing with the clause removed.
+  - (witness check) `[low]` `[reject]` the witness entry pairs `a_run_keeps_the_old_deny_time_unless_it_runs_cargo_deny` with removing the `run_plan` assignment, which only the round-trip test can see — a plan-text pairing, no code defect; the listed failing assertion is the round-trip test's.
+
 ## Design Notes
 
 - The lint state reuses `snapshot_tree` on the checkout: same mechanism as the repo tree, so "changed or new file git does not ignore" falls out of `git add --all` in a throwaway index. `HEAD` is added so a new commit counts even when the worktree is identical.
@@ -177,6 +212,7 @@ deferred:
 - `cargo fmt --all --check` -- clean.
 - `dart format --output=none --set-exit-if-changed packages/zanshin_core/test/ffi/buffer_free_test.dart` -- clean (comment-only edit; no Dart behaviour changed, so no `flutter test` / analyze step for that package).
 - `cargo run -q -p xtask -- gate-plan --workspace-root "$PWD"` -- planned every step ("no green run recorded yet"); `target/gate/pending` held the four lines with real lint, Flutter and deny values.
+- Follow-up review pass (2026-12-02), after its patches: `cargo test -p xtask` -- 51 passed; `cargo clippy -p xtask --all-targets -- -D warnings` -- clean; `cargo fmt --all --check` -- clean (after `cargo fmt --all` rewrapped one new assertion); `dart format --output=none --set-exit-if-changed packages/zanshin_core/test/ffi/buffer_free_test.dart` -- clean; `cargo make --allow-private test-core-analyze` -- 0 findings; `cargo run -q -p xtask -- gate-plan --workspace-root "$PWD"` -- every step ("no green run recorded yet"). No full gate (run's gate rule).
 - Outside the run's gate rule (by the implementing subagent, before the review patches): `cargo make test` passed every step up to `test-cargo-deny` (`test-runner` included) and failed there on the yanked `pin-project-lite 0.2.17` (deferred, not caused by this change); `cargo make coverage` ran every suite, its first run went red on `recording_callback` (then allow-listed), and `coverage-check` on the same lcov printed "OK — coverage held at 99.59%" with `coverage-baseline.txt` unchanged.
 
 **Witnesses** (each seen failing with its change taken back, then passing with it restored):
@@ -187,7 +223,10 @@ deferred:
 - `the_plugins_swift_plans_the_runners_xctests_and_its_dart_does_not` -- Swift rule removed: `assert_eq!(swift, expected)` failed (no `test-runner`).
 - `a_deny_run_older_than_seven_days_plans_cargo_deny` -- deny branch removed: `assert_eq!(steps, ["test-cargo-deny"])` failed.
 - `a_deny_time_in_the_future_plans_cargo_deny` -- old `saturating_sub` condition: the steps assertion failed (no `test-cargo-deny`).
-- `a_run_keeps_the_old_deny_time_unless_it_runs_cargo_deny` / `plan_and_stamp_record_the_deny_time_and_carry_lints_and_deny_into_last_green` -- `current.deny = deny_time(...)` removed: the pending `deny` within-60-s assertion failed (0).
+- `a_run_keeps_the_old_deny_time_unless_it_runs_cargo_deny` -- witness of `deny_time` alone; `plan_and_stamp_record_the_deny_time_and_carry_lints_and_deny_into_last_green` -- `current.deny = deny_time(...)` removed: the pending `deny` within-60-s assertion failed (0).
+- `plan_and_stamp_record_the_deny_time_and_carry_lints_and_deny_into_last_green` (follow-up pass, fixture now names a scratch lint checkout) -- `run_plan` storing `NO_LINTS` instead of `lints_state(root)`: `assert_ne!(pending.lints, NO_LINTS)` failed; a `run_stamp` that drops the carry-over now fails the `(green.lints, …) == (pending.lints, …)` assertion, since `pending.lints` is no longer `none`.
+- `a_checkout_git_cannot_read_records_a_fixed_error_token` (follow-up pass) -- `unwrap_or_else(|e| e.to_string())`: `assert_eq!(…, "error")` failed with git's message.
+- `an_ack_that_matches_nothing_fails_naming_its_line`, `renamed` from a still-measured entry (follow-up pass) -- `!dropped(old)` removed from the `renamed` stale check: `assert_eq!(ev.stale_acks, ["renamed crates/a/src/kept.rs crates/a/src/b.rs"])` failed.
 - `a_stamp_from_before_the_lint_and_deny_lines_plans_every_step` -- two-line parse: `assert_eq!(Stamp::parse(old), None)` failed.
 - `a_drop_plus_an_add_without_an_ack_fails_naming_both` -- unacked check removed: `assert!(!ev.passed())` failed.
 - `a_renamed_file_must_reach_the_old_value` -- rename lookup removed: `assert!(!ev.passed())` failed (90 % passed the floor).
@@ -208,11 +247,13 @@ Status: built
 - `crates/xtask/src/tasks/coverage_check.rs` -- ack lines, rename/remove/stale-ack evaluation, extern guard, tests.
 - `Makefile.toml` -- shell extern guard removed from `[tasks.coverage]`.
 - `docs/coverage.md`, `docs/development-setup.md` -- the new rules.
-- `packages/zanshin_core/test/ffi/buffer_free_test.dart` -- comment points at the moved guard.
+- `packages/zanshin_core/test/ffi/buffer_free_test.dart` -- comment points at the moved guard (rewrapped to the page width in the follow-up pass).
 
 **Review findings.** 39 findings (high 0, medium 6, low 30, false 3). Patches applied: 8 entries (3 medium: rename-plus-new-file test, plan-to-stamp round-trip test, stale-ack failure; 5 low: stderr output, day count from the constant, future deny time, fixed `error` token, stale comment). Deferred: 1 (`inject_lints` as a second outside input, unverified) plus the pre-existing yanked crate. Rejected: every other row of the triage log, each with its reason there.
 
-**Follow-up review recommended: true.** Three medium entries were patched (counts by verdict: medium 3, low 5). Unverified risk: the stale-ack failure and the plan-to-stamp round trip were written in the patch pass and reviewed by no lens; and the stricter extern guard was checked against a real union lcov only before those patches.
+**Follow-up review pass (2026-12-02, witness check).** 31 findings (high 0, medium 2, low 24, false 5). Patches applied: 5 entries (1 medium: the round-trip test now runs a real lint checkout through `lints_state` → `run_plan` → `run_stamp`, closing a witness that compared `none` with `none`; 4 low: a test for the fixed `error` token, a test for the `renamed` stale clause, the contradicting `docs/coverage.md` bullet, the 122-character comment line in `buffer_free_test.dart`). Deferred: none new (the pub-resolved lint inputs row is carried and already in `deferred`). Rejected: every other row of this pass's triage log, each with its reason there. Each new test was seen failing with its change taken back.
+
+**Follow-up review recommended: false.** This follow-up pass patched no `high` entry (patched by verdict: medium 1, low 4), so the work has converged. The earlier pass's unverified risks are now covered: the stale-ack failure and the round trip were reviewed by all four lenses, and the round trip now carries a real lint state.
 
 **Residual risks.**
 - The loop's final gate will stop at `test-cargo-deny` until `Cargo.lock` drops the yanked `pin-project-lite 0.2.17` (`deferred`).

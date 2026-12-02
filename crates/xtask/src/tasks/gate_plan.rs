@@ -1382,6 +1382,14 @@ mod tests {
         let root = repo.path();
         git(root, None, &["init", "-q"]).expect("git init");
         fs::write(root.join(".gitignore"), "target/\n").expect("write");
+        let lints = tempfile::tempdir().expect("tempdir");
+        git(lints.path(), None, &["init", "-q"]).expect("git init");
+        commit(lints.path());
+        fs::write(
+            root.join("analysis_options.yaml"),
+            format!("plugins:\n  extra_lints:\n    path: {}\n", lints.path().display()),
+        )
+        .expect("write");
         commit(root);
         let before = SystemTime::now().duration_since(UNIX_EPOCH).expect("clock").as_secs();
         run_plan(&GatePlanArgs {
@@ -1393,6 +1401,12 @@ mod tests {
         assert!(
             (before..before + 60).contains(&pending.deny),
             "a full plan runs cargo deny: {pending:?}"
+        );
+        assert_ne!(pending.lints, NO_LINTS);
+        assert_eq!(
+            pending.lints,
+            checkout_state(lints.path()),
+            "the named checkout's state"
         );
         run_stamp(&GateStampArgs {
             workspace_root: root.to_owned(),
@@ -1517,6 +1531,14 @@ mod tests {
         )
         .expect("write");
         assert_eq!(lints_state(root.path()), NO_LINTS, "the named path is no checkout");
+    }
+
+    #[test]
+    fn a_checkout_git_cannot_read_records_a_fixed_error_token() {
+        let checkout = tempfile::tempdir().expect("tempdir");
+        git(checkout.path(), None, &["init", "-q"]).expect("git init");
+        // No commit: `git rev-parse HEAD` fails, and its message would name the tempdir.
+        assert_eq!(checkout_state(checkout.path()), "error");
     }
 
     #[test]

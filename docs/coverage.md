@@ -80,7 +80,8 @@ The gate (`cargo xtask coverage-check`, run by `cargo make coverage`):
   updated `coverage-baseline.txt` together with the code that earned it.
 - **jitter** — a change within ±`epsilon_pct` neither fails nor rewrites the
   baseline.
-- **removed file** — dropped from the baseline (not a failure).
+- **removed file** — dropped from the baseline (not a failure) when the run adds no
+  new file; with a new file, see **rename**.
 - **rename** — a run that drops a baseline entry *and* adds a new file fails and
   names both, unless the baseline acknowledges the drop with one of these lines:
   - `renamed <old> <new>` — the new file must reach the old file's value (± `epsilon_pct`);
