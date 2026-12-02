@@ -28,6 +28,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/
     severity: low
+    resolved: >-
+      2026-12-02 — done: published to the DS artifact (version 67) and the design canvas, with 14.3 and 14.18.
   - summary: >-
       Running app (Marionette) check not run: chip c++20 on Immutable commits, then open the graph.
     evidence: |-
@@ -35,6 +37,9 @@ deferred:
     location: >-
       app/lib/src/features/settings/settings_immutable_page.dart
     severity: low
+    resolved: >-
+      2026-12-02 — done (Claude, Computer Use): the chip writes present("c++20"), `jj config get` reads it back, the
+      alias resolves to main and the graph opens without a revset error.
   - summary: >-
       The DS demo ImmutablePage.jsx still composes chips by the old rule (zsImmSym, bare names) and its zsTomlStr keeps the old quoting.
     evidence: |-

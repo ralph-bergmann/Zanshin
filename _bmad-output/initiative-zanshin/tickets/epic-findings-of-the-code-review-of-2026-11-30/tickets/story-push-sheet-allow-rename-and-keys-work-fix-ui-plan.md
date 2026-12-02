@@ -19,8 +19,15 @@ context:
   - '{project-root}/.claude/skills/design-artifacts/SKILL.md'
 warnings: [oversized]
 deferred:
-  - 'DS publish (design-artifacts A, then B for canvas 6sAzL5mDcVpWXevbTcempu): refused by the permission classifier. The repo edits stay (PushDialog.jsx, _ds_bundle.js, PushDialog.prompt.md, both push cards, readme Sync line); the built tree is ready from build_ds.py. The published bundle.js would also carry 14.3''s unpublished ConfirmDialog code, so publish together with its README, index.d.ts and the Window card.'
-  - 'Visual check in the running app (push a change without a description from the sheet against a local bare remote): not done. The app opens a project only through the Projects window''s native folder picker, which Marionette cannot drive, and the run is unattended. The catalogue check (sync/push-sheet/git-switcher: Allow off, on, taken back) was done and matches the DS card.'
+  - summary: >-
+      DS publish (design-artifacts A, then B for canvas 6sAzL5mDcVpWXevbTcempu): refused by the permission classifier. The repo edits stay (PushDialog.jsx, _ds_bundle.js, PushDialog.prompt.md, both push cards, readme Sync line); the built tree is ready from build_ds.py. The published bundle.js would also carry 14.3's unpublished ConfirmDialog code, so publish together with its README, index.d.ts and the Window card.
+    resolved: >-
+      2026-12-02 — done: published to the DS artifact (version 67) and the design canvas, with 14.3 and 14.20.
+  - summary: >-
+      Visual check in the running app (push a change without a description from the sheet against a local bare remote): not done. The app opens a project only through the Projects window's native folder picker, which Marionette cannot drive, and the run is unattended. The catalogue check (sync/push-sheet/git-switcher: Allow off, on, taken back) was done and matches the DS card.
+    resolved: >-
+      2026-12-02 — done (Claude, Computer Use for the picker): Allow frees the checkbox and adds
+      --allow-empty-description, a second tap takes it back, ↩ after a pointer tick pushed feat to a local bare remote.
   - summary: >-
       14.24 (stand-in conformance): ralph() in push_sheet_test.dart and _gitSwitcherPlan in widgetbook/folders/sync.dart keep main@origin untracked without an ancestry class (the shape of a target that is not a single commit); the bridge sends a class when both targets are single commits. Kept because the Track fix-it test needs the unclassified shape.
     resolved: >-
@@ -32,6 +39,8 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/zs_control_core.dart:223
     severity: medium
+    resolved: >-
+      2026-12-02 — handed on: Story 14.27 (the macOS rule; decided by Ralph).
 ---
 
 <intent-contract>

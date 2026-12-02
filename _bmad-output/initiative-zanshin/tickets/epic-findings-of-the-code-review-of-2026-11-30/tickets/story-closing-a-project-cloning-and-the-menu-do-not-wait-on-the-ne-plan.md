@@ -20,9 +20,20 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/design_system/components/window/window.card.html'
 warnings: [oversized]
 deferred:
-  - 'Question for Ralph: the close prompt during a creation (init, convert) reads "Close while the project is created?" with the folder as body (the story fixes only the buttons). Keep this wording? (Recommendation: keep it; it matches the clone prompt and names the folder being created.)'
-  - 'DS publish: the ConfirmDialog three-button variant and the Window card''s close-prompt row are in the repo-kept design_system/ only. Publish them with the design-artifacts skill (A, then B for the canvas). The hand-edited ConfirmDialog block in _ds_bundle.js keeps its old source hash; build_ds.py may report it.'
-  - 'Running-app check: in the real app, close and switch a project while a fetch to an unreachable remote runs (both return at once, the fetch is cancelled), and press ⌘⌫ with Projects key (graph unchanged). Not run unattended: it needs a hand-made repository with a remote that never answers.'
+  - summary: >-
+      Question for Ralph: the close prompt during a creation (init, convert) reads "Close while the project is created?" with the folder as body (the story fixes only the buttons). Keep this wording? (Recommendation: keep it; it matches the clone prompt and names the folder being created.)
+    resolved: >-
+      2026-12-02 — decided (Ralph): keep the wording.
+  - summary: >-
+      DS publish: the ConfirmDialog three-button variant and the Window card's close-prompt row are in the repo-kept design_system/ only. Publish them with the design-artifacts skill (A, then B for the canvas). The hand-edited ConfirmDialog block in _ds_bundle.js keeps its old source hash; build_ds.py may report it.
+    resolved: >-
+      2026-12-02 — done: published to the DS artifact (version 67) and the design canvas, with 14.18 and 14.20.
+  - summary: >-
+      Running-app check: in the real app, close and switch a project while a fetch to an unreachable remote runs (both return at once, the fetch is cancelled), and press ⌘⌫ with Projects key (graph unchanged). Not run unattended: it needs a hand-made repository with a remote that never answers.
+    resolved: >-
+      2026-12-02 — done (Claude, Marionette and Computer Use): switch and close during the fetch return at once
+      with jj.cancelled; ⌘⌫ with Projects key leaves the graph and the op log unchanged. Two new findings went to
+      Stories 14.28 (assertion on switch with the inspector open) and 14.29 (a remote poll at open holds the project).
   - summary: >-
       Quitting the app (⌘Q, the app's exit request) while a clone or a pending Close When Done runs neither asks nor
       waits; only the Projects window's red button and ⌘W go through the new close prompt.
@@ -33,6 +44,8 @@ deferred:
     location: >-
       app/lib/src/app/app_exit_handler.dart, app/lib/src/features/projects/projects_window.dart
     severity: medium
+    resolved: >-
+      2026-12-02 — handed on: Story 14.26 (quitting during a clone asks; decided by Ralph).
   - summary: >-
       Question for Ralph: Edit › Undo and Redo still act on the open project while Projects (or Settings) is key; ⌘Z
       there with no text field focused runs `jj undo` on the project. Gate them by the key window as Change, Go and
@@ -44,6 +57,8 @@ deferred:
     location: >-
       app/lib/src/app/menu/app_menu_model.dart (_undoRedoGroup)
     severity: medium
+    resolved: >-
+      2026-12-02 — handed on: Story 14.25 (Undo and Redo act only on a key project window; decided by Ralph).
 ---
 
 <intent-contract>

@@ -23,6 +23,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/settings/ImmutablePage.jsx (Result pre, ImmutablePage.toml)
     severity: low
+    resolved: >-
+      2026-12-02 — fixed (commit 45a23163, Ralph's call): the Result well and ImmutablePage.toml show no "trunk()" line.
 ---
 
 <intent-contract>
