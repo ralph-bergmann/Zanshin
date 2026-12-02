@@ -31,6 +31,8 @@ deferred:
     location: >-
       crates/zanshin-parity/tests/oracle/scenarios.rs (conflict_result_scenarios)
     severity: low
+    resolved: >-
+      2026-12-02 — fixed in part (plan-14-21-closing-run, commits 184e8149, 03c51593): new scenario `split_parallel_tool_conflict` compares the parallel split's hand labels; rejected for the squash and path-split labels, which jj-lib drops on simplification so no selection can show them.
   - summary: >-
       The `working-copy operation` aspect covers only the workspace at the repo root, not a second workspace (`../ws2`) a scenario acts on.
     evidence: |-
@@ -38,6 +40,8 @@ deferred:
     location: >-
       crates/zanshin-parity/tests/oracle/state.rs (working_copy_operation)
     severity: low
+    resolved: >-
+      2026-12-02 — fixed (plan-14-21-closing-run, commits 184e8149, 03c51593): the aspect now lists default, ws2 and ws3 when their repo pointer leads back to this repo.
   - summary: >-
       A stale doc comment in zanshin-jj says the CLI refuses a root merge at its commit write.
     evidence: |-
@@ -45,6 +49,8 @@ deferred:
     location: >-
       crates/zanshin-jj/tests/it/new_insert.rs:500
     severity: low
+    resolved: >-
+      2026-12-02 — fixed (plan-14-21-closing-run, commits eb0ad925, 03c51593): the comment cites v0.47.1; the test is renamed `a_broken_template_refuses_a_root_merge`.
 ---
 
 <intent-contract>
