@@ -497,10 +497,10 @@ fn an_insert_location_yielding_a_root_merge_drops_the_root_parent() {
     assert_eq!(parents(&fx.root, &n), [d]);
 }
 
-/// The CLI parses `templates.new_description` before it writes the commit (`new.rs:217-221`
-/// @ v0.47.1); a root merge itself succeeds (the Git backend drops the root parent). With the
-/// template broken — alone or together with the `immutable_heads()` alias — the template refusal
-/// wins, nothing written.
+/// The CLI parses `templates.new_description` (`new.rs:217-221` @ v0.47.1) before it writes the
+/// commit (`:237`); a root merge itself succeeds (`jj-git-backend` `git_backend.rs:1344-1347`
+/// drops the root parent, see the test above). With the template broken — alone or together with
+/// the unresolvable `immutable_heads()` alias — the template refusal wins, nothing written.
 #[test]
 fn a_broken_template_refuses_a_root_merge() {
     let mut fx = base();

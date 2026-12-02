@@ -295,8 +295,9 @@ fn wc_op_label(workspace: &Workspace, repo: &jj_lib::repo::ReadonlyRepo) -> Stri
 
 /// The second workspace `workspace add ../ws2` created beside the repo (Story 9.23): its name,
 /// `@` and `@`'s parents, the `.jj/repo` pointer, `.jj/.gitignore`, the `.git` gitlink and the
-/// Git HEAD of its worktree, its sparse patterns, the operation its working copy is recorded at,
-/// and its files on disk — the state the default workspace's aspects do not cover.
+/// Git HEAD of its worktree, its sparse patterns, the operation its working copy is recorded at
+/// (by description; the `working-copy operation` aspect names it in the op log), and its files on
+/// disk.
 fn ws2_read_back(root: &Path) -> String {
     let ws2 = root.join("..").join("ws2");
     if !ws2.join(".jj").exists() {
@@ -6728,8 +6729,10 @@ const CONFLICTED_MODE_TOOL: &[Step] = &[
 /// jj-lib's squash); the parallel split takes `c.txt` out of the conflicted merge M (the parents'
 /// labels); the parallel split of [`CONFLICTED_MODE_TOOL`]'s F selects only the `+x` of its
 /// conflicted `f.txt`, so the remaining commit is a five-sided conflict that keeps the labels
-/// `squash_split.rs` sets by hand for it. The labels it sets by hand for a squash's path selection
-/// survive into no result: `restore_tree`'s merge drops them for every resolved input, and a tool
+/// `split_builders` (`squash_split.rs`) sets by hand — the only scenario whose result does. The
+/// labels `plan_squash` and `split` set by hand for a path selection (passed to
+/// `SelectedTree::from_paths`) survive into no result: `restore_tree` labels only resolved inputs
+/// with them (`MergedTree::labels_by_term`), and those cancel when the merge is simplified; a tool
 /// selection does not use them.
 fn conflict_result_scenarios() -> Vec<Scenario> {
     vec![

@@ -752,26 +752,95 @@ fn a_description_difference_shows_in_descriptions_without_ids() {
         .all(|d| !has_commit_id(&d.zanshin) && !has_commit_id(&d.cli)));
 }
 
+/// Two repos built by `steps` (after `workspace add ../ws2`), then `jj util snapshot` run in
+/// `snapshot_in` (relative to the root) of the second only: the divergences found.
+fn snapshot_one_workspace(steps: &[driver::Step], snapshot_in: &str) -> Vec<compare::Divergence> {
+    let add: &[driver::Step] = &[driver::Step::Jj(&["workspace", "add", "../ws2"])];
+    let (_a, a) = driver::fresh_repo(&["git", "init", "--no-colocate"], &[scenarios::BASE, add, steps]);
+    let (_b, b) = driver::fresh_repo(&["git", "init", "--no-colocate"], &[scenarios::BASE, add, steps]);
+    let before_a = state::capture(&a, None);
+    let before_b = state::capture(&b, None);
+    driver::jj(&b.join(snapshot_in), &["util", "snapshot"]).ok();
+    compare::compare(
+        &state::capture(&a, Some(&before_a)).aspects,
+        &state::capture(&b, Some(&before_b)).aspects,
+    )
+}
+
+/// The divergences as `(aspect, zanshin side, cli side)`.
+fn divergence_values(found: &[compare::Divergence]) -> Vec<(&str, &str, &str)> {
+    found
+        .iter()
+        .map(|d| (d.aspect.as_str(), d.zanshin.as_str(), d.cli.as_str()))
+        .collect()
+}
+
 /// `jj util snapshot` in `../ws2` records ws2's working copy at the head without writing an
 /// operation: the only difference is the second workspace's working-copy operation.
 #[test]
 fn a_second_workspace_s_working_copy_operation_shows() {
     test_helpers::pin_test_env();
-    let steps: &[driver::Step] = &[
-        driver::Step::Jj(&["workspace", "add", "../ws2"]),
-        driver::Step::Jj(&["describe", "-m", "moved on"]),
-    ];
-    let (_a, a) = driver::fresh_repo(&["git", "init", "--no-colocate"], &[scenarios::BASE, steps]);
-    let (_b, b) = driver::fresh_repo(&["git", "init", "--no-colocate"], &[scenarios::BASE, steps]);
-    let before_a = state::capture(&a, None);
-    let before_b = state::capture(&b, None);
-    driver::jj(&b.join("..").join("ws2"), &["util", "snapshot"]).ok();
-    let found = compare::compare(
-        &state::capture(&a, Some(&before_a)).aspects,
-        &state::capture(&b, Some(&before_b)).aspects,
+    let found = snapshot_one_workspace(&[driver::Step::Jj(&["describe", "-m", "moved on"])], "../ws2");
+    assert_eq!(
+        divergence_values(&found),
+        [(
+            "working-copy operation",
+            "default=head  ws2=op:before~1",
+            "default=head  ws2=head"
+        )]
     );
-    let aspects: Vec<&str> = found.iter().map(|d| d.aspect.as_str()).collect();
-    assert_eq!(aspects, ["working-copy operation"]);
+}
+
+/// The same for a third workspace `../ws3` (described, so its `@` and ws2's get distinct labels).
+#[test]
+fn a_third_workspace_s_working_copy_operation_shows() {
+    test_helpers::pin_test_env();
+    let found = snapshot_one_workspace(
+        &[
+            driver::Step::Jj(&["workspace", "add", "../ws3", "-m", "W3"]),
+            driver::Step::Jj(&["describe", "-m", "moved on"]),
+        ],
+        "../ws3",
+    );
+    assert_eq!(
+        divergence_values(&found),
+        [(
+            "working-copy operation",
+            "default=head  ws2=op:before~3  ws3=op:before~1",
+            "default=head  ws2=op:before~3  ws3=head"
+        )]
+    );
+}
+
+/// A `ws2` beside the repo that is a repo of its own — as beside a creation target, in the shared
+/// temp dir — is not one of this repo's workspaces.
+#[test]
+fn a_foreign_ws2_beside_the_repo_is_not_read() {
+    test_helpers::pin_test_env();
+    let (_dir, root) = driver::fresh_repo(&["git", "init"], &[scenarios::BASE]);
+    let ws2 = root.join("..").join("ws2");
+    std::fs::create_dir(&ws2).expect("ws2 dir");
+    driver::jj(&ws2, &["git", "init"]).ok();
+    assert_eq!(
+        state::capture(&root, None).aspects["working-copy operation"],
+        "default=head"
+    );
+}
+
+/// `ws2` moved the head on; `jj util snapshot` in the root records the default workspace's
+/// working copy at the head: the only difference is the default workspace's entry.
+#[test]
+fn the_default_workspace_s_working_copy_operation_shows() {
+    test_helpers::pin_test_env();
+    let found = snapshot_one_workspace(&[driver::Step::JjAt("../ws2", &["describe", "-m", "moved on"])], ".");
+    assert_eq!(
+        divergence_values(&found),
+        [(
+            "working-copy operation",
+            "default=op:before~3  ws2=head",
+            "default=head  ws2=head"
+        )]
+    );
 }
 
 #[test]

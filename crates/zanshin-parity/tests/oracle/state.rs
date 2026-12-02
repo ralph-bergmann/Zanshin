@@ -142,12 +142,23 @@ async fn capture_async(root: &Path, before: Option<&State>) -> State {
     }
 }
 
-/// The operation each workspace's working copy is recorded at (hex): the default workspace at
-/// `root`, then the second workspace `../ws2` when a scenario added it.
+/// The operation each workspace directory's working copy is recorded at (hex), labelled by the
+/// directory: the workspace at `root`, then `../ws2` and `../ws3` when they are workspaces of
+/// this repo (a scenario added them).
 fn working_copy_operations(root: &Path) -> Vec<(&'static str, String)> {
-    [("default", root.to_path_buf()), ("ws2", root.join("..").join("ws2"))]
-        .into_iter()
-        .filter(|(_, dir)| dir.join(".jj").exists())
+    let repo_dir = root.join(".jj").join("repo").canonicalize().ok();
+    // WHY the pointer check: beside a creation target, `..` is the shared temp dir, where a
+    // `ws2` may belong to another repo.
+    let of_this_repo = |dir: &Path| {
+        let pointer = std::fs::read_to_string(dir.join(".jj").join("repo")).unwrap_or_default();
+        dir.join(".jj")
+            .join(pointer.trim())
+            .canonicalize()
+            .is_ok_and(|path| repo_dir.as_ref() == Some(&path))
+    };
+    let others = ["ws2", "ws3"].map(|name| (name, root.join("..").join(name)));
+    std::iter::once(("default", root.to_path_buf()))
+        .chain(others.into_iter().filter(|(_, dir)| of_this_repo(dir)))
         .map(|(name, dir)| {
             let operation = test_helpers::load_workspace(
                 &test_helpers::test_settings(),
