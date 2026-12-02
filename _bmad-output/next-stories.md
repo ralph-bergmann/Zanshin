@@ -24,7 +24,7 @@ Stories und in den Notes des Epics.
 - [x] **14.3** Projekt schließen und wechseln, Clone, Menü. Enthält den einzigen schweren Fund (A1).
 - [x] **14.18** Push-Sheet: Allow, Rename, Tasten. Heute lässt sich ein Change ohne Beschreibung nicht pushen.
 - [x] **14.20** Settings: Was eine Seite schreibt, liest jj auch so. Heute scheitert ein Name mit Klammer.
-- [ ] **14.29** Eine Remote-Abfrage beim Öffnen hält das Projekt nicht fest. Heute hängt ein Projekt mit
+- [x] **14.29** Eine Remote-Abfrage beim Öffnen hält das Projekt nicht fest. Heute hängt ein Projekt mit
   unerreichbarem Remote nach dem App-Start 75 s, auch der Wechsel (Lücke in 14.3s A1).
 
 ### Block 2: die Prüfwerkzeuge schärfen, bevor die übrigen Fixes ihre Nachweise schreiben

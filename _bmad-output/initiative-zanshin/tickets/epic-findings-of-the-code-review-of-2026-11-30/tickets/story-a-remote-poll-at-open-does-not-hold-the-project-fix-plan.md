@@ -3,7 +3,7 @@ title: 'A remote poll at open does not hold the project'
 type: bugfix
 ticket: '29'
 created: '2026-12-02'
-status: built
+status: done
 baseline_revision: '887e59c82b9aaa0e014e68de79ddbc5a18309981'
 route: full
 route_source: auto
