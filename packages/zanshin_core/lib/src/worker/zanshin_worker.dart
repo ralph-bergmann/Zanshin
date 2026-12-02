@@ -1244,9 +1244,11 @@ class ZanshinWorker {
   ///
   /// Sends a [GitRemoteChangesCommand] via [send] and decodes the returned
   /// FlatBuffers `Envelope<RemoteChanges>` bytes. A [NetworkOperation] like
-  /// [gitFetch]: it runs on a helper isolate, later commands for [handleId]
-  /// wait for it, and `cancel()` stops its git (`jj.cancelled`). git sends no
-  /// progress for it, so `progress` stays empty.
+  /// [gitFetch]: it runs on a helper isolate, on a repository of its own, so
+  /// only the network calls and the close for [handleId] wait for it — reads
+  /// and mutations go on — and `cancel()` stops
+  /// its git (`jj.cancelled`). git sends no progress for it, so `progress`
+  /// stays empty.
   NetworkOperation<WarnedList<repo_ffi_remotes.RemoteRefChange>> remoteChanges(int handleId, String remoteName) {
     final int commandId = _correlator.allocateId();
     return _networkOperation(
@@ -4537,11 +4539,14 @@ final class _WorkerDispatcher {
   }
 
   /// Runs a network call of [commandId] that holds [handleId] on a helper
-  /// isolate; [what] names the call in the failure warning.
-  void _runOnHelper(int commandId, int handleId, String what, _NetworkCall helper) {
+  /// isolate; [what] names the call in the failure warning. A call that
+  /// [holdsHandle] holds every command for [handleId], one that does not only
+  /// its network calls and its close.
+  void _runOnHelper(int commandId, int handleId, String what, _NetworkCall helper, {bool holdsHandle = true}) {
     _scheduler.run(
       commandId: commandId,
       handleId: handleId,
+      holdsHandle: holdsHandle,
       call: (token) {
         _eventSP.send(_NetworkHandleAnnouncement(commandId, handleId));
         return helper(token);
@@ -4567,9 +4572,28 @@ final class _WorkerDispatcher {
     final int commandId = c.commandId;
     final int handleId = c.handleId;
     final int? raw = _lookUp(commandId, handleId, 'GitRemoteChangesCommand');
-    if (raw != null) {
-      _runOnHelper(commandId, handleId, 'remote-changes', (token) => _remoteChangesOnHelper(raw, c.remoteName, token));
+    if (raw == null) {
+      return;
     }
+    // Read here, not on the helper: no helper holds the session now (a poll
+    // waits for a fetch, push or fix), so this read is the session's only user.
+    final Uint8List rootBytes = repo_ffi_workspace.zanshinWorkspaceRoot(raw);
+    final String root;
+    try {
+      root = repo_ffi_workspace.decodeWorkspaceRootEnvelopeInternal(rootBytes).path;
+    } on ZanshinFfiException {
+      _reply(commandId, rootBytes);
+      return;
+    }
+    // The poll opens a repository of its own at the root, so the session stays
+    // free for reads and mutations while it runs.
+    _runOnHelper(
+      commandId,
+      handleId,
+      'remote-changes',
+      (token) => _remoteChangesOnHelper(root, c.remoteName, token),
+      holdsHandle: false,
+    );
   }
 
   void _gitPush(GitPushCommand push) {
@@ -5417,16 +5441,26 @@ typedef _NetworkReply = void Function(Uint8List bytes, int token);
 /// Answers a network call that threw [error]; [token] is the call's cancel token.
 typedef _NetworkFailure = void Function(Object error, int token);
 
+/// Whether [command] runs on a helper isolate as a network call.
+bool _isNetwork(WorkerCommand command) =>
+    command is GitFetchCommand ||
+    command is GitRemoteChangesCommand ||
+    command is GitPushCommand ||
+    command is FixCommand;
+
 /// The worker's serialization of network calls (Story 9.52).
 ///
 /// A network call — fetch, push, clone, remote-change poll — runs on a
 /// short-lived helper isolate ([Isolate.run]) so the worker's event loop keeps
-/// forwarding progress and serving other repos. While a fetch, poll or push
-/// holds handle H, every
-/// [HandleScopedCommand] for H — [CloseRepoCommand] included — waits in
-/// arrival order and runs after it, so the helper is the only isolate that
-/// touches H's raw session (AD-2: Rust adds no handle locking). Calls on other
-/// handles, handle-free commands and events do not wait.
+/// forwarding progress and serving other repos. While a fetch, push or fix
+/// holds handle H, every [HandleScopedCommand] for H — [CloseRepoCommand]
+/// included — waits in arrival order and runs after it, so the helper is the
+/// only isolate that touches H's raw session (AD-2: Rust adds no handle
+/// locking). A poll touches no session (it opens a repository of its own), so
+/// while one runs only H's network calls and its close wait (the handle closes
+/// once the poll ended); reads and mutations go on. Once a command for H
+/// waits, every later one for H queues behind it, so arrival order holds.
+/// Calls on other handles, handle-free commands and events do not wait.
 ///
 /// Each call carries a cancel token (`zanshin_network_token`, allocated when
 /// the call starts) that [cancel] cancels; a cancel of a queued call is
@@ -5439,7 +5473,12 @@ final class _NetworkScheduler {
   final ValueSetter<WorkerCommand> _dispatch;
 
   final _CommandError _answerError;
+
+  /// Handles a fetch, push or fix holds: every command for them waits.
   final Set<int> _busy = {};
+
+  /// Handles a poll holds: only their network calls and their close wait.
+  final Set<int> _polling = {};
   final Map<int, Queue<WorkerCommand>> _waiting = {};
   final Map<int, int> _tokens = {};
   final Set<int> _cancelledWhileQueued = {};
@@ -5449,9 +5488,12 @@ final class _NetworkScheduler {
   /// Frees the worker's sessions; runs once no network call is in flight.
   VoidCallback? _whenIdle;
 
-  /// Runs [command] now, or queues it behind its handle's network call.
+  /// Runs [command] now, or queues it behind its handle's network call — and
+  /// behind every command already queued for that handle, so arrival order
+  /// holds.
   void accept(WorkerCommand command) {
-    if (command case HandleScopedCommand(:final int handleId) when _busy.contains(handleId)) {
+    if (command case HandleScopedCommand(:final int handleId)
+        when _waits(command) || (_waiting[handleId]?.isNotEmpty ?? false)) {
       _waiting.putIfAbsent(handleId, Queue.new).add(command);
     } else {
       _dispatch(command);
@@ -5459,23 +5501,26 @@ final class _NetworkScheduler {
   }
 
   /// Starts the network call of [commandId]: allocates its token, holds
-  /// [handleId] (if any) and runs [call] — which must hand the FFI call to a
-  /// helper isolate — then hands its bytes to [reply], or its error to [fail],
-  /// and releases the handle.
+  /// [handleId] (if any) — all of it when [holdsHandle], else only its network
+  /// calls and its close — and runs [call] — which must hand the FFI call to a helper
+  /// isolate — then hands its bytes to [reply], or its error to [fail], and
+  /// releases the handle.
   void run({
     required int commandId,
     required int? handleId,
     required _NetworkCall call,
     required _NetworkReply reply,
     required _NetworkFailure fail,
+    bool holdsHandle = true,
   }) {
     final int token = repo_ffi.zanshinNetworkToken();
     _tokens[commandId] = token;
     if (_cancelledWhileQueued.remove(commandId) || _shuttingDown) {
       repo_ffi.zanshinNetworkCancel(token);
     }
+    final Set<int> held = holdsHandle ? _busy : _polling;
     if (handleId != null) {
-      _busy.add(handleId);
+      held.add(handleId);
     }
     _inFlight++;
     Future<Uint8List> running;
@@ -5500,7 +5545,7 @@ final class _NetworkScheduler {
           _tokens.remove(commandId);
           _inFlight--;
           if (handleId != null) {
-            _busy.remove(handleId);
+            held.remove(handleId);
             _drain(handleId);
           }
           if (_inFlight == 0) {
@@ -5520,14 +5565,7 @@ final class _NetworkScheduler {
     if (token != null) {
       repo_ffi.zanshinNetworkCancel(token);
     } else if (_waiting.values.any(
-      (queue) => queue.any(
-        (command) =>
-            command.commandId == targetCommandId &&
-            (command is GitFetchCommand ||
-                command is GitRemoteChangesCommand ||
-                command is GitPushCommand ||
-                command is FixCommand),
-      ),
+      (queue) => queue.any((command) => command.commandId == targetCommandId && _isNetwork(command)),
     )) {
       _cancelledWhileQueued.add(targetCommandId);
     }
@@ -5546,9 +5584,20 @@ final class _NetworkScheduler {
     }
   }
 
+  /// Whether [command] must wait for a network call on its handle: every
+  /// command while a fetch, push or fix runs; a network call or a close while
+  /// a poll runs.
+  bool _waits(WorkerCommand command) => switch (command) {
+    HandleScopedCommand(:final int handleId) =>
+      _busy.contains(handleId) || (_polling.contains(handleId) && (_isNetwork(command) || command is CloseRepoCommand)),
+    _ => false,
+  };
+
+  /// Runs the queued commands for [handleId] in arrival order, up to the first
+  /// that still waits.
   void _drain(int handleId) {
     final Queue<WorkerCommand>? queue = _waiting[handleId];
-    while (queue != null && queue.isNotEmpty && !_busy.contains(handleId)) {
+    while (queue != null && queue.isNotEmpty && !_waits(queue.first)) {
       _dispatch(queue.removeFirst());
     }
     if (queue != null && queue.isEmpty) {
@@ -5564,10 +5613,10 @@ Future<Uint8List> _fetchOnHelper(int raw, GitFetchCommand c, int token) => Isola
   debugName: 'ZanshinNetwork',
 );
 
-/// The helper-isolate half of a remote-change poll (Story 9.24); see
-/// [_fetchOnHelper].
-Future<Uint8List> _remoteChangesOnHelper(int raw, String remoteName, int token) => Isolate.run(
-  () => repo_ffi_remotes.zanshinGitRemoteChanges(raw, remoteName, cancelToken: token),
+/// The helper-isolate half of a remote-change poll (Story 9.24), on the
+/// workspace at [root] rather than on a session; see [_fetchOnHelper].
+Future<Uint8List> _remoteChangesOnHelper(String root, String remoteName, int token) => Isolate.run(
+  () => repo_ffi_remotes.zanshinGitRemoteChanges(root, remoteName, cancelToken: token),
   debugName: 'ZanshinNetwork',
 );
 

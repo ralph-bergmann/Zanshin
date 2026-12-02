@@ -101,7 +101,8 @@ sealed class GitInteropCommand extends WorkerCommand {
   const GitInteropCommand({required super.commandId});
 }
 
-/// Runs on a helper isolate, holding its handle until it finishes: fetch, push, the remote-change poll and `fix`.
+/// Runs on a helper isolate until it finishes: fetch, push and `fix` hold their handle, the remote-change poll only the
+/// handle's network calls and its close.
 sealed class NetworkCommand extends WorkerCommand {
   const NetworkCommand({required super.commandId});
 }
@@ -814,10 +815,13 @@ final class GitFetchCommand extends NetworkCommand implements HandleScopedComman
 /// `git ls-remote` poll behind the Fetch button's badge.
 ///
 /// The worker looks up the raw handle in its Model-A table (read — never
-/// remove), runs `zanshinGitRemoteChanges(raw, remoteName, cancelToken: …)` on
-/// a helper isolate (Story 9.52) while later commands for the same handle wait,
-/// and replies with a `BufferResult` carrying the FlatBuffers
-/// `Envelope<RemoteChanges>` bytes. No snapshot, no operation, no progress.
+/// remove), reads its workspace root (`zanshinWorkspaceRoot(raw)`; a refusal
+/// is the reply), runs `zanshinGitRemoteChanges(root, remoteName,
+/// cancelToken: …)` on a helper isolate (Story 9.52) — on a repository of its
+/// own, so only later network calls and the close for the same handle wait,
+/// with every command queued behind them — and replies
+/// with a `BufferResult` carrying the FlatBuffers `Envelope<RemoteChanges>`
+/// bytes. No snapshot, no operation, no progress.
 final class GitRemoteChangesCommand extends NetworkCommand implements HandleScopedCommand {
   const GitRemoteChangesCommand({
     required super.commandId,

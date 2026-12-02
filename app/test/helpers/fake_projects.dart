@@ -58,6 +58,10 @@ class FakeProjectRepos implements ProjectRepos {
   /// Runs during each reading, before it answers (a test emits a change from inside one).
   ValueChanged<FakeProjectRepo>? onRead;
 
+  /// While set, a reading waits for it before it starts: what the worker queues the read behind on that path's handle
+  /// (a running fetch or push).
+  AsyncValueSetter<String>? readBehind;
+
   /// While set, a reading waits for it before it answers.
   Completer<void>? readGate;
 
@@ -214,6 +218,7 @@ class FakeProjectRepo implements ProjectRepo {
 
   @override
   Future<ProjectReading> read() async {
+    await _repos.readBehind?.call(path);
     _repos.log.add('read $path');
     reads++;
     _repos.onRead?.call(this);

@@ -29,6 +29,12 @@ Duration? remotePollInterval(RemotePollSetting setting) => switch (setting) {
   RemotePollSetting.fifteenMinutes => const Duration(minutes: 15),
 };
 
+/// The names of the bookmarks among [changes]; the badge counts no tags.
+List<String> _bookmarkNames(List<RemoteRefChange> changes) => <String>[
+  for (final RemoteRefChange change in changes)
+    if (change.kind == RemoteRefKind.bookmark) change.name,
+];
+
 /// One open repository's sync (Story 11.8): Fetch, the Push sheet's open state, the remote-change poll and its badge,
 /// over [RemoteSync].
 ///
@@ -49,11 +55,12 @@ Duration? remotePollInterval(RemotePollSetting setting) => switch (setting) {
 ///   at a time ([reloading]), then toasts "Up to date" or what changed: the graph's operation, the remotes, or both. A
 ///   graph that ends in an error shows that error and no toast; a failed project or remote read shows a warning that
 ///   names it instead. It fetches nothing.
-/// - **Dispose** (the project closes or switches) cancels the fetch, polls and push still in flight, and the sheet's.
+/// - **Leaving** (the project is about to close or switch) and **Dispose** (it closed or switched) cancel the fetch,
+///   polls and push still in flight, and the sheet's; after leaving the model stays usable.
 class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The sync of [_sync] beside [_graph]'s view model, toasting into [_toasts]; `pollSetting` reads the project's
   /// interval and `pollChanged` says when it may have changed; `changeTarget` is the Push sheet's change row; `refresh`
-  /// is the project's read that Reload awaits.
+  /// is the project's read that Reload awaits; `leaving` fires before the project closes or switches.
   SyncModel({
     required this._sync,
     required this._graph,
@@ -63,11 +70,13 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     this._changeTarget,
     this._syncing,
     this._refresh,
+    this._leaving,
   }) {
     _stale = _graph.stale != null;
     _op = _graph.layout?.operationId;
     _graph.addListener(_graphChanged);
     _pollChanged?.addListener(_schedule);
+    _leaving?.addListener(_cancelRunning);
     _schedule();
     unawaited(_loadRemotes());
   }
@@ -82,10 +91,12 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   final ProjectRefresh? _refresh;
 
+  final Listenable? _leaving;
+
   // Its toasts that may still show: several can, in the stack.
   final _shown = <ShellToastEntry>[];
 
-  /// The fetch, polls and pushes in flight, which [dispose] cancels.
+  /// The fetch, polls and pushes in flight, which leaving and [dispose] cancel.
   final _running = <NetworkOperation<Object?>>{};
 
   var _reloading = false;
@@ -278,11 +289,11 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       final List<String> remotes = _fetchRemotes.isEmpty ? await _sync.fetchRemotes() : _fetchRemotes;
       final found = <String, List<String>>{};
       for (final remote in remotes) {
-        final List<RemoteRefChange> changes = await _inFlight(_sync.remoteChanges(remote)).result;
-        final names = <String>[
-          for (final RemoteRefChange change in changes)
-            if (change.kind == RemoteRefKind.bookmark) change.name,
-        ];
+        // Disposed while the remotes were read or the last remote answered: nobody would cancel this call.
+        if (_disposed) {
+          return;
+        }
+        final List<String> names = _bookmarkNames(await _inFlight(_sync.remoteChanges(remote)).result);
         if (names.isNotEmpty) {
           found[remote] = names;
         }
@@ -386,17 +397,24 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _timer?.cancel();
     _graph.removeListener(_graphChanged);
     _pollChanged?.removeListener(_schedule);
+    _leaving?.removeListener(_cancelRunning);
     _push
       ?..removeListener(_sheetChanged)
       ..dispose();
     _push = null;
     // Their Retry or Undo would run on a disposed model.
     _shown.forEach(_toasts.dismiss);
-    // The project closes or switches: its handle closes only after its running call, so the call stops here.
+    // The project closes or switches: its handle closes only after its running fetch or push, so the call stops here.
+    _cancelRunning();
+    super.dispose();
+  }
+
+  /// Cancels the fetch, polls and pushes in flight, and the open sheet's.
+  void _cancelRunning() {
     for (final NetworkOperation<Object?> operation in _running.toList()) {
       unawaited(operation.cancel());
     }
-    super.dispose();
+    _push?.cancelRunning();
   }
 
   /// Keeps [operation] in [_running] until it ends.

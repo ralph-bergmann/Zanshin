@@ -145,7 +145,10 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   (Story 9.52): the worker itself runs each network call (fetch, clone, push, and Story
   9.24's remote-change poll) and `fix` (its tools may run long; cancellable) on a
   short-lived `Isolate.run` helper, once per call, so its event loop keeps forwarding
-  progress and cancels; other calls on that handle queue behind it.
+  progress and cancels; other calls on that handle queue behind a fetch, push or fix. A
+  poll holds only the handle's network calls and its close: it opens a repository of its
+  own at the workspace root (no session is shared between threads), so reads and
+  mutations go on while it runs. A call behind one that waits queues too (arrival order).
 - Dart production code (every `lib/` tree) starts a child process only with
   `ProcessStartMode.detached` / `.detachedWithStdio`, or the process is started from Rust.
   While a non-detached Dart child lives, the VM's exit-code handler `waitpid`s ANY pid and

@@ -544,10 +544,15 @@ class PushSheetModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    cancelRunning();
+    super.dispose();
+  }
+
+  /// Cancels the push and dry runs in flight; the sheet stays usable.
+  void cancelRunning() {
     for (final NetworkOperation<GitPushResult> operation in _running.toList()) {
       unawaited(operation.cancel());
     }
-    super.dispose();
   }
 
   /// Starts [request], kept in [_running] until it ends.

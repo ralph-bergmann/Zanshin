@@ -248,6 +248,26 @@ void main() {
     expect(model.pushError?.code, 'jj.push_commit_rejected');
   });
 
+  test(
+    'cancelRunning (the project is about to close or switch) cancels the running push; the sheet shows it',
+    () async {
+      final sync = FakeRemoteSync()..pushAnswer = _plans;
+      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: () async {});
+      addTearDown(model.dispose);
+      await model.load();
+      await pumpEventQueue();
+      sync.pushGate = Completer<void>();
+      final Future<void> push = model.push();
+      await pumpEventQueue();
+
+      model.cancelRunning();
+      await push;
+      expect(sync.log, contains('cancel jj git push'));
+      expect(model.phase, PushSheetPhase.done, reason: 'not disposed: the sheet reports the cancelled push');
+      expect(model.result?.failure?.kind, PushFailureKind.cancelled);
+    },
+  );
+
   group('dispose (the project closed or switched)', () {
     test('cancels the running push', () async {
       final sync = FakeRemoteSync()..pushAnswer = _plans;

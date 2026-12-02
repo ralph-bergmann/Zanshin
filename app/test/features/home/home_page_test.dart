@@ -27,6 +27,8 @@ import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/pinned_panel.dart';
 import 'package:zanshin/src/features/shell/shell_empty_island.dart';
 import 'package:zanshin/src/features/shell/shell_rail.dart';
+import 'package:zanshin/src/features/sync/remote_sync.dart' show PushRequest;
+import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/undo_timeline/undo_timeline_rail_item.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart'
@@ -275,6 +277,43 @@ void main() {
     expect(remotes.log, <String>['fetch', 'cancel fetch', 'fetch', 'cancel fetch']);
     expect(repos.log, contains('close /r/jj'));
     expect(find.bySemanticsIdentifier('sync-toast'), findsNothing, reason: 'a cancelled fetch shows no toast');
+  });
+
+  testWidgets('a switch and a close with a refresh waiting behind a fetch or a push cancel it before they wait', (
+    tester,
+  ) async {
+    final remotes = FakeRemoteSync()
+      ..fetchGate = Completer<void>()
+      ..pushGate = Completer<void>();
+    // As the worker: a read of the handle runs only once no fetch or push holds it.
+    final repos = FakeProjectRepos()..readBehind = (_) => remotes.handleFree;
+    final ProjectSession session = await pumpHome(tester, repos: repos, remoteSyncs: (_, _) => remotes);
+    await tester.runAsync(() => session.open('/r/zanshin'));
+    await tester.pump();
+    await tester.pump();
+
+    unawaited(activeGraph.value!.sync!.fetch());
+    await settle(tester, () => session.current?.status == ProjectStatus.syncing);
+    // The app turned active: a reading waits behind the fetch.
+    session.refresh();
+    var switched = false;
+    unawaited(session.open('/r/jj').then((_) => switched = true));
+    await settle(tester, () => switched);
+    expect(session.current?.path, '/r/jj');
+    expect(remotes.log, <String>['fetch', 'cancel fetch']);
+    expect(repos.log, contains('close /r/zanshin'));
+
+    await tester.pump();
+    final sync = activeGraph.value!.sync! as SyncModel;
+    unawaited(sync.pushNow(const PushRequest()));
+    await settle(tester, () => session.current?.status == ProjectStatus.syncing);
+    session.refresh();
+    var closed = false;
+    unawaited(session.closeProject().then((_) => closed = true));
+    await settle(tester, () => closed);
+    expect(session.current, isNull);
+    expect(remotes.log, <String>['fetch', 'cancel fetch', 'jj git push', 'cancel jj git push']);
+    expect(repos.log, contains('close /r/jj'));
   });
 
   testWidgets("Edit › Find's binding focuses the graph search field", (tester) async {

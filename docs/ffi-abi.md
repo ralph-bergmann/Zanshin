@@ -716,7 +716,7 @@ or no `# Errors` block.
 | `zanshin_file_delete` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `FileDeleteRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.immutable`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.44 |
 | `zanshin_snapshot` | `(uint64_t handle)` | — | — (no-payload success; the report is `Envelope.precondition`) | `ffi.invalid_handle`, `jj.stale_working_copy`, `jj.config_error`, `jj.jj_lib_error` | 9.26 |
 | `zanshin_git_fetch` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `GitFetchRequest` (+ `cancel_token`, see § Cancel) | `GitFetchResult` (see § `GitFetchResult` payload) | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.not_a_git_repo`, `jj.config_error`, `jj.remote_not_found`, `jj.network_error`, `jj.cancelled`, `jj.stale_working_copy`, `jj.jj_lib_error` | 6.5 (domain side + `Progress`: 6.4a; `cancel_token`: 9.52; request + `GitFetchResult`: 9.30) |
-| `zanshin_git_remote_changes` | `(uint64_t handle, const char *remote_name, uint64_t cancel_token)` | — | `RemoteChanges` (the refs that moved, are new or were deleted upstream; empty = nothing new) | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.utf8_error`, `jj.remote_not_found`, `jj.not_a_git_repo`, `jj.config_error`, `jj.invalid_input`, `jj.network_error`, `jj.cancelled`, `jj.jj_lib_error` | 9.24, 9.30 |
+| `zanshin_git_remote_changes` | `(const char *workspace_root, const char *remote_name, uint64_t cancel_token)` | — | `RemoteChanges` (the refs that moved, are new or were deleted upstream; empty = nothing new) | `ffi.null_pointer`, `ffi.utf8_error`, `jj.path_not_found`, `jj.repo_not_found`, `jj.remote_not_found`, `jj.not_a_git_repo`, `jj.config_error`, `jj.invalid_input`, `jj.network_error`, `jj.cancelled`, `jj.jj_lib_error` | 9.24, 9.30 |
 | `zanshin_git_push` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `GitPushRequest` (+ `cancel_token`, see § Cancel) | `GitPushResult` (see § `GitPushResult` payload; a cancel is `failure.kind = Cancelled`) | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.bookmark_exists`, `jj.bookmark_tracked_remote_exists`, `jj.push_ref_refused`, `jj.push_commit_rejected`, `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.config_error`, `jj.not_a_git_repo`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.20 (+`Progress`) |
 | `zanshin_git_import` | `(uint64_t handle)` | — | `GitImportResult` | `ffi.invalid_handle`, `jj.not_a_git_repo`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.5 |
 | `zanshin_git_export` | `(uint64_t handle)` | — | `GitExportResult` | `ffi.invalid_handle`, `jj.not_a_git_repo`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.5 |
@@ -2013,8 +2013,11 @@ by then, and an error envelope carries no payload, so nothing is listed. A non-G
 
 ## `RemoteChanges` payload and `zanshin_git_remote_changes` (Story 9.24)
 
-`zanshin_git_remote_changes(handle, remote_name, cancel_token)` answers
-`RemoteChanges { changes: [RemoteRefChange] }` without fetching: it runs `git ls-remote --heads
+`zanshin_git_remote_changes(workspace_root, remote_name, cancel_token)` answers
+`RemoteChanges { changes: [RemoteRefChange] }` without fetching. It takes no handle: it opens a
+repository of its own at `workspace_root` (`jj.path_not_found` / `jj.repo_not_found` when that
+fails, git never runs) and drops it when it returns, so it touches no open session and the worker
+lets reads and mutations of that workspace's handle run while it polls. It runs `git ls-remote --heads
 --tags -- <remote>` the way jj-lib runs every git (`git.executable-path`, `-c
 core.fsmonitor=false -c submodule.recurse=false --git-dir <store>`, `LC_MESSAGES=C`, the adopted
 environment plus the cancel token; `git_subprocess.rs:102-160` @ v0.46.0) and diffs the
@@ -2027,7 +2030,7 @@ advertised commit. Branches are `refs/heads/*` except `HEAD`; tags are `refs/tag
 tag at the commit its `^{}` line peels to. Order: bookmarks before tags, each by name; an empty
 list means a fetch would bring nothing new. No pre-verb snapshot, no transaction, no operation of
 its own (loading the head may reconcile divergent operation heads, as every jj command does); the
-envelope carries the start-up fix-up's warnings and NO `precondition`. git's failure is
+envelope carries the start-up fix-up's warnings (the open's first) and NO `precondition`. git's failure is
 `jj.network_error` with jj-lib's own text (`External git program failed:` + stderr, or the spawn
 error); output that is not a ref advertisement is `jj.jj_lib_error`. Only the refs a bare
 `zanshin_git_fetch` of the remote would fetch take part (Story 9.30): the remote's
@@ -2036,7 +2039,11 @@ silently), and `remotes.<name>.fetch-tags`, else every tag — both the advertis
 view's are filtered, so a malformed setting is `jj.config_error` and an unreadable Git remote
 configuration `jj.invalid_input`. A tag of a non-commit object reads "new" on every poll. Dart: `RepoHandle.remoteChanges(remoteName)`
 → `NetworkOperation<WarnedList<RemoteRefChange>>`, on the worker's helper isolate like a fetch
-(progress operation `remote_changes`, no events).
+(progress operation `remote_changes`, no events). The worker reads the handle's workspace root
+first (`zanshin_workspace_root`; its refusal is the poll's answer) and holds only the handle's
+network calls and its close while the poll runs: a fetch, push, fix or another poll waits for it, as
+it waits for them, and the handle closes once the poll ended. A call that arrives after one that
+waits queues behind it, so arrival order holds.
 
 ## `GitFetchResult` payload and `zanshin_git_fetch` (Story 9.30)
 

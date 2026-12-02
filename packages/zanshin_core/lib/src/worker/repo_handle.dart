@@ -872,15 +872,22 @@ final class RepoHandle {
   ///
   /// Throws [StateError] synchronously if the handle is already [_closed].
   /// Throws [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
-  /// `jj.remote_not_found` — no remote of exactly that name, git never runs —,
-  /// `jj.not_a_git_repo`, `jj.config_error`, `jj.network_error`,
-  /// `jj.cancelled`, `jj.jj_lib_error`); an interior NUL in [remoteName] is
-  /// refused in the helper isolate as `internal.dispatch_error`.
+  /// `jj.path_not_found` / `jj.repo_not_found` — the workspace's folder
+  /// stopped opening after the worker read its root, git never runs —, a
+  /// refusal of that root read itself (a folder already gone answers
+  /// `jj.jj_lib_error`), `jj.remote_not_found` — no remote of
+  /// exactly that name, git never runs —, `jj.not_a_git_repo`,
+  /// `jj.config_error`, `jj.network_error`, `jj.cancelled`,
+  /// `jj.jj_lib_error`); an interior NUL in [remoteName] is refused in the
+  /// helper isolate as `internal.dispatch_error`.
   ///
-  /// Returns a [NetworkOperation] like [gitFetch]: the poll runs on a helper
-  /// isolate, later calls on this handle — [close] included — wait for it, and
-  /// `cancel()` kills its git (`jj.cancelled`). git sends no progress, so
-  /// `progress` stays empty.
+  /// Returns a [NetworkOperation]: the poll runs on a helper isolate, on a
+  /// repository of its own opened at this workspace's root, so it holds only
+  /// this handle's network calls and [close] — a [gitFetch], [gitPush], [fix]
+  /// or another poll waits for it, as it waits for them, and the handle closes
+  /// once it ended — while reads and mutations go on. A call made after one
+  /// that waits queues behind it (arrival order). `cancel()` kills its git
+  /// (`jj.cancelled`). git sends no progress, so `progress` stays empty.
   NetworkOperation<WarnedList<RemoteRefChange>> remoteChanges(String remoteName) {
     if (_closed) {
       throw StateError('RepoHandle is already closed');

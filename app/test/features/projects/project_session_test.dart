@@ -367,6 +367,36 @@ void main() {
       expect(repos.repoAt('/r/a').closed, isTrue);
       expect(repos.repoAt('/r/b').closed, isTrue);
     });
+
+    test('leaving fires as a switch, a creation or a close is asked for, before its turn; not for the open project or '
+        'with none open', () async {
+      var left = 0;
+      session.leaving.addListener(() => left++);
+      await register(<String>['/r/a', '/r/b']);
+      await session.closeProject();
+      await session.open('/r/a');
+      expect(left, 0, reason: 'no project was open');
+
+      // Every call below waits behind a held reading: the signal comes before its turn.
+      repos.readGate = Completer<void>();
+      session.refresh();
+      final Future<void> again = session.open('/r/a');
+      expect(left, 0, reason: 'the open project again leaves nothing');
+      final Future<void> switched = session.open('/r/b');
+      expect(left, 1);
+      final Future<void> converted = session.convert('/r/c');
+      expect(left, 2);
+      final Future<void> created = session.initRepo('/r/d');
+      expect(left, 3);
+      final Future<void> closed = session.closeProject();
+      expect(left, 4);
+      repos.readGate!.complete();
+      await Future.wait(<Future<void>>[again, switched, converted, created, closed]);
+
+      await session.open('/r/a');
+      await session.clone(url: 'https://example.invalid/x.git', destination: '/r/e');
+      expect(left, 5, reason: "a clone's switch");
+    });
   });
 
   group('readings', () {

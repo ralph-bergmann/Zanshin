@@ -44,7 +44,7 @@ use crate::watcher::{Watcher, WatcherError, WatcherEvent};
 // ── Error mapping ─────────────────────────────────────────────────────────────
 
 /// Maps a [`RepoError`] onto the AR-P-4 taxonomy, carrying its CLI hints (Story 9.56).
-fn map_repo_err(e: RepoError) -> FfiErrorObj {
+pub(crate) fn map_repo_err(e: RepoError) -> FfiErrorObj {
     let hints = e.hints();
     FfiErrorObj {
         hints,

@@ -32,7 +32,8 @@ typedef _ProjectCreate = Future<ProjectCreation> Function(String path);
 ///   and listeners hear it, then the old handle closes. A failed open or creation changes nothing about the current
 ///   project.
 /// - Opens, creations, closes and readings run one at a time, in call order; a clone's network part runs beside them.
-///   A switch or a close asks for the old handle's close and does not wait for it.
+///   A switch or a close asks for the old handle's close and does not wait for it; before it waits its turn it signals
+///   [leaving], so the project's network calls stop and a reading queued behind them does not hold it.
 /// - **Reading** the open project on opening and after every jj operation in it ([ProjectRepo.changes]); operations
 ///   during a reading coalesce into one more. Every reading records the status and the bookmark label in the
 ///   project's registry entry — the one [current] returns — so the open project and a stored one are the same
@@ -63,6 +64,9 @@ class ProjectSession extends ChangeNotifier {
   final _openReport = ValueNotifier<ProjectOpenReport?>(null);
 
   final _failedOpen = ValueNotifier<ProjectFailedOpen?>(null);
+
+  /// Bumped by each [leaving] signal.
+  final _leaving = ValueNotifier<int>(0);
 
   /// The running syncs per project path.
   final _syncing = <String, int>{};
@@ -106,6 +110,12 @@ class ProjectSession extends ChangeNotifier {
   /// (Ralph, 2026-11-01), until [takeFailedOpen].
   ValueListenable<ProjectFailedOpen?> get failedOpen => _failedOpen;
 
+  /// Fires when a call that may switch away from the open project or close it — an open of another path, a creation,
+  /// a clone's switch, [closeProject] — is asked for, before it waits its turn: the project's network calls stop here,
+  /// so a reading queued behind one of them does not hold the switch or the close. It fires even when the call then
+  /// leaves nothing ([mayLeave] refuses, the path is no workspace). It does not fire without an open project.
+  Listenable get leaving => _leaving;
+
   /// The pending [openReport], cleared: it is reported once.
   ProjectOpenReport? takeOpenReport() {
     final ProjectOpenReport? report = _openReport.value;
@@ -129,8 +139,12 @@ class ProjectSession extends ChangeNotifier {
 
   /// Opens the project at [path], switching from the open one; a path the registry does not hold yet is added at
   /// [index] in [group] (see [ProjectRegistry.add]).
-  Future<ProjectOpenOutcome> open(String path, {String? group, int? index}) =>
-      _serial(() => _open(path, group: group, index: index));
+  Future<ProjectOpenOutcome> open(String path, {String? group, int? index}) {
+    if (_target(path) != _path) {
+      _leave();
+    }
+    return _serial(() => _open(path, group: group, index: index));
+  }
 
   /// Registers the jj workspace at [path] at [index] in [group] without opening it (several folders dropped at once):
   /// [ProjectAdded] for a workspace, or one listed already; any other path ends as [open] reports it.
@@ -139,15 +153,17 @@ class ProjectSession extends ChangeNotifier {
 
   /// Converts the Git repository at [path] to a colocated jj workspace (the CLI's `jj git init --colocate <path>`),
   /// registers it at [index] in [group] and opens it.
-  Future<ProjectOpenOutcome> convert(String path, {String? group, int? index}) => _serial(
-    () => _create('converting', path, _repos.convert, group: group, index: index),
-  );
+  Future<ProjectOpenOutcome> convert(String path, {String? group, int? index}) {
+    _leave();
+    return _serial(() => _create('converting', path, _repos.convert, group: group, index: index));
+  }
 
   /// Creates a jj repository in the folder [path] (the CLI's `jj git init --no-colocate <path>`), registers it at
   /// [index] in [group] and opens it.
-  Future<ProjectOpenOutcome> initRepo(String path, {String? group, int? index}) => _serial(
-    () => _create('creating', path, _repos.init, group: group, index: index),
-  );
+  Future<ProjectOpenOutcome> initRepo(String path, {String? group, int? index}) {
+    _leave();
+    return _serial(() => _create('creating', path, _repos.init, group: group, index: index));
+  }
 
   /// Clones [url] into [destination] (the CLI's `jj git clone --no-colocate <url> <destination>`), registers the
   /// clone at [index] in [group] and opens it. The verb applies the CLI's destination rules (`clone.rs:186-196`,
@@ -165,7 +181,10 @@ class ProjectSession extends ChangeNotifier {
 
   /// Closes the open project (11.13 binds ⌘W to it; 11.12's close intercept runs it): the handle closes and no
   /// project is open.
-  Future<void> closeProject() => _serial(_close);
+  Future<void> closeProject() {
+    _leave();
+    return _serial(_close);
+  }
 
   /// Reopens the project the registry says was open (the launch, item 2); nothing stored opens nothing. A stored
   /// path that holds no jj workspace (gone, Git, a folder, inside a repository) is no longer the open project; one
@@ -249,6 +268,7 @@ class ProjectSession extends ChangeNotifier {
     _disposed = true;
     _openReport.dispose();
     _failedOpen.dispose();
+    _leaving.dispose();
     _registry.removeListener(notifyListeners);
     unawaited(_changes?.cancel());
     unawaited(_incoming?.cancel());
@@ -389,6 +409,7 @@ class ProjectSession extends ChangeNotifier {
       }
       return _failed('cloning', error, stack);
     }
+    _leave();
     return _serial(() async {
       // The folder exists now: the registry's key when another spelling of it is listed (a missing entry, say), else
       // its canonical form.
@@ -461,8 +482,8 @@ class ProjectSession extends ChangeNotifier {
       refresh();
     }
     if (old != null) {
-      // Not awaited: the worker closes the handle after its running fetch, poll or push, which the project's sync
-      // cancels; the queue must not wait for that.
+      // Not awaited: the worker closes the handle after its running fetch or push, which the project's sync cancels;
+      // the queue must not wait for that.
       unawaited(_closeRepo(old));
     }
     return ProjectOpened(warnings: warnings);
@@ -539,6 +560,13 @@ class ProjectSession extends ChangeNotifier {
   void _notify() {
     if (!_disposed) {
       notifyListeners();
+    }
+  }
+
+  /// Signals [leaving] while a project is open.
+  void _leave() {
+    if (_repo != null && !_disposed) {
+      _leaving.value++;
     }
   }
 }

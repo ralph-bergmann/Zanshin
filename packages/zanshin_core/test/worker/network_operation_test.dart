@@ -233,6 +233,91 @@ void main() {
       expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)), reason: 'the cancel killed the slow git');
     });
 
+    test('a running poll lets reads through and holds the network calls and the close', () async {
+      final root = '${tempDir.resolveSymbolicLinksSync()}/a';
+      final RepoHandle repo = await worker.initRepo(root, backend: 1, noColocate: true);
+      // Not `origin`: a poll that fell back to a default remote would refuse at once.
+      await repo.gitRemoteAdd(name: 'upstream', url: bare);
+      final marker = File('${tempDir.path}/listed');
+      await slowGit('a', '"\$GIT" "\$@"; s=\$?; touch \'${marker.path}\'; sleep 30; exit \$s');
+      final NetworkOperation<Object?> poll = repo.remoteChanges('upstream');
+      final DateTime deadline = DateTime.now().add(const Duration(seconds: 20));
+      while (!marker.existsSync() && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(marker.existsSync(), isTrue, reason: 'the poll reached git');
+
+      const answers = Duration(seconds: 5);
+      await repo.status().timeout(answers);
+      await repo.opLog(limit: 1).timeout(answers);
+      final NetworkOperation<Object?> fetch = repo.gitFetch();
+      final done = <String>[];
+      final Future<Object?> fetched = fetch.result
+          .then<Object?>((value) => value, onError: (Object e) => e)
+          .whenComplete(() => done.add('fetch'));
+      final Future<void> closed = repo.close().whenComplete(() => done.add('close'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(done, isEmpty, reason: 'the fetch and the close wait for the poll');
+
+      await fetch.cancel();
+      await poll.cancel();
+      await expectLater(poll.result, ffiError('jj.cancelled'));
+      expect(await fetched, isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.cancelled'));
+      await closed.timeout(answers);
+      expect(done, <String>['fetch', 'close'], reason: 'the handle closed once the calls before it ended');
+    });
+
+    test('a close during a poll waits for it: the handle closes once the poll ended', () async {
+      final RepoHandle repo = await repoWithOrigin('a');
+      final marker = File('${tempDir.path}/listed');
+      await slowGit('a', '"\$GIT" "\$@"; s=\$?; touch \'${marker.path}\'; sleep 30; exit \$s');
+      final NetworkOperation<Object?> poll = repo.remoteChanges('origin');
+      final DateTime deadline = DateTime.now().add(const Duration(seconds: 20));
+      while (!marker.existsSync() && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(marker.existsSync(), isTrue, reason: 'the poll reached git');
+      final done = <String>[];
+      final Future<void> polled = poll.result.then<void>(
+        (_) => done.add('poll'),
+        onError: (Object _) => done.add('poll'),
+      );
+      final Future<void> closed = repo.close().whenComplete(() => done.add('close'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(done, isEmpty, reason: 'the close waits for the poll');
+
+      await poll.cancel();
+      await Future.wait(<Future<void>>[polled, closed]).timeout(const Duration(seconds: 5));
+      expect(done, <String>['poll', 'close']);
+    });
+
+    test('a read that arrives after a fetch waiting for a poll runs after that fetch', () async {
+      final RepoHandle repo = await repoWithOrigin('a');
+      final marker = File('${tempDir.path}/listed');
+      await slowGit('a', '"\$GIT" "\$@"; s=\$?; touch \'${marker.path}\'; sleep 30; exit \$s');
+      final NetworkOperation<Object?> poll = repo.remoteChanges('origin');
+      final DateTime deadline = DateTime.now().add(const Duration(seconds: 20));
+      while (!marker.existsSync() && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(marker.existsSync(), isTrue, reason: 'the poll reached git');
+      final NetworkOperation<Object?> fetch = repo.gitFetch();
+      final order = <String>[];
+      final Future<void> fetched = fetch.result.then<void>(
+        (_) => order.add('fetch'),
+        onError: (Object _) => order.add('fetch'),
+      );
+      final Future<void> status = repo.status().then<void>((_) => order.add('status'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(order, isEmpty, reason: 'the read waits behind the fetch, in arrival order');
+
+      await fetch.cancel();
+      await poll.cancel();
+      await expectLater(poll.result, ffiError('jj.cancelled'));
+      await Future.wait(<Future<void>>[fetched, status]).timeout(const Duration(seconds: 5));
+      expect(order, <String>['fetch', 'status']);
+    });
+
     test('a network call whose helper throws answers internal.dispatch_error and frees its handle', () async {
       final RepoHandle repo = await worker.initRepo('${tempDir.path}/plain', backend: 1, noColocate: true);
       // The interior NUL is refused inside the helper isolate (the FFI adapter's guard).

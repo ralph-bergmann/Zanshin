@@ -33,20 +33,27 @@ Uint8List zanshinGitPushRemotes(int rawHandle) => readToken(zanshin_git_push_rem
 /// without `--remote` would fetch from. Handle-only, like [zanshinRemotes].
 Uint8List zanshinGitFetchRemotes(int rawHandle) => readToken(zanshin_git_fetch_remotes(rawHandle));
 
-/// Call `zanshin_git_remote_changes` with the raw `u64` handle, [remoteName]
-/// and [cancelToken], and return the FlatBuffers `Envelope` bytes (Story 9.24):
+/// Call `zanshin_git_remote_changes` with [workspaceRoot], [remoteName] and
+/// [cancelToken], and return the FlatBuffers `Envelope` bytes (Story 9.24):
 /// the `git ls-remote` poll, diffed against the head view without fetching.
+///
+/// The poll opens a repository of its own at [workspaceRoot] and touches no
+/// open handle, so it may run while the workspace's handle serves other calls.
 ///
 /// [cancelToken] (Story 9.52) is `0` (not cancellable) or a token from
 /// `zanshinNetworkToken`; `zanshinNetworkCancel` cancels the poll
 /// (`jj.cancelled`). git sends no progress for it.
-Uint8List zanshinGitRemoteChanges(int rawHandle, String remoteName, {int cancelToken = 0}) {
+Uint8List zanshinGitRemoteChanges(String workspaceRoot, String remoteName, {int cancelToken = 0}) {
+  rejectInteriorNul(workspaceRoot, 'workspaceRoot');
   rejectInteriorNul(remoteName, 'remoteName');
+  final ffi.Pointer<Utf8> root = workspaceRoot.toNativeUtf8();
   final ffi.Pointer<Utf8> p = remoteName.toNativeUtf8();
   try {
-    return readToken(zanshin_git_remote_changes(rawHandle, p.cast(), cancelToken));
+    return readToken(zanshin_git_remote_changes(root.cast(), p.cast(), cancelToken));
   } finally {
-    calloc.free(p);
+    calloc
+      ..free(root)
+      ..free(p);
   }
 }
 

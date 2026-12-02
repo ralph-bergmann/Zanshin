@@ -15,8 +15,8 @@ use tempfile::TempDir;
 use zanshin_ffi::fbs;
 use zanshin_ffi::ffi_strings::{zanshin_buffer_free_token, ZanshinBuf};
 use zanshin_ffi::remotes::zanshin_git_remote_changes;
-use zanshin_ffi::repo::{zanshin_network_cancel, zanshin_network_token, zanshin_repo_close, zanshin_repo_open};
-use zanshin_ffi::{FFI_INVALID_HANDLE, FFI_NULL_POINTER, JJ_CANCELLED, JJ_NOT_A_GIT_REPO, JJ_REMOTE_NOT_FOUND};
+use zanshin_ffi::repo::{zanshin_network_cancel, zanshin_network_token};
+use zanshin_ffi::{FFI_NULL_POINTER, JJ_CANCELLED, JJ_NOT_A_GIT_REPO, JJ_REMOTE_NOT_FOUND, JJ_REPO_NOT_FOUND};
 use zanshin_jj::{CloneOptions, InitOptions, ProgressEvent, Repo};
 
 /// Copy bytes out of a `ZanshinBuf` token and free the token.
@@ -57,27 +57,14 @@ fn git(args: &[&str], dir: &Path) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
-fn open_handle(path: &Path) -> u64 {
-    let p = cstr(path.to_str().expect("UTF-8 path"));
-    // SAFETY: p is a valid NUL-terminated C string alive for the call.
-    let bytes = unsafe { read_and_free(zanshin_repo_open(p.as_ptr())) };
-    let env = parse_envelope(&bytes);
-    assert!(env.ok(), "open: {:?}", env.error().and_then(|e| e.code()));
-    env.data_as_repo_handle().expect("RepoHandle").handle()
-}
-
-fn close_handle(handle: u64) {
-    // SAFETY: handle came from open_handle and has not been closed.
-    let bytes = unsafe { read_and_free(zanshin_repo_close(handle)) };
-    assert!(parse_envelope(&bytes).ok());
-}
-
-/// Calls `zanshin_git_remote_changes` and returns the envelope bytes.
-fn poll(handle: u64, remote: Option<&str>, token: u64) -> Vec<u8> {
+/// Calls `zanshin_git_remote_changes` on the workspace at `root` and returns the envelope bytes.
+fn poll(root: Option<&Path>, remote: Option<&str>, token: u64) -> Vec<u8> {
+    let root = root.map(|r| cstr(r.to_str().expect("UTF-8 path")));
+    let root_ptr = root.as_ref().map_or(std::ptr::null(), |r| r.as_ptr());
     let remote = remote.map(cstr);
     let ptr = remote.as_ref().map_or(std::ptr::null(), |r| r.as_ptr());
-    // SAFETY: `ptr` is null or a NUL-terminated C string alive for the call.
-    unsafe { read_and_free(zanshin_git_remote_changes(handle, ptr, token)) }
+    // SAFETY: both pointers are null or NUL-terminated C strings alive for the call.
+    unsafe { read_and_free(zanshin_git_remote_changes(root_ptr, ptr, token)) }
 }
 
 fn error_code(bytes: &[u8]) -> (Option<String>, Option<String>) {
@@ -164,9 +151,8 @@ fn remote_changes_round_trip_reports_moved_new_and_deleted() {
     git(&["push", "origin", "main", "--tags"], &w.src);
     git(&["push", "origin", "--delete", "x"], &w.src);
 
-    let handle = open_handle(&w.root);
     let before = op_heads(&w.root);
-    let bytes = poll(handle, Some("origin"), 0);
+    let bytes = poll(Some(&w.root), Some("origin"), 0);
     let env = parse_envelope(&bytes);
     assert!(env.ok(), "{:?}", env.error().and_then(|e| e.context()));
     assert!(env.precondition().is_none(), "the poll runs no pre-verb snapshot");
@@ -215,18 +201,15 @@ fn remote_changes_round_trip_reports_moved_new_and_deleted() {
         ]
     );
     assert_eq!(op_heads(&w.root), before, "no operation");
-    close_handle(handle);
 }
 
 /// An unknown remote: `jj.remote_not_found` with the name and jj's message in `context`.
 #[test]
 fn remote_changes_unknown_remote_returns_jj_remote_not_found() {
     let w = world();
-    let handle = open_handle(&w.root);
-    let (code, context) = error_code(&poll(handle, Some("nope"), 0));
+    let (code, context) = error_code(&poll(Some(&w.root), Some("nope"), 0));
     assert_eq!(code.as_deref(), Some(JJ_REMOTE_NOT_FOUND));
     assert_eq!(context.as_deref(), Some("nope\nNo git remote named 'nope'"));
-    close_handle(handle);
 }
 
 /// A native backend: `jj.not_a_git_repo`, no `context`.
@@ -240,39 +223,39 @@ fn remote_changes_on_a_native_backend_returns_jj_not_a_git_repo() {
     })
     .result
     .expect("native init");
-    let handle = open_handle(native.path());
-    let (code, context) = error_code(&poll(handle, Some("origin"), 0));
+    let (code, context) = error_code(&poll(Some(native.path()), Some("origin"), 0));
     assert_eq!(code.as_deref(), Some(JJ_NOT_A_GIT_REPO));
     assert_eq!(context, None);
-    close_handle(handle);
 }
 
-/// A null remote name: `ffi.null_pointer`.
+/// A null workspace root or remote name: `ffi.null_pointer`.
 #[test]
-fn remote_changes_null_remote_returns_ffi_null_pointer() {
+fn remote_changes_null_root_or_remote_returns_ffi_null_pointer() {
     let w = world();
-    let handle = open_handle(&w.root);
-    let (code, _) = error_code(&poll(handle, None, 0));
+    let (code, _) = error_code(&poll(Some(&w.root), None, 0));
     assert_eq!(code.as_deref(), Some(FFI_NULL_POINTER));
-    close_handle(handle);
+    let (code, _) = error_code(&poll(None, Some("origin"), 0));
+    assert_eq!(code.as_deref(), Some(FFI_NULL_POINTER));
 }
 
-/// A zero handle: `ffi.invalid_handle`.
+/// A root that is no jj workspace: `jj.repo_not_found` with the path in `context`; git never
+/// runs.
 #[test]
-fn remote_changes_zero_handle_returns_ffi_invalid_handle() {
-    let (code, _) = error_code(&poll(0, Some("origin"), 0));
-    assert_eq!(code.as_deref(), Some(FFI_INVALID_HANDLE));
+fn remote_changes_on_a_folder_that_is_no_repo_returns_jj_repo_not_found() {
+    test_helpers::pin_test_env();
+    let dir = TempDir::new().unwrap();
+    let (code, context) = error_code(&poll(Some(dir.path()), Some("origin"), 0));
+    assert_eq!(code.as_deref(), Some(JJ_REPO_NOT_FOUND));
+    assert!(context.is_some(), "the path rides `context`");
 }
 
 /// A token cancelled before the call: `jj.cancelled`, context "Cancelled".
 #[test]
 fn remote_changes_with_a_cancelled_token_returns_jj_cancelled() {
     let w = world();
-    let handle = open_handle(&w.root);
     let token = zanshin_network_token();
     zanshin_network_cancel(token);
-    let (code, context) = error_code(&poll(handle, Some("origin"), token));
+    let (code, context) = error_code(&poll(Some(&w.root), Some("origin"), token));
     assert_eq!(code.as_deref(), Some(JJ_CANCELLED));
     assert_eq!(context.as_deref(), Some("Cancelled"));
-    close_handle(handle);
 }

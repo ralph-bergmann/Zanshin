@@ -45,6 +45,7 @@ class _Rig {
         }
       },
       refresh: refresh,
+      leaving: leaving,
     );
   }
 
@@ -52,6 +53,9 @@ class _Rig {
   final graph = _Graph();
   final toasts = ShellToasts();
   final ValueNotifier<RemotePollSetting> setting;
+
+  /// The project session's leaving signal.
+  final leaving = ValueNotifier<int>(0);
   late final SyncModel model;
 
   /// The runs inside the syncing dot.
@@ -62,6 +66,7 @@ class _Rig {
     graph.dispose();
     toasts.dispose();
     setting.dispose();
+    leaving.dispose();
   }
 }
 
@@ -935,6 +940,7 @@ void main() {
         rig.graph.dispose();
         rig.toasts.dispose();
         rig.setting.dispose();
+        rig.leaving.dispose();
       });
 
       _rigTest('a failure jj still recorded: false, and the pushed toast keeps its Undo', (tester) async {
@@ -1087,6 +1093,79 @@ void main() {
       _disposeEarly(rig);
       await tester.pump();
       expect(rig.sync.log, <String>['fetch']);
+    });
+
+    _rigTest('a poll still looking up its remotes starts no remote call', (tester) async {
+      final rig = _Rig(configure: (sync) => sync.fetchRemotesGate = Completer<void>());
+      await tester.pump();
+      final ValueGetter<bool> polled = _ended(rig.model.poll());
+      await tester.pump();
+
+      final Completer<void> gate = rig.sync.fetchRemotesGate!;
+      _disposeEarly(rig);
+      gate.complete();
+      await tester.pump();
+      expect(polled(), isTrue);
+      expect(rig.sync.log, isNot(contains(startsWith('changes'))));
+    });
+  });
+
+  group('leaving (the project is about to close or switch)', () {
+    _rigTest('cancels a running fetch, poll and pushNow, and the sheet\'s push; the model stays usable', (
+      tester,
+    ) async {
+      const request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
+      final rig = _Rig();
+      await tester.pump();
+      rig.sync
+        ..fetchGate = Completer<void>()
+        ..changesGate = Completer<void>();
+      final ValueGetter<bool> fetched = _ended(rig.model.fetch());
+      await tester.pump();
+      rig.leaving.value++;
+      await tester.pump();
+      expect(fetched(), isTrue);
+
+      final ValueGetter<bool> polled = _ended(rig.model.poll());
+      await tester.pump();
+      rig.leaving.value++;
+      await tester.pump();
+      expect(polled(), isTrue);
+      expect(rig.sync.log, <String>['fetch', 'cancel fetch', 'changes origin', 'cancel changes origin']);
+
+      rig.sync
+        ..pushGate = Completer<void>()
+        ..log.clear();
+      final ValueGetter<bool> pushed = _ended(rig.model.pushNow(request));
+      await tester.pump();
+      rig.leaving.value++;
+      await tester.pump();
+      expect(pushed(), isTrue);
+      expect(rig.sync.log, <String>[request.asPush.toString(), 'cancel ${request.asPush}']);
+
+      rig.sync
+        ..log.clear()
+        ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[pushRef('main')],
+        });
+      rig.model.openPush();
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      final PushSheetModel sheet = rig.model.pushSheet!;
+      final ValueGetter<bool> sheetPushed = _ended(sheet.push());
+      await tester.pump();
+      rig.leaving.value++;
+      await tester.pump();
+      expect(sheetPushed(), isTrue);
+      expect(rig.sync.log, contains('cancel jj git push'));
+
+      rig.model.pushSheetClosed();
+      rig.sync
+        ..fetchGate = null
+        ..log.clear();
+      await rig.model.fetch();
+      expect(rig.sync.log, <String>['fetch'], reason: 'a later fetch runs');
     });
   });
 }

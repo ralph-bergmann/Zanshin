@@ -135,6 +135,27 @@ void main() {
       expect((await repo.opLog()).length, opsBefore, reason: 'the poll writes no operation');
     });
 
+    test('a poll whose workspace folder is gone answers the refusal of its root read', () async {
+      final RepoHandle repo = await openRepo();
+      Directory(root).deleteSync(recursive: true);
+      // The worker reads the root through the handle before the poll opens it;
+      // that read's start-up refuses first.
+      await expectLater(
+        repo.remoteChanges('origin').result,
+        throwsA(
+          isA<ZanshinFfiException>()
+              .having((e) => e.code, 'code', 'jj.jj_lib_error')
+              .having((e) => e.context, 'context', 'There is no Jujutsu repo in $root'),
+        ),
+      );
+      // The refused poll holds nothing: the next network call on the handle, which a running poll would hold, answers.
+      await repo
+          .remoteChanges('origin')
+          .result
+          .then<void>((_) {}, onError: (Object _) {})
+          .timeout(const Duration(seconds: 5));
+    });
+
     test('an unknown remote is jj.remote_not_found', () async {
       final RepoHandle repo = await openRepo();
       await expectLater(

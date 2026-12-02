@@ -10,8 +10,9 @@ import 'package:zanshin_core/zanshin_core.dart';
 typedef PushAnswer = GitPushResult Function(PushRequest request);
 
 /// [RemoteSync] for the sync tests (Story 11.8): scripted remotes, a log of every call (`fetch`, `changes <remote>`,
-/// and each push's command, a dry run with ` --dry-run`; a cancel as `cancel <entry>`), gates that hold a fetch, a poll
-/// or a real push, and controllable progress. A cancel ends a held call as the worker does. Never a real jj call.
+/// and each push's command, a dry run with ` --dry-run`; a cancel as `cancel <entry>`), gates that hold a fetch, a poll,
+/// a real push or the fetch remotes read, and controllable progress. A cancel ends a held call as the worker does;
+/// [handleFree] says when the worker would run a read of the handle. Never a real jj call.
 class FakeRemoteSync implements RemoteSync {
   /// A cancelled fetch or poll refuses, as the worker's does.
   static Never _cancelled() => throw const ZanshinFfiException('jj.cancelled');
@@ -40,6 +41,9 @@ class FakeRemoteSync implements RemoteSync {
   /// While set, a fetch waits for it.
   Completer<void>? fetchGate;
 
+  /// While set, reading the default fetch remotes waits for it.
+  Completer<void>? fetchRemotesGate;
+
   /// While set, a poll fails with it.
   ZanshinFfiException? changesError;
 
@@ -56,6 +60,12 @@ class FakeRemoteSync implements RemoteSync {
   Completer<void>? dryRunGate;
 
   late ValueChanged<ProgressEvent> _emit;
+
+  /// The fetches, pushes and dry runs running; a poll is none of them.
+  var _holding = 0;
+
+  /// Completes when [_holding] drops to zero.
+  Completer<void>? _freed;
 
   /// While set, a track fails with it.
   ZanshinFfiException? trackError;
@@ -75,11 +85,18 @@ class FakeRemoteSync implements RemoteSync {
       if (entry.startsWith('jj git push') && !entry.endsWith('--dry-run')) entry,
   ];
 
+  /// Completes once no fetch, push or dry run runs: the worker runs a read on the handle only then. A running poll
+  /// holds no read.
+  Future<void> get handleFree => _holding == 0 ? Future<void>.value() : (_freed ??= Completer<void>()).future;
+
   /// Reports [event] as the latest call's progress.
   void emitProgress(ProgressEvent event) => _emit(event);
 
   @override
-  Future<List<String>> fetchRemotes() async => fetchRemoteNames;
+  Future<List<String>> fetchRemotes() async {
+    await fetchRemotesGate?.future;
+    return fetchRemoteNames;
+  }
 
   @override
   Future<List<String>> pushRemotes() async => pushRemoteNames;
@@ -108,14 +125,19 @@ class FakeRemoteSync implements RemoteSync {
   @override
   NetworkOperation<WarnedList<RemoteRefChange>> remoteChanges(String remote) {
     log.add('changes $remote');
-    return _operation('changes $remote', () async {
-      await changesGate?.future;
-      final ZanshinFfiException? error = changesError;
-      if (error != null) {
-        throw error;
-      }
-      return WarnedList<RemoteRefChange>(changes[remote] ?? const <RemoteRefChange>[], const <ZanshinWarning>[]);
-    }, _cancelled);
+    return _operation(
+      'changes $remote',
+      () async {
+        await changesGate?.future;
+        final ZanshinFfiException? error = changesError;
+        if (error != null) {
+          throw error;
+        }
+        return WarnedList<RemoteRefChange>(changes[remote] ?? const <RemoteRefChange>[], const <ZanshinWarning>[]);
+      },
+      _cancelled,
+      holdsHandle: false,
+    );
   }
 
   @override
@@ -169,11 +191,25 @@ class FakeRemoteSync implements RemoteSync {
 
   /// A call logged as [entry] that [run] answers. Its cancel logs `cancel <entry>` and, while the call still runs,
   /// ends it as the worker does with [cancelled]'s answer (a throw for a fetch or a poll); after the call ended it
-  /// changes nothing else.
-  NetworkOperation<T> _operation<T>(String entry, AsyncValueGetter<T> run, ValueGetter<T> cancelled) {
+  /// changes nothing else. A call that [holdsHandle] keeps [handleFree] pending until it ends.
+  NetworkOperation<T> _operation<T>(
+    String entry,
+    AsyncValueGetter<T> run,
+    ValueGetter<T> cancelled, {
+    bool holdsHandle = true,
+  }) {
     final controller = StreamController<ProgressEvent>();
     _emit = controller.add;
     final done = Completer<T>();
+    if (holdsHandle) {
+      _holding++;
+      done.future.whenComplete(() {
+        if (--_holding == 0) {
+          _freed?.complete();
+          _freed = null;
+        }
+      }).ignore();
+    }
     unawaited(
       run().then(
         (value) {

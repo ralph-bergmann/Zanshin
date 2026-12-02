@@ -3042,15 +3042,21 @@ ZanshinBuf *zanshin_git_fetch_remotes(uint64_t handle);
 
 /**
  * Ask `remote_name` what it has now and diff that against the head view, without fetching, in
- * the repo referenced by `handle` (Story 9.24): `git ls-remote --heads --tags`, run the way
- * jj-lib runs every git, compared with the view's `<name>@<remote>` bookmarks and tags. An
+ * the workspace rooted at `workspace_root` (Story 9.24): `git ls-remote --heads --tags`, run the
+ * way jj-lib runs every git, compared with the view's `<name>@<remote>` bookmarks and tags. An
  * annotated tag is compared at the commit it peels to. Only the refs a bare `zanshin_git_fetch`
  * of the remote would fetch take part (Story 9.30): its `remotes.<name>.fetch-bookmarks`, else
  * its Git fetch refspecs, and its `remotes.<name>.fetch-tags`, else every tag.
  *
+ * The poll opens a repository of its own at `workspace_root`, as a separate `jj` process
+ * would, and drops it when it returns: it touches no open handle, so it can run on another
+ * thread while that handle serves other calls. The workspace's config is re-read before git
+ * runs either way, so the answer equals one asked through the open handle.
+ *
  * No pre-verb snapshot, no transaction, no operation of its own, no object download; loading
  * the head may reconcile divergent operation heads, as every jj command does. The envelope
- * carries the start-up secure-config fix-up's warnings and NO `precondition`.
+ * carries the start-up secure-config fix-up's warnings (the open's first) and NO
+ * `precondition`.
  *
  * `cancel_token` (Story 9.52) is `0` (not cancellable) or a token from `zanshin_network_token`;
  * `zanshin_network_cancel` cancels the poll (its git is killed), and the token ends with this
@@ -3061,9 +3067,11 @@ ZanshinBuf *zanshin_git_fetch_remotes(uint64_t handle);
  * nothing is new.
  *
  * # Errors
- * - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
- * - `ffi.null_pointer` — `remote_name` is a null pointer.
- * - `ffi.utf8_error` — `remote_name` is not valid UTF-8.
+ * - `ffi.null_pointer` — `workspace_root` or `remote_name` is a null pointer.
+ * - `ffi.utf8_error` — `workspace_root` or `remote_name` is not valid UTF-8.
+ * - `jj.path_not_found` — `workspace_root` does not exist on disk; the path in `context`.
+ * - `jj.repo_not_found` — `workspace_root` exists but is not a jj workspace; the path in
+ *   `context`.
  * - `jj.remote_not_found` — no configured git remote is named `remote_name` exactly; the name and
  *   jj's message in `context`. git never runs.
  * - `jj.not_a_git_repo` — the open workspace has no git backend; no `context`.
@@ -3080,17 +3088,13 @@ ZanshinBuf *zanshin_git_fetch_remotes(uint64_t handle);
  *   detail in `context`.
  *
  * # Safety
- * `handle` must be a value returned by a successful `zanshin_repo_open`,
- * `zanshin_repo_init`, `zanshin_repo_clone`, or `zanshin_repo_convert` that has not
- * been closed. `0` is detected and returned as `ffi.invalid_handle`. A stale
- * non-zero handle is undefined behaviour; the Dart worker's Model-A handle table
- * (Story 3.9) makes a stale handle unreachable.
- * `remote_name` must be a NUL-terminated UTF-8 C string owned by the caller (Dart
- * allocates via `toNativeUtf8()` and frees with `calloc.free()` after this call
- * returns — AR-P-5 inbound rule). Rust only borrows it for the duration of the call.
+ * `workspace_root` and `remote_name` must each be a NUL-terminated UTF-8 C string or null
+ * (null is detected and returned as `ffi.null_pointer`), owned by the caller (Dart allocates
+ * via `toNativeUtf8()` and frees with `calloc.free()` after this call returns — AR-P-5 inbound
+ * rule). Rust only borrows them for the duration of the call.
  * The returned token must be freed exactly once via `zanshin_buffer_free_token`.
  */
-ZanshinBuf *zanshin_git_remote_changes(uint64_t handle,
+ZanshinBuf *zanshin_git_remote_changes(const char *workspace_root,
                                        const char *remote_name,
                                        uint64_t cancel_token);
 
