@@ -3,7 +3,7 @@ title: 'Settings — what a page writes is what jj reads'
 type: bugfix
 ticket: '20'
 created: '2026-12-02'
-status: built
+status: done
 baseline_revision: 'cfa15d9c86844a17ff1c3e66209404c1ab95c63c'
 route: full
 route_source: auto

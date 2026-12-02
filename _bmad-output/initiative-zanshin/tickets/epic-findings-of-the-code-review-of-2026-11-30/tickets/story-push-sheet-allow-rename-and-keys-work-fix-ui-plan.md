@@ -3,7 +3,7 @@ title: 'Push sheet — Allow, rename and keys work'
 type: bugfix
 ticket: '18'
 created: '2026-12-02'
-status: built
+status: done
 baseline_revision: 'aaf98f06d6ffa3bf1ed5170a4771a0cbc60238ae'
 route: full
 route_source: auto

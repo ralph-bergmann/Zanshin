@@ -21,9 +21,9 @@ Stories und in den Notes des Epics.
 
 ### Block 1: was Nutzer am stärksten trifft
 
-- [ ] **14.3** Projekt schließen und wechseln, Clone, Menü. Enthält den einzigen schweren Fund (A1).
-- [ ] **14.18** Push-Sheet: Allow, Rename, Tasten. Heute lässt sich ein Change ohne Beschreibung nicht pushen.
-- [ ] **14.20** Settings: Was eine Seite schreibt, liest jj auch so. Heute scheitert ein Name mit Klammer.
+- [x] **14.3** Projekt schließen und wechseln, Clone, Menü. Enthält den einzigen schweren Fund (A1).
+- [x] **14.18** Push-Sheet: Allow, Rename, Tasten. Heute lässt sich ein Change ohne Beschreibung nicht pushen.
+- [x] **14.20** Settings: Was eine Seite schreibt, liest jj auch so. Heute scheitert ein Name mit Klammer.
 
 ### Block 2: die Prüfwerkzeuge schärfen, bevor die übrigen Fixes ihre Nachweise schreiben
 

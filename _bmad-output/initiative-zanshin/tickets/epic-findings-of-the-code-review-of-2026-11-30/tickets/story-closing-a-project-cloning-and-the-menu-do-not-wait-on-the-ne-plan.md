@@ -3,7 +3,7 @@ title: 'Closing a project, cloning and the menu do not wait on the network or ac
 type: bugfix
 ticket: '3'
 created: '2026-12-01'
-status: built
+status: done
 baseline_revision: '47bc9f48bee9a5df3ecd9a299957c3b501036d17'
 route: full
 route_source: auto
