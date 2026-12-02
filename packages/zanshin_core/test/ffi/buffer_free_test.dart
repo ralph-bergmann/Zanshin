@@ -8,8 +8,8 @@
 // and therefore all production Dart code uses) and the synchronous
 // `zanshin_buffer_free(ptr, len)` path. Only the first had cdylib-side
 // coverage; a `#[no_mangle]` extern fn is not reliably credited to the Rust
-// cargo tests that call it (see Makefile.toml § coverage, step 5), so the
-// synchronous half needs a real cdylib caller to be provably exercised.
+// cargo tests that call it (see the extern guard in
+// crates/xtask/src/tasks/coverage_check.rs), so the synchronous half needs a real cdylib caller to be provably exercised.
 
 import 'dart:ffi' as ffi;
 

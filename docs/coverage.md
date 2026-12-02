@@ -81,6 +81,19 @@ The gate (`cargo xtask coverage-check`, run by `cargo make coverage`):
 - **jitter** — a change within ±`epsilon_pct` neither fails nor rewrites the
   baseline.
 - **removed file** — dropped from the baseline (not a failure).
+- **rename** — a run that drops a baseline entry *and* adds a new file fails and
+  names both, unless the baseline acknowledges the drop with one of these lines:
+  - `renamed <old> <new>` — the new file must reach the old file's value (± `epsilon_pct`);
+  - `removed <old>` — the entry is dropped and the new file needs `new_file_floor_pct`.
+
+  The run that reads them rewrites the baseline without them. An ack line whose `<old>` is no
+  dropped baseline entry, or whose `<new>` is not measured, fails the run.
+- **extern fns** — every `extern "C" fn` in `crates/zanshin-ffi/src` needs an
+  `FNDA:<n>,<name>` line with n > 0 in the unified lcov, else the run fails and
+  names it. cargo-llvm-cov does not credit a `#[no_mangle]` extern fn, so only a
+  `packages/zanshin_core` test calling it through the cdylib covers it. Reviewed
+  exceptions live in `EXTERN_COV_ALLOW` in `crates/xtask/src/tasks/coverage_check.rs`.
+  The check runs before the baseline is written.
 - **first run** — if the baseline is missing it is *seeded* from the current
   measurement (no floor enforced); the ratchet tightens upward from there.
 

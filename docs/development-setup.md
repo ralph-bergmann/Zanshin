@@ -81,6 +81,10 @@ The root `analysis_options.yaml` loads two analyzer plugins: `inject_lints` from
 to trust the plugins; a plain `dart analyze` or the IDE skips them until you run
 `dart analyze --trust-plugins <repo root>` once after their configuration changed.
 
+`cargo make test` records the checkout's `HEAD` and working tree (files git does not ignore). When
+either differs from the last green run, or the checkout appears or disappears, it runs every analyze
+step.
+
 ### `cargo-sweep` (recommended)
 
 The gate's last step (`gate-sweep`) keeps `target/` under `ZANSHIN_TARGET_MAX_SIZE` (default
@@ -99,3 +103,10 @@ cargo make test      # quality gate for what changed since the last green run
 cargo make test-full # every quality-gate step
 cargo make codegen # regenerate C header, Dart bindings, and FlatBuffers accessors (manual, commit result)
 ```
+
+`cargo make test` plans its steps with `cargo xtask gate-plan` (rules in
+`crates/xtask/src/tasks/gate_plan.rs`). Besides the changed paths it runs every step when rustc,
+the Dart SDK or Flutter's framework or engine revision changed, every analyze step when the
+`extra_lints` checkout changed, and `test-cargo-deny` when that step last ran more than 7 days
+ago, since new advisories need no change here. A change to the Swift in
+`packages/zanshin_shell_macos/macos/` also runs the runner's XCTests (`test-runner`).

@@ -10,7 +10,12 @@
 //!   * a tracked file's coverage may not DROP (beyond `epsilon_pct`) — regression;
 //!   * a NEW file must meet `new_file_floor_pct` — so no untested code slips in;
 //!   * when coverage RISES (beyond `epsilon_pct`) the baseline is raised in place
-//!     (the ratchet only ever tightens) and must be committed alongside the change.
+//!     (the ratchet only ever tightens) and must be committed alongside the change;
+//!   * a run that drops a baseline entry and adds a new file fails unless the
+//!     baseline acknowledges the drop: `renamed <old> <new>` (the new path must
+//!     reach the old value) or `removed <old>` (the new path needs the floor);
+//!   * every `extern "C" fn` in `zanshin-ffi` outside [`EXTERN_COV_ALLOW`] needs a
+//!     positive `FNDA` line (see [`uncovered_externs`]).
 //!
 //! Scope: only workspace source under `crates/` is considered. Non-workspace
 //! paths (stdlib under `.rustup`, the cargo registry) are dropped by the
@@ -31,10 +36,10 @@
 //! `SF`/`DA`), so the parsing is kept local rather than prematurely extracted
 //! into a shared module — revisit if a third consumer appears.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 type DynError = Box<dyn std::error::Error + Send + Sync + 'static>;
 
@@ -59,6 +64,39 @@ pub struct CoverageCheckArgs {
     workspace_root: PathBuf,
 }
 
+/// `extern "C"` fns of `zanshin-ffi` the extern guard skips: conscious, reviewed exceptions, like an
+/// `exclude_prefix`.
+///
+/// `zanshin_buffer_free` is the sync buffer-free: the live Dart bridge frees via the
+/// `NativeFinalizer` token path (`zanshin_buffer_free_token`), so no PRODUCTION Dart code calls this
+/// variant. It does have a real cdylib caller (`packages/zanshin_core/test/ffi/buffer_free_test.dart`)
+/// plus the Rust cargo test `envelope_buffer_ffi_roundtrip`, so it is covered; the name stays
+/// allow-listed as a deliberate exception because no production Dart path exercises it.
+///
+/// `recording_callback` is a test-only callback in `events.rs`'s `#[cfg(test)]` module. It is not
+/// `#[no_mangle]`, so lcov names it by its mangled symbol and no plain-name `FNDA` line can exist;
+/// the cargo tests that pass it to the dispatcher cover it.
+const EXTERN_COV_ALLOW: &[&str] = &["zanshin_buffer_free", "recording_callback"];
+
+/// Where the guarded `extern "C"` fns live, relative to the workspace root.
+const FFI_SRC: &str = "crates/zanshin-ffi/src";
+
+/// Lines naming a baseline entry that is gone on purpose, so the ratchet tells a rename from a new
+/// untested file. They are read once and never rendered back.
+#[derive(Debug, Default)]
+struct Acks {
+    /// `renamed <old> <new>`: new path → old path, whose value the new path inherits.
+    renamed: BTreeMap<String, String>,
+    /// `removed <old>`: the entry is dropped; a new file needs the floor.
+    removed: BTreeSet<String>,
+}
+
+impl Acks {
+    fn is_empty(&self) -> bool {
+        self.renamed.is_empty() && self.removed.is_empty()
+    }
+}
+
 /// The committed ratchet baseline: config knobs plus per-file coverage floors.
 struct Baseline {
     epsilon_pct: f64,
@@ -66,18 +104,21 @@ struct Baseline {
     exclude_prefixes: Vec<String>,
     /// `repo-relative path` → line coverage percentage (rounded to 2 decimals).
     files: BTreeMap<String, f64>,
+    acks: Acks,
 }
 
 impl Baseline {
     /// Parse a baseline file. Config keys are reserved names; every other
     /// `key = value` line is a `path = pct` entry (paths contain `/`, so they
-    /// never collide with the config keys). Blank lines and `#` comments skipped.
+    /// never collide with the config keys). A line without `=` is an ack:
+    /// `renamed <old> <new>` or `removed <old>`. Blank lines and `#` comments skipped.
     fn parse(text: &str) -> Result<Self, DynError> {
         let mut b = Baseline {
             epsilon_pct: DEFAULT_EPSILON_PCT,
             new_file_floor_pct: DEFAULT_NEW_FILE_FLOOR_PCT,
             exclude_prefixes: Vec::new(),
             files: BTreeMap::new(),
+            acks: Acks::default(),
         };
         for raw in text.lines() {
             let line = raw.trim();
@@ -85,7 +126,21 @@ impl Baseline {
                 continue;
             }
             let Some((key, value)) = line.split_once('=') else {
-                return Err(format!("malformed baseline line (no `=`): {raw}").into());
+                match line.split_whitespace().collect::<Vec<_>>()[..] {
+                    ["renamed", old, new] => {
+                        b.acks.renamed.insert(new.to_owned(), old.to_owned());
+                    }
+                    ["removed", old] => {
+                        b.acks.removed.insert(old.to_owned());
+                    }
+                    _ => {
+                        return Err(format!(
+                            "malformed baseline line (no `=`, not `renamed <old> <new>` or `removed <old>`): {raw}"
+                        )
+                        .into());
+                    }
+                }
+                continue;
             };
             let (key, value) = (key.trim(), value.trim());
             match key {
@@ -210,6 +265,12 @@ struct Evaluation {
     raised: Vec<(String, Option<f64>, f64)>,
     /// Files present in the baseline but absent from the current measurement.
     removed: Vec<String>,
+    /// `(dropped, new)` when baseline entries without an ack vanished while new files appeared: a
+    /// rename would otherwise let a file fall back to the floor.
+    unacked: Option<(Vec<String>, Vec<String>)>,
+    /// Ack lines that match nothing: `old` is no dropped baseline entry, or a `renamed` `new` is not
+    /// measured. Accepting them would let a typo ack a drop and then vanish with the rewrite.
+    stale_acks: Vec<String>,
     /// The baseline to write when the gate passes (existing raised, new added,
     /// removed dropped, stable kept at the old value to avoid jitter churn).
     next_files: BTreeMap<String, f64>,
@@ -217,7 +278,10 @@ struct Evaluation {
 
 impl Evaluation {
     fn passed(&self) -> bool {
-        self.regressions.is_empty() && self.below_floor.is_empty()
+        self.regressions.is_empty()
+            && self.below_floor.is_empty()
+            && self.unacked.is_none()
+            && self.stale_acks.is_empty()
     }
 
     fn baseline_changed(&self, previous: &BTreeMap<String, f64>) -> bool {
@@ -225,42 +289,48 @@ impl Evaluation {
     }
 }
 
-/// Compare current per-file coverage against the baseline floors.
+/// Compare current per-file coverage against the baseline floors. A new path that
+/// `acks` names as renamed from a baseline entry is checked against that entry.
 fn evaluate(
     current: &BTreeMap<String, (u64, u64)>,
     epsilon: f64,
     floor: f64,
     baseline: &BTreeMap<String, f64>,
+    acks: &Acks,
 ) -> Evaluation {
     let mut ev = Evaluation {
         regressions: Vec::new(),
         below_floor: Vec::new(),
         raised: Vec::new(),
         removed: Vec::new(),
+        unacked: None,
+        stale_acks: Vec::new(),
         next_files: BTreeMap::new(),
     };
+    let mut new_paths = Vec::new();
     for (path, &(covered, total)) in current {
         let Some(cur) = pct(covered, total) else { continue };
-        match baseline.get(path) {
-            Some(&base) => {
-                if cur < base - epsilon {
-                    ev.regressions.push((path.clone(), base, cur));
-                    ev.next_files.insert(path.clone(), base); // keep floor; gate fails anyway
-                } else if cur > base + epsilon {
-                    ev.raised.push((path.clone(), Some(base), cur));
-                    ev.next_files.insert(path.clone(), cur);
-                } else {
-                    ev.next_files.insert(path.clone(), base); // stable: no jitter churn
-                }
+        let tracked = baseline
+            .get(path)
+            .or_else(|| acks.renamed.get(path).and_then(|old| baseline.get(old)));
+        if let Some(&base) = tracked {
+            if cur < base - epsilon {
+                ev.regressions.push((path.clone(), base, cur));
+                ev.next_files.insert(path.clone(), base); // keep floor; gate fails anyway
+            } else if cur > base + epsilon {
+                ev.raised.push((path.clone(), Some(base), cur));
+                ev.next_files.insert(path.clone(), cur);
+            } else {
+                ev.next_files.insert(path.clone(), base); // stable: no jitter churn
             }
-            None => {
-                if cur + epsilon < floor {
-                    ev.below_floor.push((path.clone(), cur, floor));
-                    ev.next_files.insert(path.clone(), cur);
-                } else {
-                    ev.raised.push((path.clone(), None, cur));
-                    ev.next_files.insert(path.clone(), cur);
-                }
+        } else {
+            new_paths.push(path.clone());
+            if cur + epsilon < floor {
+                ev.below_floor.push((path.clone(), cur, floor));
+                ev.next_files.insert(path.clone(), cur);
+            } else {
+                ev.raised.push((path.clone(), None, cur));
+                ev.next_files.insert(path.clone(), cur);
             }
         }
     }
@@ -269,7 +339,73 @@ fn evaluate(
             ev.removed.push(path.clone());
         }
     }
+    let unacked_dropped: Vec<String> = ev
+        .removed
+        .iter()
+        .filter(|path| !acks.removed.contains(*path) && !acks.renamed.values().any(|old| old == *path))
+        .cloned()
+        .collect();
+    if !unacked_dropped.is_empty() && !new_paths.is_empty() {
+        ev.unacked = Some((unacked_dropped, new_paths));
+    }
+    let dropped = |old: &String| baseline.contains_key(old) && !current.contains_key(old);
+    for (new, old) in &acks.renamed {
+        if !dropped(old) || !current.contains_key(new) {
+            ev.stale_acks.push(format!("renamed {old} {new}"));
+        }
+    }
+    for old in &acks.removed {
+        if !dropped(old) {
+            ev.stale_acks.push(format!("removed {old}"));
+        }
+    }
     ev
+}
+
+/// The names of the `extern "C" fn`s in the `.rs` files under `dir`, as the pattern
+/// `extern "C" fn [a-z0-9_]+` finds them (a fn-pointer type, `extern "C" fn(`, does not match).
+fn extern_fns(dir: &Path) -> Result<BTreeSet<String>, DynError> {
+    let mut names = BTreeSet::new();
+    for entry in fs::read_dir(dir).map_err(|e| format!("reading {}: {e}", dir.display()))? {
+        let path = entry?.path();
+        if path.is_dir() {
+            names.extend(extern_fns(&path)?);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            let text = fs::read_to_string(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+            for (start, marker) in text.match_indices("extern \"C\" fn ") {
+                let rest = &text[start + marker.len()..];
+                let end = rest
+                    .find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+                    .unwrap_or(rest.len());
+                if end > 0 {
+                    names.insert(rest[..end].to_owned());
+                }
+            }
+        }
+    }
+    Ok(names)
+}
+
+/// The `names` outside [`EXTERN_COV_ALLOW`] without an `FNDA:<n>,<name>` line with n > 0 in `lcov`.
+///
+/// A `#[no_mangle]` extern fn is not credited by cargo-llvm-cov (release cdylib vs debug cargo
+/// function hashes), so its only coverage source is a `packages/zanshin_core` test calling it
+/// through the cdylib. Without this guard an uncovered extern fn stays invisible while its file's
+/// floor is below 100%, and a transient cargo attribution can let the ratchet auto-raise that floor
+/// and freeze a non-reproducible high. `FNDA` lines are unique per `#[no_mangle]` name and
+/// max-merged by the union; a `DA` line number would repeat across files.
+fn uncovered_externs(names: &BTreeSet<String>, lcov: &str) -> Vec<String> {
+    let covered: BTreeSet<&str> = lcov
+        .lines()
+        .filter_map(|line| line.strip_prefix("FNDA:")?.split_once(','))
+        .filter(|(count, _)| count.parse::<u64>().is_ok_and(|count| count > 0))
+        .map(|(_, name)| name)
+        .collect();
+    names
+        .iter()
+        .filter(|name| !EXTERN_COV_ALLOW.contains(&name.as_str()) && !covered.contains(name.as_str()))
+        .cloned()
+        .collect()
 }
 
 /// Aggregate covered/total across all in-scope files, for the overall summary.
@@ -287,6 +423,18 @@ fn overall(current: &BTreeMap<String, (u64, u64)>) -> (u64, u64) {
 pub fn run(args: &CoverageCheckArgs) -> Result<(), DynError> {
     let lcov_text = fs::read_to_string(&args.lcov).map_err(|e| format!("reading {}: {e}", args.lcov.display()))?;
     let root = args.workspace_root.to_string_lossy().trim_end_matches('/').to_owned();
+
+    // Before any baseline write, so a red guard never leaves a raised baseline behind.
+    let uncovered = uncovered_externs(&extern_fns(&args.workspace_root.join(FFI_SRC))?, &lcov_text);
+    if !uncovered.is_empty() {
+        eprintln!(
+            "extern-coverage: FAIL — uncovered extern \"C\" fn(s) in zanshin-ffi: {}",
+            uncovered.join(" ")
+        );
+        eprintln!("  cargo-llvm-cov does not credit #[no_mangle] extern fns; add a packages/zanshin_core");
+        eprintln!("  test that calls each through the cdylib, or add a reviewed name to EXTERN_COV_ALLOW.");
+        std::process::exit(1);
+    }
 
     let existing = if args.baseline.exists() {
         Some(Baseline::parse(
@@ -333,6 +481,7 @@ pub fn run(args: &CoverageCheckArgs) -> Result<(), DynError> {
                 .iter()
                 .filter_map(|(p, &(c, t))| pct(c, t).map(|v| (p.clone(), v)))
                 .collect(),
+            acks: Acks::default(),
         };
         fs::write(&args.baseline, seeded.render()).map_err(|e| format!("writing {}: {e}", args.baseline.display()))?;
         println!(
@@ -344,19 +493,21 @@ pub fn run(args: &CoverageCheckArgs) -> Result<(), DynError> {
         return Ok(());
     };
 
-    let ev = evaluate(&current, epsilon, floor, &existing.files);
+    let ev = evaluate(&current, epsilon, floor, &existing.files, &existing.acks);
     print_report(&current, &existing.files, &ev, overall_pct, cov, tot);
 
     if !ev.passed() {
         std::process::exit(1);
     }
 
-    if ev.baseline_changed(&existing.files) {
+    // The rewrite also drops the ack lines: they served this run.
+    if ev.baseline_changed(&existing.files) || !existing.acks.is_empty() {
         let next = Baseline {
             epsilon_pct: epsilon,
             new_file_floor_pct: floor,
             exclude_prefixes: existing.exclude_prefixes.clone(),
             files: ev.next_files.clone(),
+            acks: Acks::default(),
         };
         fs::write(&args.baseline, next.render()).map_err(|e| format!("writing {}: {e}", args.baseline.display()))?;
         println!(
@@ -387,6 +538,17 @@ fn print_report(
     }
     for (path, cur, floor) in &ev.below_floor {
         println!("BELOW FLOOR {path}: new file at {cur:.2}% < required {floor:.2}%");
+    }
+    if let Some((dropped, new)) = &ev.unacked {
+        println!(
+            "UNACKED     dropped from the baseline: {}; new: {}",
+            dropped.join(" "),
+            new.join(" ")
+        );
+        println!("            a rename? add `renamed <old> <new>` to the baseline; a deletion? add `removed <old>`");
+    }
+    for line in &ev.stale_acks {
+        println!("STALE ACK   `{line}`: its old path is no dropped baseline entry, or its new path is not measured");
     }
     for (path, old, cur) in &ev.raised {
         match old {
@@ -428,7 +590,13 @@ mod tests {
     fn drop_beyond_epsilon_is_a_regression() {
         // 8/10 = 80% against a 90% baseline -> regression.
         let cur = counts(&[("crates/a/src/x.rs", 8, 10)]);
-        let ev = evaluate(&cur, 0.10, 80.0, &base(&[("crates/a/src/x.rs", 90.0)]));
+        let ev = evaluate(
+            &cur,
+            0.10,
+            80.0,
+            &base(&[("crates/a/src/x.rs", 90.0)]),
+            &Acks::default(),
+        );
         assert!(!ev.passed());
         assert_eq!(ev.regressions.len(), 1);
         // Gate fails -> baseline is held at the old floor, not lowered.
@@ -440,7 +608,7 @@ mod tests {
         // 89.95% vs 90.00% baseline, epsilon 0.10 -> stable, baseline unchanged.
         let cur = counts(&[("crates/a/src/x.rs", 1799, 2000)]); // 89.95%
         let prev = base(&[("crates/a/src/x.rs", 90.0)]);
-        let ev = evaluate(&cur, 0.10, 80.0, &prev);
+        let ev = evaluate(&cur, 0.10, 80.0, &prev, &Acks::default());
         assert!(ev.passed());
         assert!(!ev.baseline_changed(&prev), "within epsilon must not rewrite");
         assert!(approx(ev.next_files["crates/a/src/x.rs"], 90.0));
@@ -450,7 +618,7 @@ mod tests {
     fn rise_beyond_epsilon_raises_the_baseline() {
         let cur = counts(&[("crates/a/src/x.rs", 10, 10)]); // 100%
         let prev = base(&[("crates/a/src/x.rs", 90.0)]);
-        let ev = evaluate(&cur, 0.10, 80.0, &prev);
+        let ev = evaluate(&cur, 0.10, 80.0, &prev, &Acks::default());
         assert!(ev.passed());
         assert!(ev.baseline_changed(&prev));
         assert!(approx(ev.next_files["crates/a/src/x.rs"], 100.0));
@@ -460,7 +628,7 @@ mod tests {
     #[test]
     fn new_file_below_floor_fails() {
         let cur = counts(&[("crates/a/src/new.rs", 1, 10)]); // 10%
-        let ev = evaluate(&cur, 0.10, 80.0, &BTreeMap::new());
+        let ev = evaluate(&cur, 0.10, 80.0, &BTreeMap::new(), &Acks::default());
         assert!(!ev.passed());
         assert_eq!(ev.below_floor.len(), 1);
     }
@@ -468,7 +636,7 @@ mod tests {
     #[test]
     fn new_file_meeting_floor_is_added() {
         let cur = counts(&[("crates/a/src/new.rs", 9, 10)]); // 90%
-        let ev = evaluate(&cur, 0.10, 80.0, &BTreeMap::new());
+        let ev = evaluate(&cur, 0.10, 80.0, &BTreeMap::new(), &Acks::default());
         assert!(ev.passed());
         assert!(approx(ev.next_files["crates/a/src/new.rs"], 90.0));
         assert_eq!(ev.raised, vec![("crates/a/src/new.rs".to_owned(), None, 90.0)]);
@@ -478,7 +646,7 @@ mod tests {
     fn removed_file_is_dropped_not_failed() {
         let cur = counts(&[("crates/a/src/x.rs", 10, 10)]);
         let prev = base(&[("crates/a/src/x.rs", 100.0), ("crates/a/src/gone.rs", 100.0)]);
-        let ev = evaluate(&cur, 0.10, 80.0, &prev);
+        let ev = evaluate(&cur, 0.10, 80.0, &prev, &Acks::default());
         assert!(ev.passed());
         assert_eq!(ev.removed, vec!["crates/a/src/gone.rs".to_owned()]);
         assert!(!ev.next_files.contains_key("crates/a/src/gone.rs"));
@@ -505,6 +673,7 @@ SF:/home/u/.rustup/toolchains/x/lib/std.rs\nDA:1,1\nend_of_record\n";
             new_file_floor_pct: 80.0,
             exclude_prefixes: vec!["crates/xtask/".to_owned()],
             files: base(&[("crates/a/src/x.rs", 92.31), ("crates/a/src/y.rs", 100.0)]),
+            acks: Acks::default(),
         };
         let parsed = Baseline::parse(&b.render()).expect("render output parses");
         assert!(approx(parsed.epsilon_pct, b.epsilon_pct));
@@ -515,5 +684,135 @@ SF:/home/u/.rustup/toolchains/x/lib/std.rs\nDA:1,1\nend_of_record\n";
         b.exclude_prefixes.clear();
         let reparsed = Baseline::parse(&b.render()).expect("parses");
         assert_eq!(reparsed.exclude_prefixes.len(), DEFAULT_EXCLUDE_PREFIXES.len());
+    }
+
+    fn acks(text: &str) -> Acks {
+        Baseline::parse(text).expect("ack lines parse").acks
+    }
+
+    #[test]
+    fn ack_lines_parse_and_never_render() {
+        let b = Baseline::parse(
+            "crates/a/src/a.rs = 90.00\nrenamed crates/a/src/a.rs crates/a/src/b.rs\nremoved crates/a/src/c.rs\n",
+        )
+        .expect("parses");
+        assert_eq!(b.acks.renamed["crates/a/src/b.rs"], "crates/a/src/a.rs");
+        assert!(b.acks.removed.contains("crates/a/src/c.rs"));
+        let rendered = b.render();
+        assert!(
+            !rendered.contains("renamed") && !rendered.contains("removed"),
+            "{rendered}"
+        );
+        assert!(Baseline::parse("renamed crates/a/src/a.rs\n").is_err());
+    }
+
+    #[test]
+    fn a_drop_plus_an_add_without_an_ack_fails_naming_both() {
+        let cur = counts(&[("crates/a/src/b.rs", 10, 10)]);
+        let ev = evaluate(
+            &cur,
+            0.10,
+            80.0,
+            &base(&[("crates/a/src/a.rs", 90.0)]),
+            &Acks::default(),
+        );
+        assert!(!ev.passed());
+        assert_eq!(
+            ev.unacked,
+            Some((
+                vec!["crates/a/src/a.rs".to_owned()],
+                vec!["crates/a/src/b.rs".to_owned()]
+            ))
+        );
+    }
+
+    #[test]
+    fn a_renamed_file_must_reach_the_old_value() {
+        let prev = base(&[("crates/a/src/a.rs", 95.0)]);
+        let renamed = acks("renamed crates/a/src/a.rs crates/a/src/b.rs\n");
+        // 90% would pass the 80% floor of a new file, but not a.rs's 95%.
+        let ev = evaluate(&counts(&[("crates/a/src/b.rs", 9, 10)]), 0.10, 80.0, &prev, &renamed);
+        assert!(!ev.passed());
+        assert_eq!(ev.regressions, vec![("crates/a/src/b.rs".to_owned(), 95.0, 90.0)]);
+
+        let ev = evaluate(&counts(&[("crates/a/src/b.rs", 19, 20)]), 0.10, 80.0, &prev, &renamed);
+        assert!(ev.passed());
+        assert_eq!(ev.next_files, base(&[("crates/a/src/b.rs", 95.0)]));
+    }
+
+    #[test]
+    fn a_removed_ack_drops_the_entry_and_the_new_file_needs_the_floor() {
+        let prev = base(&[("crates/a/src/a.rs", 95.0)]);
+        let removed = acks("removed crates/a/src/a.rs\n");
+        let ev = evaluate(&counts(&[("crates/a/src/b.rs", 9, 10)]), 0.10, 80.0, &prev, &removed);
+        assert!(ev.passed());
+        assert_eq!(ev.next_files, base(&[("crates/a/src/b.rs", 90.0)]));
+        let ev = evaluate(&counts(&[("crates/a/src/b.rs", 1, 10)]), 0.10, 80.0, &prev, &removed);
+        assert_eq!(ev.below_floor.len(), 1);
+    }
+
+    #[test]
+    fn a_renamed_ack_covers_its_drop_beside_an_unrelated_new_file() {
+        let prev = base(&[("crates/a/src/a.rs", 90.0)]);
+        let renamed = acks("renamed crates/a/src/a.rs crates/a/src/b.rs\n");
+        let cur = counts(&[("crates/a/src/b.rs", 9, 10), ("crates/a/src/c.rs", 9, 10)]);
+        let ev = evaluate(&cur, 0.10, 80.0, &prev, &renamed);
+        assert!(ev.passed());
+        assert_eq!(ev.unacked, None);
+    }
+
+    #[test]
+    fn an_ack_that_matches_nothing_fails_naming_its_line() {
+        let prev = base(&[("crates/a/src/a.rs", 95.0), ("crates/a/src/kept.rs", 90.0)]);
+        let cur = counts(&[("crates/a/src/b.rs", 9, 10), ("crates/a/src/kept.rs", 9, 10)]);
+        // A typo in the new path must not ack the drop of a.rs.
+        let ev = evaluate(
+            &cur,
+            0.10,
+            80.0,
+            &prev,
+            &acks("renamed crates/a/src/a.rs crates/a/src/bb.rs\n"),
+        );
+        assert!(!ev.passed());
+        assert_eq!(ev.stale_acks, ["renamed crates/a/src/a.rs crates/a/src/bb.rs"]);
+        // `removed` of an entry still measured, or of no baseline entry at all.
+        let ev = evaluate(
+            &cur,
+            0.10,
+            80.0,
+            &prev,
+            &acks("removed crates/a/src/a.rs\nremoved crates/a/src/kept.rs\nremoved crates/a/src/x.rs\n"),
+        );
+        assert_eq!(
+            ev.stale_acks,
+            ["removed crates/a/src/kept.rs", "removed crates/a/src/x.rs"]
+        );
+        assert!(!ev.passed());
+    }
+
+    #[test]
+    fn extern_fns_are_found_in_every_rs_file_and_fn_pointer_types_are_not() {
+        let src = tempfile::tempdir().expect("tempdir");
+        fs::create_dir(src.path().join("sub")).expect("create a dir");
+        fs::write(
+            src.path().join("lib.rs"),
+            "pub unsafe extern \"C\" fn zanshin_a(x: u8) {}\ntype Cb = extern \"C\" fn(u8);\n",
+        )
+        .expect("write");
+        fs::write(src.path().join("sub/b.rs"), "pub extern \"C\" fn zanshin_b2() {}\n").expect("write");
+        fs::write(src.path().join("notes.txt"), "extern \"C\" fn zanshin_c() {}\n").expect("write");
+        assert_eq!(
+            extern_fns(src.path()).expect("reads"),
+            ["zanshin_a", "zanshin_b2"].map(str::to_owned).into()
+        );
+    }
+
+    #[test]
+    fn an_extern_fn_needs_a_positive_fnda_line_unless_allow_listed() {
+        let names: BTreeSet<String> = ["zanshin_hit", "zanshin_zero", "zanshin_missing", "zanshin_buffer_free"]
+            .map(str::to_owned)
+            .into();
+        let lcov = "SF:/x/lib.rs\nFNDA:3,zanshin_hit\nFNDA:0,zanshin_zero\nend_of_record\n";
+        assert_eq!(uncovered_externs(&names, lcov), ["zanshin_missing", "zanshin_zero"]);
     }
 }

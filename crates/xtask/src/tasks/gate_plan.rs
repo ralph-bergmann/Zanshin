@@ -7,7 +7,14 @@
 //! and writes the `gate-<step>` wrapper tasks to run into `target/gate/plan`, which the `gate-step`
 //! condition in `Makefile.toml` reads. Every changed path maps to step groups through [`RULES`]: the
 //! package it belongs to plus every package that depends on it. A path no rule knows, a missing or
-//! undiffable stamp, or a changed toolchain plans every step; so does `cargo make test-full`.
+//! undiffable stamp, or a changed toolchain (rustc, the Dart SDK, or Flutter's framework or engine
+//! revision) plans every step; so does `cargo make test-full`.
+//!
+//! Two inputs live outside the repository. The `extra_lints` analyzer plugin is a separate checkout
+//! (`analysis_options.yaml` names its path): when its `HEAD` or working tree differs from the last
+//! green run, every `test-*-analyze` step is planned. `cargo deny` checks advisories that appear
+//! without any change here: when its last run is more than [`DENY_MAX_AGE_SECS`] old,
+//! `test-cargo-deny` is planned.
 //!
 //! `gate-stamp` is the flow's last task, so only a green run moves the stamp. The stamp records the
 //! tree the run STARTED from: a change made while the gate ran stays in the next plan. Diffing
@@ -22,6 +29,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 type DynError = Box<dyn std::error::Error + Send + Sync + 'static>;
 
@@ -35,6 +43,11 @@ const PENDING: &str = "pending";
 const PLAN: &str = "plan";
 /// The ratchet raises this file in place during a green run; see [`run_stamp`].
 const BASELINE: &str = "coverage-baseline.txt";
+/// How old the last `test-cargo-deny` run may get before the gate plans it without any change:
+/// new advisories appear in the advisory database, not in this repository.
+const DENY_MAX_AGE_SECS: u64 = 7 * 24 * 60 * 60;
+/// The lint state of a missing `extra_lints` checkout.
+const NO_LINTS: &str = "none";
 
 /// Every gate step in `cargo make test` order. Each runs through its `gate-<step>` wrapper task.
 const ALL_STEPS: &[&str] = &[
@@ -249,6 +262,12 @@ const RULES: &[(Pattern, &str, Need)] = &[
         "zanshin_shell_platform_interface",
         Need::Groups(&[SHELL_PI, SHELL_MACOS, SHELL, UI, APP]),
     ),
+    // The plugin's Swift is compiled into the runner, so the runner's XCTests witness it.
+    (
+        Pattern::Prefix("packages/zanshin_shell_macos/macos/"),
+        "zanshin_shell_macos's Swift",
+        Need::Groups(&[RUNNER, SHELL_MACOS, SHELL, UI, APP]),
+    ),
     (
         Pattern::Prefix("packages/zanshin_shell_macos/"),
         "zanshin_shell_macos",
@@ -287,10 +306,12 @@ fn classify(path: &str) -> (&'static str, Need) {
 enum Plan {
     /// Every step, for this reason.
     Full(String),
-    /// These steps in gate order; `changed` explains each changed path.
+    /// These steps in gate order; `changed` explains each changed path, `extra` each step planned
+    /// for an input outside the repository.
     Steps {
         steps: Vec<&'static str>,
         changed: Vec<String>,
+        extra: Vec<String>,
     },
 }
 
@@ -308,34 +329,107 @@ fn plan_for(paths: &[String]) -> Plan {
         changed.push(format!("{path} ({label})"));
     }
     let steps = ALL_STEPS.iter().copied().filter(|step| needed.contains(step)).collect();
-    Plan::Steps { steps, changed }
+    Plan::Steps {
+        steps,
+        changed,
+        extra: Vec::new(),
+    }
 }
 
-/// A run's record: the working-tree snapshot it verifies and the toolchains it runs with.
+/// The plan of a run: every step for `full`, a missing green stamp, a changed toolchain or an
+/// undiffable tree; otherwise the steps the changed paths need, plus every analyze step when the
+/// `extra_lints` checkout changed, plus `test-cargo-deny` when its last run is too old.
+fn decide(
+    full: bool,
+    green: Option<&Stamp>,
+    current: &Stamp,
+    changed: impl FnOnce(&str, &str) -> Result<Vec<String>, DynError>,
+    now: u64,
+) -> Plan {
+    if full {
+        return Plan::Full("`cargo make test-full`".to_owned());
+    }
+    let Some(green) = green else {
+        return Plan::Full(format!("no green run recorded yet ({GATE_DIR}/{LAST_GREEN})"));
+    };
+    if green.toolchains != current.toolchains {
+        return Plan::Full("the Rust, Dart or Flutter toolchain changed since the last green run".to_owned());
+    }
+    let mut plan = match changed(&green.tree, &current.tree) {
+        Ok(paths) => plan_for(&paths),
+        Err(e) => return Plan::Full(format!("the last green tree cannot be diffed ({e})")),
+    };
+    if let Plan::Steps { steps, extra, .. } = &mut plan {
+        let mut wanted: BTreeSet<&str> = steps.iter().copied().collect();
+        if green.lints != current.lints {
+            wanted.extend(ALL_STEPS.iter().copied().filter(|step| step.ends_with("-analyze")));
+            extra.push("the extra_lints checkout changed: every analyze step".to_owned());
+        }
+        // A deny time in the future (clock set back, stamp from another machine) is untrustworthy.
+        if now < green.deny || now - green.deny > DENY_MAX_AGE_SECS {
+            wanted.insert("test-cargo-deny");
+            extra.push(format!(
+                "the last cargo deny run is more than {} days old: test-cargo-deny",
+                DENY_MAX_AGE_SECS / 86_400
+            ));
+        }
+        *steps = ALL_STEPS.iter().copied().filter(|step| wanted.contains(step)).collect();
+    }
+    plan
+}
+
+/// The time of the last `test-cargo-deny` run once a run with `steps` is green: now when it runs the
+/// step, else the green stamp's.
+fn deny_time(steps: &[&str], green: Option<&Stamp>, now: u64) -> u64 {
+    if steps.contains(&"test-cargo-deny") {
+        now
+    } else {
+        green.map_or(0, |green| green.deny)
+    }
+}
+
+/// A run's record: the working-tree snapshot it verifies, the toolchains it runs with, the state of
+/// the `extra_lints` checkout ([`NO_LINTS`] or `<HEAD> <tree>`) and the unix time of the last
+/// `test-cargo-deny` run.
 #[derive(Debug, PartialEq, Eq)]
 struct Stamp {
     tree: String,
     toolchains: String,
+    lints: String,
+    deny: u64,
 }
 
 impl Stamp {
     fn render(&self) -> String {
-        format!("tree {}\ntoolchains {}\n", self.tree, self.toolchains)
+        format!(
+            "tree {}\ntoolchains {}\nlints {}\ndeny {}\n",
+            self.tree, self.toolchains, self.lints, self.deny
+        )
     }
 
+    /// The stamp `text` holds; `None` when a line is missing, so a stamp written before a line was
+    /// added plans every step once.
     fn parse(text: &str) -> Option<Self> {
         let mut tree = None;
         let mut toolchains = None;
+        let mut lints = None;
+        let mut deny = None;
         for line in text.lines() {
             if let Some(value) = line.strip_prefix("tree ") {
                 tree = Some(value.to_owned());
             } else if let Some(value) = line.strip_prefix("toolchains ") {
                 toolchains = Some(value.to_owned());
+            } else if let Some(value) = line.strip_prefix("lints ") {
+                lints = Some(value.to_owned());
+            } else if let Some(value) = line.strip_prefix("deny ") {
+                deny = value.parse().ok();
             }
         }
         Some(Self {
             tree: tree?,
             toolchains: toolchains?,
+            lints: lints?,
+            deny: deny?,
         })
     }
 
@@ -369,38 +463,39 @@ pub fn run_plan(args: &GatePlanArgs) -> Result<(), DynError> {
     let root = &args.workspace_root;
     let dir = root.join(GATE_DIR);
     fs::create_dir_all(&dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
-    let current = Stamp {
+    let mut current = Stamp {
         tree: snapshot_tree(root)?,
         toolchains: toolchains(root),
+        lints: lints_state(root),
+        deny: 0,
     };
-
-    let plan = if args.full {
-        Plan::Full("`cargo make test-full`".to_owned())
-    } else {
-        match Stamp::read(&dir.join(LAST_GREEN)) {
-            None => Plan::Full(format!("no green run recorded yet ({GATE_DIR}/{LAST_GREEN})")),
-            Some(green) if green.toolchains != current.toolchains => {
-                Plan::Full("the Rust or Dart toolchain changed since the last green run".to_owned())
-            }
-            Some(green) => match changed_paths(root, &green.tree, &current.tree) {
-                Ok(paths) => plan_for(&paths),
-                Err(e) => Plan::Full(format!("the last green tree cannot be diffed ({e})")),
-            },
-        }
-    };
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let green = Stamp::read(&dir.join(LAST_GREEN));
+    let plan = decide(
+        args.full,
+        green.as_ref(),
+        &current,
+        |from, to| changed_paths(root, from, to),
+        now,
+    );
 
     let steps = match &plan {
         Plan::Full(reason) => {
             println!("gate: every step — {reason}");
             ALL_STEPS.to_vec()
         }
-        Plan::Steps { steps, changed } => {
+        Plan::Steps { steps, changed, extra } => {
             println!("gate: {} path(s) changed since the last green run", changed.len());
             for line in changed.iter().take(15) {
                 println!("  {line}");
             }
             if changed.len() > 15 {
                 println!("  … and {} more", changed.len() - 15);
+            }
+            for reason in extra {
+                println!("gate: {reason}");
             }
             if steps.is_empty() {
                 println!("gate: no step needed");
@@ -421,6 +516,7 @@ pub fn run_plan(args: &GatePlanArgs) -> Result<(), DynError> {
         text
     });
     fs::write(dir.join(PLAN), plan_text).map_err(|e| format!("writing the plan: {e}"))?;
+    current.deny = deny_time(&steps, green.as_ref(), now);
     fs::write(dir.join(PENDING), current.render()).map_err(|e| format!("writing the pending stamp: {e}"))?;
     Ok(())
 }
@@ -428,7 +524,8 @@ pub fn run_plan(args: &GatePlanArgs) -> Result<(), DynError> {
 /// Run `xtask gate-stamp` after a green run: record the tree it verified as the last green one.
 ///
 /// The ratchet may raise `coverage-baseline.txt` in place during the run; when that is the only
-/// difference, the stamp takes the tree as it is now, so the raise does not trigger a full run.
+/// difference, the stamp takes the tree as it is now, so the raise does not trigger a full run. The
+/// lint state and the `cargo deny` time are the run's, as `gate-plan` recorded them.
 ///
 /// # Errors
 /// Returns an error if no plan is pending or the stamp cannot be written.
@@ -453,10 +550,7 @@ pub fn run_stamp(args: &GateStampArgs) -> Result<(), DynError> {
             pending.tree
         }
     };
-    let stamp = Stamp {
-        tree,
-        toolchains: pending.toolchains,
-    };
+    let stamp = Stamp { tree, ..pending };
     fs::write(dir.join(LAST_GREEN), stamp.render()).map_err(|e| format!("writing the stamp: {e}"))?;
     fs::remove_file(dir.join(PENDING)).map_err(|e| format!("removing the pending stamp: {e}"))?;
     Ok(())
@@ -525,25 +619,94 @@ fn changed_paths(root: &Path, from: &str, to: &str) -> Result<Vec<String>, DynEr
         .collect())
 }
 
-/// The versions of the Rust and Dart toolchains the gate runs with, on one line.
+/// The versions of the Rust, Dart and Flutter toolchains the gate runs with, on one line.
 fn toolchains(root: &Path) -> String {
-    [("rustc", "-vV"), ("dart", "--version")]
-        .iter()
-        .map(|(program, arg)| {
-            let text = Command::new(program).arg(arg).current_dir(root).output().map_or_else(
-                |e| format!("{program}: {e}"),
-                |output| {
-                    format!(
-                        "{}{}",
-                        String::from_utf8_lossy(&output.stdout),
-                        String::from_utf8_lossy(&output.stderr)
-                    )
-                },
-            );
-            text.split_whitespace().collect::<Vec<_>>().join(" ")
-        })
-        .collect::<Vec<_>>()
-        .join(" | ")
+    let run = |program: &str, args: &[&str]| {
+        Command::new(program).args(args).current_dir(root).output().map_or_else(
+            |e| format!("{program}: {e}"),
+            |output| {
+                format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                )
+            },
+        )
+    };
+    toolchain_line(
+        &run("rustc", &["-vV"]),
+        &run("dart", &["--version"]),
+        &run("flutter", &["--version", "--machine"]),
+    )
+}
+
+/// The toolchain line from the output of `rustc -vV`, `dart --version` and
+/// `flutter --version --machine`. Flutter contributes only its framework and engine revisions: the
+/// rest of its output holds dates and paths that change without a new toolchain.
+fn toolchain_line(rustc: &str, dart: &str, flutter: &str) -> String {
+    let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let flutter = match (
+        json_string(flutter, "frameworkRevision"),
+        json_string(flutter, "engineRevision"),
+    ) {
+        (Some(framework), Some(engine)) => format!("flutter {framework} {engine}"),
+        _ => flat(flutter),
+    };
+    [flat(rustc), flat(dart), flutter].join(" | ")
+}
+
+/// The string value of `"key": "value"` in flat JSON, found by text search.
+fn json_string<'a>(json: &'a str, key: &str) -> Option<&'a str> {
+    let (_, rest) = json.split_once(&format!("\"{key}\""))?;
+    let rest = rest.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
+    rest.split_once('"').map(|(value, _)| value)
+}
+
+/// The state of the `extra_lints` checkout `analysis_options.yaml` names: [`NO_LINTS`] without one.
+fn lints_state(root: &Path) -> String {
+    fs::read_to_string(root.join("analysis_options.yaml"))
+        .ok()
+        .as_deref()
+        .and_then(lints_path)
+        .map_or_else(|| NO_LINTS.to_owned(), |path| checkout_state(&root.join(path)))
+}
+
+/// The `path:` of the `extra_lints` entry under the top-level `plugins:` of `analysis_options.yaml`.
+fn lints_path(options: &str) -> Option<&str> {
+    let mut in_plugins = false;
+    let mut in_extra_lints = false;
+    for line in options.lines() {
+        let text = line.trim();
+        if text.is_empty() || text.starts_with('#') {
+            continue;
+        }
+        match line.len() - line.trim_start().len() {
+            0 => {
+                in_plugins = text == "plugins:";
+                in_extra_lints = false;
+            }
+            2 => in_extra_lints = in_plugins && text == "extra_lints:",
+            4 if in_extra_lints => {
+                if let Some(path) = text.strip_prefix("path:") {
+                    return Some(path.trim().trim_matches(['\'', '"']));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `<HEAD> <tree>` of the git checkout at `path` ([`snapshot_tree`], so a changed or new file git
+/// does not ignore counts); [`NO_LINTS`] when there is no checkout.
+fn checkout_state(path: &Path) -> String {
+    if !path.join(".git").exists() {
+        return NO_LINTS.to_owned();
+    }
+    // A fixed token: the error text can name a fresh tempdir and would differ on every run.
+    git(path, None, &["rev-parse", "HEAD"])
+        .and_then(|head| Ok(format!("{} {}", head.trim(), snapshot_tree(path)?)))
+        .unwrap_or_else(|_| "error".to_owned())
 }
 
 #[cfg(test)]
@@ -922,6 +1085,17 @@ mod tests {
     }
 
     #[test]
+    fn the_plugins_swift_plans_the_runners_xctests_and_its_dart_does_not() {
+        let dart = steps(classify("packages/zanshin_shell_macos/lib/a.dart").1);
+        assert!(!dart.contains(&"test-runner"), "{dart:?}");
+        let swift = steps(classify("packages/zanshin_shell_macos/macos/Classes/Plugin.swift").1);
+        let mut expected = dart;
+        expected.push("test-runner");
+        expected.sort_by_key(|step| ALL_STEPS.iter().position(|s| s == step));
+        assert_eq!(swift, expected);
+    }
+
+    #[test]
     fn every_dart_lib_tree_plans_the_apps_spawn_guard() {
         for (member, _) in OWN_STEPS {
             let path = format!("{member}/lib/x.dart");
@@ -1012,7 +1186,7 @@ mod tests {
             "packages/zanshin_core/lib/b.dart".to_owned(),
             "docs/x.md".to_owned(),
         ];
-        let Plan::Steps { steps, changed } = plan_for(&paths) else {
+        let Plan::Steps { steps, changed, .. } = plan_for(&paths) else {
             panic!("expected steps")
         };
         assert_eq!(
@@ -1035,7 +1209,8 @@ mod tests {
             plan_for(&["docs/a.md".to_owned()]),
             Plan::Steps {
                 steps: vec![],
-                changed: vec!["docs/a.md (docs)".to_owned()]
+                changed: vec!["docs/a.md (docs)".to_owned()],
+                extra: vec![],
             }
         );
         assert!(matches!(
@@ -1090,14 +1265,258 @@ mod tests {
         }
     }
 
+    /// A green stamp whose `cargo deny` ran at [`NOW`].
+    fn stamp() -> Stamp {
+        Stamp {
+            tree: "abc".to_owned(),
+            toolchains: "rustc 1 | dart 3 | flutter f e".to_owned(),
+            lints: "head tree".to_owned(),
+            deny: NOW,
+        }
+    }
+
+    const NOW: u64 = 1_764_633_600;
+
+    /// The steps `decide` plans from `green` to `current` with `paths` changed.
+    fn decided(green: &Stamp, current: &Stamp, paths: &[&str], now: u64) -> Plan {
+        let paths: Vec<String> = paths.iter().map(|&path| path.to_owned()).collect();
+        decide(false, Some(green), current, |_, _| Ok(paths), now)
+    }
+
+    fn analyze_steps() -> Vec<&'static str> {
+        ALL_STEPS
+            .iter()
+            .copied()
+            .filter(|step| step.ends_with("-analyze"))
+            .collect()
+    }
+
     #[test]
     fn stamp_round_trips_and_rejects_a_partial_file() {
-        let stamp = Stamp {
-            tree: "abc".to_owned(),
-            toolchains: "rustc 1 | dart 3".to_owned(),
-        };
-        assert_eq!(Stamp::parse(&stamp.render()), Some(stamp));
+        assert_eq!(Stamp::parse(&stamp().render()), Some(stamp()));
         assert_eq!(Stamp::parse("tree abc\n"), None);
+    }
+
+    #[test]
+    fn a_stamp_from_before_the_lint_and_deny_lines_plans_every_step() {
+        let old = "tree abc\ntoolchains rustc 1 | dart 3\n";
+        assert_eq!(Stamp::parse(old), None);
+        assert!(matches!(
+            decide(false, Stamp::parse(old).as_ref(), &stamp(), |_, _| Ok(vec![]), NOW),
+            Plan::Full(_)
+        ));
+    }
+
+    #[test]
+    fn a_changed_lint_checkout_plans_every_analyze_step_and_nothing_else() {
+        let current = Stamp {
+            lints: "head2 tree".to_owned(),
+            ..stamp()
+        };
+        let Plan::Steps { steps, extra, .. } = decided(&stamp(), &current, &[], NOW) else {
+            panic!("expected steps")
+        };
+        assert_eq!(steps, analyze_steps());
+        assert_eq!(extra.len(), 1, "{extra:?}");
+
+        let absent = Stamp {
+            lints: NO_LINTS.to_owned(),
+            ..stamp()
+        };
+        let Plan::Steps { steps, .. } = decided(&absent, &stamp(), &[], NOW) else {
+            panic!("expected steps")
+        };
+        assert_eq!(
+            steps,
+            analyze_steps(),
+            "a checkout that appears plans the analyze steps"
+        );
+    }
+
+    #[test]
+    fn an_unchanged_lint_checkout_and_a_fresh_deny_run_plan_nothing() {
+        assert_eq!(
+            decided(&stamp(), &stamp(), &["docs/a.md"], NOW + DENY_MAX_AGE_SECS),
+            Plan::Steps {
+                steps: vec![],
+                changed: vec!["docs/a.md (docs)".to_owned()],
+                extra: vec![],
+            }
+        );
+    }
+
+    #[test]
+    fn a_deny_run_older_than_seven_days_plans_cargo_deny() {
+        for paths in [&[][..], &["docs/a.md"][..]] {
+            let Plan::Steps { steps, .. } = decided(&stamp(), &stamp(), paths, NOW + DENY_MAX_AGE_SECS + 1) else {
+                panic!("expected steps")
+            };
+            assert_eq!(steps, ["test-cargo-deny"], "{paths:?}");
+        }
+        let Plan::Steps { steps, .. } = decided(&stamp(), &stamp(), &["app/lib/a.dart"], NOW + DENY_MAX_AGE_SECS + 1)
+        else {
+            panic!("expected steps")
+        };
+        assert_eq!(
+            steps,
+            [
+                "test-flutter",
+                "test-dart-analyze",
+                "test-dart-format",
+                "test-cargo-deny"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_deny_time_in_the_future_plans_cargo_deny() {
+        let Plan::Steps { steps, .. } = decided(&stamp(), &stamp(), &[], NOW - 1) else {
+            panic!("expected steps")
+        };
+        assert_eq!(steps, ["test-cargo-deny"]);
+    }
+
+    #[test]
+    fn plan_and_stamp_record_the_deny_time_and_carry_lints_and_deny_into_last_green() {
+        let repo = tempfile::tempdir().expect("tempdir");
+        let root = repo.path();
+        git(root, None, &["init", "-q"]).expect("git init");
+        fs::write(root.join(".gitignore"), "target/\n").expect("write");
+        commit(root);
+        let before = SystemTime::now().duration_since(UNIX_EPOCH).expect("clock").as_secs();
+        run_plan(&GatePlanArgs {
+            workspace_root: root.to_owned(),
+            full: true,
+        })
+        .expect("gate-plan");
+        let pending = Stamp::read(&root.join(GATE_DIR).join(PENDING)).expect("a pending stamp");
+        assert!(
+            (before..before + 60).contains(&pending.deny),
+            "a full plan runs cargo deny: {pending:?}"
+        );
+        run_stamp(&GateStampArgs {
+            workspace_root: root.to_owned(),
+        })
+        .expect("gate-stamp");
+        let green = Stamp::read(&root.join(GATE_DIR).join(LAST_GREEN)).expect("a green stamp");
+        assert_eq!((green.lints, green.deny), (pending.lints, pending.deny));
+    }
+
+    #[test]
+    fn a_run_keeps_the_old_deny_time_unless_it_runs_cargo_deny() {
+        let later = NOW + 5;
+        assert_eq!(deny_time(&["test-flutter"], Some(&stamp()), later), NOW);
+        assert_eq!(deny_time(&["test-cargo-deny"], Some(&stamp()), later), later);
+        assert_eq!(deny_time(&[], None, later), 0);
+    }
+
+    #[test]
+    fn a_changed_toolchain_plans_every_step() {
+        let current = Stamp {
+            toolchains: "rustc 1 | dart 3 | flutter f2 e".to_owned(),
+            ..stamp()
+        };
+        assert!(matches!(decided(&stamp(), &current, &[], NOW), Plan::Full(_)));
+    }
+
+    #[test]
+    fn the_toolchain_line_holds_the_flutter_revisions_only() {
+        let machine = |framework: &str, date: &str| {
+            format!(
+                "{{\n  \"frameworkVersion\": \"3.51.0\",\n  \"frameworkRevision\": \"{framework}\",\n  \
+                 \"frameworkCommitDate\": \"{date}\",\n  \"engineRevision\": \"92dd8d7\",\n  \
+                 \"flutterRoot\": \"/x\"\n}}\n"
+            )
+        };
+        let line = |flutter: &str| toolchain_line("rustc 1.99\nhost: x", "Dart SDK version: 3.15", flutter);
+        let base = line(&machine("5a1b24f", "2026-12-01"));
+        assert_eq!(
+            base,
+            "rustc 1.99 host: x | Dart SDK version: 3.15 | flutter 5a1b24f 92dd8d7"
+        );
+        assert_eq!(line(&machine("5a1b24f", "2026-12-02")), base, "a commit date alone");
+        assert_ne!(
+            line(&machine("6b2c35a", "2026-12-01")),
+            base,
+            "a new framework revision"
+        );
+        assert!(line("flutter: No such file or directory").ends_with("| flutter: No such file or directory"));
+    }
+
+    #[test]
+    fn the_lint_path_is_the_extra_lints_plugin_path() {
+        let options = "include: x\nplugins:\n  inject_lints: ^1.0.0\n  extra_lints:\n    path: /a/lints\n    \
+                       diagnostics:\n      x: true\nextra_lints:\n  path: /wrong\n";
+        assert_eq!(lints_path(options), Some("/a/lints"));
+        assert_eq!(lints_path("extra_lints:\n  path: /wrong\n"), None);
+        assert_eq!(lints_path("plugins:\n  inject_lints: ^1.0.0\n"), None);
+    }
+
+    /// Commit everything in `root` with a fixed identity, whatever the user's git config says.
+    fn commit(root: &Path) {
+        git(root, None, &["add", "--all"]).expect("git add");
+        git(
+            root,
+            None,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "--no-verify",
+                "--allow-empty",
+                "-m",
+                "c",
+            ],
+        )
+        .expect("git commit");
+    }
+
+    #[test]
+    fn the_lint_state_sees_commits_changed_and_new_files_but_not_ignored_ones() {
+        let checkout = tempfile::tempdir().expect("tempdir");
+        let path = checkout.path();
+        git(path, None, &["init", "-q"]).expect("git init");
+        fs::write(path.join(".gitignore"), "ignored.txt\n").expect("write");
+        fs::write(path.join("a.txt"), "a").expect("write");
+        commit(path);
+        let committed = checkout_state(path);
+        assert_ne!(committed, NO_LINTS);
+
+        fs::write(path.join("ignored.txt"), "x").expect("write");
+        assert_eq!(checkout_state(path), committed, "an ignored file");
+
+        fs::write(path.join("a.txt"), "changed").expect("write");
+        assert_ne!(checkout_state(path), committed, "a changed file");
+        fs::write(path.join("a.txt"), "a").expect("write");
+        assert_eq!(checkout_state(path), committed);
+
+        fs::write(path.join("b.txt"), "b").expect("write");
+        assert_ne!(checkout_state(path), committed, "a new file");
+        fs::remove_file(path.join("b.txt")).expect("remove");
+
+        commit(path);
+        assert_ne!(checkout_state(path), committed, "a new commit with the same tree");
+    }
+
+    #[test]
+    fn the_lint_state_is_none_without_a_git_checkout() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let plain = root.path().join("plain");
+        fs::create_dir(&plain).expect("create a dir");
+        assert_eq!(checkout_state(&plain), NO_LINTS, "a directory without .git");
+        assert_eq!(checkout_state(&root.path().join("missing")), NO_LINTS);
+        assert_eq!(lints_state(root.path()), NO_LINTS, "no analysis_options.yaml");
+        fs::write(
+            root.path().join("analysis_options.yaml"),
+            "plugins:\n  extra_lints:\n    path: plain\n",
+        )
+        .expect("write");
+        assert_eq!(lints_state(root.path()), NO_LINTS, "the named path is no checkout");
     }
 
     #[test]
