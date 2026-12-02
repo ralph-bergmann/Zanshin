@@ -293,7 +293,7 @@ description = '''
 '''
 verify = "A test or oracle scenario per item that fails before the change."
 covers = ["R1"]
-after = []
+after = [21]
 hitl = false
 risk = "low"
 refine = true
@@ -326,7 +326,7 @@ description = '''
 '''
 verify = "An oracle scenario for a multi-target abandon in ancestor-first order, and for a remote name that needs quoting."
 covers = ["R2"]
-after = []
+after = [21]
 hitl = false
 risk = "low"
 refine = true
