@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/project-context.md'
   - '{project-root}/_bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-a-remote-poll-at-open-does-not-hold-the-project-fix.md'
@@ -34,6 +34,16 @@ deferred:
       every other handle-scoped command runs when nothing is queued before it.
     location: >-
       packages/zanshin_core/lib/src/worker/zanshin_worker.dart (_NetworkScheduler)
+    severity: low
+  - summary: >-
+      A network call cancelled while queued keeps its id in `_NetworkScheduler._cancelledWhileQueued` when it never
+      reaches `run` (its handle lookup or, new with the poll, its root read refuses).
+    evidence: |-
+      `cancel` adds the id; only `run` removes it. `_lookUp` refusals of a fetch, push or fix already skip `run`
+      (pre-existing); `_gitRemoteChanges` now also replies to a refused root read without `run`. One int per such
+      call, for the worker's lifetime; no wrong behaviour, as ids are not reused.
+    location: >-
+      packages/zanshin_core/lib/src/worker/zanshin_worker.dart (_gitRemoteChanges, _lookUp, _NetworkScheduler.cancel)
     severity: low
 ---
 
@@ -176,6 +186,50 @@ deferred:
   - `[false]` `[reject]` successful-poll equality unverified, failure codes changed — the Rust round-trip test checks the full diff through the new path; the boundary names only a successful poll.
   - `[false]` `[reject]` C ABI changed without a concurrency test — the ABI change is regenerated and committed; concurrency is the open-vs-mutation row above.
 
+### 2026-12-02 — Review pass (follow-up)
+- verdicts: 35 findings — high 0, medium 1, low 24, false 9, maybe-false 1
+- note: the dispatch asked this pass to read the Witnesses entries against their tests; those rows come last (witness-check). Every existing entry was found able to fail on its change (each asserts the outcome the change brings, and the sync-model test fails at the sheet push when only `_push?.cancelRunning()` is dropped); the gaps are rows W1–W3.
+- findings (blind-hunter):
+  - `[false]` `[reject]` a gone folder answers `jj.jj_lib_error`, not the documented `jj.path_not_found` / `jj.repo_not_found` — carried: `RepoHandle.remoteChanges` documents both; `ffi-abi.md` and `rust-error-codes.md` document the FFI call, whose open does answer them (now pinned by both Rust tests).
+  - `[low]` `[reject]` the root is read again on every poll — carried: a few ms per 5–15 min; caching adds per-handle state.
+  - `[low]` `[reject]` each poll opens the repository once per remote — carried: one open per remote per interval.
+  - `[maybe-false]` `[reject]` the poll's open may write to disk beside the handle's mutations — carried: jj's on-disk model takes concurrent processes; a fix-up runs only after the workspace moved; if true low.
+  - `[low]` `[reject]` remote, ref and colocation mutations run during a poll and can leave a stale badge — a rename or remove mid-poll yields one badge keyed by the old name until the next poll; rare, and holding them back needs a per-command list; the open question to Ralph in `deferred:` covers mutations beside a poll.
+  - `[low]` `[reject]` leaving does not stop a fetch or push started before the switch's turn — carried (first pass).
+  - `[low]` `[reject]` a refused switch still cancels the user's push or fetch — carried: decided before the queue (Ralph, 2026-12-02).
+  - `[low]` `[patch]` `jj.not_a_git_repo` doc of `zanshin_git_remote_changes` still says "the open workspace" — patched in `remotes.rs` ("the workspace at `workspace_root`"); header and bindings regenerated with `cargo make codegen`.
+  - `[low]` `[patch]` no Rust test pins `jj.path_not_found` for a missing root, nor the open's warnings first — patched: `remote_changes_on_a_missing_root_returns_jj_path_not_found` (red seen, Witnesses); the warning order stays untested (a fix-up warning needs a moved workspace's secure config, and no caller reads poll warnings).
+  - `[low]` `[reject]` a null or non-UTF-8 argument is no longer logged at debug — the refusal reaches the caller with its code and Dart logs it; a pre-parse log line would only duplicate that.
+- findings (edge-case-hunter):
+  - `[false]` `[reject]` `open(A)` queued after `open(B)` skips leaving — carried: B's sync exists only after B's switch, and A's turn follows at once.
+  - `[low]` `[reject]` a refused or failed switch shows Cancelled toasts — carried: decided before the queue; the toast offers Retry.
+  - `[low]` `[reject]` `cancelRunning` cancels a live sheet's dry runs, which then show a cancelled plan — carried (first pass): closing and reopening the sheet re-runs them.
+  - `[false]` `[reject]` the cancelled fetch's `sheet.replan()` holds the handle again before the switch — the worker sends the fetch's reply and then, in the same `whenComplete` chain, `_drain` dispatches the queued read before any later message (the replan's dry run) is handled; the switch's dispose then cancels that dry run.
+  - `[low]` `[reject]` a fetch or `pushNow` started after leaving holds the handle again — carried (first pass).
+  - `[low]` `[reject]` the root read's fix-up warnings are dropped — carried: the handle ran that fix-up at open; no caller reads poll warnings.
+  - `[low]` `[defer]` a poll cancelled while queued whose root read refuses leaves its id in `_cancelledWhileQueued` — real, one int per occurrence; the same leak follows every `_lookUp` refusal of a queued-cancelled fetch, push or fix (pre-existing), so it is deferred as one scheduler issue.
+  - `[low]` `[reject]` colocation and remote-config mutations run during a poll — same as the blind-hunter row on mutations.
+  - `[false]` `[reject]` the close waits for the poll, unlike the plan's matrix row — carried: the first pass patched this to the ticket's criterion 2 and recorded the matrix row as superseded.
+  - `[low]` `[reject]` the doc promises fix-up warnings on the poll that never arrive — the doc speaks of the poll's own open, whose warnings do come first; that the handle's earlier start-up leaves none is the carried warnings row.
+  - `[false]` `[reject]` "the open project" means `_path` at call time — carried with the `open(A)`/`open(B)` row.
+- findings (verification-gap):
+  - `[medium]` `[patch]` the clone's `leaving` is not pinned to its switch (moving `_leave()` above the network part kept the test green) — patched: the leaving test holds the clone at `cloneGate` (count unchanged), releases it (+1), then a cancelled clone (count unchanged); red seen with `_leave()` moved up (Witnesses).
+  - `[low]` `[patch]` the close comments in `ProjectSession._open` and `SyncModel.dispose` dropped "poll" though the close now waits for a poll — patched: both say "fetch, poll or push" again.
+  - `[low]` `[reject]` `SyncModel.poll` checks only `_disposed` between remotes, so after leaving it may start the next remote's poll — a poll no longer holds reads, and the close it holds is not awaited; dispose follows the switch and cancels it.
+- findings (intent-alignment):
+  - `[false]` `[reject]` close during a poll waits, against the Approach and matrix — carried: criterion 2 governs (first pass).
+  - `[false]` `[reject]` folder gone answers `jj.jj_lib_error` at the worker — carried: both paths documented in `RepoHandle.remoteChanges`; the open's codes are pinned at the FFI.
+  - `[low]` `[reject]` criterion 2's poll variant and the close-after-end have no session-level witness — carried: a poll holds no read now; close order is the worker's, witnessed there.
+  - `[low]` `[reject]` no new test of a poll behind a fetch or a fix behind a poll — carried: the same `_busy` / `_isNetwork` predicate the fetch test covers.
+  - `[low]` `[reject]` the open's warnings first has no test — same as the blind-hunter warning-order part.
+  - `[false]` `[reject]` `rust-error-codes.md`'s `ffi.invalid_handle` row never named the poll; `RepoHandle.remoteChanges` still lists `ffi.invalid_handle` — that code still comes from the worker's handle lookup, so the Dart doc is right; the FFI's removal shows in `ffi-abi.md`.
+  - `[false]` `[reject]` arrival-order queuing is an addition the intent did not ask for — carried: the first pass patched it to keep a read from overtaking a fetch that waits for a poll.
+  - `[low]` `[reject]` leaving fires when the call then leaves nothing — carried: decided before the queue.
+- findings (witness-check):
+  - `[low]` `[patch]` W1: the root-read refusal reply (`_gitRemoteChanges` on `ZanshinFfiException`) changed behaviour with no Witnesses entry — red run done (decode without the catch: `internal.dispatch_error`), entry added.
+  - `[low]` `[patch]` W2: the poll by root answers an open failure (`jj.repo_not_found`, `jj.path_not_found`) with no Witnesses entry — red run done (open error mapped to a backend error: `left: Some("jj.jj_lib_error")`), entry added.
+  - `[low]` `[patch]` W3: the clone's leaving placement had a listed test that could not fail on it — grouped with the verification-gap clone row; patched there.
+
 ## Design Notes
 
 - Why a repository of its own: the poll's helper isolate would otherwise use the handle's `RepoSession` while the worker runs reads on it — a data race. Opening at the root is what a CLI `jj git fetch`-style process does; `remote_changes` already re-reads the config first, so the result equals the handle's.
@@ -224,10 +278,41 @@ bool _waits(WorkerCommand c) => switch (c) {
 - `push_sheet_model_test.dart` "cancelRunning … cancels the running push; the sheet shows it": with an empty
   `cancelRunning` body `TimeoutException after 0:00:30.000000: Test timed out after 30 seconds` (the held push never
   ends).
+- Follow-up pass: `project_session_test.dart` "leaving fires …" now holds a clone at `cloneGate`: with `_leave()`
+  moved above the clone's network part, `Expected: <4> Actual: <5>` at the held-clone check.
+- Follow-up pass: `remote_changes_test.dart` "a poll whose workspace folder is gone answers the refusal of its root
+  read": with the root decoded outside the `on ZanshinFfiException` catch, `which has code with value
+  'internal.dispatch_error' which is different` (expected `jj.jj_lib_error`).
+- Follow-up pass: `remote_changes_ffi.rs` `remote_changes_on_a_folder_that_is_no_repo_returns_jj_repo_not_found` and
+  `remote_changes_on_a_missing_root_returns_jj_path_not_found` (new): with the open's error mapped to a backend
+  error instead of `map_repo_err(e)`, `left: Some("jj.jj_lib_error") right: Some("jj.repo_not_found")` and
+  `right: Some("jj.path_not_found")`. Before the story's change the call took a handle, so neither case existed.
 
 ## Auto Run Result
 
 Status: built
+
+**Follow-up review pass (2026-12-02):** 35 findings — high 0, medium 1, low 24, false 9, maybe-false 1. Patched 6
+entries (medium 1: the clone's leaving placement now pinned; low 5: the `jj.not_a_git_repo` doc, a Rust
+`jj.path_not_found` test, the close comments say "fetch, poll or push" again, two missing Witnesses entries with
+their red runs). Deferred 1 (low: queued-cancelled ids leak in `_cancelledWhileQueued` when a call never reaches
+`run`, pre-existing). Rejected 28 with reasons in the Review Triage Log (most carried from the first pass).
+Follow-up review recommended: false (no high patched on a follow-up pass).
+Files changed in this pass: `crates/zanshin-ffi/src/remotes.rs` (doc), `crates/zanshin-ffi/include/zanshin_ffi.h`
+and `packages/zanshin_core/lib/src/ffi/bindings.dart` (regenerated), `crates/zanshin-ffi/tests/it/remote_changes_ffi.rs`
+(path-not-found test), `app/lib/src/features/projects/project_session.dart` and
+`app/lib/src/features/sync/sync_model.dart` (comments), `app/test/features/projects/project_session_test.dart`
+(clone leaving).
+Verification in this pass (targeted, per the run's gate rule):
+- `cargo test -p zanshin-ffi --test it remote_changes_ffi::` — 7 passed; `cargo test -p zanshin-ffi --lib remotes` — 6 passed.
+- `cargo clippy -p zanshin-ffi --all-targets -- -D warnings`, `cargo fmt --all --check` — clean.
+- `cargo make codegen` — header and bindings regenerated (doc line), committed.
+- `packages/zanshin_core`: `dart test test/worker/network_operation_test.dart test/worker/remote_changes_test.dart test/ffi/remotes_test.dart` with the `Makefile.toml` env — 34 passed.
+- `app`: `flutter test test/features/home/home_page_test.dart test/features/projects/project_session_test.dart test/features/sync/` — 251 passed (1 skipped).
+- `cargo make --allow-private test-dart-analyze` and `test-core-analyze` — 0 findings; `dart format --set-exit-if-changed` — clean in `app` and `packages/zanshin_core`.
+- Red runs for the three new Witnesses entries, each reverted after.
+
+(First pass below.)
 
 **Reproduced:** criteria 1–3 reproduced in tests before the change (Witnesses above): a read on a handle with a held
 poll timed out on the real worker; a switch with a refresh queued behind a held fetch never returned; a poll disposed
@@ -260,8 +345,8 @@ probe; low: error-code rows, debug line, `cancelRunning` red run); deferred 1 (c
 rejected with their reasons in the Review Triage Log. The plan's matrix row "Close during poll: close answers at
 once" is superseded by the ticket's criterion 2 (the handle closes once the poll ended).
 
-**Follow-up review recommended:** true — three medium entries were patched; the scheduler's close and arrival-order
-rules after the patch got no independent review pass.
+**Follow-up review recommended (first pass):** true — three medium entries were patched; the scheduler's close and
+arrival-order rules after the patch got no independent review pass. The follow-up pass above reviewed them.
 
 **Verification (targeted; the full gate runs at the end of the story loop):**
 - `cargo test -p zanshin-ffi --test it remote_changes_ffi::` — 6 passed; `cargo test -p zanshin-ffi --lib remotes` — 6 passed.

@@ -394,8 +394,26 @@ void main() {
       await Future.wait(<Future<void>>[again, switched, converted, created, closed]);
 
       await session.open('/r/a');
-      await session.clone(url: 'https://example.invalid/x.git', destination: '/r/e');
+      repos.cloneGate = Completer<void>();
+      final Future<void> cloned = session.clone(url: 'https://example.invalid/x.git', destination: '/r/e');
+      await pumpEventQueue();
+      expect(left, 4, reason: "a clone's network part runs beside the queue and leaves nothing yet");
+      repos.cloneGate!.complete();
+      await cloned;
       expect(left, 5, reason: "a clone's switch");
+
+      await session.open('/r/a');
+      final ticket = CloneTicket();
+      repos.cloneGate = Completer<void>();
+      final Future<ProjectOpenOutcome> cancelled = session.clone(
+        url: 'https://example.invalid/x.git',
+        destination: '/r/f',
+        ticket: ticket,
+      );
+      await pumpEventQueue();
+      await ticket.cancel();
+      expect(await cancelled, isA<ProjectSwitchCancelled>());
+      expect(left, 6, reason: 'only the open of /r/a left; a cancelled clone switches nowhere');
     });
   });
 

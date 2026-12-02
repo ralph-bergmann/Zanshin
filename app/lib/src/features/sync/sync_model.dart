@@ -404,7 +404,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _push = null;
     // Their Retry or Undo would run on a disposed model.
     _shown.forEach(_toasts.dismiss);
-    // The project closes or switches: its handle closes only after its running fetch or push, so the call stops here.
+    // The project closes or switches: its handle closes only after its running fetch, poll or push, so the call stops
+    // here.
     _cancelRunning();
     super.dispose();
   }

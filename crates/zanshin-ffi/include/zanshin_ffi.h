@@ -3074,7 +3074,7 @@ ZanshinBuf *zanshin_git_fetch_remotes(uint64_t handle);
  *   `context`.
  * - `jj.remote_not_found` — no configured git remote is named `remote_name` exactly; the name and
  *   jj's message in `context`. git never runs.
- * - `jj.not_a_git_repo` — the open workspace has no git backend; no `context`.
+ * - `jj.not_a_git_repo` — the workspace at `workspace_root` has no git backend; no `context`.
  * - `jj.config_error` — the start-up fix-up failed, the changed config stack no longer reads,
  *   `git.executable-path` does not read, or a `remotes.<name>` entry or the remote's
  *   `fetch-bookmarks`/`fetch-tags` is malformed; detail in `context`.

@@ -16,7 +16,9 @@ use zanshin_ffi::fbs;
 use zanshin_ffi::ffi_strings::{zanshin_buffer_free_token, ZanshinBuf};
 use zanshin_ffi::remotes::zanshin_git_remote_changes;
 use zanshin_ffi::repo::{zanshin_network_cancel, zanshin_network_token};
-use zanshin_ffi::{FFI_NULL_POINTER, JJ_CANCELLED, JJ_NOT_A_GIT_REPO, JJ_REMOTE_NOT_FOUND, JJ_REPO_NOT_FOUND};
+use zanshin_ffi::{
+    FFI_NULL_POINTER, JJ_CANCELLED, JJ_NOT_A_GIT_REPO, JJ_PATH_NOT_FOUND, JJ_REMOTE_NOT_FOUND, JJ_REPO_NOT_FOUND,
+};
 use zanshin_jj::{CloneOptions, InitOptions, ProgressEvent, Repo};
 
 /// Copy bytes out of a `ZanshinBuf` token and free the token.
@@ -246,6 +248,16 @@ fn remote_changes_on_a_folder_that_is_no_repo_returns_jj_repo_not_found() {
     let dir = TempDir::new().unwrap();
     let (code, context) = error_code(&poll(Some(dir.path()), Some("origin"), 0));
     assert_eq!(code.as_deref(), Some(JJ_REPO_NOT_FOUND));
+    assert!(context.is_some(), "the path rides `context`");
+}
+
+/// A root that does not exist: `jj.path_not_found` with the path in `context`; git never runs.
+#[test]
+fn remote_changes_on_a_missing_root_returns_jj_path_not_found() {
+    test_helpers::pin_test_env();
+    let dir = TempDir::new().unwrap();
+    let (code, context) = error_code(&poll(Some(&dir.path().join("gone")), Some("origin"), 0));
+    assert_eq!(code.as_deref(), Some(JJ_PATH_NOT_FOUND));
     assert!(context.is_some(), "the path rides `context`");
 }
 

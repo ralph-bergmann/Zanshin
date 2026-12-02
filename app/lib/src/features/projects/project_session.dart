@@ -482,8 +482,8 @@ class ProjectSession extends ChangeNotifier {
       refresh();
     }
     if (old != null) {
-      // Not awaited: the worker closes the handle after its running fetch or push, which the project's sync cancels;
-      // the queue must not wait for that.
+      // Not awaited: the worker closes the handle after its running fetch, poll or push, which the project's sync
+      // cancels; the queue must not wait for that.
       unawaited(_closeRepo(old));
     }
     return ProjectOpened(warnings: warnings);
