@@ -23,6 +23,8 @@ deferred:
     location: >-
       Cargo.lock
     severity: high
+    resolved: >-
+      2026-12-02 — fixed (plan-14-8-closing-run, commit 306566ce): `cargo update -p pin-project-lite` moved it to 0.2.19; `cargo deny check advisories bans` passes.
   - summary: >-
       The hosted `inject_lints` plugin (`version: ^0.5.0` in `analysis_options.yaml`) is a second input from outside the repository that no gate rule sees.
     evidence: |-
