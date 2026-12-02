@@ -1,6 +1,6 @@
 # Was als Nächstes kommt
 
-Stand 2026-12-01. Die Stories stehen im Ticket-Baum (`_bmad-output/initiative-zanshin/tickets/`); diese
+Stand 2026-12-02. Die Stories stehen im Ticket-Baum (`_bmad-output/initiative-zanshin/tickets/`); diese
 Datei sagt nur, in welcher Reihenfolge sie dran sind. Der `/story-loop` liest sie, wenn er ohne Stories
 aufgerufen wird, und hakt eine Story ab, sobald sie `done` ist.
 
@@ -24,6 +24,8 @@ Stories und in den Notes des Epics.
 - [x] **14.3** Projekt schließen und wechseln, Clone, Menü. Enthält den einzigen schweren Fund (A1).
 - [x] **14.18** Push-Sheet: Allow, Rename, Tasten. Heute lässt sich ein Change ohne Beschreibung nicht pushen.
 - [x] **14.20** Settings: Was eine Seite schreibt, liest jj auch so. Heute scheitert ein Name mit Klammer.
+- [ ] **14.29** Eine Remote-Abfrage beim Öffnen hält das Projekt nicht fest. Heute hängt ein Projekt mit
+  unerreichbarem Remote nach dem App-Start 75 s, auch der Wechsel (Lücke in 14.3s A1).
 
 ### Block 2: die Prüfwerkzeuge schärfen, bevor die übrigen Fixes ihre Nachweise schreiben
 
@@ -43,9 +45,16 @@ Stories und in den Notes des Epics.
 - [ ] **14.7** Brücke und FFI: Reihenfolge beim Schließen, Prüfungen, Log.
 - [ ] **14.4** Graph: Scrollen, Ziehen und Neuladen kreuzen sich nicht.
 - [ ] **14.5** Inspektor: Was er zeigt, schickt er auch.
+- [ ] **14.28** Projektwechsel mit offenem Inspektor ohne Assertion (roter Fehlerkasten im Debug-Build).
+  Erst nachstellen. Am besten nach 14.5, das den Inspektor anfasst.
 - [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
 - [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.
 - [ ] **14.6** Zs-Controls und Fensterrahmen: Tastatur, Fokus, Hover.
+- [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
+  nach 14.6, das dieselben Controls anfasst.
+- [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
+  Projects-Fenster `jj undo` im Projekt.
+- [ ] **14.26** Beenden während eines Clones fragt nach (⌘Q). Heute bricht ⌘Q den Clone ab.
 
 ### Block 4: Tests nachziehen
 

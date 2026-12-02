@@ -885,3 +885,158 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-16-the-documents-say-what-the-code-does"
+
+[[entry]]
+id = 25
+type = "story"
+title = "Undo and Redo act only on a key project window [fix] [UI]"
+description = '''
+*(Added 2026-12-02, Ralph — deferred by Story 14.3's follow-up review.)*
+
+**Motivation.** With the Projects or Settings window key and no text field focused, Edit › Undo (⌘Z) and Redo run `jj undo` and `jj redo` on the open project. Story 14.3 gated the Change, Go and View items by the key window (A4) and left Edit as it was.
+
+**Scope.**
+1. Undo and Redo in the Edit menu are enabled only while a project window is key, by the same rule as the Change, Go and View items.
+2. With a text field focused, ⌘Z still undoes the text edit, in every window.
+
+**Non-goals.** What Undo and Redo do while the project window is key.
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- A menu test with Projects key: Undo and Redo are off, and ⌘Z leaves the op log unchanged.
+- Marionette: ⌘Z with Projects key changes nothing in the graph.
+
+**Related:** 14.3 (A4).
+'''
+verify = "A menu test with Projects key: Undo and Redo are off, and ⌘Z leaves the op log unchanged."
+covers = ["R3"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 26
+type = "story"
+title = "Quitting during a clone asks [fix] [UI]"
+description = '''
+*(Added 2026-12-02, Ralph — deferred by Story 14.3.)*
+
+**Motivation.** Quitting the app (⌘Q, or the system's exit request) while a clone or a creation runs, or while Close When Done waits for one, neither asks nor waits; the clone is cut off. Only the Projects window's close button and ⌘W show Story 14.3's prompt (decision 14.d).
+
+**Scope.**
+1. Quitting during a clone asks with a ConfirmDialog, the same shape as Story 14.3's close prompt: "Quit while the clone runs?", the text "‹url› into ‹folder›", "Stop Clone" (destructive: stops the clone as the clone form's Cancel does, then quits), "Quit When Done" (quits once the clone ends) and "Keep Open" (the default; Esc chooses it). Decided 2026-12-02 (Ralph).
+2. During a creation (init or convert) the prompt offers only "Quit When Done" and "Keep Open".
+3. A clone that fails after "Quit When Done" leaves the app running and shows the clone's error, as Close When Done does.
+4. The DS card of the Projects window shows the quit prompt (`design-artifacts`, repo files).
+
+**Non-goals.** What quitting does when no clone or creation runs.
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- A test that asks the exit handler to quit while a held clone runs: the prompt shows, Keep Open keeps the app, Quit When Done quits once the clone ends.
+- Marionette: ⌘Q during a clone shows the prompt.
+
+**Related:** 14.3 (items 3, 3a).
+'''
+verify = "A test that asks the exit handler to quit while a held clone runs: the prompt shows, Keep Open keeps the app, Quit When Done quits once the clone ends."
+covers = ["R3"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 27
+type = "story"
+title = "Return goes to the default button, Space activates the control [fix] [UI]"
+description = '''
+*(Added 2026-12-02, Ralph — deferred by Story 14.18.)*
+
+**Motivation.** Every Zs control treats Return as activation. With keyboard focus on a row checkbox or a chip of the push sheet, Return toggles that control instead of pushing. On macOS a focused checkbox, chip, switch or radio button reacts to Space, and Return goes to the sheet's or dialog's default button.
+
+**Scope.**
+1. Zs checkboxes, chips, switches and radio buttons activate on Space only. Decided 2026-12-02 (Ralph): the macOS rule.
+2. Return in a sheet or dialog runs its default button, whichever of these controls has focus.
+3. Buttons keep Return and Space.
+4. The DS prompts of Checkbox, Chip, Switch and Radio say so (`design-artifacts`, repo files).
+
+**Non-goals.** Text fields, menus and lists; what a default button does.
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- A widget test per control: Space toggles it, Return does not.
+- The push sheet: focus a checkbox with Tab, press Return, expect a push (Story 14.18's criterion 4 with keyboard focus).
+
+**Related:** 14.18 (D18).
+'''
+verify = "The push sheet: focus a checkbox with Tab, press Return, expect a push."
+covers = ["R18"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 28
+type = "story"
+title = "Switching a project with the inspector open throws no assertion [fix] [UI]"
+description = '''
+*(Added 2026-12-02, Ralph — found in the running app after the story loop 14.3/14.18/14.20.)*
+
+**Motivation.** In the debug app, switching projects with the inspector open threw `'_dependents.isEmpty': is not true` (`InheritedElement.debugDeactivated`) while the old inspector's `ZsPresence` (its `TweenAnimationBuilder`) was torn down. The inspector area showed Flutter's red error box, and closing the window drew it once more. A second try did not reproduce it.
+
+**Scope.**
+1. Reproduce first: open the inspector on a change, switch to another project from the project menu, with and without a fetch running. One that does not reproduce is recorded with what was tried, and gets no fix (epic C1).
+2. If it reproduces: the switch tears the inspector down without the assertion, and no error box shows.
+
+**Non-goals.** Release builds, where the assertion does not run.
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- A widget test that switches the session's repository with the inspector open and expects no framework error.
+- Marionette: the switch above, then `get_runtime_errors` is empty.
+
+**Related:** 14.3 (A1, A6).
+'''
+verify = "A widget test that switches the session's repository with the inspector open and expects no framework error."
+covers = ["R3"]
+after = []
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 29
+type = "story"
+title = "A remote poll at open does not hold the project [fix]"
+description = '''
+*(Added 2026-12-02, Ralph — found in the running app after the story loop 14.3/14.18/14.20.)*
+
+**Motivation.** On the first open after the app started, a repository whose remote never answers ran its remote poll (`zanshin_git_remote_changes`) one second after the open, before the card reads. Every call on that handle waited behind it: the cards stayed skeletons, and a project switch waited 75 s, until the poll failed with `jj.network_error` (the TCP timeout). The switch did not cancel the poll. A switch during a later poll did cancel it (`jj.cancelled`). This is a gap in Story 14.3's A1: closing or switching must not wait on the network.
+
+**Scope.**
+1. Reproduce first, with a repository whose origin is `ssh://git@10.255.255.1/x.git`.
+2. A remote poll never holds the project's reads: the cards load while it runs.
+3. Closing or switching while that poll runs returns at once and cancels it, as for a later poll.
+
+**Non-goals.** How often the poll runs; what a successful poll does.
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- A test with a poll that never ends, started before the first read: the read returns, and a switch returns and cancels the poll.
+- Marionette: open that repository right after the app starts; the cards load and a switch returns at once.
+
+**Related:** 14.3 (A1), 14.7 (the worker side of close).
+'''
+verify = "A test with a poll that never ends, started before the first read: the read returns, and a switch returns and cancels the poll."
+covers = ["R3"]
+after = []
+hitl = false
+risk = "high"
+refine = true
