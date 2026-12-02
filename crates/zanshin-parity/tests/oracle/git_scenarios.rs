@@ -366,11 +366,12 @@ const UNRESOLVABLE_IMMUTABLE: &str = "[revset-aliases]\n'immutable_heads()' = 'n
 /// sides live in different temp dirs).
 pub fn creation_read_back(dir: &Path, target: &Path) -> String {
     let config = jj(target, &["config", "list", "--repo"]);
-    let bookmarks = jj(target, &["bookmark", "list", "--all-remotes", "-T", BOOKMARK_TEMPLATE]);
+    let bookmarks = jj(target, &["bookmark", "list", "--all-remotes", "-T", BOOKMARK_TEMPLATE])
+        .ok()
+        .stdout;
     let text = format!(
-        "config={:?} bookmarks={:?}",
+        "config={:?} bookmarks={bookmarks:?}",
         if config.success { config.stdout } else { config.stderr },
-        bookmarks.stdout
     );
     text.replace(dir.to_str().expect("UTF-8 temp dir"), "<tmp>")
 }
@@ -418,7 +419,45 @@ fn push_outcome(repo: &mut zanshin_jj::Repo, args: &GitPushArgs) -> Outcome {
     Outcome {
         refused: result.as_ref().map_or(true, |outcome| outcome.failure.is_some()),
         warnings: repo.take_warnings().len(),
+        value: result.as_ref().ok().map(push_plan),
     }
+}
+
+/// The plan a push prints, as the CLI's `print_commits_ready_to_push` renders it
+/// (`cli/src/commands/git/push.rs:1068-1129` @ v0.47.1): per remote with a ref to push,
+/// "Changes to push to <remote>:" and one "  <kind>: <name> [<action>]" line per pushed ref.
+fn push_plan(outcome: &zanshin_jj::GitPushOutcome) -> String {
+    let mut lines = Vec::new();
+    for remote in &outcome.remotes {
+        let pushed: Vec<&zanshin_jj::PushRef> = remote
+            .refs
+            .iter()
+            .filter(|push_ref| push_ref.path == zanshin_jj::PushPath::Push)
+            .collect();
+        if pushed.is_empty() {
+            continue;
+        }
+        lines.push(format!("Changes to push to {}:", remote.name));
+        for push_ref in pushed {
+            let kind = match push_ref.kind {
+                zanshin_jj::PushRefKind::Bookmark => "bookmark",
+                zanshin_jj::PushRefKind::Tag => "tag",
+            };
+            let action = push_ref.action.as_deref().unwrap_or("<no action>");
+            lines.push(format!("  {kind}: {} [{action}]", push_ref.name));
+        }
+    }
+    lines.join("\n")
+}
+
+/// The plan lines of the CLI's push output (stderr): the "Changes to push to" headers and the
+/// indented ref lines under them.
+fn cli_push_plan(run: &crate::driver::CliRun) -> String {
+    run.stderr
+        .lines()
+        .filter(|line| line.starts_with("Changes to push to ") || line.starts_with("  "))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn strings(items: &[&str]) -> Vec<String> {
@@ -441,6 +480,7 @@ fn push(
         cli,
         extra: Some(push_read_back),
         user_config: None,
+        cli_value: None,
     }
 }
 
@@ -553,21 +593,25 @@ pub fn push_scenarios() -> Vec<Scenario> {
             },
             |_| strings(&["git", "push", "--named", "feat=@"]),
         ),
-        push(
-            "push_dry_run",
-            REMOTE,
-            |repo, _, _| {
-                push_outcome(
-                    repo,
-                    &GitPushArgs {
-                        bookmarks: strings(&["b-mark"]),
-                        dry_run: true,
-                        ..GitPushArgs::default()
-                    },
-                )
-            },
-            |_| strings(&["git", "push", "--dry-run", "-b", "b-mark"]),
-        ),
+        // The plan both sides would push is compared as `value`.
+        Scenario {
+            cli_value: Some(cli_push_plan),
+            ..push(
+                "push_dry_run",
+                REMOTE,
+                |repo, _, _| {
+                    push_outcome(
+                        repo,
+                        &GitPushArgs {
+                            bookmarks: strings(&["b-mark"]),
+                            dry_run: true,
+                            ..GitPushArgs::default()
+                        },
+                    )
+                },
+                |_| strings(&["git", "push", "--dry-run", "-b", "b-mark"]),
+            )
+        },
         push(
             "push_nothing_changed",
             PUSHED,

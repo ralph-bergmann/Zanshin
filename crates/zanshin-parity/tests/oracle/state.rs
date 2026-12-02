@@ -22,7 +22,10 @@ use jj_lib::commit::Commit;
 use jj_lib::default_backend_factories::default_backend_factories;
 use jj_lib::object_id::ObjectId as _;
 use jj_lib::op_store::RefTarget;
+use jj_lib::op_store::RemoteRef;
+use jj_lib::op_store::RemoteRefState;
 use jj_lib::operation::Operation;
+use jj_lib::ref_name::RemoteRefSymbol;
 use jj_lib::ref_name::WorkspaceName;
 use jj_lib::repo::ReadonlyRepo;
 use jj_lib::repo::Repo as _;
@@ -46,6 +49,11 @@ pub const STATE_ASPECTS: &[&str] = &[
     "working copies (all workspaces)",
     "working-copy files on disk",
     "local bookmarks",
+    "remote bookmarks",
+    "local tags",
+    "remote tags",
+    "conflict labels",
+    "working-copy operation",
     "git HEAD (jj view)",
     "git refs (jj view)",
     "git HEAD (.git on disk)",
@@ -64,6 +72,8 @@ pub struct State {
     op_head: String,
     /// The first-parent operation chain from the head down (hex), to name old ops in text.
     op_chain: Vec<String>,
+    /// Whether an operation written since `before` is not a snapshot: the call did something.
+    pub wrote_non_snapshot: bool,
 }
 
 impl State {
@@ -121,14 +131,29 @@ async fn capture_async(root: &Path, before: Option<&State>) -> State {
 
     let mut aspects = commit_aspects(&repo, &order, &commits, &labels, before).await;
     aspects.extend(view_aspects(root, &repo, &labels));
-    let operations = operation_aspects(&repo, &labels, before).await;
+    let operations = operation_aspects(&repo, &labels, before, &working_copy_operation(root)).await;
     aspects.extend(operations.aspects);
     State {
         aspects,
         labels,
         op_head: operations.head,
         op_chain: operations.chain,
+        wrote_non_snapshot: operations.wrote_non_snapshot,
     }
+}
+
+/// The operation the default workspace's working copy at `root` is recorded at (hex).
+fn working_copy_operation(root: &Path) -> String {
+    test_helpers::load_workspace(
+        &test_helpers::test_settings(),
+        root,
+        &default_backend_factories(),
+        &jj_lib::default_backend_factories::default_working_copy_factories(),
+    )
+    .expect("load the workspace")
+    .working_copy()
+    .operation_id()
+    .hex()
 }
 
 impl State {
@@ -328,6 +353,21 @@ async fn commit_aspects(
         .map(|commit| labels.commit(commit.id()))
         .collect();
     aspects.insert("conflicts", list_or_none(&conflicted));
+    let conflict_labels: Vec<String> = non_root
+        .iter()
+        .filter(|commit| commit.has_conflict())
+        .map(|commit| {
+            let label_texts: Vec<String> = commit
+                .tree()
+                .labels()
+                .as_slice()
+                .iter()
+                .map(|label| name_label_ids(label, labels, before))
+                .collect();
+            format!("{}={label_texts:?}", labels.commit(commit.id()))
+        })
+        .collect();
+    aspects.insert("conflict labels", list_or_none(&conflict_labels));
     let mut empties = Vec::new();
     for commit in &non_root {
         if commit.is_empty(repo.index()).await.expect("emptiness of a commit") {
@@ -373,6 +413,27 @@ fn view_aspects(root: &Path, repo: &ReadonlyRepo, labels: &Labels) -> BTreeMap<&
         .map(|(name, target)| named(name.as_str(), target))
         .collect();
     aspects.insert("local bookmarks", list_or_none(&bookmarks));
+    let remote = |(symbol, remote_ref): (RemoteRefSymbol<'_>, &RemoteRef)| {
+        let state = match remote_ref.state {
+            RemoteRefState::Tracked => "tracked",
+            RemoteRefState::New => "new",
+        };
+        format!(
+            "{}@{}={} {state}",
+            symbol.name.as_str(),
+            symbol.remote.as_str(),
+            target_labels(&remote_ref.target, labels)
+        )
+    };
+    let remote_bookmarks: Vec<String> = view.all_remote_bookmarks().map(remote).collect();
+    aspects.insert("remote bookmarks", list_or_none(&remote_bookmarks));
+    let tags: Vec<String> = view
+        .local_tags()
+        .map(|(name, target)| named(name.as_str(), target))
+        .collect();
+    aspects.insert("local tags", list_or_none(&tags));
+    let remote_tags: Vec<String> = view.all_remote_tags().map(remote).collect();
+    aspects.insert("remote tags", list_or_none(&remote_tags));
     aspects.insert(
         "git HEAD (jj view)",
         target_labels(view.git_head(WorkspaceName::DEFAULT), labels),
@@ -409,12 +470,24 @@ struct OperationAspects {
     aspects: BTreeMap<&'static str, String>,
     head: String,
     chain: Vec<String>,
+    wrote_non_snapshot: bool,
 }
 
-async fn operation_aspects(repo: &ReadonlyRepo, labels: &Labels, before: Option<&State>) -> OperationAspects {
+/// The operation aspects; `wc_op` (hex) is the operation the working copy is recorded at.
+async fn operation_aspects(
+    repo: &ReadonlyRepo,
+    labels: &Labels,
+    before: Option<&State>,
+    wc_op: &str,
+) -> OperationAspects {
     let head = repo.operation().clone();
     let new_ops = operations_since(&head, before.map(|state| state.op_head.as_str())).await;
     let names = id_names(labels, before, &new_ops);
+    let wc_op_name = if wc_op == head.id().hex() {
+        "head".to_owned()
+    } else {
+        names.get(wc_op).cloned().unwrap_or_else(|| "op:?".to_owned())
+    };
     let store = repo.store();
     let mut descriptions = Vec::new();
     let mut attributes = Vec::new();
@@ -441,10 +514,12 @@ async fn operation_aspects(repo: &ReadonlyRepo, labels: &Labels, before: Option<
     aspects.insert("op descriptions", list_or_none(&descriptions));
     aspects.insert("op attributes (except args)", list_or_none(&attributes));
     aspects.insert("op is_snapshot/workspace_name", list_or_none(&metadata));
+    aspects.insert("working-copy operation", wc_op_name);
     OperationAspects {
         aspects,
         head: head.id().hex(),
         chain: first_parent_chain(&head).await,
+        wrote_non_snapshot: new_ops.iter().any(|op| !op.metadata().is_snapshot),
     }
 }
 
@@ -559,6 +634,40 @@ fn tokens(text: &str) -> Vec<String> {
     }
     tokens.push(token);
     tokens
+}
+
+/// `label` (a conflict label: `<change:.8> <commit:.8> "<subject>" (<role>)`, the CLI's
+/// `conflict_label_short`, `core/src/commit.rs:247` @ v0.47.1) with each 8-character commit or
+/// change id named by the state before, else this state, else `commit:?` / `change:?`: a label
+/// may name a commit the operation rewrote away.
+fn name_label_ids(label: &str, labels: &Labels, before: Option<&State>) -> String {
+    let name = |token: &str, kind: &str, of: fn(&Labels) -> &HashMap<String, String>| {
+        before
+            .map(|state| &state.labels)
+            .into_iter()
+            .chain([labels])
+            .find_map(|known| {
+                of(known)
+                    .iter()
+                    .find(|(id, _)| id.starts_with(token))
+                    .map(|(_, label)| format!("{kind}:{label}"))
+            })
+            .unwrap_or_else(|| format!("{kind}:?"))
+    };
+    tokens(label)
+        .into_iter()
+        .map(|token| {
+            if token.len() != 8 {
+                token
+            } else if token.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)) {
+                name(&token, "commit", |known| &known.of_commit)
+            } else if token.chars().all(|c| ('k'..='z').contains(&c)) {
+                name(&token, "change", |known| &known.of_change)
+            } else {
+                token
+            }
+        })
+        .collect()
 }
 
 /// Replaces short commit or change id prefixes (8+ characters, as in conflict-marker labels)

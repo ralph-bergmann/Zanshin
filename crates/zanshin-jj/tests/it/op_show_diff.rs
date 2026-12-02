@@ -162,9 +162,10 @@ fn op_show_reports_the_ref_sections() {
 
     test_helpers::set_local_bookmark(&fx.path, "both", &[&c1.0, &c2.0]);
     let diff = repo.op_show("@", None).unwrap().diff.unwrap();
+    // jj builds a conflicted ref with absent removes, so none is present.
     let conflicted = OpRefTarget {
         adds: vec![c1.clone(), c2.clone()],
-        removes: vec![c1.clone()],
+        removes: Vec::new(),
         conflicted: true,
     };
     assert_eq!(diff.local_bookmarks, [ref_change("both", target(&[]), conflicted)]);

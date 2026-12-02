@@ -35,6 +35,7 @@ use crate::compare::config_outcome;
 use crate::compare::zanshin_outcome;
 use crate::compare::Outcome;
 use crate::driver::jj;
+use crate::driver::CliRun;
 use crate::driver::Step;
 use crate::state::disk_files;
 use crate::state::first_line;
@@ -92,6 +93,9 @@ pub struct Scenario {
     /// process of its own (`main.rs`'s `own_process` list); the setup, the captures and the
     /// read-back run without it.
     pub user_config: Option<&'static str>,
+    /// What the CLI's call returned, read from its output and compared as `value` with the
+    /// Zanshin side's `Outcome::value`; `None` compares no value.
+    pub cli_value: Option<fn(&CliRun) -> String>,
 }
 
 fn args(items: &[&str]) -> Vec<String> {
@@ -113,6 +117,7 @@ fn simple(
         cli,
         extra: None,
         user_config: None,
+        cli_value: None,
     }
 }
 
@@ -148,6 +153,35 @@ const SHORT_PREFIX_HIDDEN_COMMITS: &[Step] = &[
     Step::Jj(&["duplicate", r#"subject(exact:"E")"#]),
     Step::Jj(&["abandon", r#"subject(exact:"E")"#]),
 ];
+
+/// `Repo::interdiff`'s outcome, its file list rendered as `jj interdiff --summary` prints it: one
+/// "<A|M|D> <path>" line per file (`interdiff` reports no renames or copies).
+fn interdiff_outcome(
+    repo: &mut zanshin_jj::Repo,
+    result: &Result<zanshin_jj::InterdiffView, zanshin_jj::CommitViewError>,
+) -> Outcome {
+    let summary = |view: &zanshin_jj::InterdiffView| {
+        let lines: Vec<String> = view
+            .file_changes
+            .iter()
+            .map(|change| {
+                let kind = match change.kind {
+                    zanshin_jj::ChangeKind::Added => 'A',
+                    zanshin_jj::ChangeKind::Modified => 'M',
+                    zanshin_jj::ChangeKind::Removed => 'D',
+                    zanshin_jj::ChangeKind::Renamed { .. } => 'R',
+                    zanshin_jj::ChangeKind::Copied { .. } => 'C',
+                };
+                format!("{kind} {}\n", change.path.display())
+            })
+            .collect();
+        lines.concat()
+    };
+    Outcome {
+        value: result.as_ref().ok().map(summary),
+        ..zanshin_outcome(repo, result)
+    }
+}
 
 /// B's one-char change-id prefix, asserted ambiguous in the full index — the
 /// [`SHORT_PREFIX_HIDDEN_COMMITS`] duplicates carry new change ids — so only the context resolves it.
@@ -2273,7 +2307,9 @@ pub fn scenarios() -> Vec<Scenario> {
             )
         },
         Scenario {
-            // The read's `-r` default `@` refuses (`WorkspaceMissingWorkingCopy`), as the CLI.
+            // Both sides succeed: in the colocated BASE repo the start-up `import git head` gives
+            // `default` a new working-copy commit, so the read's `-r` default `@` resolves, lists
+            // a.txt/b.txt/c.txt and writes `import git head`.
             setup: &[Step::Jj(&["workspace", "forget"])],
             ..simple(
                 "file_list_without_working_copy",
@@ -2925,11 +2961,12 @@ pub fn scenarios() -> Vec<Scenario> {
             setup: ENVIRONMENT_TRAILERS,
             ..simple(
                 "describe_environment_trailers",
+                // `@`: the working copy's own trailer reads `Wc: y`, which a non-`@` target cannot.
                 |repo, _, s| {
-                    let result = repo.describe(s.change("B"), "T\n");
+                    let result = repo.describe(s.change("@"), "T\n");
                     zanshin_outcome(repo, &result)
                 },
-                |_| args(&["describe", "@-", "-m", "T"]),
+                |_| args(&["describe", "-m", "T"]),
             )
         },
         Scenario {
@@ -3136,6 +3173,7 @@ pub fn scenarios() -> Vec<Scenario> {
     .chain(diffedit_scenarios())
     .chain(restore_tree_scenarios())
     .chain(revert_scenarios())
+    .chain(conflict_result_scenarios())
     .chain(crate::git_scenarios::bookmark_tracking_scenarios())
     .chain(crate::git_scenarios::push_scenarios())
     .chain(crate::git_scenarios::bookmark_auto_track_scenarios())
@@ -3295,6 +3333,7 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
         // commits, for `RevisionRef::CommitId` (leftover run A after the story loop 9.25–9.46).
         Scenario {
             setup: SHORT_PREFIX_HIDDEN_COMMITS,
+            cli_value: Some(cli_stdout),
             ..simple(
                 "interdiff_from_short_commit_prefix",
                 |repo, root, s| {
@@ -3311,11 +3350,12 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
                     let to = zanshin_jj::RevisionRef::ChangeId(s.change("C"));
                     let result = repo.interdiff(Some(from), Some(to), &[]);
                     assert!(result.is_ok(), "the prefix must resolve within the context: {result:?}");
-                    zanshin_outcome(repo, &result)
+                    interdiff_outcome(repo, &result)
                 },
                 |s| {
                     vec![
                         "interdiff".into(),
+                        "--summary".into(),
                         "--from".into(),
                         s.commit_arg("B")[..1].to_owned(),
                         "--to".into(),
@@ -3328,6 +3368,7 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
         // duplicates carry new change ids, so the full index is ambiguous there too.
         Scenario {
             setup: SHORT_PREFIX_HIDDEN_COMMITS,
+            cli_value: Some(cli_stdout),
             ..simple(
                 "interdiff_from_short_change_prefix",
                 |repo, root, s| {
@@ -3346,11 +3387,12 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
                     let to = zanshin_jj::RevisionRef::ChangeId(s.change("C"));
                     let result = repo.interdiff(Some(from), Some(to), &[]);
                     assert!(result.is_ok(), "the prefix must resolve within the context: {result:?}");
-                    zanshin_outcome(repo, &result)
+                    interdiff_outcome(repo, &result)
                 },
                 |s| {
                     vec![
                         "interdiff".into(),
+                        "--summary".into(),
                         "--from".into(),
                         s.change_arg("B")[..1].to_owned(),
                         "--to".into(),
@@ -4346,6 +4388,14 @@ fn author_timestamps(root: &Path) -> String {
     lines.join("  ")
 }
 
+/// `@`'s author timestamp set to a fixed time before 2001-09-09, other than any a scenario sets:
+/// a timestamp scenario then changes it, so a dropped update shows in [`author_timestamps`].
+const FIXED_AUTHOR_TIMESTAMP: &[Step] = &[Step::Jj(&[
+    "metaedit",
+    "--author-timestamp",
+    "2000-02-03T04:05:06+00:00",
+])];
+
 /// metaedit: the message forms and a new change id.
 fn metaedit_scenarios() -> Vec<Scenario> {
     vec![
@@ -4421,6 +4471,7 @@ fn metaedit_scenarios() -> Vec<Scenario> {
             |_| args(&["metaedit", "-m", "P1", "-m", "P2"]),
         ),
         Scenario {
+            setup: FIXED_AUTHOR_TIMESTAMP,
             extra: Some(author_timestamps),
             ..simple(
                 "metaedit_update_author_timestamp",
@@ -4456,6 +4507,7 @@ fn metaedit_author_and_refusal_scenarios() -> Vec<Scenario> {
             )
         },
         Scenario {
+            setup: FIXED_AUTHOR_TIMESTAMP,
             extra: Some(author_timestamps),
             ..simple(
                 "metaedit_author_timestamp",
@@ -5569,7 +5621,10 @@ fn colocation_outcome(repo: &mut zanshin_jj::Repo, verb: Colocation) -> Outcome 
     match verb {
         Colocation::Status => {
             let result = repo.git_colocation_status();
-            zanshin_outcome(repo, &result)
+            Outcome {
+                value: result.as_ref().ok().map(colocation_status_text),
+                ..zanshin_outcome(repo, &result)
+            }
         }
         Colocation::Enable => {
             let result = repo.git_colocation_enable();
@@ -5580,6 +5635,29 @@ fn colocation_outcome(repo: &mut zanshin_jj::Repo, verb: Colocation) -> Outcome 
             zanshin_outcome(repo, &result)
         }
     }
+}
+
+/// What `jj git colocation status` prints on stdout for `status`
+/// (`cli/src/commands/git/colocation.rs` `cmd_git_colocation_status` @ v0.47.1).
+fn colocation_status_text(status: &zanshin_jj::GitColocationStatus) -> String {
+    let not = if status.colocated { "" } else { "not " };
+    // shortcut: a conflicted Git HEAD prints its adds only, not the CLI's interleaved sides; no
+    // scenario builds one — interleave `removes` when one does.
+    let head: Vec<&str> = status.git_head.adds.iter().map(|id| id.0.as_str()).collect();
+    let head = if head.is_empty() {
+        "(none)".to_owned()
+    } else {
+        head.join(", ")
+    };
+    format!(
+        "Workspace '{}' is currently {not}colocated with Git.\nLast imported/exported Git HEAD: {head}\n",
+        status.workspace_name
+    )
+}
+
+/// The CLI's stdout, for a scenario whose value the CLI prints there.
+fn cli_stdout(run: &CliRun) -> String {
+    run.stdout.clone()
 }
 
 /// `verb` through Zanshin on a handle at `../ws2` — the CLI's `-R ../ws2`.
@@ -5623,20 +5701,26 @@ const ADD_WS2_WITH_GIT_DIR: &[Step] = &[
 /// by the scenario steps (`init` runs first); its rows are Rust witnesses only.
 fn git_colocation_scenarios() -> Vec<Scenario> {
     vec![
-        colocation_scenario(
-            "git_colocation_status_colocated",
-            GIT_INIT,
-            &[],
-            |repo, _, _| colocation_outcome(repo, Colocation::Status),
-            |_| args(&["git", "colocation", "status"]),
-        ),
-        colocation_scenario(
-            "git_colocation_status_not_colocated",
-            NO_COLOCATE,
-            &[],
-            |repo, _, _| colocation_outcome(repo, Colocation::Status),
-            |_| args(&["git", "colocation", "status"]),
-        ),
+        Scenario {
+            cli_value: Some(cli_stdout),
+            ..colocation_scenario(
+                "git_colocation_status_colocated",
+                GIT_INIT,
+                &[],
+                |repo, _, _| colocation_outcome(repo, Colocation::Status),
+                |_| args(&["git", "colocation", "status"]),
+            )
+        },
+        Scenario {
+            cli_value: Some(cli_stdout),
+            ..colocation_scenario(
+                "git_colocation_status_not_colocated",
+                NO_COLOCATE,
+                &[],
+                |repo, _, _| colocation_outcome(repo, Colocation::Status),
+                |_| args(&["git", "colocation", "status"]),
+            )
+        },
         colocation_scenario(
             "git_colocation_enable",
             NO_COLOCATE,
@@ -6520,7 +6604,7 @@ const REVERT_DESCRIPTION: &[Step] = &[Step::Jj(&[
 
 /// revert: onto `@`, two revisions, each insert flag, a merge location, a conflicting reverse,
 /// the description template, two revisions inserted (the child moves onto the LAST reverse), a
-/// merge child keeping its other parent, a reverted merge commit, and the Git root-merge refusal.
+/// merge child keeping its other parent, a reverted merge commit, and a merge with the root.
 fn revert_scenarios() -> Vec<Scenario> {
     vec![
         simple(
@@ -6588,10 +6672,62 @@ fn revert_scenarios() -> Vec<Scenario> {
                 |s| verb_argv(s, "revert", &[("-r", "M"), ("-o", "X")], &[]),
             )
         },
+        // jj 0.47.1 no longer refuses a merge with the root: the Git backend drops the root from
+        // the parents (`jj-git-backend` `git_backend.rs:1344-1347` @ v0.47.1).
         simple(
-            "revert_root_merge_refused",
+            "revert_root_merge_succeeds",
             |repo, _, s| revert_outcome(repo, s, &["B"], "-o", &["root", "A"]),
             |s| verb_argv(s, "revert", &[("-r", "B"), ("-o", "root"), ("-o", "A")], &[]),
         ),
+    ]
+}
+
+/// A squash and a split whose result is conflicted, so `conflict labels` compares what each side
+/// labels it: the squash moves `b.txt`'s change into A, which lacks the file (labels from jj-lib's
+/// squash); the parallel split takes `c.txt` out of the conflicted merge M (the parents' labels).
+/// The labels `squash_split.rs` sets by hand for a path selection do not survive into either
+/// result: `restore_tree`'s merge drops them for every resolved input.
+fn conflict_result_scenarios() -> Vec<Scenario> {
+    vec![
+        Scenario {
+            setup: D_REWRITES_B,
+            ..simple(
+                "squash_conflict",
+                |repo, _, s| {
+                    let options = SquashOptions {
+                        from: vec![s.change("D")],
+                        into: Some(s.change("A")),
+                        paths: vec!["b.txt".to_owned()],
+                        message: Some(vec!["S".to_owned()]),
+                        ..SquashOptions::default()
+                    };
+                    squash_outcome(repo, &options)
+                },
+                |s| {
+                    let mut argv = verb_argv(s, "squash", &[("--from", "D"), ("--into", "A")], &["-m", "S"]);
+                    argv.push("b.txt".to_owned());
+                    argv
+                },
+            )
+        },
+        Scenario {
+            setup: CONFLICTED_WITH_CHILD,
+            ..simple(
+                "split_conflict",
+                |repo, _, s| {
+                    let options = SplitOptions {
+                        revision: Some(s.change("M")),
+                        parallel: true,
+                        ..split_first(&["c.txt"])
+                    };
+                    split_outcome(repo, &options)
+                },
+                |s| {
+                    let mut argv = verb_argv(s, "split", &[("-r", "M")], &["-m", "first", "--parallel"]);
+                    argv.push("c.txt".to_owned());
+                    argv
+                },
+            )
+        },
     ]
 }

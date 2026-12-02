@@ -4,9 +4,11 @@
 
 use crate::compare::cli_outcome;
 use crate::compare::compare;
+use crate::compare::expectation_problem;
 use crate::compare::init_outcome;
 use crate::compare::outcome_aspects;
 use crate::compare::Divergence;
+use crate::compare::Expect;
 use crate::driver::fresh_repo;
 use crate::driver::jj;
 use crate::git_scenarios::creation_read_back;
@@ -21,10 +23,11 @@ use crate::state::capture;
 /// The divergences of the scenario `id` (a table scenario or a creation scenario).
 ///
 /// # Panics
-/// Panics on an unknown id, and when the two CLI-built repos already differ before the
-/// operation ("setup differs") — the scenario would then blame Zanshin for fixture drift.
-pub fn run(id: &str) -> Vec<Divergence> {
-    on_big_stack(|| {
+/// Panics on an unknown id; when the two CLI-built repos already differ before the operation
+/// ("setup differs") — the scenario would then blame Zanshin for fixture drift; and when both
+/// sides agree on an outcome other than `expected`.
+pub fn run(id: &str, expected: Expect) -> Vec<Divergence> {
+    let (found, zanshin, cli) = on_big_stack(|| {
         if let Some(creation) = CREATION_SCENARIOS.iter().find(|creation| creation.id == id) {
             return run_creation(creation);
         }
@@ -33,10 +36,17 @@ pub fn run(id: &str) -> Vec<Divergence> {
             .find(|scenario| scenario.id == id)
             .unwrap_or_else(|| panic!("unknown scenario {id}"));
         run_scenario(&scenario)
-    })
+    });
+    if let Some(problem) = expectation_problem(expected, zanshin, cli) {
+        panic!("parity oracle, scenario {id}: {problem}");
+    }
+    found
 }
 
-fn run_scenario(scenario: &Scenario) -> Vec<Divergence> {
+/// The divergences, and what each side did (Zanshin, CLI).
+type Ran = (Vec<Divergence>, Expect, Expect);
+
+fn run_scenario(scenario: &Scenario) -> Ran {
     let steps = [BASE, scenario.setup];
     let (_dir_a, root_a) = fresh_repo(scenario.init, &steps);
     let (_dir_b, root_b) = fresh_repo(scenario.init, &steps);
@@ -61,7 +71,8 @@ fn run_scenario(scenario: &Scenario) -> Vec<Divergence> {
     let zanshin = (scenario.zanshin)(&mut repo_a, &root_a, &before_a);
     let argv = (scenario.cli)(&before_b);
     let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-    let cli = cli_outcome(&jj(&root_b, &argv));
+    let cli_run = jj(&root_b, &argv);
+    let cli = cli_outcome(&cli_run);
     if scenario.user_config.is_some() {
         set_jj_config(std::ffi::OsStr::new(""));
     }
@@ -76,6 +87,11 @@ fn run_scenario(scenario: &Scenario) -> Vec<Divergence> {
         aspects_a.insert("extra", extra(&root_a));
         aspects_b.insert("extra", extra(&root_b));
     }
+    if let Some(cli_value) = scenario.cli_value {
+        let zanshin_value = zanshin.value.as_deref().unwrap_or("<none>");
+        aspects_a.insert("value", shorten_commit_ids(zanshin_value));
+        aspects_b.insert("value", shorten_commit_ids(&cli_value(&cli_run)));
+    }
     // A name derived from a change id (`jj git push -c`'s `push-<change id>`, Story 9.20) differs
     // between the sides only because change ids are random: compare it by the commit's label.
     let aspects_a = aspects_a
@@ -86,14 +102,38 @@ fn run_scenario(scenario: &Scenario) -> Vec<Divergence> {
         .into_iter()
         .map(|(k, v)| (k, after_b.normalize_ids(&v)))
         .collect();
-    compare(&aspects_a, &aspects_b)
+    (
+        compare(&aspects_a, &aspects_b),
+        Expect::observed(zanshin.refused, after_a.wrote_non_snapshot),
+        Expect::observed(cli.refused, after_b.wrote_non_snapshot),
+    )
+}
+
+/// `text` with each full 40-hex commit id cut to its first 12 characters, a prefix the state's
+/// normalization names by its commit's label.
+fn shorten_commit_ids(text: &str) -> String {
+    let mut out = String::new();
+    let mut word = String::new();
+    for ch in text.chars().chain(std::iter::once(' ')) {
+        if ch.is_ascii_hexdigit() {
+            word.push(ch);
+            continue;
+        }
+        if word.len() == 40 {
+            word.truncate(12);
+        }
+        out.push_str(&std::mem::take(&mut word));
+        out.push(ch);
+    }
+    out.pop();
+    out
 }
 
 /// A creation (`jj git init` / `jj git clone`, Story 9.20; the conversions, Story 9.57) through
 /// Zanshin in one temp dir against the CLI in another, both prepared alike — under the
 /// scenario's user config when it has one. A side whose call created no workspace contributes
 /// only its outcome and its files — there is no repo to capture.
-fn run_creation(scenario: &CreationScenario) -> Vec<Divergence> {
+fn run_creation(scenario: &CreationScenario) -> Ran {
     let (dir_a, dir_b) = (empty_dir(), empty_dir());
     // WHY canonical: macOS's temp dir is a symlink (`/var` → `/private/var`); both sides must
     // name the same kind of path, and the CLI resolves its cwd.
@@ -117,7 +157,11 @@ fn run_creation(scenario: &CreationScenario) -> Vec<Divergence> {
     let mut aspects_b = created(&dir_b.0, scenario.target);
     aspects_a.extend(outcome_aspects(&zanshin));
     aspects_b.extend(outcome_aspects(&cli));
-    compare(&aspects_a, &aspects_b)
+    (
+        compare(&aspects_a, &aspects_b),
+        Expect::observed_creation(zanshin.refused),
+        Expect::observed_creation(cli.refused),
+    )
 }
 
 /// The created workspace's aspects plus the `extra` read-back, or only `extra` (its files, or
@@ -176,4 +220,16 @@ fn on_big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_full_commit_ids_are_cut_to_twelve_characters() {
+        let full = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(
+            super::shorten_commit_ids(&format!("HEAD: {full}\nadd to 0123456789ab, {full}")),
+            "HEAD: 0123456789ab\nadd to 0123456789ab, 0123456789ab"
+        );
+    }
 }

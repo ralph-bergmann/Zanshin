@@ -4,12 +4,13 @@
 //! against the pinned CLI:
 //! with both an unresolvable `immutable_heads()` alias and an unparsable description template,
 //! the CLI parses the template before its `tx.finish` resolves the immutable set, unless the
-//! location has children, whose rewritability check resolves it first. A merge with the root
-//! (`new @ root()`, staleness run; `revert -r @- -o @ -o root()` and `duplicate @- -o @ -o
-//! root()`, its follow-up) names the template too: the Git backend refuses it only at the first
-//! commit write, after the template. Each witness refuses
+//! location has children, whose rewritability check resolves it first. Each witness refuses
 //! through Zanshin and through the pinned `jj` on the SAME repo (a refusal writes no operation, so
 //! both see one state) and compares the refusal's class.
+//!
+//! jj 0.47.1 no longer refuses a merge with the root commit: the Git backend drops the root from
+//! the parents (`jj-git-backend` `git_backend.rs:1344-1347` @ v0.47.1). A merge with the root is
+//! therefore no refusal row; [`a_merge_with_the_root_succeeds_on_both_sides`] shows it succeeds.
 //!
 //! WHY `revsets.short-prefixes = ""`: a change-id arg resolves through the short-prefixes index —
 //! the CLI's and, since leftover run C after the story loop 9.25–9.46, Zanshin's — whose default
@@ -164,8 +165,6 @@ fn revert_parses_its_template_before_the_finish_resolves_the_immutable_set() {
             (&["revert", "-r", "@-", "-A", "@"], Class::Template),
             (&["revert", "-r", "@-", "-A", "@--"], Class::ImmutableSet),
             (&["revert", "-r", "@-", "-B", "@"], Class::ImmutableSet),
-            // A root merge: the Git backend refuses it at the first write, after the template.
-            (&["revert", "-r", "@-", "-o", "@", "-o", "root()"], Class::Template),
         ],
         |repo, ids, args| {
             let [onto, insert_after, insert_before] = location(ids, args);
@@ -188,8 +187,6 @@ fn duplicate_parses_its_template_before_the_finish_resolves_the_immutable_set() 
             (&["duplicate", "@-", "-A", "@"], Class::Template),
             (&["duplicate", "@-", "-A", "@--"], Class::ImmutableSet),
             (&["duplicate", "@-", "-B", "@"], Class::ImmutableSet),
-            // A root merge: the Git backend refuses it at the duplicates' write, after the template.
-            (&["duplicate", "@-", "-o", "@", "-o", "root()"], Class::Template),
         ],
         |repo, ids, args| {
             let [onto, insert_after, insert_before] = location(ids, args);
@@ -212,16 +209,61 @@ fn new_parses_its_template_before_the_finish_resolves_the_immutable_set() {
             (&["new", "-A", "@"], Class::Template),
             (&["new", "-A", "@--"], Class::ImmutableSet),
             (&["new", "-B", "@"], Class::ImmutableSet),
-            // A root merge: the Git backend refuses it at the commit write, after the template.
-            (&["new", "@", "root()"], Class::Template),
         ],
         |repo, ids, args| {
             let [mut parents, insert_after, insert_before] = location(ids, args);
-            // `new @` / `new @ root()`: the positional revisions are the parents, as `-o @` is.
+            // `new @`: the positional revisions are the parents, as `-o @` is.
             if parents.is_empty() && insert_after.is_empty() && insert_before.is_empty() {
                 parents.extend(args[1..].iter().map(|arg| id_of(ids, arg)));
             }
             repo.new_change(&parents, &insert_after, &insert_before)
         },
     );
+}
+
+/// `revert`, `duplicate` and `new` onto `@` and the root commit, each on a fresh plain BASE repo:
+/// both the pinned CLI and Zanshin succeed and write an operation.
+#[test]
+fn a_merge_with_the_root_succeeds_on_both_sides() {
+    type Call = fn(&mut Repo, &Ids) -> Result<zanshin_jj::MutationResult, MutateError>;
+    let cases: [(&[&str], Call); 3] = [
+        (&["revert", "-r", "@-", "-o", "@", "-o", "root()"], |repo, ids| {
+            repo.revert(&RevertOptions {
+                revisions: vec![ids.b.clone()],
+                onto: vec![ids.c.clone(), ids.root.clone()],
+                insert_after: Vec::new(),
+                insert_before: Vec::new(),
+            })
+        }),
+        (&["duplicate", "@-", "-o", "@", "-o", "root()"], |repo, ids| {
+            repo.duplicate(&DuplicateOptions {
+                revisions: vec![ids.b.clone()],
+                onto: vec![ids.c.clone(), ids.root.clone()],
+                insert_after: Vec::new(),
+                insert_before: Vec::new(),
+            })
+        }),
+        (&["new", "@", "root()"], |repo, ids| {
+            repo.new_change(&[ids.c.clone(), ids.root.clone()], &[], &[])
+        }),
+    ];
+    test_helpers::pin_test_env();
+    for (args, zanshin) in cases {
+        let (_cli_dir, cli_root) = fresh_repo(&["git", "init"], &[BASE]);
+        let before = op_heads(&cli_root);
+        jj(&cli_root, args).ok();
+        assert_ne!(op_heads(&cli_root), before, "the CLI writes an operation for {args:?}");
+
+        let (_dir, root) = fresh_repo(&["git", "init"], &[BASE]);
+        let mut repo = Repo::open(&root).expect("open");
+        let ids = Ids {
+            a: change(&mut repo, "@--"),
+            b: change(&mut repo, "@-"),
+            c: change(&mut repo, "@"),
+            root: change(&mut repo, "root()"),
+        };
+        let before = op_heads(&root);
+        zanshin(&mut repo, &ids).unwrap_or_else(|err| panic!("Zanshin {args:?}: {err:?}"));
+        assert_ne!(op_heads(&root), before, "Zanshin writes an operation for {args:?}");
+    }
 }

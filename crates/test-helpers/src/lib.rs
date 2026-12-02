@@ -71,8 +71,10 @@ pub fn extract_fixture(name: &str) -> Result<FixtureHandle, Box<dyn std::error::
 /// through jj's own `EnvOverrides` variables — the identity half of what jj's own test harness
 /// pins. That harness also fixes `JJ_TIMESTAMP`, `JJ_OP_TIMESTAMP`, `JJ_RANDOMNESS_SEED`,
 /// `JJ_TZ_OFFSET_MINS`, `HOME`, `GIT_CONFIG_SYSTEM=/dev/null` and a hermetic
-/// `GIT_CONFIG_COUNT` set (`cli/tests/common/test_environment.rs:130-177` @ v0.46.0), which
-/// this suite leaves to the process environment — so the system git config is NOT excluded.
+/// `GIT_CONFIG_COUNT` set (`cli/tests/common/test_environment.rs:130-177` @ v0.47.1). This suite
+/// removes the editor and the three time/randomness pins instead ([`UNSET_ENV`]): the tests rely
+/// on real timestamps and random change ids, and a developer's value must not leak in. The rest
+/// stays with the process environment — so the system git config is NOT excluded.
 pub const TEST_ENV: [(&str, &str); 6] = [
     ("JJ_CONFIG", ""),
     ("GIT_CONFIG_GLOBAL", ""),
@@ -81,6 +83,10 @@ pub const TEST_ENV: [(&str, &str); 6] = [
     ("JJ_OP_HOSTNAME", "localhost"),
     ("JJ_OP_USERNAME", "zanshin"),
 ];
+
+/// jj's variables every test process removes: `JJ_EDITOR` would replace the `ui.editor` a test
+/// configures, and the other three would fix timestamps and change ids the tests expect to vary.
+pub const UNSET_ENV: [&str; 4] = ["JJ_EDITOR", "JJ_TIMESTAMP", "JJ_OP_TIMESTAMP", "JJ_RANDOMNESS_SEED"];
 
 /// A fresh temp dir that stays on disk (`TempDir::keep` — never deleted, not even when the
 /// process exits), for the test process's `$XDG_CONFIG_HOME`
@@ -96,9 +102,9 @@ pub fn leaked_xdg_config_home() -> PathBuf {
     TempDir::new().expect("xdg tempdir").keep()
 }
 
-/// Pins [`TEST_ENV`] into the process environment, once per test process — plus a
-/// [`leaked_xdg_config_home`] as `$XDG_CONFIG_HOME`, so the secure config store is the test's —
-/// and returns that pinned `$XDG_CONFIG_HOME`.
+/// Pins [`TEST_ENV`] into the process environment and removes [`UNSET_ENV`] from it, once per
+/// test process — plus a [`leaked_xdg_config_home`] as `$XDG_CONFIG_HOME`, so the secure config
+/// store is the test's — and returns that pinned `$XDG_CONFIG_HOME`.
 ///
 /// The ONE environment lock (Story 9.55) of `zanshin-jj`'s inline test modules and of both
 /// integration-test binaries (`zanshin-jj` and `zanshin-ffi`, `tests/it/`, one module per
@@ -119,6 +125,10 @@ pub fn pin_test_env() -> &'static Path {
             // SAFETY: test-only; runs once, and every test that reads the environment calls
             // this first — the `LazyLock` blocks them until the initialiser returns.
             unsafe { std::env::set_var(name, value) };
+        }
+        for name in UNSET_ENV {
+            // SAFETY: as above.
+            unsafe { std::env::remove_var(name) };
         }
         // SAFETY: as above.
         unsafe { std::env::set_var("XDG_CONFIG_HOME", &xdg) };
@@ -740,11 +750,9 @@ fn ref_target(targets: &[&str]) -> RefTarget {
     match targets {
         [] => RefTarget::absent(),
         [single] => RefTarget::normal(commit_id(single)),
-        adds => RefTarget::from_legacy_form(
-            // A conflict needs (adds - 1) removes to stay a valid merge.
-            std::iter::repeat_n(commit_id(adds[0]), adds.len() - 1),
-            adds.iter().map(|hex| commit_id(hex)),
-        ),
+        // No removes, as jj builds a conflicted ref (`RefTarget::from_legacy_form([], …)`,
+        // `core/src/refs.rs` @ v0.47.1); the missing removes are absent.
+        adds => RefTarget::from_legacy_form([], adds.iter().map(|hex| commit_id(hex))),
     }
 }
 
@@ -804,6 +812,21 @@ mod tests {
             Ok("tests::own_process_runs_the_body_in_a_child_of_the_pinned_environment")
         );
         assert_eq!(std::env::var("JJ_USER").as_deref(), Ok("Zanshin"));
+    }
+
+    /// `pin_test_env` removes every `UNSET_ENV` name a developer's environment may carry.
+    #[test]
+    fn pin_test_env_removes_the_unset_names() {
+        crate::own_process!("pin_test_env_removes_the_unset_names");
+        for name in crate::UNSET_ENV {
+            // SAFETY: the child runs this test alone, and nothing reads the environment until
+            // `pin_test_env` below — whose `LazyLock` this child has not initialised yet.
+            unsafe { std::env::set_var(name, "1") };
+        }
+        crate::pin_test_env();
+        for name in crate::UNSET_ENV {
+            assert!(std::env::var_os(name).is_none(), "{name} is removed");
+        }
     }
 
     /// A name that is not the caller's libtest name runs no test in the child, and the parent

@@ -226,8 +226,11 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   `[template-aliases]` / `templates.*` defaults taken from `jj_cli::config::default_config_layers`),
   never `CliRunner`, `Ui` or a command. No `jj_cli` type appears in a public position either. It is
   pinned exactly with `jj-lib` and moves with it at every pin bump (below).
-- **Pin bump (jj-lib).** (1) Bump `jj-lib` and `jj-cli` together in
-  `[workspace.dependencies]` (both exact pins). (2) Bump the `../jj` reference tag
+- **Pin bump (jj-lib).** (1) Bump all nine jj crates together in `[workspace.dependencies]`, each
+  an exact pin: `jj-lib`, `jj-cli`, `jj-core`, `jj-core-proc-macros`, `jj-default-index`, `jj-dsl`,
+  `jj-frontend`, `jj-git-backend` and `jj-local-util` (the oracle's
+  `every_jj_crate_in_the_lock_is_pinned_exactly` fails on a `jj-*` crate in `Cargo.lock` that is
+  not pinned there or not a dependency of `crates/zanshin-parity`). (2) Bump the `../jj` reference tag
   (CLAUDE.md). (3) Run `cargo make test`. (4) Triage every parity-oracle failure
   (`crates/zanshin-parity/tests/oracle/`): UNEXPECTED → port the CLI change, ledger it in
   `ledger.rs` (reason, reference, both values), or open a story; CHANGED → a ledgered gap now

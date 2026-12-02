@@ -36,6 +36,8 @@ impl CliRun {
 ///   process, and the user config a creation scenario (Story 9.57) or an operation scenario
 ///   (Story 9.41) runs under in a process of its own, the same file `zanshin-jj` then reads
 ///   in-process;
+/// - every `test_helpers::UNSET_ENV` name removed, so a developer's `JJ_EDITOR` or fixed
+///   timestamp never reaches the CLI;
 /// - `LLVM_PROFILE_FILE=/dev/null`: under `cargo llvm-cov` this binary is instrumented too, and
 ///   every one of the oracle's hundreds of `jj` exits would otherwise merge a profile into
 ///   `target/`. Its coverage is not measured anyway (`crates/zanshin-parity/` is excluded).
@@ -52,6 +54,9 @@ pub fn command(cwd: &Path, args: &[&str]) -> Command {
         .env("JJ_CONFIG", user_config)
         .env("XDG_CONFIG_HOME", xdg)
         .env("LLVM_PROFILE_FILE", "/dev/null");
+    for name in test_helpers::UNSET_ENV {
+        command.env_remove(name);
+    }
     command
 }
 

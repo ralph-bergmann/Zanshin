@@ -45,6 +45,17 @@ jj-lib = { version = "=0.47.1", features = ["watchman"] }  # WHY: pre-1.0 exact-
 # (`cli/Cargo.toml:140` @ v0.46.0: `["watchman", "git"]`), which jj-lib is built with anyway.
 # Bump it together with `jj-lib` at every pin bump (project-context.md § zanshin-jj, "Pin bump").
 jj-cli = "=0.47.1"
+# WHY: the crates jj-lib and jj-cli 0.47 are split into. They ask for them with a caret range, so
+# without these exact pins a `cargo update` could move one off the jj-lib pin while jj-lib stays.
+# Only `crates/zanshin-parity` names them (its pin test checks every `jj-*` crate in Cargo.lock);
+# bump them together with `jj-lib` at every pin bump.
+jj-core = "=0.47.1"
+jj-core-proc-macros = "=0.47.1"
+jj-default-index = "=0.47.1"
+jj-dsl = "=0.47.1"
+jj-frontend = "=0.47.1"
+jj-git-backend = "=0.47.1"
+jj-local-util = "=0.47.1"
 libc = "=0.2.186"  # WHY: `zanshin-jj/src/cancel.rs` (Story 9.52) walks our descendant processes (`proc_listchildpids`), reads their environment (`sysctl(KERN_PROCARGS2)`) and signals them (`kill`) to cancel a network verb — jj-lib spawns git with no cancel hook. Exact-pinned to the version already in Cargo.lock as a transitive (deny.toml forbids wildcards)
 notify-debouncer-full = "=0.7.0"  # WHY: watcher core; re-exports notify — no separate notify dep needed; pre-1.0 exact-pin (AD-5)
 pollster = "0.3"

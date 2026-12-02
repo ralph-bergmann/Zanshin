@@ -5038,7 +5038,14 @@ name = "zanshin-parity"
 version = "0.1.0"
 dependencies = [
  "jj-cli",
+ "jj-core",
+ "jj-core-proc-macros",
+ "jj-default-index",
+ "jj-dsl",
+ "jj-frontend",
+ "jj-git-backend",
  "jj-lib",
+ "jj-local-util",
  "pollster 0.3.0",
  "tempfile",
  "test-helpers",

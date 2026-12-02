@@ -22,6 +22,16 @@ path = "src/main.rs"
 # `publish = false`), coverage `exclude_prefix`, and — like `xtask` and `test-helpers` — exempt
 # from the FR-JJ-16 "only zanshin-jj imports jj_lib" ACL (project-context.md § zanshin-jj).
 jj-cli = { workspace = true }
+# WHY: the crates jj-lib and jj-cli are split into, named only so their exact workspace pins
+# apply: jj asks for them with a caret range, and the oracle must run the CLI at the jj-lib pin.
+# `tests/oracle/main.rs` checks that every `jj-*` crate in Cargo.lock is pinned here.
+jj-core = { workspace = true }
+jj-core-proc-macros = { workspace = true }
+jj-default-index = { workspace = true }
+jj-dsl = { workspace = true }
+jj-frontend = { workspace = true }
+jj-git-backend = { workspace = true }
+jj-local-util = { workspace = true }
 
 [dev-dependencies]
 # WHY: the oracle reads both repos' state through jj-lib directly (ids → labels), drives
