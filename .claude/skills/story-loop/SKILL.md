@@ -75,7 +75,8 @@ From here on, never ask Ralph anything; collect questions for the final report.
 
 1. **Story run.** Dispatch `story-builder` (`run_in_background: false`) with the story-run prompt below.
    Never pass `model` or `effort` to any `story-builder` dispatch: it inherits this session's model and
-   effort.
+   effort. A dispatch may still come back as a background run (seen 2026-12-01): then wait for its
+   completion notification and go on from there; this is not a problem to report.
 2. **Check the result** — the report is a claim, not proof. Read the plan at `T find <ref>`'s `plan` path
    (check the file exists), its frontmatter `status`, and `git status --short`.
    - `built` and clean tree → step 3. A red targeted check in its verification notes goes into the final
@@ -96,7 +97,9 @@ From here on, never ask Ralph anything; collect questions for the final report.
    the result as in step 2 (status back at `built`, clean tree). Repeat while the flag is `true`, at most
    two passes per plan; still `true` after the second → the named risk goes into the final report.
    Findings a pass adds to `deferred:` are collected in step 4 like the story run's.
-4. **Collect** the plan's `deferred:` items without a `resolved:` field.
+4. **Collect** the plan's `deferred:` items without a `resolved:` field. build-auto writes some items as
+   plain strings instead of maps; when you sort one, rewrite it as a map with the string as its `summary`,
+   so it can carry `resolved:`.
 5. **Sort** each item into the first bucket that fits, in this order:
    - **record** — the item says it is a record only, or nothing is to be done. No action.
    - **covered** — a later ticket that is not done yet already names this same fix in its description or
@@ -211,6 +214,8 @@ and its epic file give you.
 Where the ticket or its epic file says "the ledger", there is none any more: record a finding that does not
 reproduce in `## Auto Run Result` with its reason, and a defect or result for later in the plan's `deferred:`
 list. Matching the jj CLI's observable behavior is never a decision for Ralph (Ralph, 2026-10-23): do it.
+Design-system changes go to the repo files under `_bmad-output/implementation-artifacts/design_system/`
+only; publishing to claude.ai (design-artifacts A and B) is Ralph's, after the loop (Ralph, 2026-12-02).
 ```
 
 **Closing run:**
@@ -228,7 +233,8 @@ resumed or reviewed.
 
 For each item: verify it against the current code first. Fix it if it is real; reject it with the reason if it
 is false or not worth the added complexity. Defer it only when the fix needs a product decision from Ralph.
-Matching the jj CLI's observable behavior is never a decision for Ralph (Ralph, 2026-10-23): do it. Change
+Design-system changes go to the repo files only; publishing to claude.ai is Ralph's, after the loop (Ralph,
+2026-12-02). Matching the jj CLI's observable behavior is never a decision for Ralph (Ralph, 2026-10-23): do it. Change
 Story <ref>'s code only as far as an item needs. Under `## Auto Run Result`, list every item by its number
 with its outcome: fixed (commit hash), rejected (reason) or deferred (what Ralph must decide).
 ```
@@ -270,5 +276,6 @@ after the second pass, with its named risk; changes of behaviour without a witne
 gate: green or red, its duration, the fix-up runs it needed and their commits, and a raised coverage
 baseline. Then one list of everything waiting for Ralph across all stories — the for-Ralph items with their
 reasons and the plan they sit in, notes `T note` refused, closing-run deferrals, `hitl` items a story
-deferred, and blocked conditions — merging items that ask Ralph for the same action. For each for-Ralph
+deferred, blocked conditions, and a design-system publish when a run changed the repo-kept design system —
+merging items that ask Ralph for the same action. For each for-Ralph
 item, say whether it could become a ticket; Ralph decides which do.
