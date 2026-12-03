@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/project-context.md'
 warnings: [oversized]
@@ -30,6 +30,13 @@ deferred:
       Requirement 6 and the decision of 2026-12-02 on the ticket; the sample (revert, duplicate, parallelize) missed nothing, and its mix of inline-caught mutants may be lower elsewhere.
     location: >-
       docs/mutation-testing.md
+  - summary: >-
+      `_bmad-output/project-context.md` does not mention `cargo make mutants` or how to treat a missed mutant.
+    evidence: |-
+      The canonical ruleset for agents names the gate and coverage, not the on-demand mutation task; an agent following it alone does not learn that the tool exists. The fix edits an agent-context file, so it is Ralph's call.
+    location: >-
+      _bmad-output/project-context.md, Testing Rules
+    severity: low
 ---
 
 <intent-contract>
@@ -133,6 +140,31 @@ deferred:
   - `[low]` `[patch]` (edge) the gate test misses a wrapper or `test-full` — same root as the first row; patched there.
   - `[low]` `[patch]` (edge) "at most about 13.5 days" understates 2918 × 6.5–7 min — now "13 to 14 days" in doc and notes.
 
+### 2026-12-03 — Review pass (follow-up: Witnesses entries against their tests)
+- verdicts: 21 findings — high 0, medium 0, low 15, false 4, maybe-false 2
+- findings:
+  - `[low]` `[reject]` (blind) a wrong path, a glob matching nothing, or `cancel` gives zero mutants and four lists of 0 — carried: cargo-mutants reports that it found no mutants; a path check adds a branch for a typo the output already shows.
+  - `[low]` `[patch]` (blind) the "gate never runs mutants" check misses `'mutants'` in single quotes and a script calling `cargo make mutants` — real: other scripts do call `cargo make <task>` (`codegen-check` runs `cargo make codegen`). The test now counts every `mutants` in `Makefile.toml` against its own section. Red with `cargo make mutants` added after `cargo make codegen` (left 23, right 22; the old test passed on the same file) and with `run_task = { name = ['test-fmt', 'mutants'] }` in `gate-test-fmt` (23 vs 22); green restored.
+  - `[low]` `[patch]` (blind) the in-place section does not warn against running cargo in the checkout during a run — `docs/mutation-testing.md` now says it shares `target/`, so `cargo make test` waits on the build lock or tests the current mutant.
+  - `[false]` `[reject]` (blind) the script's argument parsing, stale-list check, exit-4 branch and formatter have no test — carried: no harness runs cargo-make scripts here; the by-hand witnesses are in the notes.
+  - `[low]` `[defer]` (blind) `project-context.md` does not mention the task or how to treat a missed mutant — the fix edits an agent-context file; added to `deferred`.
+  - `[low]` `[patch]` (blind) the closing sentence of "Sample runs" is a tautology that does not say what was checked — now states the check: the only assertion catching `check_duplicate_args` → `Ok(())` removed, the rerun reported it missed and exited non-zero.
+  - `[low]` `[patch]` (blind) one line in "What it costs" runs past the wrap column — rewrapped; no line of the page exceeds 100 columns.
+  - `[maybe-false]` `[reject]` (edge) a path or glob matching no file ends with zero mutants and exit 0 — carried: same root as the rejected path-check row.
+  - `[maybe-false]` `[reject]` (edge) `cargo make mutants cancel` passes the module check, then the exclusion leaves zero mutants — carried: cargo-mutants applies `exclude_globs` after `--file` and says it found no mutants.
+  - `[low]` `[patch]` (edge) another task's script running `cargo make mutants` passes the gate check — same root as the blind quoting row; patched there.
+  - `[low]` `[patch]` (verification-gap) the gate check does not catch `cargo make mutants` in a script — same root as the blind quoting row; patched there.
+  - `[false]` `[reject]` (intent) the matrix rows are checked only by hand — carried: no harness runs cargo-make scripts here.
+  - `[low]` `[patch]` (intent) the "path or glob" row has no witness — run now: `cargo make mutants crates/zanshin-jj/src/revert.rs --list` lists the 19 `revert.rs` mutants only; `cargo make mutants 'crates/zanshin-jj/src/re*.rs' --list` lists `rebase`, `remote_changes`, `remotes`, `repo`, `resolve`, `restore_tree`, `revert`, `revset`, `revset_search`. Added to Witnesses.
+  - `[low]` `[patch]` (intent) "about 7 GB" for copy mode comes from a run that died at 7 GB, so it is a lower bound — the doc now says "at least 7 GB" and why; whether a copy run completes stays in the existing deferral.
+  - `[false]` `[reject]` (intent) the witness rule and the real-worker-arguments rule were not applied — both apply to tests added for missed mutants; the sample missed none, so no test was added (Implementation Notes).
+  - `[low]` `[patch]` (intent) the gate check is a text heuristic that a script calling `cargo make mutants` passes — same root as the blind quoting row; patched there.
+  - `[low]` `[reject]` (intent) the unknown-module guard covers bare names only — carried: same root as the rejected path-check row.
+  - `[false]` `[reject]` (intent) the tool check runs before the argument check, so an unknown module without the tool reports the missing tool — nothing can run without the tool either way; the message names the blocker and the exit is non-zero.
+  - `[low]` `[reject]` (intent) `--no-config` drops the `cancel.rs` exclusion — an explicit opt-out of the settings file the doc names as holding the exclusion; a guard adds a branch for a flag nobody passes by accident. The `--file` half is carried false (`--list` shows none in `cancel.rs`).
+  - `[low]` `[patch]` (dispatch focus) the `--list` "no stale lists" check could not fail: it ran before any run had left results — witnessed now, with results of earlier runs in `target/mutants/mutants.out/`: with the `-nt run-started` guard removed, `cargo make mutants revert --list` printed the 19 mutants and then the old lists (`missed: 0` … `unviable: 0`); restored, it prints the 19 mutants only.
+  - `[low]` `[patch]` (dispatch focus) the unknown-module refusal and the path or glob row had no Witnesses entry — both added under Witnesses.
+
 ## Design Notes
 
 - **Copy is the default, `--in-place` an option.** cargo-mutants copies the tree and builds a fresh `target/` (about 7 GB for `zanshin-jj`), so the working tree stays editable during a run of hours. `--in-place` reuses the warm `target/` and needs no space, but mutates the checkout: editing it during a run loses the edit. This machine has under 4 GB free, so the sample runs use `--in-place`. Parallel jobs (`CARGO_MUTANTS_JOBS`) gain little: one `zanshin-jj` test run already keeps 14 cores busy.
@@ -154,8 +186,13 @@ deferred:
 
 **Checks run (2026-12-03, after the review patches):** `cargo test -p xtask gate_plan` 33 passed; `cargo clippy -p xtask --all-targets -- -D warnings` clean; `cargo clippy -p zanshin-jj --all-targets -- -D warnings` clean (implementing run; no `zanshin-jj` file changed); `cargo fmt --all --check` clean; the three sample runs and the rerun as in Implementation Notes; `git status` shows no change under `crates/zanshin-jj/`. No `zanshin-jj` test was touched, so no `cargo test -p zanshin-jj` selection applies. Full gate not run (story-loop gate rule).
 
+**Checks run (2026-12-03, follow-up review pass):** `cargo test -p xtask gate_plan` 33 passed; `cargo clippy -p xtask --all-targets -- -D warnings` clean; `cargo fmt --all --check` clean; no line of `docs/mutation-testing.md` over 100 columns; the by-hand task runs under Witnesses (all `--list` or refusals, no mutant run, no copy-mode run). No `zanshin-jj` file changed. Full gate not run (story-loop gate rule).
+
 **Witnesses:**
-- `the_mutants_settings_plan_no_step_and_the_gate_never_runs_mutants` — before the rule: `left: Full(".cargo/mutants.toml changed (cargo config)")`; after the review rewrite, with `"mutants"` added to the `gate-test-fmt` wrapper's `run_task`: "a task depends on or runs mutants".
+- `the_mutants_settings_plan_no_step_and_the_gate_never_runs_mutants` — before the rule: `left: Full(".cargo/mutants.toml changed (cargo config)")`. After the follow-up rewrite (every `mutants` in `Makefile.toml` must sit in `[tasks.mutants]`): red with `cargo make mutants` added to the `codegen-check` script (left 23, right 22; the previous version of the test passed on that same file) and red with `run_task = { name = ['test-fmt', 'mutants'] }` in `gate-test-fmt`; green after `git restore Makefile.toml`.
+- `cargo make mutants revert --list` (by hand) — with results of earlier runs in `target/mutants/mutants.out/` and the `-nt run-started` guard removed, it printed the 19 mutants and then the old lists (`missed: 0` … `unviable: 0`); with the guard, the 19 mutants only.
+- `cargo make mutants nosuchmodule` (by hand) — "mutants: no module crates/zanshin-jj/src/nosuchmodule.rs", exit code 1.
+- `cargo make mutants crates/zanshin-jj/src/revert.rs --list` and `cargo make mutants 'crates/zanshin-jj/src/re*.rs' --list` (by hand) — the first lists the 19 `revert.rs` mutants only; the glob lists the nine `re*.rs` files (`rebase` … `revset_search`).
 - `cargo make mutants parallelize --in-place --cargo-test-arg=--no-such-flag` (task script, by hand) — before the patch: four lists of `0` after "FAILED Unmutated baseline"; after: "mutants: the unmutated baseline failed — see target/mutants/mutants.out/log/", no lists, exit 4.
 - `cargo make mutants` with a `CARGO_HOME` whose `bin` lacks `cargo-mutants` (by hand) — exits non-zero with "cargo-mutants not installed — 'cargo install --locked cargo-mutants'".
 - Requirement 7: with the `duplicate` clap-refusal assertion removed from `arg_refusals::a_metaedit_or_duplicate_clap_refusal_on_a_dirty_working_copy_snapshots_nothing`, the rerun reported `check_duplicate_args → Ok(())` missed; the assertion was restored.
@@ -176,8 +213,10 @@ Status: built
 
 **Review findings:** 25 findings (medium 3, low 15, false 4, maybe-false 3). Patched: 16 rows in 11 fixes (2 medium entries: the exit-4 lists, the `git restore` advice; the rest low doc and test fixes). Deferred: the copy mode never completed a run (medium, unverified), plus the full run as a result for later. Rejected: sample choice (false: the intent names its modules as examples), hand-only checks of the script (false: no harness runs cargo-make scripts here), the xtask boundary (false: the intent's Notes require the rule), `exclude_globs` with `--file` (false: `--list` shows none in `cancel.rs`), path/glob not checked and zero-mutant parts (low/maybe-false: cargo-mutants already reports no mutants; a guard adds a branch), `exclude_re` per function (low: the intent asks for paths).
 
-**Follow-up review recommended:** true — two medium entries were patched (medium 2, low 9 fixes). Unverified risk: the default copy mode has never finished a run on this machine; the first full run should start with a small module in copy mode.
+**Follow-up review pass (2026-12-03, Witnesses against their tests):** 21 findings (low 15, false 4, maybe-false 2). Patched: 6 low fixes — the gate check now counts every `mutants` in `Makefile.toml` against its section (it missed a script calling `cargo make mutants` and single quotes); witnesses added for the `--list` stale-list guard (the earlier check could not fail), the unknown-module refusal and the path or glob row; doc: no cargo in the checkout during an in-place run, "at least 7 GB", the closing sentence of "Sample runs" states its check, one line rewrapped. Deferred: `project-context.md` does not mention the task (agent-context file). Rejected: zero-mutant parts and unchecked paths (carried), script logic without a harness (carried false), matrix rows by hand (carried false), witness rule vacuous with no missed mutant (false), tool check before argument check (false), `--no-config` dropping the exclusion (low: an explicit opt-out).
+
+**Follow-up review recommended:** false — this follow-up pass patched no high finding (patched: low 6).
 
 **Verification:** see Verification above.
 
-**Residual risks:** the full-run estimate extrapolates from three small modules with many inline-caught mutants; copy mode needs about 7 GB free; in-place runs must not overlap edits of the checkout.
+**Residual risks:** the full-run estimate extrapolates from three small modules with many inline-caught mutants; copy mode needs at least 7 GB free and has never finished a run; in-place runs must not overlap edits of the checkout or other cargo runs in it; the gate check fails on any new mention of `mutants` outside its section, a comment included.

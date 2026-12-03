@@ -1202,17 +1202,14 @@ mod tests {
         );
         let makefile = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Makefile.toml"))
             .expect("Makefile.toml at the workspace root");
-        let section = makefile
-            .split("[tasks.mutants]")
-            .nth(1)
-            .and_then(|rest| rest.split("\n[").next())
-            .expect("the on-demand task exists");
-        // No task names it in `dependencies` or `run_task`, so nothing in the gate runs it.
-        assert!(!makefile.contains("\"mutants\""), "a task depends on or runs mutants");
+        let start = makefile.find("[tasks.mutants]").expect("the on-demand task exists");
+        let section = makefile[start..].split("\n[").next().unwrap_or_default();
+        // A task can only run it by naming it (`dependencies`, `run_task`, `cargo make mutants`,
+        // `cargo mutants`), so no "mutants" outside its own section means the gate never runs it.
         assert_eq!(
-            makefile.matches("cargo mutants").count(),
-            section.matches("cargo mutants").count(),
-            "cargo mutants runs outside [tasks.mutants]"
+            makefile.matches("mutants").count(),
+            section.matches("mutants").count(),
+            "mutants is named outside [tasks.mutants], so another task may run it"
         );
     }
 

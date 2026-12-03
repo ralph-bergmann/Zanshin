@@ -42,7 +42,8 @@ The settings are in `.cargo/mutants.toml`, which cargo-mutants reads by default:
 ### Copy or in place
 
 By default cargo-mutants copies the source tree to a temporary directory and builds there, with a
-`target/` of its own: about 7 GB for `zanshin-jj`, and a cold build first. The checkout stays free
+`target/` of its own: at least 7 GB for `zanshin-jj` (the one copy run so far filled the disk at
+7 GB, still building `jj-lib`), and a cold build first. The checkout stays free
 to edit during a run of hours. Check that `$TMPDIR` has that much space before you start. A copy
 run that is killed leaves its `cargo-mutants-Zanshin-*.tmp` directory in `$TMPDIR`; delete it.
 
@@ -50,7 +51,9 @@ run that is killed leaves its `cargo-mutants-Zanshin-*.tmp` directory in `$TMPDI
 build. Commit or stash your changes under `crates/zanshin-jj/src/` first, and do not edit the
 repository while such a run goes on: cargo-mutants writes each mutant into
 the source file and puts the original back afterwards, so an edit to that file is lost, and an
-edit elsewhere ends up in the tests of the running mutant. After an in-place run `git status` shows
+edit elsewhere ends up in the tests of the running mutant. Do not run cargo in the checkout
+either: it shares the `target/`, so `cargo make test` waits for the run's build lock or tests the
+current mutant instead of your code. After an in-place run `git status` shows
 no change under `crates/zanshin-jj/src/`; when it does (a run killed in the middle), restore the
 file with `git restore`. That discards every uncommitted change to the file, which is why your own
 changes must be committed or stashed before the run.
@@ -73,7 +76,8 @@ mutant costs depends on which test notices it:
 
 The three sample runs below averaged 2.6 minutes per mutant, not counting their baselines. A full
 run has 2918 mutants (every file but `cancel.rs`): about 5 days at one job if the rest of the
-crate has the sample's mix, and 13 to 14 days if every mutant runs the whole suite. Run one module, or a few, at a time.
+crate has the sample's mix, and 13 to 14 days if every mutant runs the whole suite. Run one
+module, or a few, at a time.
 
 ## Read the result
 
@@ -108,5 +112,6 @@ The three smallest verb modules, run `--in-place` on 2026-12-02 and 2026-12-03:
 | `duplicate` | 13 | 10 | 3 | 0 | 48 min |
 | `parallelize` | 4 | 3 | 1 | 0 | 28 min |
 
-No mutant was missed. A mutant that only one assertion catches becomes missed once that assertion
-goes: the rerun of that mutant reports it missed.
+No mutant was missed. To check that the task reports a miss, one assertion was removed: the only
+test that caught `check_duplicate_args` → `Ok(())` lost it, and the rerun of that mutant reported
+it missed and exited non-zero.
