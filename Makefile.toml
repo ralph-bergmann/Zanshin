@@ -830,6 +830,66 @@ echo "  \"$LLVM_BIN/llvm-cov\" show -instr-profile \"$COV/ffi.profdata\" --show-
 # The extern-fn coverage guard (every zanshin-ffi `extern "C"` fn covered) runs inside coverage-check, step 4.
 '''
 
+# ─── mutation testing ───────────────────────────────────────────────────────
+
+[tasks.mutants]
+description = "Mutation-test zanshin-jj with cargo-mutants, on demand and never in the gate. `cargo make mutants` mutates the whole crate; `cargo make mutants revert` (a module name) or `cargo make mutants crates/zanshin-jj/src/revert.rs` (a path or glob) mutates only that part. Settings: .cargo/mutants.toml; results: target/mutants/mutants.out. See docs/mutation-testing.md."
+script_runner = "bash"
+script = '''
+set -euo pipefail
+if ! cargo mutants --version >/dev/null 2>&1; then
+    echo "mutants: cargo-mutants not installed — 'cargo install --locked cargo-mutants'." >&2
+    exit 1
+fi
+cd "${CARGO_MAKE_WORKSPACE_WORKING_DIRECTORY}"
+args=(--package zanshin-jj)
+# cargo-make joins the task's arguments with ';'. A first one without '-' names the part to mutate;
+# the rest go to cargo mutants as given (`--in-place`, `--list`, …).
+IFS=';' read -ra extra <<< "${CARGO_MAKE_TASK_ARGS:-}"
+part=""
+if [ "${#extra[@]}" -gt 0 ] && [ "${extra[0]#-}" = "${extra[0]}" ]; then
+    part="${extra[0]}"
+    extra=("${extra[@]:1}")
+fi
+if [ -n "$part" ]; then
+    case "$part" in
+        */* | *.rs) args+=(--file "$part") ;;
+        *)
+            if [ ! -f "crates/zanshin-jj/src/$part.rs" ]; then
+                echo "mutants: no module crates/zanshin-jj/src/$part.rs" >&2
+                exit 1
+            fi
+            args+=(--file "crates/zanshin-jj/src/$part.rs")
+            ;;
+    esac
+fi
+out=target/mutants/mutants.out
+mkdir -p target/mutants
+touch target/mutants/run-started
+# WHY: cargo-mutants exits non-zero when a mutant is missed or times out; the lists below still print.
+status=0
+cargo mutants "${args[@]}" ${extra[@]+"${extra[@]}"} || status=$?
+# Exit 4: no mutant ran, so the empty lists below would read like a clean run.
+if [ "$status" -eq 4 ]; then
+    echo "mutants: the unmutated baseline failed — see $out/log/" >&2
+    exit 4
+fi
+# `--list` and a run that stopped before testing write no outcomes; the old lists would mislead.
+if [ ! "$out/outcomes.json" -nt target/mutants/run-started ]; then
+    exit "$status"
+fi
+for outcome in missed timeout caught unviable; do
+    file="$out/$outcome.txt"
+    count=$( [ -f "$file" ] && wc -l < "$file" | tr -d ' ' || echo 0 )
+    echo
+    echo "$outcome: $count"
+    [ "$count" -eq 0 ] && continue
+    sort -t: -k1,1 -k2,2n "$file" \
+        | awk -F: '$1 != last { print "  " $1; last = $1 } { sub(/^[^:]*:/, ""); print "    " $0 }'
+done
+exit "$status"
+'''
+
 # ─── clean ──────────────────────────────────────────────────────────────────
 
 [tasks.clean]

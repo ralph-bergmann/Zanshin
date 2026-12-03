@@ -1,0 +1,16 @@
+# Settings for `cargo make mutants` (cargo-mutants reads this file by default).
+# How to run and read it: docs/mutation-testing.md. The gate never runs it.
+
+# The time limit per mutant is this multiple of the unmutated test run (the baseline), but at
+# least `minimum_test_timeout` seconds. A mutant that turns a loop endless hits it and counts as
+# a timeout; a lower multiple would cut off mutants whose tests merely ran slow beside other jobs.
+timeout_multiplier = 3.0
+minimum_test_timeout = 600
+
+# `cancel.rs` calls libc to list and signal child processes. A mutant there can signal a process
+# the tests did not start.
+exclude_globs = ["crates/zanshin-jj/src/cancel.rs"]
+
+# Inside the git-ignored `target/`: a result left at the repository root would be an unknown path
+# to the gate. cargo-mutants moves the previous result to `mutants.out.old` on each run.
+output = "target/mutants"

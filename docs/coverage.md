@@ -7,6 +7,9 @@ that lowers a file's coverage (or adds a new, under-tested file) fails the gate.
 It is **local-only** (no CI/CD; GitHub is code storage). The gate runs as part of
 `cargo make test` and standalone via `cargo make coverage`.
 
+Coverage shows which lines a test runs, not whether it notices a wrong result there; for that, see
+[mutation testing](mutation-testing.md).
+
 Inside `cargo make test` the coverage step is also where the Rust test suites and
 the `packages/zanshin_core` suite run (since 2026-10-17 there is no separate
 `cargo test` / `dart test` step; `test-cargo-doc` keeps the doctests, which

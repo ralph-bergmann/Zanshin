@@ -95,6 +95,16 @@ Without the tool the step only prints a hint.
 cargo install cargo-sweep
 ```
 
+### `cargo-mutants` (optional)
+
+`cargo make mutants` runs mutation tests on `zanshin-jj` on demand; the gate never runs it. Without
+the tool the task stops and names the install command. How to run and read it:
+[`mutation-testing.md`](mutation-testing.md).
+
+```sh
+cargo install --locked cargo-mutants
+```
+
 ## Build & test
 
 ```sh

@@ -189,6 +189,12 @@ const RULES: &[(Pattern, &str, Need)] = &[
         Need::Everything,
     ),
     (Pattern::Exact("rustfmt.toml"), "Rust formatting", Need::Everything),
+    // Read only by `cargo make mutants`, which runs on demand and never in the gate.
+    (
+        Pattern::Exact(".cargo/mutants.toml"),
+        "cargo-mutants settings",
+        Need::Nothing,
+    ),
     (Pattern::Prefix(".cargo/"), "cargo config", Need::Everything),
     (Pattern::Exact("pubspec.yaml"), "Dart workspace", Need::Everything),
     (Pattern::Exact("pubspec.lock"), "Dart dependencies", Need::Everything),
@@ -1176,6 +1182,37 @@ mod tests {
         assert_eq!(
             steps(classify("_bmad-output/implementation-artifacts/design_system/readme.md").1),
             ui_and_app
+        );
+    }
+
+    #[test]
+    fn the_mutants_settings_plan_no_step_and_the_gate_never_runs_mutants() {
+        assert_eq!(
+            plan_for(&[".cargo/mutants.toml".to_owned()]),
+            Plan::Steps {
+                steps: vec![],
+                changed: vec![".cargo/mutants.toml (cargo-mutants settings)".to_owned()],
+                extra: vec![],
+            }
+        );
+        assert_eq!(
+            classify(".cargo/config.toml").1,
+            Need::Everything,
+            "the rest of .cargo/ still plans every step"
+        );
+        let makefile = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Makefile.toml"))
+            .expect("Makefile.toml at the workspace root");
+        let section = makefile
+            .split("[tasks.mutants]")
+            .nth(1)
+            .and_then(|rest| rest.split("\n[").next())
+            .expect("the on-demand task exists");
+        // No task names it in `dependencies` or `run_task`, so nothing in the gate runs it.
+        assert!(!makefile.contains("\"mutants\""), "a task depends on or runs mutants");
+        assert_eq!(
+            makefile.matches("cargo mutants").count(),
+            section.matches("cargo mutants").count(),
+            "cargo mutants runs outside [tasks.mutants]"
         );
     }
 
