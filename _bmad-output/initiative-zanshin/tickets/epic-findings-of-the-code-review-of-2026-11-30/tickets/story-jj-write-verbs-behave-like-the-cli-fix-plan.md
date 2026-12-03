@@ -3,7 +3,7 @@ title: 'jj write verbs behave like the CLI'
 type: bugfix
 ticket: '2'
 created: '2026-12-03'
-status: built
+status: done
 baseline_revision: 'a545522e2c0ea16089a7f7fe1cbf0f51ddff6914'
 route: full
 route_source: auto

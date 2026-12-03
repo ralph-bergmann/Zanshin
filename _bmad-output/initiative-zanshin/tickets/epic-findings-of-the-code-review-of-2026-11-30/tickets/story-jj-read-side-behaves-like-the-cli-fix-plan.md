@@ -3,7 +3,7 @@ title: 'jj read side behaves like the CLI'
 type: bugfix
 ticket: '1'
 created: '2026-12-03'
-status: built
+status: done
 baseline_revision: '13ae53375e7c03c28da0c02e934b705430eccef3'
 route: full
 route_source: auto
