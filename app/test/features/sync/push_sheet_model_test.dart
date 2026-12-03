@@ -331,9 +331,9 @@ void main() {
     );
 
     const conflicted = PushRefusal(
-      kind: PushRefusalKind.remoteConflicted,
-      message: 'Bookmark main@origin is conflicted',
-      hint: 'Run `jj git fetch` to update the conflicted remote bookmark.',
+      kind: PushRefusalKind.localConflicted,
+      message: 'Bookmark main is conflicted',
+      hint: 'Run `jj bookmark list` to inspect, and use `jj bookmark set` to fix it up.',
     );
 
     /// The unclassified untracked `main@origin` of [ralphUnclassified], from a sync whose log never sees a Track: the
@@ -349,7 +349,7 @@ void main() {
 
       await model.track(_main, 'main@origin');
       expect(sync.log, contains('track main@origin'));
-      // Tracked, the conflicted main@origin refuses the push, as jj does.
+      // Tracking merged the conflicted main@origin into main, which jj then refuses to push.
       final PushRemoteRefusal? refusalAfterTrack = model.explicitRefusalOf(_main);
       expect(refusalAfterTrack, (refusal: conflicted, remote: 'origin'));
       final bool sentAfterTrack = model.sent(_main);

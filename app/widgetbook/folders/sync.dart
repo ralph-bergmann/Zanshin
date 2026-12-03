@@ -78,7 +78,7 @@ enum _Sheet {
 /// The Push sheet's demo remotes and plans, for the catalogue's Push window (windows.dart).
 RemoteSync demoPushSync() => _DemoSync();
 
-/// A Git switcher's first push (Story 11.22): `main` one commit ahead of an untracked `main@origin`, a new local
+/// A Git switcher's first push: `main` one commit ahead of an untracked `main@origin`, a new local
 /// bookmark `fresh`, and an undescribed @; Track turns `main` into a forward move. The bare, tracked, all and deleted
 /// plans are what the real worker plans (`test/conformance/remote_sync_conformance_test.dart`).
 GitPushResult gitSwitcherPlan(PushRequest request, {required bool tracked}) {
@@ -155,7 +155,7 @@ PushRef _ref(
   statusReason: statusReason,
 );
 
-/// `main` moved forward, with both change ids (Story 11.22); a refused one keeps the move tracking leads to.
+/// `main` moved forward, with both change ids; a refused one keeps the move tracking leads to.
 PushRef _main({
   PushRefStatus status = PushRefStatus.notReached,
   PushPath path = PushPath.push,

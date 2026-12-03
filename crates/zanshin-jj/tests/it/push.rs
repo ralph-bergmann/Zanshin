@@ -731,7 +731,9 @@ fn a_track_preview_outside_a_named_dry_run_is_refused() {
     }
 }
 
-/// A conflicted untracked remote ref has no single commit to compare: no ancestry class.
+/// A conflicted untracked remote ref has no single commit to compare: no ancestry class. Once
+/// tracked, the push refuses the local bookmark as conflicted (the Push sheet's stand-in
+/// `ralphUnclassified` in `app/test/helpers/push_answers.dart` follows both plans).
 #[test]
 fn a_conflicted_untracked_remote_ref_has_no_class() {
     let mut w = world();
@@ -762,6 +764,30 @@ fn a_conflicted_untracked_remote_ref_has_no_class() {
     pollster::block_on(tx.commit("test: conflicted untracked remote")).expect("commit");
     w.reopen();
     assert_eq!(side_row_of_all(&mut w).untracked, None);
+
+    // Tracking merges the conflicted remote target into the local bookmark, so the local bookmark
+    // is the conflicted one: jj checks the local target before the remote one.
+    w.repo.bookmark_track(&["side@origin".to_owned()], &[]).expect("track");
+    let plan = w
+        .push(&GitPushArgs {
+            all: true,
+            dry_run: true,
+            ..Default::default()
+        })
+        .expect("--all plans");
+    let row = plan.remotes[0]
+        .refs
+        .iter()
+        .find(|r| r.name == "side")
+        .expect("side is a candidate of --all");
+    assert_eq!((row.path, row.action.as_deref()), (PushPath::Skip, None));
+    let refusal = row.refusal.as_ref().expect("refused");
+    assert_eq!(refusal.kind, PushRefusalKind::LocalConflicted);
+    assert_eq!(refusal.message, "Bookmark side is conflicted");
+    assert_eq!(
+        refusal.hint.as_deref(),
+        Some("Run `jj bookmark list` to inspect, and use `jj bookmark set` to fix it up.")
+    );
 }
 
 /// `--tracked` without `--deleted` refuses a deleted bookmark; `--deleted` deletes it on the

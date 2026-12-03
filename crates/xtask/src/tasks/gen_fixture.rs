@@ -28,7 +28,8 @@ const AUTHOR_EMAIL: &str = "fixture@zanshin.test";
 const BASE_MILLIS: i64 = 1_000_000_000_000;
 /// `BASE_MILLIS` plus one hour, for jj's `debug.*-timestamp` settings, which pin the operations'
 /// and the rewritten commits' times so a rebuild gives the same ids. After every `sig(n)` the
-/// fixtures use, so a rewritten commit is never older than its parent or its predecessor.
+/// real-shapes fixture uses, so none of its rewritten commits is older than its parent or its
+/// predecessor. The larger fixtures date commits past it; their committed archives predate it.
 const PINNED_TIME: &str = "2001-09-09T02:46:40Z";
 
 /// Arguments for the `gen-fixture` subcommand.

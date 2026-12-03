@@ -12,9 +12,9 @@ const _untracked = PushRefusal(
 );
 
 const _conflicted = PushRefusal(
-  kind: PushRefusalKind.remoteConflicted,
-  message: 'Bookmark main@origin is conflicted',
-  hint: 'Run `jj git fetch` to update the conflicted remote bookmark.',
+  kind: PushRefusalKind.localConflicted,
+  message: 'Bookmark main is conflicted',
+  hint: 'Run `jj bookmark list` to inspect, and use `jj bookmark set` to fix it up.',
 );
 
 const _fresh = PushRefusal(
@@ -43,7 +43,9 @@ PushAnswer ralph(FakeRemoteSync sync) =>
 
 /// Ralph's repository with an untracked `main@origin` whose target is a conflict, not a single commit: the bridge
 /// sends no ancestry class and no move for it (`refused_update` in crates/zanshin-jj/src/push.rs), so the sheet shows
-/// jj's refusal and the Track fix-it. Once tracked, the conflicted remote refuses the push (`classify_ref_push_action`).
+/// jj's refusal and the Track fix-it. Tracking merges the conflicted target into the local `main`, so the push then
+/// refuses the local bookmark as conflicted (`a_conflicted_untracked_remote_ref_has_no_class` in
+/// crates/zanshin-jj/tests/it/push.rs checks both plans against the bridge).
 PushAnswer ralphUnclassified(FakeRemoteSync sync) =>
     (request) => _ralphsPlan(
       request,

@@ -510,8 +510,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(fake.log, contains('track main@origin'));
-      // Tracked, the conflicted main@origin refuses the push as jj does.
-      expect(text(tester, 'push-row-bookmark-main-refused'), startsWith('Bookmark main@origin is conflicted'));
+      // Tracking merged the conflicted main@origin into main, which jj then refuses to push.
+      expect(text(tester, 'push-row-bookmark-main-refused'), startsWith('Bookmark main is conflicted'));
       expect(find.text('Track main@origin'), findsNothing);
       rig.dispose();
       semantics.dispose();

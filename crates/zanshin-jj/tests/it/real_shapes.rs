@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-//! Shapes of the `real-shapes` fixture, read through the crate's own public API:the divergent change and its bookmark, the hidden commit, the tag and the bookmark named
-//! `v1`, the two merges, the immutable commit with a mutable child, and `origin`'s bookmarks.
+//! Shapes of the `real-shapes` fixture, read through the crate's own public API: the divergent
+//! change and its bookmark, the hidden commit, the tag and the bookmark named `v1`, the two
+//! merges, the immutable commit with a mutable child, and `origin`'s bookmarks.
 
 use std::ops::ControlFlow;
 

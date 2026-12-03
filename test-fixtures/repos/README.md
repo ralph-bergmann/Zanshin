@@ -23,7 +23,8 @@ real one has:
   is trunk and immutable; `c3` "Fix parser", a mutable child of `c2`, with the local `main` (one
   ahead of `main@origin`) and the bookmark `v1`, so the tag and the bookmark named `v1` sit on
   different commits.
-- `f1` "Start feature" on `c2` with `feature@origin`, not tracked, and no local `feature`.
+- `f1` "Start feature" on `c2` with `feature@origin`, not tracked, and no local `feature`; jj's
+  default `immutable_heads()` holds untracked remote bookmarks, so `f1` is immutable too.
 - Two sides on `c3` that write `src/parser.rs` differently, and their conflicted merge; a clean
   merge of one side with "Write the guide".
 - A divergent change on `c3`: "Refactor the parser", then a second visible commit with its change
@@ -45,7 +46,7 @@ Two generator runs give byte-identical archives (`xtask`'s
 (`debug.commit-timestamp`, `debug.operation-timestamp`) and the randomness seed are pinned, the
 working-copy state records mtime 0 for every file (`recover` after the checkout), and the tar
 writer sorts its entries and pins every header (time = the base timestamp, owner 0, no owner
-names, mode 0755 for directories and 0644 for files). The internal git repository's
+names, mode 0755 for directories and executables, 0644 for other files). The internal git repository's
 `core.ignorecase` and `core.precomposeunicode` come from the file system the generator runs on,
 so a run on another file system can change those bytes.
 

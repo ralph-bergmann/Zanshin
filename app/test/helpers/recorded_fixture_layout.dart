@@ -82,7 +82,8 @@ RecordedGraphLayout recordedFixtureLayout(String name) {
     edgeParents: _ints(edges, 'parent'),
     edgeKinds: <GraphEdgeKind>[for (final edge in edges) GraphEdgeKind.values.byName(edge['kind']! as String)],
     edgeShapes: <GraphEdgeShape>[for (final edge in edges) GraphEdgeShape.values.byName(edge['shape']! as String)],
-    bucketValues: _ints(buckets, 'value'),
+    // A bucket value is a timestamp in milliseconds, wider than an Int32List holds.
+    bucketValues: <int>[for (final bucket in buckets) bucket['value']! as int],
     bucketFirstRows: _ints(buckets, 'firstRow'),
     bucketLastRows: _ints(buckets, 'lastRow'),
   );

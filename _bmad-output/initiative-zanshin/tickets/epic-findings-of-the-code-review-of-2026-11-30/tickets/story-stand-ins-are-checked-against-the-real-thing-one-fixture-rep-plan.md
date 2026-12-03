@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/project-context.md'
   - '{project-root}/_bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-stand-ins-are-checked-against-the-real-thing-one-fixture-rep.md'
@@ -42,6 +42,13 @@ deferred:
     location: >-
       app/test/helpers/fake_projects.dart
     severity: low
+  - summary: >-
+      A read or a verb that reaches a repository after its close now rejects with `StateError` in the stand-in, as the real handle always did; no test shows how the product's readers take it.
+    evidence: |-
+      Follow-up review pass 2026-12-03: `ProjectSession._read` (app/lib/src/features/projects/project_session.dart) and `UndoTimelineModel` catch only `ZanshinFfiException`, so an unawaited read that lands after `close()` would surface an uncaught `StateError`. Unverified: it needs a test (or trace) that shows a reader can still run after the session closed its repository; if one can, the product needs the fix, not the stand-in.
+    location: >-
+      app/lib/src/features/projects/project_session.dart
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -148,6 +155,9 @@ deferred:
 - Review fix, the bridge rule the corrected fake copies: `network_cancel::a_dry_run_cancelled_before_it_starts_answers_its_plan` (cancel before the call, `dry_run: true`: no failure, `main` planned on both remotes, nothing recorded, no git ran). Red once against a cancel checkpoint added before the dry run's return in `crates/zanshin-jj/src/push.rs`: "assertion failed: outcome.failure.is_none()". Checkpoint taken back (push.rs has no diff), green.
 - Review fix, `push_sheet_model_test.dart`'s Track tests: `switcher` (an unclassified `main` that turned into a forward move after Track, a sequence jj never produces) is replaced by `ralphUnclassified`; after Track the test reads the conflicted remote's refusal and an unsent `main`. The failed-Track tests use `ralphUnclassified` over a sync that never sees a Track.
 - Review fix, timestamps: `debug.*-timestamp` now pin base + 1 hour (after every `sig(n)`), so "Write notes" and `@` are no longer older than `c3` and their hidden predecessor. Fixture regenerated, layout re-recorded.
+- Follow-up pass, `ralphUnclassified`'s answer after Track: `push::a_conflicted_untracked_remote_ref_has_no_class` now also tracks the conflicted ref and plans `--all`. Run once asserting the stand-in's old kind: "assertion `left == right` failed left: LocalConflicted right: RemoteConflicted" (tracking merges the conflicted target into the local bookmark, and jj checks the local target first). The stand-in and the two Track tests now follow the bridge: `localConflicted`, "Bookmark main is conflicted", the `jj bookmark list` hint.
+- Follow-up pass, the recording's reader: the new round trip in `real_shapes_layout_test.dart` ("the layout read back from the recording records the same") ran red against the reader: "Expected: ... "value": 9999936000 ... Actual: ... "value": -733779968" (the bucket's millisecond timestamp went through an `Int32List`). Green after the reader keeps bucket values in a `List<int>`.
+- Follow-up pass, witness check: every entry above names a test that fails on its change. Two changes had none: the reader of the recording (only ids were read back) and `ralphUnclassified`'s tracked answer (no check against the bridge); both have one now (the two entries above).
 
 **Checks run:**
 - `cargo test -p xtask` — 53 passed (includes the determinism test).
@@ -159,6 +169,9 @@ deferred:
 - `cargo make test-app test/features/settings test/features/window` (the other users of `FakeProjectRepos`) — 231 passed.
 - `cargo make --allow-private test-dart-analyze` — 0 findings; `dart format --set-exit-if-changed app` — clean.
 - After the review fixes: `cargo test -p xtask real_shapes` — 1 passed; `cargo test -p zanshin-jj --test it real_shapes::` — 6 passed; `network_cancel::` — 14 passed; regenerated `real-shapes.tar` twice, same `shasum` (60f9f267…), 246784 bytes; clippy and fmt clean; `cargo make test-app test/features/graph/real_shapes_layout_test.dart test/fixtures test/conformance test/features/sync/push_sheet_test.dart` — 98 passed; `test/features/sync/push_sheet_model_test.dart` — 40 passed; dart analyze 0 findings.
+
+- Follow-up pass: `cargo test -p zanshin-jj --test it push::` — 44 passed; `real_shapes::` — 6 passed; `cargo clippy -p zanshin-jj -p xtask --all-targets -- -D warnings` — clean; `cargo fmt --all --check` — clean (after `cargo fmt --all` wrapped one new line); `cargo make test-app test/features/graph/real_shapes_layout_test.dart test/features/sync test/conformance test/widgetbook` — 727 passed; `cargo make --allow-private test-dart-analyze` — 0 findings; `dart format --output=none --set-exit-if-changed .` in `app` — 0 changed.
+- Follow-up pass, the IDE's findings (`member_ordering`, `avoid_long_functions`, `avoid_high_cognitive_complexity`, `prefer_typedefs_for_callbacks`, `specify_nonobvious_*`): the gate's analyze step reports none, before and after this pass; `dart analyze --plugins` on the named files reports none either. The plugins do run on the command line: a probe file with a `void Function(int)` parameter and a public function after a private one got `PREFER_TYPEDEFS_FOR_CALLBACKS` and `MEMBER_ORDERING` (file deleted). The named files have no function-type parameter and `push_sheet_test.dart` has no `eKey`, so the IDE showed findings on code the story later changed. Nothing to fix.
 
 **Determinism notes:** two runs on one machine give the same bytes. The internal git repository's `core.ignorecase` and `core.precomposeunicode` come from the file system the generator runs on, so a run on another file system can change those bytes (test-fixtures/repos/README.md says so). Pinning `debug.*-timestamp` in the shared `make_settings` changes nothing for the committed `.tar.zst` archives, which were not regenerated.
 
@@ -202,6 +215,42 @@ deferred:
   - `[false]` `[reject]` (intent) pinning the timestamps in the shared `make_settings` affects a later `--all` of tiny and medium — those archives were never reproducible (their working-copy commit and operations carry real times); none was regenerated.
   - `[false]` `[reject]` (intent) the catalogue's Git switcher sheet changed visibly — the change is the stand-in's data following jj's plan, which the story asks for; the visual check is already in `deferred:`.
 
+### 2026-12-03 — Review pass (follow-up)
+- verdicts: 32 findings — high 0, medium 6, low 13, false 8, maybe-false 5
+- findings:
+  - `[medium]` `[patch]` (blind) the Push-sheet Track tests run on `ralphUnclassified`, which nothing checks — grouped with the verification-gap row below; fixed there.
+  - `[false]` `[reject]` (blind) no test covers Track turning `main` into a forward move — carried: with a classified row jj's plan shows no Track fix-it; classified forward moves are pumped in "push without thinking about tracking".
+  - `[maybe-false]` `[reject]` (blind) the conformance check skips custom and named plans and drops fields from `_rows` — carried: the intent excludes push modes other than bare, tracked, all and deleted; the projection row was rejected.
+  - `[medium]` `[patch]` (blind) the real-worker dry-run cancel case never holds a dry run — carried: pinned in Rust by `network_cancel::a_dry_run_cancelled_before_it_starts_answers_its_plan` on the first pass.
+  - `[false]` `[reject]` (blind) the config conformance test checks the test's own `onConfigSet` script — carried: the fake stores nothing by design; its own rule has its witness.
+  - `[maybe-false]` `[defer]` (blind) after close the fake now throws `StateError`, which `ProjectSession._read` and `UndoTimelineModel` do not catch — the real handle always threw it, so the stand-in is right; whether a reader can run after close is open; deferred as medium (unverified) with what would settle it.
+  - `[low]` `[patch]` (blind) rewritten doc comments in `app/widgetbook/folders/sync.dart` still name Story 11.22 — dropped from the two rewritten lines.
+  - `[low]` `[patch]` (blind) `PINNED_TIME`'s comment claims it comes after every `sig(n)` of every fixture — the comment now says real-shapes, and that the larger fixtures' archives predate the pin.
+  - `[low]` `[reject]` (blind) nothing ties the committed `real-shapes.tar` to the generator — carried: a byte check fails on other file systems; `real_shapes::` checks the committed content.
+  - `[low]` `[patch]` (blind) README says 0644 for files; executables get 0755 — README corrected.
+  - `[maybe-false]` `[reject]` (blind) "14 commits (one hidden)" undercounts: `init`'s working-copy commit is hidden too — would need a count of the store's commits; if true it is a low doc slip.
+  - `[low]` `[patch]` (blind) README does not say `f1` is immutable — README says jj's default `immutable_heads()` makes it so.
+  - `[low]` `[patch]` (blind) `real_shapes.rs` doc: "API:the" and an over-long line — rewrapped with the space.
+  - `[low]` `[reject]` (blind) fixture paths assume the working directory `app/` — `cargo make test-app` runs there, as `backend_graph_layout_test.dart` already assumes; a resolver is more than a direct fix.
+  - `[low]` `[reject]` (blind) `extract_fixture` silently prefers `.tar` when both archives exist — no fixture has both; a both-exist check is a new guard.
+  - `[low]` `[defer]` (edge) the recording drops `commitIdPrefixLength` — carried: already in `deferred:`.
+  - `[maybe-false]` `[defer]` (edge) the `StateError` reaches readers that catch only `ZanshinFfiException` — same entry as the blind row above.
+  - `[maybe-false]` `[reject]` (edge) custom mode and `gitSwitcherPlan`'s named branch are not compared — carried: the intent excludes custom mode.
+  - `[false]` `[reject]` (edge) the slow-git wrapper runs git first, so the case passes "cancelled" for a push that reached origin — the wrapper follows `slowAfterGit` in `packages/zanshin_core/test/worker/network_operation_test.dart`; the case pins the bridge's answer to a cancel while git runs, which is the fake's rule; the run passed.
+  - `[medium]` `[patch]` (verification-gap) `ralphUnclassified`'s answer after Track is unchecked and likely wrong — confirmed: `push::a_conflicted_untracked_remote_ref_has_no_class` now tracks the ref and was red against `RemoteConflicted` ("left: LocalConflicted right: RemoteConflicted"); the stand-in and both Track tests now read `localConflicted`, "Bookmark main is conflicted" and the `jj bookmark list` hint.
+  - `[medium]` `[patch]` (verification-gap) `recordedFixtureLayout`'s reader is never checked against the recording — added the round trip; it was red ("value": 9999936000 read back as -733779968, an `Int32List` truncation); bucket values now read into a `List<int>`.
+  - `[low]` `[reject]` (verification-gap other) the custom arms give a named untracked `main` skip and no failure, where the bridge aborts — the intent excludes custom mode; no test ticks `main` in custom mode.
+  - `[low]` `[patch]` (verification-gap other) `real_shapes.rs` "API:the" — same fix as the blind row.
+  - `[false]` `[reject]` (intent) the conformance tests do not run on the new fixture — the intent asks for conformance tests against each stand-in and the real thing, not on the fixture; R3 and R4 read the fixture.
+  - `[false]` `[reject]` (intent) the existing equal-id UI fixtures are unchanged — carried.
+  - `[medium]` `[patch]` (intent) the Track tests changed meaning onto an unchecked answer — same fix as the verification-gap row.
+  - `[medium]` `[patch]` (intent) the dry-run cancel evidence sits in the Rust bridge, for a cancel before the start — carried.
+  - `[false]` `[reject]` (intent) the config fake's case checks the test's script — carried.
+  - `[low]` `[reject]` (intent) the fake throws from the `handle` getter, the real handle from the verb — carried.
+  - `[false]` `[reject]` (intent) `make_settings` pins timestamps for every size — carried.
+  - `[false]` `[reject]` (intent) the widgetbook catalogue is treated as a stand-in — the story names `_gitSwitcherPlan` in `widgetbook/folders/sync.dart` among the answers to check.
+  - `[low]` `[reject]` (intent) agreement is checked after a projection — carried.
+
 ## Design Notes
 
 **Fixture DAG** (each commit with pinned signature; several transactions so the op log is real; files so trees differ):
@@ -222,6 +271,7 @@ The real subject is skipped only where `unpinnedJjConfigSkip` applies.
 **Commands:**
 - `cargo test -p xtask` -- the determinism test passes.
 - `cargo test -p zanshin-jj --test it real_shapes::` -- R1 passes.
+- `cargo test -p zanshin-jj --test it push::` -- the conflicted untracked ref, before and after Track, as `ralphUnclassified` feeds it.
 - `cargo test -p test-helpers` and `cargo test -p zanshin-jj --test it` for one module that extracts a `.tar.zst` (e.g. `graph::`) -- existing archives still read.
 - `cargo clippy -p xtask -p test-helpers -p zanshin-jj --all-targets -- -D warnings`; `cargo fmt --all --check`.
 - `cargo make test-app test/fixtures test/conformance test/features/graph/real_shapes_layout_test.dart test/features/graph/graph_card_test.dart test/features/sync test/features/projects test/features/home test/app test/widgetbook` -- all pass.
@@ -261,4 +311,14 @@ Status: built
 - `cargo make --allow-private test-dart-analyze` -- 0 findings; `dart format --set-exit-if-changed .` in `app` -- 0 changed.
 - Not run (gate rule): `cargo make test`, `test-full`, `coverage`.
 
-**Residual risks:** the internal git config's `core.ignorecase` / `core.precomposeunicode` follow the generating file system, so a regeneration elsewhere can move bytes; the catalogue's Git switcher sheet was not checked visually; `ralphUnclassified` stays hand-derived.
+**Follow-up review pass (2026-12-03):** 32 findings (thorough, four lenses): 0 high, 6 medium, 13 low, 8 false, 5 maybe-false. Patched this pass: `ralphUnclassified`'s answer after Track (medium: it said `remoteConflicted`; the bridge says `localConflicted`, now pinned in `push::a_conflicted_untracked_remote_ref_has_no_class`); the recording's reader (medium: a bucket's millisecond timestamp was truncated to 32 bits; a new round-trip test caught it); low: Story references in two rewritten widgetbook comments, `PINNED_TIME`'s comment, README's file modes and `f1`'s immutability, `real_shapes.rs`'s doc line. Carried medium patches from the first pass (the dry-run cancel rule) were not patched again. Deferred: the `StateError` a reader may meet after close (medium, unverified). Rejected, each with its reason in the triage log: the README commit count (unverified, low), the `app/` working directory, the `.tar` preference, the custom-mode arms (excluded by the intent), the slow-git wrapper (false), the fixture-free conformance repositories (false), the widgetbook as a stand-in (false), and the carried rejections. Two earlier `deferred:` items are settled by this pass: the `ralphUnclassified` real check (both its plans are now checked against the bridge) and its cheap-route note. The IDE's analyzer findings are not reported by the gate's analyze step (see Checks run). Follow-up review recommended: false (a follow-up pass patched no high finding; patched counts: medium 2, low 5).
+
+**Files changed (follow-up pass):**
+- `crates/zanshin-jj/tests/it/push.rs` -- the conflicted untracked ref, tracked, is refused as a conflicted local bookmark.
+- `app/test/helpers/push_answers.dart`, `app/test/features/sync/push_sheet_test.dart`, `push_sheet_model_test.dart` -- `ralphUnclassified` after Track follows the bridge.
+- `app/test/helpers/recorded_fixture_layout.dart`, `app/test/features/graph/real_shapes_layout_test.dart` -- bucket values kept whole; the round-trip test.
+- `app/widgetbook/folders/sync.dart`, `crates/xtask/src/tasks/gen_fixture.rs`, `crates/zanshin-jj/tests/it/real_shapes.rs`, `test-fixtures/repos/README.md` -- comment and doc corrections.
+
+**Verification (follow-up pass):** see the last two entries of "Checks run" under Implementation Notes: `push::` 44 passed, `real_shapes::` 6 passed, clippy and fmt clean, `cargo make test-app test/features/graph/real_shapes_layout_test.dart test/features/sync test/conformance test/widgetbook` 727 passed, dart analyze 0 findings, dart format 0 changed. Not run (gate rule): `cargo make test`, `test-full`, `coverage`.
+
+**Residual risks:** the internal git config's `core.ignorecase` / `core.precomposeunicode` follow the generating file system, so a regeneration elsewhere can move bytes; the catalogue's Git switcher sheet was not checked visually; `ralphUnclassified` stays hand-written in Dart, now checked against the bridge in Rust rather than through the real worker; whether a product reader meets the after-close `StateError` is unverified (deferred).

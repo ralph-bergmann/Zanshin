@@ -76,6 +76,10 @@ void main() {
         if (!layout.isDivergent(i) && !layout.isHidden(i) && i != layout.rootIndex) i,
     ].first;
 
+    test('the layout read back from the recording records the same', () {
+      expect(fixtureLayoutJson(layout), fixtureLayoutFile('real-shapes').readAsStringSync());
+    });
+
     test('the recording holds a divergent, a hidden and a plain node', () {
       expect(layout.isDivergent(divergent), isTrue);
       expect(<int>[
