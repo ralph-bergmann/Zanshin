@@ -24,6 +24,8 @@ deferred:
     location: >-
       crates/zanshin-jj/src/revset.rs (RevsetConfig::parse_context)
     severity: low
+    resolved: >-
+      2026-12-03 — fixed (plan-14-1-closing-run, commit 9206d289): the parse context's "now" follows debug.commit-timestamp like the CLI; the `git`-remote half rejected: not observable, a non-Git repo holds no remote refs.
 ---
 
 <intent-contract>
