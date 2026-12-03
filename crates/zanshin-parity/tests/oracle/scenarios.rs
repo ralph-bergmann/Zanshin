@@ -75,6 +75,9 @@ const UNRESOLVABLE_TRUNK: &[Step] = &[Step::Jj(&[
 /// How both repos are created; the CLI's default is colocated.
 pub const GIT_INIT: &[&str] = &["git", "init"];
 
+/// The revset `abandon_relative_date_pinned_timestamp` abandons.
+const PINNED_RELATIVE_DATE: &str = r#"author_date(before:"1 day ago") ~ root()"#;
+
 /// One operation, run through Zanshin in repo A and through the CLI in repo B.
 pub struct Scenario {
     pub id: &'static str,
@@ -957,6 +960,38 @@ pub fn scenarios() -> Vec<Scenario> {
             },
             |_| args(&["abandon"]),
         ),
+        // A relative date revset resolves against `debug.commit-timestamp` when it is set, as the
+        // CLI's `revset_parse_context` does: "1 day ago" is a day before the pinned E, so only D
+        // (pinned a month earlier) matches, not E or the BASE commits authored today.
+        Scenario {
+            setup: &[
+                Step::Jj(&[
+                    "config",
+                    "set",
+                    "--repo",
+                    "debug.commit-timestamp",
+                    "2001-01-01T00:00:00Z",
+                ]),
+                Step::Jj(&["new", "-m", "D"]),
+                Step::Jj(&[
+                    "config",
+                    "set",
+                    "--repo",
+                    "debug.commit-timestamp",
+                    "2001-02-03T04:05:06Z",
+                ]),
+                Step::Jj(&["new", "-m", "E"]),
+            ],
+            ..simple(
+                "abandon_relative_date_pinned_timestamp",
+                |repo, _, _| {
+                    let ids = zanshin_jj::resolve_revset(repo, PINNED_RELATIVE_DATE).expect("resolve the revset");
+                    let result = repo.abandon(&ids);
+                    zanshin_outcome(repo, &result)
+                },
+                |_| args(&["abandon", PINNED_RELATIVE_DATE]),
+            )
+        },
         simple(
             "edit_parent",
             |repo, _, s| {

@@ -75,6 +75,7 @@ parity!(
     new_conflicting_merge => Done,
     abandon_middle => Done,
     abandon_wc => Done,
+    abandon_relative_date_pinned_timestamp => Done,
     edit_parent => Done,
     edit_wc => NoOp,
     edit_discardable_wc => NoOp,
@@ -613,7 +614,7 @@ fn assert_one_test_per_scenario(tests: &[&str], defined: &[&str]) {
 fn every_scenario_has_a_test() {
     let tests: Vec<&str> = SCENARIO_IDS.iter().map(|(id, _)| *id).collect();
     assert_one_test_per_scenario(&tests, &defined_id_list());
-    assert_eq!(SCENARIO_IDS.len(), 519);
+    assert_eq!(SCENARIO_IDS.len(), 520);
 }
 
 #[test]

@@ -1469,6 +1469,29 @@ pub(crate) fn user_email(config: &StackedConfig) -> Result<String, ConfigError> 
     config.get("user.email").map_err(|e| value_error(&e))
 }
 
+/// The effective `debug.commit-timestamp` (`JJ_TIMESTAMP`) of a loaded stack, read as jj-lib's
+/// `UserSettings` reads it (`to_timestamp`, `lib/src/settings.rs:142-154` @ v0.47.1): a string or
+/// a TOML date-time, in RFC 3339. `None` when no layer sets it.
+///
+/// # Errors
+///
+/// - [`ConfigError::Load`] — the value is not a date-time, or out of range.
+pub(crate) fn commit_timestamp(config: &StackedConfig) -> Result<Option<jiff::Timestamp>, ConfigError> {
+    config
+        .get_value_with("debug.commit-timestamp", |value| {
+            let text = match (value.as_str(), value.as_datetime()) {
+                (Some(text), _) => text.to_owned(),
+                (None, Some(datetime)) => datetime.to_string(),
+                (None, None) => return Err(format!("invalid type: {}, expected a date-time", value.type_name()).into()),
+            };
+            let stamp = jj_lib::time_util::parse_from_rfc3339(&text)?;
+            jiff::Timestamp::from_millisecond(stamp.timestamp.0)
+                .map_err(Box::<dyn std::error::Error + Send + Sync>::from)
+        })
+        .optional()
+        .map_err(|e| value_error(&e))
+}
+
 // ── Stack fingerprint ─────────────────────────────────────────────────────────────
 
 /// One file of the stack as the fingerprint sees it: its path, and — when it exists — its

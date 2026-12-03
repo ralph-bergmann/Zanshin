@@ -385,11 +385,12 @@ pub(crate) fn parse_revset(
 }
 
 /// The config-derived inputs of a revset parse, read off ONE effective stack: the revset and
-/// fileset alias maps and `mine()`'s `user.email`.
+/// fileset alias maps, `mine()`'s `user.email` and the pinned `debug.commit-timestamp`.
 pub(crate) struct RevsetConfig {
     aliases_map: RevsetAliasesMap,
     fileset_aliases: FilesetAliasesMap,
     user_email: String,
+    commit_timestamp: Option<jiff::Timestamp>,
 }
 
 impl RevsetConfig {
@@ -410,7 +411,11 @@ impl RevsetConfig {
             // `mine()`'s input comes from the per-call effective config, like the aliases: the CLI
             // reads it per invocation, so an external `jj config set user.email` is seen at once.
             user_email: &self.user_email,
-            current_time: jiff::Zoned::now(),
+            // Date patterns resolve against the pinned commit timestamp when one is set, in the
+            // system time zone (`frontend/src/workspace_env.rs:245-251` @ v0.47.1).
+            current_time: self
+                .commit_timestamp
+                .map_or_else(jiff::Zoned::now, |stamp| stamp.to_zoned(jiff::tz::TimeZone::system())),
             default_ignored_remote: Some("git".as_ref()),
             fileset_aliases_map: &self.fileset_aliases,
             extensions,
@@ -428,7 +433,7 @@ impl RevsetConfig {
 /// # Errors
 ///
 /// - [`ConfigError::Load`] — a layer's `fileset-aliases` or `revset-aliases` is not a table, or
-///   `user.email` is not a string.
+///   `user.email` is not a string, or `debug.commit-timestamp` is not a date-time.
 pub(crate) fn revset_config(config: &StackedConfig, sink: &mut Warnings) -> Result<RevsetConfig, ConfigError> {
     let (fileset_aliases, warnings) = build_aliases_map(config, "fileset-aliases")?;
     sink.record_load(Load::FilesetAliases, warnings);
@@ -439,6 +444,7 @@ pub(crate) fn revset_config(config: &StackedConfig, sink: &mut Warnings) -> Resu
         aliases_map,
         fileset_aliases,
         user_email: crate::config::user_email(config)?,
+        commit_timestamp: crate::config::commit_timestamp(config)?,
     })
 }
 
@@ -1329,6 +1335,48 @@ mod tests {
             super::RevsetError::Config(err).hints(),
             ["Check the config file: /r/config.toml"]
         );
+    }
+
+    /// A pinned `debug.commit-timestamp` — a TOML date-time, as `jj config set` stores it, or a
+    /// string — is the parse context's "now", in the system time zone, as the CLI's
+    /// `revset_parse_context` makes it (`frontend/src/workspace_env.rs:245-251` @ v0.47.1).
+    #[test]
+    fn a_pinned_commit_timestamp_is_the_parse_contexts_now() {
+        for value in ["2001-02-03T04:05:06+07:00", "\"2001-02-03T04:05:06+07:00\""] {
+            let (_tmp, repo, parse_config) = repo_with(&format!("debug.commit-timestamp = {value}\n"));
+            let extensions = jj_lib::revset::RevsetExtensions::default();
+            let path_converter = jj_lib::ui_path::RepoPathUiConverter::Fs {
+                cwd: repo.workspace().workspace_root().to_owned(),
+                base: repo.workspace().workspace_root().to_owned(),
+            };
+            let workspace = super::RevsetWorkspaceContext {
+                path_converter: &path_converter,
+                workspace_name: jj_lib::ref_name::WorkspaceName::DEFAULT,
+            };
+            let now = parse_config.parse_context(&[], &extensions, workspace).current_time;
+            // `Zoned`'s `==` compares only the instant; date patterns also read the zone.
+            assert_eq!(now.time_zone(), &jiff::tz::TimeZone::system(), "{value}");
+            assert_eq!(
+                now,
+                jiff::Timestamp::from_second(981_147_906)
+                    .expect("in range")
+                    .to_zoned(jiff::tz::TimeZone::system()),
+                "{value}"
+            );
+        }
+    }
+
+    /// A `debug.commit-timestamp` that is no date-time is a config error naming the key, as
+    /// jj-lib's `UserSettings` refuses it at the CLI's start-up.
+    #[test]
+    fn a_commit_timestamp_that_is_no_date_time_is_a_config_error() {
+        for value in ["1", "\"yesterday\""] {
+            let toml = format!("user.email = \"\"\ndebug.commit-timestamp = {value}\n");
+            let mut config = jj_lib::config::StackedConfig::empty();
+            config.add_layer(ConfigLayer::parse(ConfigSource::User, &toml).expect("toml"));
+            let reason = reason(revset_config(&config, &mut Warnings::default()));
+            assert!(reason.contains("debug.commit-timestamp"), "{toml}: {reason}");
+        }
     }
 
     /// The builtin alias parses, into both the heads and the set.

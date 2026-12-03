@@ -15,7 +15,7 @@ etcetera = { workspace = true }  # WHY: one call site — `wc_ops.rs`'s `base_ig
 futures = { workspace = true }
 getrandom = { workspace = true }  # WHY: one call site — `config.rs::SecureLayer::create_path` seeds a `ChaCha20Rng` without `rand::make_rng()`'s panic
 gix = { workspace = true }
-jiff = { workspace = true }  # WHY: the "now" jj-lib's revset/template date patterns are resolved against, as the CLI's `jiff::Zoned::now()`
+jiff = { workspace = true }  # WHY: the "now" jj-lib's revset/template date patterns are resolved against, as the CLI's `jiff::Zoned::now()`, or the pinned `debug.commit-timestamp` in the system time zone
 # WHY: jj's own template engine (Story 9.51) — `CommitTemplateLanguage`, `template_builder::parse`,
 # `TemplateRenderer` and the builtin `[template-aliases]` / `templates.*` defaults — so a user's
 # `templates.commit_trailers` / `draft_commit_description` / `new_description` /
