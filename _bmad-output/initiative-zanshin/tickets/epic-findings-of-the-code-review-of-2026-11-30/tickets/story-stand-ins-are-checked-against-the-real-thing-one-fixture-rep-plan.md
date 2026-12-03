@@ -40,6 +40,8 @@ deferred:
     location: >-
       app/test/helpers/recorded_fixture_layout.dart
     severity: low
+    resolved: >-
+      2026-12-03 — fixed (plan-14-24-closing-run, commit 971cc77f): `RecordedGraphLayout` takes optional commit-id prefix lengths; real-shapes.json re-recorded with them.
   - summary: >-
       `FakeProjectRepo.read` logs, counts and awaits `readBehind` before it refuses a read after close; a real closed handle refuses before doing anything.
     evidence: |-
@@ -47,6 +49,8 @@ deferred:
     location: >-
       app/test/helpers/fake_projects.dart
     severity: low
+    resolved: >-
+      2026-12-03 — fixed (plan-14-24-closing-run, commit ac596049): `read` and `trackBookmarks` refuse after close before they wait, count or log; a close asked mid-read still refuses.
   - summary: >-
       A read or a verb that reaches a repository after its close now rejects with `StateError` in the stand-in, as the real handle always did; no test shows how the product's readers take it.
     evidence: |-
@@ -54,6 +58,8 @@ deferred:
     location: >-
       app/lib/src/features/projects/project_session.dart
     severity: medium (unverified)
+    resolved: >-
+      2026-12-03 — rejected (plan-14-24-closing-run): a refresh after dispose gets the StateError, but the session's serial queue catches it and UndoTimelineModel catches every error, so nothing is observable; guard test committed in e3c761c8.
 ---
 
 <intent-contract>
