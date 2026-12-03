@@ -32,7 +32,9 @@ exist yet). `T status` lists the tree; `T mark <ref> <status>` sets a status in 
 or a fix-up run has no ticket, so build-auto writes `_bmad-output/initiative-zanshin/plan-<slug>.md`; take
 that path from the run's report. A plan's frontmatter holds `status` (`built` when the run finished),
 `followup_review_recommended`, `deferred:` (a list of findings with `summary`, `evidence`, `location`,
-`severity`), and the plan body ends with `## Auto Run Result`.
+`severity`), `warnings:` (machine-readable flags such as `oversized` or `multiple-goals`), and the plan body
+ends with `## Auto Run Result`. Build-auto never edits ticket or epic files; the one write it may make to
+another ticket is `tickets.py note` on a later ticket of the same epic that no build has started.
 
 ## Preflight (once, while Ralph is still there)
 
@@ -52,8 +54,11 @@ that path from the run's report. A plan's frontmatter holds `status` (`built` wh
 5. Check each story with `T find <ref>`:
    - a non-zero exit → tell Ralph the ref is unknown; drop it.
    - `status` `done` or `dropped` → tell Ralph; drop it.
-   - `status` `blocked` → show Ralph `blocked_reason`; run it only if he says so, after `T mark <ref>
-     ready-for-dev` (or the status he names).
+   - `status` `blocked` → show Ralph `blocked_reason`; run it only if he says so, after clearing the block
+     as the build-auto contract says: `T mark <ref> draft` to plan again (an intent gap that read the
+     ticket wrongly, or a ticket changed since the halt); `T mark <ref> in-review` once the patch an
+     intent-gap halt saved beside the plan is applied, when its reading was right; or the status Ralph
+     names. Never `ready-for-dev`: it skips the plan and starts implementing.
    - an `after` id that is not done and not earlier in this loop's list → tell Ralph the story would start
      on a missing prerequisite; drop it unless he says otherwise.
    - `hitl: true` → its description names a step that needs Ralph (a design round, a decision). Ask him
@@ -67,6 +72,10 @@ that path from the run's report. A plan's frontmatter holds `status` (`built` wh
    Ralph. Commit what Sofia wrote, if anything is uncommitted (`--no-gpg-sign`, the Co-Authored-By line
    naming this session's model, message `chore(tickets): refine Story <ref>`): build-auto halts on a dirty
    tree.
+   A criterion that changes an epic or ticket file (a constraint's wording, another ticket's text) cannot
+   be met by the story run: build-auto never edits ticket files. Settle each with Ralph now: write it in
+   the refine commit, or, when it may only stand once the story has landed, record its exact text in the
+   story's Notes as "applied by the story loop after the gate"; the loop end applies it.
 7. Tell Ralph the final list and that the loop now runs without him.
 
 From here on, never ask Ralph anything; collect questions for the final report.
@@ -85,6 +94,8 @@ From here on, never ask Ralph anything; collect questions for the final report.
      behaviour, the test and the failure seen without the change, or say in one line that the run changed
      no behaviour. A missing list, or a change of behaviour without an entry, goes into the final report;
      it does not stop the loop.
+   - `warnings:` in the plan's frontmatter → each goes into the final report with the story; it does not
+     stop the loop.
    - No final report, or the plan is still `draft` / `ready-for-dev` / `in-progress` / `in-review` (rate
      limit, cut-off) → dispatch a fresh `story-builder` whose whole intent is the plan's absolute path;
      build-auto resumes it. At most two resumes, then treat it as blocked.
@@ -152,8 +163,9 @@ code):
      gate-stamp` and `cargo make --allow-private gate-sweep`.
 2. **Green** → for every story of this loop whose plan is `built`: `T mark <ref> done`, and tick its box in
    `_bmad-output/next-stories.md` (`- [x]`). A design-round item at the top of that file that a story
-   settled gets ticked too. If `coverage-baseline.txt` changed (the ratchet raises it), stage it too.
-   Commit: `chore(tickets): Stories <refs> done`. Done.
+   settled gets ticked too. A text a story's Notes mark "applied by the story loop after the gate" goes
+   into its epic or ticket file now. If `coverage-baseline.txt` changed (the ratchet raises it), stage it
+   too. Commit: `chore(tickets): Stories <refs> done`. Done.
 3. **Red** → dispatch `story-builder` with the fix-up prompt below, quoting the failing steps and their
    error lines from the log (not the whole log). Check its result as in step 2 of "Per story", then rerun
    the gate (step 1). At most two fix-up runs; still red → stop, leave the stories at `built`, and the
@@ -272,7 +284,8 @@ every failure by its number with what fixed it (commit hash), or why it is still
 One block per story: final status (`done`, `built`, `blocked`) and commits; deferred items counted as
 fixed / rejected / record / covered (with the ticket) / handed on (with the ticket) / for Ralph; follow-up
 review passes run (per plan) and their patched counts; a `followup_review_recommended: true` still set
-after the second pass, with its named risk; changes of behaviour without a witness entry. Then the final
+after the second pass, with its named risk; changes of behaviour without a witness entry; the plan's
+`warnings:`. Then the final
 gate: green or red, its duration, the fix-up runs it needed and their commits, and a raised coverage
 baseline. Then one list of everything waiting for Ralph across all stories — the for-Ralph items with their
 reasons and the plan they sit in, notes `T note` refused, closing-run deferrals, `hitl` items a story
