@@ -23,7 +23,10 @@ deferred:
       `ralphUnclassified` (app/test/helpers/push_answers.dart), the Track fix-it tests' answer, is not checked against a real plan: its shape, an untracked `main@origin` whose target is a conflict, is read from the code (`refused_update` in crates/zanshin-jj/src/push.rs gives no class and no move when either target is not a single commit; jj-core's `classify_ref_push_action` refuses a tracked conflicted remote as `RemoteConflicted`). A conformance case would need a conflicted untracked remote bookmark built through two fetches.
     resolved: >-
       2026-12-03 — record: settled by the follow-up review pass (commit ddce8e2b); `push::a_conflicted_untracked_remote_ref_has_no_class` now tracks the ref and plans the push, and the stand-in answers `localConflicted` like the bridge.
-  - 'The catalogue''s "Git switcher" Push sheet now shows `main` as jj plans it (an untracked ref classified `localAhead`, with the forward move) instead of a plain refusal; the catalogue smoke tests pass, but the visual check with Marionette against the DS card (project-context.md, UI tooling) was not run.'
+  - summary: >-
+      The catalogue's "Git switcher" Push sheet now shows `main` as jj plans it (an untracked ref classified `localAhead`, with the forward move) instead of a plain refusal; the catalogue smoke tests pass, but the visual check with Marionette against the DS card (project-context.md, UI tooling) was not run.
+    resolved: >-
+      2026-12-03 — checked (Ralph's request, after the story loop): with Marionette in the catalogue, `main` reads "move forward from qpvuntsm 4c1d0e2a9b77 to ksxypqwm 9e8f7a6b5c4d" (change id bold, commit id dimmed), is not ticked at first, and once ticked the command shows `jj bookmark track main@origin` above `jj git push --bookmark main`, as the DS card's untracked "ahead" rule says.
   - summary: >-
       `ralphUnclassified` (the Track fix-it answer) can get a real-worker check cheaply.
     evidence: |-
