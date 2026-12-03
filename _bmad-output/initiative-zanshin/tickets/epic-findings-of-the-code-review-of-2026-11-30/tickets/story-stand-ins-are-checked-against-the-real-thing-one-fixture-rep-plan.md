@@ -19,7 +19,10 @@ context:
 warnings: [oversized]
 deferred:
   - 'R8, for the story loop to apply to the epic (a ticket file this run may not write): in C2, replace "Once 14.24 has landed, it also gets a case in the conformance test there." with "A stand-in that has a conformance test (`app/test/conformance/`) also gets the case for that correction in the same story, seen failing against the old stand-in first." project-context.md (Testing Rules) already says so.'
-  - '`ralphUnclassified` (app/test/helpers/push_answers.dart), the Track fix-it tests'' answer, is not checked against a real plan: its shape, an untracked `main@origin` whose target is a conflict, is read from the code (`refused_update` in crates/zanshin-jj/src/push.rs gives no class and no move when either target is not a single commit; jj-core''s `classify_ref_push_action` refuses a tracked conflicted remote as `RemoteConflicted`). A conformance case would need a conflicted untracked remote bookmark built through two fetches.'
+  - summary: >-
+      `ralphUnclassified` (app/test/helpers/push_answers.dart), the Track fix-it tests' answer, is not checked against a real plan: its shape, an untracked `main@origin` whose target is a conflict, is read from the code (`refused_update` in crates/zanshin-jj/src/push.rs gives no class and no move when either target is not a single commit; jj-core's `classify_ref_push_action` refuses a tracked conflicted remote as `RemoteConflicted`). A conformance case would need a conflicted untracked remote bookmark built through two fetches.
+    resolved: >-
+      2026-12-03 — record: settled by the follow-up review pass (commit ddce8e2b); `push::a_conflicted_untracked_remote_ref_has_no_class` now tracks the ref and plans the push, and the stand-in answers `localConflicted` like the bridge.
   - 'The catalogue''s "Git switcher" Push sheet now shows `main` as jj plans it (an untracked ref classified `localAhead`, with the forward move) instead of a plain refusal; the catalogue smoke tests pass, but the visual check with Marionette against the DS card (project-context.md, UI tooling) was not run.'
   - summary: >-
       `ralphUnclassified` (the Track fix-it answer) can get a real-worker check cheaply.
@@ -28,6 +31,8 @@ deferred:
     location: >-
       app/test/helpers/push_answers.dart
     severity: medium
+    resolved: >-
+      2026-12-03 — record: done by the follow-up review pass (commit ddce8e2b), which wrote the conflicted remote ref through jj-lib in `push::a_conflicted_untracked_remote_ref_has_no_class`.
   - summary: >-
       The recorded fixture layout cannot carry commit-id prefix lengths, so a UI test built from it still reads commit prefix 0 (T46).
     evidence: |-
