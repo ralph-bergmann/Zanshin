@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 
 // One set of expectations for a project repository's calls after its close, run against FakeProjectRepo and against a
-// repository WorkerProjectRepos opens on the REAL worker isolate and cdylib: both must refuse them the same way.
+// repository WorkerProjectRepos opens on the REAL worker isolate and cdylib: both must refuse them the same way. The
+// fake-only tests check the fake's own bookkeeping against RepoHandle's rule: it refuses before it sends anything.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -42,6 +44,42 @@ void main() {
     });
 
     cases.forEach((name, run) => test(name, () => run(repo)));
+
+    // Nothing queues behind the handle's running call.
+    test('a read after close is refused before it waits, counts or logs', () async {
+      final repos = FakeProjectRepos();
+      final repo = await repos.open('/repo') as FakeProjectRepo;
+      final behind = <String>[];
+      repos.readBehind = (path) async => behind.add(path);
+      await repo.close();
+
+      await expectLater(repo.read, _closed);
+      expect(behind, isEmpty);
+      expect(repo.reads, 0);
+      expect(repos.log, <String>['open /repo', 'close /repo']);
+    });
+
+    // The real read is several handle calls: one after the close was asked for is refused.
+    test('a read whose close is asked while it waits is refused', () async {
+      final repos = FakeProjectRepos();
+      final repo = await repos.open('/repo') as FakeProjectRepo;
+      final behind = Completer<void>();
+      repos.readBehind = (_) => behind.future;
+      final Future<ProjectReading> read = repo.read();
+      unawaited(repo.close());
+      behind.complete();
+
+      await expectLater(read, _closed);
+    });
+
+    test('trackBookmarks after close is refused before it logs', () async {
+      final repos = FakeProjectRepos();
+      final ProjectRepo repo = await repos.open('/repo');
+      await repo.close();
+
+      await expectLater(() => repo.trackBookmarks(<String>['main@origin']), _closed);
+      expect(repos.log, <String>['open /repo', 'close /repo']);
+    });
   });
 
   group('WorkerProjectRepos (real worker)', () {

@@ -220,10 +220,12 @@ class FakeProjectRepo implements ProjectRepo {
 
   @override
   Future<ProjectReading> read() async {
+    _throwIfClosed();
     await _repos.readBehind?.call(path);
     _repos.log.add('read $path');
     reads++;
     _repos.onRead?.call(this);
+    // The real read is several handle calls: those after a close asked meanwhile are refused.
     _throwIfClosed();
     await _repos.readGate?.future;
     final ZanshinFfiException? failure = _repos.readFailures[path];
@@ -235,8 +237,8 @@ class FakeProjectRepo implements ProjectRepo {
 
   @override
   Future<void> trackBookmarks(List<String> symbols) async {
-    _repos.log.add('track $path ${symbols.join(' ')}');
     _throwIfClosed();
+    _repos.log.add('track $path ${symbols.join(' ')}');
     final ZanshinFfiException? error = trackError;
     if (error != null) {
       throw error;
