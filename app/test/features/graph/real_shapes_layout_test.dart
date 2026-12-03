@@ -5,11 +5,13 @@
 // and commit ids, which differ where jj's do.
 
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/backend_graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
+import 'package:zanshin/src/features/graph/graph_peek.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/render_graph_card.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -18,6 +20,7 @@ import '../../helpers/fixture_repos.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/pinned_jj_config.dart';
 import '../../helpers/recorded_fixture_layout.dart';
+import '../../helpers/shell_host.dart';
 import 'graph_card_test.dart' as card_test;
 
 void main() {
@@ -109,5 +112,15 @@ void main() {
         expect(controller.calls.last, ('select', isDivergent ? commitId : changeId, Rect.zero));
       });
     }
+
+    // The recorded prefix itself is checked against jj by the real-worker test above.
+    testWidgets("the peek shows the commit id: the recording carries jj's commit prefix", (tester) async {
+      final int prefix = layout.commitIdPrefixLengthOf(plain);
+      expect(prefix, greaterThan(0));
+      await tester.pumpWidget(shellHost(Center(child: GraphPeek(data: GraphCardData.of(layout, plain), nowMs: 0))));
+
+      final Text commit = tester.widget<Text>(find.byKey(const ValueKey<String>('peek-commit')));
+      expect(commit.data, layout.commitIdOf(plain).substring(0, math.max(prefix, 8)));
+    });
   });
 }

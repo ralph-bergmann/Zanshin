@@ -392,7 +392,7 @@ class _PeekMeta extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: <Widget>[
         _PeekChangeId(data: d),
-        // A recording carries no commit ids (prefix 0): its key stands in, so nothing shows.
+        // A layout without commit prefixes (prefix 0) shows none: a spec recording's key stands in for its commit id.
         if (commitId != null && !d.isRoot && d.commitPrefixLength > 0)
           Text(
             commitId.substring(0, math.max(d.commitPrefixLength, 8).clamp(0, commitId.length)),

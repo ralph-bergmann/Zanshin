@@ -45,6 +45,7 @@ class RecordedGraphLayout extends GraphLayout {
     this._changeIds,
     this._commitIds,
     Int32List? changeIdPrefixLengths,
+    this._commitIdPrefixLengths,
     this._changeOffsets,
     this._flags,
     this._refs,
@@ -146,6 +147,7 @@ class RecordedGraphLayout extends GraphLayout {
         _fits(layout._changeIds, n) &&
         _fits(layout._commitIds, n) &&
         _fits(layout._givenPrefixLengths, n) &&
+        _fits(layout._commitIdPrefixLengths, n) &&
         _fits(layout._changeOffsets, n) &&
         _fits(layout._flags, n) &&
         _fits(layout._refs, n) &&
@@ -176,6 +178,7 @@ class RecordedGraphLayout extends GraphLayout {
   final List<String>? _changeIds;
   final List<String>? _commitIds;
   final Int32List? _givenPrefixLengths;
+  final Int32List? _commitIdPrefixLengths;
   final List<int?>? _changeOffsets;
   final Uint8List? _flags;
   final List<List<GraphRef>>? _refs;
@@ -262,6 +265,9 @@ class RecordedGraphLayout extends GraphLayout {
 
   @override
   int changeIdPrefixLengthOf(int node) => _prefixLengths[node];
+
+  @override
+  int commitIdPrefixLengthOf(int node) => _commitIdPrefixLengths?[node] ?? super.commitIdPrefixLengthOf(node);
 
   @override
   int? changeOffsetOf(int node) => _changeOffsets?[node];
