@@ -60,6 +60,8 @@ Stories und in den Notes des Epics.
 
 - [ ] **14.22** Tests scheitern an dem, was ihr Name sagt. Nach 14.3, 14.4, 14.5 und 14.17 bis 14.20,
   damit sie keinen Test umschreibt, den ein Fix gerade ändert. Vor 14.13, das sich auf diese Tests stützt.
+- [ ] **14.30** Das Parity-Orakel vergleicht mehr Aspekte (Vorgänger, Signaturen, Art der Ablehnung,
+  Executable-Bit, fehlende Verben). Braucht 14.1 und 14.2.
 
 ### Block 5: Umbauten ohne Verhaltensänderung
 
@@ -84,4 +86,6 @@ Stories und in den Notes des Epics.
 
 ## Irgendwann, ohne Termin
 
+- [ ] **14.31** Der volle Mutationslauf von zanshin-jj (etwa 5 Tage). Ralph startet ihn; vorher den
+  Copy-Modus mit mindestens 10 GB frei prüfen. Braucht 14.23.
 - [ ] **8.1** Ein unsigniertes `Zanshin.app` für die lokale Entwicklung mit `cargo make build`.

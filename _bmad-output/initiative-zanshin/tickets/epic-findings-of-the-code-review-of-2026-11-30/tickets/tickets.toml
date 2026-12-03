@@ -369,6 +369,7 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-7-bridge-and-ffi-close-order-guards-log"
+notes = ["How the graph, bookmarks and settings code takes a repo.handle call after close is not traced — deferred by Story 14.24's closing run (medium, unverified): ProjectSession's serial queue and UndoTimelineModel catch the StateError a closed handle raises; the other product callers of repo.handle.* were not checked (Ralph, 2026-12-03)."]
 
 [[entry]]
 id = 4
@@ -610,6 +611,7 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-22-tests-fail-on-what-their-names-claim"
+notes = ["Four parity scenarios' names disagree with their expected outcome — deferred by Story 14.21: bookmark_set_noop is Done (both sides write a 'point bookmark' operation), undo_no_change is Done (the start-up 'import git head'), file_list_without_working_copy and commit_without_working_copy are Done (in the colocated repo the start-up 'import git head' gives default a new working copy); rename each or change its setup (Ralph, 2026-12-03)."]
 
 [[entry]]
 id = 9
@@ -1039,4 +1041,67 @@ covers = ["R3"]
 after = []
 hitl = false
 risk = "high"
+refine = true
+
+[[entry]]
+id = 30
+type = "story"
+title = "The parity oracle compares more aspects [test]"
+description = '''
+*(Added 2026-12-03, Ralph — the proposal Story 14.21 deferred.)*
+
+**Motivation.** Story 14.21 added five aspects to the oracle (remote bookmarks, remote tags, local tags, conflict labels, the working-copy operation). None showed a divergence over 513 scenarios, so a new aspect is cheap. The aspects 14.21 left out by its scope can still hide a difference between Zanshin and the CLI.
+
+**Scope.**
+1. Compare commit predecessors and signatures (each needs a label scheme of its own).
+2. Compare the operation's hostname and username (`TEST_ENV` pins both today).
+3. Compare the kind of a refusal, beyond the expected outcome `Refused`.
+4. Compare the executable bit in every scenario (T25).
+5. Add scenarios for the verbs and options that have none (report §11.5), where 14.1 and 14.2 did not add them.
+6. Fix a new divergence to match the CLI, or ledger it with its reason.
+
+**Non-goals.** Changing the expected outcome of an existing scenario.
+
+**Depends on.** 14.1 and 14.2, so that their scenarios exist.
+
+**Witnesses.**
+- For each new aspect, a scenario fails against a temporary break that differs only in that aspect.
+
+**Related:** 14.21 (the aspects it added and its cost data), 14.1, 14.2.
+'''
+verify = "For each new aspect, a scenario fails against a temporary break that differs only in that aspect."
+covers = ["R21"]
+after = [1, 2]
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 31
+type = "story"
+title = "The full mutation run of `zanshin-jj` [test]"
+description = '''
+*(Added 2026-12-03, Ralph — the run Story 14.23 left to Ralph.)*
+
+**Motivation.** Story 14.23 built `cargo make mutants` and ran a sample (revert, duplicate, parallelize: 36 mutants, none missed). A full run tests 2,918 mutants: about 5 days at the sample's mix, 13 to 14 days at most. The default copy mode has never finished a run: the sample used `--in-place` because the disk was full.
+
+**Scope.**
+1. Verify the copy mode: `cargo make mutants parallelize` finishes with at least 10 GB free, or the task's docs say why it cannot.
+2. Ralph starts the full run of `zanshin-jj` and keeps its result (`target/mutants`).
+3. Record the run's duration and its missed mutants by file in `docs/mutation-testing.md`.
+4. Sort the missed mutants: those that change what a verb writes, refuses or returns become a follow-up story; each other one gets one line on why it does not matter.
+
+**Non-goals.** The tests the run asks for (a follow-up story); a threshold in the gate; `zanshin-ffi`, `xtask` or the Dart packages.
+
+**Depends on.** 14.23.
+
+**Witnesses.** None: this story runs a tool and writes down its result; it changes no behaviour.
+
+**Related:** 14.23, 14.9, 14.10, 14.11.
+'''
+verify = "docs/mutation-testing.md records the full run's duration and its missed mutants by file."
+covers = ["R23"]
+after = [23]
+hitl = true
+risk = "low"
 refine = true

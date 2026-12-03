@@ -32,6 +32,8 @@ deferred:
     location: >-
       crates/xtask/src/tasks/gate_plan.rs (lints_state)
     severity: low (unverified)
+    resolved: >-
+      2026-12-03 — fixed (Ralph's decision, after the story loop): `analysis_options.yaml` pins `inject_lints` to exactly 0.5.0, so a new version arrives only with a change of that file, which plans every step.
 ---
 
 <intent-contract>

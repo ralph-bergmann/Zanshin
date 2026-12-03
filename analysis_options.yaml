@@ -17,7 +17,8 @@ analyzer:
 
 plugins:
   inject_lints:
-    version: ^0.5.0
+    # WHY: an exact version, so a new plugin version arrives only with this file's change, which the gate sees.
+    version: 0.5.0
     diagnostics:
       avoid_asynchronous_on_inject: true
       avoid_constructing_injected_class: true

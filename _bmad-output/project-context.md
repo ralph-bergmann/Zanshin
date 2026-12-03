@@ -418,6 +418,11 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 - A test against the real worker uses arguments that differ from jj's defaults. A
   squash from `@` into its parent that moves the only changed file passes with every
   argument dropped.
+- Mutation testing runs on demand, never in the gate (Ralph 2026-12-03, Story 14.23):
+  `cargo make mutants [module]` mutates `zanshin-jj`; its settings are in
+  `.cargo/mutants.toml`, and `docs/mutation-testing.md` says how to run and read it.
+  A missed mutant that changes what a verb writes, refuses or returns gets a test that
+  catches it; any other missed mutant gets a line saying why it does not matter.
 
 **Coverage ratchet (local-only; part of `cargo make test`):**
 - `cargo make coverage` measures **Rust** line coverage — the source-level union
