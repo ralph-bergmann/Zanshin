@@ -589,6 +589,20 @@ void main() {
     expect(repos.repoAt('/r/a').closed, isTrue);
   });
 
+  test('a refresh still queued when the session is disposed raises nothing from the closed repository', () async {
+    final local = ProjectSession(registry: registry, repos: repos);
+    await local.open('/r/a');
+    // The refresh is unawaited: the closed repository's StateError would reach the zone unless the queue takes it.
+    final uncaught = <Object>[];
+    await runZonedGuarded(() async {
+      local
+        ..refresh()
+        ..dispose();
+      await Future<void>.delayed(Duration.zero);
+    }, (error, _) => uncaught.add(error));
+    expect(uncaught, isEmpty);
+  });
+
   group('Story 11.6: placement, canonical paths and adding', () {
     test('a new path opens at its placement; the open outcome carries no warnings', () async {
       final String group = await registry.addGroup('G');
