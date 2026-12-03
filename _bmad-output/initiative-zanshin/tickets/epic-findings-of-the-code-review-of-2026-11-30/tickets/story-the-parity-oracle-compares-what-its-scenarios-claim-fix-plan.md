@@ -3,7 +3,7 @@ title: 'The parity oracle compares what its scenarios claim'
 type: bugfix
 ticket: '21'
 created: '2026-12-02'
-status: built
+status: done
 baseline_revision: '30953c2862008c43bece770842ea919cfb477092'
 route: full
 route_source: auto

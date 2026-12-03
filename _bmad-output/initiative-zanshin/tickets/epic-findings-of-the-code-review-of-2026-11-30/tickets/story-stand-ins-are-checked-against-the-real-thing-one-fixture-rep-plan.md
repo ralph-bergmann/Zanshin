@@ -3,7 +3,7 @@ title: 'Stand-ins are checked against the real thing; one fixture repository lik
 type: chore
 ticket: '24'
 created: '2026-12-03'
-status: built
+status: done
 baseline_revision: '5ec71df70c7938c1224558e2f9af9711e07d3237'
 route: full
 route_source: auto

@@ -29,12 +29,12 @@ Stories und in den Notes des Epics.
 
 ### Block 2: die Prüfwerkzeuge schärfen, bevor die übrigen Fixes ihre Nachweise schreiben
 
-- [ ] **14.8** Das Gate sieht das Lint-Plugin, Swift und neue Advisories.
-- [ ] **14.21** Parity-Orakel: erwartetes Ergebnis je Szenario, mehr Aspekte. Vor 14.1 und 14.2, deren
+- [x] **14.8** Das Gate sieht das Lint-Plugin, Swift und neue Advisories.
+- [x] **14.21** Parity-Orakel: erwartetes Ergebnis je Szenario, mehr Aspekte. Vor 14.1 und 14.2, deren
   Szenarien das nutzen.
-- [ ] **14.23** Mutationstests für zanshin-jj als `cargo make mutants`. Vor 14.9 bis 14.11, die sich auf
+- [x] **14.23** Mutationstests für zanshin-jj als `cargo make mutants`. Vor 14.9 bis 14.11, die sich auf
   die Rust-Tests stützen.
-- [ ] **14.24** Attrappen gegen das Echte prüfen; ein Fixture-Repository wie ein echtes (divergenter
+- [x] **14.24** Attrappen gegen das Echte prüfen; ein Fixture-Repository wie ein echtes (divergenter
   Change, Tag und Bookmark mit einem Namen, Konflikt). Braucht 14.3, 14.18 und 14.20 für die ersten
   Fälle. Vor 14.4, 14.5, 14.17 und 14.19, die das Fixture nutzen.
 

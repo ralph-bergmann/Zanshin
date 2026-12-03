@@ -3,7 +3,7 @@ title: 'The gate sees the lint plugin, Swift and new advisories'
 type: bugfix
 ticket: '8'
 created: '2026-12-02'
-status: built
+status: done
 baseline_revision: '0d37fcf1e4d95d4f68d390c574f31d354c81e4b1'
 route: full
 route_source: auto

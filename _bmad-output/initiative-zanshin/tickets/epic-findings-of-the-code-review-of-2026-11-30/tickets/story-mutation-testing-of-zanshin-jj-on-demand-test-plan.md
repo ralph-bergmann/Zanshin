@@ -3,7 +3,7 @@ title: 'Mutation testing of zanshin-jj, on demand'
 type: chore
 ticket: '23'
 created: '2026-12-02'
-status: built
+status: done
 baseline_revision: 'b210349d2d2ef1ef54f887c6aa0ee88dfe3ac215'
 route: full
 route_source: auto
