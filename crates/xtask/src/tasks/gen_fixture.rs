@@ -5,13 +5,15 @@ use std::sync::Arc;
 
 use clap::{ArgGroup, Args};
 use jj_lib::backend::{CommitId, CopyId, MillisSinceEpoch, Signature, Timestamp, TreeValue};
+use jj_lib::commit::Commit;
 use jj_lib::config::{ConfigLayer, ConfigSource, StackedConfig};
 use jj_lib::merged_tree::MergedTree;
 use jj_lib::merged_tree_builder::MergedTreeBuilder;
-use jj_lib::op_store::RefTarget;
-use jj_lib::ref_name::RefNameBuf;
+use jj_lib::op_store::{RefTarget, RemoteRef, RemoteRefState};
+use jj_lib::ref_name::{RefNameBuf, RemoteNameBuf, RemoteRefSymbol};
 use jj_lib::repo::{ReadonlyRepo, Repo as _};
 use jj_lib::repo_path::RepoPathBuf;
+use jj_lib::rewrite::merge_commit_trees;
 use jj_lib::settings::UserSettings;
 use jj_lib::store::Store;
 use jj_lib::transaction::Transaction;
@@ -24,6 +26,10 @@ const AUTHOR_NAME: &str = "Fixture";
 const AUTHOR_EMAIL: &str = "fixture@zanshin.test";
 // Fixed base timestamp: ~2001-09-09 01:46:40 UTC (Unix epoch + 1e12 ms)
 const BASE_MILLIS: i64 = 1_000_000_000_000;
+/// `BASE_MILLIS` plus one hour, for jj's `debug.*-timestamp` settings, which pin the operations'
+/// and the rewritten commits' times so a rebuild gives the same ids. After every `sig(n)` the
+/// fixtures use, so a rewritten commit is never older than its parent or its predecessor.
+const PINNED_TIME: &str = "2001-09-09T02:46:40Z";
 
 /// Arguments for the `gen-fixture` subcommand.
 #[derive(Args, Clone, Copy)]
@@ -43,14 +49,19 @@ enum FixtureSize {
     Tiny,
     Medium,
     Large,
+    /// A small repository with the shapes real ones have: divergence, hidden commits,
+    /// conflicts, merges, immutable commits and a remote.
+    RealShapes,
 }
 
 pub fn run(args: GenFixtureArgs) -> Result<(), BoxError> {
+    let out_dir = output_dir();
     if args.all {
-        generate(FixtureSize::Tiny)?;
-        generate(FixtureSize::Medium)?;
+        generate(FixtureSize::Tiny, &out_dir)?;
+        generate(FixtureSize::Medium, &out_dir)?;
+        generate(FixtureSize::RealShapes, &out_dir)?;
     } else if let Some(size) = args.size {
-        generate(size)?;
+        generate(size, &out_dir)?;
     } else {
         // The clap ArgGroup already guarantees exactly one of --size/--all is set; this arm
         // keeps that invariant local and fail-loud should the attribute ever be weakened.
@@ -64,10 +75,11 @@ fn fixture_name(size: FixtureSize) -> &'static str {
         FixtureSize::Tiny => "tiny-3-commits",
         FixtureSize::Medium => "medium-1k-commits",
         FixtureSize::Large => "large-10k-commits",
+        FixtureSize::RealShapes => "real-shapes",
     }
 }
 
-fn generate(size: FixtureSize) -> Result<(), BoxError> {
+fn generate(size: FixtureSize, out_dir: &Path) -> Result<PathBuf, BoxError> {
     let name = fixture_name(size);
     println!("Generating {name}...");
 
@@ -77,7 +89,7 @@ fn generate(size: FixtureSize) -> Result<(), BoxError> {
     let settings = make_settings()?;
     // WHY: `gix::hash::Kind::Sha1` mirrors jj's own `git.object-hash` default, so regenerated
     // fixtures keep the same object hashes as the committed ones.
-    let (_workspace, repo) = pollster::block_on(Workspace::init_internal_git(
+    let (mut workspace, repo) = pollster::block_on(Workspace::init_internal_git(
         &settings,
         &workspace_root,
         jj_lib::ref_name::WorkspaceName::DEFAULT,
@@ -88,16 +100,24 @@ fn generate(size: FixtureSize) -> Result<(), BoxError> {
         FixtureSize::Tiny => build_tiny(&repo)?,
         FixtureSize::Medium => build_medium(&repo)?,
         FixtureSize::Large => build_large(&repo)?,
+        FixtureSize::RealShapes => build_real_shapes(&mut workspace, &repo)?,
     }
 
-    let out_dir = output_dir();
-    std::fs::create_dir_all(&out_dir)?;
-    let archive_path = out_dir.join(format!("{name}.tar.zst"));
-    archive_workspace(&workspace_root, &archive_path)?;
+    std::fs::create_dir_all(out_dir)?;
+    let archive_path = if matches!(size, FixtureSize::RealShapes) {
+        // Plain tar: the system `tar` reads it without an external `zstd`.
+        let archive_path = out_dir.join(format!("{name}.tar"));
+        archive_workspace_pinned(&workspace_root, &archive_path)?;
+        archive_path
+    } else {
+        let archive_path = out_dir.join(format!("{name}.tar.zst"));
+        archive_workspace(&workspace_root, &archive_path)?;
+        archive_path
+    };
 
     let size_bytes = std::fs::metadata(&archive_path)?.len();
     println!("  → {} ({size_bytes} bytes)", archive_path.display());
-    Ok(())
+    Ok(archive_path)
 }
 
 // CARGO_MANIFEST_DIR is crates/xtask/; two parents up is the workspace root.
@@ -123,6 +143,8 @@ fn make_settings() -> Result<UserSettings, BoxError> {
         hostname = "zanshin.test"
         [debug]
         randomness-seed = 42
+        commit-timestamp = "{PINNED_TIME}"
+        operation-timestamp = "{PINNED_TIME}"
         "#
     );
     let mut config = StackedConfig::with_defaults();
@@ -337,6 +359,270 @@ fn build_large(repo: &Arc<ReadonlyRepo>) -> Result<(), BoxError> {
     Ok(())
 }
 
+/// Writes a tree holding exactly `files` (repo-relative path, content), from an empty base.
+fn file_tree(store: &Arc<Store>, files: &[(&str, &str)]) -> Result<MergedTree, BoxError> {
+    let mut builder = MergedTreeBuilder::new(store.empty_merged_tree());
+    for (path, content) in files {
+        let path = RepoPathBuf::from_internal_string(*path)?;
+        let mut reader = content.as_bytes();
+        let id = pollster::block_on(store.write_file(&path, &mut reader))?;
+        builder.set_or_remove(
+            path,
+            Some(TreeValue::File {
+                id,
+                executable: false,
+                copy_id: CopyId::placeholder(),
+            }),
+        );
+    }
+    Ok(pollster::block_on(builder.write_tree())?)
+}
+
+fn commit_with_tree(
+    tx: &mut Transaction,
+    parents: Vec<CommitId>,
+    tree: MergedTree,
+    commit_index: u32,
+    description: &str,
+) -> Result<Commit, BoxError> {
+    let s = sig(commit_index);
+    Ok(pollster::block_on(
+        tx.repo_mut()
+            .new_commit(parents, tree)
+            .set_author(s.clone())
+            .set_committer(s)
+            .set_description(description)
+            .write(),
+    )?)
+}
+
+fn commit_with_files(
+    tx: &mut Transaction,
+    parents: &[&Commit],
+    files: &[(&str, &str)],
+    commit_index: u32,
+    description: &str,
+) -> Result<Commit, BoxError> {
+    let tree = file_tree(tx.repo().store(), files)?;
+    let parents = parents.iter().map(|c| c.id().clone()).collect();
+    commit_with_tree(tx, parents, tree, commit_index, description)
+}
+
+const README: (&str, &str) = ("README.md", "# Real shapes\n");
+const PARSER_V1: (&str, &str) = ("src/parser.rs", "fn parse() {}\n");
+const PARSER_V2: (&str, &str) = ("src/parser.rs", "fn parse() -> bool { true }\n");
+
+/// Builds the shapes a real repository has and a test fixture rarely does (listed in
+/// test-fixtures/repos/README.md), over several operations so the op log is a real one.
+fn build_real_shapes(workspace: &mut Workspace, repo: &Arc<ReadonlyRepo>) -> Result<(), BoxError> {
+    let (repo, c3) = build_trunk_and_origin(repo)?;
+    let repo = build_merges(&repo, &c3)?;
+    let repo = build_divergent(&repo, &c3)?;
+    build_notes_and_check_out(workspace, &repo, &c3)
+}
+
+/// Trunk on `origin`: `main@origin` is tracked and behind the local `main`; `feature@origin` is
+/// not tracked and has no local bookmark. The tag `v1` and the bookmark `v1` differ. Returns the
+/// head repo and `c3`, the local `main`.
+fn build_trunk_and_origin(repo: &Arc<ReadonlyRepo>) -> Result<(Arc<ReadonlyRepo>, Commit), BoxError> {
+    let origin: RemoteNameBuf = "origin".into();
+    let mut tx = repo.start_transaction();
+    let root = tx.repo().store().root_commit();
+    let c1 = commit_with_files(&mut tx, &[&root], &[README], 1, "Initial commit")?;
+    let c2 = commit_with_files(&mut tx, &[&c1], &[README, PARSER_V1], 2, "Add parser")?;
+    let c3 = commit_with_files(&mut tx, &[&c2], &[README, PARSER_V2], 3, "Fix parser")?;
+    let f1 = commit_with_files(
+        &mut tx,
+        &[&c2],
+        &[README, PARSER_V1, ("src/feature.rs", "fn feature() {}\n")],
+        4,
+        "Start feature",
+    )?;
+    jj_lib::git::add_remote(tx.repo_mut(), &origin, "https://example.invalid/real-shapes.git", None)?;
+    for (name, target, state) in [
+        ("main", &c2, RemoteRefState::Tracked),
+        ("feature", &f1, RemoteRefState::New),
+    ] {
+        let name: RefNameBuf = name.into();
+        tx.repo_mut().set_remote_bookmark(
+            RemoteRefSymbol {
+                name: &name,
+                remote: &origin,
+            },
+            RemoteRef {
+                target: RefTarget::normal(target.id().clone()),
+                state,
+            },
+        );
+    }
+    let mut_repo = tx.repo_mut();
+    mut_repo.set_local_bookmark_target(&RefNameBuf::from("main"), RefTarget::normal(c3.id().clone()));
+    mut_repo.set_local_bookmark_target(&RefNameBuf::from("v1"), RefTarget::normal(c3.id().clone()));
+    mut_repo.set_local_tag_target(&RefNameBuf::from("v1"), RefTarget::normal(c1.id().clone()));
+    let repo = pollster::block_on(tx.commit("gen-fixture: trunk and origin"))?;
+    Ok((repo, c3))
+}
+
+/// Two sides on `c3` writing one file differently and their conflicted merge; a clean merge.
+fn build_merges(repo: &Arc<ReadonlyRepo>, c3: &Commit) -> Result<Arc<ReadonlyRepo>, BoxError> {
+    let mut tx = repo.start_transaction();
+    let s1 = commit_with_files(
+        &mut tx,
+        &[c3],
+        &[README, ("src/parser.rs", "fn parse() -> bool { false }\n")],
+        5,
+        "Parse strictly",
+    )?;
+    let s2 = commit_with_files(
+        &mut tx,
+        &[c3],
+        &[README, ("src/parser.rs", "fn parse() -> u8 { 2 }\n")],
+        6,
+        "Parse to a number",
+    )?;
+    let conflicted = pollster::block_on(merge_commit_trees(tx.repo(), &[s1.clone(), s2.clone()]))?;
+    commit_with_tree(
+        &mut tx,
+        vec![s1.id().clone(), s2.id().clone()],
+        conflicted,
+        7,
+        "Merge both parsers",
+    )?;
+    let docs = commit_with_files(
+        &mut tx,
+        &[c3],
+        &[README, PARSER_V2, ("docs/guide.md", "# Guide\n")],
+        8,
+        "Write the guide",
+    )?;
+    let clean = pollster::block_on(merge_commit_trees(tx.repo(), &[s1.clone(), docs.clone()]))?;
+    commit_with_tree(
+        &mut tx,
+        vec![s1.id().clone(), docs.id().clone()],
+        clean,
+        9,
+        "Merge the guide",
+    )?;
+    Ok(pollster::block_on(tx.commit("gen-fixture: merges"))?)
+}
+
+/// A divergent change on `c3`: a second visible commit with the first one's change id, in a later
+/// operation, holding the bookmark `refactor`.
+fn build_divergent(repo: &Arc<ReadonlyRepo>, c3: &Commit) -> Result<Arc<ReadonlyRepo>, BoxError> {
+    let mut tx = repo.start_transaction();
+    let refactor_files = |body: &'static str| [README, PARSER_V2, ("src/refactor.rs", body)];
+    let first = commit_with_files(
+        &mut tx,
+        &[c3],
+        &refactor_files("fn refactor() {}\n"),
+        10,
+        "Refactor the parser",
+    )?;
+    let repo = pollster::block_on(tx.commit("gen-fixture: refactor"))?;
+    let mut tx = repo.start_transaction();
+    let twin_tree = file_tree(tx.repo().store(), &refactor_files("fn refactor() -> bool { true }\n"))?;
+    let s = sig(11);
+    let twin = pollster::block_on(
+        tx.repo_mut()
+            .new_commit(vec![c3.id().clone()], twin_tree)
+            .set_change_id(first.change_id().clone())
+            .set_author(s.clone())
+            .set_committer(s)
+            .set_description("Refactor the parser again")
+            .write(),
+    )?;
+    tx.repo_mut()
+        .set_local_bookmark_target(&RefNameBuf::from("refactor"), RefTarget::normal(twin.id().clone()));
+    Ok(pollster::block_on(tx.commit("gen-fixture: divergent refactor"))?)
+}
+
+/// A commit on `c3` re-described in a later operation, so its first version is hidden; `@`, an
+/// empty change on it, written to disk.
+fn build_notes_and_check_out(workspace: &mut Workspace, repo: &Arc<ReadonlyRepo>, c3: &Commit) -> Result<(), BoxError> {
+    let mut tx = repo.start_transaction();
+    let notes = commit_with_files(
+        &mut tx,
+        &[c3],
+        &[README, PARSER_V2, ("NOTES.md", "notes\n")],
+        12,
+        "Draft notes",
+    )?;
+    let repo = pollster::block_on(tx.commit("gen-fixture: notes"))?;
+    let mut tx = repo.start_transaction();
+    let described = pollster::block_on(
+        tx.repo_mut()
+            .rewrite_commit(&notes)
+            .set_description("Write notes")
+            .write(),
+    )?;
+    pollster::block_on(tx.repo_mut().rebase_descendants())?;
+    let repo = pollster::block_on(tx.commit("gen-fixture: describe notes"))?;
+
+    let mut tx = repo.start_transaction();
+    let wc = pollster::block_on(
+        tx.repo_mut()
+            .check_out(workspace.workspace_name().to_owned(), &described),
+    )?;
+    // Checking out abandons the empty working-copy commit `init` made.
+    pollster::block_on(tx.repo_mut().rebase_descendants())?;
+    let repo = pollster::block_on(tx.commit("gen-fixture: check out"))?;
+    let op_id = repo.op_id().clone();
+    pollster::block_on(workspace.check_out(op_id.clone(), None, &wc))?;
+    // The checkout recorded each file's real mtime; `recover` records mtime 0 and size 0
+    // instead, so the working-copy state is the same on every run.
+    let mut locked = pollster::block_on(workspace.start_working_copy_mutation())?;
+    pollster::block_on(locked.locked_wc().recover(&wc))?;
+    pollster::block_on(locked.finish(op_id))?;
+    Ok(())
+}
+
+/// Writes `workspace_root` as a plain tar whose bytes depend on the files' contents only:
+/// entries sorted, every header's time, owner and mode pinned.
+fn archive_workspace_pinned(workspace_root: &Path, archive_path: &Path) -> Result<(), BoxError> {
+    // As `archive_workspace`: a sibling temp file renamed into place, so an interrupted run never
+    // leaves a truncated archive behind.
+    let mut tmp_path = archive_path.as_os_str().to_owned();
+    tmp_path.push(".tmp");
+    let tmp_path = PathBuf::from(tmp_path);
+    let mut builder = tar::Builder::new(std::fs::File::create(&tmp_path)?);
+    append_sorted(&mut builder, workspace_root, Path::new(""))?;
+    builder.into_inner()?.sync_all()?;
+    std::fs::rename(&tmp_path, archive_path)?;
+    Ok(())
+}
+
+/// Appends the entries below `root.join(relative)`, each directory before its contents.
+fn append_sorted(builder: &mut tar::Builder<std::fs::File>, root: &Path, relative: &Path) -> Result<(), BoxError> {
+    let mut children: Vec<_> = std::fs::read_dir(root.join(relative))?
+        .map(|entry| entry.map(|e| e.file_name()))
+        .collect::<Result<_, _>>()?;
+    children.sort();
+    for name in children {
+        let path = relative.join(name);
+        let metadata = std::fs::symlink_metadata(root.join(&path))?;
+        let mut header = tar::Header::new_gnu();
+        header.set_mtime(u64::try_from(BASE_MILLIS / 1000)?);
+        header.set_uid(0);
+        header.set_gid(0);
+        if metadata.is_dir() {
+            header.set_entry_type(tar::EntryType::Directory);
+            header.set_mode(0o755);
+            header.set_size(0);
+            builder.append_data(&mut header, &path, std::io::empty())?;
+            append_sorted(builder, root, &path)?;
+        } else if metadata.is_file() {
+            let executable = std::os::unix::fs::PermissionsExt::mode(&metadata.permissions()) & 0o111;
+            header.set_entry_type(tar::EntryType::Regular);
+            header.set_mode(if executable == 0 { 0o644 } else { 0o755 });
+            header.set_size(metadata.len());
+            builder.append_data(&mut header, &path, std::fs::File::open(root.join(&path))?)?;
+        } else {
+            return Err(format!("{} is neither a file nor a directory", path.display()).into());
+        }
+    }
+    Ok(())
+}
+
 fn archive_workspace(workspace_root: &Path, archive_path: &Path) -> Result<(), BoxError> {
     // Write to a sibling temp file and atomically rename into place, so an interrupted or
     // concurrent run can never leave a truncated `.tar.zst` behind (the output path is fixed
@@ -353,4 +639,39 @@ fn archive_workspace(workspace_root: &Path, archive_path: &Path) -> Result<(), B
     encoder.finish()?.sync_all()?;
     std::fs::rename(&tmp_path, archive_path)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read as _;
+
+    use super::*;
+
+    #[test]
+    fn real_shapes_builds_byte_identical_archives() {
+        let (first, second) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        let read = |dir: &TempDir| std::fs::read(generate(FixtureSize::RealShapes, dir.path()).unwrap()).unwrap();
+        let (a, b) = (read(&first), read(&second));
+        assert!(a == b, "the archives differ at {}", first_difference(&a, &b));
+    }
+
+    /// The first entry whose header or content differs between two tar archives.
+    fn first_difference(a: &[u8], b: &[u8]) -> String {
+        let (mut left, mut right) = (tar::Archive::new(a), tar::Archive::new(b));
+        let mut left = left.entries().unwrap();
+        let mut right = right.entries().unwrap();
+        loop {
+            let (Some(l), Some(r)) = (left.next(), right.next()) else {
+                return "the end: one archive holds more entries or padding".to_owned();
+            };
+            let (mut l, mut r) = (l.unwrap(), r.unwrap());
+            let path = l.path().unwrap().display().to_string();
+            let (mut lc, mut rc) = (Vec::new(), Vec::new());
+            l.read_to_end(&mut lc).unwrap();
+            r.read_to_end(&mut rc).unwrap();
+            if l.header().as_bytes() != r.header().as_bytes() || lc != rc {
+                return format!("{path} (other side: {})", r.path().unwrap().display());
+            }
+        }
+    }
 }

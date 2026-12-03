@@ -29,7 +29,8 @@ pub struct FixtureHandle {
 
 /// Extracts the named fixture archive into a fresh temp directory and returns a handle.
 ///
-/// `name` must match a file under `test-fixtures/repos/<name>.tar.zst` at the workspace root.
+/// `name` must match a file under `test-fixtures/repos/` at the workspace root: `<name>.tar`
+/// when it exists, else `<name>.tar.zst`.
 /// The archive is located via `CARGO_MANIFEST_DIR` so this works regardless of which crate's
 /// integration tests call it.
 ///
@@ -48,19 +49,23 @@ pub fn extract_fixture(name: &str) -> Result<FixtureHandle, Box<dyn std::error::
         .parent()
         .expect("crates has a parent (workspace root)");
 
-    let archive_path = workspace_root
-        .join("test-fixtures")
-        .join("repos")
-        .join(format!("{name}.tar.zst"));
+    let repos = workspace_root.join("test-fixtures").join("repos");
+    let plain = repos.join(format!("{name}.tar"));
+    let archive_path = if plain.exists() {
+        plain
+    } else {
+        repos.join(format!("{name}.tar.zst"))
+    };
 
     let archive_file = std::fs::File::open(&archive_path)
         .map_err(|e| format!("cannot open fixture archive {}: {e}", archive_path.display()))?;
 
-    let decoder = zstd::Decoder::new(archive_file)?;
-    let mut archive = tar::Archive::new(decoder);
-
     let temp = TempDir::new()?;
-    archive.unpack(temp.path())?;
+    if archive_path.extension().is_some_and(|e| e == "zst") {
+        tar::Archive::new(zstd::Decoder::new(archive_file)?).unpack(temp.path())?;
+    } else {
+        tar::Archive::new(archive_file).unpack(temp.path())?;
+    }
 
     let path = temp.path().to_path_buf();
     Ok(FixtureHandle { _temp: temp, path })

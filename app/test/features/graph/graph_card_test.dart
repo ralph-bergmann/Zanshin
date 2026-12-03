@@ -98,6 +98,7 @@ Future<RenderGraphCard> pumpCard(
   WidgetTester tester,
   GraphLayout layout,
   GraphCardController controller, {
+  int node = 0,
   double width = 240,
   bool detailed = true,
   ZsAppearance appearance = const ZsAppearance(),
@@ -120,7 +121,7 @@ Future<RenderGraphCard> pumpCard(
               child: SizedBox(
                 width: width + 2 * graphCardOverhang,
                 height: (detailed ? 62 : 40) + 2 * graphCardOverhang,
-                child: GraphCard(layout: layout, node: 0, controller: controller),
+                child: GraphCard(layout: layout, node: node, controller: controller),
               ),
             ),
           ),

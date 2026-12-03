@@ -1,1 +1,2 @@
 test-fixtures/**/*.tar.zst binary
+test-fixtures/**/*.tar binary

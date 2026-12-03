@@ -9,6 +9,7 @@ import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../../helpers/fake_remote_sync.dart';
+import '../../helpers/push_answers.dart';
 
 const ({PushRefKind kind, String name}) _main = (kind: PushRefKind.bookmark, name: 'main');
 const ({PushRefKind kind, String name}) _wip = (kind: PushRefKind.bookmark, name: 'wip');
@@ -299,7 +300,10 @@ void main() {
       expect(out, hasLength(4), reason: "the four modes' dry runs");
 
       model.dispose();
+      // As the bridge: a cancelled dry run runs on and answers its plan.
+      sync.dryRunGate!.complete();
       await load;
+      await pumpEventQueue();
       expect(sync.log.skip(out.length), <String>[for (final String entry in out) 'cancel $entry']);
     });
   });
@@ -326,47 +330,36 @@ void main() {
       hint: 'Run `jj bookmark track main@origin` to import the remote bookmark.',
     );
 
-    /// A Git switcher's repository: `main` skipped beside an untracked `main@origin` until it is tracked.
-    PushAnswer switcher(ValueGetter<bool> tracked) =>
-        (request) => pushResult(
-          <String, List<PushRef>>{
-            'origin': <PushRef>[
-              if (tracked())
-                pushRef('main')
-              else
-                pushRef(
-                  'main',
-                  action: null,
-                  actionKind: null,
-                  path: PushPath.skip,
-                  refusal: untracked,
-                  explicitRefusal: untracked,
-                ),
-            ],
-          },
-        );
+    const conflicted = PushRefusal(
+      kind: PushRefusalKind.remoteConflicted,
+      message: 'Bookmark main@origin is conflicted',
+      hint: 'Run `jj git fetch` to update the conflicted remote bookmark.',
+    );
+
+    /// The unclassified untracked `main@origin` of [ralphUnclassified], from a sync whose log never sees a Track: the
+    /// tracked state never comes.
+    PushAnswer neverTracked() => ralphUnclassified(FakeRemoteSync());
 
     test('Track runs jj bookmark track on the refusal\'s remote, then re-plans', () async {
-      late FakeRemoteSync fake;
       final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
-        configure: (sync) => (fake = sync).pushAnswer = switcher(() => fake.log.contains('track main@origin')),
+        configure: (sync) => sync.pushAnswer = ralphUnclassified(sync),
       );
       expect(model.explicitRefusalOf(_main), (refusal: untracked, remote: 'origin'));
       expect(model.sent(_main), isFalse);
 
       await model.track(_main, 'main@origin');
       expect(sync.log, contains('track main@origin'));
-      final bool sentAfterTrack = model.sent(_main);
-      expect(sentAfterTrack, isTrue);
-      expect(model.refOn(_main, 'origin')?.action, 'move forward from aaaaaaaaaaaa to bbbbbbbbbbbb');
+      // Tracked, the conflicted main@origin refuses the push, as jj does.
       final PushRemoteRefusal? refusalAfterTrack = model.explicitRefusalOf(_main);
-      expect(refusalAfterTrack, isNull);
+      expect(refusalAfterTrack, (refusal: conflicted, remote: 'origin'));
+      final bool sentAfterTrack = model.sent(_main);
+      expect(sentAfterTrack, isFalse);
     });
 
     test('a failed Track keeps the sheet ready with jj\'s text on the row', () async {
       final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
         configure: (sync) => sync
-          ..pushAnswer = switcher(() => false)
+          ..pushAnswer = neverTracked()
           ..trackError = const ZanshinFfiException('jj.invalid_input', 'No such remote bookmark'),
       );
       final int plans = sync.log.length;
@@ -383,7 +376,7 @@ void main() {
         final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
           configure: (sync) => sync
             ..names = <String>['origin', 'upstream']
-            ..pushAnswer = switcher(() => false)
+            ..pushAnswer = neverTracked()
             ..trackError = const ZanshinFfiException('jj.invalid_input', 'refused'),
         );
         await model.track(_main, 'main@origin');
@@ -414,7 +407,7 @@ void main() {
 
     test('a non-FFI failure of a fix-it does not leave the sheet busy', () async {
       final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
-        configure: (sync) => sync.pushAnswer = switcher(() => false),
+        configure: (sync) => sync.pushAnswer = neverTracked(),
       );
       sync.fetchAnswer = () => throw StateError('closed');
       await model.fetchAndReplan(_main);

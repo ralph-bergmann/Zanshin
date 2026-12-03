@@ -27,6 +27,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/push_answers.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 
@@ -478,43 +479,12 @@ void main() {
     String text(WidgetTester tester, String id) =>
         tester.widget<Text>(find.descendant(of: _id(id), matching: find.byType(Text)).first).data!;
 
-    /// Ralph's repository: `fresh` new (the bare push skips it, naming it pushes it) and `main` beside an untracked
-    /// `main@origin` (refused named, too) — tracked once the fake saw the Track.
-    PushAnswer ralph(FakeRemoteSync sync) => (request) {
-      final bool tracked = sync.log.contains('track main@origin');
-      return pushResult(<String, List<PushRef>>{
-        'origin': <PushRef>[
-          if (request.mode == PushMode.bare)
-            pushRef(
-              'fresh',
-              action: 'add to 2d0dbb65bad8',
-              actionKind: PushActionKind.add,
-              path: PushPath.skip,
-              refusal: fresh,
-            )
-          else if (request.mode != PushMode.deleted)
-            pushRef('fresh', action: 'add to 2d0dbb65bad8', actionKind: PushActionKind.add),
-          if (tracked)
-            pushRef('main')
-          else if (request.mode == PushMode.all)
-            pushRef(
-              'main',
-              action: null,
-              actionKind: null,
-              path: PushPath.skip,
-              refusal: untracked,
-              explicitRefusal: untracked,
-            ),
-        ],
-      });
-    };
-
-    testWidgets('a non-tracking remote: jj\'s text, the explanation and Track; Track re-plans to a forward move', (
+    testWidgets('a non-tracking remote: jj\'s text, the explanation and Track; Track re-plans with the tracked ref', (
       tester,
     ) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
       late FakeRemoteSync fake;
-      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = ralph(fake = sync));
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = ralphUnclassified(fake = sync));
       expect(
         text(tester, 'push-row-bookmark-main-refused'),
         'Non-tracking remote bookmark main@origin exists\n'
@@ -540,8 +510,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(fake.log, contains('track main@origin'));
-      expect(_id('push-row-bookmark-main-refused'), findsNothing);
-      expect(find.text('move forward from aaaaaaaaaaaa to bbbbbbbbbbbb'), findsWidgets);
+      // Tracked, the conflicted main@origin refuses the push as jj does.
+      expect(text(tester, 'push-row-bookmark-main-refused'), startsWith('Bookmark main@origin is conflicted'));
+      expect(find.text('Track main@origin'), findsNothing);
       rig.dispose();
       semantics.dispose();
     });
@@ -550,7 +521,7 @@ void main() {
       tester,
     ) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
-      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = ralph(sync));
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = ralphUnclassified(sync));
       expect(rig.model.pushSheet!.mode, PushMode.bare);
       final String refused = text(tester, 'push-row-bookmark-main-refused');
       expect(refused, startsWith('Non-tracking remote bookmark main@origin exists'));

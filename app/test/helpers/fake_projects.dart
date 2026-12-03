@@ -197,10 +197,12 @@ class FakeProjectRepo implements ProjectRepo {
   /// While set, [trackBookmarks] fails with it.
   ZanshinFfiException? trackError;
 
-  /// Throws `ffi.invalid_handle`, as a closed handle's call does: the readers keep their error state and stay alive.
+  /// Throws `ffi.invalid_handle`, as a call the worker no longer finds a handle for does: the readers keep their error
+  /// state and stay alive. Once the close was asked for, throws what a closed handle's verb throws.
   @override
   RepoHandle get handle {
     handleReads++;
+    _throwIfClosed();
     throw const ZanshinFfiException('ffi.invalid_handle', 'a fake repository has no worker handle');
   }
 
@@ -252,10 +254,10 @@ class FakeProjectRepo implements ProjectRepo {
     closed = true;
   }
 
-  /// As the worker answers a call that comes after the handle's close: the close runs first, the call finds no handle.
+  /// As a [RepoHandle] refuses a call that comes after its close was asked for.
   void _throwIfClosed() {
     if (_closeRequested) {
-      throw const ZanshinFfiException('ffi.invalid_handle', 'the repository is closed');
+      throw StateError('RepoHandle is already closed');
     }
   }
 }

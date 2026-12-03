@@ -94,6 +94,7 @@ mod op_workspace_name;
 mod parallelize_arrange;
 mod push;
 mod push_remotes;
+mod real_shapes;
 mod rebase;
 mod redo;
 mod remote_changes;

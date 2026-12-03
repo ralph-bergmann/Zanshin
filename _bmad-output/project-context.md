@@ -412,6 +412,9 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   in for: what it accepts, what it refuses, what it returns and when it answers. A
   stand-in with a rule of its own hides the defect the test was written for. Correct
   the stand-in in the same change that needs it.
+- A stand-in that has a conformance test (`app/test/conformance/`: one set of expectations
+  run against the stand-in and against the real worker) gets the case for a correction in
+  the same story that corrects it, seen failing against the old stand-in first.
 - A test against the real worker uses arguments that differ from jj's defaults. A
   squash from `@` into its parent that moves the only changed file passes with every
   argument dropped.
@@ -447,8 +450,16 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   `docs/coverage.md`, `crates/xtask/src/tasks/{lcov_union,coverage_check}.rs`.
 
 **Fixtures:**
-- Repository fixtures live at `test-fixtures/repos/` as compressed
-  `.tar.zst` archives: `tiny-3-commits/`, `medium-1k-commits/`, `large-10k-commits/`.
+- Repository fixtures live at `test-fixtures/repos/` as `.tar.zst` archives (and one plain
+  `.tar`, below): `tiny-3-commits/`, `medium-1k-commits/`, `large-10k-commits/`.
+- `real-shapes.tar` (plain tar: the system `tar` reads it without `zstd`) is shaped like a
+  real repository: divergence, a hidden commit, conflicts, merges, an immutable commit with a
+  mutable child, a tag and a bookmark of one name, a remote with a tracked bookmark behind and
+  an untracked one (`test-fixtures/repos/README.md`); two generator runs give the same bytes.
+  Rust opens it through `test_helpers::extract_fixture`, Dart through `openFixtureRepo(worker,
+  name)` (`app/test/helpers/fixture_repos.dart`). Its layout is recorded in
+  `test-fixtures/layouts/real-shapes.json`; a UI test that needs key, change id and commit id to
+  differ as jj's do builds it with `recordedFixtureLayout('real-shapes')`.
 - Fixtures are COMMITTED. They are NOT rebuilt at test time.
 - Regeneration happens via `cargo xtask gen-fixture` and is a deliberate, reviewed
   PR — never an automatic side-effect of running tests.

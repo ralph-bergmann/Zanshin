@@ -78,6 +78,47 @@ enum _Sheet {
 /// The Push sheet's demo remotes and plans, for the catalogue's Push window (windows.dart).
 RemoteSync demoPushSync() => _DemoSync();
 
+/// A Git switcher's first push (Story 11.22): `main` one commit ahead of an untracked `main@origin`, a new local
+/// bookmark `fresh`, and an undescribed @; Track turns `main` into a forward move. The bare, tracked, all and deleted
+/// plans are what the real worker plans (`test/conformance/remote_sync_conformance_test.dart`).
+GitPushResult gitSwitcherPlan(PushRequest request, {required bool tracked}) {
+  const untracked = PushRefusal(
+    kind: PushRefusalKind.remoteUntracked,
+    message: 'Non-tracking remote bookmark main@origin exists', // l10n-ignore: jj's text
+    hint: 'Run `jj bookmark track main@origin` to import the remote bookmark.', // l10n-ignore: jj's text
+  );
+  if (request.changes.isNotEmpty || request.named.isNotEmpty) {
+    return _result(
+      <String, List<PushRef>>{
+        'origin': <PushRef>[
+          _ref(
+            'push-ovknlmrozxyw',
+            action: 'add to 7d6c5b4a3f2e', // l10n-ignore: demo data
+            actionKind: PushActionKind.add,
+            path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
+            rejection: _noDescription('7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c', workingCopy: true),
+          ),
+        ],
+      },
+      created: const <PushCreatedBookmark>[PushCreatedBookmark(name: 'push-ovknlmrozxyw', changeId: 'ovknlmro')],
+    );
+  }
+  final PushRef main = tracked
+      ? _main()
+      : _main(path: PushPath.skip, refusal: untracked, untracked: PushUntracked.localAhead);
+  return _result(<String, List<PushRef>>{
+    'origin': switch (request.mode) {
+      PushMode.bare || PushMode.all => <PushRef>[_fresh(skipped: request.mode == PushMode.bare), main],
+      PushMode.tracked => <PushRef>[if (tracked) main],
+      PushMode.deleted => const <PushRef>[],
+      PushMode.custom => <PushRef>[
+        _fresh(skipped: false),
+        main,
+      ].where((ref) => request.bookmarks.contains(ref.name)).toList(),
+    },
+  });
+}
+
 PushRef _ref(
   String name, {
   PushRefKind kind = PushRefKind.bookmark,
@@ -114,10 +155,19 @@ PushRef _ref(
   statusReason: statusReason,
 );
 
-/// `main` moved forward, with both change ids (Story 11.22).
-PushRef _main({PushRefStatus status = PushRefStatus.notReached}) => _ref(
+/// `main` moved forward, with both change ids (Story 11.22); a refused one keeps the move tracking leads to.
+PushRef _main({
+  PushRefStatus status = PushRefStatus.notReached,
+  PushPath path = PushPath.push,
+  PushRefusal? refusal,
+  PushUntracked? untracked,
+}) => _ref(
   'main',
   status: status,
+  path: path,
+  refusal: refusal,
+  explicitRefusal: refusal,
+  untracked: untracked,
   before: '4c1d0e2a9b77${'0' * 28}',
   after: '9e8f7a6b5c4d${'0' * 28}',
   beforeChangeId: 'qpvuntsmwlqtpsluzzsnyyzlmlwvmlnu', // l10n-ignore: demo data
@@ -131,44 +181,6 @@ PushCommitRejection _noDescription(String commit, {bool workingCopy = false}) =>
   workingCopy: workingCopy,
   message: "Won't push commit ${commit.substring(0, 12)} since it has no description", // l10n-ignore: jj's text
 );
-
-/// A Git switcher's first push (Story 11.22): `main` beside an untracked `main@origin`, a new local bookmark `fresh`,
-/// and an undescribed @; Track turns `main` into a forward move.
-GitPushResult _gitSwitcherPlan(PushRequest request, {required bool tracked}) {
-  const untracked = PushRefusal(
-    kind: PushRefusalKind.remoteUntracked,
-    message: 'Non-tracking remote bookmark main@origin exists', // l10n-ignore: jj's text
-    hint: 'Run `jj bookmark track main@origin` to import the remote bookmark.', // l10n-ignore: jj's text
-  );
-  if (request.changes.isNotEmpty || request.named.isNotEmpty) {
-    return _result(
-      <String, List<PushRef>>{
-        'origin': <PushRef>[
-          _ref(
-            'push-ovknlmrozxyw',
-            action: 'add to 7d6c5b4a3f2e', // l10n-ignore: demo data
-            actionKind: PushActionKind.add,
-            path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
-            rejection: _noDescription('7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c', workingCopy: true),
-          ),
-        ],
-      },
-      created: const <PushCreatedBookmark>[PushCreatedBookmark(name: 'push-ovknlmrozxyw', changeId: 'ovknlmro')],
-    );
-  }
-  return _result(<String, List<PushRef>>{
-    'origin': <PushRef>[
-      if (tracked)
-        _main()
-      else
-        _ref('main', action: '', actionKind: null, path: PushPath.skip, refusal: untracked, explicitRefusal: untracked),
-      if (request.mode == PushMode.bare)
-        _fresh(skipped: true)
-      else if (request.mode == PushMode.all || request.mode == PushMode.custom)
-        _fresh(skipped: false),
-    ],
-  });
-}
 
 /// `fresh`'s change id (Story 11.22: the row names it before the commit id).
 const _freshChange = 'ovvzwvxvqnqnzzzzzzzzzzzzzzzzzzzz'; // l10n-ignore: demo data
@@ -323,7 +335,7 @@ class _DemoSync implements RemoteSync {
       return _refusal();
     }
     if (gitSwitcher) {
-      return _now(_gitSwitcherPlan(request, tracked: _tracked));
+      return _now(gitSwitcherPlan(request, tracked: _tracked));
     }
     if (untracked) {
       return _now(_untrackedPlan(request));

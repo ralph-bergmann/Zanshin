@@ -182,20 +182,24 @@ class FakeRemoteSync implements RemoteSync {
         }
         return pushAnswer(request);
       },
-      () => pushResult(
-        const <String, List<PushRef>>{},
-        failure: const PushFailure(kind: PushFailureKind.cancelled, message: 'Push cancelled'),
-      ),
+      // As the bridge: a dry run has no cancel checkpoint and answers its plan.
+      request.dryRun
+          ? null
+          : () => pushResult(
+              const <String, List<PushRef>>{},
+              failure: const PushFailure(kind: PushFailureKind.cancelled, message: 'Cancelled'),
+            ),
     );
   }
 
   /// A call logged as [entry] that [run] answers. Its cancel logs `cancel <entry>` and, while the call still runs,
-  /// ends it as the worker does with [cancelled]'s answer (a throw for a fetch or a poll); after the call ended it
-  /// changes nothing else. A call that [holdsHandle] keeps [handleFree] pending until it ends.
+  /// ends it as the worker does with [cancelled]'s answer (a throw for a fetch or a poll); without [cancelled] the call
+  /// runs on to its answer. After the call ended the cancel changes nothing else. A call that [holdsHandle] keeps
+  /// [handleFree] pending until it ends.
   NetworkOperation<T> _operation<T>(
     String entry,
     AsyncValueGetter<T> run,
-    ValueGetter<T> cancelled, {
+    ValueGetter<T>? cancelled, {
     bool holdsHandle = true,
   }) {
     final controller = StreamController<ProgressEvent>();
@@ -231,7 +235,7 @@ class FakeRemoteSync implements RemoteSync {
       progress: controller.stream,
       cancel: () async {
         log.add('cancel $entry');
-        if (!done.isCompleted) {
+        if (cancelled != null && !done.isCompleted) {
           try {
             done.complete(cancelled());
           } on Object catch (error, stack) {

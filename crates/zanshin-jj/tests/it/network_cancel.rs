@@ -419,6 +419,43 @@ fn a_push_cancelled_before_it_starts_runs_no_git_push() {
     assert_eq!(w.head_op(), before);
 }
 
+/// A dry run has no cancel checkpoint: cancelled before it starts, it still answers its plan,
+/// runs no git and records nothing.
+#[test]
+fn a_dry_run_cancelled_before_it_starts_answers_its_plan() {
+    let mut w = world();
+    w.advance_main();
+    w.add_remote_copy("r1");
+    w.add_remote_copy("r2");
+    w.slow_git(r#"touch "$MARK/ran"; exec "$GIT" "$@""#);
+    let before = w.head_op();
+    let id = token();
+    cancel::cancel(id);
+    let guard = cancel::attach(id).expect("attaches");
+    let outcome = w
+        .repo
+        .git_push(
+            &GitPushArgs {
+                remotes: Some(vec!["r1".to_owned(), "r2".to_owned()]),
+                bookmarks: vec!["main".to_owned()],
+                dry_run: true,
+                ..Default::default()
+            },
+            &|_: ProgressEvent| {},
+            Some(&guard),
+        )
+        .expect("a dry run plans");
+    drop(guard);
+    assert!(outcome.failure.is_none());
+    assert!(outcome
+        .remotes
+        .iter()
+        .all(|remote| remote.refs.iter().any(|r| r.name == "main")));
+    assert!(!outcome.recorded);
+    assert!(!w.marker("ran").exists(), "no git ran");
+    assert_eq!(w.head_op(), before);
+}
+
 /// A cancel after the last remote's git push started is too late: there is no checkpoint after
 /// the last remote, so the push finishes normally and is recorded. The wrapper re-execs as a
 /// process that neither carries the token nor names the git dir, and only that one writes the

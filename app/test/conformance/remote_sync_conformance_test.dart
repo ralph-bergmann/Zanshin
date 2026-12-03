@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: MIT
+
+// The push stand-ins against the REAL worker isolate and cdylib. FakeRemoteSync plans nothing itself, so its case is
+// the push answers the tests feed it (`ralph()`) and the widgetbook's `gitSwitcherPlan`, compared with what the real
+// RepoRemoteSync plans for a repository built to match them: a colocated repository and a local bare `origin`, `fresh`
+// new and `main` ahead of an untracked `main@origin`, then tracked. The cancel rule runs against both: a real push or
+// fetch is held by a slow `git.executable-path` wrapper, which writes repo-scope config and so needs the pinned jj
+// config.
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/settings/immutable_heads.dart' show effectiveConfigEntry;
+import 'package:zanshin/src/features/sync/remote_sync.dart';
+import 'package:zanshin_core/zanshin_core.dart';
+
+import '../../widgetbook/folders/sync.dart' show gitSwitcherPlan;
+import '../helpers/fake_remote_sync.dart';
+import '../helpers/pinned_jj_config.dart';
+import '../helpers/push_answers.dart';
+
+const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMode.deleted];
+
+final _hex = RegExp(r'\b[0-9a-f]{12,40}\b');
+
+/// One side of the cancel cases: its `sync`, how it holds a git run and how a test sees one running.
+typedef _CancelSubject = ({
+  RemoteSync sync,
+  Future<void> Function() holdGit,
+  Future<void> Function() gitRuns,
+  void Function() holdDryRuns,
+  void Function() release,
+});
+
+void main() {
+  group('push answers against the real plans', () {
+    late ZanshinWorker worker;
+    late Directory temp;
+    final real = <String, List<String>>{};
+
+    setUpAll(() async {
+      worker = await ZanshinWorker.start();
+      temp = Directory.systemTemp.createTempSync('zanshin_push_conformance_');
+      final (path: _, :RepoHandle handle, :RemoteSync sync) = await _ralphsRepo(worker, temp);
+      final List<Bookmark> rows = await handle.bookmarks(allRemotes: true);
+      expect(
+        <bool>[
+          for (final Bookmark b in rows)
+            if (b.kind case RemoteBookmark(remoteName: 'origin', :final tracked) when b.name == 'main') tracked,
+        ],
+        <bool>[false],
+        reason: 'the conversion leaves main@origin untracked',
+      );
+      for (final tracked in <bool>[false, true]) {
+        if (tracked) {
+          await sync.track(<String>['main@origin']);
+        }
+        for (final PushMode mode in _modes) {
+          real['$tracked ${mode.name}'] = _rows(await sync.push(PushRequest(mode: mode, dryRun: true)).result);
+        }
+      }
+    });
+
+    tearDownAll(() async {
+      await worker.close();
+      temp.deleteSync(recursive: true);
+    });
+
+    for (final tracked in <bool>[false, true]) {
+      final state = tracked ? 'tracked' : 'untracked';
+      for (final PushMode mode in _modes) {
+        final request = PushRequest(mode: mode, dryRun: true);
+        test('ralph(), main@origin $state, ${mode.name}', () async {
+          final fake = FakeRemoteSync();
+          fake.pushAnswer = ralph(fake);
+          if (tracked) {
+            await fake.track(<String>['main@origin']);
+          }
+          expect(_rows(fake.pushAnswer(request)), real['$tracked ${mode.name}']);
+        });
+        test('gitSwitcherPlan, main@origin $state, ${mode.name}', () {
+          expect(_rows(gitSwitcherPlan(request, tracked: tracked)), real['$tracked ${mode.name}']);
+        });
+      }
+    }
+  }, skip: unpinnedJjConfigSkip);
+
+  final cancelCases = <String, AsyncValueSetter<_CancelSubject>>{
+    // Nothing holds a real dry run; `a_dry_run_cancelled_before_it_starts_answers_its_plan` in
+    // crates/zanshin-jj/tests/it/network_cancel.rs pins the bridge's rule that a dry run has no cancel checkpoint.
+    'a dry run cancelled while it runs answers its plan': (s) async {
+      const request = PushRequest(dryRun: true);
+      s.holdDryRuns();
+      final NetworkOperation<GitPushResult> dryRun = s.sync.push(request);
+      await dryRun.cancel();
+      s.release();
+      final GitPushResult plan = await dryRun.result;
+      expect(plan.failure, isNull);
+      expect(_rows(plan), _rows(await s.sync.push(request).result));
+    },
+    'a push cancelled while git runs fails as cancelled': (s) async {
+      await s.holdGit();
+      final NetworkOperation<GitPushResult> push = s.sync.push(const PushRequest(mode: PushMode.tracked));
+      await s.gitRuns();
+      await push.cancel();
+      final GitPushResult result = await push.result;
+      expect((result.failure?.kind, result.failure?.message), (PushFailureKind.cancelled, 'Cancelled'));
+    },
+    'a fetch cancelled while git runs refuses with jj.cancelled': (s) async {
+      await s.holdGit();
+      final NetworkOperation<GitFetchResult> fetch = s.sync.fetch();
+      await s.gitRuns();
+      final Future<void> refused = expectLater(
+        fetch.result,
+        throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.cancelled')),
+      );
+      await fetch.cancel();
+      await refused;
+    },
+  };
+
+  group('FakeRemoteSync cancels', () {
+    late _CancelSubject subject;
+
+    setUp(() {
+      final fake = FakeRemoteSync();
+      fake.pushAnswer = ralph(fake);
+      subject = (
+        sync: fake,
+        holdGit: () async => fake
+          ..pushGate = Completer<void>()
+          ..fetchGate = Completer<void>(),
+        gitRuns: pumpEventQueue,
+        holdDryRuns: () => fake.dryRunGate = Completer<void>(),
+        release: () {
+          fake.dryRunGate?.complete();
+          fake.dryRunGate = null;
+        },
+      );
+    });
+
+    cancelCases.forEach((name, run) => test(name, () => run(subject)));
+  });
+
+  group('RepoRemoteSync cancels (real worker)', () {
+    late ZanshinWorker worker;
+    late _CancelSubject subject;
+
+    setUpAll(() async {
+      worker = await ZanshinWorker.start();
+    });
+
+    tearDownAll(() => worker.close());
+
+    setUp(() async {
+      final Directory temp = Directory.systemTemp.createTempSync('zanshin_push_cancel_');
+      addTearDown(() => temp.delete(recursive: true));
+      final (:String path, handle: _, :RemoteSync sync) = await _ralphsRepo(worker, temp);
+      await sync.track(<String>['main@origin']);
+      final marker = File('${temp.path}/git-started');
+      subject = (
+        sync: sync,
+        holdGit: () async {
+          final String realGit = (Process.runSync('/bin/sh', <String>['-c', 'command -v git']).stdout as String).trim();
+          final wrapper = File('${temp.path}/slow-git')
+            ..writeAsStringSync(
+              "#!/bin/sh\ntouch '${marker.path}'\n'$realGit' \"\$@\"; s=\$?; sleep 30; exit \$s\n",
+            );
+          Process.runSync('chmod', <String>['755', wrapper.path]);
+          await worker.configSet(
+            const ConfigScopeTarget(ConfigScope.repo),
+            'git.executable-path',
+            wrapper.path,
+            workspaceRoot: path,
+          );
+        },
+        gitRuns: () async {
+          final DateTime deadline = DateTime.now().add(const Duration(seconds: 20));
+          while (!marker.existsSync()) {
+            if (DateTime.now().isAfter(deadline)) {
+              fail('git never started');
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        },
+        holdDryRuns: () {},
+        release: () {},
+      );
+    });
+
+    cancelCases.forEach((name, run) => test(name, () => run(subject)));
+  }, skip: unpinnedJjConfigSkip);
+}
+
+String? _refusal(PushRefusal? r) => r == null ? null : '${r.kind.name}: ${r.message} / ${r.hint}';
+
+/// [plan] as the facts the Push sheet reads, one line per row, with commit ids left out.
+List<String> _rows(GitPushResult plan) => <String>[
+  for (final PushRemote remote in plan.remotes)
+    for (final PushRef r in remote.refs)
+      <Object?>[
+        remote.name,
+        r.kind.name,
+        r.name,
+        r.actionKind?.name,
+        r.action?.replaceAll(_hex, '<id>'),
+        r.path.name,
+        _refusal(r.refusal),
+        _refusal(r.explicitRefusal),
+        r.untracked?.name,
+      ].join(' | '),
+];
+
+Future<void> _git(String path, List<String> args) async {
+  final ProcessResult result = await Process.run('git', <String>['-C', path, ...args]);
+  if (result.exitCode != 0) {
+    fail('git ${args.join(' ')} failed: ${result.stderr}');
+  }
+}
+
+/// Ralph's repository in a fresh folder below [temp]: `main` one commit ahead of `origin`'s, `fresh` beside it and on
+/// no remote, converted to a colocated jj repository whose `main@origin` is not tracked.
+Future<({String path, RepoHandle handle, RemoteSync sync})> _ralphsRepo(ZanshinWorker worker, Directory temp) async {
+  final String root = temp.resolveSymbolicLinksSync();
+  final path = '$root/repo';
+  await Directory(path).create();
+  await _git(root, <String>['init', '--bare', '-b', 'main', 'origin.git']);
+  await _git(path, <String>['init', '-b', 'main']);
+  await _git(path, <String>['config', 'user.email', 'test@test.invalid']);
+  await _git(path, <String>['config', 'user.name', 'Test']);
+  await _git(path, <String>['remote', 'add', 'origin', 'file://$root/origin.git']);
+  File('$path/README.md').writeAsStringSync('hello\n');
+  await _git(path, <String>['add', '.']);
+  await _git(path, <String>['commit', '-m', 'init', '--no-gpg-sign']);
+  await _git(path, <String>['push', 'origin', 'main']);
+  File('$path/NOTES.md').writeAsStringSync('notes\n');
+  await _git(path, <String>['add', '.']);
+  await _git(path, <String>['commit', '-m', 'notes', '--no-gpg-sign']);
+  await _git(path, <String>['branch', 'fresh']);
+  final RepoHandle handle = await worker.convert(path);
+  addTearDown(handle.close);
+  final sync = RepoRemoteSync(
+    () => handle,
+    config: (name) async => effectiveConfigEntry(
+      await worker.configList(name: name, workspaceRoot: path, includeOverridden: true),
+    )?.value,
+  );
+  return (path: path, handle: handle, sync: sync);
+}
