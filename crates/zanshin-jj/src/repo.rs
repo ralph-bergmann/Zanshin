@@ -4825,7 +4825,9 @@ impl Repo {
     /// comes back as context with the CLI's marks). A rename's left side is read at its source,
     /// as the diff reads it. A range past the file's end is clipped; a path the diff does not
     /// list (unchanged, or no such file) and a binary file give no lines. Warnings and config
-    /// resolution are [`Repo::diff`]'s.
+    /// resolution are [`Repo::diff`]'s, except that `diff.color-words.max-inline-alternation` is
+    /// not applied: it would split a whitespace-only unchanged pair into a left and a right line,
+    /// and each line must keep both its numbers.
     ///
     /// Writes NO operation beyond the pre-verb snapshot's (Story 9.26).
     ///

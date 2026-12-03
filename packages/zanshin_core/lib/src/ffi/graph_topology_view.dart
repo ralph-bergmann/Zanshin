@@ -32,16 +32,16 @@ import 'zanshin_warning.dart';
 /// effective value their own CLI would apply.
 const defaultGraphPrioritize = 'present(@)';
 
-/// The CLI-default log revset (`revsets.log`) — the commits `jj log` shows
-/// without `-r`. Mirrors `zanshin_jj::DEFAULT_LOG_REVSET`.
+/// The CLI-default log revset (`revsets.log`), `builtin_log()` — the commits
+/// `jj log` shows without `-r`. Mirrors `zanshin_jj::DEFAULT_LOG_REVSET`.
 ///
 /// A pre-fill for the caller's `revset` of `RepoHandle.graphTopology`, never
 /// applied silently (FR-JJ-17); the UI passes `revset` explicitly.
 ///
-/// This is the BUILTIN default. The user's config may override it — prefer
-/// `RepoHandle.logDefaults()` (Story 4.9), whose `log` is the effective value
-/// their own CLI would apply.
-const defaultLogRevset = 'present(@) | ancestors(immutable_heads().., 2) | trunk()';
+/// This is the BUILTIN default. A user's config may redefine `builtin_log()` or
+/// set `revsets.log`, so prefer `RepoHandle.logDefaults()`, whose `log` is the
+/// effective value their own CLI would apply.
+const defaultLogRevset = 'builtin_log()';
 
 /// The CLI-default shortest-prefix disambiguation set, pre-filled by
 /// `RepoHandle.graphTopology` and editable by the caller (FR-JJ-17).

@@ -40,7 +40,6 @@ use std::sync::Arc;
 
 use jj_lib::commit::Commit;
 use jj_lib::config::StackedConfig;
-use jj_lib::fileset::FilesetAliasesMap;
 use jj_lib::git;
 use jj_lib::gitignore::GitIgnoreFile;
 use jj_lib::lock::FileLock;
@@ -62,7 +61,7 @@ use crate::mutate::{self, flatten_chain, MutateError};
 use crate::op_support::start_repo_transaction;
 use crate::stale::StaleRecovery;
 use crate::template::TemplateStartup;
-use crate::warning::{self, Load, WarningKind, Warnings};
+use crate::warning::{self, WarningKind, Warnings};
 use crate::wc_ops::{self, SnapshotStats};
 use crate::GitImportResult;
 
@@ -410,9 +409,9 @@ impl CommandEnv {
     /// `revsets.short-prefixes` diagnostics — land in `sink` in the CLI's order, once per call
     /// (Story 9.32); the first fault in that order refuses.
     ///
-    /// The `[fileset-aliases]` table is loaded here for its warnings and its refusal only: the
-    /// snapshot step's `snapshot.auto-track` parse loads it again, silently
-    /// ([`Warnings::record_load`] is record-once).
+    /// The `[fileset-aliases]` table is loaded with the revset config: the snapshot step's
+    /// `snapshot.auto-track` parse loads it again, silently ([`Warnings::record_load`] is
+    /// record-once).
     ///
     /// # Errors
     ///
@@ -425,8 +424,6 @@ impl CommandEnv {
         config: &StackedConfig,
         sink: &mut Warnings,
     ) -> Result<Self, PreconditionError> {
-        let (_, warnings): (FilesetAliasesMap, _) = crate::revset::build_aliases_map(config, "fileset-aliases")?;
-        sink.record_load(Load::FilesetAliases, warnings);
         let revset = crate::revset::revset_config(config, sink)?;
         let aliases = crate::template::load_aliases(config, sink)?;
         let immutable = crate::revset::immutable_expression(workspace, &revset, sink)?;

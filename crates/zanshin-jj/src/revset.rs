@@ -28,15 +28,16 @@ use crate::config::ConfigError;
 use crate::warning::{self, Load, Warning, WarningKind, Warnings};
 use crate::{Change, ChangeId, Repo};
 
-/// The jj CLI's default `revsets.log` (`cli/src/config/revsets.toml` at v0.42.0) — the
-/// revset `jj log` shows without `-r`, and the CLI's fallback for
+/// The jj CLI's default `revsets.log`, `builtin_log()` (`cli/src/config/revsets.toml` at
+/// v0.47.1) — the revset `jj log` shows without `-r`, and the CLI's fallback for
 /// `revsets.short-prefixes`.
 ///
 /// A pre-fill for the caller's `revset` / `short_prefixes` parameters; nothing in this
-/// crate applies it silently (FR-JJ-17). It parses only because the builtin config layer
-/// defines the CLI's `[revset-aliases]`. The repo's own effective value — which a user's
-/// config may override — is [`Repo::log_defaults`].
-pub const DEFAULT_LOG_REVSET: &str = "present(@) | ancestors(immutable_heads().., 2) | trunk()";
+/// crate applies it silently (FR-JJ-17). It names the CLI's `builtin_log()` alias, which the
+/// config stack defines as `present(@) | ancestors(immutable_heads().., 2) | trunk()` and a user's
+/// config may redefine, as in the CLI. The repo's own effective value — which a user's config may
+/// override — is [`Repo::log_defaults`].
+pub const DEFAULT_LOG_REVSET: &str = "builtin_log()";
 
 /// Errors returned by [`resolve_revset`], [`Repo::eval_revset`] and [`Repo::walk_graph`].
 #[derive(Debug, thiserror::Error)]
@@ -383,40 +384,60 @@ pub(crate) fn parse_revset(
     parse_revset_with(repo, &parse_config, expr, sink)
 }
 
-/// The config-derived inputs of a revset parse, read off ONE effective stack: the alias map
-/// and `mine()`'s `user.email`.
+/// The config-derived inputs of a revset parse, read off ONE effective stack: the revset and
+/// fileset alias maps and `mine()`'s `user.email`.
 pub(crate) struct RevsetConfig {
     aliases_map: RevsetAliasesMap,
+    fileset_aliases: FilesetAliasesMap,
     user_email: String,
 }
 
 impl RevsetConfig {
-    /// The `[revset-aliases]` map — also what a template's `RevsetParseContext` expands
-    /// (Story 9.51).
-    pub(crate) fn aliases_map(&self) -> &RevsetAliasesMap {
-        &self.aliases_map
-    }
-
-    /// `mine()`'s `user.email`.
-    pub(crate) fn user_email(&self) -> &str {
-        &self.user_email
+    /// The parse context of a revset in a workspace, with `locals` bound as string variables —
+    /// the one context every revset is parsed in, a user's and a template's alike.
+    pub(crate) fn parse_context<'a>(
+        &'a self,
+        locals: &[(&'a str, &'a str)],
+        extensions: &'a RevsetExtensions,
+        workspace: RevsetWorkspaceContext<'a>,
+    ) -> RevsetParseContext<'a> {
+        RevsetParseContext {
+            aliases_map: &self.aliases_map,
+            local_variables: locals
+                .iter()
+                .map(|(name, value)| (*name, revset::new_string_node(value)))
+                .collect(),
+            // `mine()`'s input comes from the per-call effective config, like the aliases: the CLI
+            // reads it per invocation, so an external `jj config set user.email` is seen at once.
+            user_email: &self.user_email,
+            current_time: jiff::Zoned::now(),
+            default_ignored_remote: Some("git".as_ref()),
+            fileset_aliases_map: &self.fileset_aliases,
+            extensions,
+            workspace: Some(workspace),
+        }
     }
 }
 
-/// Reads [`RevsetConfig`] out of a loaded stack — the CLI's `load_revset_aliases`
-/// (`cli/src/cli_util.rs:3508-3516` @ v0.46.0): the alias map, then the builtin-redefinition
-/// check. Their warnings are recorded once per call into `sink` (Story 9.32).
+/// Reads [`RevsetConfig`] out of a loaded stack in the CLI's start-up order
+/// (`WorkspaceCommandEnvironment::new`, `cli/src/cli_util.rs:992-993` @ v0.47.1): the
+/// `[fileset-aliases]` table, then the
+/// `[revset-aliases]` table and its builtin-redefinition check. Their warnings are recorded once
+/// per call into `sink`.
 ///
 /// # Errors
 ///
-/// - [`ConfigError::Load`] — a layer's `revset-aliases` is not a table, or `user.email` is
-///   not a string.
+/// - [`ConfigError::Load`] — a layer's `fileset-aliases` or `revset-aliases` is not a table, or
+///   `user.email` is not a string.
 pub(crate) fn revset_config(config: &StackedConfig, sink: &mut Warnings) -> Result<RevsetConfig, ConfigError> {
+    let (fileset_aliases, warnings) = build_aliases_map(config, "fileset-aliases")?;
+    sink.record_load(Load::FilesetAliases, warnings);
     let (aliases_map, mut warnings) = build_aliases_map(config, "revset-aliases")?;
     warnings.extend(redefined_builtins(config));
     sink.record_load(Load::RevsetAliases, warnings);
     Ok(RevsetConfig {
         aliases_map,
+        fileset_aliases,
         user_email: crate::config::user_email(config)?,
     })
 }
@@ -449,8 +470,9 @@ fn redefined_builtins(config: &StackedConfig) -> Vec<Warning> {
 /// (`cli/src/cli_util.rs:1884` @ v0.46.0).
 pub(crate) const IN_REVSET_EXPRESSION: &str = "In revset expression";
 
-/// Parses `expr` in this workspace's revset context (`parse_config`'s aliases and user email,
-/// the workspace name for `@`, a `git`-default ignored remote). Pure parsing — no symbol is
+/// Parses `expr` in this workspace's revset context (`parse_config`'s revset aliases, the fileset
+/// aliases `files()` expands and the user email, the workspace name for `@`, a `git`-default
+/// ignored remote). Pure parsing — no symbol is
 /// resolved yet, so the result is independent of any loaded operation. Its diagnostics land in
 /// `sink` under the CLI's "In revset expression" (Story 9.32).
 ///
@@ -599,11 +621,7 @@ fn parse_revset_in(
     diagnostics: &mut RevsetDiagnostics,
 ) -> Result<Arc<UserRevsetExpression>, RevsetError> {
     // Parse context — every borrowed local is declared before `context` so it outlives it.
-    let fileset_aliases = FilesetAliasesMap::new();
     let extensions = RevsetExtensions::default();
-    // `mine()`'s input comes from the per-call effective config, like the aliases: the CLI
-    // reads it per invocation, so an external `jj config set user.email` is seen at once.
-    let user_email: &str = &parse_config.user_email;
     let path_converter = RepoPathUiConverter::Fs {
         cwd: workspace_root.to_owned(),
         base: workspace_root.to_owned(),
@@ -617,7 +635,7 @@ fn parse_revset_in(
     // `walk_graph` / `graph_topology` and the FFI `graphTopology(revset:)` pass-through (the
     // `graphSlice` one until Story 4.12, 2026-10-01), where the revset is user-typed.
     //
-    // 1. `RevsetParseContext::use_glob_by_default` is GONE — this struct literal used to set it
+    // 1. `RevsetParseContext::use_glob_by_default` is GONE — the parse context used to set it
     //    to `false`. In 0.42 that made the default kind for a bare/quoted pattern argument
     //    "substring"; 0.44 always parses it as a glob (and `StringPattern::glob` degrades to
     //    `exact` when the string holds no glob metacharacter). So `description(fix)` used to
@@ -643,19 +661,7 @@ fn parse_revset_in(
     // Changes 2 and 3 are LOUD (the revset fails to parse or resolve, so the user is told);
     // change 1 is SILENT — same input, different valid answer — which is why only it carries a
     // regression test.
-    let context = RevsetParseContext {
-        aliases_map: &parse_config.aliases_map,
-        local_variables: locals
-            .iter()
-            .map(|(name, value)| (*name, revset::new_string_node(value)))
-            .collect(),
-        user_email,
-        current_time: jiff::Zoned::now(),
-        default_ignored_remote: Some("git".as_ref()),
-        fileset_aliases_map: &fileset_aliases,
-        extensions: &extensions,
-        workspace: Some(workspace_ctx),
-    };
+    let context = parse_config.parse_context(locals, &extensions, workspace_ctx);
 
     // The source chain too (`In alias …` → the alias body's own error): the CLI prints it as
     // "Caused by:" lines; jj-lib's `Display` shows only the outermost error.
@@ -1118,33 +1124,24 @@ where
     Ok((map, warnings))
 }
 
-/// Builds the CLI's immutable-set expression, `::(immutable_heads() | root())`.
+/// Builds the CLI's immutable-set expression, `::(immutable_heads() | root())`: the ancestors of
+/// [`immutable_heads_expression`].
 ///
-/// Mirrors the CLI's *in-code* construction (`cli/src/revset_util.rs:206-218` @ v0.46.0 +
-/// `cli/src/cli_util.rs:956-961`: parse the `immutable_heads()` definition, union
-/// `root()`, then `ancestors()`) rather than the `immutable()` alias, which exists only
-/// for user-written revsets. Both denote the same set, but mirroring the in-code form is
-/// what lets Story 4.9's config override of `immutable_heads()` flow through unchanged.
-///
-/// Like `parse_immutable_heads_expression`, it parses the alias's DEFINITION text, so a parse
-/// diagnostic points into the definition exactly as the CLI's does; the diagnostics are
-/// recorded once per call under "In `revset-aliases.immutable_heads()`" (Story 9.32). Should
-/// the 0-arity alias be missing (the builtin layer always defines it), the call expression is
-/// parsed instead and jj-lib names the problem.
+/// Mirrors the CLI's *in-code* construction (`frontend/src/workspace_env.rs:287-291` @ v0.47.1)
+/// rather than the `immutable()` alias, which exists only for user-written revsets. Both
+/// denote the same set, but mirroring the in-code form is what lets a config override of
+/// `immutable_heads()` flow through unchanged.
 ///
 /// # Errors
 ///
-/// - [`ConfigError::Load`] — the `immutable_heads()` alias does not parse: "Invalid
-///   `revset-aliases.immutable_heads()`: {jj-lib's parse error}", as
+/// - [`ConfigError::Load`] — the `immutable_heads()` alias does not parse, as
 ///   [`immutable_heads_expression`].
 pub(crate) fn immutable_expression(
     workspace: &Workspace,
     parse_config: &RevsetConfig,
     sink: &mut Warnings,
 ) -> Result<Arc<UserRevsetExpression>, ConfigError> {
-    Ok(immutable_heads_expression(workspace, parse_config, sink)?
-        .union(&RevsetExpression::root())
-        .ancestors())
+    Ok(immutable_heads_expression(workspace, parse_config, sink)?.ancestors())
 }
 
 /// The CLI's `revset_util::try_resolve_trunk_alias` (`cli/src/revset_util.rs:220-241` @ v0.46.0)
@@ -1173,10 +1170,16 @@ pub(crate) fn trunk_resolution_error(
     }
 }
 
-/// The `immutable_heads()` expression alone — the CLI's `immutable_heads_expression()`
-/// (`cli/src/cli_util.rs` @ v0.46.0), which [`immutable_expression`] widens to the immutable SET
-/// and `jj git push`'s commit checks use as it is (Story 9.20). Its diagnostics are recorded once
-/// per call, as in [`immutable_expression`].
+/// The heads of the immutable set, `immutable_heads() | root()` — the CLI's
+/// `parse_immutable_heads_expression` (`frontend/src/revset_util.rs:47-59` @ v0.47.1), which
+/// [`immutable_expression`] widens to the immutable SET and `jj git push`'s commit checks use as
+/// it is. The root commit is always one of them, so a push's checks start above it even when
+/// `immutable_heads()` names nothing.
+///
+/// It parses the alias's DEFINITION text, so a parse diagnostic points into the definition exactly
+/// as the CLI's does; the diagnostics are recorded once per call under "In
+/// `revset-aliases.immutable_heads()`". Should the 0-arity alias be missing (the builtin layer
+/// always defines it), the call expression is parsed instead and jj-lib names the problem.
 ///
 /// # Errors
 ///
@@ -1216,7 +1219,7 @@ pub(crate) fn immutable_heads_expression(
             &diagnostics,
         ),
     );
-    Ok(heads)
+    Ok(heads.union(&RevsetExpression::root()))
 }
 
 #[cfg(test)]

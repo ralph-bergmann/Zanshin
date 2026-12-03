@@ -76,7 +76,7 @@ pub enum Step {
     Jj(&'static [&'static str]),
     /// `jj <args>` in a directory relative to the repo root (a second workspace beside it).
     JjAt(&'static str, &'static [&'static str]),
-    /// Writes a file (relative to the repo root) without snapshotting it.
+    /// Writes a file (relative to the repo root, its directories created) without snapshotting it.
     Write(&'static str, &'static str),
     /// `git <args>` in the repo root (Story 9.20: a bare remote beside the repo,
     /// `git init --bare ../remote.git`).
@@ -138,7 +138,11 @@ pub fn fresh_repo(init: &[&str], steps: &[&[Step]]) -> (tempfile::TempDir, PathB
             Step::JjAt(relative, args) => {
                 jj(&root.join(relative), args).ok();
             }
-            Step::Write(path, text) => std::fs::write(root.join(path), text).expect("write a fixture file"),
+            Step::Write(path, text) => {
+                let path = root.join(path);
+                std::fs::create_dir_all(path.parent().expect("a file has a parent")).expect("a fixture dir");
+                std::fs::write(path, text).expect("write a fixture file");
+            }
             Step::Git(args) => {
                 git(&root, args);
             }

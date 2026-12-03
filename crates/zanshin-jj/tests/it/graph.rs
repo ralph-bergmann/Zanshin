@@ -1096,10 +1096,11 @@ fn an_immutable_heads_override_in_the_repo_config_moves_the_immutable_set() {
 /// Story 4.9 / CAP-1: an alias override changes the DEFAULT VIEW's contents, not just the
 /// ◆ flag.
 ///
-/// `DEFAULT_LOG_REVSET` is `present(@) | ancestors(immutable_heads().., 2) | trunk()`, so
-/// `immutable_heads()` decides where the two-generation window starts. Moving it off
-/// `root()` drops the rows that fall outside that window — the row set a user would
-/// actually see in `jj log`, which the `all()`-based ◆ test deliberately holds constant.
+/// `DEFAULT_LOG_REVSET` is `builtin_log()`, which expands to `present(@) |
+/// ancestors(immutable_heads().., 2) | trunk()`, so `immutable_heads()` decides where the
+/// two-generation window starts. Moving it off `root()` drops the rows that fall outside that
+/// window — the row set a user would actually see in `jj log`, which the `all()`-based ◆ test
+/// deliberately holds constant.
 #[test]
 fn an_alias_override_changes_the_default_log_views_row_set() {
     test_helpers::pin_test_env();

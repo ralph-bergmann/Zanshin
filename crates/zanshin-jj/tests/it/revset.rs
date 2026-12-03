@@ -667,6 +667,39 @@ fn a_non_table_revset_aliases_key_is_a_config_error() {
     );
 }
 
+/// A `fileset-aliases` key that is not a table refuses a revset parse as well: the CLI loads the
+/// table for every command at start-up, before any revset is parsed.
+#[test]
+fn a_non_table_fileset_aliases_key_is_a_config_error() {
+    test_helpers::pin_test_env();
+    let fx = extract_fixture("tiny-3-commits").unwrap();
+    let repo = Repo::open(&fx.path).unwrap();
+
+    write_repo_config(&fx.path, "fileset-aliases = 1\n");
+    let result = resolve_revset(&repo, "all()");
+    let Err(RevsetError::Config(err)) = result else {
+        panic!("a non-table `fileset-aliases` must yield RevsetError::Config, got: {result:?}");
+    };
+    let zanshin_jj::ConfigError::Load { reason, .. } = &err;
+    assert_eq!(
+        reason,
+        "Invalid type or value for fileset-aliases\nCaused by: Expected a table, but is integer"
+    );
+}
+
+/// A `[fileset-aliases]` entry names files in a revset's `files()`, as in `jj log -r`.
+#[test]
+fn a_fileset_alias_expands_inside_a_revset() {
+    test_helpers::pin_test_env();
+    let fx = extract_fixture("tiny-3-commits").unwrap();
+    let repo = Repo::open(&fx.path).unwrap();
+    let all_files = resolve_revset(&repo, "files(all())").unwrap();
+    assert!(!all_files.is_empty(), "the fixture's commits change files");
+
+    write_repo_config(&fx.path, "[fileset-aliases]\nEVERY = 'all()'\n");
+    assert_eq!(resolve_revset(&repo, "files(EVERY)").unwrap(), all_files);
+}
+
 /// A bad alias DECLARATION only warns and is skipped — jj-lib's declaration parser is the
 /// gate, and the CLI keeps going.
 #[test]

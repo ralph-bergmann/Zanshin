@@ -1085,8 +1085,8 @@ fn left_line_count_counts_the_left_side() {
     assert_eq!(count("bin.dat"), 0, "binary");
 }
 
-/// The read's lines are exactly the context lines of a diff with unlimited context, for the
-/// whole left range; a part of the range keeps its lines, a range past the end is clipped.
+/// Under the default config (no inline limit splits a line), the read's lines are exactly the
+/// context lines of a diff with unlimited context, for the whole left range; a part of the range keeps its lines, a range past the end is clipped.
 #[test]
 fn diff_lines_are_the_context_lines_of_an_unlimited_diff() {
     let (mut fx, _, (c, _)) = long();
@@ -1246,6 +1246,35 @@ fn diff_lines_ignoring_whitespace_return_whitespace_only_pairs() {
     assert_eq!(
         exact.iter().map(|line| line.left).collect::<Vec<_>>(),
         [Some(1), Some(3)]
+    );
+}
+
+/// `diff.color-words.max-inline-alternation = 0` shows every changed line of `jj diff` as a
+/// removed and an added line, but an unchanged line read at `-w` still pairs its two sides: each
+/// line carries both its numbers.
+#[test]
+fn diff_lines_without_an_inline_limit_keep_both_numbers() {
+    let mut fx = init();
+    fs::write(
+        fx.root.join(".jj").join("repo").join("config.toml"),
+        "[diff.color-words]\nmax-inline-alternation = 0\n",
+    )
+    .expect("repo config");
+    write(&fx.root, "f.txt", "a\n  b\nc\nd\n");
+    let a = commit(&mut fx, "A\n");
+    fx.repo.new_change(std::slice::from_ref(&a.0), &[], &[]).expect("new");
+    write(&fx.root, "f.txt", "a\nb\nc\nD\n");
+    let c = commit(&mut fx, "C\n");
+    let lines = fx
+        .repo
+        .diff_lines(&DiffLinesOptions {
+            whitespace: Whitespace::IgnoreAllSpace,
+            ..lines_of(DiffRevisions::Revision(Some(c.0 .0)), "f.txt", 0..4)
+        })
+        .expect("diff_lines");
+    assert_eq!(
+        lines.iter().map(|line| (line.left, line.right)).collect::<Vec<_>>(),
+        [(Some(1), Some(1)), (Some(2), Some(2)), (Some(3), Some(3))]
     );
 }
 

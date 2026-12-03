@@ -127,9 +127,9 @@ config (`JJ_CONFIG` or platform discovery), the repo layer, the workspace layer
 and the `EnvOverrides` layer — and every parse site feeds from it. Since Story
 9.27 the same stack is what `Repo` opens the workspace with (commit author,
 operation user/host, working-copy knobs), re-derived before every mutation when
-it changed. So `DEFAULT_LOG_REVSET` (the CLI's `revsets.log` default and the
-pre-fill for `revset` / `short_prefixes`) parses out of the box, while a user's
-`[revset-aliases]` override of `trunk()` or `immutable_heads()`, or a
+it changed. So `DEFAULT_LOG_REVSET` (the CLI's `revsets.log` default `builtin_log()`
+and the pre-fill for `revset` / `short_prefixes`) parses out of the box, while a user's
+`[revset-aliases]` override of `builtin_log()`, `trunk()` or `immutable_heads()`, or a
 brand-new `wip()`, resolves exactly as it does in their CLI. `Repo::log_defaults()`
 returns the four *effective* `jj log` defaults for the UI to pre-fill.
 *(2026-10-01, Story 4.12: the lane crate that fed this stream through its lane

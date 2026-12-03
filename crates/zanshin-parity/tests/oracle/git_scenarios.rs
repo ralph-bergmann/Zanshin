@@ -969,6 +969,54 @@ pub fn push_scenarios() -> Vec<Scenario> {
             |repo, _, _| push_bookmark(repo),
             |_| strings(&["git", "push", "-b", "b-mark"]),
         ),
+        // `immutable_heads() = none()` and a remote without known refs: the commit checks still
+        // start above the root commit, which the CLI unions into the immutable heads (the root
+        // has no description, so checking it would refuse the push).
+        push(
+            "push_immutable_heads_none",
+            &[
+                Step::Git(&["init", "-q", "--bare", "../remote.git"]),
+                Step::Jj(&["git", "remote", "add", "origin", "../remote.git"]),
+                Step::Jj(&[
+                    "config",
+                    "set",
+                    "--repo",
+                    "revset-aliases.'immutable_heads()'",
+                    "none()",
+                ]),
+            ],
+            |repo, _, _| push_bookmark(repo),
+            |_| strings(&["git", "push", "-b", "b-mark"]),
+        ),
+        // A `--change` bookmark template that uses a `[fileset-aliases]` entry in a revset names C
+        // as the CLI does.
+        push(
+            "push_change_template_fileset_alias",
+            &[
+                Step::Git(&["init", "-q", "--bare", "../remote.git"]),
+                Step::Jj(&["git", "remote", "add", "origin", "../remote.git"]),
+                Step::Write("src/a.rs", "a\n"),
+                Step::Jj(&["new", "-m", "D"]),
+                Step::Jj(&["config", "set", "--repo", "fileset-aliases.SRC", "glob:src/**"]),
+                Step::Jj(&[
+                    "config",
+                    "set",
+                    "--repo",
+                    "templates.git_push_bookmark",
+                    "'if(self.contained_in(\"files(SRC)\"), \"src-\", \"other-\") ++ change_id.short()'",
+                ]),
+            ],
+            |repo, _, _| {
+                push_outcome(
+                    repo,
+                    &GitPushArgs {
+                        changes: strings(&["@-"]),
+                        ..GitPushArgs::default()
+                    },
+                )
+            },
+            |_| strings(&["git", "push", "-c", "@-"]),
+        ),
     ]
 }
 

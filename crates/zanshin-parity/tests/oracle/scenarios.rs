@@ -3192,6 +3192,7 @@ pub fn scenarios() -> Vec<Scenario> {
     .chain(crate::git_scenarios::bookmark_rename_tracked_scenarios())
     .chain(crate::git_scenarios::fetch_scenarios())
     .chain(crate::git_scenarios::tag_scenarios())
+    .chain(read_side_scenarios())
     .collect()
 }
 
@@ -6799,6 +6800,138 @@ fn conflict_result_scenarios() -> Vec<Scenario> {
                         &["--tool", "zs", "-m", "first", "--parallel"],
                     )
                 },
+            )
+        },
+    ]
+}
+
+// ── Reads whose inputs the CLI builds once ───────────────────────────────────────
+
+/// The first description line of each commit `revset` names, one per line: the CLI's
+/// `log --no-graph -T 'description.first_line() ++ "\n"'`.
+fn first_lines_outcome(repo: &mut zanshin_jj::Repo, revset: &str) -> Outcome {
+    let mut lines = String::new();
+    let result = repo.eval_revset(revset, |change| {
+        lines.push_str(change.description.lines().next().unwrap_or(""));
+        lines.push('\n');
+        std::ops::ControlFlow::Continue(())
+    });
+    Outcome {
+        value: Some(lines),
+        ..zanshin_outcome(repo, &result)
+    }
+}
+
+/// `jj log --no-graph` printing each commit's first description line, with `rest` appended.
+fn cli_first_lines(rest: &[&str]) -> Vec<String> {
+    let mut argv = args(&["log", "--no-graph", "-T", "description.first_line() ++ \"\\n\""]);
+    argv.extend(args(rest));
+    argv
+}
+
+/// `Repo::status` rendered as `jj status`'s summary lines (`A/M/D <path>`, `R/C {from => to}`).
+fn status_outcome(repo: &mut zanshin_jj::Repo, root: &Path) -> Outcome {
+    let converter = jj_lib::ui_path::RepoPathUiConverter::Fs {
+        cwd: root.to_owned(),
+        base: root.to_owned(),
+    };
+    let repo_path = |path: &Path| {
+        jj_lib::repo_path::RepoPathBuf::from_internal_string(path.to_str().expect("UTF-8 path")).expect("a repo path")
+    };
+    let result = repo.status();
+    let value = result.as_ref().ok().map(|status| {
+        status
+            .files
+            .iter()
+            .map(|file| {
+                let target = repo_path(&file.path);
+                let (label, source) = match &file.kind {
+                    zanshin_jj::ChangeKind::Added => ("A", None),
+                    zanshin_jj::ChangeKind::Modified => ("M", None),
+                    zanshin_jj::ChangeKind::Removed => ("D", None),
+                    zanshin_jj::ChangeKind::Renamed { from } => ("R", Some(repo_path(from))),
+                    zanshin_jj::ChangeKind::Copied { from } => ("C", Some(repo_path(from))),
+                };
+                let shown = match source {
+                    Some(source) => {
+                        converter.format_copied_path(jj_lib::merge::Diff::new(source.as_ref(), target.as_ref()))
+                    }
+                    None => converter.format_file_path(&target),
+                };
+                label.to_owned() + " " + &shown + "\n"
+            })
+            .collect::<String>()
+    });
+    Outcome {
+        value,
+        ..zanshin_outcome(repo, &result)
+    }
+}
+
+/// The summary lines of `jj status`'s stdout (`A/M/D/R/C <path>`).
+fn cli_status_summary(run: &CliRun) -> String {
+    run.stdout
+        .lines()
+        .filter(|line| ["A ", "M ", "D ", "R ", "C "].iter().any(|kind| line.starts_with(kind)))
+        .flat_map(|line| [line, "\n"])
+        .collect()
+}
+
+/// C holds `src/a.rs`, `@` = D is empty, and `fileset-aliases.SRC` names `src/`.
+const FILESET_ALIAS_SRC: &[Step] = &[
+    Step::Write("src/a.rs", "a\n"),
+    Step::Jj(&["new", "-m", "D"]),
+    Step::Jj(&["config", "set", "--repo", "fileset-aliases.SRC", "glob:src/**"]),
+];
+
+/// `@` = M, a merge of C and P2 (a root child holding `d/x.txt`), with `d/` removed and its file's
+/// bytes written to `y.txt` (not snapshotted).
+const MERGE_RENAMED_FROM_SECOND_PARENT: &[Step] = &[
+    Step::Jj(&["new", "root()", "-m", "P2"]),
+    Step::Write("d/x.txt", "moved\n"),
+    Step::Jj(&["new", "subject(exact:\"C\")", "subject(exact:\"P2\")", "-m", "M"]),
+    Step::RemoveDir("d"),
+    Step::Write("y.txt", "moved\n"),
+];
+
+/// Reads that need inputs the CLI builds once per command: the fileset aliases of a revset, the
+/// copy records of every parent of `@`, and `revsets.log`'s default `builtin_log()`.
+fn read_side_scenarios() -> Vec<Scenario> {
+    vec![
+        Scenario {
+            setup: FILESET_ALIAS_SRC,
+            cli_value: Some(cli_stdout),
+            ..simple(
+                "eval_revset_fileset_alias",
+                |repo, _, _| first_lines_outcome(repo, "files(SRC)"),
+                |_| cli_first_lines(&["-r", "files(SRC)"]),
+            )
+        },
+        Scenario {
+            setup: MERGE_RENAMED_FROM_SECOND_PARENT,
+            cli_value: Some(cli_status_summary),
+            ..simple(
+                "status_merge_copy_from_second_parent",
+                |repo, root, _| status_outcome(repo, root),
+                |_| args(&["status"]),
+            )
+        },
+        Scenario {
+            setup: &[Step::Jj(&[
+                "config",
+                "set",
+                "--repo",
+                "revset-aliases.'builtin_log()'",
+                "b-mark",
+            ])],
+            cli_value: Some(cli_stdout),
+            ..simple(
+                "log_default_builtin_log_alias",
+                |repo, _, _| {
+                    let log = repo.log_defaults().expect("log defaults").log;
+                    first_lines_outcome(repo, &log)
+                },
+                |_| cli_first_lines(&[]),
             )
         },
     ]

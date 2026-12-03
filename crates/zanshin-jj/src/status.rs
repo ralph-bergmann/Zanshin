@@ -112,38 +112,32 @@ pub(crate) fn working_copy_status(workspace: &Workspace) -> Result<Status, Statu
     let after = wc_commit.tree();
     let before = pollster::block_on(wc_commit.parent_tree(repo.index())).map_err(be)?;
 
-    // Parent commit for copy records + `parent_change_id`.
-    // WHY: get_copy_records takes a single root CommitId. For the common single-parent @,
-    // use the first parent id. For a merge @ (multiple parents) we still pick the first;
-    // `parent_tree` (which merges all parents, root-safe) handles the diff correctly.
-    // Full multi-parent copy attribution is out of WIP scope (D4).
-    // When @ has no parents (@ IS the root commit), fall back to the store's root commit —
-    // the diff `before` is already empty in that case.
-    let (parent_commit_id, parent_change_id) = if let Some(id) = wc_commit.parent_ids().first() {
-        let parent_commit = repo.store().get_commit(id).map_err(be)?;
-        (id.clone(), ChangeId(parent_commit.change_id().reverse_hex()))
-    } else {
-        let root_id = repo.store().root_commit_id().clone();
-        let root_commit = repo.store().get_commit(&root_id).map_err(be)?;
-        (root_id, ChangeId(root_commit.change_id().reverse_hex()))
+    // `parent_change_id` is the first parent's. When @ has no parents (@ IS the root commit),
+    // fall back to the store's root commit — the diff `before` is already empty in that case.
+    let root_id = repo.store().root_commit_id().clone();
+    let parent_ids = match wc_commit.parent_ids() {
+        [] => std::slice::from_ref(&root_id),
+        ids => ids,
     };
+    let parent_commit = repo.store().get_commit(&parent_ids[0]).map_err(be)?;
+    let parent_change_id = ChangeId(parent_commit.change_id().reverse_hex());
 
-    // Build copy records. On native (SimpleBackend), the stream is empty → graceful
-    // degradation to Added+Removed pairs (AC-12).
+    // Copy records from every parent, as `jj status` collects them, so a file renamed relative to
+    // a merge's second parent is a rename too. On native (SimpleBackend), the stream is empty →
+    // graceful degradation to Added+Removed pairs (AC-12).
     let mut records = CopyRecords::default();
-    let mut copy_stream = repo
-        .store()
-        .get_copy_records(None, &parent_commit_id, wc_id)
-        .map_err(be)?;
-    pollster::block_on(async {
-        while let Some(result) = copy_stream.next().await {
-            match result {
-                Ok(r) => records.add_records([r]),
-                Err(e) => return Err(be(e)),
+    for parent_id in parent_ids {
+        let mut copy_stream = repo.store().get_copy_records(None, parent_id, wc_id).map_err(be)?;
+        pollster::block_on(async {
+            while let Some(result) = copy_stream.next().await {
+                match result {
+                    Ok(r) => records.add_records([r]),
+                    Err(e) => return Err(be(e)),
+                }
             }
-        }
-        Ok::<(), StatusError>(())
-    })?;
+            Ok::<(), StatusError>(())
+        })?;
+    }
 
     // Copies-aware diff: one code path for renames/copies and plain changes (D4).
     let mut diff_stream = before.diff_with_copies(&after, &EverythingMatcher, &records);

@@ -156,8 +156,9 @@ use crate::Repo;
 /// Zanshin's builtin default config layer — the lowest layer of the stack, and the one a
 /// user's `[revset-aliases]` or `[revsets]` entry overrides.
 ///
-/// The `[revsets] log` / `log-graph-prioritize` values and the whole `[revset-aliases]`
-/// table are verbatim from `cli/src/config/revsets.toml` at v0.46.0;
+/// The `[revsets] log-graph-prioritize` value and the `[revset-aliases]` table are verbatim from
+/// `cli/src/config/revsets.toml` at v0.46.0, minus `builtin_log()`, which (with `revsets.log`)
+/// reaches the stack through [`CLI_DEFAULTS`];
 /// `ui.log-synthetic-elided-nodes` is verbatim from `cli/src/config/misc.toml:44` and
 /// `ui.conflict-marker-style` from `cli/src/config/misc.toml:45` (Story 9.4 — the style
 /// `file show` materializes a conflicted file with); `snapshot.max-new-file-size` and
@@ -179,9 +180,11 @@ use crate::Repo;
 /// them. The template defaults are NOT here: they are taken from jj-cli
 /// itself ([`CLI_DEFAULTS`], Stories 9.51 and 9.54).
 ///
-/// Since Story 9.54 every jj-cli default layer sits BELOW this one, so each key here repeats a
-/// jj-cli default with the same value — except `revsets.log`, whose value here wins over the
-/// CLI's `builtin_log()`. The layer stays as the record of which defaults Zanshin's verbs read.
+/// Every jj-cli default layer sits BELOW this one, so each key here repeats a jj-cli default with
+/// the same value. The layer stays as the record of which defaults Zanshin's verbs read.
+/// `revsets.log` is not here: jj-cli's `log = "builtin_log()"` and its `builtin_log()` alias
+/// reach the stack with [`CLI_DEFAULTS`], so a user who redefines `builtin_log()` changes the log
+/// revset, as in the CLI.
 ///
 /// # WHY: a config layer, not a Rust table
 ///
@@ -202,7 +205,6 @@ const BUILTIN_CONFIG_TOML: &str = r#"
 [revsets]
 git-push = "remote_bookmarks(remote=exact:remote)..@"
 git-sign-on-push = "none()"
-log = "present(@) | ancestors(immutable_heads().., 2) | trunk()"
 log-graph-prioritize = "present(@)"
 
 [ui]
@@ -2740,12 +2742,12 @@ mod tests {
     /// Stories 9.51 and 9.54: every jj-cli default layer is in the stack, below Zanshin's builtin
     /// layer — the template aliases (the draft template included), the `templates.*` keys, the
     /// diff options the engine reads and the keys no verb reads (`ui.color`), with jj-cli's
-    /// values; `revsets.log` keeps Zanshin's.
+    /// values; `revsets.log` is jj-cli's `builtin_log()`.
     /// Story 9.54 review: the builtin layer sits ABOVE jj-cli's defaults, so a key there that
     /// drifted from jj-cli's value after a pin bump would silently override it. Every builtin key
-    /// must equal jj-cli's default — except `revsets.log`, Zanshin's deliberate expansion.
+    /// must equal jj-cli's default.
     #[test]
-    fn every_builtin_key_repeats_jj_clis_default_except_revsets_log() {
+    fn every_builtin_key_repeats_jj_clis_default() {
         fn leaves(table: &jj_lib::config::ConfigTableLike<'_>, path: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
             for (key, item) in table.iter() {
                 path.push(key.to_owned());
@@ -2775,9 +2777,6 @@ mod tests {
         leaves(builtin.data.as_table(), &mut Vec::new(), &mut paths);
         assert!(paths.len() > 20, "{paths:?}");
         for path in paths {
-            if path == ["revsets", "log"] {
-                continue;
-            }
             let keys: Vec<&str> = path.iter().map(String::as_str).collect();
             let ours = builtin
                 .look_up_item(keys.as_slice())
@@ -2797,16 +2796,13 @@ mod tests {
         assert!(CLI_DEFAULTS.iter().all(|layer| layer.source == ConfigSource::Default));
         let config = load_with(&bare_env(), None, NO_COMMAND).expect("loads");
         let layers = config.layers();
+        let ours = ConfigLayer::parse(ConfigSource::Default, BUILTIN_CONFIG_TOML)
+            .expect("parses")
+            .data
+            .to_string();
         let builtin = layers
             .iter()
-            .position(|layer| {
-                layer
-                    .look_up_item(["revsets", "log"])
-                    .ok()
-                    .flatten()
-                    .and_then(|i| i.as_str())
-                    == Some("present(@) | ancestors(immutable_heads().., 2) | trunk()")
-            })
+            .position(|layer| layer.data.to_string() == ours)
             .expect("the builtin layer");
         let cli = layers
             .iter()
@@ -2833,10 +2829,7 @@ mod tests {
                 .expect("a string"),
             "description"
         );
-        assert_eq!(
-            config.get::<String>("revsets.log").expect("a string"),
-            "present(@) | ancestors(immutable_heads().., 2) | trunk()"
-        );
+        assert_eq!(config.get::<String>("revsets.log").expect("a string"), "builtin_log()");
         assert_eq!(super::templates_commit_trailers(&config).expect("string"), "");
         assert_eq!(super::templates_new_description(&config).expect("string"), "");
         assert_eq!(
@@ -2853,10 +2846,7 @@ mod tests {
     #[test]
     fn short_prefixes_falls_back_to_the_log_revset_only_when_absent() {
         let mut config = load_with(&bare_env(), None, NO_COMMAND).expect("loads");
-        assert_eq!(
-            super::revsets_short_prefixes(&config).expect("string"),
-            "present(@) | ancestors(immutable_heads().., 2) | trunk()"
-        );
+        assert_eq!(super::revsets_short_prefixes(&config).expect("string"), "builtin_log()");
         let mut user = ConfigLayer::empty(ConfigSource::User);
         user.set_value("revsets.short-prefixes", "").expect("set");
         config.add_layer(user);

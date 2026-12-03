@@ -388,9 +388,26 @@ pub(crate) fn diff(
     options: &DiffOptions,
     copies: &mut CopyRecordCache,
 ) -> Result<RevisionDiff, MutateError> {
+    read_diff(workspace, config, sink, templates, options, copies, true)
+}
+
+/// [`diff`], with `diff.color-words.max-inline-alternation` applied only when `inline_limit` is
+/// set. The configured value is read either way, so a malformed one refuses as `jj diff` does.
+fn read_diff(
+    workspace: &Workspace,
+    config: &StackedConfig,
+    sink: &mut Warnings,
+    templates: &Templates<'_>,
+    options: &DiffOptions,
+    copies: &mut CopyRecordCache,
+    inline_limit: bool,
+) -> Result<RevisionDiff, MutateError> {
     let matcher = crate::mutate::build_matcher(&options.paths)?;
     let store = workspace.repo_loader().store();
-    let reader = DiffReader::new(store, config, options.context, options.whitespace)?;
+    let mut reader = DiffReader::new(store, config, options.context, options.whitespace)?;
+    if !inline_limit {
+        reader.options.words.max_inline_alternation = None;
+    }
     let readonly = crate::snapshot::reload_head(workspace).map_err(be)?;
     let repo: &dyn jj_lib::repo::Repo = readonly.as_ref();
     let prefixes = templates.prefixes();
@@ -511,7 +528,9 @@ pub(crate) fn diff_lines(
     copies: &mut CopyRecordCache,
 ) -> Result<Vec<HunkLine>, MutateError> {
     // Unlimited context makes the file one hunk; not `usize::MAX`, as the context walk adds 1.
-    let diff = diff(
+    // No inline limit: an unchanged line whose sides differ only in whitespace stays one line with
+    // both its numbers, where the limit would split it into a left and a right line.
+    let diff = read_diff(
         workspace,
         config,
         sink,
@@ -524,6 +543,7 @@ pub(crate) fn diff_lines(
             summary: false,
         },
         copies,
+        false,
     )?;
     // The paths are prefixes, so other files can come back.
     let Some(file) = diff.files.into_iter().find(|file| file.path == options.path) else {

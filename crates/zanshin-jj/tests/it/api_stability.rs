@@ -537,8 +537,8 @@ fn api_surface_resolves() {
     );
     assert_eq!(
         zanshin_jj::DEFAULT_LOG_REVSET,
-        "present(@) | ancestors(immutable_heads().., 2) | trunk()",
-        "the CLI's revsets.log default (v0.42.0 cli/src/config/revsets.toml)"
+        "builtin_log()",
+        "the CLI's revsets.log default (v0.47.1 cli/src/config/revsets.toml)"
     );
     // version (Story 11.6 closing run): jj-lib's version; its value is guarded against
     // `Cargo.lock` inline in `src/version.rs`.

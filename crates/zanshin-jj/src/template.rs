@@ -46,11 +46,10 @@ use jj_lib::commit::Commit;
 use jj_lib::commit_builder::DetachedCommitBuilder;
 use jj_lib::config::StackedConfig;
 use jj_lib::conflicts::ConflictMarkerStyle;
-use jj_lib::fileset::FilesetAliasesMap;
 use jj_lib::id_prefix::IdPrefixContext;
 use jj_lib::ref_name::{WorkspaceName, WorkspaceNameBuf};
 use jj_lib::repo::Repo as JjRepo;
-use jj_lib::revset::{RevsetExtensions, RevsetParseContext, RevsetWorkspaceContext, UserRevsetExpression};
+use jj_lib::revset::{RevsetExtensions, RevsetWorkspaceContext, UserRevsetExpression};
 use jj_lib::template_parser::{TemplateAliasParser, TemplateAliasesMap, TemplateDiagnostics};
 use jj_lib::trailer::{parse_description_trailers, parse_trailers, Trailer};
 use jj_lib::ui_path::RepoPathUiConverter;
@@ -145,7 +144,6 @@ pub(crate) struct Templates<'c> {
 struct Env {
     path_converter: RepoPathUiConverter,
     revset: RevsetConfig,
-    fileset_aliases: FilesetAliasesMap,
     extensions: Arc<RevsetExtensions>,
     conflict_marker_style: ConflictMarkerStyle,
 }
@@ -196,9 +194,6 @@ impl<'c> Templates<'c> {
 
     fn load(&self, sink: &mut Warnings) -> Result<Env, MutateError> {
         let revset = crate::revset::revset_config(self.config, sink).map_err(cfg)?;
-        let (fileset_aliases, warnings): (FilesetAliasesMap, _) =
-            crate::revset::build_aliases_map(self.config, "fileset-aliases").map_err(cfg)?;
-        sink.record_load(Load::FilesetAliases, warnings);
         let conflict_marker_style = crate::config::conflict_marker_style(self.config).map_err(cfg)?;
         let extensions = Arc::new(RevsetExtensions::default());
         Ok(Env {
@@ -207,7 +202,6 @@ impl<'c> Templates<'c> {
                 base: self.workspace_root.clone(),
             },
             revset,
-            fileset_aliases,
             extensions,
             conflict_marker_style,
         })
@@ -230,19 +224,14 @@ impl<'c> Templates<'c> {
         sink: &mut Warnings,
     ) -> Result<TemplateRenderer<'a, Commit>, MutateError> {
         let env = self.env(sink)?;
-        let revset_parse_context = RevsetParseContext {
-            aliases_map: env.revset.aliases_map(),
-            local_variables: std::collections::HashMap::new(),
-            user_email: env.revset.user_email(),
-            current_time: jiff::Zoned::now(),
-            default_ignored_remote: Some("git".as_ref()),
-            fileset_aliases_map: &env.fileset_aliases,
-            extensions: &env.extensions,
-            workspace: Some(RevsetWorkspaceContext {
+        let revset_parse_context = env.revset.parse_context(
+            &[],
+            &env.extensions,
+            RevsetWorkspaceContext {
                 path_converter: &env.path_converter,
                 workspace_name: &self.workspace_name,
-            }),
-        };
+            },
+        );
         let language = CommitTemplateLanguage::new(
             repo,
             &env.path_converter,

@@ -252,6 +252,11 @@ parity!(
     push_sign_on_push_revset => Done,
     push_sign_on_push_malformed => Refused,
     push_sign_on_push_deprecated => Done,
+    push_immutable_heads_none => Done,
+    push_change_template_fileset_alias => Done,
+    eval_revset_fileset_alias => NoOp,
+    status_merge_copy_from_second_parent => NoOp,
+    log_default_builtin_log_alias => NoOp,
     describe_empty_trailers => Done,
     describe_broken_template => Refused,
     new_description => Done,
@@ -608,7 +613,7 @@ fn assert_one_test_per_scenario(tests: &[&str], defined: &[&str]) {
 fn every_scenario_has_a_test() {
     let tests: Vec<&str> = SCENARIO_IDS.iter().map(|(id, _)| *id).collect();
     assert_one_test_per_scenario(&tests, &defined_id_list());
-    assert_eq!(SCENARIO_IDS.len(), 514);
+    assert_eq!(SCENARIO_IDS.len(), 519);
 }
 
 #[test]
