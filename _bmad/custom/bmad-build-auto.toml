@@ -1,2 +1,13 @@
 [workflow]
 review = "thorough"
+
+# WHY: the implementation subagent reads only the plan. A rule the story loop puts into the invocation
+# ("Gate rule for this run", "Witness rule for this run") reaches it only through the plan; Story 14.8's
+# plan did not repeat the gate rule, and its subagent ran the full gate.
+persistent_facts = [
+  """When the invocation carries a paragraph that starts "Gate rule for this run" or "Witness rule for \
+this run", copy each such paragraph verbatim into the plan's `## Boundaries & Constraints` (the gate rule \
+under **Never**, the witness rule under **Always**) when you write the plan, and keep it there on resume. \
+The implementation subagent reads only the plan, so a rule missing there does not reach it. Without such a \
+paragraph in the invocation, the project's own rules apply unchanged.""",
+]

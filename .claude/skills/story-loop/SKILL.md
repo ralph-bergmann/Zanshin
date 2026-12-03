@@ -96,6 +96,9 @@ From here on, never ask Ralph anything; collect questions for the final report.
      it does not stop the loop.
    - `warnings:` in the plan's frontmatter → each goes into the final report with the story; it does not
      stop the loop.
+   - The plan's `## Boundaries & Constraints` repeat the gate rule (and, for a story or closing run, the
+     witness rule): the build-auto team override `_bmad/custom/bmad-build-auto.toml` asks for that, because
+     the implementation subagent reads only the plan. A rule missing there goes into the final report.
    - No final report, or the plan is still `draft` / `ready-for-dev` / `in-progress` / `in-review` (rate
      limit, cut-off) → dispatch a fresh `story-builder` whose whole intent is the plan's absolute path;
      build-auto resumes it. At most two resumes, then treat it as blocked.
