@@ -829,7 +829,7 @@ final class RepoHandle {
   ///
   /// The result's `mutation.abandonedChangeIds` carries the commits the import
   /// abandoned because they became unreachable in git — jj-lib's OWN
-  /// abandonments, not a caller echo, and empty when
+  /// abandonments, not targets the caller named, and empty when
   /// `git.abandon-unreachable-commits` is off. `mutation.newChangeIds` is
   /// always empty: a fetch mints nothing.
   ///

@@ -75,6 +75,8 @@ parity!(
     new_conflicting_merge => Done,
     abandon_middle => Done,
     abandon_wc => Done,
+    abandon_several_ancestor_first => Done,
+    abandon_several_named_twice => Done,
     abandon_relative_date_pinned_timestamp => Done,
     edit_parent => Done,
     edit_wc => NoOp,
@@ -327,6 +329,9 @@ parity!(
     bookmark_rename_same_refused => Refused,
     bookmark_rename_same_overwrite => NoOp,
     bookmark_rename_tracked_pushed => Done,
+    remote_add_quoted_name => Done,
+    remote_rename_quoted_names => Done,
+    remote_remove_quoted_name => Done,
     bookmark_set_new => Done,
     bookmark_set_noop => Done,
     bookmark_set_backwards_refused => Refused,
@@ -403,6 +408,11 @@ parity!(
     file_delete_conflict => Done,
     file_delete_several_one_unmatched => Done,
     file_delete_no_paths_dirty_wc => Refused,
+    bookmark_create_no_name_dirty_wc => Refused,
+    bookmark_create_empty_name_dirty_wc => Refused,
+    bookmark_delete_no_name_dirty_wc => Refused,
+    file_track_no_path_dirty_wc => Refused,
+    file_untrack_no_path_dirty_wc => Refused,
     git_colocation_status_colocated => NoOp,
     git_colocation_status_not_colocated => NoOp,
     git_colocation_enable => Done,
@@ -488,6 +498,8 @@ parity!(
     resolve_tool_files => Done,
     resolve_non_wc_partial => Done,
     resolve_no_conflicts => Refused,
+    resolve_sides_and_executable_refused => Refused,
+    resolve_refusal_order_across_paths => Refused,
     resolve_modify_delete_theirs => Done,
     resolve_modify_delete_ours => Done,
     diffedit_tool_sections_1_3 => Done,
@@ -614,7 +626,7 @@ fn assert_one_test_per_scenario(tests: &[&str], defined: &[&str]) {
 fn every_scenario_has_a_test() {
     let tests: Vec<&str> = SCENARIO_IDS.iter().map(|(id, _)| *id).collect();
     assert_one_test_per_scenario(&tests, &defined_id_list());
-    assert_eq!(SCENARIO_IDS.len(), 520);
+    assert_eq!(SCENARIO_IDS.len(), 532);
 }
 
 #[test]

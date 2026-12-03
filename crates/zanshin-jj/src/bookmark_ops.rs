@@ -381,9 +381,11 @@ pub(crate) fn create(
 /// bookmark warns `jj.bookmark_names_unmatched`, before the no-op check, exactly where the CLI
 /// warns (`delete.rs:63` @ v0.47.0, Story 9.32).
 ///
+/// An empty `patterns` was refused before the pre-verb snapshot ([`check_delete_args`]).
+///
 /// # Errors
 ///
-/// - [`MutateError::InvalidInput`] — `patterns` is empty, or a pattern does not parse.
+/// - [`MutateError::InvalidInput`] — a pattern does not parse.
 /// - [`MutateError::Backend`] — an underlying jj-lib failure.
 #[must_use = "the Result must be used; drop it explicitly if intentional"]
 pub(crate) fn delete(
@@ -391,11 +393,6 @@ pub(crate) fn delete(
     ctx: &mut VerbContext,
     patterns: &[String],
 ) -> Result<MutationResult, MutateError> {
-    if patterns.is_empty() {
-        return Err(MutateError::invalid(
-            "bookmark delete requires at least one name pattern".to_owned(),
-        ));
-    }
     let expression = union_expression(patterns)?;
     let matcher = expression.to_matcher();
 
@@ -913,6 +910,22 @@ pub(crate) fn rename(
 /// [`MutateError::InvalidInput`] when `names` is empty or a name is the empty string.
 pub(crate) fn check_set_args(names: &[String]) -> Result<(), MutateError> {
     validate_names("bookmark", "set", names).map(drop)
+}
+
+/// Refuses clap's `required = true` of `bookmark delete` (`delete.rs:45` @ v0.47.1) — before the
+/// pre-verb snapshot ([`crate::Repo::bookmark_delete`]). The patterns parse after the snapshot,
+/// in the command body.
+///
+/// # Errors
+///
+/// [`MutateError::InvalidInput`] when `patterns` is empty.
+pub(crate) fn check_delete_args(patterns: &[String]) -> Result<(), MutateError> {
+    if patterns.is_empty() {
+        return Err(MutateError::invalid(
+            "bookmark delete requires at least one name pattern".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 /// Refuses clap's `required = true` of `bookmark forget`, `track` and `untrack`, and of `tag

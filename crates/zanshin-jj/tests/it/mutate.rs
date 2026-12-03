@@ -80,6 +80,19 @@ fn oracle_layout(workspace_root: &Path) -> Layout {
     }
 }
 
+/// The op-log head's id, read through jj-lib: `Repo::op_log` snapshots first, as `jj op log` does.
+fn op_head(workspace_root: &Path) -> String {
+    let workspace = test_helpers::load_workspace(
+        &test_helpers::test_settings(),
+        workspace_root,
+        &default_backend_factories(),
+        &default_working_copy_factories(),
+    )
+    .expect("workspace load");
+    let repo = pollster::block_on(workspace.load_at_head()).expect("load_at_head");
+    repo.operation().id().hex()
+}
+
 fn checkout_state_path(workspace_root: &Path) -> std::path::PathBuf {
     workspace_root.join(".jj").join("working_copy").join("checkout")
 }
@@ -555,7 +568,7 @@ fn edit_of_an_immutable_current_wc_refuses() {
 // ── abandon ──────────────────────────────────────────────────────────────────────
 
 #[test]
-fn abandon_non_wc_change_rebases_descendants_and_echoes_input() {
+fn abandon_non_wc_change_rebases_descendants_and_reports_the_abandoned_change() {
     test_helpers::pin_test_env();
     let fx = extract_fixture("tiny-3-commits").unwrap();
     let layout = oracle_layout(&fx.path);
@@ -619,20 +632,20 @@ fn abandon_wc_itself_creates_new_empty_wc() {
 }
 
 /// With MORE THAN ONE target, `abandon` switches to the CLI's plural description —
-/// `abandon commit <first> and <n-1> more` (`cli/src/commands/abandon.rs` @ v0.46.0) — where
-/// `<first>` is the FIRST ARGUMENT's commit hex, not the lowest or the newest. Every
-/// single-target test above exercises only the singular arm, so without this one the plural
-/// `format!` ships unwitnessed and an argument-order regression would stay green.
+/// `abandon commit <first> and <n-1> more` (`cli/src/commands/abandon.rs:182-190` @ v0.47.1) —
+/// where the targets are the evaluated revset's: descendants before ancestors, each once, whatever order and
+/// repetition the arguments have.
 #[test]
-fn abandon_several_changes_uses_the_plural_description_in_argument_order() {
+fn abandon_several_changes_lists_them_in_revset_order_once() {
     test_helpers::pin_test_env();
     let fx = extract_fixture("tiny-3-commits").unwrap();
     let layout = oracle_layout(&fx.path);
     let mut repo = Repo::open(&fx.path).unwrap();
 
-    // Commit 3 FIRST so the assertion cannot pass by accident on a sorted or reversed list.
+    // Ancestor first and named twice, so neither argument order nor its length can pass.
     let result = repo
         .abandon(&[
+            ChangeId(layout.commit1_change_id.clone()),
             ChangeId(layout.commit3_change_id.clone()),
             ChangeId(layout.commit1_change_id.clone()),
         ])
@@ -693,6 +706,43 @@ fn abandon_empty_slice_returns_invalid_input() {
         result,
         Err(MutateError::InvalidInput { reason, .. }) if reason == "abandon requires at least one change id"
     ));
+}
+
+/// A verb call that refuses.
+type Refused = fn(&mut Repo) -> MutateError;
+
+/// The CLI refuses a missing `required = true` argument of `bookmark create|delete` and
+/// `file track|untrack` in clap, before its command body snapshots; `abandon`'s empty list is
+/// Zanshin's own refusal (`jj abandon` alone abandons `@`), made at the same point. A dirty
+/// working copy stays unsnapshotted and no operation is written.
+#[test]
+fn an_empty_argument_writes_no_operation_on_a_dirty_working_copy() {
+    test_helpers::pin_test_env();
+    let fx = extract_fixture("tiny-3-commits").unwrap();
+    let mut repo = Repo::open(&fx.path).unwrap();
+    fs::write(fx.path.join("unsnapshotted.txt"), "edited before a refusal\n").unwrap();
+    let before = op_head(&fx.path);
+
+    let calls: [(&str, Refused); 5] = [
+        ("abandon", |repo| repo.abandon(&[]).unwrap_err()),
+        ("bookmark_create", |repo| repo.bookmark_create(&[], None).unwrap_err()),
+        ("bookmark_delete", |repo| repo.bookmark_delete(&[]).unwrap_err()),
+        ("file_track", |repo| repo.file_track(&[], false).unwrap_err()),
+        ("file_untrack", |repo| repo.file_untrack(&[]).unwrap_err()),
+    ];
+
+    for (verb, call) in calls {
+        let refusal = call(&mut repo);
+        assert!(
+            matches!(refusal, MutateError::InvalidInput { .. }),
+            "{verb}: {refusal:?}"
+        );
+        assert_eq!(op_head(&fx.path), before, "{verb} wrote an operation");
+    }
+    assert!(
+        repo.snapshot().unwrap().was_snapshot_taken,
+        "the edit is still unsnapshotted"
+    );
 }
 
 // ── shared ChangeNotFound behavior across all four mutations ────────────────────────

@@ -113,7 +113,7 @@ pub struct GitImportResult {
     /// and the working-copy change id afterwards. `new_change_ids` / `abandoned_change_ids`
     /// are always empty — an import's own abandonments live in
     /// [`GitImportResult::abandoned_change_ids`] below, which is a different fact from the
-    /// caller-supplied id list [`crate::MutationResult::abandoned_change_ids`] echoes.
+    /// targets [`crate::MutationResult::abandoned_change_ids`] reports for `abandon`.
     pub mutation: MutationResult,
     /// Remote BOOKMARKS the import changed, in jj-lib's own `symbol` order.
     pub changed_bookmarks: Vec<GitRefUpdate>,
@@ -468,7 +468,8 @@ pub(crate) fn git_export(workspace: &mut Workspace, ctx: &mut VerbContext) -> Re
 /// (it depends on the process CWD, which a GUI backend has no business consulting), so a
 /// caller supplies the URL it means.
 ///
-/// Description: `"add git remote {name}"` (`add.rs:63`).
+/// Description: `"add git remote {name}"`, the name quoted where `RemoteName::as_symbol` quotes
+/// it (`add.rs:63` @ v0.47.1).
 ///
 /// Every OTHER remote whose fetch or push URL equals the new fetch or push URL (a missing push
 /// URL meaning the fetch URL, as in Git) warns `jj.remote_url_duplicate` — exact string
@@ -491,7 +492,8 @@ pub(crate) fn git_remote_add(
     push_url: Option<&str>,
 ) -> Result<MutationResult, MutateError> {
     let remote: RemoteNameBuf = name.into();
-    let finished = mutate::finish_or_no_op(workspace, &format!("add git remote {name}"), ctx, |tx, sink| {
+    let description = format!("add git remote {}", remote.as_symbol());
+    let finished = mutate::finish_or_no_op(workspace, &description, ctx, |tx, sink| {
         git::add_remote(tx.repo_mut(), &remote, url, push_url).map_err(map_remote_mgmt_err)?;
         warn_if_remote_url_matches(tx.repo(), &remote, url, push_url, sink)
     })?;
@@ -551,7 +553,8 @@ fn warn_if_remote_url_matches(
 /// module doc. That happens on the reserved-remote path as well, because the CLI's rewrite
 /// sits BEFORE its `has_changes()` guard.
 ///
-/// Description: `"remove git remote {name}"`.
+/// Description: `"remove git remote {name}"`, the name as `RemoteName::as_symbol` writes it
+/// (`remove.rs:43` @ v0.47.1).
 ///
 /// # Errors
 ///
@@ -579,7 +582,7 @@ pub(crate) fn git_remote_remove(
     let config_file = crate::config::existing_repo_config_file(workspace).map_err(mutate::cfg)?;
     let finished = mutate::finish_or_no_op(
         workspace,
-        &format!("remove git remote {name}"),
+        &format!("remove git remote {}", remote.as_symbol()),
         ctx,
         move |tx, _sink| {
             git::remove_remote(tx.repo_mut(), &remote).map_err(map_remote_mgmt_err)?;
@@ -600,7 +603,8 @@ pub(crate) fn git_remote_remove(
 /// The repo-level jj config is rewritten too, inside the same transaction window — see the
 /// module doc.
 ///
-/// Description: `"rename git remote {old} to {new}"` (`rename.rs:48-52`).
+/// Description: `"rename git remote {old} to {new}"`, both names as `RemoteName::as_symbol`
+/// writes them (`rename.rs:46-52` @ v0.47.1).
 ///
 /// # Errors
 ///
@@ -625,7 +629,7 @@ pub(crate) fn git_remote_rename(
 ) -> Result<MutationResult, MutateError> {
     let old: RemoteNameBuf = old_name.into();
     let new: RemoteNameBuf = new_name.into();
-    let description = format!("rename git remote {old_name} to {new_name}");
+    let description = format!("rename git remote {} to {}", old.as_symbol(), new.as_symbol());
     // Resolved AND LOADED before the transaction opens — see `git_remote_remove`.
     let config_file = crate::config::existing_repo_config_file(workspace).map_err(mutate::cfg)?;
     let finished = mutate::finish_or_no_op(workspace, &description, ctx, move |tx, _sink| {

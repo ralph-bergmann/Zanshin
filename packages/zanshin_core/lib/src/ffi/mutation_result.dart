@@ -208,7 +208,9 @@ final class MutationResult {
   /// [workingCopyChangeId]).
   final List<String> newChangeIds;
 
-  /// The change ids `abandon`'s caller passed in, echoed verbatim. Always empty
+  /// The changes `abandon` abandoned, as full change ids in the evaluated
+  /// revset's order (descendants before ancestors), each once, as `jj abandon`
+  /// lists them — whatever order and repetition the caller's ids had. Always empty
   /// for every other mutation EXCEPT `git_fetch` and `squash`, which have no
   /// second place for them (a fetch's `GitFetchResult` nests this result) and
   /// so report jj-lib's OWN abandonments here: for

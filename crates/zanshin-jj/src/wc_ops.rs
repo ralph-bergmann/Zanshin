@@ -387,9 +387,7 @@ pub(crate) fn is_colocated_git_workspace(workspace: &Workspace) -> Result<bool, 
 /// Glob metacharacters (`*`, `?`, `[`) are taken LITERALLY, as part of the path: the CLI's
 /// bare-glob form is fileset DSL, which ADR-0003 replaces rather than ports.
 fn parse_paths(workspace: &Workspace, paths: &[String], verb: &str) -> Result<Vec<RepoPathBuf>, MutateError> {
-    if paths.is_empty() {
-        return Err(MutateError::invalid(format!("{verb} requires at least one path")));
-    }
+    check_paths_given(verb, paths)?;
     let root = workspace.workspace_root();
     paths
         .iter()
@@ -403,6 +401,20 @@ fn parse_paths(workspace: &Workspace, paths: &[String], verb: &str) -> Result<Ve
                 .map_err(|e| MutateError::invalid(format!("invalid path: {}", flatten_chain(&e))))
         })
         .collect()
+}
+
+/// Refuses clap's `required = true` of `verb`'s paths (`file track`, `file untrack`:
+/// `track.rs:42`, `untrack.rs:38` @ v0.47.1). [`crate::Repo::file_track`] and
+/// [`crate::Repo::file_untrack`] call it before the pre-verb snapshot, where clap refuses.
+///
+/// # Errors
+///
+/// [`MutateError::InvalidInput`] when `paths` is empty.
+pub(crate) fn check_paths_given(verb: &str, paths: &[String]) -> Result<(), MutateError> {
+    if paths.is_empty() {
+        return Err(MutateError::invalid(format!("{verb} requires at least one path")));
+    }
+    Ok(())
 }
 
 /// The prefix matcher over [`parse_paths`]' result.

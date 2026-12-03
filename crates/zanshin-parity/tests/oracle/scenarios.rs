@@ -960,6 +960,39 @@ pub fn scenarios() -> Vec<Scenario> {
             },
             |_| args(&["abandon"]),
         ),
+        // Several targets: the CLI names them in the evaluated revset's order (descendants before ancestors),
+        // each once, whatever order the arguments come in.
+        simple(
+            "abandon_several_ancestor_first",
+            |repo, _, s| {
+                let result = repo.abandon(&[s.change("A"), s.change("B"), s.change("C")]);
+                zanshin_outcome(repo, &result)
+            },
+            |s| {
+                vec![
+                    "abandon".to_owned(),
+                    s.change_arg("A"),
+                    s.change_arg("B"),
+                    s.change_arg("C"),
+                ]
+            },
+        ),
+        simple(
+            "abandon_several_named_twice",
+            |repo, _, s| {
+                let result = repo.abandon(&[s.change("C"), s.change("B"), s.change("A"), s.change("B")]);
+                zanshin_outcome(repo, &result)
+            },
+            |s| {
+                vec![
+                    "abandon".to_owned(),
+                    s.change_arg("C"),
+                    s.change_arg("B"),
+                    s.change_arg("A"),
+                    s.change_arg("B"),
+                ]
+            },
+        ),
         // A relative date revset resolves against `debug.commit-timestamp` when it is set, as the
         // CLI's `revset_parse_context` does: "1 day ago" is a day before the pinned E, so only D
         // (pinned a month earlier) matches, not E or the BASE commits authored today.
@@ -3200,6 +3233,7 @@ pub fn scenarios() -> Vec<Scenario> {
     .chain(rebase_i1_and_immutable_scenarios())
     .chain(rebase_repeated_and_refusal_scenarios())
     .chain(clap_refusal_scenarios())
+    .chain(required_argument_refusal_scenarios())
     .chain(metaedit_scenarios())
     .chain(metaedit_author_and_refusal_scenarios())
     .chain(duplicate_scenarios())
@@ -3225,6 +3259,7 @@ pub fn scenarios() -> Vec<Scenario> {
     .chain(crate::git_scenarios::push_scenarios())
     .chain(crate::git_scenarios::bookmark_auto_track_scenarios())
     .chain(crate::git_scenarios::bookmark_rename_tracked_scenarios())
+    .chain(crate::git_scenarios::remote_name_scenarios())
     .chain(crate::git_scenarios::fetch_scenarios())
     .chain(crate::git_scenarios::tag_scenarios())
     .chain(read_side_scenarios())
@@ -4377,6 +4412,69 @@ fn clap_refusal_scenarios() -> Vec<Scenario> {
                         s.change_arg("B"),
                     ]
                 },
+            )
+        },
+    ]
+}
+
+/// Missing `required = true` names and paths on a dirty working copy: clap refuses them before
+/// the command body snapshots, as in [`clap_refusal_scenarios`].
+fn required_argument_refusal_scenarios() -> Vec<Scenario> {
+    vec![
+        Scenario {
+            files: DIRTY_C,
+            ..simple(
+                "bookmark_create_no_name_dirty_wc",
+                |repo, _, _| {
+                    let result = repo.bookmark_create(&[], None);
+                    zanshin_outcome(repo, &result)
+                },
+                |_| args(&["bookmark", "create"]),
+            )
+        },
+        // `parse_bookmark_name` is clap's value parser: an empty name refuses there too.
+        Scenario {
+            files: DIRTY_C,
+            ..simple(
+                "bookmark_create_empty_name_dirty_wc",
+                |repo, _, _| {
+                    let result = repo.bookmark_create(&[String::new()], None);
+                    zanshin_outcome(repo, &result)
+                },
+                |_| args(&["bookmark", "create", ""]),
+            )
+        },
+        Scenario {
+            files: DIRTY_C,
+            ..simple(
+                "bookmark_delete_no_name_dirty_wc",
+                |repo, _, _| {
+                    let result = repo.bookmark_delete(&[]);
+                    zanshin_outcome(repo, &result)
+                },
+                |_| args(&["bookmark", "delete"]),
+            )
+        },
+        Scenario {
+            files: DIRTY_C,
+            ..simple(
+                "file_track_no_path_dirty_wc",
+                |repo, _, _| {
+                    let result = repo.file_track(&[], false);
+                    zanshin_outcome(repo, &result)
+                },
+                |_| args(&["file", "track"]),
+            )
+        },
+        Scenario {
+            files: DIRTY_C,
+            ..simple(
+                "file_untrack_no_path_dirty_wc",
+                |repo, _, _| {
+                    let result = repo.file_untrack(&[]);
+                    zanshin_outcome(repo, &result)
+                },
+                |_| args(&["file", "untrack"]),
             )
         },
     ]
@@ -6289,6 +6387,73 @@ const MODIFY_DELETE_AT: &[Step] = &[
     Step::Jj(&["new", "-m", "M", "description(substring:\"C\")", "@"]),
 ];
 
+/// `@` = M, the merge of D1, D2 and D3 (each on A), which each add `f.txt` with different
+/// content, D3's executable: a 3-sided conflict that also conflicts in the executable bit.
+const THREE_SIDED_EXECUTABLE_AT: &[Step] = &[
+    Step::Jj(&["new", "@--", "-m", "D1"]),
+    Step::Write("f.txt", "f from D1\n"),
+    Step::Jj(&["new", "@-", "-m", "D2"]),
+    Step::Write("f.txt", "f from D2\n"),
+    Step::Jj(&["new", "@-", "-m", "D3"]),
+    Step::Write("f.txt", "f from D3\n"),
+    Step::Jj(&["file", "chmod", "x", "f.txt"]),
+    Step::Jj(&[
+        "new",
+        "-m",
+        "M",
+        r#"subject(exact:"D1")"#,
+        r#"subject(exact:"D2")"#,
+        "@",
+    ]),
+];
+
+/// As [`THREE_SIDED_EXECUTABLE_AT`], with two files: `f1.txt` only 3-sided, `f2.txt` 3-sided
+/// with D3's executable.
+const THREE_SIDED_TWO_PATHS_AT: &[Step] = &[
+    Step::Jj(&["new", "@--", "-m", "D1"]),
+    Step::Write("f1.txt", "f1 from D1\n"),
+    Step::Write("f2.txt", "f2 from D1\n"),
+    Step::Jj(&["new", "@-", "-m", "D2"]),
+    Step::Write("f1.txt", "f1 from D2\n"),
+    Step::Write("f2.txt", "f2 from D2\n"),
+    Step::Jj(&["new", "@-", "-m", "D3"]),
+    Step::Write("f1.txt", "f1 from D3\n"),
+    Step::Write("f2.txt", "f2 from D3\n"),
+    Step::Jj(&["file", "chmod", "x", "f2.txt"]),
+    Step::Jj(&[
+        "new",
+        "-m",
+        "M",
+        r#"subject(exact:"D1")"#,
+        r#"subject(exact:"D2")"#,
+        "@",
+    ]),
+];
+
+/// `Repo::resolve` with `:ours` on `@`, its value the first line of the refusal's message.
+fn resolve_refusal_outcome(repo: &mut zanshin_jj::Repo) -> Outcome {
+    let options = zanshin_jj::ResolveOptions {
+        revision: None,
+        paths: Vec::new(),
+        tool: zanshin_jj::ResolveTool::Ours,
+    };
+    let result = repo.resolve(&options);
+    let value = result.as_ref().err().map(|refusal| first_line(&refusal.to_string()));
+    Outcome {
+        value,
+        ..zanshin_outcome(repo, &result)
+    }
+}
+
+/// The CLI's refusal: the text after `Caused by: ` on its first such stderr line.
+fn cli_caused_by(run: &CliRun) -> String {
+    run.stderr
+        .lines()
+        .find_map(|line| line.strip_prefix("Caused by: "))
+        .unwrap_or_default()
+        .to_owned()
+}
+
 /// `Repo::resolve` with `tool` on `revision` (`None`: `@`) and `paths`.
 fn resolve_outcome(
     repo: &mut zanshin_jj::Repo,
@@ -6374,6 +6539,26 @@ fn resolve_scenarios() -> Vec<Scenario> {
             |repo, _, _| resolve_outcome(repo, None, &[], zanshin_jj::ResolveTool::Ours),
             |_| args(&["resolve", "--tool", ":ours"]),
         ),
+        // A conflict a merge tool refuses for two reasons: the executable bit is checked for
+        // every path before the number of sides (`cli/src/merge_tools/mod.rs:486-497` @ v0.47.1).
+        Scenario {
+            setup: THREE_SIDED_EXECUTABLE_AT,
+            cli_value: Some(cli_caused_by),
+            ..simple(
+                "resolve_sides_and_executable_refused",
+                |repo, _, _| resolve_refusal_outcome(repo),
+                |_| args(&["resolve", "--tool", ":ours"]),
+            )
+        },
+        Scenario {
+            setup: THREE_SIDED_TWO_PATHS_AT,
+            cli_value: Some(cli_caused_by),
+            ..simple(
+                "resolve_refusal_order_across_paths",
+                |repo, _, _| resolve_refusal_outcome(repo),
+                |_| args(&["resolve", "--tool", ":ours"]),
+            )
+        },
     ]
 }
 

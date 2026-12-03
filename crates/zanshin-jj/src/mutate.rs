@@ -91,18 +91,20 @@ pub struct MutationResult {
     /// `GitImportStats` has no minted-change concept, and a replacement `@` for an
     /// abandoned one is already reported through `working_copy_change_id`.
     pub new_change_ids: Vec<ChangeId>,
-    /// The change ids [`abandon`]'s caller passed in, echoed verbatim. Always empty for
+    /// The changes [`abandon`] abandoned, as full change ids in the evaluated revset's order
+    /// (descendants before ancestors), each once, as `jj abandon` lists them — whatever order and
+    /// repetition the caller's ids had. Always empty for
     /// `describe`/`new_change`/`edit` — jj-lib's own side effects (e.g. `edit()`'s
     /// implicit abandon of a discardable previous `@`) are never reflected here. Always
     /// empty for [`crate::op_log::undo`] too (it restores state, it doesn't abandon
     /// anything), and for [`crate::Repo::git_import`], whose own abandonments live in
     /// [`crate::GitImportResult::abandoned_change_ids`] instead. Also always empty for
-    /// [`restore`] and [`absorb`]: neither takes an id list to echo, and absorb's own
+    /// [`restore`] and [`absorb`]: neither takes ids to abandon, and absorb's own
     /// outcome — which ancestors absorbed hunks and whether the source survived — lives
     /// in [`AbsorbResult`]'s fields.
     ///
-    /// [`crate::Repo::git_fetch`] and [`crate::Repo::squash`] are the verbs where this is not
-    /// a caller echo: neither has a second place for them (a fetch's [`crate::GitFetchOutcome`]
+    /// [`crate::Repo::git_fetch`] and [`crate::Repo::squash`] take no ids to abandon either,
+    /// but neither has a second place for its abandonments (a fetch's [`crate::GitFetchOutcome`]
     /// carries this result unchanged), so each reports jj-lib's own abandonments here. For
     /// `git_fetch` those are the commits the import dropped because they became unreachable in
     /// git (`git.abandon-unreachable-commits`) — empty when that key is `false`, or when the
@@ -1493,9 +1495,10 @@ pub(crate) fn edit(
 }
 
 /// The read-only part of [`abandon`] (Story 9.31): each target resolved with its root guard, then
-/// the rewritability guard over all of them, in the verb's order. Returns the targets and the
-/// immutable set resolved against `tx.base_repo()`. Writes nothing; [`abandon`] runs it first
-/// (after its empty-list check) and `drop_actions`' `abandon` row calls the same fn.
+/// the targets in the evaluated revset's order — descendants before ancestors, each once, as `jj abandon` lists
+/// them (`cli/src/commands/abandon.rs:75-104` @ v0.47.1) — then the rewritability guard over all
+/// of them. Returns the targets and the immutable set resolved against `tx.base_repo()`. Writes
+/// nothing; [`abandon`] runs it first and `drop_actions`' `abandon` row calls the same fn.
 ///
 /// # Errors
 ///
@@ -1511,7 +1514,7 @@ pub(crate) fn plan_abandon(
     templates: &Templates<'_>,
     change_ids: &[ChangeId],
 ) -> Result<(Vec<Commit>, Arc<ResolvedRevsetExpression>), MutateError> {
-    let mut commits = Vec::with_capacity(change_ids.len());
+    let mut ids = Vec::with_capacity(change_ids.len());
     for change_id in change_ids {
         let commit = resolve_commit(tx.repo(), templates.prefixes(), change_id)?;
         // jj-lib's `record_abandoned_commit` internally asserts the target isn't the
@@ -1520,12 +1523,19 @@ pub(crate) fn plan_abandon(
         if commit.id() == tx.repo().store().root_commit_id() {
             return Err(MutateError::invalid("cannot abandon the root commit".to_owned()));
         }
-        commits.push(commit);
+        ids.push(commit.id().clone());
     }
-    // CLI parity (`abandon.rs:85`): every target must be rewritable. Runs AFTER the
+    let set = RevsetExpression::commits(ids)
+        .evaluate(tx.base_repo().as_ref())
+        .map_err(be)?;
+    let target_ids: Vec<jj_lib::backend::CommitId> = pollster::block_on(set.stream().try_collect()).map_err(be)?;
+    // CLI parity (`abandon.rs:85` @ v0.47.1): every target must be rewritable. Runs AFTER the
     // per-commit root guards above, so the root commit keeps its `InvalidInput` refusal.
-    let target_ids: Vec<jj_lib::backend::CommitId> = commits.iter().map(|c| c.id().clone()).collect();
     let resolved = guard_rewritable(tx, templates, &target_ids)?;
+    let commits = target_ids
+        .iter()
+        .map(|id| tx.base_repo().store().get_commit(id).map_err(be))
+        .collect::<Result<_, _>>()?;
     Ok((commits, resolved))
 }
 
@@ -1534,12 +1544,14 @@ pub(crate) fn plan_abandon(
 ///
 /// `ctx.immutable` is the repo's effective immutable-set expression, parsed by the pre-verb
 /// snapshot ([`crate::snapshot::CommandEnv`]); a target inside it is refused,
-/// mirroring the CLI's `check_rewritable` in `jj abandon`
-/// (`cli/src/commands/abandon.rs:85` @ v0.46.0).
+/// mirroring the CLI's `check_rewritable_expr` in `jj abandon`
+/// (`cli/src/commands/abandon.rs:85` @ v0.47.1). The description and the reported
+/// `abandoned_change_ids` list the targets in [`plan_abandon`]'s order (`abandon.rs:182-190`).
+/// An empty `change_ids` was refused before the pre-verb snapshot ([`check_abandon_args`]).
 ///
 /// # Errors
 ///
-/// - [`MutateError::InvalidInput`] — `change_ids` is empty, or resolves the root commit.
+/// - [`MutateError::InvalidInput`] — a target resolves to the root commit.
 /// - [`MutateError::ChangeNotFound`] — a target id is malformed, absent, or only-hidden.
 /// - [`MutateError::RevsetResolutionError`] — a target id is an ambiguous change-id prefix or a divergent change (the
 ///   CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
@@ -1553,12 +1565,6 @@ pub(crate) fn abandon(
     ctx: &mut VerbContext,
     change_ids: &[ChangeId],
 ) -> Result<MutationResult, MutateError> {
-    if change_ids.is_empty() {
-        return Err(MutateError::invalid(
-            "abandon requires at least one change id".to_owned(),
-        ));
-    }
-
     let readonly = crate::snapshot::reload_head(workspace).map_err(be)?;
     let workspace_name = workspace.workspace_name().to_owned();
     let old_wc_id = readonly.view().get_wc_commit_id(&workspace_name).cloned();
@@ -1611,7 +1617,24 @@ pub(crate) fn abandon(
         (Some(new_wc_commit), true) => vec![ChangeId(new_wc_commit.change_id().reverse_hex())],
         _ => Vec::new(),
     };
-    Ok(mutation_result(&finish, new_change_ids, change_ids.to_vec()))
+    let abandoned = commits.iter().map(|c| ChangeId(c.change_id().reverse_hex())).collect();
+    Ok(mutation_result(&finish, new_change_ids, abandoned))
+}
+
+/// Refuses an empty `change_ids` of [`abandon`] before the pre-verb snapshot
+/// ([`crate::Repo::abandon`]). The CLI defaults to `@` there; the typed API has no default, so
+/// it refuses where the CLI would parse its arguments.
+///
+/// # Errors
+///
+/// [`MutateError::InvalidInput`] when `change_ids` is empty.
+pub(crate) fn check_abandon_args(change_ids: &[ChangeId]) -> Result<(), MutateError> {
+    if change_ids.is_empty() {
+        return Err(MutateError::invalid(
+            "abandon requires at least one change id".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 /// Builds the result of a mutation that deliberately wrote NOTHING.

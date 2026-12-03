@@ -71,8 +71,10 @@ pub struct ConflictedFile {
     pub description: String,
     /// The simplified conflict's number of sides.
     pub num_sides: u32,
-    /// Why [`crate::Repo::resolve`] would refuse this conflict
-    /// ([`MutateError::ConflictNotResolvable`]'s text); `None` = it can take it.
+    /// This file's own refusal ([`MutateError::ConflictNotResolvable`]'s text): not a normal file
+    /// or an executable-bit conflict first, else too many sides; `None` = it can take it. With
+    /// several paths [`crate::Repo::resolve`] refuses with the first path's not-normal or
+    /// executable refusal before any path's sides refusal, so its text can be another file's.
     pub unresolvable: Option<String>,
     /// The simplified conflict labels of a file conflict, one per term (empty = unlabeled, and
     /// for a conflict that is not a file conflict).
@@ -209,9 +211,11 @@ fn matched_conflicts(
     Ok(conflicts)
 }
 
-/// `MergeToolFile::from_tree_and_path`'s checks (`mod.rs:333-369` @ v0.46.0) on the conflict
+/// `MergeToolFile::from_tree_and_path`'s checks (`mod.rs:360-387` @ v0.47.1) on the conflict
 /// `conflict` at `path` of `tree`: the materialized file conflict when there is one, and the
-/// `ConflictResolveError` text a merge tool refuses it with (`None` = it can take it).
+/// `ConflictResolveError` text a merge tool refuses it with for a file that is not normal or
+/// conflicts in the executable bit (`None` = it passes). The number of sides is
+/// [`sides_refusal`]'s, checked later.
 async fn check_conflict(
     tree: &MergedTree,
     path: &RepoPath,
@@ -227,16 +231,20 @@ async fn check_conflict(
              {path:?}:\n{}",
             summary()
         )),
-        Some(file) if file.ids.num_sides() > 2 => Some(format!(
-            "The conflict at {path:?} has {} sides. At most 2 sides are supported.",
-            file.ids.num_sides()
-        )),
         Some(file) if file.executable.is_none() => {
             Some(format!("{path:?} has conflicts in executable bit\n{}", summary()))
         }
         Some(_) => None,
     };
     Ok((file, refusal))
+}
+
+/// `MergeToolFile::check_two_sided` (`mod.rs:391-400` @ v0.47.1): the refusal of a conflict with
+/// more than two sides, which a merge tool checks only after every file passed
+/// [`check_conflict`] (`edit_files`, `mod.rs:486-497`).
+fn sides_refusal(path: &RepoPath, file: &MaterializedFileConflictValue) -> Option<String> {
+    let sides = file.ids.num_sides();
+    (sides > 2).then(|| format!("The conflict at {path:?} has {sides} sides. At most 2 sides are supported."))
 }
 
 /// A count as the payload's `u32`, saturating.
@@ -266,7 +274,8 @@ pub(crate) fn resolve_list(
     let merge_options = repo.store().merge_options();
     let mut files = Vec::with_capacity(conflicts.len());
     for (path, conflict) in conflicts {
-        let (file, unresolvable) = pollster::block_on(check_conflict(&tree, &path, &conflict))?;
+        let (file, refusal) = pollster::block_on(check_conflict(&tree, &path, &conflict))?;
+        let unresolvable = refusal.or_else(|| file.as_ref().and_then(|file| sides_refusal(&path, file)));
         let simplified = conflict.simplify();
         let (labels, hunks, term_ids) = match file {
             Some(file) => (
@@ -312,10 +321,11 @@ fn conflict_hunks(result: MergeResult) -> Vec<ConflictHunk> {
     }
 }
 
-/// `MergeToolFile::from_tree_and_path` (`mod.rs:333-369` @ v0.46.0) for a path `resolve` works
+/// `MergeToolFile::from_tree_and_path` (`mod.rs:360-387` @ v0.47.1) for a path `resolve` works
 /// on: a path that is not a conflict is a stale selection (only [`ResolveTool::Files`] names one),
 /// and so is a conflict whose term ids are no longer `expected` (the GUI's files send them; the
-/// tools pass `None`); a conflict a merge tool cannot take [`MutateError::ConflictNotResolvable`].
+/// tools pass `None`); a conflict [`check_conflict`] refuses is
+/// [`MutateError::ConflictNotResolvable`].
 async fn merge_tool_file(
     tree: &MergedTree,
     path: &RepoPath,
@@ -425,6 +435,10 @@ async fn resolved_tree(
         };
         let file = merge_tool_file(tree, &path, expected).await?;
         checked.push((path, file));
+    }
+    // Every tool `resolve` runs needs two sides, checked once every file passed the first stage.
+    if let Some(message) = checked.iter().find_map(|(path, file)| sides_refusal(path, file)) {
+        return Err(MutateError::ConflictNotResolvable { message });
     }
     let mut builder = MergedTreeBuilder::new(tree.clone());
     for (index, (path, file)) in checked.into_iter().enumerate() {

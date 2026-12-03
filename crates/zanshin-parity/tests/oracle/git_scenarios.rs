@@ -1176,6 +1176,52 @@ pub fn bookmark_rename_tracked_scenarios() -> Vec<Scenario> {
     )]
 }
 
+// ── jj git remote add / rename / remove: quoted names ───────────────────────
+
+/// A bare repo beside the repo, for `git remote add` to name.
+const BARE_REMOTE: &[Step] = &[Step::Git(&["init", "-q", "--bare", "../remote.git"])];
+
+/// [`BARE_REMOTE`] added as `up--stream`, a name `RemoteName::as_symbol` quotes (an empty part
+/// between its dashes).
+const QUOTED_REMOTE: &[Step] = &[
+    Step::Git(&["init", "-q", "--bare", "../remote.git"]),
+    Step::Jj(&["git", "remote", "add", "up--stream", "../remote.git"]),
+];
+
+/// `git remote add` / `rename` / `remove` of names the CLI quotes in its op descriptions
+/// (`cli/src/commands/git/remote/{add,rename,remove}.rs` @ v0.47.1).
+pub fn remote_name_scenarios() -> Vec<Scenario> {
+    vec![
+        push(
+            "remote_add_quoted_name",
+            BARE_REMOTE,
+            |repo, _, _| {
+                let result = repo.git_remote_add("up--stream", "../remote.git", None);
+                crate::compare::zanshin_outcome(repo, &result)
+            },
+            |_| strings(&["git", "remote", "add", "up--stream", "../remote.git"]),
+        ),
+        push(
+            "remote_rename_quoted_names",
+            QUOTED_REMOTE,
+            |repo, _, _| {
+                let result = repo.git_remote_rename("up--stream", "über");
+                crate::compare::zanshin_outcome(repo, &result)
+            },
+            |_| strings(&["git", "remote", "rename", "up--stream", "über"]),
+        ),
+        push(
+            "remote_remove_quoted_name",
+            QUOTED_REMOTE,
+            |repo, _, _| {
+                let result = repo.git_remote_remove("up--stream");
+                crate::compare::zanshin_outcome(repo, &result)
+            },
+            |_| strings(&["git", "remote", "remove", "up--stream"]),
+        ),
+    ]
+}
+
 // ── jj bookmark set / forget / track / untrack (Story 9.11) ─────────────────
 
 /// A bare `origin` with a remote view but no bookmark.

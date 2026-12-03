@@ -620,8 +620,20 @@ impl Repo {
         args: Result<(), crate::MutateError>,
         verb: impl FnOnce(&mut Self, &mut crate::snapshot::VerbContext) -> Result<T, crate::MutateError>,
     ) -> Result<T, crate::MutateError> {
+        self.with_checked_verb_stats(command, true, args, verb)
+    }
+
+    /// [`Repo::with_checked_verb`] with the precondition's snapshot-stats warnings switched by
+    /// `warn_stats` (see [`Repo::with_verb_stats`]).
+    fn with_checked_verb_stats<T>(
+        &mut self,
+        command: crate::cli_command::CliCommand,
+        warn_stats: bool,
+        args: Result<(), crate::MutateError>,
+        verb: impl FnOnce(&mut Self, &mut crate::snapshot::VerbContext) -> Result<T, crate::MutateError>,
+    ) -> Result<T, crate::MutateError> {
         let Err(refusal) = args else {
-            return self.with_verb(command, verb);
+            return self.with_verb_stats(command, warn_stats, verb);
         };
         self.refuse_before_snapshot(command)?;
         Err(refusal)
@@ -1696,8 +1708,10 @@ impl Repo {
     ///
     /// # Errors
     ///
-    /// - [`crate::MutateError::InvalidInput`] — `change_ids` is empty, or resolves the
-    ///   root commit.
+    /// - [`crate::MutateError::InvalidInput`] — `change_ids` is empty, or resolves the root
+    ///   commit. The empty list is Zanshin's own refusal (`jj abandon` alone abandons `@`; the
+    ///   typed API has no default), made before the pre-verb snapshot, where the other verbs
+    ///   refuse what clap's `required = true` refuses.
     /// - [`crate::MutateError::ChangeNotFound`] — a target id is malformed, absent,
     ///   or only-hidden.
     /// - [`crate::MutateError::RevsetResolutionError`] — such an id is an ambiguous change-id prefix or a divergent
@@ -1711,9 +1725,11 @@ impl Repo {
     /// - [`crate::MutateError::Backend`] — an underlying jj-lib failure.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn abandon(&mut self, change_ids: &[crate::ChangeId]) -> Result<crate::MutationResult, crate::MutateError> {
-        self.with_verb(cli_command::ABANDON, |repo, ctx| {
-            crate::mutate::abandon(repo.workspace_mut(), ctx, change_ids)
-        })
+        self.with_checked_verb(
+            cli_command::ABANDON,
+            crate::mutate::check_abandon_args(change_ids),
+            |repo, ctx| crate::mutate::abandon(repo.workspace_mut(), ctx, change_ids),
+        )
     }
 
     /// Undoes the last operation — the CLI's `jj undo` @ v0.46.0, undo stack included
@@ -2090,8 +2106,8 @@ impl Repo {
     ///
     /// The mutation's `abandoned_change_ids` carries the commits jj-lib itself abandoned
     /// during the import because they became unreachable in git — the effect
-    /// `git.abandon-unreachable-commits` governs — read from the import's own stats. This
-    /// is the one verb where that field is not a caller echo; see
+    /// `git.abandon-unreachable-commits` governs — read from the import's own stats. The
+    /// field holds jj-lib's own abandonments here, not targets the caller named; see
     /// [`crate::MutationResult::abandoned_change_ids`]. `new_change_ids` is always empty.
     ///
     /// # Errors
@@ -3172,7 +3188,7 @@ impl Repo {
     /// # Errors
     ///
     /// - [`crate::MutateError::InvalidInput`] — `names` is empty, or a name is the empty
-    ///   string.
+    ///   string (clap's refusals, before the pre-verb snapshot).
     /// - [`crate::MutateError::ChangeNotFound`] — `revision` is malformed, carried by no
     ///   VISIBLE commit (unknown or only-hidden). An ABSENT `revision` is not
     ///   an error: it is what applies the CLI's `-r` default `@` — refused as
@@ -3200,9 +3216,11 @@ impl Repo {
         names: &[String],
         revision: Option<&crate::ChangeId>,
     ) -> Result<crate::MutationResult, crate::MutateError> {
-        self.with_verb(cli_command::BOOKMARK_CREATE, |repo, ctx| {
-            crate::bookmark_ops::create(repo.workspace_mut(), ctx, names, revision)
-        })
+        self.with_checked_verb(
+            cli_command::BOOKMARK_CREATE,
+            crate::bookmark_ops::validate_names("bookmark", "create", names).map(drop),
+            |repo, ctx| crate::bookmark_ops::create(repo.workspace_mut(), ctx, names, revision),
+        )
     }
 
     /// Deletes the local bookmarks matching `patterns` (Story 9.8) — the CLI's
@@ -3224,17 +3242,19 @@ impl Repo {
     ///
     /// # Errors
     ///
-    /// - [`crate::MutateError::InvalidInput`] — `patterns` is empty, or a pattern does not
-    ///   parse; jj-lib's reason is forwarded.
+    /// - [`crate::MutateError::InvalidInput`] — `patterns` is empty (clap's refusal, before the
+    ///   pre-verb snapshot), or a pattern does not parse; jj-lib's reason is forwarded.
     /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed (Story 9.26),
     ///   including an effective jj config that changed and no longer reads (see
     ///   [`Repo::open`]); refused before the verb itself runs.
     /// - [`crate::MutateError::Backend`] — an underlying jj-lib failure.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn bookmark_delete(&mut self, patterns: &[String]) -> Result<crate::MutationResult, crate::MutateError> {
-        self.with_verb(cli_command::BOOKMARK_DELETE, |repo, ctx| {
-            crate::bookmark_ops::delete(repo.workspace_mut(), ctx, patterns)
-        })
+        self.with_checked_verb(
+            cli_command::BOOKMARK_DELETE,
+            crate::bookmark_ops::check_delete_args(patterns),
+            |repo, ctx| crate::bookmark_ops::delete(repo.workspace_mut(), ctx, patterns),
+        )
     }
 
     /// Moves existing local bookmarks to one revision (Story 9.19) — the CLI's `jj bookmark move`.
@@ -5021,8 +5041,9 @@ impl Repo {
     ///
     /// # Errors
     ///
-    /// - [`crate::MutateError::InvalidInput`] — `paths` is empty, or an entry is the empty
-    ///   string or escapes the workspace. Refused before the working copy is locked.
+    /// - [`crate::MutateError::InvalidInput`] — `paths` is empty (clap's refusal, before the
+    ///   pre-verb snapshot), or an entry is the empty string or escapes the workspace. Refused
+    ///   before the working copy is locked.
     /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed (Story 9.26),
     ///   including an effective config that no longer reads or a wrong-typed `snapshot.*` knob.
     /// - [`crate::MutateError::NoWorkingCopy`] — this workspace has no `@` in the head view.
@@ -5038,9 +5059,12 @@ impl Repo {
         include_ignored: bool,
     ) -> Result<crate::TrackResult, crate::MutateError> {
         // `workspace_helper_with_stats`: only the MERGED stats warn (see `wc_ops::file_track`).
-        self.with_verb_stats(cli_command::FILE_TRACK, false, |repo, ctx| {
-            crate::wc_ops::file_track(repo.workspace_mut(), ctx, paths, include_ignored)
-        })
+        self.with_checked_verb_stats(
+            cli_command::FILE_TRACK,
+            false,
+            crate::wc_ops::check_paths_given("file track", paths),
+            |repo, ctx| crate::wc_ops::file_track(repo.workspace_mut(), ctx, paths, include_ignored),
+        )
     }
 
     /// Stops tracking the working-copy paths matching `paths` (Story 9.22) — the CLI's
@@ -5068,8 +5092,9 @@ impl Repo {
     ///
     /// # Errors
     ///
-    /// - [`crate::MutateError::InvalidInput`] — `paths` is empty, or an entry is the empty
-    ///   string or escapes the workspace. Refused before the working copy is locked.
+    /// - [`crate::MutateError::InvalidInput`] — `paths` is empty (clap's refusal, before the
+    ///   pre-verb snapshot), or an entry is the empty string or escapes the workspace. Refused
+    ///   before the working copy is locked.
     /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed (Story 9.26),
     ///   including an effective config that no longer reads, a `snapshot.auto-track` that is
     ///   not a string or not a valid fileset, a `[fileset-aliases]` layer that is not a table,
@@ -5084,9 +5109,11 @@ impl Repo {
     ///   an unreadable ignore file, the git index update, commit).
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn file_untrack(&mut self, paths: &[String]) -> Result<crate::UntrackResult, crate::MutateError> {
-        self.with_verb(cli_command::FILE_UNTRACK, |repo, ctx| {
-            crate::wc_ops::file_untrack(repo.workspace_mut(), ctx, paths)
-        })
+        self.with_checked_verb(
+            cli_command::FILE_UNTRACK,
+            crate::wc_ops::check_paths_given("file untrack", paths),
+            |repo, ctx| crate::wc_ops::file_untrack(repo.workspace_mut(), ctx, paths),
+        )
     }
 
     /// Sets (`executable`) or clears the executable bit of the files matching `paths` in one

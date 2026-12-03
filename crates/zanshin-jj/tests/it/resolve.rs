@@ -335,6 +335,38 @@ fn an_executable_bit_conflict_is_unresolvable() {
     );
 }
 
+/// A 3-sided conflict that also conflicts in the executable bit is listed with the executable
+/// refusal, the one `resolve` gives: the CLI checks the bit before the number of sides
+/// (`cli/src/merge_tools/mod.rs:486-497` @ v0.47.1).
+#[test]
+fn a_three_sided_executable_conflict_lists_the_executable_refusal() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut fx = base();
+    let a = fx.a.clone();
+    let x = add(&mut fx, std::slice::from_ref(&a), &[("c.txt", "x\n")], "X\n");
+    fs::set_permissions(fx.root.join("c.txt"), fs::Permissions::from_mode(0o755)).expect("chmod");
+    let y = add(&mut fx, std::slice::from_ref(&a), &[("c.txt", "y\n")], "Y\n");
+    let z = add(&mut fx, std::slice::from_ref(&a), &[("c.txt", "z\n")], "Z\n");
+    add(&mut fx, &[x, y, z], &[], "M\n");
+    let listed = list(&mut fx, None, &[]).expect("list");
+    let [file] = listed.files.as_slice() else {
+        panic!("one conflict: {listed:?}");
+    };
+    assert_eq!(file.num_sides, 3);
+    let text = file.unresolvable.clone().expect("unresolvable");
+    assert!(
+        text.starts_with("\"c.txt\" has conflicts in executable bit\n"),
+        "{text}"
+    );
+    let err = refused(&mut fx, |repo| {
+        repo.resolve(&options(None, &["c.txt"], ResolveTool::Ours))
+    });
+    assert!(
+        matches!(&err, MutateError::ConflictNotResolvable { message } if *message == text),
+        "{err:?}"
+    );
+}
+
 /// A clean revision, and paths matching no conflict, refuse with the CLI's two texts; an absent
 /// explicit path also warns.
 #[test]
