@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/implementation-artifacts/design_system/components/overlays/StaleNotice.jsx
@@ -131,6 +131,7 @@ deferred:
   - The host slot test asserts the pill's busy Reload while a held Reload runs.
   - DS `StaleNotice` renders the watcher variant only without `command`; with `command` the stale notice wins. Updated in `.jsx`, `_ds_bundle.js` and `.d.ts`. The `_adherence.oxlintrc.json` StaleNotice rule now lists `watcher` and `onReload`.
   - The widgetbook library doc paragraph is reflowed to 120 columns.
+- **Follow-up review fixes (2026-12-04):** `GraphDrag._fetch` cancels the pending debounce before it re-arms one for an answer from an older operation. Before, an op-heads event during a query left two timers, and the stray one ran the next target's query before its debounce. New witnesses: auto-scroll re-targeting, horizontal G1, P7 menu close, the debounce; the out-of-date notice test checks the warn mark and the quiet variant.
 - **Widgetbook:** `_StaleNotices` shows two out-of-date pills (idle, busy) with a simulated watcher message.
 - **DS:** `StaleNotice` takes `watcher` (the message) and `onReload`. It then renders the out-of-date sentence (`.zs-stale-s` carries the tooltip, `.zs-stale-d` the muted detail) and a quiet md Button "Reload" (glyph `reload`). `.d.ts`, `.prompt.md`, `overlays.css`, and the `_ds_bundle.js` block were updated by hand (`node --check` passes; no `</script` or `<!--`). `stale.card.html` has a third cell with a simulated message, the capsule dot `--proj-clean`, and the viewport 980x720. `readme.md` has a new WORKSPACES entry. Line ~356 is a log of the 2026-10-17 round and is left as it was.
 
@@ -179,6 +180,39 @@ deferred:
   - `[low]` `[reject]` (edge) Only the detail text is `Flexible`, so the title could overflow a narrow slot — the same structure as `StaleNotice` (title fixed, second part ellipsized), which the boundary keeps; the window's minimum width holds the pill.
   - `[false]` `[reject]` (edge, claim) A failed Reload can clear the pill through a heartbeat — as the blind row: a heartbeat is a watcher event, which requirement 5 lets clear the pill.
 
+### 2026-12-04 — Review pass (follow-up)
+- verdicts: 29 findings — high 0, medium 2, low 22, false 4, maybe-false 1
+- findings:
+  - `[medium]` `[patch]` (verification-gap) The auto-scroll's explicit re-resolve was removed and no test reads `drag.target` after an auto-scroll; narrowing `_scrolledUnderDrag` to user scrolls would pass every test — added "the auto-scroll moves the target to the card it brings under the resting pointer", red with the vertical listener removed (`Expected: 'k8' Actual: <null>`).
+  - `[low]` `[patch]` (verification-gap, other) No Witnesses entry for the anchor half of G1 — the anchor path adds no code (same `announce()` calls); the Witnesses section now says so in one line. Grouped with the intent G1 row below.
+  - `[low]` `[patch]` (verification-gap, other) The catalogue line overstates the smoke test, which only builds the use case — the Witnesses line now says it is build-only and the pills rest on the deferred visual check.
+  - `[low]` `[reject]` (blind) A Reload whose read started before a `WatchErrorEvent` clears the pill — carried: same location and claim as the logged verification-gap "other" row; rare, the fix adds a generation counter.
+  - `[false]` `[reject]` (blind) A heartbeat clears `degraded` though only the checkout path proved it delivers — the intent's R4-G4b row names `WorkingCopyHeartbeatEvent` as an event that clears the pill (decision 14.c); and a heartbeat while degraded now reloads the graph.
+  - `[low]` `[patch]` (blind) `operationChanged()` during an in-flight query left two debounce timers: `_fetch`'s "answered for an older operation" branch re-armed `_debounce` without cancelling the one `_setTarget` armed; the stray timer ran the next target's query before its debounce — `_debounce?.cancel()` before the re-arm in `graph_drag.dart`; witness "a query answered for an old operation leaves no second timer …", red before (`has length of <2>`).
+  - `[false]` `[reject]` (blind) `_scrolledUnderDrag`'s post-frame callback may wait for a frame no one schedules — the overlay `ListenableBuilder`s (`graph_canvas.dart` ~1654-1670) listen on both controllers, so the same notification marks them dirty and schedules the frame the callback runs in.
+  - `[false]` `[reject]` (blind) Abandon now keeps a selection whose commit-id key a rebase replaced — `_land` (`graph_view_model.dart` ~1180-1183) clears a selection whose key is missing from the new layout.
+  - `[low]` `[reject]` (blind) A layout landing during a drag is fetched again after it, not applied — carried: same claim as the logged intent G3 row.
+  - `[low]` `[patch]` (blind) No test opens the drop menu before the op-heads event; the menu close is untested — grouped with the intent P7 row: new test "an op-heads event closes the menu open on the target; it opens again with the rows of the new operation", red with `drag.operationChanged()` taken out (`Expected: false Actual: <true>`). The `!active` guard while the verb runs stays untested: removing it would re-query a target while nothing can drop on it.
+  - `[low]` `[reject]` (blind) No test lifts the stale state to see the pill come back — the slot is a pure switch on `(model.stale, model.degraded)`; both of its branches are witnessed (pill, stale wins).
+  - `[low]` `[reject]` (blind) No unit test pins `announce()`'s no-op or `_resolvePending`'s coalescing — neither is observable behaviour; a regression costs extra rebuilds, and the fix is new tests of private machinery.
+  - `[low]` `[reject]` (blind) DS `StaleNotice` decides stale-wins from `command`, so the default-command stale form cannot win against `watcher` — no DS caller passes `watcher` together with the default stale form; an explicit `stale` prop adds API to a design document.
+  - `[low]` `[reject]` (blind) A sighted keyboard user cannot read the watcher's message (hover tooltip only) — the pill mirrors `StaleNotice`, whose message works the same way and which the boundary keeps unchanged; the message reaches VoiceOver through the label.
+  - `[low]` `[defer]` (blind) The Rust watcher hands a batch to Dart in kind order, so an error before a delivery keeps the pill — carried: already in `deferred:`.
+  - `[low]` `[reject]` (edge) A `WatchErrorEvent` during a Reload's read is hidden by that Reload — carried: as the first blind row.
+  - `[low]` `[defer]` (edge) One watcher batch with an error then a delivery leaves the pill on — carried: already in `deferred:`.
+  - `[low]` `[reject]` (edge) After `operationChanged` the menu reopens with the default row highlighted under a resting pointer, so a release runs the default row, not the one under the pointer — real, but needs an operation to land while the pointer rests on a non-default row; the highlighted row (the one that runs) is shown; the fix adds a re-resolve when the menu opens.
+  - `[low]` `[reject]` (edge) A release in the gap between the menu closing and its new rows cancels the drop — carried: same as the logged intent P7 row.
+  - `[maybe-false]` `[reject]` (edge) A relayout that corrects the offset without a canvas build is never announced — carried: same as the logged blind `announce()` row.
+  - `[low]` `[reject]` (edge) `_inputs.drag!` in the post-frame resolve if the drag is swapped to null mid-drag — carried: same as the logged edge row.
+  - `[low]` `[reject]` (intent) G3 has no widget-surface witness, and the earlier triage reason "the drag test witness runs through the widget" is wrong: that test is a plain `test` in `fakeAsync` — correct, the reason was wrong; the defect lives in `GraphViewModel._run` (it applied the load) and the canvas only renders `model.layout`, so the model test runs at the level of the defect.
+  - `[medium]` `[patch]` (intent) The auto-scroll's re-resolve moved to the listener with no witness — grouped with the first verification-gap row (same test).
+  - `[low]` `[patch]` (intent) G1: no witness for `_horizontal.announce()`, the `_applyAnchor` path, the band and the peek/gap/menu layers — added "after a far sideways go-to the bracket strip sits by its run", red with `_horizontal.announce()` removed; the anchor path is noted under Witnesses (no code of its own); band and other layers carried from the logged G1 row (one mechanism).
+  - `[low]` `[patch]` (intent) The notice tests' red was a load failure and nothing checks the warn mark or the quiet variant — the first notice test now checks the mark's `warn` colour and `ZsButtonVariant.quiet`; each check seen red with its value changed.
+  - `[low]` `[patch]` (intent) P7 closes an open menu with no Witnesses entry — grouped with the blind menu row (same new test).
+  - `[low]` `[reject]` (intent) DS stale-wins depends on the caller — grouped with the blind DS row.
+  - `[low]` `[patch]` (intent) The catalogue criterion rests on a smoke build only — grouped with the verification-gap catalogue row (Witnesses wording).
+  - `[false]` `[reject]` (intent) "The abandon test" boundary is ambiguous — the boundary allows the tests "this fix changes"; `graph_view_test`'s anchor test encoded the old G5 behaviour, so the fix had to change it (Plan Change Log).
+
 ## Design Notes
 
 - **G1 mechanism.** Notifying `ScrollController` listeners inside `performLayout` throws "Build scheduled during frame", and `correctBy` never notifies. So: make `_vertical`/`_horizontal` a private `ScrollController` subclass exposing `announce()` (calls the protected `notifyListeners`), track the pixels the listeners last heard with one listener, and in `_scheduleAfterLayout`'s post-frame callback call `announce()` when `position.pixels` differs. Every layout-time correction follows a canvas build, so this covers `_consumeReveal` and `_applyAnchor`. All controller consumers (minimap, overlays, `_measureDirection`, content) then update together in the next frame. Do not switch `_consumeReveal` to a post-frame `jumpTo`: it delays every first-load and reload landing by a frame.
@@ -223,15 +257,29 @@ deferred:
 - `graph_drag_test` "the ghost's overlay entry is disposed when the drag ends by a drop / cancel / detach" (G6): `Expected: empty Actual: Set:[OverlayEntry#…]` in each case.
 - `graph_drag_test` "an op-heads event while the pointer rests on a previewed target queries that target's preview again" (P7): `Expected: null Actual: [`. The old preview was kept.
 - `graph_view_test` anchor test: changed expectation (G5), red against the fix with the old `isNull`, green with `'r150'`.
-- The DS and widgetbook changes are documents and catalogue entries. The catalogue smoke test builds the new use case.
+- The DS and widgetbook changes are documents and catalogue entries. The catalogue smoke test only builds the new use case: it would still pass without the two pills in it, so the pills in the catalogue rest on the deferred visual check.
 - Review fixes, each run once with its change taken back:
   - `graph_view_model_test` "a heartbeat while degraded requests a layout; a heartbeat after it requests none" (G4): `Expected: an object with length of <2> Actual: [GraphRequest(L, free, keepOpen: {})]`.
   - `graph_drag_test` "a sideways wheel scroll under a resting drag pointer targets the card of the other column now under it" (G2, horizontal; real-shapes, node 7 in column 1 to node 6 in column 3), with the `_horizontal` `_scrolledUnderDrag` listener removed: `Expected: 'xtnwlkpsqr…' Actual: 'rsyrpvvnyu…'`.
   - `project_graph_host_test` "a failed watcher shows the out-of-date pill …", the busy step, with `busy: false` in the slot: `Expected: true Actual: <false>`.
+- Follow-up review fixes (2026-12-04), each run once with its change taken back:
+  - `graph_drag_test` "the auto-scroll moves the target to the card it brings under the resting pointer" (G2 edge "the auto-scroll keeps resolving"), with the `_vertical` `_scrolledUnderDrag` listener removed: `Expected: 'k8' Actual: <null>`. The target stayed where the pointer came to rest.
+  - `graph_stacks_test` "after a far sideways go-to the bracket strip sits by its run" (G1, horizontal axis), with `_horizontal.announce()` removed: `Found 0 widgets with key [<'graph-stack-collapse-tqwmlnxz'>]`. A far jump that also moves vertically cannot show this axis: the vertical notification rebuilds the layers, which read both offsets.
+  - `graph_drag_test` "an op-heads event closes the menu open on the target; it opens again with the rows of the new operation" (P7, the menu side effect), with `drag.operationChanged()` taken out of `_onEvent`: `Expected: false Actual: <true>`.
+  - `graph_drag_test` "a query answered for an old operation leaves no second timer: the next target waits out its debounce" (new fix in `GraphDrag._fetch`), before the fix: `Expected: an object with length of <1> Actual: [ … ] Which: has length of <2>`.
+  - `graph_out_of_date_notice_test` first test, new checks for the warn mark and the quiet variant: with the mark in `textMuted`, `Expected: Color:<… red: 0.9686 …> Actual: Color:<… red: 0.7020 …>`; with `variant: ZsButtonVariant.primary`, the record check failed.
+- The anchor half of G1 (`_applyAnchor`'s correction) has no witness of its own: it runs through the same `_vertical.announce()` / `_horizontal.announce()` calls that the reveal witnesses pin, and adds no code.
 
 **Checks run after the review fixes (2026-12-04):**
 - `flutter test test/features/graph/graph_view_model_test.dart test/features/graph/graph_drag_test.dart test/features/home/project_graph_host_test.dart test/widgetbook/catalogue_smoke_test.dart`: 654 passed (two clean runs). An earlier run's tail was cut off, so I could not tell its outcome. After the last lint fix, `project_graph_host_test` and `graph_view_model_test` passed again: 111 passed.
 - `cargo make --allow-private test-dart-analyze`: 0 findings (after fixing 2 infos). `dart format --set-exit-if-changed lib test widgetbook`: exit 0. `node --check _ds_bundle.js`: passes.
+
+**Checks run after the follow-up review fixes (2026-12-04):**
+- Each new or changed test alone with `flutter test … --plain-name`: green with the change, red with it taken back (Witnesses).
+- `cd app && dart format --set-exit-if-changed lib test widgetbook`: the first run reformatted `graph_drag_test.dart`; a re-run changed 0 files.
+- `cd app && flutter test` (the whole app suite): 3140 passed, 32 skipped.
+- `cargo make --allow-private test-dart-analyze`: 0 findings.
+- Not run, by the gate rule: `cargo make test`, `test-full`, `coverage`. No Rust and no DS file changed.
 
 ## Auto Run Result
 
@@ -239,8 +287,12 @@ Status: built
 
 - **Summary:** all seven findings (G1–G6, P7) were reproduced with a witness seen red and then fixed at the root (list under Verification → Witnesses). No finding failed to reproduce.
 - **Review (thorough, 4 lenses, 30 findings):** patched 6 entries — 2 medium (a heartbeat while degraded now reloads the graph; a horizontal-scroll G2 witness), 4 low (DS `StaleNotice` lets the stale variant win, the host test asserts the pill's busy Reload, `_mayShow` renamed `_showOrHold`, a widgetbook comment reflowed). Deferred 1 low (the Rust watcher's fixed batch order). Rejected 23: 3 false, 1 maybe-false, 19 low; each with its reason in the Review Triage Log. Notable rejects: G1 updates the minimap and overlays one frame after the cards (a same-frame update is impossible from layout); P7 closes an open drop menu until the new rows arrive, so a release in that window cancels.
-- **Follow-up review recommended:** true — two medium entries were patched. Unverified risk: the heartbeat-while-degraded reload runs against the real worker's heartbeat stream (own reads fire heartbeats), which only the scripted source has exercised.
+- **Follow-up review recommended (first pass):** true — two medium entries were patched. Unverified risk: the heartbeat-while-degraded reload runs against the real worker's heartbeat stream (own reads fire heartbeats), which only the scripted source has exercised.
 - **Verification after the review fixes (orchestrator):** `cd app && flutter test` — 3136 passed, 32 skipped; `cargo make --allow-private test-dart-analyze` — 0 findings; `dart format --set-exit-if-changed lib test widgetbook` — 0 changed; `node --check _ds_bundle.js` — passes. The full gate was not run (gate rule).
 - **Files changed:** `app/lib/src/features/graph/{graph_canvas,graph_drag,graph_view,graph_view_model}.dart`, new `graph_out_of_date_notice.dart`, `app/lib/src/features/home/project_graph_host.dart`, `app/lib/l10n/` (ARB and generated files), `app/widgetbook/folders/graph.dart`; tests in `app/test/features/graph/` (view model, drag, minimap, stacks, view, new out-of-date notice) and `app/test/features/home/project_graph_host_test.dart`; DS `components/overlays/StaleNotice.{jsx,d.ts,prompt.md}`, `overlays.css`, `stale.card.html`, `_ds_bundle.js`, `readme.md`.
 - **Deferred:** the catalogue visual check and the Marionette far-jump run, for Ralph (frontmatter).
+- **Follow-up review (2026-12-04, thorough, 4 lenses, 29 findings):** focus on the Witnesses list against its tests. Patched 2 medium entries (one shared root: the auto-scroll re-targeting had no witness) and 6 low entries: a new fix in `GraphDrag._fetch` (a stray second debounce timer after an op-heads event during a query), new witnesses for horizontal G1, the P7 menu close and the debounce, warn-mark and quiet-variant checks in the notice test, and two Witnesses wording fixes (anchor path, catalogue build-only). Deferred nothing new (the batch-order row is carried). Rejected 4 false, 1 maybe-false (carried) and 12 low, each with its reason in the Review Triage Log; notable: a menu that reopens after an op-heads event highlights the default row under a resting pointer, so a release runs that visible row, not the one under the pointer.
+- **Follow-up review recommended:** false — a follow-up pass recommends another only for a patched high; this one patched 2 medium (one entry) and 6 low.
+- **Files changed by the follow-up:** `app/lib/src/features/graph/graph_drag.dart` (cancel the pending debounce before re-arming); tests in `graph_drag_test.dart` (3 new), `graph_stacks_test.dart` (1 new), `graph_out_of_date_notice_test.dart` (2 checks); this plan.
+- **Verification after the follow-up:** `cd app && flutter test` — 3140 passed, 32 skipped; `cargo make --allow-private test-dart-analyze` — 0 findings; `dart format --set-exit-if-changed lib test widgetbook` — 0 changed after one reformat. The full gate was not run (gate rule).
 - **Residual risks:** `announce()` adds one listener notification after a build whenever a layout-time correction moved the offset. Each controller consumer then rebuilds or repaints once more (minimap, overlay layers, `_measureDirection`). With `_resolvePending`, a drag scroll resolves the target at most once per frame, one frame after the scroll.
