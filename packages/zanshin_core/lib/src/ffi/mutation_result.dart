@@ -111,6 +111,8 @@ Uint8List zanshinRedo(int rawHandle, {bool allowCrossWorkspace = false}) =>
 /// be combined with [from]/[into]. An empty [paths] means all paths; entries are
 /// repo-relative PREFIXES — and an empty-STRING entry is the repository root, which
 /// prefixes everything, so `paths: ['']` matches all paths just as `paths: []` does.
+/// [exactPaths] matches each entry as one whole file instead (the CLI's
+/// `root-file:`), so `foo` leaves `foo/a.txt` alone.
 ///
 /// A non-null [tree] is the tree arm, `jj restore -i`: the destination takes
 /// that tree — what `selectTree` returned with [SelectTreeVerb.restore] against
@@ -122,6 +124,7 @@ Uint8List zanshinRestore(
   String? into,
   String? changesIn,
   List<String> paths = const <String>[],
+  bool exactPaths = false,
   bool restoreDescendants = false,
   TreeSelection? tree,
   List<String> right = const <String>[],
@@ -140,6 +143,7 @@ Uint8List zanshinRestore(
     into: into,
     changesIn: changesIn,
     paths: paths,
+    exactPaths: exactPaths,
     restoreDescendants: restoreDescendants,
     tree: tree == null ? null : treeSelectionBuilder(tree),
     right: tree == null ? null : right,

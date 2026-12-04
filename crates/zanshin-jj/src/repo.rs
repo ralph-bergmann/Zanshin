@@ -3705,6 +3705,9 @@ impl Repo {
     /// all paths); the fileset DSL is terminal input language and is not parsed here. An
     /// empty-STRING entry is the repository root, which prefixes everything, so `paths = [""]`
     /// matches all paths just as `paths = []` does — send an empty LIST to mean "no filter".
+    /// `exact_paths` matches each entry as one whole file instead — the CLI's
+    /// `root-file:<path>` — so `foo` leaves `foo/a.txt` alone; under it `""` names no file and
+    /// matches nothing (an empty LIST is still everything).
     /// `restore_descendants` reparents children (preserving their content) instead of
     /// rebasing them.
     ///
@@ -3752,6 +3755,7 @@ impl Repo {
         into: Option<crate::ChangeId>,
         changes_in: Option<crate::ChangeId>,
         paths: &[String],
+        exact_paths: bool,
         restore_descendants: bool,
     ) -> Result<crate::MutationResult, crate::MutateError> {
         let args = crate::mutate::check_restore_args(from.as_ref(), into.as_ref(), changes_in.as_ref());
@@ -3762,7 +3766,10 @@ impl Repo {
                 from.as_ref(),
                 into.as_ref(),
                 changes_in.as_ref(),
-                paths,
+                crate::mutate::PathFilter {
+                    paths,
+                    exact: exact_paths,
+                },
                 restore_descendants,
             )
         })
@@ -5930,7 +5937,7 @@ mod tests {
         records!(repo, TAG_DELETE, tag_delete(&names));
         records!(repo, TAG_TRACK, tag_track(&names, &names));
         records!(repo, TAG_UNTRACK, tag_untrack(&names, &names));
-        records!(repo, RESTORE, restore(Some(none()), None, None, &[], false));
+        records!(repo, RESTORE, restore(Some(none()), None, None, &[], false, false));
         records!(repo, RESTORE, restore_tree(&crate::RestoreTreeOptions::default()));
         records!(repo, ABSORB, absorb(Some(none()), None, &[]));
         let squash = crate::SquashOptions {

@@ -1158,6 +1158,17 @@ void main() {
       final TextField fromOutside = tester.widget<TextField>(field);
       expect(fromOutside.focusNode!.hasFocus, isTrue);
     });
+
+    _testWidgets('? (Shift + slash) does not focus the field', (tester) async {
+      final _Rig rig = await _start(tester);
+      rig.plain.requestFocus();
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '?');
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(tester.widget<TextField>(_field()).focusNode!.hasFocus, isFalse);
+    });
   });
 
   test('ProjectSearchStore keeps the view and Recent on the registry entry, per repository', () async {

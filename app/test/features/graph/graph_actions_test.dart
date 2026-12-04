@@ -1208,6 +1208,83 @@ void main() {
       expect(File('$root/b.txt').existsSync(), isFalse);
     });
 
+    test('discarding the whole file a.txt, now a directory in @, keeps a.txt/x.txt (root-file:)', () async {
+      final (ProjectRepo repo, GraphViewModel model, _, String second) = await setUpRepo('discard-exact');
+      final String root = pathOf('discard-exact');
+      File('$root/a.txt').deleteSync();
+      File('$root/a.txt/x.txt')
+        ..parent.createSync()
+        ..writeAsStringSync('x\n');
+      await repo.handle.show(revset: second);
+      const pick = GraphRestore(
+        'unused',
+        what: GraphDiffWhat(files: 1, hunks: 1, whole: true),
+        paths: <String>['a.txt'],
+      );
+      expect(pick.command, 'jj restore root-file:a.txt');
+      final GraphActionResult result = await model.run(
+        GraphRestore(second, what: pick.what, paths: pick.paths),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      // Like `jj restore root-file:a.txt`: the file comes back beside the directory, as a conflict.
+      final ResolveList conflicts = await repo.handle.resolveList(revision: second);
+      expect(
+        <(String, String)>[for (final ConflictedFile f in conflicts.files) (f.path, f.description)],
+        <(String, String)>[('a.txt', '2-sided conflict including a directory')],
+      );
+    });
+
+    /// [setUpRepo] with @ (`second`) turning the file a.txt into the directory a.txt/ with a.txt/x.txt.
+    Future<(ProjectRepo, GraphViewModel, String, String)> fileBecameDirectory(String name) async {
+      final (ProjectRepo repo, GraphViewModel model, String first, String second) = await setUpRepo(name);
+      final String root = pathOf(name);
+      File('$root/a.txt').deleteSync();
+      File('$root/a.txt/x.txt')
+        ..parent.createSync()
+        ..writeAsStringSync('x\n');
+      await repo.handle.show(revset: second);
+      return (repo, model, first, second);
+    }
+
+    test('committing the whole file a.txt, now a directory in @, leaves a.txt/x.txt in the new @', () async {
+      final (ProjectRepo repo, GraphViewModel model, _, String second) = await fileBecameDirectory('commit-exact');
+      final GraphActionResult result = await model.run(
+        GraphCommit(second, message: const <String>['File'], paths: const <String>['a.txt']),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      final String born = (result as GraphActionDone).outcome.born.single;
+      expect(filesOf((await repo.handle.show(revset: born)).single), <String>['a.txt/x.txt']);
+    });
+
+    test('splitting off the whole file a.txt, now a directory in @, leaves a.txt/x.txt in the rest', () async {
+      final (ProjectRepo repo, GraphViewModel model, _, String second) = await fileBecameDirectory('split-exact');
+      final GraphActionResult result = await model.run(
+        GraphSplit(second, message: const <String>['File'], paths: const <String>['a.txt']),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      final String rest = (result as GraphActionDone).outcome.born.single;
+      expect(filesOf((await repo.handle.show(revset: rest)).single), <String>['a.txt/x.txt']);
+    });
+
+    test('squashing the whole file a.txt, now a directory in @, leaves a.txt/x.txt in the source', () async {
+      final (ProjectRepo repo, GraphViewModel model, _, String second) = await fileBecameDirectory('squash-exact');
+      final GraphActionResult result = await model.run(
+        GraphSquash(revision: second, paths: const <String>['a.txt']),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      expect((await repo.handle.status()).workingCopyChangeId, second, reason: 'the source is not emptied');
+      expect(filesOf((await repo.handle.show(revset: second)).single), <String>['a.txt/x.txt']);
+    });
+
+    test('squashPlan of the whole file a.txt, now a directory in @, combines nothing: the source stays', () async {
+      final (ProjectRepo repo, _, String first, String second) = await fileBecameDirectory('plan-exact');
+      await repo.handle.describe(changeId: first, description: 'parent text\n');
+      await repo.handle.describe(changeId: second, description: 'child text\n');
+      final details = RepoGraphDetails(repo, FakeProjectsEnvironment(), root: pathOf('plan-exact'));
+      final SquashPlan plan = await details.squashPlan(GraphSquash(revision: second, paths: const <String>['a.txt']));
+      expect(plan.combinedDescription, isNull);
+    });
+
     test('Story 10.53: discarding one hunk of three on @ (the complement selected) keeps the other two', () async {
       final (ProjectRepo repo, GraphViewModel model, String at, List<HunkKey> sections, List<String> left) =
           await threeHunkRepo('discard-hunk');
@@ -1752,8 +1829,8 @@ void main() {
           keepEmptied: true,
           editedDescription: 'not shown',
         ).command,
-        'jj squash --from s1 --from s2 --into ttt -m one -m two -k root:src/a.dart \'root:"my file"\' '
-        r"""'root:"q\"\\"'""",
+        'jj squash --from s1 --from s2 --into ttt -m one -m two -k root-file:src/a.dart \'root-file:"my file"\' '
+        r"""'root-file:"q\"\\"'""",
       );
       expect(const GraphSquash(into: 'ttt', useDestinationMessage: true).command, 'jj squash --into ttt -u');
       expect(
@@ -1840,23 +1917,23 @@ void main() {
       );
     });
 
-    test('Story 10.25: commit and split, an empty summary as -m \'\', paths as root: filesets', () {
+    test('Story 10.25: commit and split, an empty summary as -m \'\', paths as root-file: filesets', () {
       expect(const GraphCommit('w', message: <String>['']).command, "jj commit -m ''");
       expect(
         const GraphCommit('w', message: <String>['Fix', 'Body'], paths: <String>['a.txt']).command,
-        'jj commit -m Fix -m Body root:a.txt',
+        'jj commit -m Fix -m Body root-file:a.txt',
       );
       expect(
         const GraphCommit('w', message: <String>['Fix'], paths: <String>['a[1].txt']).command,
-        'jj commit -m Fix \'root:"a[1].txt"\'',
+        'jj commit -m Fix \'root-file:"a[1].txt"\'',
       );
       expect(
         const GraphSplit('kmnvxoqpzz', message: <String>['Part'], paths: <String>['a.txt', 'b c']).command,
-        'jj split -r kmnvxoqpzz -m Part root:a.txt \'root:"b c"\'',
+        'jj split -r kmnvxoqpzz -m Part root-file:a.txt \'root-file:"b c"\'',
       );
       expect(
         const GraphSplit('k', message: <String>[''], paths: <String>['a.txt']).command,
-        "jj split -r k -m '' root:a.txt",
+        "jj split -r k -m '' root-file:a.txt",
       );
       // Story 10.26: a hunk selection is `-i` right after the verb (after `-r` for split), with no paths.
       const hunks = HunkChoice(left: <String>['t'], files: <FileSelection>[FileSelection.hunks('a.txt', <HunkKey>[])]);
@@ -1873,7 +1950,7 @@ void main() {
       const hunks = HunkChoice(left: <String>['t'], files: <FileSelection>[FileSelection.hunks('a.txt', <HunkKey>[])]);
       expect(
         const GraphSquash(from: <String>['a'], into: 't', paths: <String>['a.txt']).command,
-        'jj squash --from a --into t root:a.txt',
+        'jj squash --from a --into t root-file:a.txt',
       );
       expect(
         const GraphSquash(from: <String>['a'], into: 't', paths: <String>['a.txt'], hunks: hunks).command,
@@ -1881,7 +1958,7 @@ void main() {
       );
       expect(
         const GraphSplit('a', message: null, paths: <String>['a.txt'], insertAfter: <String>['t']).command,
-        'jj split -r a -A t root:a.txt',
+        'jj split -r a -A t root-file:a.txt',
       );
       expect(
         const GraphSplit('a', message: null, hunks: hunks, insertBefore: <String>['t']).command,
@@ -1895,30 +1972,33 @@ void main() {
       expect((edited.editedDescription, edited.into, edited.what), ('D\n', 't', what));
     });
 
-    test('Story 10.53: discard is jj restore — root: paths on @, -c below @, -i with no paths for a partial pick', () {
-      const what = GraphDiffWhat(files: 2, hunks: 2, whole: true);
-      const keep = HunkChoice(left: <String>['t'], files: <FileSelection>[FileSelection.whole('c.txt')]);
-      expect(
-        const GraphRestore('w', what: what, paths: <String>['a.txt', 'b c']).command,
-        'jj restore root:a.txt \'root:"b c"\'',
-      );
-      expect(
-        const GraphRestore('kmnvxoqpzz', what: what, changesIn: 'kmnvx', paths: <String>['a.txt']).command,
-        'jj restore -c kmnvx root:a.txt',
-      );
-      expect(
-        const GraphRestore('w', what: what, paths: <String>['a.txt'], keep: keep, right: <String>['r']).command,
-        'jj restore -i',
-      );
-      expect(
-        const GraphRestore('kmnvxoqpzz', what: what, changesIn: 'kmnvx', keep: keep).command,
-        'jj restore -c kmnvx -i',
-      );
-      expect(
-        const GraphRestore('kmnvxoqpzz', what: what, changesIn: 'kmnvx', paths: <String>['a']).pendingKeys,
-        <String>{'kmnvxoqpzz'},
-      );
-    });
+    test(
+      'Story 10.53: discard is jj restore — root-file: paths on @, -c below @, -i with no paths for a partial pick',
+      () {
+        const what = GraphDiffWhat(files: 2, hunks: 2, whole: true);
+        const keep = HunkChoice(left: <String>['t'], files: <FileSelection>[FileSelection.whole('c.txt')]);
+        expect(
+          const GraphRestore('w', what: what, paths: <String>['a.txt', 'b c']).command,
+          'jj restore root-file:a.txt \'root-file:"b c"\'',
+        );
+        expect(
+          const GraphRestore('kmnvxoqpzz', what: what, changesIn: 'kmnvx', paths: <String>['a.txt']).command,
+          'jj restore -c kmnvx root-file:a.txt',
+        );
+        expect(
+          const GraphRestore('w', what: what, paths: <String>['a.txt'], keep: keep, right: <String>['r']).command,
+          'jj restore -i',
+        );
+        expect(
+          const GraphRestore('kmnvxoqpzz', what: what, changesIn: 'kmnvx', keep: keep).command,
+          'jj restore -c kmnvx -i',
+        );
+        expect(
+          const GraphRestore('kmnvxoqpzz', what: what, changesIn: 'kmnvx', paths: <String>['a']).pendingKeys,
+          <String>{'kmnvxoqpzz'},
+        );
+      },
+    );
 
     test('pending keys are the changes the action names', () {
       expect(const GraphEdit('a').pendingKeys, <String>{'a'});

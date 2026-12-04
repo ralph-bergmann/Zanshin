@@ -39,7 +39,8 @@ import 'zanshin_warning.dart';
 /// [revision] is `-r` (`null` with [from]/[into] unset: `@` into its one
 /// parent); [from] (`--from`, empty with [into] set: `@`) and [into]
 /// (`--into`, `null` with [from] set: `@`) conflict with it. [paths] are
-/// repo-relative PREFIXES (empty = every path). [message] is the repeatable
+/// repo-relative PREFIXES (empty = every path); [exactPaths] matches each as
+/// one whole file (the CLI's `root-file:`). [message] is the repeatable
 /// `-m` — `null` is no `-m`, where the CLI's editor case writes the buffer
 /// saved unchanged (ask with [zanshinSquashPlan] first).
 /// [useDestinationMessage] is `-u`, [keepEmptied] is `-k`.
@@ -55,6 +56,7 @@ Uint8List zanshinSquash(
   List<String> from = const [],
   String? into,
   List<String> paths = const [],
+  bool exactPaths = false,
   List<String>? message,
   bool useDestinationMessage = false,
   bool keepEmptied = false,
@@ -66,6 +68,7 @@ Uint8List zanshinSquash(
     from: from,
     into: into,
     paths: paths,
+    exactPaths: exactPaths,
     message: message,
     useDestinationMessage: useDestinationMessage,
     keepEmptied: keepEmptied,
@@ -85,6 +88,7 @@ Uint8List zanshinSquashPlan(
   List<String> from = const [],
   String? into,
   List<String> paths = const [],
+  bool exactPaths = false,
   List<String>? message,
   bool useDestinationMessage = false,
   bool keepEmptied = false,
@@ -95,6 +99,7 @@ Uint8List zanshinSquashPlan(
     from: from,
     into: into,
     paths: paths,
+    exactPaths: exactPaths,
     message: message,
     useDestinationMessage: useDestinationMessage,
     keepEmptied: keepEmptied,
@@ -107,7 +112,8 @@ Uint8List zanshinSquashPlan(
 /// buffer, and return the FlatBuffers `Envelope` bytes (Story 9.15) — the
 /// CLI's `jj split`.
 ///
-/// [revision] is `-r` (`null`: `@`). [paths] are repo-relative PREFIXES, or
+/// [revision] is `-r` (`null`: `@`). [paths] are repo-relative PREFIXES
+/// ([exactPaths]: each one whole file, the CLI's `root-file:`), or
 /// [tree] (Story 9.50) the SELECTED commit's tree from `selectTree` with its
 /// `left` — the CLI's interactive diff editor; one of the two is required, both
 /// are refused. [message]
@@ -123,6 +129,7 @@ Uint8List zanshinSquashPlan(
 Uint8List zanshinSplit(
   int rawHandle, {
   List<String> paths = const [],
+  bool exactPaths = false,
   TreeSelection? tree,
   String? revision,
   List<String>? message,
@@ -146,6 +153,7 @@ Uint8List zanshinSplit(
     kind: fbs.RequestKind.Split,
     revision: revision,
     paths: paths,
+    exactPaths: exactPaths,
     message: message,
     parallel: parallel,
     onto: onto,
@@ -273,6 +281,7 @@ Uint8List _squashRequest({
   required bool useDestinationMessage,
   required bool keepEmptied,
   required List<SourceTree> trees,
+  required bool exactPaths,
   String? editedDescription,
 }) {
   rejectSourceTreeNuls(trees);
@@ -288,6 +297,7 @@ Uint8List _squashRequest({
     from: from,
     into: into,
     paths: paths,
+    exactPaths: exactPaths,
     message: message,
     useDestinationMessage: useDestinationMessage,
     keepEmptied: keepEmptied,

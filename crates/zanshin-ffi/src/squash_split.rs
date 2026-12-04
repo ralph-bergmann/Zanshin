@@ -62,6 +62,7 @@ fn read_squash_request(data: *const u8, len: usize) -> Result<SquashOptions, Ffi
         // field `into`, which collides with the blanket `Into::into` (see `repo.rs`).
         into: fbs::SquashRequest::into(&req).map(|s| ChangeId(s.to_owned())),
         paths: strings(req.paths()).unwrap_or_default(),
+        exact_paths: req.exact_paths(),
         message: strings(req.message()),
         use_destination_message: req.use_destination_message(),
         keep_emptied: req.keep_emptied(),
@@ -99,6 +100,7 @@ fn read_split_request(data: *const u8, len: usize) -> Result<SplitOptions, FfiEr
     Ok(SplitOptions {
         revision: req.revision().map(|s| ChangeId(s.to_owned())),
         paths: strings(req.paths()).unwrap_or_default(),
+        exact_paths: req.exact_paths(),
         message: strings(req.message()),
         parallel: req.parallel(),
         onto: change_ids(req.onto()),

@@ -396,7 +396,7 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(text(tester), 'Undid jj split -r $_b -m Part root:a.txt');
+    expect(text(tester), 'Undid jj split -r $_b -m Part root-file:a.txt');
   });
 
   toastTest('Story 10.53: discard: "Discarded ‹what› from @" or "from ‹x›" with Undo; Undo runs jj undo of it', (

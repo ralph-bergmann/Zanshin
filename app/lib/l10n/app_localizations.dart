@@ -1732,11 +1732,17 @@ abstract class AppLocalizations {
   /// **'Nothing to absorb: no hunk belongs to an earlier change.'**
   String get inspectorAbsorbNothing;
 
-  /// The describe form under a kept draft: the change's description changed since the draft was started.
+  /// The hint in the describe form and the composer under an edited draft: the change's description changed since the draft was started. Beside the Load new button.
   ///
   /// In en, this message translates to:
-  /// **'The description changed meanwhile.'**
-  String get inspectorDescriptionChangedMeanwhile;
+  /// **'The description changed since you opened this.'**
+  String get inspectorDescriptionChanged;
+
+  /// The button in the description-changed hint: puts the newest description into the fields and drops the edited draft.
+  ///
+  /// In en, this message translates to:
+  /// **'Load new'**
+  String get inspectorLoadNewDescription;
 
   /// The describe form in squash mode: runs jj squash with the combined description as edited.
   ///

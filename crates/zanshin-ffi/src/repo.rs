@@ -331,6 +331,7 @@ struct RestoreRequestOwned {
     into: Option<ChangeId>,
     changes_in: Option<ChangeId>,
     paths: Vec<String>,
+    exact_paths: bool,
     restore_descendants: bool,
     /// The tree arm (`jj restore -i`): present selects `Repo::restore_tree`.
     tree: Option<zanshin_jj::TreeSelection>,
@@ -380,6 +381,7 @@ fn read_restore_request(data: *const u8, len: usize) -> Result<RestoreRequestOwn
         into: fbs::RestoreRequest::into(&req).map(|s| ChangeId(s.to_owned())),
         changes_in: req.changes_in().map(|s| ChangeId(s.to_owned())),
         paths,
+        exact_paths: req.exact_paths(),
         restore_descendants: req.restore_descendants(),
         tree,
         right: crate::select_tree::strings(req.right()),
@@ -1785,9 +1787,14 @@ pub unsafe extern "C" fn zanshin_restore(handle: u64, data: *const u8, len: usiz
                 right: req.right,
                 restore_descendants: req.restore_descendants,
             }),
-            None => session
-                .repo
-                .restore(req.from, req.into, req.changes_in, &req.paths, req.restore_descendants),
+            None => session.repo.restore(
+                req.from,
+                req.into,
+                req.changes_in,
+                &req.paths,
+                req.exact_paths,
+                req.restore_descendants,
+            ),
         };
         precondition_envelope(&mut session.repo, result, map_mutate_err, ok_mutation_result)
     });

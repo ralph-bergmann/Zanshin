@@ -4,7 +4,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart'
-    show ClearSelectionEvent, Selectable, SelectionEdgeUpdateEvent, SelectionEvent, SelectionRegistrar, SelectionResult;
+    show
+        ClearSelectionEvent,
+        Selectable,
+        SelectedContent,
+        SelectionEdgeUpdateEvent,
+        SelectionEvent,
+        SelectionRegistrar,
+        SelectionResult;
 import 'package:flutter/widgets.dart';
 
 /// The diff's text selection between the `SelectionArea` and the diff's scroll views (Story 10.52): a
@@ -93,6 +100,9 @@ class _DiffSelectionHost extends InheritedWidget {
   bool updateShouldNotify(_DiffSelectionHost oldWidget) => oldWidget.delegate != delegate;
 }
 
+/// Whether a selected fragment goes into the copy.
+typedef _Kept = bool Function(Selectable selectable);
+
 /// The scope's delegate: the lines register here; the stored edges live in the content's coordinates.
 class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   /// Flutter's own scroll selection speed (`scrollable.dart` `_kDefaultSelectToScrollVelocityScalar`).
@@ -112,6 +122,9 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   /// the same characters at any later offset.
   Offset? _start;
   Offset? _end;
+
+  /// Whether the start edge came down left of the content's middle: side by side, on the left side.
+  bool? _startsLeft;
 
   var _layoutScheduled = false;
 
@@ -142,11 +155,14 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   @override
   void updateLastSelectionEdgeLocation({required Offset globalSelectionEdgeLocation, required bool forEnd}) {
-    final Offset? local = _box?.globalToLocal(globalSelectionEdgeLocation).translate(_textOffset, 0);
+    final RenderBox? box = _box;
+    final Offset? shown = box?.globalToLocal(globalSelectionEdgeLocation);
+    final Offset? local = shown?.translate(_textOffset, 0);
     if (forEnd) {
       _end = local;
     } else {
       _start = local;
+      _startsLeft = box == null || shown == null ? null : shown.dx < box.size.width / 2;
     }
     super.updateLastSelectionEdgeLocation(globalSelectionEdgeLocation: globalSelectionEdgeLocation, forEnd: forEnd);
   }
@@ -155,6 +171,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   void clearInternalSelectionState() {
     _start = null;
     _end = null;
+    _startsLeft = null;
     super.clearInternalSelectionState();
   }
 
@@ -183,6 +200,19 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     return result;
   }
 
+  // Every line is its own fragment, so the lines join with a line break. Side by side the two sides are different
+  // code: the copy keeps the side where the selection started.
+  @override
+  SelectedContent? getSelectedContent() {
+    final _Kept? kept = _onStartSide();
+    final texts = <String>[
+      for (final Selectable selectable in selectables)
+        if (kept?.call(selectable) ?? true)
+          if (selectable.getSelectedContent() case final SelectedContent content) content.plainText,
+    ];
+    return texts.isEmpty ? null : SelectedContent(plainText: texts.join('\n'));
+  }
+
   /// The pointer that drove a drag went up or was cancelled: no auto-scroll goes on.
   void pointerEnded(PointerEvent event) => _stopScrolling();
 
@@ -192,6 +222,23 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     _stopScrolling();
     follow(const <ScrollController>[]);
     super.dispose();
+  }
+
+  /// Side by side, whether a fragment sits on the side where the selection started; null otherwise. A right text starts
+  /// past the content's middle, a left one before it, wherever the text has scrolled. The press decides the side: a
+  /// long left line runs on under the right cell, clipped, so the fragment under a press there may be a left one.
+  _Kept? _onStartSide() {
+    final RenderBox? box = _box;
+    final int start = currentSelectionStartIndex;
+    if (textScroll == null || box == null || start < 0 || start >= selectables.length) {
+      return null;
+    }
+    final double middle = box.size.width / 2;
+    final double shift = _textOffset;
+    bool left(Selectable selectable) =>
+        box.globalToLocal(MatrixUtils.transformPoint(selectable.getTransformTo(null), Offset.zero)).dx + shift < middle;
+    final bool startLeft = _startsLeft ?? left(selectables[start]);
+    return (selectable) => left(selectable) == startLeft;
   }
 
   /// Moves the stored global edges to where the content shows their points now (a scroll moved it).

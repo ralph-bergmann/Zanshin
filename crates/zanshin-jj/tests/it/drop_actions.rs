@@ -1256,7 +1256,8 @@ fn restore_rows_agree_with_restore() {
         let expected = the_row(&mut fx, &change(&source), onto(&[&target]), DropVerb::Restore);
         statuses.push(expected.status);
         agree(&mut fx, &expected, |repo| {
-            repo.restore(Some(source), Some(target), None, &[], false).map(drop)
+            repo.restore(Some(source), Some(target), None, &[], false, false)
+                .map(drop)
         });
     }
     assert_eq!(

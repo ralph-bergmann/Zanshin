@@ -664,7 +664,7 @@ fn restore_sees_an_on_disk_edit() {
     let (fx, mut repo, _parent) = with_parent_file();
     write(&fx.root, "f.txt", "one\nEDITED\nthree\n");
 
-    repo.restore(None, None, None, &[], false).expect("restore");
+    repo.restore(None, None, None, &[], false, false).expect("restore");
 
     let ops = descriptions(&fx.root);
     assert_eq!(ops[1], "snapshot working copy");

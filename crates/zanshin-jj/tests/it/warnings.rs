@@ -149,7 +149,7 @@ fn restore_absorb_and_interdiff_warn_about_unmatched_paths() {
     write(&fx.root, "f.txt", "two\n");
     let nope = ["nope".to_owned()];
 
-    repo.restore(None, None, None, &nope, false).expect("restore");
+    repo.restore(None, None, None, &nope, false, false).expect("restore");
     assert_eq!(
         only(&repo.take_warnings(), WarningKind::PathsUnmatched).message,
         unmatched("nope")
@@ -169,7 +169,7 @@ fn restore_absorb_and_interdiff_warn_about_unmatched_paths() {
     );
 
     // A path present in ANY of the checked trees matches: `f.txt` is in both.
-    repo.restore(None, None, None, &["f.txt".to_owned()], false)
+    repo.restore(None, None, None, &["f.txt".to_owned()], false, false)
         .expect("restore");
     assert!(repo
         .take_warnings()
@@ -188,7 +188,7 @@ fn restoring_a_file_at_deleted_is_not_an_unmatched_path() {
     repo.new_change(std::slice::from_ref(&parent), &[], &[]).expect("new @");
     fs::remove_file(fx.root.join("f.txt")).expect("delete f.txt in @");
 
-    repo.restore(None, None, None, &["f.txt".to_owned()], false)
+    repo.restore(None, None, None, &["f.txt".to_owned()], false, false)
         .expect("restore");
 
     assert!(repo

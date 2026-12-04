@@ -46,7 +46,7 @@ class InspectorFileRow extends StatelessWidget {
     super.key,
   });
 
-  /// Whether the file is conflicted in the change (Story 10.51): `ZI.conflict` in `--warn` after the name and its
+  /// Whether the file is conflicted in the change: `ZI.conflict` in `--conflict` after the name and its
   /// quiet word, at full opacity while Viewed fades the rest.
   final bool conflict;
 
@@ -194,7 +194,7 @@ TextSpan? _note(TextSpan? word, ZsColors colors, Color faint, {required bool mas
                 child: ZanshinIcon(
                   ZI.conflict,
                   size: ZsIconSize.sm,
-                  color: colors.warn,
+                  color: colors.conflict,
                   key: const ValueKey<String>('inspector-file-conflict'),
                 ),
               ),

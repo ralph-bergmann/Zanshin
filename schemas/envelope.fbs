@@ -273,6 +273,8 @@ table ChangeIdList {
 ///   changes_in present  → that commit is restored from ITS parent tree; it may NOT be
 ///                         combined with from/into (the CLI's clap conflicts_with_all)
 /// `paths` are repo-relative paths interpreted as PREFIXES; empty/absent = all paths.
+/// `exact_paths` matches each `paths` entry as one whole file instead (the CLI's
+/// `root-file:<path>`), so `foo` leaves `foo/a.txt` alone.
 /// `restore_descendants` reparents children (preserving their content) instead of
 /// rebasing them.
 ///
@@ -296,6 +298,7 @@ table RestoreRequest {
   restore_descendants: bool;
   tree: TreeSelection;
   right: [string];
+  exact_paths: bool;
 }
 
 /// Arguments of `zanshin_absorb` (Story 9.3, FR-JJ-10a).
@@ -460,6 +463,7 @@ table SourceTree {
 ///   from               absent/empty → with `into` present, `@`
 ///   into               absent → with `from` non-empty, `@`
 ///   paths              repo-relative PREFIXES; empty/absent = every path
+///   exact_paths        each `paths` entry is one whole file instead (the CLI's `root-file:`)
 ///   message            the CLI's repeatable `-m`; ABSENT = no `-m` (the editor case writes the
 ///                      buffer saved unchanged), present-empty = `-m` given with no paragraph
 ///   use_destination_message, keep_emptied   the CLI's `-u` / `-k`
@@ -486,6 +490,7 @@ table SquashRequest {
   keep_emptied: bool;
   edited_description: string;
   trees: [SourceTree];
+  exact_paths: bool;
 }
 
 /// Arguments of `zanshin_split` (Story 9.15) — the CLI's `jj split` flags, one field each;
@@ -494,6 +499,7 @@ table SquashRequest {
 ///   revision           absent → `@` (the CLI's default)
 ///   paths              repo-relative PREFIXES; neither paths nor `tree` (the CLI's interactive
 ///                      diff editor) is refused as `jj.invalid_input`
+///   exact_paths        each `paths` entry is one whole file instead (the CLI's `root-file:`)
 ///   message            the CLI's `-m` for the SELECTED commit; ABSENT = no `-m` (both commits
 ///                      get what the CLI's editor holds saved unchanged: their description with
 ///                      `templates.commit_trailers` added, rendered through
@@ -525,6 +531,7 @@ table SplitRequest {
   edited_selected_description: string;
   edited_remaining_description: string;
   tree: TreeSelection;
+  exact_paths: bool;
 }
 
 /// Arguments of `zanshin_rebase` (Story 9.16) — the CLI's `jj rebase` flags, one field each;
@@ -738,6 +745,7 @@ table FixRequest {
 ///
 ///   paths              repo-relative PREFIXES of the changes the committed `@` keeps;
 ///                      empty/absent = every change (the CLI's "describe + new")
+///   exact_paths        each `paths` entry is one whole file instead (the CLI's `root-file:`)
 ///   message            the CLI's repeatable `-m`, optional on the wire: empty/absent = `-m ""`
 ///   tree               the tree arm (Story 9.50): the committed `@`'s tree, selected against
 ///                      `@`'s parent tree; absent = the paths arm; with `paths` refused
@@ -747,6 +755,7 @@ table CommitRequest {
   paths: [string];
   message: [string];
   tree: TreeSelection;
+  exact_paths: bool;
 }
 
 /// Arguments of `zanshin_git_push` (Story 9.20) — the CLI's `jj git push` flags, one field each,

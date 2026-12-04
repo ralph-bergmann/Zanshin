@@ -629,6 +629,7 @@ fn content_ops_surface_resolves() {
             Option<zanshin_jj::ChangeId>,
             &[String],
             bool,
+            bool,
         ) -> Result<zanshin_jj::MutationResult, zanshin_jj::MutateError>;
     _ = zanshin_jj::Repo::absorb
         as fn(
@@ -1403,6 +1404,7 @@ fn squash_split_surface_resolves() {
         from: vec![id("f")],
         into: Some(id("i")),
         paths: vec!["p".to_owned()],
+        exact_paths: true,
         message: Some(vec!["m".to_owned()]),
         use_destination_message: false,
         keep_emptied: true,
@@ -1421,6 +1423,7 @@ fn squash_split_surface_resolves() {
     let split = zanshin_jj::SplitOptions {
         revision: None,
         paths: vec!["p".to_owned()],
+        exact_paths: true,
         message: None,
         parallel: true,
         onto: None,
@@ -1794,12 +1797,13 @@ type _CommitOptions = zanshin_jj::CommitOptions;
 fn commit_surface_resolves() {
     let options = zanshin_jj::CommitOptions {
         paths: vec!["p".to_owned()],
+        exact_paths: true,
         message: vec!["m".to_owned()],
         tree: Some(sample_tree_selection()),
     };
     assert_eq!(options.clone(), options);
     let default = zanshin_jj::CommitOptions::default();
-    assert!(default.paths.is_empty() && default.message.is_empty() && default.tree.is_none());
+    assert!(default.paths.is_empty() && !default.exact_paths && default.message.is_empty() && default.tree.is_none());
     _ = zanshin_jj::Repo::commit
         as fn(
             &mut zanshin_jj::Repo,

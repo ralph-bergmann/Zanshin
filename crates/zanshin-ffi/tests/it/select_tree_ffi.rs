@@ -236,6 +236,7 @@ fn commit_request(tree: &(Vec<String>, Vec<String>), left: &[String], paths: &[S
             paths: Some(paths),
             message: Some(message),
             tree: Some(tree),
+            exact_paths: false,
         },
     );
     b.finish(req, None);

@@ -553,6 +553,9 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// Requests again after an [error].
   void retry() => _requestLayout();
 
+  /// Reports [error] as [action]'s refusal, as a run jj refused does, for a read that [action] could not go without.
+  void reportRefusal(GraphAction action, ZanshinFfiException error) => _publish(GraphOutcome(action, error: error));
+
   /// The effective config changed without an operation (item 16): re-reads `logDefaults()` — the default search
   /// follows the new `revsets.log` — and requests under the anchor.
   void configChanged() => _requestLayout();

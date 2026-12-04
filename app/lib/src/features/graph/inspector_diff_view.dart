@@ -68,6 +68,7 @@ class InspectorDiffView extends StatelessWidget {
     this.wordMarks = true,
     this.viewed = false,
     this.onViewedChanged,
+    this.viewedEnabled = true,
     this.readLines,
     this.linesRevision,
     this.partPicked,
@@ -166,6 +167,10 @@ class InspectorDiffView extends StatelessWidget {
 
   /// Toggles Viewed; null hides the toggle.
   final ValueChanged<bool>? onViewedChanged;
+
+  /// Whether the Viewed toggle takes clicks: false while the diff shown belongs to another file than the one the
+  /// toggle marks.
+  final bool viewedEnabled;
 
   /// Unified or side by side.
   final DiffLayoutSetting layout;
@@ -1138,17 +1143,27 @@ List<int> _heldLefts(DiffRow row) => switch (row) {
 };
 
 /// The rows of the unchanged gap [from] to [to] as [open] says: its lines opened at the top, its row while any line
-/// stays hidden, its lines opened at the bottom.
+/// stays hidden, its lines opened at the bottom. The row counts off only the lines shown: a read that stopped short
+/// (the file ended earlier) leaves the rest counted.
 List<DiffRow> _gapRows(Map<int, DiffGapOpen> open, int from, int to, {bool top = false, bool bottom = false}) {
   final DiffGapOpen state = open[from] ?? const DiffGapOpen();
   final int count = to - from;
   final int down = math.min(state.down, count);
   final int up = math.min(state.up, count - down);
+  final List<DiffRow> above = _openedRows(state, from, from + down);
+  final List<DiffRow> below = _openedRows(state, to - up, to);
   return <DiffRow>[
-    ..._openedRows(state, from, from + down),
-    if (down + up < count)
-      DiffUnchangedRow(key: from, end: to, from: from + down, to: to - up, top: top, bottom: bottom),
-    ..._openedRows(state, to - up, to),
+    ...above,
+    if (above.length + below.length < count)
+      DiffUnchangedRow(
+        key: from,
+        end: to,
+        from: from + above.length,
+        to: to - below.length,
+        top: top,
+        bottom: bottom,
+      ),
+    ...below,
   ];
 }
 
@@ -1305,7 +1320,7 @@ class _DiffBar extends StatelessWidget {
           if (onViewedChanged != null)
             Padding(
               padding: const EdgeInsets.only(left: 8),
-              child: _ViewedToggle(viewed: viewed, onChanged: onViewedChanged),
+              child: _ViewedToggle(viewed: viewed, enabled: view.viewedEnabled, onChanged: onViewedChanged),
             ),
           if ((view.onWhitespaceChanged, view.optionsMenu) case (
             final ValueChanged<DiffWhitespaceSetting> onWhitespaceChanged,
@@ -1499,9 +1514,10 @@ class _DiffOptionsMenu extends StatelessWidget {
 /// The Viewed toggle (DS content.css:40-44): a checkbox role around a presentational add-tone [ZsCheckbox] and
 /// "Viewed".
 class _ViewedToggle extends StatelessWidget {
-  const _ViewedToggle({required this.viewed, required this.onChanged});
+  const _ViewedToggle({required this.viewed, required this.enabled, required this.onChanged});
 
   final bool viewed;
+  final bool enabled;
   final ValueChanged<bool> onChanged;
 
   @override
@@ -1514,6 +1530,7 @@ class _ViewedToggle extends StatelessWidget {
         label: strings.inspectorViewed,
         checked: viewed,
         radius: ZsMetrics.of(context).radiusTag,
+        enabled: enabled,
         onPressed: () => onChanged(!viewed),
         builder: (status) => _ViewedFace(viewed: viewed, status: status),
       ),
@@ -1685,6 +1702,7 @@ class _DiffBodyController extends ChangeNotifier {
           (i) => old.hunks[i].before != hunks[i].before || old.hunks[i].after != hunks[i].after,
         );
     if (old.fingerprint != now.fingerprint || moved) {
+      opened.clear();
       gaps.clear();
       reading.clear();
       _generation++;
@@ -1771,7 +1789,8 @@ class _DiffBodyController extends ChangeNotifier {
           notifyListeners();
         }
       }
-      if (lines == null || _disposed || generation != _generation) {
+      // An empty read opens nothing: the gap stays closed, and the next click reads again.
+      if (lines == null || lines.isEmpty || _disposed || generation != _generation) {
         return;
       }
       state = DiffGapOpen(lines: lines);

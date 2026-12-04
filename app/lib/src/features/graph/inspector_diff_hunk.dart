@@ -1260,9 +1260,13 @@ class _SideCell extends StatelessWidget {
       );
     }
     final _Look look = _lookOf(colors, line.kind);
-    // A cell is rebuilt (pairSideBySide): its side's number finds its line in the hunk.
+    // A cell is rebuilt (pairSideBySide): its side's number finds its line among the rows shown, which hold the lines
+    // a gap opened too.
     final HunkLine source = left
-        ? view.hunk.lines.firstWhere((l) => l.left != null && l.left == line.left, orElse: () => line)
+        ? (view.rows?.whereType<DiffLineRow>().map((row) => row.line) ?? view.hunk.lines).firstWhere(
+            (l) => l.left != null && l.left == line.left,
+            orElse: () => line,
+          )
         : line;
     return _MenuOn(
       view: view,

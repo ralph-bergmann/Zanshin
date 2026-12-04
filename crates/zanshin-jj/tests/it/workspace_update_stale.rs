@@ -129,7 +129,7 @@ fn wc_op(root: &Path) -> String {
 fn make_default_stale(fx: &Fx) {
     let target = ChangeId(default_at(&fx.root).change_id().reverse_hex());
     let mut ws2 = Repo::open(&fx.ws2).expect("open ws2");
-    ws2.restore(None, Some(target), None, &[], false)
+    ws2.restore(None, Some(target), None, &[], false, false)
         .expect("restore into default@");
 }
 

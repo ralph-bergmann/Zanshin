@@ -111,6 +111,7 @@ fn strings(values: &[&str]) -> Vec<String> {
 fn options(paths: &[&str], message: &[&str]) -> CommitOptions {
     CommitOptions {
         paths: strings(paths),
+        exact_paths: false,
         message: strings(message),
         tree: None,
     }
@@ -251,6 +252,27 @@ fn commit_of_a_directory_prefix_selects_everything_under_it() {
     let old = wc(&fx.root);
     let (committed, _) = assert_committed(&fx, &result, &old);
     assert_eq!(files(&committed), ["a.txt", "b.txt", "dir/d.txt"]);
+}
+
+/// A whole-file pick (`root-file:b.txt`) on a file that became a directory in `@` commits only the
+/// file's deletion; the path below it stays in the new `@`.
+#[test]
+fn commit_of_an_exact_path_leaves_the_paths_below_it_in_the_new_at() {
+    let mut fx = base();
+    fs::remove_file(fx.root.join("b.txt")).expect("remove");
+    fs::create_dir(fx.root.join("b.txt")).expect("dir");
+    fs::write(fx.root.join("b.txt").join("x.txt"), "x\n").expect("write");
+    let exact = CommitOptions {
+        exact_paths: true,
+        ..options(&["b.txt"], &["file only"])
+    };
+
+    let result = fx.repo.commit(&exact).expect("commit");
+
+    let old = wc(&fx.root);
+    let (committed, at) = assert_committed(&fx, &result, &old);
+    assert_eq!(files(&committed), ["a.txt"], "only the file b.txt is committed");
+    assert_eq!(files(&at), ["a.txt", "b.txt/x.txt", "c.txt"]);
 }
 
 #[test]

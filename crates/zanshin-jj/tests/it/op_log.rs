@@ -646,6 +646,7 @@ fn undo_restoring_an_equal_view_writes_no_operation() {
     let mut repo = Repo::open(tmp.path()).unwrap();
     repo.commit(&zanshin_jj::CommitOptions {
         paths: Vec::new(),
+        exact_paths: false,
         message: vec!["one".to_owned()],
         tree: None,
     })

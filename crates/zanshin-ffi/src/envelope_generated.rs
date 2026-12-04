@@ -6508,6 +6508,8 @@ pub mod zanshin {
         ///   changes_in present  → that commit is restored from ITS parent tree; it may NOT be
         ///                         combined with from/into (the CLI's clap conflicts_with_all)
         /// `paths` are repo-relative paths interpreted as PREFIXES; empty/absent = all paths.
+        /// `exact_paths` matches each `paths` entry as one whole file instead (the CLI's
+        /// `root-file:<path>`), so `foo` leaves `foo/a.txt` alone.
         /// `restore_descendants` reparents children (preserving their content) instead of
         /// rebasing them.
         ///
@@ -6545,6 +6547,7 @@ pub mod zanshin {
             pub const VT_RESTORE_DESCENDANTS: ::flatbuffers::VOffsetT = 14;
             pub const VT_TREE: ::flatbuffers::VOffsetT = 16;
             pub const VT_RIGHT: ::flatbuffers::VOffsetT = 18;
+            pub const VT_EXACT_PATHS: ::flatbuffers::VOffsetT = 20;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -6574,6 +6577,7 @@ pub mod zanshin {
                 if let Some(x) = args.from {
                     builder.add_from(x);
                 }
+                builder.add_exact_paths(args.exact_paths);
                 builder.add_restore_descendants(args.restore_descendants);
                 builder.add_kind(args.kind);
                 builder.finish()
@@ -6663,6 +6667,17 @@ pub mod zanshin {
                     >>(RestoreRequest::VT_RIGHT, None)
                 }
             }
+            #[inline]
+            pub fn exact_paths(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(RestoreRequest::VT_EXACT_PATHS, Some(false))
+                        .unwrap()
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for RestoreRequest<'_> {
@@ -6680,6 +6695,7 @@ pub mod zanshin {
      .visit_field::<bool>("restore_descendants", Self::VT_RESTORE_DESCENDANTS, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<TreeSelection>>("tree", Self::VT_TREE, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("right", Self::VT_RIGHT, false)?
+     .visit_field::<bool>("exact_paths", Self::VT_EXACT_PATHS, false)?
      .finish();
                 Ok(())
             }
@@ -6695,6 +6711,7 @@ pub mod zanshin {
             pub tree: Option<::flatbuffers::WIPOffset<TreeSelection<'a>>>,
             pub right:
                 Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
+            pub exact_paths: bool,
         }
         impl<'a> Default for RestoreRequestArgs<'a> {
             #[inline]
@@ -6708,6 +6725,7 @@ pub mod zanshin {
                     restore_descendants: false,
                     tree: None,
                     right: None,
+                    exact_paths: false,
                 }
             }
         }
@@ -6764,6 +6782,11 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<_>>(RestoreRequest::VT_RIGHT, right);
             }
             #[inline]
+            pub fn add_exact_paths(&mut self, exact_paths: bool) {
+                self.fbb_
+                    .push_slot::<bool>(RestoreRequest::VT_EXACT_PATHS, exact_paths, false);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> RestoreRequestBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 RestoreRequestBuilder {
@@ -6789,6 +6812,7 @@ pub mod zanshin {
                 ds.field("restore_descendants", &self.restore_descendants());
                 ds.field("tree", &self.tree());
                 ds.field("right", &self.right());
+                ds.field("exact_paths", &self.exact_paths());
                 ds.finish()
             }
         }
@@ -8446,6 +8470,7 @@ pub mod zanshin {
         ///   from               absent/empty → with `into` present, `@`
         ///   into               absent → with `from` non-empty, `@`
         ///   paths              repo-relative PREFIXES; empty/absent = every path
+        ///   exact_paths        each `paths` entry is one whole file instead (the CLI's `root-file:`)
         ///   message            the CLI's repeatable `-m`; ABSENT = no `-m` (the editor case writes the
         ///                      buffer saved unchanged), present-empty = `-m` given with no paragraph
         ///   use_destination_message, keep_emptied   the CLI's `-u` / `-k`
@@ -8486,6 +8511,7 @@ pub mod zanshin {
             pub const VT_KEEP_EMPTIED: ::flatbuffers::VOffsetT = 18;
             pub const VT_EDITED_DESCRIPTION: ::flatbuffers::VOffsetT = 20;
             pub const VT_TREES: ::flatbuffers::VOffsetT = 22;
+            pub const VT_EXACT_PATHS: ::flatbuffers::VOffsetT = 24;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -8518,6 +8544,7 @@ pub mod zanshin {
                 if let Some(x) = args.revision {
                     builder.add_revision(x);
                 }
+                builder.add_exact_paths(args.exact_paths);
                 builder.add_keep_emptied(args.keep_emptied);
                 builder.add_use_destination_message(args.use_destination_message);
                 builder.add_kind(args.kind);
@@ -8631,6 +8658,17 @@ pub mod zanshin {
                     >>(SquashRequest::VT_TREES, None)
                 }
             }
+            #[inline]
+            pub fn exact_paths(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(SquashRequest::VT_EXACT_PATHS, Some(false))
+                        .unwrap()
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for SquashRequest<'_> {
@@ -8650,6 +8688,7 @@ pub mod zanshin {
      .visit_field::<bool>("keep_emptied", Self::VT_KEEP_EMPTIED, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("edited_description", Self::VT_EDITED_DESCRIPTION, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<SourceTree>>>>("trees", Self::VT_TREES, false)?
+     .visit_field::<bool>("exact_paths", Self::VT_EXACT_PATHS, false)?
      .finish();
                 Ok(())
             }
@@ -8670,6 +8709,7 @@ pub mod zanshin {
             pub trees: Option<
                 ::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<SourceTree<'a>>>>,
             >,
+            pub exact_paths: bool,
         }
         impl<'a> Default for SquashRequestArgs<'a> {
             #[inline]
@@ -8685,6 +8725,7 @@ pub mod zanshin {
                     keep_emptied: false,
                     edited_description: None,
                     trees: None,
+                    exact_paths: false,
                 }
             }
         }
@@ -8764,6 +8805,11 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<_>>(SquashRequest::VT_TREES, trees);
             }
             #[inline]
+            pub fn add_exact_paths(&mut self, exact_paths: bool) {
+                self.fbb_
+                    .push_slot::<bool>(SquashRequest::VT_EXACT_PATHS, exact_paths, false);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> SquashRequestBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 SquashRequestBuilder {
@@ -8791,6 +8837,7 @@ pub mod zanshin {
                 ds.field("keep_emptied", &self.keep_emptied());
                 ds.field("edited_description", &self.edited_description());
                 ds.field("trees", &self.trees());
+                ds.field("exact_paths", &self.exact_paths());
                 ds.finish()
             }
         }
@@ -8803,6 +8850,7 @@ pub mod zanshin {
         ///   revision           absent → `@` (the CLI's default)
         ///   paths              repo-relative PREFIXES; neither paths nor `tree` (the CLI's interactive
         ///                      diff editor) is refused as `jj.invalid_input`
+        ///   exact_paths        each `paths` entry is one whole file instead (the CLI's `root-file:`)
         ///   message            the CLI's `-m` for the SELECTED commit; ABSENT = no `-m` (both commits
         ///                      get what the CLI's editor holds saved unchanged: their description with
         ///                      `templates.commit_trailers` added, rendered through
@@ -8848,6 +8896,7 @@ pub mod zanshin {
             pub const VT_EDITED_SELECTED_DESCRIPTION: ::flatbuffers::VOffsetT = 20;
             pub const VT_EDITED_REMAINING_DESCRIPTION: ::flatbuffers::VOffsetT = 22;
             pub const VT_TREE: ::flatbuffers::VOffsetT = 24;
+            pub const VT_EXACT_PATHS: ::flatbuffers::VOffsetT = 26;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -8886,6 +8935,7 @@ pub mod zanshin {
                 if let Some(x) = args.revision {
                     builder.add_revision(x);
                 }
+                builder.add_exact_paths(args.exact_paths);
                 builder.add_parallel(args.parallel);
                 builder.add_kind(args.kind);
                 builder.finish()
@@ -9006,6 +9056,17 @@ pub mod zanshin {
                         .get::<::flatbuffers::ForwardsUOffset<TreeSelection>>(SplitRequest::VT_TREE, None)
                 }
             }
+            #[inline]
+            pub fn exact_paths(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(SplitRequest::VT_EXACT_PATHS, Some(false))
+                        .unwrap()
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for SplitRequest<'_> {
@@ -9026,6 +9087,7 @@ pub mod zanshin {
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("edited_selected_description", Self::VT_EDITED_SELECTED_DESCRIPTION, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("edited_remaining_description", Self::VT_EDITED_REMAINING_DESCRIPTION, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<TreeSelection>>("tree", Self::VT_TREE, false)?
+     .visit_field::<bool>("exact_paths", Self::VT_EXACT_PATHS, false)?
      .finish();
                 Ok(())
             }
@@ -9047,6 +9109,7 @@ pub mod zanshin {
             pub edited_selected_description: Option<::flatbuffers::WIPOffset<&'a str>>,
             pub edited_remaining_description: Option<::flatbuffers::WIPOffset<&'a str>>,
             pub tree: Option<::flatbuffers::WIPOffset<TreeSelection<'a>>>,
+            pub exact_paths: bool,
         }
         impl<'a> Default for SplitRequestArgs<'a> {
             #[inline]
@@ -9063,6 +9126,7 @@ pub mod zanshin {
                     edited_selected_description: None,
                     edited_remaining_description: None,
                     tree: None,
+                    exact_paths: false,
                 }
             }
         }
@@ -9156,6 +9220,11 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<TreeSelection>>(SplitRequest::VT_TREE, tree);
             }
             #[inline]
+            pub fn add_exact_paths(&mut self, exact_paths: bool) {
+                self.fbb_
+                    .push_slot::<bool>(SplitRequest::VT_EXACT_PATHS, exact_paths, false);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> SplitRequestBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 SplitRequestBuilder {
@@ -9184,6 +9253,7 @@ pub mod zanshin {
                 ds.field("edited_selected_description", &self.edited_selected_description());
                 ds.field("edited_remaining_description", &self.edited_remaining_description());
                 ds.field("tree", &self.tree());
+                ds.field("exact_paths", &self.exact_paths());
                 ds.finish()
             }
         }
@@ -11808,6 +11878,7 @@ pub mod zanshin {
         ///
         ///   paths              repo-relative PREFIXES of the changes the committed `@` keeps;
         ///                      empty/absent = every change (the CLI's "describe + new")
+        ///   exact_paths        each `paths` entry is one whole file instead (the CLI's `root-file:`)
         ///   message            the CLI's repeatable `-m`, optional on the wire: empty/absent = `-m ""`
         ///   tree               the tree arm (Story 9.50): the committed `@`'s tree, selected against
         ///                      `@`'s parent tree; absent = the paths arm; with `paths` refused
@@ -11831,6 +11902,7 @@ pub mod zanshin {
             pub const VT_PATHS: ::flatbuffers::VOffsetT = 6;
             pub const VT_MESSAGE: ::flatbuffers::VOffsetT = 8;
             pub const VT_TREE: ::flatbuffers::VOffsetT = 10;
+            pub const VT_EXACT_PATHS: ::flatbuffers::VOffsetT = 12;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -11851,6 +11923,7 @@ pub mod zanshin {
                 if let Some(x) = args.paths {
                     builder.add_paths(x);
                 }
+                builder.add_exact_paths(args.exact_paths);
                 builder.add_kind(args.kind);
                 builder.finish()
             }
@@ -11898,6 +11971,17 @@ pub mod zanshin {
                         .get::<::flatbuffers::ForwardsUOffset<TreeSelection>>(CommitRequest::VT_TREE, None)
                 }
             }
+            #[inline]
+            pub fn exact_paths(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(CommitRequest::VT_EXACT_PATHS, Some(false))
+                        .unwrap()
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for CommitRequest<'_> {
@@ -11911,6 +11995,7 @@ pub mod zanshin {
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("paths", Self::VT_PATHS, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("message", Self::VT_MESSAGE, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<TreeSelection>>("tree", Self::VT_TREE, false)?
+     .visit_field::<bool>("exact_paths", Self::VT_EXACT_PATHS, false)?
      .finish();
                 Ok(())
             }
@@ -11922,6 +12007,7 @@ pub mod zanshin {
             pub message:
                 Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
             pub tree: Option<::flatbuffers::WIPOffset<TreeSelection<'a>>>,
+            pub exact_paths: bool,
         }
         impl<'a> Default for CommitRequestArgs<'a> {
             #[inline]
@@ -11931,6 +12017,7 @@ pub mod zanshin {
                     paths: None,
                     message: None,
                     tree: None,
+                    exact_paths: false,
                 }
             }
         }
@@ -11967,6 +12054,11 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<TreeSelection>>(CommitRequest::VT_TREE, tree);
             }
             #[inline]
+            pub fn add_exact_paths(&mut self, exact_paths: bool) {
+                self.fbb_
+                    .push_slot::<bool>(CommitRequest::VT_EXACT_PATHS, exact_paths, false);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> CommitRequestBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 CommitRequestBuilder {
@@ -11988,6 +12080,7 @@ pub mod zanshin {
                 ds.field("paths", &self.paths());
                 ds.field("message", &self.message());
                 ds.field("tree", &self.tree());
+                ds.field("exact_paths", &self.exact_paths());
                 ds.finish()
             }
         }

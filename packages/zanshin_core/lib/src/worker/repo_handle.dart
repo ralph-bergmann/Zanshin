@@ -995,7 +995,10 @@ final class RepoHandle {
   /// [paths] entries are repo-relative paths interpreted as PREFIXES (an empty
   /// list means all paths); an empty-STRING entry is the repository root, which
   /// prefixes everything, so `paths: ['']` matches all paths just as `paths: []`
-  /// does. [restoreDescendants] reparents children (preserving their content)
+  /// does. [exactPaths] matches each entry as one whole file instead (the
+  /// CLI's `root-file:<path>`), so `foo` leaves `foo/a.txt` alone; under it
+  /// `''` names no file and matches nothing (an empty list is still everything).
+  /// [restoreDescendants] reparents children (preserving their content)
   /// instead of rebasing them.
   ///
   /// A path that matches nothing is silently a no-op, where the CLI would warn —
@@ -1029,6 +1032,7 @@ final class RepoHandle {
     String? into,
     String? changesIn,
     List<String> paths = const <String>[],
+    bool exactPaths = false,
     bool restoreDescendants = false,
     TreeSelection? tree,
     List<String> right = const <String>[],
@@ -1042,6 +1046,7 @@ final class RepoHandle {
       into: into,
       changesIn: changesIn,
       paths: paths,
+      exactPaths: exactPaths,
       restoreDescendants: restoreDescendants,
       tree: tree,
       right: right,
@@ -1082,7 +1087,8 @@ final class RepoHandle {
   /// (empty = `@`) into [into] (`null` = `@`); the destination is silently
   /// dropped from the sources, so squashing `@` into `@` writes nothing (the
   /// result's `newOpId` is the pre-call head). [paths] are repo-relative
-  /// PREFIXES (empty = everything). A source whose changes all moved is
+  /// PREFIXES (empty = everything); [exactPaths] matches each as one whole
+  /// file (the CLI's `root-file:<path>`). A source whose changes all moved is
   /// abandoned unless [keepEmptied] (`-k`); the abandoned sources are the
   /// result's `abandonedChangeIds`, an abandoned `@`'s replacement its
   /// `newChangeIds`.
@@ -1116,6 +1122,7 @@ final class RepoHandle {
     List<String> from = const [],
     String? into,
     List<String> paths = const [],
+    bool exactPaths = false,
     List<String>? message,
     bool useDestinationMessage = false,
     bool keepEmptied = false,
@@ -1131,6 +1138,7 @@ final class RepoHandle {
       from: from,
       into: into,
       paths: paths,
+      exactPaths: exactPaths,
       message: message,
       useDestinationMessage: useDestinationMessage,
       keepEmptied: keepEmptied,
@@ -1187,6 +1195,7 @@ final class RepoHandle {
     List<String> from = const [],
     String? into,
     List<String> paths = const [],
+    bool exactPaths = false,
     List<String>? message,
     bool useDestinationMessage = false,
     bool keepEmptied = false,
@@ -1201,6 +1210,7 @@ final class RepoHandle {
       from: from,
       into: into,
       paths: paths,
+      exactPaths: exactPaths,
       message: message,
       useDestinationMessage: useDestinationMessage,
       keepEmptied: keepEmptied,
@@ -1211,7 +1221,8 @@ final class RepoHandle {
   /// Split a revision in two (Story 9.15) — the CLI's `jj split`.
   ///
   /// [revision] (`null` = `@`) is split into the changes to [paths] —
-  /// repo-relative PREFIXES — or into [tree] (Story 9.50, the tree arm in place
+  /// repo-relative PREFIXES, or whole files with [exactPaths] (the CLI's
+  /// `root-file:<path>`) — or into [tree] (Story 9.50, the tree arm in place
   /// of the CLI's interactive diff editor: the tree [selectTree] returned with
   /// its `left`) — and the rest. One of the two is required (neither, or both,
   /// is `jj.invalid_input`); a target whose parent tree moved since the
@@ -1240,6 +1251,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<SplitResult> split({
     List<String> paths = const [],
+    bool exactPaths = false,
     TreeSelection? tree,
     String? revision,
     List<String>? message,
@@ -1257,6 +1269,7 @@ final class RepoHandle {
       _handleId,
       revision: revision,
       paths: paths,
+      exactPaths: exactPaths,
       message: message,
       parallel: parallel,
       onto: onto,
@@ -1645,7 +1658,8 @@ final class RepoHandle {
   /// `@` is `MutationResult.newChangeIds`' one entry.
   ///
   /// [paths] that select no change of `@` warn `jj.commit_paths_unmatched`; the
-  /// commit runs anyway.
+  /// commit runs anyway. [exactPaths] matches each entry as one whole file
+  /// (the CLI's `root-file:<path>`) instead of a prefix.
   ///
   /// [tree] (Story 9.50) is the tree arm, in place of the CLI's
   /// `--interactive`/`--tool`: the committed `@` gets the tree [selectTree]
@@ -1658,11 +1672,16 @@ final class RepoHandle {
   /// throws [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
   /// `jj.no_working_copy`, `jj.invalid_input`, `jj.stale_selection`,
   /// `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error`).
-  Future<MutationResult> commit({required List<String> message, List<String> paths = const [], TreeSelection? tree}) {
+  Future<MutationResult> commit({
+    required List<String> message,
+    List<String> paths = const [],
+    bool exactPaths = false,
+    TreeSelection? tree,
+  }) {
     if (_closed) {
       throw RepoHandleClosedError();
     }
-    return _worker.commit(_handleId, message: message, paths: paths, tree: tree);
+    return _worker.commit(_handleId, message: message, paths: paths, exactPaths: exactPaths, tree: tree);
   }
 
   /// Write the tree a hunk selection yields (Story 9.50) — the CLI's builtin

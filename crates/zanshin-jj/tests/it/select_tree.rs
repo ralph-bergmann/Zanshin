@@ -283,6 +283,7 @@ fn whole_files_give_the_tree_the_paths_arm_gives() {
     fx.repo
         .commit(&CommitOptions {
             paths: vec!["f.txt".to_owned(), "new.txt".to_owned()],
+            exact_paths: false,
             message: vec!["c".to_owned()],
             tree: None,
         })
@@ -954,6 +955,7 @@ fn every_verb_refuses_paths_with_a_tree_or_a_malformed_tree_before_the_snapshot(
             fx.repo
                 .commit(&CommitOptions {
                     paths: with_paths.clone(),
+                    exact_paths: false,
                     message: vec!["c".to_owned()],
                     tree: Some(tree.clone()),
                 })

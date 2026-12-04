@@ -1365,6 +1365,7 @@ class ZanshinWorker {
     String? into,
     String? changesIn,
     List<String> paths = const <String>[],
+    bool exactPaths = false,
     bool restoreDescendants = false,
     repo_ffi_select_tree.TreeSelection? tree,
     List<String> right = const <String>[],
@@ -1377,6 +1378,7 @@ class ZanshinWorker {
         into: into,
         changesIn: changesIn,
         paths: paths,
+        exactPaths: exactPaths,
         restoreDescendants: restoreDescendants,
         tree: tree,
         right: right,
@@ -1440,6 +1442,7 @@ class ZanshinWorker {
     List<String> from = const [],
     String? into,
     List<String> paths = const [],
+    bool exactPaths = false,
     List<String>? message,
     bool useDestinationMessage = false,
     bool keepEmptied = false,
@@ -1458,6 +1461,7 @@ class ZanshinWorker {
         from: from,
         into: into,
         paths: paths,
+        exactPaths: exactPaths,
         message: message,
         useDestinationMessage: useDestinationMessage,
         keepEmptied: keepEmptied,
@@ -1483,6 +1487,7 @@ class ZanshinWorker {
     List<String> from = const [],
     String? into,
     List<String> paths = const [],
+    bool exactPaths = false,
     List<String>? message,
     bool useDestinationMessage = false,
     bool keepEmptied = false,
@@ -1498,6 +1503,7 @@ class ZanshinWorker {
         from: from,
         into: into,
         paths: paths,
+        exactPaths: exactPaths,
         message: message,
         useDestinationMessage: useDestinationMessage,
         keepEmptied: keepEmptied,
@@ -1576,6 +1582,7 @@ class ZanshinWorker {
   Future<repo_ffi_squash_split.SplitResult> split(
     int handleId, {
     List<String> paths = const [],
+    bool exactPaths = false,
     repo_ffi_select_tree.TreeSelection? tree,
     String? revision,
     List<String>? message,
@@ -1602,6 +1609,7 @@ class ZanshinWorker {
         handleId: handleId,
         revision: revision,
         paths: paths,
+        exactPaths: exactPaths,
         message: message,
         parallel: parallel,
         onto: onto,
@@ -1634,6 +1642,7 @@ class ZanshinWorker {
     int handleId, {
     required List<String> message,
     List<String> paths = const [],
+    bool exactPaths = false,
     repo_ffi_select_tree.TreeSelection? tree,
   }) async {
     // See [bookmarkCreate] for why this guard is on the calling side.
@@ -1645,6 +1654,7 @@ class ZanshinWorker {
         commandId: _correlator.allocateId(),
         handleId: handleId,
         paths: paths,
+        exactPaths: exactPaths,
         message: message,
         tree: tree,
       ),
@@ -4792,7 +4802,8 @@ final class _WorkerDispatcher {
     c.commandId,
     c.handleId,
     'CommitCommand',
-    (raw) => repo_ffi_commit.zanshinCommit(raw, message: c.message, paths: c.paths, tree: c.tree),
+    (raw) =>
+        repo_ffi_commit.zanshinCommit(raw, message: c.message, paths: c.paths, exactPaths: c.exactPaths, tree: c.tree),
   );
 
   void _commitContents(CommitContentsCommand c) => _withHandle(
@@ -5227,6 +5238,7 @@ final class _WorkerDispatcher {
       into: c.into,
       changesIn: c.changesIn,
       paths: c.paths,
+      exactPaths: c.exactPaths,
       restoreDescendants: c.restoreDescendants,
       tree: c.tree,
       right: c.right,
@@ -5297,6 +5309,7 @@ final class _WorkerDispatcher {
       raw,
       revision: c.revision,
       paths: c.paths,
+      exactPaths: c.exactPaths,
       message: c.message,
       parallel: c.parallel,
       onto: c.onto,
@@ -5318,6 +5331,7 @@ final class _WorkerDispatcher {
       from: c.from,
       into: c.into,
       paths: c.paths,
+      exactPaths: c.exactPaths,
       message: c.message,
       useDestinationMessage: c.useDestinationMessage,
       keepEmptied: c.keepEmptied,
@@ -5336,6 +5350,7 @@ final class _WorkerDispatcher {
       from: c.from,
       into: c.into,
       paths: c.paths,
+      exactPaths: c.exactPaths,
       message: c.message,
       useDestinationMessage: c.useDestinationMessage,
       keepEmptied: c.keepEmptied,

@@ -39,12 +39,9 @@ KeyEventResult _slash(KeyEvent event, GraphSearchController? search, {required b
     return KeyEventResult.ignored;
   }
   final HardwareKeyboard keys = HardwareKeyboard.instance;
+  // The character, not the key: Shift + slash types `?` on a US layout.
   final bool slash =
-      (event.character == '/' || event.logicalKey == LogicalKeyboardKey.slash) &&
-      !keys.isMetaPressed &&
-      !keys.isControlPressed &&
-      !keys.isAltPressed &&
-      !_inTextField();
+      event.character == '/' && !keys.isMetaPressed && !keys.isControlPressed && !keys.isAltPressed && !_inTextField();
   if (slash && (search?.focusField() ?? false)) {
     return KeyEventResult.handled;
   }

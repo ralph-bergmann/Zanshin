@@ -63,6 +63,15 @@ const _root = 'zzzzzzzzzzzz';
 
 const _keys = <String>[_at, _mutable, _merge, _left, _right, _root];
 
+/// The flag [_layout] gives p, q and the root.
+const int _imm = RecordedGraphLayout.flagImmutable;
+
+/// The new working copy a commit or a split of @ starts, as jj does.
+const _bornAt = 'nnnnnnnnnnnn';
+
+/// [_bornAt] once a commit or a split of @ started it: [_layout] then shows it on top of [_at] as the working copy.
+String? _newAt;
+
 /// The commit-id prefix [_layout] gives every key (`c<key>`); a test sets another one to rewrite every change. The
 /// fake details read the key behind the prefix.
 var _commit = 'c';
@@ -204,6 +213,18 @@ class _Details implements GraphDetails {
 
   /// While set, each focused-file read (not the summary) parks in [heldDiffs].
   var holdDiff = false;
+
+  /// The operation counter the layouts, the actions and the plans share, as the repo's op log: each write counts one.
+  var ops = 0;
+
+  /// Runs when a read writes an operation of its own (the plan's snapshot): the watcher's event.
+  VoidCallback? onOperation;
+
+  /// Whether the working copy holds changes no snapshot recorded yet: the next plan snapshots them first, as jj does.
+  var dirty = false;
+
+  /// While set, every `squashPlan` waits for it before it answers.
+  Completer<void>? holdPlan;
   Object? refuse;
 
   /// The refusal of `changeActions`.
@@ -260,7 +281,8 @@ class _Details implements GraphDetails {
   Future<ShowEntry> show(String commitId) {
     shows.add(commitId);
     onShow?.call();
-    final String key = commitId.substring(1);
+    // A revision is a commit id (`c<key>`) or, as jj takes it too, a bare change id.
+    final String key = descriptions.containsKey(commitId) ? commitId : commitId.substring(1);
     if (refuse case final error?) {
       return Future<ShowEntry>.error(error);
     }
@@ -356,6 +378,15 @@ class _Details implements GraphDetails {
   Future<SquashPlan> squashPlan(GraphSquash squash) async {
     plans.add(squash.revision ?? squash.into!);
     plannedSquashes.add(squash);
+    // jj snapshots the working copy before it plans: a dirty one writes an operation.
+    if (dirty) {
+      dirty = false;
+      ops++;
+      onOperation?.call();
+    }
+    if (holdPlan case final hold?) {
+      await hold.future;
+    }
     if (refusePlan case final error?) {
       throw error;
     }
@@ -434,14 +465,14 @@ void main() {
   late InspectorViewModel inspector;
   late Directory dir;
   late SettingsStore settings;
-  var ops = 0;
 
   setUp(() async {
-    ops = 0;
     _commit = 'c';
     _atRefs = const <GraphRef>[];
-    source = ScriptedGraphSource(respond: (_) => _layout('op${ops++}'));
+    _newAt = null;
     details = _Details();
+    source = ScriptedGraphSource(respond: (_) => _layout('op${details.ops}'));
+    details.onOperation = () => source.emit(const OpHeadsChangedEvent(0, <String>[]));
     actions = _Actions(details);
     dir = Directory.systemTemp.createTempSync('zanshin_inspector');
     final file = File('${dir.path}/settings.json')
@@ -547,8 +578,9 @@ void main() {
     await tester.pump();
   }
 
-  /// A new operation: the graph reloads, the inspector reads again.
+  /// A new operation from outside: the graph reloads, the inspector reads again.
   Future<void> reload(WidgetTester tester) async {
+    details.ops++;
     source.emit(const OpHeadsChangedEvent(0, <String>[]));
     await tester.pump();
     await tester.pump();
@@ -1202,7 +1234,7 @@ void main() {
         ..contentRespond = ((_, ids) => <String, GraphCommitContent>{
           for (final String id in ids) id: const GraphCommitContent(subject: ''),
         })
-        ..respond = ((_) => _layout('op${ops++}', unloaded: <String>{_merge}));
+        ..respond = ((_) => _layout('op${details.ops}', unloaded: <String>{_merge}));
       await pump(tester);
       await tester.pump();
       expect(
@@ -1493,7 +1525,7 @@ void main() {
     testWidgets("an unloaded parent's content is fetched on its own, beside the page queue", (tester) async {
       source
         ..holdContent = true
-        ..respond = ((_) => _layout('op${ops++}', unloaded: <String>{_merge}));
+        ..respond = ((_) => _layout('op${details.ops}', unloaded: <String>{_merge}));
       await pump(tester);
       expect(source.contentRequests.single.commitIds, <String>['c$_merge']);
       expect(
@@ -1731,6 +1763,8 @@ void main() {
   });
 
   testWidgets('Save sends "S\\n\\nD\\n" once as the CLI\'s -m paragraphs; unchanged sends nothing', (tester) async {
+    // A unique prefix longer than 8: the short id differs from both the key and an 8-character cut of it.
+    source.respond = (_) => _layout('op${details.ops}', mutablePrefix: 10);
     await pump(tester);
     await openForm(tester);
     expect(find.byType(ZsTextField), findsNWidgets(2), reason: 'only Zs controls');
@@ -1741,10 +1775,14 @@ void main() {
     await tester.enterText(find.descendant(of: summary, matching: editable), 'S');
     await tester.enterText(find.descendant(of: _id('inspector-details'), matching: editable), 'D');
     await tester.pump();
-    expect(find.text('jj describe mmmmmmmmmmmm -m S -m D'), findsOneWidget, reason: 'the footer shows the command');
+    expect(
+      find.text('jj describe mmmmmmmmmm -m S -m D'),
+      findsOneWidget,
+      reason: 'the footer shows the command, by the short id as the header',
+    );
     expect(_tooltipOf(tester, 'inspector-save'), (
       'Sets this change’s description (Git: commit --amend).',
-      'jj describe mmmmmmmmmmmm -m S -m D',
+      'jj describe mmmmmmmmmm -m S -m D',
     ));
     await tester.tap(save);
     await tester.pump();
@@ -1879,13 +1917,13 @@ void main() {
     });
   });
 
-  testWidgets('Story 11.23: a stale untouched draft is dropped; a typed one stays with the "changed meanwhile" note', (
+  testWidgets('Story 11.23: a stale untouched draft is dropped; a typed one stays with the "changed" hint', (
     tester,
   ) async {
     await pump(tester);
     final Finder summary = find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText));
     String shown() => tester.widget<EditableText>(summary).controller.text;
-    const note = 'The description changed meanwhile.';
+    const note = 'The description changed since you opened this.';
     final Finder noteText = find.text(note);
 
     await openForm(tester);
@@ -1909,6 +1947,212 @@ void main() {
     expect(noteText, findsOneWidget);
     expect(inspector.describedMeanwhile(_mutable), isTrue);
     await unmount(tester);
+  });
+
+  group('the describe form and the composer follow the description', () {
+    final Finder summary = find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText));
+    final Finder hint = find.text('The description changed since you opened this.');
+    String shown(WidgetTester tester, Finder field) => tester.widget<EditableText>(field).controller.text;
+
+    testWidgets('an open, untouched describe form shows a newer description; Save sends nothing for it', (
+      tester,
+    ) async {
+      await pump(tester);
+      await openForm(tester);
+      expect(shown(tester, summary), 'about $_mutable');
+      details.descriptions[_mutable] = 'newer\n';
+      await reload(tester);
+      expect(shown(tester, summary), 'newer', reason: 'untouched: it follows');
+      expect(hint, findsNothing);
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect(actions.ran, isEmpty, reason: 'the shown description is the current one: nothing to write');
+      await unmount(tester);
+    });
+
+    testWidgets('an edited describe form keeps its text under the callout; Load new puts the newest in', (
+      tester,
+    ) async {
+      await pump(tester);
+      await openForm(tester);
+      await tester.enterText(summary, 'my text');
+      await tester.pump();
+      details.descriptions[_mutable] = 'newer\n';
+      await reload(tester);
+      expect(shown(tester, summary), 'my text', reason: 'edited: the text stays');
+      expect(hint, findsOneWidget);
+      final ZsCallout callout = tester.widget(find.ancestor(of: hint, matching: find.byType(ZsCallout)));
+      expect(callout.arrow, isFalse, reason: 'inline, without the arrow');
+      await tester.tap(_button('inspector-load-new'));
+      await tester.pump();
+      expect(shown(tester, summary), 'newer');
+      expect(hint, findsNothing);
+      expect(inspector.draftOf(_mutable), isNull, reason: 'the draft went');
+      await unmount(tester);
+    });
+
+    testWidgets('a Save over a description changed unnoticed writes nothing and shows the hint; a second Save writes', (
+      tester,
+    ) async {
+      await pump(tester);
+      await openForm(tester);
+      await tester.enterText(summary, 'my text');
+      await tester.pump();
+      // Someone described the change; the graph has not seen that operation yet.
+      details.descriptions[_mutable] = 'theirs\n';
+      details.ops++;
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect(actions.ran, isEmpty, reason: 'the first Save writes nothing');
+      expect(hint, findsOneWidget);
+      expect(
+        find.ancestor(
+          of: hint,
+          matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.liveRegion == true),
+        ),
+        findsOneWidget,
+        reason: 'VoiceOver announces why nothing was written',
+      );
+      expect(shown(tester, summary), 'my text');
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect((actions.ran.single as GraphDescribe).description, 'my text\n', reason: 'the second Save writes');
+      await unmount(tester);
+    });
+
+    testWidgets('a Save whose fresh read is refused writes nothing and reports the refusal as the describe', (
+      tester,
+    ) async {
+      await pump(tester);
+      await openForm(tester);
+      await tester.enterText(summary, 'my text');
+      await tester.pump();
+      const refusal = ZanshinFfiException('jj.internal', 'the read failed');
+      details.refuse = refusal;
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect(actions.ran, isEmpty, reason: 'without the current description nothing is written');
+      final GraphOutcome? outcome = graph.outcome.value;
+      expect(outcome?.action, isA<GraphDescribe>());
+      expect(outcome?.error, refusal);
+      expect(shown(tester, summary), 'my text', reason: 'the form stays open with the text');
+      await unmount(tester);
+    });
+
+    testWidgets('a Save whose description did not change writes at once', (tester) async {
+      await pump(tester);
+      await openForm(tester);
+      await tester.enterText(summary, 'my text');
+      await tester.pump();
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect((actions.ran.single as GraphDescribe).description, 'my text\n');
+      expect(details.shows, contains(_mutable), reason: 'Save read the description fresh first');
+      await unmount(tester);
+    });
+
+    testWidgets('an untouched composer shows a newer description; an edited one keeps its text under the hint', (
+      tester,
+    ) async {
+      final Finder composerSummary = find.descendant(
+        of: _id('inspector-composer-summary'),
+        matching: find.byType(EditableText),
+      );
+      details.files[_at] = const <FileChange>[FileChange(path: 'a.txt', kind: FileChangeKind.added)];
+      details.fileDiffs[_at] = <FileDiff>[fileDiff('a.txt', kind: FileChangeKind.added, added: 2, fingerprint: 'fa')];
+      details.descriptions[_at] = '';
+      await pump(tester, select: _at);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(shown(tester, composerSummary), isEmpty);
+      details.descriptions[_at] = 'wip\n';
+      await reload(tester);
+      expect(shown(tester, composerSummary), 'wip', reason: 'untouched: it follows');
+      expect(hint, findsNothing);
+
+      await tester.enterText(composerSummary, 'mine');
+      await tester.pump();
+      details.descriptions[_at] = 'wip 2\n';
+      await reload(tester);
+      expect(shown(tester, composerSummary), 'mine', reason: 'edited: the text stays');
+      expect(hint, findsOneWidget);
+      await tester.tap(_button('inspector-composer-load-new'));
+      await tester.pump();
+      expect(shown(tester, composerSummary), 'wip 2');
+      expect(hint, findsNothing);
+      expect(inspector.composerDraftOf(_at), isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('a composer draft typed back to its prefill is dropped when the description changes', (tester) async {
+      final Finder composerSummary = find.descendant(
+        of: _id('inspector-composer-summary'),
+        matching: find.byType(EditableText),
+      );
+      details.files[_at] = const <FileChange>[FileChange(path: 'a.txt', kind: FileChangeKind.added)];
+      details.fileDiffs[_at] = <FileDiff>[fileDiff('a.txt', kind: FileChangeKind.added, added: 2, fingerprint: 'fa')];
+      details.descriptions[_at] = 'wip\n';
+      await pump(tester, select: _at);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(composerSummary, 'wipx');
+      await tester.pump();
+      await tester.enterText(composerSummary, 'wip');
+      await tester.pump();
+      details.descriptions[_at] = 'wip 2\n';
+      await reload(tester);
+      expect(shown(tester, composerSummary), 'wip 2', reason: 'the draft said what the description said');
+      expect(hint, findsNothing);
+      expect(inspector.composerDraftOf(_at), isNull);
+      await tester.tap(_part('inspector-composer-run'));
+      await tester.pump();
+      await tester.pump();
+      expect((actions.ran.single as GraphCommit).message, <String>['wip 2']);
+      await unmount(tester);
+    });
+
+    testWidgets('an edited describe form whose hint already shows writes at the first Save', (tester) async {
+      await pump(tester);
+      await openForm(tester);
+      await tester.enterText(summary, 'my text');
+      await tester.pump();
+      details.descriptions[_mutable] = 'newer\n';
+      await reload(tester);
+      expect(hint, findsOneWidget);
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect((actions.ran.single as GraphDescribe).description, 'my text\n', reason: 'the hint was seen');
+      await unmount(tester);
+    });
+
+    testWidgets('describing @ through its title: the open, untouched composer shows the new description', (
+      tester,
+    ) async {
+      final Finder composerSummary = find.descendant(
+        of: _id('inspector-composer-summary'),
+        matching: find.byType(EditableText),
+      );
+      details.files[_at] = const <FileChange>[FileChange(path: 'a.txt', kind: FileChangeKind.added)];
+      details.fileDiffs[_at] = <FileDiff>[fileDiff('a.txt', kind: FileChangeKind.added, added: 2, fingerprint: 'fa')];
+      details.descriptions[_at] = '';
+      await pump(tester, select: _at);
+      await tester.pump(const Duration(milliseconds: 300));
+      await openForm(tester);
+      await tester.enterText(summary, 'titled');
+      await tester.pump();
+      await tester.tap(_button('inspector-save'));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+      expect((actions.ran.single as GraphDescribe).description, 'titled\n');
+      expect(shown(tester, composerSummary), 'titled');
+      expect(hint, findsNothing);
+      await unmount(tester);
+    });
   });
 
   testWidgets('Esc: a dirty field only unfocuses, then the form closes, then the selection clears', (tester) async {
@@ -2124,6 +2368,7 @@ void main() {
       if (!bumped) {
         bumped = true;
         // The snapshot wrote an operation: the watcher reports it.
+        details.ops++;
         scheduleMicrotask(() => source.emit(const OpHeadsChangedEvent(0, <String>[])));
       }
     };
@@ -2178,13 +2423,19 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('a conflicted change shows the Conflict flag in the warn colours', (tester) async {
+  testWidgets('a conflicted change shows the Conflict flag in the warn colours, its icon in the conflict colour', (
+    tester,
+  ) async {
     details.conflicted.add(_mutable);
     await pump(tester);
     final Finder conflict = find.text('Conflict');
     expect(conflict, findsOneWidget);
     final ZsColors colors = ZsColors.of(tester.element(conflict));
     expect(tester.widget<Text>(conflict).style!.color, colors.warn);
+    final ZanshinIcon icon = tester.widget(
+      find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == ZI.conflict),
+    );
+    expect(icon.color, colors.conflict);
     await unmount(tester);
   });
 
@@ -2379,7 +2630,7 @@ void main() {
 
       testWidgets('a node keyed by its commit id (hidden, divergent) drops nothing', (tester) async {
         source.respond = (_) => _layout(
-          'op${ops++}',
+          'op${details.ops}',
           changeIds: <String>[
             for (final String key in _keys)
               if (key == _mutable) 'dddddddddddd' else key,
@@ -2798,7 +3049,7 @@ void main() {
       tester,
     ) async {
       source.respond = (_) => _layout(
-        'op${ops++}',
+        'op${details.ops}',
         changeIds: <String>[
           for (final String key in _keys)
             if (key == _mutable) 'dddddddddddd' else key,
@@ -2855,6 +3106,26 @@ void main() {
       expect(inspector.previousDiff, isNull);
       expect(oldLine, findsNothing);
       expect(opacityOf('b one'), 1);
+      await unmount(tester);
+    });
+
+    testWidgets("while another file's diff loads, Viewed is disabled: a click marks nothing", (tester) async {
+      details.holdDiff = true;
+      await pump(tester);
+      await settle(tester);
+      details.heldDiffs.first.$3.complete(details.diffOf(_mutable, paths: <String>['src/a.dart']));
+      await settle(tester);
+      final Finder viewed = find.byWidgetPredicate((w) => w is ZsControlCore && w.identifier == 'inspector-viewed');
+      await tester.tap(_fileRow('src/new.dart'));
+      await settle(tester);
+      expect(find.text('old a'), findsOneWidget, reason: "src/a.dart's diff shows while src/new.dart loads");
+      expect(tester.widget<ZsControlCore>(viewed).enabled, isFalse);
+      await tester.tap(viewed, warnIfMissed: false);
+      await tester.pump();
+      expect(inspector.isViewed('src/new.dart'), isFalse);
+      details.heldDiffs[1].$3.complete(details.diffOf(_mutable, paths: <String>['src/new.dart']));
+      await settle(tester);
+      expect(tester.widget<ZsControlCore>(viewed).enabled, isTrue, reason: 'its own diff shows');
       await unmount(tester);
     });
 
@@ -3016,6 +3287,10 @@ void main() {
       await runIt(tester);
       await reload(tester);
       expect(inspector.draftOf(_at), isNull, reason: 'the commit described the change: its title draft goes');
+      expect(graph.selected, _bornAt, reason: 'the inspector followed the new working copy');
+      graph.select(_at);
+      await tester.pump();
+      await tester.pump();
       await openForm(tester);
       expect(tester.widget<EditableText>(field('inspector-summary')).controller.text, 'Fix');
       await unmount(tester);
@@ -3032,8 +3307,100 @@ void main() {
       await runIt(tester);
       await reload(tester);
       expect(inspector.draftOf(_at), isNull, reason: 'a typed draft survives draftOf, so runComposer drops it');
+      expect(graph.selected, _bornAt, reason: 'the inspector followed the new working copy');
+      graph.select(_at);
+      await tester.pump();
+      await tester.pump();
       await openForm(tester);
       expect(tester.widget<EditableText>(field('inspector-summary')).controller.text, 'Fix');
+      await unmount(tester);
+    });
+
+    testWidgets('after a split of @ the composer stays disabled until the layout with the new working copy lands', (
+      tester,
+    ) async {
+      await pump(tester, select: _at, width: 1000);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tap(tester, box('a.txt'));
+      source.hold = true;
+      await runIt(tester);
+      expect(actions.ran.single, isA<GraphSplit>());
+      expect(graph.actionsEnabled, isTrue, reason: 'the run finished');
+      expect(inspector.commitsAll, isTrue, reason: 'the old @ still shows, with nothing picked');
+      expect(tester.widget<ZsButton>(_button('inspector-composer-run')).onPressed, isNull);
+      await tester.tap(field('inspector-composer-summary'));
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pump();
+      expect(actions.ran, hasLength(1), reason: '⌘↩ runs nothing');
+      source.hold = false;
+      for (final Completer<GraphLoad> held in source.held) {
+        held.complete(GraphLoad(_layout('op${details.ops}')));
+      }
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(graph.layout!.keyOf(graph.layout!.workingCopyIndex!), _bornAt, reason: 'the new working copy landed');
+      expect(inspector.composerSettling, isFalse);
+      await unmount(tester);
+    });
+
+    testWidgets('after a split of @ the composer fields stay as the run left them until the new layout lands', (
+      tester,
+    ) async {
+      details.descriptions[_at] = 'wip\n';
+      await pump(tester, select: _at, width: 1000);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.widget<EditableText>(field('inspector-composer-summary')).controller.text, 'wip');
+      await tap(tester, box('a.txt'));
+      source.hold = true;
+      await runIt(tester);
+      expect(actions.ran.single, isA<GraphSplit>());
+      expect(
+        tester.widget<EditableText>(field('inspector-composer-summary')).controller.text,
+        isEmpty,
+        reason: "the old @'s description does not come back while the layout is held",
+      );
+      source.hold = false;
+      for (final Completer<GraphLoad> held in source.held) {
+        held.complete(GraphLoad(_layout('op${details.ops}')));
+      }
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(inspector.composerSettling, isFalse, reason: 'the new layout landed');
+      await unmount(tester);
+    });
+
+    testWidgets('a composer run drops the describe hint with the draft: the form opens again without it', (
+      tester,
+    ) async {
+      final Finder hint = find.text('The description changed since you opened this.');
+      await pump(tester, select: _at);
+      await openForm(tester);
+      await type(tester, 'inspector-summary', 'mine');
+      // Someone described @; the graph has not seen that operation yet: Save finds it and shows the hint.
+      details.descriptions[_at] = 'theirs\n';
+      details.ops++;
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect(actions.ran, isEmpty);
+      expect(hint, findsOneWidget);
+      inspector.closeForm(_at);
+      await tester.pump();
+      await type(tester, 'inspector-composer-summary', 'Fix');
+      details.descriptions[_at] = 'Fix\n';
+      await runIt(tester);
+      await reload(tester);
+      graph.select(_at);
+      await tester.pump();
+      await tester.pump();
+      await openForm(tester);
+      expect(inspector.describedMeanwhile(_at), isFalse);
+      expect(hint, findsNothing);
       await unmount(tester);
     });
 
@@ -3047,7 +3414,7 @@ void main() {
         expect(checked(tester, 'b.txt'), isFalse);
         expect(checked(tester, 'Select all'), isNull, reason: 'some files checked: mixed');
         await type(tester, 'inspector-composer-summary', 'Fix');
-        expect(shown(tester), 'jj split -r wwwwwwww -m Fix root:a.txt');
+        expect(shown(tester), 'jj split -r wwwwwwww -m Fix root-file:a.txt');
         expect((inspector.composerVerb, inspector.composerAlternative), (ComposerVerb.split, ComposerVerb.commit));
         final ZsSplitButton run = tester.widget<ZsSplitButton>(_split('inspector-composer-run'));
         expect(
@@ -3115,7 +3482,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       final commit = actions.ran.single as GraphCommit;
       expect(commit.paths, <String>['a.txt']);
-      expect(commit.command, 'jj commit -m Fix root:a.txt');
+      expect(commit.command, 'jj commit -m Fix root-file:a.txt');
       await unmount(tester);
     });
 
@@ -3152,15 +3519,15 @@ void main() {
         expect(tester.getCenter(discard).dx, lessThan(tester.getCenter(_part('inspector-composer-run')).dx));
         expect(_tooltipOf(tester, 'inspector-composer-discard'), (
           'Sets the picked work back to the parent’s content (Git: restore).',
-          'jj restore root:a.txt',
+          'jj restore root-file:a.txt',
         ));
-        expect(inspector.discardCommand, 'jj restore root:a.txt');
+        expect(inspector.discardCommand, 'jj restore root-file:a.txt');
 
         final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         addTearDown(mouse.removePointer);
         await mouse.addPointer(location: tester.getCenter(discard));
         await tester.pump();
-        expect(shown(tester), 'jj restore root:a.txt');
+        expect(shown(tester), 'jj restore root-file:a.txt');
         for (final label in <String>['Keeps', 'description and descendants stay', 'Discarded']) {
           expect(text(label), findsOneWidget, reason: label);
         }
@@ -3169,7 +3536,7 @@ void main() {
 
         await mouse.moveTo(Offset.zero);
         await tester.pump();
-        expect(shown(tester), "jj split -r wwwwwwww -m 'Keep me' root:a.txt");
+        expect(shown(tester), "jj split -r wwwwwwww -m 'Keep me' root-file:a.txt");
         expect(text('New working copy'), findsOneWidget);
         expect(text('Discarded'), findsNothing);
 
@@ -3206,7 +3573,7 @@ void main() {
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      const command = 'jj restore -c mmmmmmmm root:src/new.dart root:src/old.dart';
+      const command = 'jj restore -c mmmmmmmm root-file:src/new.dart root-file:src/old.dart';
       expect(shown(tester), command);
       expect(find.descendant(of: composer, matching: find.text('This change keeps')), findsOneWidget);
       expect(find.descendant(of: composer, matching: find.text('Discarded')), findsOneWidget);
@@ -3215,7 +3582,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       final restore = actions.ran.single as GraphRestore;
-      expect(restore.command, 'jj restore -c $_mutable root:src/new.dart root:src/old.dart');
+      expect(restore.command, 'jj restore -c $_mutable root-file:src/new.dart root-file:src/old.dart');
       expect((restore.id, restore.changesIn), (_mutable, _mutable));
       expect(inspector.pickedCount, 0);
       expect(composer, findsNothing, reason: 'another change without a pick shows no composer');
@@ -3244,7 +3611,10 @@ void main() {
         await mouse.addPointer(location: tester.getCenter(discard));
         await tester.pump();
         expect(hint, findsNothing);
-        expect(shown(tester), 'jj restore -c mmmmmmmm root:src/a.dart root:src/new.dart root:src/old.dart');
+        expect(
+          shown(tester),
+          'jj restore -c mmmmmmmm root-file:src/a.dart root-file:src/new.dart root-file:src/old.dart',
+        );
         await mouse.moveTo(Offset.zero);
         await tester.pump();
         expect(hint, findsOneWidget);
@@ -3312,28 +3682,28 @@ void main() {
         await tester.pump();
         expect(selectedChip, findsOneWidget);
         expect(restChip, findsNothing);
-        expect(shown(tester), 'jj commit -m Fix root:a.txt');
+        expect(shown(tester), 'jj commit -m Fix root-file:a.txt');
         expect(tester.widget<ZsTextField>(_id('inspector-composer-summary')).placeholder, 'Summary of what you did');
         expect(
           tester.widget<ZsSplitButton>(_split('inspector-composer-run')).cmd,
-          'jj split -r wwwwwwww -m Fix root:a.txt',
+          'jj split -r wwwwwwww -m Fix root-file:a.txt',
           reason: "the run tooltip names the label's verb",
         );
 
         await mouse.moveTo(Offset.zero);
         await tester.pump();
         expect(restChip, findsOneWidget);
-        expect(shown(tester), 'jj split -r wwwwwwww -m Fix root:a.txt');
+        expect(shown(tester), 'jj split -r wwwwwwww -m Fix root-file:a.txt');
 
         // The keys move the same highlight; closing the menu returns the preview to the label's verb.
         await tester.sendKeyEvent(LogicalKeyboardKey.end);
         await tester.pump();
-        expect(shown(tester), 'jj commit -m Fix root:a.txt');
+        expect(shown(tester), 'jj commit -m Fix root-file:a.txt');
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
         await tester.pump();
-        expect(shown(tester), 'jj split -r wwwwwwww -m Fix root:a.txt');
+        expect(shown(tester), 'jj split -r wwwwwwww -m Fix root-file:a.txt');
         expect(restChip, findsOneWidget);
         await unmount(tester);
       });
@@ -3548,7 +3918,7 @@ void main() {
       ];
       await pump(tester, select: _at);
       await tap(tester, box('a[1].txt'));
-      expect(shown(tester), 'jj split -r wwwwwwww -m \'\' \'root:"a[1].txt"\'');
+      expect(shown(tester), 'jj split -r wwwwwwww -m \'\' \'root-file:"a[1].txt"\'');
       await runIt(tester);
       expect((actions.ran.single as GraphSplit).paths, <String>['a[1].txt']);
       await unmount(tester);
@@ -3575,14 +3945,14 @@ void main() {
       expect(find.byKey(const ValueKey<String>('inspector-composer-hint')), findsNothing);
       await type(tester, 'inspector-composer-summary', 'Part');
       final String command = shown(tester);
-      expect(command, 'jj split -r mmmmmmmm -m Part root:src/a.dart');
+      expect(command, 'jj split -r mmmmmmmm -m Part root-file:src/a.dart');
       await runIt(tester);
       final split = actions.ran.single as GraphSplit;
       expect(split.id, _mutable);
       expect(split.paths, <String>['src/a.dart']);
       expect(split.message, <String>['Part']);
       // The preview names the short id, the run (its Undo/Redo toast) the full one.
-      expect(split.command, 'jj split -r $_mutable -m Part root:src/a.dart');
+      expect(split.command, 'jj split -r $_mutable -m Part root-file:src/a.dart');
       expect(graph.selected, _mutable, reason: 'the selection stays');
       expect(checked(tester, 'src/a.dart'), isFalse, reason: 'done clears the checks');
       expect(composer, findsNothing);
@@ -3649,10 +4019,10 @@ void main() {
       await tap(tester, box('src/new.dart'));
       await type(tester, 'inspector-composer-summary', 'x' * 200);
       final String full = inspector.composerCommand!;
-      expect(full, "jj split -r mmmmmmmm -m ${'x' * 200} root:src/new.dart root:src/old.dart");
+      expect(full, "jj split -r mmmmmmmm -m ${'x' * 200} root-file:src/new.dart root-file:src/old.dart");
       final String line = shown(tester);
       expect(line, startsWith("jj split -r mmmmmmmm -m 'x"));
-      expect(line, endsWith("…' root:src/new.dart root:src/old.dart"));
+      expect(line, endsWith("…' root-file:src/new.dart root-file:src/old.dart"));
       expect(line.length, lessThan(full.length));
       final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(
         find.descendant(
@@ -4285,18 +4655,18 @@ void main() {
       expect(graph.drag.combine, isNotNull, reason: 'the inspector handles combine rows');
       const what = GraphDiffWhat(files: 1, hunks: 1, whole: true, name: 'a.txt');
       const drop = GraphSquash(from: <String>[_at], into: _mutable, paths: <String>['a.txt'], what: what);
-      await graph.drag.combine!(drop, 'jj squash --from wwwwwwww --into mmmmmmmm root:a.txt');
+      await graph.drag.combine!(drop, 'jj squash --from wwwwwwww --into mmmmmmmm root-file:a.txt');
       await settle(tester);
       expect(graph.selected, _mutable, reason: 'the inspector selects T');
       expect(details.plannedSquashes.single.from, <String>[_at]);
       expect(details.plannedSquashes.single.paths, <String>['a.txt']);
-      expect(find.text('jj squash --from wwwwwwww --into mmmmmmmm root:a.txt'), findsOneWidget);
+      expect(find.text('jj squash --from wwwwwwww --into mmmmmmmm root-file:a.txt'), findsOneWidget);
       expect(actions.ran, isEmpty);
       // Cancel runs nothing.
       await tester.tap(_button('inspector-cancel'));
       await settle(tester);
       expect(actions.ran, isEmpty);
-      await graph.drag.combine!(drop, 'jj squash --from wwwwwwww --into mmmmmmmm root:a.txt');
+      await graph.drag.combine!(drop, 'jj squash --from wwwwwwww --into mmmmmmmm root-file:a.txt');
       await settle(tester);
       await tester.tap(_button('inspector-save'));
       await settle(tester);
@@ -4532,8 +4902,11 @@ void main() {
       final commit = inspector.composerActionAs(ComposerVerb.commit)! as GraphCommit;
       expect(commit.hunks, isNull);
       expect(commit.paths, <String>['a.txt', 'b.sh', 'new.txt', 'old.txt']);
-      expect(commit.command, "jj commit -m '' root:a.txt root:b.sh root:new.txt root:old.txt");
-      expect(shown(tester), "jj split -r wwwwwwww -m '' root:a.txt root:b.sh root:new.txt root:old.txt");
+      expect(commit.command, "jj commit -m '' root-file:a.txt root-file:b.sh root-file:new.txt root-file:old.txt");
+      expect(
+        shown(tester),
+        "jj split -r wwwwwwww -m '' root-file:a.txt root-file:b.sh root-file:new.txt root-file:old.txt",
+      );
       await unmount(tester);
     });
 
@@ -4915,7 +5288,7 @@ void main() {
       expect(glyphIn(_fileRow('c.txt'), 'inspector-file-conflict'), findsNothing);
       final ZanshinIcon glyph = tester.widget(glyphIn(_fileRow('a/b.txt'), 'inspector-file-conflict'));
       expect((glyph.name, glyph.size), (ZI.conflict, ZsIconSize.sm));
-      expect(glyph.color, ZsColors.of(tester.element(_fileRow('a/b.txt'))).warn);
+      expect(glyph.color, ZsColors.of(tester.element(_fileRow('a/b.txt'))).conflict);
       expect(
         tester
             .widget<ZsTooltip>(find.descendant(of: _fileRow('a/b.txt'), matching: find.byType(ZsTooltip)).first)
@@ -4946,7 +5319,7 @@ void main() {
         findsNothing,
         reason: 'Viewed fades the text, not the glyph',
       );
-      expect(tester.widget<ZanshinIcon>(viewedGlyph).color, ZsColors.of(tester.element(viewedGlyph)).warn);
+      expect(tester.widget<ZanshinIcon>(viewedGlyph).color, ZsColors.of(tester.element(viewedGlyph)).conflict);
 
       inspector.setFileList(DiffFileListSetting.tree);
       for (var i = 0; i < 3; i++) {
@@ -4954,6 +5327,10 @@ void main() {
       }
       final Finder folderA = find.byKey(const ValueKey<String>('inspector-folder a'));
       expect(glyphIn(folderA, 'inspector-folder-conflict'), findsOneWidget);
+      expect(
+        tester.widget<ZanshinIcon>(glyphIn(folderA, 'inspector-folder-conflict')).color,
+        ZsColors.of(tester.element(folderA)).conflict,
+      );
       expect(labelled(folderA, 'a, Conflict'), findsOneWidget);
       expect(
         tester.widget<ZsTooltip>(find.descendant(of: folderA, matching: find.byType(ZsTooltip)).first).message,
@@ -5091,6 +5468,96 @@ void main() {
       expect(actions.ran, isEmpty);
       await unmount(tester);
     });
+
+    testWidgets("the plan's own snapshot operation leaves the squash form open; a later operation closes it", (
+      tester,
+    ) async {
+      details
+        ..combined = 'A\n\nB\n'
+        ..dirty = true;
+      await pump(tester);
+      // The layouts wait: the snapshot's layout lands only after the plan answered.
+      source.hold = true;
+      await _chooseFromSquashMenu(tester, 'Squash into parent');
+      expect(details.ops, 1, reason: 'the plan snapshotted the dirty working copy');
+      source.hold = false;
+      var landed = 0;
+      while (landed < source.held.length) {
+        source.held[landed++].complete(GraphLoad(_layout('op${details.ops}')));
+        await tester.pump();
+        await tester.pump();
+      }
+      await tester.pump();
+      final Finder summary = _id('inspector-summary');
+      expect(summary, findsOneWidget, reason: "the plan's own operation leaves the form open");
+      await reload(tester);
+      expect(summary, findsNothing, reason: 'a later operation closes it');
+      expect(actions.ran, isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets("the selection moving during the plan: the squash's change is selected again and its form opens", (
+      tester,
+    ) async {
+      details
+        ..combined = 'A\n\nB\n'
+        ..holdPlan = Completer<void>();
+      await pump(tester);
+      await _chooseFromSquashMenu(tester, 'Squash into parent');
+      graph.select(_at);
+      await tester.pump();
+      await tester.pump();
+      details.holdPlan!.complete();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+      expect(graph.selected, _mutable);
+      expect(inspector.squashFormOf(_mutable), isNotNull);
+      expect(_id('inspector-summary'), findsOneWidget);
+      expect(actions.ran, isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('the change leaving the layout during the plan: no form, the selection is not moved to it', (
+      tester,
+    ) async {
+      details
+        ..combined = 'A\n\nB\n'
+        ..holdPlan = Completer<void>();
+      await pump(tester);
+      await _chooseFromSquashMenu(tester, 'Squash into parent');
+      source.respond = (_) => keysLayout(<String>['a', 'b'], at: 'a');
+      details.holdPlan!.complete();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+      expect(graph.layout!.indexOfKey(_mutable), isNull, reason: 'the reloaded layout lacks the change');
+      expect(graph.selected, isNull);
+      expect(inspector.squashFormOf(_mutable), isNull);
+      expect(actions.ran, isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets(
+      'the selection moving during a plan with no combined description: the squash runs, the selection stays',
+      (
+        tester,
+      ) async {
+        details.holdPlan = Completer<void>();
+        await pump(tester);
+        await _chooseFromSquashMenu(tester, 'Squash into parent');
+        graph.select(_at);
+        await tester.pump();
+        await tester.pump();
+        details.holdPlan!.complete();
+        for (var i = 0; i < 4; i++) {
+          await tester.pump();
+        }
+        expect((actions.ran.single as GraphSquash).revision, _mutable);
+        expect(graph.selected, _at);
+        await unmount(tester);
+      },
+    );
 
     testWidgets('Esc and Cancel close the squash form with no call', (tester) async {
       details.combined = 'A\n\nB\n';
@@ -7385,7 +7852,8 @@ void main() {
   });
 }
 
-/// Runs every action, writes one operation each and applies a describe to [details].
+/// Runs every action, writes one operation each on [details]' counter and applies a describe to [details]; a commit or
+/// a split of @ starts a new working copy ([_bornAt]), as jj does.
 class _Actions implements GraphActions {
   _Actions(this.details);
 
@@ -7402,7 +7870,7 @@ class _Actions implements GraphActions {
   var born = const <String>[];
 
   @override
-  Future<String> headOpId() async => 'op${ran.length}';
+  Future<String> headOpId() async => 'op${details.ops}';
 
   @override
   Future<MutationResult> run(GraphAction action) async {
@@ -7416,12 +7884,26 @@ class _Actions implements GraphActions {
     if (action is GraphDescribe) {
       details.descriptions[action.id] = action.description;
     }
+    final String at = _newAt ?? _at;
+    final bool startsAt = switch (action) {
+      GraphCommit(:final String id) || GraphSplit(:final String id) => id == at,
+      _ => false,
+    };
+    if (startsAt) {
+      if (_newAt != null) {
+        throw StateError('the stand-in starts one new working copy only');
+      }
+      _newAt = _bornAt;
+      details.descriptions[_bornAt] = '';
+      details.parents[_bornAt] = <String>[at];
+    }
+    details.ops++;
     return MutationResult(
-      newOpId: 'op${ran.length}',
+      newOpId: 'op${details.ops}',
       committed: true,
-      newChangeIds: born,
+      newChangeIds: startsAt ? const <String>[_bornAt] : born,
       abandonedChangeIds: const <String>[],
-      workingCopyChangeId: null,
+      workingCopyChangeId: startsAt ? _bornAt : null,
       finish: null,
     );
   }
@@ -7437,43 +7919,64 @@ class _Actions implements GraphActions {
 }
 
 /// @ → m → the merge of p and q (both immutable) → the root, at operation [op]; the [unloaded] keys carry no inline
-/// content.
+/// content. Once a commit or a split of @ started [_newAt], it is @ on top of [_at]. [mutablePrefix] is m's unique
+/// change-id prefix length.
 RecordedGraphLayout _layout(
   String op, {
   List<String>? changeIds,
   Set<String> unloaded = const <String>{},
   Map<String, String> descriptions = const <String, String>{},
+  int mutablePrefix = 3,
 }) {
-  const int imm = RecordedGraphLayout.flagImmutable;
+  final keys = <String>[?_newAt, ..._keys];
+  // The new working copy goes on top: every other node moves one down.
+  final int s = keys.length - _keys.length;
   return handLayout(
-    <(String, int, int)>[(_at, 5, 0), (_mutable, 4, 0), (_merge, 3, 0), (_left, 2, 0), (_right, 1, 1), (_root, 0, 0)],
-    edges: <(int, int)>[(0, 1), (1, 2), (2, 3), (2, 4), (3, 5), (4, 5)],
+    _onTop(
+      (_bornAt, 6, 0),
+      <(String, int, int)>[
+        (_at, 5, 0),
+        (_mutable, 4, 0),
+        (_merge, 3, 0),
+        (_left, 2, 0),
+        (_right, 1, 1),
+        (_root, 0, 0),
+      ],
+    ),
+    edges: _onTop(
+      (0, 1),
+      <(int, int)>[
+        for (final (int from, int to) in const <(int, int)>[(0, 1), (1, 2), (2, 3), (2, 4), (3, 5), (4, 5)])
+          (from + s, to + s),
+      ],
+    ),
     workingCopy: 0,
-    root: 5,
-    parentCounts: const <int>[1, 1, 2, 1, 1, 0],
-    flags: const <int>[0, 0, 0, imm, imm, imm],
-    prefixLengths: const <int>[1, 3, 2, 2, 2, 1],
-    commitIds: <String>[for (final String key in _keys) '$_commit$key'],
-    changeIds: changeIds,
-    timestamps: <int?>[for (final _ in _keys) DateTime.utc(2026, 10, 30, 11).millisecondsSinceEpoch],
-    refs: <List<GraphRef>>[
+    root: 5 + s,
+    parentCounts: _onTop(1, const <int>[1, 1, 2, 1, 1, 0]),
+    flags: _onTop(0, const <int>[0, 0, 0, _imm, _imm, _imm]),
+    prefixLengths: _onTop(1, <int>[1, mutablePrefix, 2, 2, 2, 1]),
+    commitIds: <String>[for (final String key in keys) '$_commit$key'],
+    changeIds: changeIds == null ? null : _onTop(_bornAt, changeIds),
+    timestamps: <int?>[for (final _ in keys) DateTime.utc(2026, 10, 30, 11).millisecondsSinceEpoch],
+    refs: _onTop(const <GraphRef>[], <List<GraphRef>>[
       _atRefs,
       const <GraphRef>[GraphRef('main'), GraphRef('dev', synced: false), GraphRef('main', remote: 'origin')],
+      for (var i = 0; i < 4; i++) const <GraphRef>[],
+    ]),
+    tags: _onTop(const <GraphRef>[], <List<GraphRef>>[
       const <GraphRef>[],
-      const <GraphRef>[],
-      const <GraphRef>[],
-      const <GraphRef>[],
-    ],
-    tags: const <List<GraphRef>>[
-      <GraphRef>[],
-      <GraphRef>[GraphRef('v1.0'), GraphRef('v1.0', remote: 'origin')],
-      <GraphRef>[],
-      <GraphRef>[],
-      <GraphRef>[],
-      <GraphRef>[],
-    ],
-    contents: <GraphCommitContent?>[
-      for (final String key in _keys)
+      const <GraphRef>[GraphRef('v1.0'), GraphRef('v1.0', remote: 'origin')],
+      for (var i = 0; i < 4; i++) const <GraphRef>[],
+    ]),
+    contents: _contentsOf(keys, unloaded, descriptions),
+    operationId: op,
+  );
+}
+
+/// The inline content of [keys], @ first and empty; none for the [unloaded] keys.
+List<GraphCommitContent?> _contentsOf(List<String> keys, Set<String> unloaded, Map<String, String> descriptions) =>
+    <GraphCommitContent?>[
+      for (final String key in keys)
         if (unloaded.contains(key))
           null
         else
@@ -7481,12 +7984,12 @@ RecordedGraphLayout _layout(
             subject: 'about $key',
             description: descriptions[key] ?? '',
             authorName: 'Ada',
-            empty: key == _at,
+            empty: key == keys.first,
           ),
-    ],
-    operationId: op,
-  );
-}
+    ];
+
+/// [rest] with [top] before it once [_newAt] is on top of the layout.
+List<T> _onTop<T>(T top, List<T> rest) => _newAt == null ? rest : <T>[top, ...rest];
 
 Finder _id(String identifier) => find.byWidgetPredicate(
   (widget) => switch (widget) {

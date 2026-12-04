@@ -98,7 +98,7 @@ fn forget_the_current_workspace_then_at_defaults_refuse_with_the_clis_text() {
         matches!(&err, FileError::RevsetResolutionError { reason, hints } if reason == NO_WC && hints.is_empty()),
         "{err:?}"
     );
-    let err = repo.restore(None, None, None, &[], false).expect_err("no @");
+    let err = repo.restore(None, None, None, &[], false, false).expect_err("no @");
     assert!(
         matches!(&err, MutateError::RevsetResolutionError { reason, .. } if reason == NO_WC),
         "{err:?}"
@@ -362,8 +362,15 @@ fn remove_snapshots_a_stale_target_at_its_own_operation() {
     let (fx, mut repo) = two_workspaces(false, "");
     let old_at = ws2_at(&fx.root);
     // `@` (with `f.txt`) restored INTO ws2's `@`: its tree changes without a checkout there.
-    repo.restore(None, Some(ChangeId(old_at.change_id().reverse_hex())), None, &[], false)
-        .expect("restore into ws2@");
+    repo.restore(
+        None,
+        Some(ChangeId(old_at.change_id().reverse_hex())),
+        None,
+        &[],
+        false,
+        false,
+    )
+    .expect("restore into ws2@");
     assert_ne!(ws2_at(&fx.root).id(), old_at.id(), "ws2 is stale");
     fs::write(fx.ws2.join("dirty.txt"), "d").expect("dirty");
     let result = repo.workspace_remove(&names(&["ws2"])).expect("stale ws2 removed");

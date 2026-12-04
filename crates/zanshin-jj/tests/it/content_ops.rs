@@ -166,7 +166,7 @@ fn restore_both_sides_replaces_the_destination_tree_and_records_the_cli_op_descr
     let b_hex_before = commit_hex_of_change(&chain.fx.path, &chain.b);
 
     let result = repo
-        .restore(Some(chain.a.clone()), Some(chain.b.clone()), None, &[], false)
+        .restore(Some(chain.a.clone()), Some(chain.b.clone()), None, &[], false, false)
         .expect("restore B from A");
 
     assert_eq!(
@@ -195,7 +195,7 @@ fn restore_with_only_from_uses_the_working_copy_as_destination() {
     let a_tree = tree_hex_of_change(&chain.fx.path, &chain.a);
 
     let result = repo
-        .restore(Some(chain.a.clone()), None, None, &[], false)
+        .restore(Some(chain.a.clone()), None, None, &[], false, false)
         .expect("restore @ from A");
 
     assert_eq!(tree_hex_of_change(&chain.fx.path, &chain.b), a_tree);
@@ -212,7 +212,7 @@ fn restore_with_only_into_uses_the_working_copy_as_source() {
     let wc_change = repo.status().expect("status").working_copy_change_id.expect("@");
     let wc_tree = tree_hex_of_change(&chain.fx.path, &wc_change);
 
-    repo.restore(None, Some(chain.b.clone()), None, &[], false)
+    repo.restore(None, Some(chain.b.clone()), None, &[], false, false)
         .expect("restore B from @");
 
     assert_eq!(
@@ -230,7 +230,9 @@ fn restore_with_neither_side_restores_the_working_copy_from_its_parent() {
     repo.edit(chain.b.clone()).expect("edit B");
     let a_tree = tree_hex_of_change(&chain.fx.path, &chain.a);
 
-    let result = repo.restore(None, None, None, &[], false).expect("restore @ from @-");
+    let result = repo
+        .restore(None, None, None, &[], false, false)
+        .expect("restore @ from @-");
 
     assert_eq!(
         tree_hex_of_change(&chain.fx.path, &chain.b),
@@ -253,7 +255,7 @@ fn restore_changes_in_undoes_that_commits_own_diff() {
     let mut repo = Repo::open(&chain.fx.path).expect("fixture opens");
     let a_tree = tree_hex_of_change(&chain.fx.path, &chain.a);
 
-    repo.restore(None, None, Some(chain.b.clone()), &[], false)
+    repo.restore(None, None, Some(chain.b.clone()), &[], false, false)
         .expect("restore --changes-in B");
 
     assert_eq!(tree_hex_of_change(&chain.fx.path, &chain.b), a_tree);
@@ -271,10 +273,73 @@ fn restore_with_a_path_filter_touches_only_the_matching_path() {
     let (a, b) = (change_id_of(&fx.path, &a), change_id_of(&fx.path, &b));
     let mut repo = Repo::open(&fx.path).expect("fixture opens");
 
-    repo.restore(Some(a), Some(b.clone()), None, &["a.txt".to_owned()], false)
+    repo.restore(Some(a), Some(b.clone()), None, &["a.txt".to_owned()], false, false)
         .expect("restore a.txt only");
 
     assert_eq!(tree_hex_of_change(&fx.path, &b), expected_tree);
+}
+
+/// The sides of `foo` in the change's tree: a file, a directory (its tree id), or absent.
+fn sides_of_foo(workspace_root: &Path, change: &ChangeId) -> Vec<Option<jj_lib::backend::TreeValue>> {
+    let commit_hex = commit_hex_of_change(workspace_root, change);
+    let commit = jj_repo(workspace_root)
+        .store()
+        .get_commit(&JjCommitId::try_from_hex(&commit_hex).expect("hex commit id"))
+        .expect("commit");
+    let path = jj_lib::repo_path::RepoPathBuf::from_internal_string("foo").expect("repo path");
+    pollster::block_on(commit.tree().path_value(&path))
+        .expect("path value")
+        .into_iter()
+        .collect()
+}
+
+fn is_file(side: Option<&jj_lib::backend::TreeValue>) -> bool {
+    matches!(side, Some(jj_lib::backend::TreeValue::File { .. }))
+}
+
+/// `A` has the file `foo`; its child `B` deletes it and adds `foo/a.txt`.
+fn file_became_directory() -> (FixtureHandle, ChangeId, ChangeId) {
+    let fx = extract_fixture("tiny-3-commits").expect("fixture extracts");
+    let a = add_commit_with_files(&fx.path, &[], &[("foo", "F\n")], "file foo");
+    let b = add_commit_with_files(&fx.path, &[&a], &[("foo/a.txt", "X\n")], "foo is a directory");
+    let (a, b) = (change_id_of(&fx.path, &a), change_id_of(&fx.path, &b));
+    (fx, a, b)
+}
+
+#[test]
+fn restore_of_a_prefix_path_also_restores_the_paths_below_it() {
+    test_helpers::pin_test_env();
+    let (fx, a, b) = file_became_directory();
+    let mut repo = Repo::open(&fx.path).expect("fixture opens");
+
+    repo.restore(Some(a), Some(b.clone()), None, &["foo".to_owned()], false, false)
+        .expect("restore the prefix foo");
+
+    let sides = sides_of_foo(&fx.path, &b);
+    assert!(
+        sides.len() == 1 && is_file(sides[0].as_ref()),
+        "foo is the file again, foo/a.txt is gone: {sides:?}"
+    );
+}
+
+#[test]
+fn restore_of_an_exact_path_leaves_the_paths_below_it_alone() {
+    test_helpers::pin_test_env();
+    let (fx, a, b) = file_became_directory();
+    let foo_dir = sides_of_foo(&fx.path, &b);
+    let mut repo = Repo::open(&fx.path).expect("fixture opens");
+
+    repo.restore(Some(a), Some(b.clone()), None, &["foo".to_owned()], true, false)
+        .expect("restore the file foo");
+
+    // Like the CLI's `jj restore root-file:foo`: `foo` comes back as a file/directory conflict
+    // whose directory side is B's untouched `foo/` with `foo/a.txt`.
+    let sides = sides_of_foo(&fx.path, &b);
+    assert!(
+        sides.iter().any(|side| is_file(side.as_ref())),
+        "foo is back: {sides:?}"
+    );
+    assert!(sides.contains(&foo_dir[0]), "foo/ with foo/a.txt stays in B: {sides:?}");
 }
 
 #[test]
@@ -286,7 +351,7 @@ fn restore_of_identical_trees_writes_no_operation() {
 
     // Source == destination: the selected tree is trivially the destination's own.
     let result = repo
-        .restore(Some(chain.b.clone()), Some(chain.b.clone()), None, &[], false)
+        .restore(Some(chain.b.clone()), Some(chain.b.clone()), None, &[], false, false)
         .expect("a no-op restore is a success, not an error");
 
     assert_eq!(
@@ -307,7 +372,7 @@ fn restore_descendants_preserves_child_content_instead_of_rebasing_it() {
     let chain = restore_chain();
     let mut repo = Repo::open(&chain.fx.path).expect("fixture opens");
 
-    repo.restore(Some(chain.a.clone()), Some(chain.b.clone()), None, &[], true)
+    repo.restore(Some(chain.a.clone()), Some(chain.b.clone()), None, &[], false, true)
         .expect("restore with --restore-descendants");
 
     assert_eq!(
@@ -323,7 +388,7 @@ fn restore_without_restore_descendants_rebases_the_child() {
     let chain = restore_chain();
     let mut repo = Repo::open(&chain.fx.path).expect("fixture opens");
 
-    repo.restore(Some(chain.a.clone()), Some(chain.b.clone()), None, &[], false)
+    repo.restore(Some(chain.a.clone()), Some(chain.b.clone()), None, &[], false, false)
         .expect("restore, rebasing descendants");
 
     assert_eq!(
@@ -345,7 +410,7 @@ fn restore_refuses_changes_in_combined_with_from_or_into() {
 
     for (from, into) in [(Some(chain.a.clone()), None), (None, Some(chain.b.clone()))] {
         let err = repo
-            .restore(from, into, Some(chain.c.clone()), &[], false)
+            .restore(from, into, Some(chain.c.clone()), &[], false, false)
             .expect_err("the CLI's clap refuses this combination");
         assert!(
             matches!(&err, MutateError::InvalidInput { reason, .. } if reason.contains("cannot be combined")),
@@ -365,7 +430,7 @@ fn restore_into_the_root_commit_is_refused_as_immutable() {
     let before_op = head_op_id(&mut repo);
 
     let err = repo
-        .restore(Some(chain.a.clone()), Some(root_change), None, &[], false)
+        .restore(Some(chain.a.clone()), Some(root_change), None, &[], false, false)
         .expect_err("root is always inside `::(immutable_heads() | root())`");
 
     assert!(
@@ -392,7 +457,7 @@ fn restore_into_an_immutable_commit_is_refused_and_writes_no_operation() {
     let before_op = head_op_id(&mut repo);
 
     let err = repo
-        .restore(Some(chain.a.clone()), Some(chain.b.clone()), None, &[], false)
+        .restore(Some(chain.a.clone()), Some(chain.b.clone()), None, &[], false, false)
         .expect_err("B is an ancestor of the tagged C");
 
     assert!(
@@ -417,7 +482,7 @@ fn restore_with_a_bogus_id_on_any_side_is_refused_and_writes_no_operation() {
     ];
     for (from, into, changes_in) in cases {
         let err = repo
-            .restore(from, into, changes_in, &[], false)
+            .restore(from, into, changes_in, &[], false, false)
             .expect_err("a bogus id must not resolve");
         assert!(
             matches!(&err, MutateError::ChangeNotFound { id } if id == &bogus.0),
@@ -441,6 +506,7 @@ fn restore_with_a_malformed_path_is_refused_and_writes_no_operation() {
             None,
             &["/absolute.txt".to_owned()],
             false,
+            false,
         )
         .expect_err("a leading slash is not a repo path");
 
@@ -463,7 +529,7 @@ fn restore_reports_a_config_fault_rather_than_falling_back_to_the_builtin_immuta
     );
 
     let err = repo
-        .restore(Some(chain.a.clone()), Some(chain.b.clone()), None, &[], false)
+        .restore(Some(chain.a.clone()), Some(chain.b.clone()), None, &[], false, false)
         .expect_err("an unparseable immutable_heads() alias must not be ignored");
 
     // The pre-verb snapshot parses `immutable_heads()` first (Story 9.26), as the CLI does at

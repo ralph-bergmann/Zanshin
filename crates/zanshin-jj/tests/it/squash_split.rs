@@ -443,6 +443,35 @@ fn squash_of_a_path_keeps_the_source_and_the_destination_description() {
     assert!(fx.repo.take_warnings().is_empty());
 }
 
+/// `@` deletes C's file `d` and adds `d/x.txt` in its place.
+fn file_became_directory(fx: &mut Fx) {
+    fs::write(fx.root.join("d"), "d\n").expect("write");
+    fx.repo.new_change(std::slice::from_ref(&fx.c), &[], &[]).expect("new");
+    fs::remove_file(fx.root.join("d")).expect("remove");
+    fs::create_dir(fx.root.join("d")).expect("dir");
+    fs::write(fx.root.join("d").join("x.txt"), "x\n").expect("write");
+}
+
+#[test]
+fn squash_of_an_exact_path_leaves_the_paths_below_it_in_the_source() {
+    let mut fx = base();
+    file_became_directory(&mut fx);
+    let options = SquashOptions {
+        paths: vec!["d".to_owned()],
+        exact_paths: true,
+        ..SquashOptions::default()
+    };
+
+    fx.repo.squash(&options).expect("squash");
+
+    assert_eq!(
+        files(&commit(&fx.root, &fx.c)),
+        ["a.txt", "b.txt", "c.txt", "c2.txt"],
+        "only the deletion of the file d moves into C"
+    );
+    assert_eq!(files(&wc(&fx.root)), ["a.txt", "b.txt", "c.txt", "c2.txt", "d/x.txt"]);
+}
+
 #[test]
 fn squash_of_an_unmatched_path_warns_and_squashes_nothing() {
     let mut fx = base();
@@ -573,6 +602,28 @@ fn split_by_path_keeps_the_selected_part_in_place_and_moves_at_and_bookmarks_on(
     );
     assert_eq!(head_op(&fx.root).1, format!("split commit {c_hex}"));
     assert!(fx.repo.take_warnings().is_empty());
+}
+
+#[test]
+fn split_of_an_exact_path_leaves_the_paths_below_it_in_the_remaining_part() {
+    let mut fx = base();
+    file_became_directory(&mut fx);
+    let options = SplitOptions {
+        exact_paths: true,
+        ..split_c(&["d"], Some("file only"))
+    };
+
+    let result = fx.repo.split(&options).expect("split");
+
+    assert_eq!(
+        files(&commit(&fx.root, &result.selected_change_id)),
+        ["a.txt", "b.txt", "c.txt", "c2.txt"],
+        "only the deletion of the file d is selected"
+    );
+    assert_eq!(
+        files(&commit(&fx.root, &result.remaining_change_id)),
+        ["a.txt", "b.txt", "c.txt", "c2.txt", "d/x.txt"]
+    );
 }
 
 #[test]

@@ -131,6 +131,7 @@ fn commit_request(paths: Option<&[&str]>, message: Option<&[&str]>, kind: fbs::R
             paths,
             message,
             tree: None,
+            exact_paths: false,
         },
     );
     b.finish(req, None);

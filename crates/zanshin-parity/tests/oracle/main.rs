@@ -105,6 +105,7 @@ parity!(
     describe_commit_trailers => Done,
     restore_from => Done,
     restore_no_args => Done,
+    restore_exact_file_keeps_paths_below_it => Done,
     absorb => Done,
     absorb_from_two_ancestors => Done,
     absorb_from_undescribed_at => Done,
@@ -626,7 +627,7 @@ fn assert_one_test_per_scenario(tests: &[&str], defined: &[&str]) {
 fn every_scenario_has_a_test() {
     let tests: Vec<&str> = SCENARIO_IDS.iter().map(|(id, _)| *id).collect();
     assert_one_test_per_scenario(&tests, &defined_id_list());
-    assert_eq!(SCENARIO_IDS.len(), 532);
+    assert_eq!(SCENARIO_IDS.len(), 533);
 }
 
 #[test]

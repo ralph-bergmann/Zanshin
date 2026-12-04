@@ -275,6 +275,7 @@ class RepoGraphDetails implements GraphDetails {
     from: squash.from,
     into: squash.into,
     paths: squash.paths,
+    exactPaths: true,
     message: squash.message,
     useDestinationMessage: squash.useDestinationMessage,
     keepEmptied: squash.keepEmptied,

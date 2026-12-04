@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/rendering.dart' show RenderParagraph;
@@ -854,6 +855,7 @@ void main() {
       DiffLayoutSetting layout = DiffLayoutSetting.unified,
       bool scoped = false,
       Object? linesRevision,
+      DiffLineMenu? lineMenu,
     }) {
       final Widget view = InspectorDiffView(
         path: 'src/main.rs',
@@ -863,13 +865,93 @@ void main() {
         onLayoutChanged: (_) {},
         readLines: read,
         linesRevision: linesRevision,
+        lineMenu: lineMenu,
       );
       return shellHost(SizedBox(width: 520, child: scoped ? InspectorCheckReveal(child: view) : view));
     }
 
-    List<HunkLine> lines(int start, int end) => <HunkLine>[
-      for (var n = start + 1; n <= end; n++) _line('${'$n'.padLeft(5)} ${'$n'.padLeft(4)}|u$n'),
+    /// The read of lines [start] + 1 to [end] as the worker returns it: none past the file's [fileEnd].
+    List<HunkLine> lines(int start, int end, {int? fileEnd}) => <HunkLine>[
+      for (var n = start + 1; n <= math.min(end, fileEnd ?? end); n++)
+        _line('${'$n'.padLeft(5)} ${'$n'.padLeft(4)}|u$n'),
     ];
+
+    /// Two one-line hunks at lines 1 and 33 of 33: one gap of 31 between them.
+    FileDiff twoEnds() => FileDiff(
+      path: 'src/main.rs',
+      kind: FileChangeKind.modified,
+      fromPath: null,
+      binary: false,
+      modeChange: false,
+      sections: const <HunkKey>[],
+      hunks: <Hunk>[
+        _hunk(<HunkLine>[_line('~   1    1|[-a-]{+b+}')], before: (start: 0, end: 1)),
+        _hunk(<HunkLine>[_line('~  33   33|[-a-]{+b+}')], before: (start: 32, end: 33)),
+      ],
+      removed: 2,
+      added: 2,
+      fingerprint: 'g',
+      leftLineCount: 33,
+    );
+
+    testWidgets('side by side, a right-click on either half of a line a gap opened gives the menu its number', (
+      tester,
+    ) async {
+      final menuLines = <int>[];
+      await tester.pumpWidget(
+        gapView(
+          twoEnds(),
+          read: (s, e) async => lines(s, e),
+          layout: DiffLayoutSetting.sideBySide,
+          lineMenu: (context, line) {
+            menuLines.add(line);
+            return const <ZsMenuEntry>[ZsMenuItem(label: 'Line row')];
+          },
+        ),
+      );
+      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-down'));
+      await tester.pumpAndSettle();
+      final Finder u5 = find.text('u5');
+      expect(u5, findsNWidgets(2), reason: 'left and right');
+      for (final half in <Finder>[u5.first, u5.last]) {
+        await tester.tap(half, buttons: kSecondaryButton);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+      expect(menuLines, <int>[5, 5]);
+    });
+
+    testWidgets('an empty gap read leaves the gap closed with its count; the next click reads again', (tester) async {
+      final reads = <(int, int)>[];
+      await tester.pumpWidget(
+        gapView(
+          twoEnds(),
+          read: (s, e) async {
+            reads.add((s, e));
+            return const <HunkLine>[];
+          },
+        ),
+      );
+      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-down'));
+      await tester.pumpAndSettle();
+      expect(find.text('31 unchanged lines'), findsOneWidget, reason: 'still closed, its count unchanged');
+      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-down'));
+      await tester.pumpAndSettle();
+      expect(reads, <(int, int)>[(1, 32), (1, 32)], reason: 'nothing was kept: the next click reads again');
+    });
+
+    testWidgets('a gap read that stops short shows the lines it got; the count drops by exactly that many', (
+      tester,
+    ) async {
+      // The file ends at line 11 now: the read of lines 2 to 32 returns lines 2 to 11.
+      await tester.pumpWidget(gapView(twoEnds(), read: (s, e) async => lines(s, e, fileEnd: 11)));
+      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-down'));
+      await tester.pumpAndSettle();
+      expect(find.text('u2'), findsOneWidget);
+      expect(find.text('u11'), findsOneWidget);
+      expect(find.text('21 unchanged lines'), findsOneWidget, reason: '31 less the 10 lines shown');
+    });
 
     testWidgets('two hunks: 7 lines between, 96 at the bottom, no top gap; ↕ on 7, ↓ and Show all on 96', (
       tester,
@@ -2266,6 +2348,21 @@ void main() {
       expect(focusLine, findsNothing);
     });
 
+    testWidgets('a whitespace gap opened before the diff changes shows closed in the new diff', (tester) async {
+      await tester.pumpWidget(wsView(exact: _textFieldFile(), ignoring: _textFieldIgnoring()));
+      await tester.tap(find.bySemanticsIdentifier('inspector-gap-show'));
+      await tester.pump();
+      expect(find.text('        focusNode: focusNode,'), findsOneWidget, reason: 'opened');
+      await tester.pumpWidget(
+        wsView(
+          exact: _textFieldFile(fingerprint: 'another'),
+          ignoring: _textFieldIgnoring(),
+        ),
+      );
+      expect(find.text('21 more lines with only whitespace changes'), findsOneWidget, reason: 'closed in the new diff');
+      expect(find.text('        focusNode: focusNode,'), findsNothing);
+    });
+
     testWidgets('text_field: the pointer on the one checkbox lights the strip to its last row, across the gap row', (
       tester,
     ) async {
@@ -3081,7 +3178,7 @@ void main() {
           text(38).substring(5),
           for (var n = 39; n <= 45; n++) text(n),
           text(46).substring(0, 12),
-        ].join();
+        ].join('\n');
         for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
           await tester.pumpWidget(_ZoomedDiff(diff: long, layout: layout, zoom: 1.1));
           verticalOf(tester).jumpTo(620);
@@ -3223,7 +3320,40 @@ void main() {
         await mouse.up();
         await tester.pump();
         final String copied = (await copy(tester)) ?? '';
-        expect(copied, startsWith(left(2).substring(15) + right(2) + left(3) + right(3)), reason: '"$copied"');
+        // The drag started on the left: the copy holds the left side's lines only.
+        expect(copied, startsWith('${left(2).substring(15)}\n${left(3)}\nold 4'), reason: '"$copied"');
+        expect(copied, isNot(contains('new')), reason: '"$copied"');
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'side by side, a drag starting in a right cell over several rows copies only the right lines, one per line',
+      (tester) async {
+        String left(int n) => 'old $n${'.' * 30}';
+        String right(int n) => 'new $n${'.' * 30}';
+        final FileDiff changed = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              for (var n = 1; n <= 5; n++) _line('-${'$n'.padLeft(4)}     |${left(n)}'),
+              for (var n = 1; n <= 5; n++) _line('+     ${'$n'.padLeft(4)}|${right(n)}'),
+            ]),
+          ],
+        );
+        RenderParagraph paragraph(String text) =>
+            tester.renderObject(find.descendant(of: find.text(text), matching: find.byType(RichText)));
+        await tester.pumpWidget(_ZoomedDiff(diff: changed, layout: DiffLayoutSetting.sideBySide, zoom: 1.1));
+        final RenderParagraph pressed = paragraph(right(2));
+        // Index 15 lands on a dot past "new 2".
+        final TextBox glyph = pressed
+            .getBoxesForSelection(const TextSelection(baseOffset: 15, extentOffset: 16))
+            .single;
+        final Offset from = pressed.localToGlobal(Offset(glyph.left + 1, (glyph.top + glyph.bottom) / 2));
+        final RenderParagraph target = paragraph(right(4));
+        final Offset to = target.localToGlobal(Offset(target.size.width - 1, target.size.height / 2));
+        await drag(tester, from, to);
+        final String copied = (await copy(tester)) ?? '';
+        expect(copied, '${right(2).substring(15)}\n${right(3)}\n${right(4)}');
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
@@ -3541,7 +3671,7 @@ List<HunkLine> _textFieldTail() => <HunkLine>[
 ];
 
 /// The exact read: one hunk of two parts.
-FileDiff _textFieldFile() => FileDiff(
+FileDiff _textFieldFile({String fingerprint = 'f'}) => FileDiff(
   path: 'src/main.rs',
   kind: FileChangeKind.modified,
   fromPath: null,
@@ -3568,7 +3698,7 @@ FileDiff _textFieldFile() => FileDiff(
   ],
   removed: 27,
   added: 30,
-  fingerprint: 'f',
+  fingerprint: fingerprint,
 );
 
 /// The read at `-w`: its two hunks and the 27 lines that changed only in whitespace.

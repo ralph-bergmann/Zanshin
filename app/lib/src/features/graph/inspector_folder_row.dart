@@ -27,7 +27,7 @@ class InspectorFolderRow extends StatelessWidget {
     super.key,
   });
 
-  /// Whether a file below it is conflicted (Story 10.51): `ZI.conflict` in `--warn` after the name.
+  /// Whether a file below it is conflicted: `ZI.conflict` in `--conflict` after the name.
   final bool conflict;
 
   /// The folder.
@@ -146,7 +146,7 @@ class _FolderRowContent extends StatelessWidget {
                 child: ZanshinIcon(
                   ZI.conflict,
                   size: ZsIconSize.sm,
-                  color: colors.warn,
+                  color: colors.conflict,
                   key: const ValueKey<String>('inspector-folder-conflict'),
                 ),
               ),

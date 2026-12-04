@@ -7,8 +7,9 @@
 //! `ui.warning_default` lines of `split` become the call's warnings.
 //!
 //! Both verbs select by PATHS — each entry is a repo-relative PREFIX through
-//! [`crate::op_support::build_matcher`] (an empty list is everything, `""` the root), exactly as
-//! for `restore`; the fileset DSL is terminal input language (ADR-0003) — or by the TREE ARM
+//! [`crate::op_support::build_matcher`] (an empty list is everything, `""` the root), or a whole
+//! file with `exact_paths`, exactly as for `restore` (there `""` names no file and matches
+//! nothing); the fileset DSL is terminal input language (ADR-0003) — or by the TREE ARM
 //! (Story 9.50), in place of the CLI's `--interactive`/`--tool`: a tree the GUI selected
 //! ([`crate::Repo::select_tree`]) against the source's parent tree, refused as stale when that
 //! parent tree is no longer its `left`. `squash` takes one tree per source, as the CLI runs its
@@ -70,8 +71,8 @@ use jj_lib::transaction::Transaction;
 use jj_lib::workspace::Workspace;
 
 use crate::mutate::{
-    be, build_matcher, cfg, finish_verb, guard_rewritable, mutation_result, no_op_result, resolve_commit,
-    resolve_or_wc, warn_unmatched, MutateError, MutationResult,
+    be, cfg, finish_verb, guard_rewritable, mutation_result, no_op_result, resolve_commit, resolve_or_wc,
+    warn_unmatched, MutateError, MutationResult, PathFilter,
 };
 use crate::op_support::{
     cleanup_description_lines, combine_messages_for_editing, compute_commit_location, join_message_paragraphs,
@@ -95,8 +96,11 @@ pub struct SquashOptions {
     pub from: Vec<ChangeId>,
     /// `--into`/`--to`: the revision to squash into. `None` (with `from` set) is `@`.
     pub into: Option<ChangeId>,
-    /// The paths whose changes move — repo-relative PREFIXES; empty is every path.
+    /// The paths whose changes move — repo-relative PREFIXES, or whole files with `exact_paths`;
+    /// empty is every path.
     pub paths: Vec<String>,
+    /// Match each `paths` entry as one whole file, not a prefix — the CLI's `root-file:<path>`.
+    pub exact_paths: bool,
     /// `-m`, repeatable: the paragraphs of the squashed revision's description, joined like the
     /// CLI joins them. `None` is no `-m`. Conflicts with `use_destination_message`.
     pub message: Option<Vec<String>>,
@@ -140,9 +144,12 @@ pub struct SquashPlan {
 pub struct SplitOptions {
     /// `-r/--revision`: the revision to split. `None` is `@` (the CLI's `default_value`).
     pub revision: Option<ChangeId>,
-    /// The paths whose changes go into the SELECTED commit — repo-relative PREFIXES. At least
-    /// one: the CLI's no-paths default is its interactive diff editor.
+    /// The paths whose changes go into the SELECTED commit — repo-relative PREFIXES, or whole
+    /// files with `exact_paths`. At least one: the CLI's no-paths default is its interactive diff
+    /// editor.
     pub paths: Vec<String>,
+    /// Match each `paths` entry as one whole file, not a prefix — the CLI's `root-file:<path>`.
+    pub exact_paths: bool,
     /// `-m`, repeatable: the SELECTED commit's description; the other keeps the original one.
     /// `None` is no `-m`: both get what the CLI's editor holds saved unchanged — their description
     /// with `templates.commit_trailers` added, rendered through `templates.draft_commit_description`
@@ -293,7 +300,11 @@ pub(crate) fn plan_squash(
     guard_rewritable(tx, &templates, &ids)?;
     let tx_description = format!("squash commits into {}", destination.id().hex());
 
-    let matcher = build_matcher(&options.paths)?;
+    let matcher = PathFilter {
+        paths: &options.paths,
+        exact: options.exact_paths,
+    }
+    .matcher()?;
     let mode = if let Some(paragraphs) = &options.message {
         SquashedDescription::Exact(join_message_paragraphs(paragraphs))
     } else if options.use_destination_message {
@@ -707,7 +718,11 @@ pub(crate) fn prepare_split(
         options.revision.as_ref(),
     )?;
     guard_rewritable(tx, &templates, std::slice::from_ref(target.id()))?;
-    let matcher = build_matcher(&options.paths)?;
+    let matcher = PathFilter {
+        paths: &options.paths,
+        exact: options.exact_paths,
+    }
+    .matcher()?;
     let location = if use_move_flags {
         let onto = resolve_ordered(tx, prefixes, options.onto.as_deref())?;
         let after = resolve_ordered(tx, prefixes, options.insert_after.as_deref())?;

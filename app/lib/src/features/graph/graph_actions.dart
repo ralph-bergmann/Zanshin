@@ -271,7 +271,7 @@ final class GraphSquash extends GraphAction {
   /// `--into`.
   final String? into;
 
-  /// Repo-relative path prefixes (`root:` filesets); empty = everything.
+  /// Repo-relative paths of whole files (`root-file:` filesets); empty = everything.
   final List<String> paths;
 
   /// `-m`, one entry per paragraph.
@@ -297,7 +297,7 @@ final class GraphSquash extends GraphAction {
     if (useDestinationMessage) '-u',
     if (keepEmptied) '-k',
     if (hunks == null)
-      for (final path in paths) 'root:${_filesetString(path)}', // l10n-ignore: jj command
+      for (final path in paths) 'root-file:${_filesetString(path)}', // l10n-ignore: jj command
   ]);
 
   @override
@@ -347,7 +347,7 @@ final class HunkChoice {
   final List<FileSelection> files;
 }
 
-/// `jj commit [-i] -m <paragraph>… [root:<path>…]` (Story 10.25): commits @ — the CLI takes no revision — with [paths]
+/// `jj commit [-i] -m <paragraph>… [root-file:<path>…]`: commits @ — the CLI takes no revision — with [paths]
 /// (empty: everything), its description the `-m` [message] paragraphs. With [hunks] (Story 10.26) it commits that
 /// selection instead — `-i`, the builtin diff editor's choice, no paths.
 final class GraphCommit extends GraphAction {
@@ -360,7 +360,7 @@ final class GraphCommit extends GraphAction {
   /// `-m`, one entry per paragraph.
   final List<String> message;
 
-  /// Repo-relative path prefixes (`root:` filesets); empty = everything. Ignored with [hunks].
+  /// Repo-relative paths of whole files (`root-file:` filesets); empty = everything. Ignored with [hunks].
   final List<String> paths;
 
   /// The hunk selection; null: the paths arm.
@@ -372,14 +372,14 @@ final class GraphCommit extends GraphAction {
     if (hunks != null) '-i',
     for (final paragraph in message) ..._message(paragraph),
     if (hunks == null)
-      for (final path in paths) 'root:${_filesetString(path)}', // l10n-ignore: jj command
+      for (final path in paths) 'root-file:${_filesetString(path)}', // l10n-ignore: jj command
   ]);
 
   @override
   Set<String> get pendingKeys => <String>{id};
 }
 
-/// `jj split -r <id> [-A <t>] [-B <t>] [-i] [-m <paragraph>…] root:<path>…` (Story 10.25): [paths] go into the selected
+/// `jj split -r <id> [-A <t>] [-B <t>] [-i] [-m <paragraph>…] root-file:<path>…`: [paths] go into the selected
 /// change, which keeps the change id; the rest becomes its child. With [hunks] (Story 10.26) that selection goes
 /// instead — `-i`, no paths. With [insertAfter] / [insertBefore] (Story 10.27) the selection becomes a new change there
 /// and the rest keeps the change id.
@@ -401,7 +401,7 @@ final class GraphSplit extends GraphAction {
   /// `-m`, one entry per paragraph; null: no `-m`, both parts keep the description.
   final List<String>? message;
 
-  /// Repo-relative path prefixes (`root:` filesets) of the selected part. Ignored with [hunks].
+  /// Repo-relative paths of whole files (`root-file:` filesets) of the selected part. Ignored with [hunks].
   final List<String> paths;
 
   /// The hunk selection; null: the paths arm.
@@ -424,14 +424,14 @@ final class GraphSplit extends GraphAction {
     if (hunks != null) '-i',
     for (final paragraph in message ?? const <String>[]) ..._message(paragraph),
     if (hunks == null)
-      for (final path in paths) 'root:${_filesetString(path)}', // l10n-ignore: jj command
+      for (final path in paths) 'root-file:${_filesetString(path)}', // l10n-ignore: jj command
   ]);
 
   @override
   Set<String> get pendingKeys => <String>{id, ...insertAfter, ...insertBefore};
 }
 
-/// `jj restore [-c <changesIn>] [-i] [root:<path>…]` (Story 10.53): the composer's Discard. [paths] of [changesIn] (null:
+/// `jj restore [-c <changesIn>] [-i] [root-file:<path>…]`: the composer's Discard. [paths] of [changesIn] (null:
 /// @) go back to the parent's content; descendants are rebased (the CLI's default). With [keep] the change gets the
 /// tree [keep] selects instead — what stays, the complement of the discarded pick — written by `diffedit` against
 /// [right]: `-i`, no paths.
@@ -452,7 +452,7 @@ final class GraphRestore extends GraphAction {
   /// `-c`; null on @.
   final String? changesIn;
 
-  /// Repo-relative path prefixes (`root:` filesets) to discard. Ignored with [keep].
+  /// Repo-relative paths of whole files (`root-file:` filesets) to discard. Ignored with [keep].
   final List<String> paths;
 
   /// What the change keeps; null: the paths arm.
@@ -470,7 +470,7 @@ final class GraphRestore extends GraphAction {
     if (changesIn case final String changesIn) ...<String>['-c', changesIn],
     if (keep != null) '-i',
     if (keep == null)
-      for (final path in paths) 'root:${_filesetString(path)}', // l10n-ignore: jj command
+      for (final path in paths) 'root-file:${_filesetString(path)}', // l10n-ignore: jj command
   ]);
 
   @override
@@ -1007,6 +1007,7 @@ class RepoGraphActions implements GraphActions {
         ? await handle.split(
             revision: id,
             paths: action.paths,
+            exactPaths: true,
             message: action.message,
             insertAfter: after,
             insertBefore: before,
@@ -1043,6 +1044,7 @@ class RepoGraphActions implements GraphActions {
       from: action.from,
       into: action.into,
       paths: hunks == null ? action.paths : const <String>[],
+      exactPaths: true,
       message: action.message,
       useDestinationMessage: action.useDestinationMessage,
       keepEmptied: action.keepEmptied,
@@ -1132,6 +1134,7 @@ Future<MutationResult> _runTreeVerb(RepoHandle handle, GraphAction action) => sw
   GraphCommit(:final List<String> message, :final List<String> paths, hunks: null) => handle.commit(
     message: message,
     paths: paths,
+    exactPaths: true,
   ),
   GraphCommit(:final List<String> message, :final HunkChoice hunks) => RepoGraphActions._commitTree(
     handle,
@@ -1142,6 +1145,7 @@ Future<MutationResult> _runTreeVerb(RepoHandle handle, GraphAction action) => sw
   GraphRestore(:final String? changesIn, :final List<String> paths, keep: null) => handle.restore(
     changesIn: changesIn,
     paths: paths,
+    exactPaths: true,
   ),
   GraphRestore(:final String? changesIn, :final HunkChoice keep, :final List<String> right) =>
     RepoGraphActions._restoreTree(handle, changesIn, keep, right),

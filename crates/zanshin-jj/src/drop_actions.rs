@@ -45,7 +45,7 @@ use crate::commit_views::plan_interdiff;
 use crate::duplicate::plan_duplicate;
 use crate::mutate::{
     given, plan_abandon, plan_absorb, plan_describe, plan_edit, plan_new, plan_restore, resolve_commit, rev,
-    MutateError,
+    MutateError, PathFilter,
 };
 use crate::op_support::{resolve_immutable, start_repo_transaction, LocationArgs, NO_LOCATION, ONTO_WITH_INSERT};
 use crate::rebase::{
@@ -429,7 +429,11 @@ impl Rows<'_> {
         target: &ChangeId,
     ) -> Result<[(DropVerb, ActionOutcome); 3], MutateError> {
         let restore = self.row(DropVerb::Restore.command(), ctx, |tx, ctx| {
-            let plan = plan_restore(tx, self.workspace, ctx, Some(change), Some(target), None, &[])?;
+            let all = PathFilter {
+                paths: &[],
+                exact: false,
+            };
+            let plan = plan_restore(tx, self.workspace, ctx, Some(change), Some(target), None, all)?;
             Ok(Planned {
                 no_op: plan.restored.is_none(),
                 ..Planned::AVAILABLE

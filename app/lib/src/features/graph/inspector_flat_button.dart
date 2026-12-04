@@ -17,8 +17,12 @@ class InspectorFlatButton extends StatelessWidget {
     required this.builder,
     this.checked,
     this.radius = 0,
+    this.enabled = true,
     super.key,
   });
+
+  /// Whether it takes clicks and keys; disabled it shows dimmed.
+  final bool enabled;
 
   /// The node's identifier.
   final String identifier;
@@ -42,6 +46,7 @@ class InspectorFlatButton extends StatelessWidget {
   Widget build(BuildContext context) => ZsControlCore(
     identifier: identifier,
     onActivate: onPressed,
+    enabled: enabled,
     ring: ZsRingPlacement.inside,
     ringRadius: radius,
     semantics: SemanticsProperties(button: checked == null, checked: checked, label: label),

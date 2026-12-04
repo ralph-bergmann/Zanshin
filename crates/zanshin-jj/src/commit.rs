@@ -12,10 +12,11 @@
 //! created on top of it with the old `@`'s full tree, and the bookmarks
 //! `experimental-advance-branches` selects move from `@`'s parents to the committed `@`. The
 //! selection is by PATHS — each entry is a repo-relative PREFIX through
-//! [`crate::op_support::build_matcher`] (an empty list is everything, `""` the root), exactly as
-//! for `restore`; the fileset DSL is terminal input language (ADR-0003) — or, in place of the
-//! CLI's `--interactive`/`--tool`, a tree the GUI selected ([`crate::Repo::select_tree`], Story
-//! 9.50), refused as stale when `@`'s parent tree is no longer its `left`.
+//! [`crate::op_support::build_matcher`] (an empty list is everything, `""` the root), or a whole
+//! file with `exact_paths`, exactly as for `restore` (there `""` names no file and matches
+//! nothing); the fileset DSL is terminal input language (ADR-0003) — or, in place of the CLI's
+//! `--interactive`/`--tool`, a tree the GUI selected ([`crate::Repo::select_tree`], Story 9.50),
+//! refused as stale when `@`'s parent tree is no longer its `left`.
 //!
 //! Divergences, all deliberate:
 //!
@@ -37,7 +38,7 @@ use jj_lib::view::View;
 use jj_lib::workspace::Workspace;
 
 use crate::bookmark_ops::union_expression;
-use crate::mutate::{be, build_matcher, cfg, finish_verb, mutation_result, MutateError, MutationResult};
+use crate::mutate::{be, cfg, finish_verb, mutation_result, MutateError, MutationResult, PathFilter};
 use crate::op_support::{join_message_paragraphs, start_repo_transaction, SelectedTree};
 use crate::select_tree::{check_left, check_tree_selection, PATHS_WITH_TREE};
 use crate::snapshot::VerbContext;
@@ -49,9 +50,11 @@ use crate::ChangeId;
 /// each (Story 9.49).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommitOptions {
-    /// The paths whose changes stay in the committed `@` — repo-relative PREFIXES; empty is
-    /// every path (the CLI's "describe + new").
+    /// The paths whose changes stay in the committed `@` — repo-relative PREFIXES, or whole files
+    /// with `exact_paths`; empty is every path (the CLI's "describe + new").
     pub paths: Vec<String>,
+    /// Match each `paths` entry as one whole file, not a prefix — the CLI's `root-file:<path>`.
+    pub exact_paths: bool,
     /// `-m`, repeatable: the paragraphs of the committed `@`'s description, joined like the CLI
     /// joins them. Required — an empty list is `-m ""`.
     pub message: Vec<String>,
@@ -170,7 +173,11 @@ pub(crate) fn commit(
         .get_wc_commit_id(&workspace_name)
         .ok_or(MutateError::NoWorkingCopy)?;
     let wc_commit = readonly.store().get_commit(wc_id).map_err(be)?;
-    let matcher = build_matcher(&options.paths)?;
+    let matcher = PathFilter {
+        paths: &options.paths,
+        exact: options.exact_paths,
+    }
+    .matcher()?;
     let (enabled, disabled) = crate::config::advance_branches(&ctx.config).map_err(cfg)?;
     let advance_matcher = advance_bookmarks_matcher(&enabled, &disabled)?;
     let advanceable = advanceable_bookmarks(readonly.view(), advance_matcher.as_ref(), wc_commit.parent_ids());

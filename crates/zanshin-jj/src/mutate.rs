@@ -32,7 +32,7 @@ use jj_lib::absorb::{absorb_hunks, split_hunks_to_trees, AbsorbSource};
 use jj_lib::commit::{conflict_label_for_commits, Commit};
 use jj_lib::git;
 use jj_lib::id_prefix::IdPrefixContext;
-use jj_lib::matchers::Matcher;
+use jj_lib::matchers::{FilesMatcher, Matcher};
 use jj_lib::merge::Diff;
 use jj_lib::merged_tree_builder::MergedTreeBuilder;
 use jj_lib::object_id::ObjectId as _;
@@ -696,6 +696,29 @@ pub(crate) fn res(e: ResolveError, id: Option<&ChangeId>) -> MutateError {
 ///   `Path "../x" is not in the repo "."`).
 pub(crate) fn build_matcher(paths: &[String]) -> Result<Box<dyn Matcher>, MutateError> {
     crate::op_support::build_matcher(paths).map_err(MutateError::invalid)
+}
+
+/// The path arm of a verb that can match whole files: `paths` as [`build_matcher`]'s prefixes,
+/// or — `exact` — each entry as one file and nothing below it, which is what the CLI's
+/// `root-file:<path>` pattern matches (`FilesMatcher`). A GUI that picks a whole file sends
+/// `exact`, so a picked `foo` leaves `foo/a.txt` alone. An empty `paths` is everything either way.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PathFilter<'a> {
+    pub(crate) paths: &'a [String],
+    pub(crate) exact: bool,
+}
+
+impl PathFilter<'_> {
+    /// # Errors
+    ///
+    /// As [`build_matcher`].
+    pub(crate) fn matcher(self) -> Result<Box<dyn Matcher>, MutateError> {
+        if !self.exact || self.paths.is_empty() {
+            return build_matcher(self.paths);
+        }
+        let files = crate::op_support::parse_prefixes(self.paths).map_err(MutateError::invalid)?;
+        Ok(Box::new(FilesMatcher::new(files)))
+    }
 }
 
 /// Records `print_unmatched_explicit_paths` over `trees` for the explicit `paths` (Story 9.32).
@@ -1972,7 +1995,7 @@ pub(crate) fn plan_restore(
     from: Option<&ChangeId>,
     into: Option<&ChangeId>,
     changes_in: Option<&ChangeId>,
-    paths: &[String],
+    paths: PathFilter<'_>,
 ) -> Result<RestorePlan, MutateError> {
     let templates = ctx.templates(workspace);
     let RestoreEndpoints {
@@ -1981,7 +2004,7 @@ pub(crate) fn plan_restore(
         from_commits,
     } = restore_endpoints(tx, workspace.workspace_name(), &templates, from, into, changes_in)?;
 
-    let matcher = build_matcher(paths)?;
+    let matcher = paths.matcher()?;
     let to_tree = to_commit.tree();
     // `Diff::new(before, after)` with the DESTINATION first: `SelectedTree::from_paths`
     // owns the inversion into jj-lib's source-first `restore_tree` (Story 9.1). The two
@@ -1992,7 +2015,7 @@ pub(crate) fn plan_restore(
         Diff::new(to_commit.conflict_label(), conflict_label_for_commits(&from_commits)),
         matcher.as_ref(),
     )?;
-    warn_unmatched(workspace, &mut ctx.warnings, paths, &[&to_tree, &from_tree])?;
+    warn_unmatched(workspace, &mut ctx.warnings, paths.paths, &[&to_tree, &from_tree])?;
     let restored = (selected.tree().tree_ids() != to_commit.tree_ids()).then_some(selected);
     Ok(RestorePlan { to_commit, restored })
 }
@@ -2038,7 +2061,8 @@ pub(crate) fn check_restore_args(
 /// replaced by `has_changes()`: `rewrite_commit(...).set_tree(same_tree).write()` already
 /// records a rewrite.
 ///
-/// The paths arm selects whole files; a hunk selection goes through the tree arm,
+/// The paths arm selects whole files, `paths` as prefixes or, with [`PathFilter::exact`], as
+/// single files; a hunk selection goes through the tree arm,
 /// `restore_tree`. `@` is the working-copy commit the pre-verb snapshot has just brought up to
 /// date (Story 9.26).
 ///
@@ -2071,7 +2095,7 @@ pub(crate) fn restore(
     from: Option<&ChangeId>,
     into: Option<&ChangeId>,
     changes_in: Option<&ChangeId>,
-    paths: &[String],
+    paths: PathFilter<'_>,
     restore_descendants: bool,
 ) -> Result<MutationResult, MutateError> {
     let readonly = crate::snapshot::reload_head(workspace).map_err(be)?;

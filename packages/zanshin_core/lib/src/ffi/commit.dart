@@ -18,12 +18,14 @@ import 'selected_tree.dart' show TreeSelection, rejectTreeSelectionNuls, treeSel
 ///
 /// [message] is the repeatable `-m` (required; an empty list is `-m ""`).
 /// [paths] are repo-relative PREFIXES of the changes the committed `@` keeps
-/// (empty = every change). [tree] (Story 9.50) is the tree arm — the committed
+/// (empty = every change); [exactPaths] matches each as one whole file (the
+/// CLI's `root-file:`). [tree] (Story 9.50) is the tree arm — the committed
 /// `@`'s tree from `selectTree` with its `left`; with [paths] it is refused.
 Uint8List zanshinCommit(
   int rawHandle, {
   required List<String> message,
   List<String> paths = const [],
+  bool exactPaths = false,
   TreeSelection? tree,
 }) {
   rejectInteriorNuls(paths, 'paths');
@@ -32,6 +34,7 @@ Uint8List zanshinCommit(
   final Uint8List request = fbs.CommitRequestObjectBuilder(
     kind: fbs.RequestKind.Commit,
     paths: paths,
+    exactPaths: exactPaths,
     message: message,
     tree: treeSelectionBuilder(tree),
   ).toBytes();

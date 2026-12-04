@@ -43,6 +43,7 @@ fn read_commit_request(data: *const u8, len: usize) -> Result<CommitOptions, Ffi
     };
     Ok(CommitOptions {
         paths: owned(req.paths()),
+        exact_paths: req.exact_paths(),
         message: owned(req.message()),
         tree: req.tree().map(crate::select_tree::tree_selection),
     })
@@ -112,7 +113,7 @@ mod tests {
     use super::read_commit_request;
     use crate::fbs;
 
-    fn request(paths: Option<&[&str]>, message: Option<&[&str]>) -> Vec<u8> {
+    fn request(paths: Option<&[&str]>, message: Option<&[&str]>, exact_paths: bool) -> Vec<u8> {
         let mut b = flatbuffers::FlatBufferBuilder::with_capacity(256);
         let mut vector = |items: Option<&[&str]>| {
             items.map(|items| {
@@ -129,6 +130,7 @@ mod tests {
                 paths,
                 message,
                 tree: None,
+                exact_paths,
             },
         );
         b.finish(req, None);
@@ -138,13 +140,15 @@ mod tests {
     /// Absent vectors are empty; present ones are read in order.
     #[test]
     fn the_reader_treats_absent_vectors_as_empty() {
-        let bytes = request(None, None);
+        let bytes = request(None, None, false);
         let options = read_commit_request(bytes.as_ptr(), bytes.len()).expect("valid");
         assert!(options.paths.is_empty() && options.message.is_empty() && options.tree.is_none());
+        assert!(!options.exact_paths);
 
-        let bytes = request(Some(&["x.txt", "dir"]), Some(&["subject", "body"]));
+        let bytes = request(Some(&["x.txt", "dir"]), Some(&["subject", "body"]), true);
         let options = read_commit_request(bytes.as_ptr(), bytes.len()).expect("valid");
         assert_eq!(options.paths, ["x.txt", "dir"]);
         assert_eq!(options.message, ["subject", "body"]);
+        assert!(options.exact_paths);
     }
 }

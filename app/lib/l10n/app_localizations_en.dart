@@ -1169,7 +1169,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorAbsorbNothing => 'Nothing to absorb: no hunk belongs to an earlier change.';
 
   @override
-  String get inspectorDescriptionChangedMeanwhile => 'The description changed meanwhile.';
+  String get inspectorDescriptionChanged => 'The description changed since you opened this.';
+
+  @override
+  String get inspectorLoadNewDescription => 'Load new';
 
   @override
   String get inspectorSquashConfirm => 'Squash';

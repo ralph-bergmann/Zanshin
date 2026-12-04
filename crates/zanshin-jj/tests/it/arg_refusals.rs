@@ -96,7 +96,7 @@ fn a_clap_refusal_on_a_dirty_working_copy_snapshots_nothing() {
         &mut fx,
         "restore",
         "`changes_in` cannot be combined with `from`/`into`",
-        |repo| invalid_reason(repo.restore(Some(a.clone()), None, Some(b.clone()), &[], false)),
+        |repo| invalid_reason(repo.restore(Some(a.clone()), None, Some(b.clone()), &[], false, false)),
     );
     assert_clap_refusal(
         &mut fx,
@@ -228,7 +228,7 @@ fn an_omitted_revision_without_a_working_copy_commit_is_the_clis_user_error() {
     };
     assert_eq!(resolution_reason(repo.split(&split)), NO_WC, "split");
     assert_eq!(
-        resolution_reason(repo.restore(None, None, None, &[], false)),
+        resolution_reason(repo.restore(None, None, None, &[], false, false)),
         NO_WC,
         "restore"
     );

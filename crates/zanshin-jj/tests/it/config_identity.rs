@@ -245,7 +245,7 @@ fn every_mutating_verb_refreshes_first(tmp: &Path, user_file: &Path) {
         ),
         ("bookmark_create", repo.bookmark_create(&names, None).map(drop)),
         ("bookmark_delete", repo.bookmark_delete(&names).map(drop)),
-        ("restore", repo.restore(None, None, None, &[], false).map(drop)),
+        ("restore", repo.restore(None, None, None, &[], false, false).map(drop)),
         ("absorb", repo.absorb(None, None, &[]).map(drop)),
     ];
     for (verb, result) in results {

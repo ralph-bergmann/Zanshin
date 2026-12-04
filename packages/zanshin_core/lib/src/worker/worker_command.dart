@@ -937,11 +937,15 @@ final class RestoreCommand extends TreeSelectionCommand implements HandleScopedC
     required this.restoreDescendants,
     required this.tree,
     required this.right,
+    this.exactPaths = false,
   });
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
   @override
   final int handleId;
+
+  /// Match each [paths] entry as one whole file (the CLI's `root-file:`).
+  final bool exactPaths;
 
   /// The tree arm (`jj restore -i`): the selected tree and the `left` it was
   /// selected against; `null` = the paths arm.
@@ -2273,11 +2277,15 @@ final class SquashCommand extends TreeSelectionCommand implements HandleScopedCo
     required this.keepEmptied,
     this.editedDescription,
     this.trees = const [],
+    this.exactPaths = false,
   });
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
   @override
   final int handleId;
+
+  /// Match each [paths] entry as one whole file (the CLI's `root-file:`).
+  final bool exactPaths;
 
   /// `-r`, a change id; `null` = `@` into its parent (with [from]/[into] unset).
   final String? revision;
@@ -2327,11 +2335,15 @@ final class SquashPlanCommand extends TreeSelectionCommand implements HandleScop
     required this.useDestinationMessage,
     required this.keepEmptied,
     this.trees = const [],
+    this.exactPaths = false,
   });
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
   @override
   final int handleId;
+
+  /// As [SquashCommand.exactPaths].
+  final bool exactPaths;
 
   /// As [SquashCommand.revision].
   final String? revision;
@@ -2425,11 +2437,15 @@ final class SplitCommand extends TreeSelectionCommand implements HandleScopedCom
     this.editedSelectedDescription,
     this.editedRemainingDescription,
     this.tree,
+    this.exactPaths = false,
   });
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
   @override
   final int handleId;
+
+  /// Match each [paths] entry as one whole file (the CLI's `root-file:`).
+  final bool exactPaths;
 
   /// `-r`, a change id; `null` = `@`.
   final String? revision;
@@ -2477,6 +2493,7 @@ final class CommitCommand extends TreeSelectionCommand implements HandleScopedCo
     required this.paths,
     required this.message,
     this.tree,
+    this.exactPaths = false,
   });
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -2485,6 +2502,9 @@ final class CommitCommand extends TreeSelectionCommand implements HandleScopedCo
 
   /// Repo-relative paths interpreted as PREFIXES; empty = every change.
   final List<String> paths;
+
+  /// Match each [paths] entry as one whole file (the CLI's `root-file:`).
+  final bool exactPaths;
 
   /// `-m`, required; empty = `-m ""`.
   final List<String> message;

@@ -248,6 +248,7 @@ fn commit_adds_the_trailers_to_the_committed_description() {
     fx.repo
         .commit(&CommitOptions {
             paths: Vec::new(),
+            exact_paths: false,
             message: vec!["T".to_owned()],
             tree: None,
         })
@@ -370,6 +371,7 @@ fn a_broken_trailers_template_refuses_before_any_write() {
     fx.assert_config_refusal(REASON, |repo| {
         repo.commit(&CommitOptions {
             paths: Vec::new(),
+            exact_paths: false,
             message: vec!["T".to_owned()],
             tree: None,
         })

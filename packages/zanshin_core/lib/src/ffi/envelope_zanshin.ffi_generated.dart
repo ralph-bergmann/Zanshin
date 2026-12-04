@@ -3144,6 +3144,8 @@ class ChangeIdListObjectBuilder extends fb.ObjectBuilder {
 ///    changes_in present  → that commit is restored from ITS parent tree; it may NOT be
 ///                          combined with from/into (the CLI's clap conflicts_with_all)
 ///  `paths` are repo-relative paths interpreted as PREFIXES; empty/absent = all paths.
+///  `exact_paths` matches each `paths` entry as one whole file instead (the CLI's
+///  `root-file:<path>`), so `foo` leaves `foo/a.txt` alone.
 ///  `restore_descendants` reparents children (preserving their content) instead of
 ///  rebasing them.
 ///
@@ -3178,10 +3180,11 @@ class RestoreRequest {
   bool get restoreDescendants => const fb.BoolReader().vTableGet(_bc, _bcOffset, 14, false);
   TreeSelection? get tree => TreeSelection.reader.vTableGetNullable(_bc, _bcOffset, 16);
   List<String>? get right => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 18);
+  bool get exactPaths => const fb.BoolReader().vTableGet(_bc, _bcOffset, 20, false);
 
   @override
   String toString() {
-    return 'RestoreRequest{kind: ${kind}, from: ${from}, into: ${into}, changesIn: ${changesIn}, paths: ${paths}, restoreDescendants: ${restoreDescendants}, tree: ${tree}, right: ${right}}';
+    return 'RestoreRequest{kind: ${kind}, from: ${from}, into: ${into}, changesIn: ${changesIn}, paths: ${paths}, restoreDescendants: ${restoreDescendants}, tree: ${tree}, right: ${right}, exactPaths: ${exactPaths}}';
   }
 }
 
@@ -3198,7 +3201,7 @@ class RestoreRequestBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(8);
+    fbBuilder.startTable(9);
   }
 
   int addKind(RequestKind? kind) {
@@ -3241,6 +3244,11 @@ class RestoreRequestBuilder {
     return fbBuilder.offset;
   }
 
+  int addExactPaths(bool? exactPaths) {
+    fbBuilder.addBool(8, exactPaths);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -3255,6 +3263,7 @@ class RestoreRequestObjectBuilder extends fb.ObjectBuilder {
   final bool? _restoreDescendants;
   final TreeSelectionObjectBuilder? _tree;
   final List<String>? _right;
+  final bool? _exactPaths;
 
   RestoreRequestObjectBuilder({
     RequestKind? kind,
@@ -3265,6 +3274,7 @@ class RestoreRequestObjectBuilder extends fb.ObjectBuilder {
     bool? restoreDescendants,
     TreeSelectionObjectBuilder? tree,
     List<String>? right,
+    bool? exactPaths,
   }) : _kind = kind,
        _from = from,
        _into = into,
@@ -3272,7 +3282,8 @@ class RestoreRequestObjectBuilder extends fb.ObjectBuilder {
        _paths = paths,
        _restoreDescendants = restoreDescendants,
        _tree = tree,
-       _right = right;
+       _right = right,
+       _exactPaths = exactPaths;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -3283,7 +3294,7 @@ class RestoreRequestObjectBuilder extends fb.ObjectBuilder {
     final int? pathsOffset = _paths == null ? null : fbBuilder.writeList(_paths!.map(fbBuilder.writeString).toList());
     final int? treeOffset = _tree?.getOrCreateOffset(fbBuilder);
     final int? rightOffset = _right == null ? null : fbBuilder.writeList(_right!.map(fbBuilder.writeString).toList());
-    fbBuilder.startTable(8);
+    fbBuilder.startTable(9);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, fromOffset);
     fbBuilder.addOffset(2, intoOffset);
@@ -3292,6 +3303,7 @@ class RestoreRequestObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addBool(5, _restoreDescendants);
     fbBuilder.addOffset(6, treeOffset);
     fbBuilder.addOffset(7, rightOffset);
+    fbBuilder.addBool(8, _exactPaths);
     return fbBuilder.endTable();
   }
 
@@ -4371,6 +4383,7 @@ class SourceTreeObjectBuilder extends fb.ObjectBuilder {
 ///    from               absent/empty → with `into` present, `@`
 ///    into               absent → with `from` non-empty, `@`
 ///    paths              repo-relative PREFIXES; empty/absent = every path
+///    exact_paths        each `paths` entry is one whole file instead (the CLI's `root-file:`)
 ///    message            the CLI's repeatable `-m`; ABSENT = no `-m` (the editor case writes the
 ///                       buffer saved unchanged), present-empty = `-m` given with no paragraph
 ///    use_destination_message, keep_emptied   the CLI's `-u` / `-k`
@@ -4409,10 +4422,11 @@ class SquashRequest {
   String? get editedDescription => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 20);
   List<SourceTree>? get trees =>
       const fb.ListReader<SourceTree>(SourceTree.reader).vTableGetNullable(_bc, _bcOffset, 22);
+  bool get exactPaths => const fb.BoolReader().vTableGet(_bc, _bcOffset, 24, false);
 
   @override
   String toString() {
-    return 'SquashRequest{kind: ${kind}, revision: ${revision}, from: ${from}, into: ${into}, paths: ${paths}, message: ${message}, useDestinationMessage: ${useDestinationMessage}, keepEmptied: ${keepEmptied}, editedDescription: ${editedDescription}, trees: ${trees}}';
+    return 'SquashRequest{kind: ${kind}, revision: ${revision}, from: ${from}, into: ${into}, paths: ${paths}, message: ${message}, useDestinationMessage: ${useDestinationMessage}, keepEmptied: ${keepEmptied}, editedDescription: ${editedDescription}, trees: ${trees}, exactPaths: ${exactPaths}}';
   }
 }
 
@@ -4429,7 +4443,7 @@ class SquashRequestBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(10);
+    fbBuilder.startTable(11);
   }
 
   int addKind(RequestKind? kind) {
@@ -4482,6 +4496,11 @@ class SquashRequestBuilder {
     return fbBuilder.offset;
   }
 
+  int addExactPaths(bool? exactPaths) {
+    fbBuilder.addBool(10, exactPaths);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -4498,6 +4517,7 @@ class SquashRequestObjectBuilder extends fb.ObjectBuilder {
   final bool? _keepEmptied;
   final String? _editedDescription;
   final List<SourceTreeObjectBuilder>? _trees;
+  final bool? _exactPaths;
 
   SquashRequestObjectBuilder({
     RequestKind? kind,
@@ -4510,6 +4530,7 @@ class SquashRequestObjectBuilder extends fb.ObjectBuilder {
     bool? keepEmptied,
     String? editedDescription,
     List<SourceTreeObjectBuilder>? trees,
+    bool? exactPaths,
   }) : _kind = kind,
        _revision = revision,
        _from = from,
@@ -4519,7 +4540,8 @@ class SquashRequestObjectBuilder extends fb.ObjectBuilder {
        _useDestinationMessage = useDestinationMessage,
        _keepEmptied = keepEmptied,
        _editedDescription = editedDescription,
-       _trees = trees;
+       _trees = trees,
+       _exactPaths = exactPaths;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -4535,7 +4557,7 @@ class SquashRequestObjectBuilder extends fb.ObjectBuilder {
     final int? treesOffset = _trees == null
         ? null
         : fbBuilder.writeList(_trees!.map((b) => b.getOrCreateOffset(fbBuilder)).toList());
-    fbBuilder.startTable(10);
+    fbBuilder.startTable(11);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, revisionOffset);
     fbBuilder.addOffset(2, fromOffset);
@@ -4546,6 +4568,7 @@ class SquashRequestObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addBool(7, _keepEmptied);
     fbBuilder.addOffset(8, editedDescriptionOffset);
     fbBuilder.addOffset(9, treesOffset);
+    fbBuilder.addBool(10, _exactPaths);
     return fbBuilder.endTable();
   }
 
@@ -4564,6 +4587,7 @@ class SquashRequestObjectBuilder extends fb.ObjectBuilder {
 ///    revision           absent → `@` (the CLI's default)
 ///    paths              repo-relative PREFIXES; neither paths nor `tree` (the CLI's interactive
 ///                       diff editor) is refused as `jj.invalid_input`
+///    exact_paths        each `paths` entry is one whole file instead (the CLI's `root-file:`)
 ///    message            the CLI's `-m` for the SELECTED commit; ABSENT = no `-m` (both commits
 ///                       get what the CLI's editor holds saved unchanged: their description with
 ///                       `templates.commit_trailers` added, rendered through
@@ -4607,10 +4631,11 @@ class SplitRequest {
   String? get editedSelectedDescription => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 20);
   String? get editedRemainingDescription => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 22);
   TreeSelection? get tree => TreeSelection.reader.vTableGetNullable(_bc, _bcOffset, 24);
+  bool get exactPaths => const fb.BoolReader().vTableGet(_bc, _bcOffset, 26, false);
 
   @override
   String toString() {
-    return 'SplitRequest{kind: ${kind}, revision: ${revision}, paths: ${paths}, message: ${message}, parallel: ${parallel}, onto: ${onto}, insertAfter: ${insertAfter}, insertBefore: ${insertBefore}, editedSelectedDescription: ${editedSelectedDescription}, editedRemainingDescription: ${editedRemainingDescription}, tree: ${tree}}';
+    return 'SplitRequest{kind: ${kind}, revision: ${revision}, paths: ${paths}, message: ${message}, parallel: ${parallel}, onto: ${onto}, insertAfter: ${insertAfter}, insertBefore: ${insertBefore}, editedSelectedDescription: ${editedSelectedDescription}, editedRemainingDescription: ${editedRemainingDescription}, tree: ${tree}, exactPaths: ${exactPaths}}';
   }
 }
 
@@ -4627,7 +4652,7 @@ class SplitRequestBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(11);
+    fbBuilder.startTable(12);
   }
 
   int addKind(RequestKind? kind) {
@@ -4685,6 +4710,11 @@ class SplitRequestBuilder {
     return fbBuilder.offset;
   }
 
+  int addExactPaths(bool? exactPaths) {
+    fbBuilder.addBool(11, exactPaths);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -4702,6 +4732,7 @@ class SplitRequestObjectBuilder extends fb.ObjectBuilder {
   final String? _editedSelectedDescription;
   final String? _editedRemainingDescription;
   final TreeSelectionObjectBuilder? _tree;
+  final bool? _exactPaths;
 
   SplitRequestObjectBuilder({
     RequestKind? kind,
@@ -4715,6 +4746,7 @@ class SplitRequestObjectBuilder extends fb.ObjectBuilder {
     String? editedSelectedDescription,
     String? editedRemainingDescription,
     TreeSelectionObjectBuilder? tree,
+    bool? exactPaths,
   }) : _kind = kind,
        _revision = revision,
        _paths = paths,
@@ -4725,7 +4757,8 @@ class SplitRequestObjectBuilder extends fb.ObjectBuilder {
        _insertBefore = insertBefore,
        _editedSelectedDescription = editedSelectedDescription,
        _editedRemainingDescription = editedRemainingDescription,
-       _tree = tree;
+       _tree = tree,
+       _exactPaths = exactPaths;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -4749,7 +4782,7 @@ class SplitRequestObjectBuilder extends fb.ObjectBuilder {
         ? null
         : fbBuilder.writeString(_editedRemainingDescription!);
     final int? treeOffset = _tree?.getOrCreateOffset(fbBuilder);
-    fbBuilder.startTable(11);
+    fbBuilder.startTable(12);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, revisionOffset);
     fbBuilder.addOffset(2, pathsOffset);
@@ -4761,6 +4794,7 @@ class SplitRequestObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addOffset(8, editedSelectedDescriptionOffset);
     fbBuilder.addOffset(9, editedRemainingDescriptionOffset);
     fbBuilder.addOffset(10, treeOffset);
+    fbBuilder.addBool(11, _exactPaths);
     return fbBuilder.endTable();
   }
 
@@ -6287,6 +6321,7 @@ class FixRequestObjectBuilder extends fb.ObjectBuilder {
 ///
 ///    paths              repo-relative PREFIXES of the changes the committed `@` keeps;
 ///                       empty/absent = every change (the CLI's "describe + new")
+///    exact_paths        each `paths` entry is one whole file instead (the CLI's `root-file:`)
 ///    message            the CLI's repeatable `-m`, optional on the wire: empty/absent = `-m ""`
 ///    tree               the tree arm (Story 9.50): the committed `@`'s tree, selected against
 ///                       `@`'s parent tree; absent = the paths arm; with `paths` refused
@@ -6307,10 +6342,11 @@ class CommitRequest {
   List<String>? get paths => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 6);
   List<String>? get message => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 8);
   TreeSelection? get tree => TreeSelection.reader.vTableGetNullable(_bc, _bcOffset, 10);
+  bool get exactPaths => const fb.BoolReader().vTableGet(_bc, _bcOffset, 12, false);
 
   @override
   String toString() {
-    return 'CommitRequest{kind: ${kind}, paths: ${paths}, message: ${message}, tree: ${tree}}';
+    return 'CommitRequest{kind: ${kind}, paths: ${paths}, message: ${message}, tree: ${tree}, exactPaths: ${exactPaths}}';
   }
 }
 
@@ -6327,7 +6363,7 @@ class CommitRequestBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(4);
+    fbBuilder.startTable(5);
   }
 
   int addKind(RequestKind? kind) {
@@ -6350,6 +6386,11 @@ class CommitRequestBuilder {
     return fbBuilder.offset;
   }
 
+  int addExactPaths(bool? exactPaths) {
+    fbBuilder.addBool(4, exactPaths);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -6360,16 +6401,19 @@ class CommitRequestObjectBuilder extends fb.ObjectBuilder {
   final List<String>? _paths;
   final List<String>? _message;
   final TreeSelectionObjectBuilder? _tree;
+  final bool? _exactPaths;
 
   CommitRequestObjectBuilder({
     RequestKind? kind,
     List<String>? paths,
     List<String>? message,
     TreeSelectionObjectBuilder? tree,
+    bool? exactPaths,
   }) : _kind = kind,
        _paths = paths,
        _message = message,
-       _tree = tree;
+       _tree = tree,
+       _exactPaths = exactPaths;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -6379,11 +6423,12 @@ class CommitRequestObjectBuilder extends fb.ObjectBuilder {
         ? null
         : fbBuilder.writeList(_message!.map(fbBuilder.writeString).toList());
     final int? treeOffset = _tree?.getOrCreateOffset(fbBuilder);
-    fbBuilder.startTable(4);
+    fbBuilder.startTable(5);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, pathsOffset);
     fbBuilder.addOffset(2, messageOffset);
     fbBuilder.addOffset(3, treeOffset);
+    fbBuilder.addBool(4, _exactPaths);
     return fbBuilder.endTable();
   }
 

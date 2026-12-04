@@ -132,6 +132,15 @@ fn config_read_back(root: &Path) -> String {
     format!("cli get={:?} file={text:?}", value.trim_end())
 }
 
+/// C holds the file `foo`; D deletes it and adds `foo/a.txt`; `@` = E, empty, on D.
+const FOO_BECAME_DIRECTORY: &[Step] = &[
+    Step::Write("foo", "f\n"),
+    Step::Jj(&["new", "-m", "D"]),
+    Step::Jj(&["restore", "--from", "root()", "foo"]),
+    Step::Write("foo/a.txt", "x\n"),
+    Step::Jj(&["new", "-m", "E"]),
+];
+
 /// A few operations on top of BASE, for `op abandon` to abandon (Story 9.21).
 const SOME_DESCRIBES: &[Step] = &[
     Step::Jj(&["describe", "-m", "one"]),
@@ -648,6 +657,7 @@ fn split_first(paths: &[&str]) -> SplitOptions {
 fn commit_outcome(repo: &mut zanshin_jj::Repo, paths: &[&str], message: &[&str]) -> Outcome {
     let options = CommitOptions {
         paths: paths.iter().map(|p| (*p).to_owned()).collect(),
+        exact_paths: false,
         message: message.iter().map(|m| (*m).to_owned()).collect(),
         tree: None,
     };
@@ -1360,7 +1370,7 @@ pub fn scenarios() -> Vec<Scenario> {
         simple(
             "restore_from",
             |repo, _, s| {
-                let result = repo.restore(Some(s.change("A")), None, None, &["c.txt".to_owned()], false);
+                let result = repo.restore(Some(s.change("A")), None, None, &["c.txt".to_owned()], false, false);
                 zanshin_outcome(repo, &result)
             },
             |s| {
@@ -1375,11 +1385,32 @@ pub fn scenarios() -> Vec<Scenario> {
         simple(
             "restore_no_args",
             |repo, _, _| {
-                let result = repo.restore(None, None, None, &[], false);
+                let result = repo.restore(None, None, None, &[], false, false);
                 zanshin_outcome(repo, &result)
             },
             |_| args(&["restore"]),
         ),
+        // A whole-file pick: `exact_paths` is `root-file:`, so `foo/a.txt` stays in D. The
+        // restore keeps `@` = E's content, so no conflict file names D's hidden old commit id.
+        Scenario {
+            setup: FOO_BECAME_DIRECTORY,
+            ..simple(
+                "restore_exact_file_keeps_paths_below_it",
+                |repo, _, s| {
+                    let result = repo.restore(None, None, Some(s.change("D")), &["foo".to_owned()], true, true);
+                    zanshin_outcome(repo, &result)
+                },
+                |s| {
+                    vec![
+                        "restore".to_owned(),
+                        "--changes-in".to_owned(),
+                        s.change_arg("D"),
+                        "--restore-descendants".to_owned(),
+                        "root-file:foo".to_owned(),
+                    ]
+                },
+            )
+        },
         Scenario {
             files: &[("b.txt", "b changed\n")],
             ..simple(
@@ -2787,7 +2818,7 @@ pub fn scenarios() -> Vec<Scenario> {
         simple(
             "restore_path_escapes_repo",
             |repo, _, _| {
-                let result = repo.restore(None, None, None, &["../x".to_owned()], false);
+                let result = repo.restore(None, None, None, &["../x".to_owned()], false, false);
                 zanshin_outcome(repo, &result)
             },
             |_| args(&["restore", "../x"]),
@@ -4400,7 +4431,7 @@ fn clap_refusal_scenarios() -> Vec<Scenario> {
             ..simple(
                 "restore_clap_conflict_dirty_wc",
                 |repo, _, s| {
-                    let result = repo.restore(Some(s.change("A")), None, Some(s.change("B")), &[], false);
+                    let result = repo.restore(Some(s.change("A")), None, Some(s.change("B")), &[], false, false);
                     zanshin_outcome(repo, &result)
                 },
                 |s| {

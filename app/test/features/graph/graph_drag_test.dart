@@ -182,14 +182,14 @@ void main() {
       expect(p.rows.map((r) => r.short), <String>['squash', 'split -B']);
       expect(p.rows.map((r) => r.glyph), <String>[ZI.squashInto, ZI.insertBefore]);
       expect(p.refusal, isNull, reason: 'a refusal shows only when no row is left');
-      expect(p.rows.first.command, 'jj squash --from kmnvxoqp --into vruxwmqv root:a.txt');
+      expect(p.rows.first.command, 'jj squash --from kmnvxoqp --into vruxwmqv root-file:a.txt');
       final squash = p.rows.first.action as GraphSquash;
       expect(squash.from, <String>['kmnvxoqpzz']);
       expect(squash.into, 'vruxwmqvzz');
       expect(squash.paths, <String>['a.txt']);
       expect(squash.hunks, isNull);
       expect(squash.what, _wholeDiff().what);
-      expect(p.rows.last.command, 'jj split -r kmnvxoqp -B vruxwmqv root:a.txt', reason: 'no -m');
+      expect(p.rows.last.command, 'jj split -r kmnvxoqp -B vruxwmqv root-file:a.txt', reason: 'no -m');
       final split = p.rows.last.action as GraphSplit;
       expect(split.insertBefore, <String>['vruxwmqvzz']);
       expect(split.message, isNull);
@@ -201,7 +201,7 @@ void main() {
         targetShort: 't',
         actions: _selectionRows(squash: _noOp, before: _refused('jj.root')),
       );
-      expect(after.rows.single.command, 'jj split -r kmnvxoqp -A t root:a.txt');
+      expect(after.rows.single.command, 'jj split -r kmnvxoqp -A t root-file:a.txt');
       final GraphDropPreview none = graphDropRows(
         _wholeDiff(),
         targetKey: 't',
@@ -422,7 +422,7 @@ void main() {
         expect(drag.highlightedRow?.kind, GraphDropKind.moveInto);
         unawaited(drag.drop());
         async.flushMicrotasks();
-        expect(ran.ran.single.$1.command, 'jj squash --from kmnvxoqpzz --into t root:a.txt');
+        expect(ran.ran.single.$1.command, 'jj squash --from kmnvxoqpzz --into t root-file:a.txt');
         expect(ran.ran.single.$2, isNull, reason: 'no card glides');
         drag
           ..start(_wholeDiff(), Offset.zero)
@@ -432,7 +432,7 @@ void main() {
         drag.hover('t', menuRow: 2);
         unawaited(drag.drop());
         async.flushMicrotasks();
-        expect(ran.ran.last.$1.command, 'jj split -r kmnvxoqpzz -B t root:a.txt');
+        expect(ran.ran.last.$1.command, 'jj split -r kmnvxoqpzz -B t root-file:a.txt');
       });
     });
 
@@ -457,7 +457,7 @@ void main() {
         async.flushMicrotasks();
         expect(ran.ran, isEmpty);
         expect(combined.single.$1.into, 'tt');
-        expect(combined.single.$2, 'jj squash --from kmnvxoqp --into t root:a.txt');
+        expect(combined.single.$2, 'jj squash --from kmnvxoqp --into t root-file:a.txt');
         expect(drag.holding, isFalse);
       });
     });
@@ -479,7 +479,7 @@ void main() {
         expect(drag.highlightedRow?.combine, isTrue);
         unawaited(drag.drop());
         async.flushMicrotasks();
-        expect(ran.ran.single.$1.command, 'jj squash --from kmnvxoqpzz --into t root:a.txt');
+        expect(ran.ran.single.$1.command, 'jj squash --from kmnvxoqpzz --into t root-file:a.txt');
       });
     });
 
@@ -1240,10 +1240,14 @@ void main() {
       await tester.pump(graphDropDebounce);
       await tester.pump();
       expect(_dropTarget(tester), 'c');
-      expect(find.text('jj squash --from a --into c root:a.txt'), findsOneWidget, reason: 'the default row\'s command');
+      expect(
+        find.text('jj squash --from a --into c root-file:a.txt'),
+        findsOneWidget,
+        reason: 'the default row\'s command',
+      );
       unawaited(drag.drop());
       await tester.pumpAndSettle();
-      expect(actions.ran.single.command, 'jj squash --from a --into c root:a.txt');
+      expect(actions.ran.single.command, 'jj squash --from a --into c root-file:a.txt');
       expect(_cards(tester).dragFrom.value, isNull);
 
       // Esc: no call, the "from" state clears.

@@ -268,12 +268,20 @@ class InspectorViewModel extends ChangeNotifier {
   // Story 10.26: [_partial] holds the files picked by sections and mode — never empty, never full, never in [_picked].
   final _picked = <String>{};
   final _partial = <String, ({Set<HunkKey> keys, bool mode})>{};
-  final _composerDrafts = <String, InspectorDraft>{};
+  final _composerDrafts = <String, ({InspectorDraft draft, String base})>{};
+
+  // The keys whose Save found a newer description in its fresh read: their form shows the hint until Load new or a
+  // Save that writes.
+  final _hinted = <String>{};
 
   // The picks the last whitespace-mode switch cleared, for [undoClearedPicks]; [_restoring] while its switch back runs.
   final _picksCleared = ValueNotifier<InspectorPicksCleared?>(null);
   _ClearedPicks? _cleared;
   var _restoring = false;
+
+  // Whether the composer waits for the layout after its run wrote, and the operation shown when the run finished.
+  var _settling = false;
+  String? _settlingOp;
 
   DiffLayoutSetting _layout;
   DiffFileListSetting _fileList;
@@ -421,8 +429,13 @@ class InspectorViewModel extends ChangeNotifier {
   bool? get allState => allPicked ? true : (_picked.isEmpty && _partial.isEmpty ? false : null);
 
   /// What the selection's composer fields hold: its draft, else the change's description — the text the CLI's editor
-  /// starts with (an undescribed change starts empty).
-  InspectorDraft get composerFields => (_key == null ? null : _composerDrafts[_key]) ?? draftFrom(description ?? '');
+  /// starts with (an undescribed change starts empty). A stale untouched draft goes as in [draftOf].
+  InspectorDraft get composerFields =>
+      (_key == null ? null : _keptDraft(_composerDrafts, _key!)) ?? draftFrom(description ?? '');
+
+  /// Whether the composer waits for the layout of the operation its last run wrote: until it lands the composer
+  /// shows the change as it was before the run, and must not run again.
+  bool get composerSettling => _settling;
 
   /// The last composer run's refusal, for the selection.
   ZanshinFfiException? get composerError => _composerError;
@@ -718,24 +731,26 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// [key]'s draft, when the form was edited. A draft that is stale — the selection's description changed since it
   /// was kept, and it is empty or still the old prefill — is dropped, so the form prefills the new description.
-  InspectorDraft? draftOf(String key) {
-    final ({InspectorDraft draft, String base})? kept = _drafts[key];
-    if (kept == null) {
-      return null;
-    }
-    final InspectorDraft draft = kept.draft;
-    final bool untouched = (draft.summary.isEmpty && draft.details.isEmpty) || draft == draftFrom(kept.base);
-    if (_describedMeanwhile(key, kept.base) && untouched) {
-      _drafts.remove(key);
-      return null;
-    }
-    return draft;
+  InspectorDraft? draftOf(String key) => _keptDraft(_drafts, key);
+
+  /// Whether [key]'s describe form shows the "description changed" hint: the selection's description changed since
+  /// its kept draft was first kept and the draft differs from it, or a Save found a newer one.
+  bool describedMeanwhile(String key) => _hinted.contains(key) || _changedUnder(_drafts, key);
+
+  /// Whether the composer of [key] shows the "description changed" hint, as [describedMeanwhile] for its draft.
+  bool composerDescribedMeanwhile(String key) => _changedUnder(_composerDrafts, key);
+
+  /// "Load new" in [key]'s describe form: its draft and hint go, so the form shows the newest description.
+  void loadNewDescription(String key) {
+    _drafts.remove(key);
+    _hinted.remove(key);
+    _notify();
   }
 
-  /// The selection [key]'s description changed since its kept draft was first kept, and the draft differs from it.
-  bool describedMeanwhile(String key) {
-    final ({InspectorDraft draft, String base})? kept = _drafts[key];
-    return kept != null && _describedMeanwhile(key, kept.base) && !_unchanged(kept.draft);
+  /// "Load new" in [key]'s composer: its draft goes, so the fields show the newest description.
+  void loadNewComposerDescription(String key) {
+    _composerDrafts.remove(key);
+    _notify();
   }
 
   /// Opens [key]'s describe form.
@@ -770,7 +785,8 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// Saves [draft] as [key]'s description: nothing when it is unchanged — it joins to the current one or holds its
   /// prefill — (the form closes), else `jj describe` through the runner; the form closes and the draft goes once it
-  /// ran.
+  /// ran. Unless the hint already shows, it first reads the description fresh: one the form never saw writes nothing
+  /// and shows the hint instead, so a second Save overwrites it knowingly.
   Future<GraphActionResult?> save(String key, InspectorDraft draft) async {
     final List<String> paragraphs = paragraphsOf(draft);
     if (key == _key ? _unchanged(draft) : joinMessageParagraphs(paragraphs).isEmpty) {
@@ -778,9 +794,35 @@ class InspectorViewModel extends ChangeNotifier {
       closeForm(key);
       return null;
     }
-    final GraphActionResult result = await graph.run(GraphDescribe.fromParagraphs(key, paragraphs));
+    final describe = GraphDescribe.fromParagraphs(key, paragraphs);
+    if (!describedMeanwhile(key)) {
+      final String seen = _drafts[key]?.base ?? (key == _key ? description ?? '' : '');
+      final String fresh;
+      try {
+        fresh = (await details.show(key)).change.description;
+      } on ZanshinFfiException catch (error) {
+        _log.warning('describe: reading the description refused: ${error.code}');
+        graph.reportRefusal(describe, error);
+        return GraphActionRefused(error);
+        // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+      } on RepoHandleClosedError {
+        return null;
+      }
+      if (_disposed) {
+        return null;
+      }
+      if (fresh != seen) {
+        _hinted.add(key);
+        // The newer description came with an operation the graph has not shown yet.
+        graph.reload();
+        _notify();
+        return null;
+      }
+    }
+    final GraphActionResult result = await graph.run(describe);
     if (result is GraphActionDone) {
       _drafts.remove(key);
+      _hinted.remove(key);
       closeForm(key);
     }
     return result;
@@ -885,11 +927,11 @@ class InspectorViewModel extends ChangeNotifier {
   }
 
   /// [key]'s composer draft, when it was edited.
-  InspectorDraft? composerDraftOf(String key) => _composerDrafts[key];
+  InspectorDraft? composerDraftOf(String key) => _composerDrafts[key]?.draft;
 
-  /// Keeps [draft] as [key]'s composer draft.
+  /// Keeps [draft] as [key]'s composer draft; the first one records the description shown as its base.
   void updateComposerDraft(String key, InspectorDraft draft) {
-    _composerDrafts[key] = draft;
+    _composerDrafts[key] = (draft: draft, base: _composerDrafts[key]?.base ?? (key == _key ? description ?? '' : ''));
     _clearComposerError();
   }
 
@@ -1021,12 +1063,19 @@ class InspectorViewModel extends ChangeNotifier {
     _notify();
     final GraphActionResult result = await graph.run(action);
     switch (result) {
-      case GraphActionDone():
+      case GraphActionDone(:final GraphOutcome outcome):
         _composerDrafts.remove(key);
         _drafts.remove(key);
+        _hinted.remove(key);
         if (_key == key) {
           _picked.clear();
           _partial.clear();
+        }
+        // Until the layout of the new operation lands the composer still shows the change before the run (on @ the
+        // old working copy): a second run would take the wrong change.
+        if (outcome.undoable) {
+          _settling = true;
+          _settlingOp = graph.layout?.operationId;
         }
       case GraphActionRefused(:final ZanshinFfiException error):
         if (_key == key) {
@@ -1376,6 +1425,29 @@ class InspectorViewModel extends ChangeNotifier {
 
   bool _describedMeanwhile(String key, String base) => key == _key && description != null && description != base;
 
+  /// [key]'s draft in [drafts], when it was edited. A draft that is stale — the selection's description changed since
+  /// it was kept, and it is empty or still the old prefill — is dropped, so the fields show the new description.
+  InspectorDraft? _keptDraft(Map<String, ({InspectorDraft draft, String base})> drafts, String key) {
+    final ({InspectorDraft draft, String base})? kept = drafts[key];
+    if (kept == null) {
+      return null;
+    }
+    final InspectorDraft draft = kept.draft;
+    final bool untouched = (draft.summary.isEmpty && draft.details.isEmpty) || draft == draftFrom(kept.base);
+    if (_describedMeanwhile(key, kept.base) && untouched) {
+      drafts.remove(key);
+      return null;
+    }
+    return draft;
+  }
+
+  /// The selection [key]'s description changed since its draft in [drafts] was first kept, and the draft differs
+  /// from it.
+  bool _changedUnder(Map<String, ({InspectorDraft draft, String base})> drafts, String key) {
+    final ({InspectorDraft draft, String base})? kept = drafts[key];
+    return kept != null && _describedMeanwhile(key, kept.base) && !_unchanged(kept.draft);
+  }
+
   /// [draft] joins to the current description, or still holds its prefill (a description jj would not have written
   /// from `-m` paragraphs, "S\nD", must not be rewritten by an untouched form).
   bool _unchanged(InspectorDraft draft) {
@@ -1483,7 +1555,7 @@ class InspectorViewModel extends ChangeNotifier {
   ];
 
   /// The paths of the picked [files]. A rename picked whole selects its source's removal too:
-  /// `jj commit root:new root:old`.
+  /// `jj commit root-file:new root-file:old`.
   List<String> _composerPaths(List<FileChange> files) => <String>[
     for (final FileChange file in files)
       if (_picked.contains(file.path)) ...<String>[file.path, ?_renameSource(file)],
@@ -1631,10 +1703,16 @@ class InspectorViewModel extends ChangeNotifier {
       await graph.run(squash);
       return;
     }
-    if (graph.selected == key) {
-      _squashForm = (key: key, initial: draftFrom(combined), squash: squash, command: command);
-      _notify();
+    // The plan snapshots the working copy, which may write an operation: once its layout landed, only a later
+    // operation closes the form.
+    await graph.reloaded();
+    if (_disposed || graph.layout?.indexOfKey(key) == null) {
+      return;
     }
+    // The selection may have moved while the plan read: the form belongs to the squash's change.
+    graph.select(key);
+    _squashForm = (key: key, initial: draftFrom(combined), squash: squash, command: command);
+    _notify();
   }
 
   void _graphChanged() {
@@ -1753,6 +1831,9 @@ class InspectorViewModel extends ChangeNotifier {
   }) {
     _entry = entry;
     _actions = actions;
+    if (_settling && layout.operationId != _settlingOp) {
+      _settling = false;
+    }
     _summary = diff == null ? null : <String, FileDiff>{for (final FileDiff file in diff.files) file.path: file};
     _changeId = changeId;
     _commitId = commitId;
@@ -2165,6 +2246,7 @@ class _PanelTop extends StatelessWidget {
             key: ValueKey<String>('squash ${data.key}'),
             model: model,
             changeKey: data.key,
+            shortId: graphShortId(layout, node),
             initial: squashing,
             blocked: blocked,
             squashCommand: model.squashCommandOf(data.key) ?? GraphSquash(revision: graphShortId(layout, node)).command,
@@ -2175,6 +2257,7 @@ class _PanelTop extends StatelessWidget {
             key: ValueKey<String>(data.key),
             model: model,
             changeKey: data.key,
+            shortId: graphShortId(layout, node),
             initial: model.draftOf(data.key) ?? InspectorViewModel.draftFrom(editing.change.description),
             blocked: blocked,
             onClosed: inspector.refocus,
@@ -2862,7 +2945,7 @@ class _HeaderFlags extends StatelessWidget {
           _Flag(
             label: strings.inspectorFlagConflict,
             kind: _FlagKind.warn,
-            icon: ZanshinIcon(ZI.conflict, size: ZsIconSize.sm, color: colors.warn),
+            icon: ZanshinIcon(ZI.conflict, size: ZsIconSize.sm, color: colors.conflict),
           ),
       ],
     );
@@ -3127,6 +3210,7 @@ class _DescribeForm extends StatefulWidget {
   const _DescribeForm({
     required this.model,
     required this.changeKey,
+    required this.shortId,
     required this.initial,
     required this.blocked,
     required this.onClosed,
@@ -3136,6 +3220,11 @@ class _DescribeForm extends StatefulWidget {
 
   final InspectorViewModel model;
   final String changeKey;
+
+  /// The change's short id, which the shown command names; the sent action keeps [changeKey].
+  final String shortId;
+
+  /// The fields' text: the kept draft, else the description. An untouched form follows it.
   final InspectorDraft initial;
 
   /// Why Save is disabled.
@@ -3162,6 +3251,18 @@ class _DescribeFormState extends State<_DescribeForm> {
   }
 
   @override
+  void didUpdateWidget(_DescribeForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A describe form without a kept draft is untouched: it shows the description as it is now. An edited one keeps
+    // its text under the hint; a squash form keeps its text to itself.
+    if (widget.squashCommand == null &&
+        widget.model.draftOf(widget.changeKey) == null &&
+        widget.initial != _form.draft) {
+      _form.load(widget.initial);
+    }
+  }
+
+  @override
   void dispose() {
     _form.dispose();
     super.dispose();
@@ -3174,6 +3275,7 @@ class _DescribeFormState extends State<_DescribeForm> {
       form: _form,
       model: widget.model,
       changeKey: widget.changeKey,
+      shortId: widget.shortId,
       blocked: widget.blocked,
       squashCommand: widget.squashCommand,
       onClosed: widget.onClosed,
@@ -3200,6 +3302,12 @@ class _DescribeController extends ChangeNotifier {
   var _disposed = false;
 
   InspectorDraft get draft => (summary: summary.text, details: details.text);
+
+  /// Puts [draft] into the fields.
+  void load(InspectorDraft draft) {
+    summary.text = draft.summary;
+    details.text = draft.details;
+  }
 
   /// After the form's first frame: Summary takes focus with its text selected.
   void focusSummary(Duration _) {
@@ -3274,6 +3382,7 @@ class _DescribeBody extends StatelessWidget {
     required this.form,
     required this.model,
     required this.changeKey,
+    required this.shortId,
     required this.blocked,
     required this.squashCommand,
     required this.onClosed,
@@ -3282,18 +3391,18 @@ class _DescribeBody extends StatelessWidget {
   final _DescribeController form;
   final InspectorViewModel model;
   final String changeKey;
+  final String shortId;
   final String? blocked;
   final String? squashCommand;
   final VoidCallback onClosed;
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final squash = squashCommand != null;
     void save() => form.save(model, changeKey, squash: squash, blocked: blocked, onClosed: onClosed);
     final String command =
-        squashCommand ?? GraphDescribe.fromParagraphs(changeKey, InspectorViewModel.paragraphsOf(form.draft)).command;
+        squashCommand ?? GraphDescribe.fromParagraphs(shortId, InspectorViewModel.paragraphsOf(form.draft)).command;
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): save,
@@ -3309,9 +3418,9 @@ class _DescribeBody extends StatelessWidget {
           children: <Widget>[
             _DescribeFields(form: form, model: model, changeKey: changeKey, squash: squash, onSave: save),
             if (!squash && model.describedMeanwhile(changeKey))
-              Text(
-                strings.inspectorDescriptionChangedMeanwhile,
-                style: ZsType.secondary.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
+              _DescriptionChangedHint(
+                identifier: 'inspector-load-new',
+                onLoad: () => model.loadNewDescription(changeKey),
               ),
             _DescribeActions(
               form: form,
@@ -3324,6 +3433,41 @@ class _DescribeBody extends StatelessWidget {
               onSave: save,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The hint in an edited describe form or composer whose description changed underneath it (DS Callout, inline
+/// without its arrow): its sentence and "Load new" ([identifier]), whose [onLoad] puts the newest description into the
+/// fields.
+class _DescriptionChangedHint extends StatelessWidget {
+  const _DescriptionChangedHint({required this.identifier, required this.onLoad});
+
+  final String identifier;
+  final VoidCallback onLoad;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    // A live region: a Save that only shows the hint writes nothing, and VoiceOver says why.
+    return Semantics(
+      liveRegion: true,
+      child: ZsCallout(
+        arrow: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+          child: Row(
+            spacing: 8,
+            children: <Widget>[
+              Expanded(
+                child: Text(strings.inspectorDescriptionChanged, style: ZsType.meta.copyWith(color: colors.textDim)),
+              ),
+              ZsButton(label: strings.inspectorLoadNewDescription, onPressed: onLoad, identifier: identifier),
+            ],
+          ),
         ),
       ),
     );
@@ -5710,6 +5854,8 @@ class _ChangesDiff extends StatelessWidget {
           error: model.focusError,
           viewed: model.isViewed(focused),
           onViewedChanged: (viewed) => model.setViewed(focused, viewed),
+          // Viewed marks the focused file: not while another file's diff stands in for it.
+          viewedEnabled: previousPath == null || previousPath == focused,
           layout: model.layout,
           onLayoutChanged: model.setLayout,
           // The dimmed previous file's diff takes no picks: they would land on the focused path.
@@ -5988,6 +6134,20 @@ class _ComposerState extends State<_Composer> {
   Widget? _shown;
 
   @override
+  void didUpdateWidget(_Composer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A composer without a kept draft is untouched: it shows the description as it is now. An edited one keeps its
+    // text under the hint. While a run settles the entry is still the one from before the run.
+    final InspectorDraft fields = widget.model.composerFields;
+    if (!widget.closing &&
+        !widget.model.composerSettling &&
+        widget.model.composerDraftOf(widget.data.key) == null &&
+        fields != _composer.draft) {
+      _composer.load(fields);
+    }
+  }
+
+  @override
   void dispose() {
     _composer.dispose();
     super.dispose();
@@ -6056,6 +6216,15 @@ class _ComposerController extends ChangeNotifier {
     return states.contains(WidgetState.hovered) || (states.contains(WidgetState.focused) && discardFocus.hasFocus);
   }
 
+  /// The fields' text.
+  InspectorDraft get draft => (summary: summary.text, details: details.text);
+
+  /// Puts [draft] into the fields.
+  void load(InspectorDraft draft) {
+    summary.text = draft.summary;
+    details.text = draft.details;
+  }
+
   /// Runs [model]'s Discard unless [blocked] or there is none; once it is done the button stops being hot — it went with
   /// the picks. A refusal keeps the picks, the button and its preview.
   void discard(InspectorViewModel model, {required String? blocked}) {
@@ -6082,7 +6251,11 @@ class _ComposerController extends ChangeNotifier {
 
   /// Whether [model]'s composer may run, unless [blocked].
   bool ready(InspectorViewModel model, {required String? blocked}) =>
-      blocked == null && model.graph.hasActions && model.composerAction != null && !model.splitsEverything;
+      blocked == null &&
+      model.graph.hasActions &&
+      model.composerAction != null &&
+      !model.splitsEverything &&
+      !model.composerSettling;
 
   /// A field changed: the draft goes to [model] under [key].
   void changed(InspectorViewModel model, String key) {
@@ -6287,6 +6460,11 @@ class _ComposerContent extends StatelessWidget {
         // Split cannot take every change (it would leave an empty one): only the hint and Cancel show. The
         // draft stays in the controllers and shows again once a pick goes.
         if (!splitAll) ...<Widget>[
+          if (model.composerDescribedMeanwhile(data.key))
+            _DescriptionChangedHint(
+              identifier: 'inspector-composer-load-new',
+              onLoad: () => model.loadNewComposerDescription(data.key),
+            ),
           _ComposerFields(composer: composer, model: model, dataKey: data.key, blocked: blocked),
           _ComposerResult(composer: composer, model: model, isAt: isAt, hot: hot, note: note),
         ],
