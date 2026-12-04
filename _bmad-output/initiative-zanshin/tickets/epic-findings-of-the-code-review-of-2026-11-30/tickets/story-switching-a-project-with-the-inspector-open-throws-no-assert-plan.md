@@ -36,6 +36,8 @@ deferred:
     location: >-
       app/lib/src/features/shell/floating_shell.dart (_Chrome, shownStale; _PreviewLayer, shownPreview)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-04 — rejected (plan-14-28-closing-run, tests in commit b2750f88): no defect; the notices keep a cached child that never rebuilds, and the rail preview drops the old item at once; eight switch and close tests pass on the unchanged code.
 ---
 
 <intent-contract>
