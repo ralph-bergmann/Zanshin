@@ -1195,3 +1195,33 @@ hitl = false
 risk = "low"
 refine = true
 notes = ["Also seen in the same check (Claude, 2026-12-04): in side by side, the selection highlight also shows on the right column, although only the left side is copied. Cosmetic; refine decides whether it belongs here."]
+
+[[entry]]
+id = 35
+type = "story"
+title = "Each side of a side-by-side diff can scroll on its own [fix] [UI]"
+description = '''
+*(Added 2026-12-04, Ralph — asked for in the refine of Story 14.34.)*
+
+**Motivation.** The side-by-side diff has one horizontal scroll for both sides. With a long line on the new side, the old side scrolls out of view with it. Scrolling together keeps the columns aligned; scrolling apart keeps the old text at the left while the new side moves. Both have their uses, so Ralph chose a toggle.
+
+**Scope.**
+1. A toggle, as IntelliJ's "Synchronize Scrolling": on, both sides scroll horizontally together (today's behaviour, the default); off, each side scrolls on its own.
+2. Where the toggle lives and whether it is remembered are decided in refine, with a look at the design system's diff options first.
+
+**Prior art (research of 2026-12-04, in the refine of 14.34).** Gerrit, Qt Creator and Altova DiffDog scroll both sides together; Gerrit chose it to keep lines aligned when a long line exists on only one side. IntelliJ scrolls together by default and lets the user turn it off. Sublime Merge scrolls per hunk. GitLab wraps long lines instead.
+
+**Non-goals.** Line wrapping. Vertical scrolling, which stays shared.
+
+**Witnesses.**
+- A widget test that turns the toggle off, scrolls one side and reads that the other side did not move; and with the toggle on, that both moved.
+
+**Related:** 14.34.
+'''
+verify = "A widget test: with the toggle off, scrolling one side leaves the other where it was; with it on, both move."
+covers = ["R5"]
+after = []
+hitl = true
+risk = "low"
+refine = true
+notes = ["hitl: the toggle's place in the UI is a design step with Ralph before the build."]

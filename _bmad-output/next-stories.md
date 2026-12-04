@@ -53,6 +53,8 @@ Stories und in den Notes des Epics.
   Erst nachstellen. Braucht 14.28.
 - [ ] **14.34** Eine kopierte geänderte Zeile im Unified-Diff ist eine Zeile der Datei, nicht alt und neu
   zusammengeklebt. Erst nachstellen. Braucht 14.5.
+- [ ] **14.35** Jede Seite eines Side-by-side-Diffs kann für sich horizontal scrollen (Schalter, wie
+  IntelliJs „Synchronize Scrolling“). Vorher: wo der Schalter sitzt, mit Ralph im Design.
 - [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
 - [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.
 - [ ] **14.6** Zs-Controls und Fensterrahmen: Tastatur, Fokus, Hover.
