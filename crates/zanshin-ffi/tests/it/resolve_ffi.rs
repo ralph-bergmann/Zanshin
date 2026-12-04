@@ -16,7 +16,9 @@ use zanshin_ffi::fbs;
 use zanshin_ffi::ffi_strings::{zanshin_buffer_free_token, ZanshinBuf};
 use zanshin_ffi::repo::{zanshin_repo_close, zanshin_repo_open};
 use zanshin_ffi::resolve::{zanshin_resolve, zanshin_resolve_list};
-use zanshin_ffi::{FFI_INVALID_HANDLE, FFI_NULL_POINTER, JJ_INVALID_INPUT, JJ_NO_CONFLICTS, JJ_STALE_SELECTION};
+use zanshin_ffi::{
+    FFI_INVALID_ARGUMENT, FFI_INVALID_HANDLE, FFI_NULL_POINTER, JJ_INVALID_INPUT, JJ_NO_CONFLICTS, JJ_STALE_SELECTION,
+};
 use zanshin_jj::{Backend, Repo};
 
 /// Copy bytes out of a `ZanshinBuf` token and free the token.
@@ -253,6 +255,18 @@ fn list_then_resolve_then_no_conflicts() {
         .and_then(|e| e.context())
         .map(ToOwned::to_owned);
     assert_eq!(context.as_deref(), Some("No conflicts found at this revision"));
+}
+
+/// A `ResolveTool` value the reader does not know is a malformed request, refused before the
+/// snapshot like the sibling readers' unknown enum values.
+#[test]
+fn an_unknown_tool_is_an_invalid_argument() {
+    let fx = base();
+    let req = resolve_request(fbs::ResolveTool(9), &[]);
+    // SAFETY: `fx.handle` is open; `req` is a live buffer for the call.
+    let bytes = unsafe { read_and_free(zanshin_resolve(fx.handle, req.as_ptr(), req.len())) };
+    assert_eq!(error_code(&bytes).as_deref(), Some(FFI_INVALID_ARGUMENT));
+    assert!(parse_envelope(&bytes).precondition().is_none(), "nothing written");
 }
 
 /// `Files` with paths refuses before the snapshot; a zero handle and a null buffer are refused.

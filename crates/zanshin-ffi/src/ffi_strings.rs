@@ -113,12 +113,6 @@ pub struct ZanshinBuf {
     pub len: usize,
 }
 
-// SAFETY: the buffer pointed to by `ptr` is Rust-heap-allocated, uniquely
-// owned by this `ZanshinBuf`, and accessed by only one thread at a time
-// (the Dart worker isolate owns all FFI handles — AD-2).
-unsafe impl Send for ZanshinBuf {}
-unsafe impl Sync for ZanshinBuf {}
-
 /// Consume a `FlatBuffers` `Vec<u8>` into a heap-allocated `ZanshinBuf` token.
 /// The caller (an FFI function) returns the raw token pointer to Dart; Dart
 /// registers it with `NativeFinalizer` using `zanshin_buffer_free_token`.

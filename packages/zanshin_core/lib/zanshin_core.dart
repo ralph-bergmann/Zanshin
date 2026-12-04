@@ -152,6 +152,6 @@ export 'src/revset_text.dart'
 export 'src/worker/network_operation.dart' show NetworkCancel, NetworkOperation;
 export 'src/worker/repo_event.dart'
     show OpHeadsChangedEvent, ProgressEvent, RepoEvent, WatchErrorEvent, WorkingCopyHeartbeatEvent;
-export 'src/worker/repo_handle.dart' show CreatedRepoHandle, OpenedRepoHandle, RepoHandle;
+export 'src/worker/repo_handle.dart' show CreatedRepoHandle, OpenedRepoHandle, RepoHandle, RepoHandleClosedError;
 export 'src/worker/worker_response.dart' show ZanshinFfiException;
 export 'src/worker/zanshin_worker.dart' show ZanshinWorker;

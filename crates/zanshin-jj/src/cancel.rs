@@ -28,8 +28,9 @@
 //! from the call's.
 //!
 //! Lifetime: [`register`] creates the token's entry, [`attach`] hands the verb its guard, and
-//! dropping the guard removes the entry and stops the polling. A cancel of a finished or unknown
-//! token is a no-op.
+//! dropping the guard removes the entry and stops the polling. [`release`] removes an entry no
+//! verb attached (a call that ended before it reached the verb). A cancel of a finished, released
+//! or unknown token is a no-op.
 //!
 //! Only macOS walks and signals the network verbs' processes; elsewhere a cancel sets the flag
 //! and the checkpoints refuse, nothing more. The process-group kill of a `fix` tool
@@ -117,6 +118,21 @@ pub fn cancel(id: u64) {
     drop(map);
     if start {
         spawn_poller(id);
+    }
+}
+
+/// Removes token `id` when it is registered and no verb holds its guard — the caller that
+/// registered it releases it once the call has ended, so a call that refused before [`attach`]
+/// leaves no entry behind. Returns whether it removed one; `0`, an unknown token and a token a
+/// running verb holds are left alone (`false`).
+#[must_use]
+pub fn release(id: u64) -> bool {
+    let mut map = registry();
+    if map.get(&id).is_some_and(|entry| !entry.attached) {
+        map.remove(&id);
+        true
+    } else {
+        false
     }
 }
 
@@ -531,6 +547,33 @@ mod tests {
         // A guard whose entry is gone records nothing.
         CancelGuard { id }.watch_git_dir(PathBuf::from("/b"));
         assert!(!registry().contains_key(&id));
+    }
+
+    #[test]
+    fn release_removes_only_a_registered_token_no_verb_holds() {
+        assert!(!super::release(0), "0 is no token");
+        let unknown = fresh_id();
+        assert!(!super::release(unknown), "an unknown token");
+
+        let attached = fresh_id();
+        register(attached);
+        let guard = attach(attached).expect("attaches");
+        assert!(!super::release(attached), "a running verb keeps its token");
+        assert!(registry().contains_key(&attached));
+        cancel(attached);
+        assert!(
+            guard.is_cancelled(),
+            "the released-too-late token still cancels its verb"
+        );
+        drop(guard);
+
+        let idle = fresh_id();
+        register(idle);
+        assert!(super::release(idle), "a token no verb attached is removed");
+        assert!(!registry().contains_key(&idle));
+        assert!(!super::release(idle), "a second release finds nothing");
+        cancel(idle);
+        assert!(!registry().contains_key(&idle), "a released token's cancel is a no-op");
     }
 
     #[test]

@@ -15,6 +15,8 @@ import 'package:zanshin_core/src/ffi/git_fetch_result.dart';
 import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 
+import 'plain_list.dart';
+
 void main() {
   group('decodeGitFetchResultEnvelope decode contract (Story 9.30)', () {
     Uint8List fetchResult({
@@ -75,6 +77,9 @@ void main() {
       expect(result.remotes, ['up']);
       expect(result.hints, ['Fetching from the only existing remote: up']);
       expect(result.failedRefNames, ['refs/remotes/git/x']);
+      for (final List<String> list in [result.remotes, result.hints, result.failedRefNames]) {
+        expect(list, isPlainList);
+      }
       String describe(GitRefUpdate u) => '${u.name}@${u.remote} ${u.kind.name} tracked=${u.tracked}';
       expect(result.changedBookmarks.map(describe), ['main@up updated tracked=true']);
       expect(result.changedTags.map(describe), ['v1@up created tracked=false']);

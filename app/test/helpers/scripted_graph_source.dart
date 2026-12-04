@@ -93,6 +93,9 @@ class ScriptedGraphSource implements GraphSource {
   /// The real parents (change ids) `show` answers per commit id; an id without an entry throws `jj.not_found`.
   var parentsOf = <String, List<String>>{};
 
+  /// While set, every `show` throws it.
+  Object? showFailure;
+
   @override
   Stream<RepoEvent> get events => _events.stream;
 
@@ -137,6 +140,9 @@ class ScriptedGraphSource implements GraphSource {
   @override
   Future<ShowEntry> show(String commitId) async {
     shows.add(commitId);
+    if (showFailure case final error?) {
+      throw error;
+    }
     final List<String>? parents = parentsOf[commitId];
     if (parents == null) {
       throw const ZanshinFfiException('jj.not_found');

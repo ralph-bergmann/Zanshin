@@ -189,6 +189,62 @@ void main() {
     });
   });
 
+  group('a closed handle ends each read quietly', () {
+    test('a layout: no error, not loading, the layout kept', () {
+      fakeAsync((async) {
+        final GraphViewModel model = start(async);
+        final GraphLayout? before = model.layout;
+        source.respond = (_) => throw RepoHandleClosedError();
+        heads(async);
+        expect(model.error, isNull);
+        expect(model.loading, isFalse);
+        expect(model.layout, same(before));
+        model.dispose();
+      });
+    });
+
+    test('updateStale: not updating, no error, no reload', () {
+      fakeAsync((async) {
+        final GraphViewModel model = start(async);
+        final int requests = source.requests.length;
+        source.update = () async => throw RepoHandleClosedError();
+        unawaited(model.updateStale());
+        async.flushMicrotasks();
+        expect(model.staleUpdating, isFalse);
+        expect(model.staleUpdateError, isNull);
+        expect(source.requests, hasLength(requests));
+        model.dispose();
+      });
+    });
+
+    test("a gap's show answers false", () {
+      fakeAsync((async) {
+        final GraphViewModel model = start(async);
+        source.showFailure = RepoHandleClosedError();
+        bool? shown;
+        unawaited(model.showGap(const GraphGapTarget(child: 'a', commitId: 'a')).then((r) => shown = r));
+        async.flushMicrotasks();
+        expect(shown, isFalse);
+        model.dispose();
+      });
+    });
+
+    test('the head check keeps the undo', () {
+      fakeAsync((async) {
+        final actions = _Actions();
+        final GraphViewModel model = start(async, actions: actions);
+        unawaited(model.run(const GraphEdit('b')));
+        async.flushMicrotasks();
+        final GraphOutcome? undoable = model.undoable;
+        expect(undoable, isNotNull);
+        actions.headFailure = RepoHandleClosedError();
+        heads(async);
+        expect(model.undoable, same(undoable));
+        model.dispose();
+      });
+    });
+  });
+
   group('stale', () {
     test('stale at open: no layout, the sibling cause with jj op integrate; a heartbeat reloads, success clears', () {
       fakeAsync((async) {
@@ -838,10 +894,26 @@ void main() {
       });
     });
 
+    test('a closed handle discards the action and leaves the runner free', () {
+      fakeAsync((async) {
+        final GraphViewModel model = start(async, actions: actions);
+        actions.crash = RepoHandleClosedError();
+        expect(
+          run(async, model, const GraphEdit('b')),
+          isA<GraphActionDisabled>().having((r) => r.reason, 'reason', GraphDisabledReason.closed),
+        );
+        expect(model.actionsEnabled, isTrue);
+        expect(model.pendingKeys, isEmpty);
+        expect(model.anchorHint, isNull);
+        expect(model.outcome.value, isNull, reason: 'no outcome, so no toast');
+        model.dispose();
+      });
+    });
+
     test('a non-jj error from the port is rethrown and leaves the runner free', () {
       fakeAsync((async) {
         final GraphViewModel model = start(async, actions: actions);
-        actions.crash = StateError('RepoHandle is already closed');
+        actions.crash = StateError('a programming error');
         Object? thrown;
         unawaited(model.run(const GraphEdit('b')).then<void>((_) {}, onError: (Object error) => thrown = error));
         async.flushMicrotasks();
@@ -1764,9 +1836,15 @@ class _Actions implements GraphActions {
   var absorbedInto = const <String>[];
   var sourceAbandoned = false;
 
+  /// While set, a head read throws it.
+  Object? headFailure;
+
   @override
   Future<String> headOpId() async {
     headReads++;
+    if (headFailure case final error?) {
+      throw error;
+    }
     return head;
   }
 

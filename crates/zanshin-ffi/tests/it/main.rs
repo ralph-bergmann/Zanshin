@@ -60,6 +60,7 @@ mod log_defaults_ffi;
 mod metaedit_duplicate_fix_ffi;
 mod movement_ffi;
 mod op_log_ffi;
+mod panic_log_ffi;
 mod push_ffi;
 mod push_remotes_ffi;
 mod rebase_ffi;

@@ -418,6 +418,9 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     } on ZanshinFfiException catch (error) {
       _log.warning('reading a gap\'s parents failed: ${error.code}');
       return false;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return false;
     }
     if (_disposed) {
       return false;
@@ -570,6 +573,9 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     } on ZanshinFfiException catch (error) {
       _staleUpdateError = error;
       _log.warning('updating the stale working copy failed: ${error.code}');
+      return;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
       return;
     } finally {
       _staleUpdating = false;
@@ -749,8 +755,12 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       return _done(action, result, plan: plan, absorbed: absorbed, dropped: dropped);
     } on ZanshinFfiException catch (error) {
       return _refused(action, error);
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      _finish();
+      return const GraphActionDisabled(GraphDisabledReason.closed);
     } catch (_) {
-      // A programming error (a closed handle, an interior NUL) must not leave the runner busy forever.
+      // A programming error (an interior NUL, say) must not leave the runner busy forever.
       _finish();
       rethrow;
     }
@@ -969,6 +979,9 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     } on ZanshinFfiException catch (error) {
       _log.warning('reading the op-log head failed: ${error.code}');
       return;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return;
     }
     var dropped = false;
     if (undo != null && identical(undo, _undoable) && undo.result?.newOpId != head) {
@@ -1083,6 +1096,9 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       if (!_disposed && !_queued) {
         _fail(error);
       }
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: nothing to show.
     } finally {
       _inFlight = false;
       if (_queued) {

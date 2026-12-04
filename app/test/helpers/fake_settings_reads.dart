@@ -46,7 +46,13 @@ class FakeSettingsReads implements SettingsRepoReads {
   Completer<void>? countGate;
 
   /// While set, a remote verb fails with it.
-  ZanshinFfiException? verbError;
+  Object? verbError;
+
+  /// While set, the remotes, the bookmarks, the revset counts and the revset members fail with it.
+  Object? readError;
+
+  /// While set, only the revset members fail with it.
+  Object? membersError;
 
   /// What an add warns.
   var addWarnings = const <ZanshinWarning>[];
@@ -57,6 +63,7 @@ class FakeSettingsReads implements SettingsRepoReads {
   @override
   Future<List<Remote>> remotes() async {
     remotesReads++;
+    _throwReadError();
     return List<Remote>.of(remoteList);
   }
 
@@ -104,11 +111,15 @@ class FakeSettingsReads implements SettingsRepoReads {
   Future<List<String>> remoteBookmarks(String remote) async => const <String>['main', 'dev', 'c++20'];
 
   @override
-  Future<List<String>> localBookmarks() async => const <String>['c++20', 'develop', 'main'];
+  Future<List<String>> localBookmarks() async {
+    _throwReadError();
+    return const <String>['c++20', 'develop', 'main'];
+  }
 
   @override
   Future<RevsetCounts> revsetCounts(List<String> expressions, {required int cap}) async {
     await countGate?.future;
+    _throwReadError();
     return RevsetCounts(
       <RevsetCount>[
         for (final String expression in expressions)
@@ -128,13 +139,24 @@ class FakeSettingsReads implements SettingsRepoReads {
   }
 
   @override
-  Future<List<RevsetMember>> revsetMembers(String revset) async =>
-      members[revset] ?? (throw const ZanshinFfiException('jj.revset_resolution_error', 'unscripted'));
+  Future<List<RevsetMember>> revsetMembers(String revset) async {
+    _throwReadError();
+    if (membersError case final error?) {
+      throw error;
+    }
+    return members[revset] ?? (throw const ZanshinFfiException('jj.revset_resolution_error', 'unscripted'));
+  }
+
+  void _throwReadError() {
+    if (readError case final error?) {
+      throw error;
+    }
+  }
 
   Future<List<ZanshinWarning>> _verb(String call, VoidCallback apply, [List<ZanshinWarning>? warnings]) async {
     verbs.add(call);
     await verbGate?.future;
-    final ZanshinFfiException? error = verbError;
+    final Object? error = verbError;
     if (error != null) {
       throw error;
     }

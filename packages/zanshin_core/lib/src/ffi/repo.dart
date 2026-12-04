@@ -25,6 +25,7 @@ import 'request_bytes.dart';
 ///
 /// Errors: `jj.path_not_found`, `jj.repo_not_found`.
 Uint8List zanshinRepoOpen(String path) {
+  rejectInteriorNul(path, 'path');
   final ffi.Pointer<Utf8> p = path.toNativeUtf8();
   try {
     return readToken(zanshin_repo_open(p.cast()));
@@ -141,8 +142,15 @@ Uint8List zanshinRepoClone({
 
 /// Allocates a cancel token for one network call (Story 9.52) — a fresh,
 /// non-zero id from the session-id space, registered until the call it is
-/// passed to ends.
+/// passed to ends; the caller releases it with [zanshinNetworkRelease] after the
+/// call, by whatever path the call ended.
 int zanshinNetworkToken() => zanshin_network_token();
+
+/// Releases [token] after its call ended: removes it when it is still
+/// registered and no running call holds it (a call that never reached its verb).
+/// Returns whether it removed one; an attached, unknown, released or `0` token
+/// is left alone (`false`).
+bool zanshinNetworkRelease(int token) => zanshin_network_release(token);
 
 /// Cancels the network call running — or about to run — under [token] (Story
 /// 9.52). Idempotent; a finished, unknown or `0` token is a no-op.
@@ -166,6 +174,7 @@ Uint8List zanshinRepoClose(int rawHandle) => readToken(zanshin_repo_close(rawHan
 /// Success values: `RepoKind.Jj`, `.Git`, `.Neither`, `.PathNotFound`.
 /// Errors: `jj.detect_failed` (filesystem I/O failure only).
 Uint8List zanshinRepoDetect(String path) {
+  rejectInteriorNul(path, 'path');
   final ffi.Pointer<Utf8> p = path.toNativeUtf8();
   try {
     return readToken(zanshin_repo_detect(p.cast()));
@@ -186,6 +195,7 @@ Uint8List zanshinRepoDetect(String path) {
 /// left (Story 9.57). A `watcher.io_error` comes after a successful
 /// conversion: the repository is complete and carries no `left_behind`.
 Uint8List zanshinRepoConvert(String path) {
+  rejectInteriorNul(path, 'path');
   final ffi.Pointer<Utf8> p = path.toNativeUtf8();
   try {
     return readToken(zanshin_repo_convert(p.cast()));

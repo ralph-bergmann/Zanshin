@@ -99,6 +99,7 @@ class OperationChangesModel extends ChangeNotifier {
   FileDiff? _focusedIgnoring;
   OpShow? _show;
   ZanshinFfiException? _error;
+  var _closed = false;
   var _summaries = const <String, ShowEntry>{};
   int? _selected;
   Diff? _files;
@@ -115,6 +116,9 @@ class OperationChangesModel extends ChangeNotifier {
 
   /// `opShow`'s refusal.
   ZanshinFfiException? get error => _error;
+
+  /// Whether the project closed before `opShow` answered.
+  bool get closed => _closed;
 
   /// The changed commits; empty without a commit section.
   List<OpChangedCommit> get changes => _show?.diff?.commits?.changes ?? const <OpChangedCommit>[];
@@ -354,6 +358,9 @@ class OperationChangesModel extends ChangeNotifier {
         _focusError = error;
         _notify();
       }
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: no diff to show.
     }
   }
 
@@ -469,6 +476,11 @@ class OperationChangesModel extends ChangeNotifier {
       _error = error;
       _notify();
       return;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      _closed = true;
+      _notify();
+      return;
     }
     if (_disposed) {
       return;
@@ -507,6 +519,9 @@ class OperationChangesModel extends ChangeNotifier {
       _notify();
     } on ZanshinFfiException catch (error) {
       _log.warning('show of the changed commits refused: ${error.code}');
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: the rows keep their commit ids.
     }
   }
 
@@ -573,6 +588,9 @@ class OperationChangesModel extends ChangeNotifier {
         if (serial == _serial) {
           _filesError = error;
         }
+        // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+      } on RepoHandleClosedError {
+        // The project closed: no files to show.
       }
       _notify();
     }());
@@ -841,6 +859,10 @@ class _OperationChangesList extends StatelessWidget {
     final OpShow? show = model.show;
     if (model.error case final ZanshinFfiException error?) {
       body = <Widget>[_Text(error.context ?? error.code, key: const ValueKey<String>('operation-changes-error'))];
+    } else if (model.closed) {
+      body = <Widget>[
+        _Text(context.l10n.operationChangesClosed, key: const ValueKey<String>('operation-changes-closed')),
+      ];
     } else if (show == null) {
       body = const <Widget>[];
     } else {

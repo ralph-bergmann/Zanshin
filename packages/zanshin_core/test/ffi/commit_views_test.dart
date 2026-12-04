@@ -19,6 +19,8 @@ import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs
 import 'package:zanshin_core/src/ffi/working_copy_status.dart' show FileChangeKind;
 import 'package:zanshin_core/src/worker/worker_response.dart';
 
+import 'plain_list.dart';
+
 /// An error envelope carrying [code].
 Uint8List errorEnvelope(String code, String context) => fbs.EnvelopeObjectBuilder(
   ok: false,
@@ -137,6 +139,9 @@ void main() {
       final ShowEntry entry = decodeShowViewEnvelope(bytes).single;
       expect(entry.parentTreeLabels, ['p1', 'base', 'p2']);
       expect(entry.treeLabels, ['own label']);
+      for (final List<String> list in [entry.parentTreeIds, entry.treeIds, entry.parentTreeLabels, entry.treeLabels]) {
+        expect(list, isPlainList);
+      }
     });
 
     test('an empty entry list decodes to an empty list, not an error', () {

@@ -50,6 +50,12 @@ class FakeGraphSearchSource implements GraphSearchSource {
   /// How many times `tags()` was read.
   var tagReads = 0;
 
+  /// While set, `bookmarks()` throws it.
+  Object? bookmarkFailure;
+
+  /// While set, `content` throws it.
+  Object? contentFailure;
+
   @override
   Future<RevsetCounts> revsetCounts(String operationId, List<String> expressions, {required int cap}) async {
     countCalls.add((operationId: operationId, expressions: expressions));
@@ -72,6 +78,9 @@ class FakeGraphSearchSource implements GraphSearchSource {
   @override
   Future<List<Bookmark>> bookmarks() async {
     bookmarkReads++;
+    if (bookmarkFailure case final error?) {
+      throw error;
+    }
     return bookmarkList;
   }
 
@@ -90,6 +99,9 @@ class FakeGraphSearchSource implements GraphSearchSource {
   @override
   Future<Map<String, GraphCommitContent>> content(String? operationId, List<String> commitIds) async {
     contentCalls.add(commitIds);
+    if (contentFailure case final error?) {
+      throw error;
+    }
     return <String, GraphCommitContent>{
       for (final String id in commitIds)
         if (foundContent[id] case final GraphCommitContent c) id: c,

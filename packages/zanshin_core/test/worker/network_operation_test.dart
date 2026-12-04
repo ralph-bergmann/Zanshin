@@ -24,6 +24,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/config.dart';
+import 'package:zanshin_core/src/ffi/diagnostics.dart';
 import 'package:zanshin_core/src/ffi/git_fetch_result.dart'
     show
         DefaultFetchRefs,
@@ -33,6 +34,7 @@ import 'package:zanshin_core/src/ffi/git_fetch_result.dart'
         decodeGitFetchResultEnvelopeInternal;
 import 'package:zanshin_core/src/ffi/git_push_result.dart';
 import 'package:zanshin_core/src/ffi/remote.dart' show decodeRemoteChangesEnvelopeInternal;
+import 'package:zanshin_core/src/ffi/repo.dart' show zanshinNetworkRelease, zanshinNetworkToken;
 import 'package:zanshin_core/src/worker/network_operation.dart';
 import 'package:zanshin_core/src/worker/repo_event.dart';
 import 'package:zanshin_core/src/worker/repo_handle.dart';
@@ -128,6 +130,44 @@ void main() {
       expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)), reason: 'the cancel killed the slow git');
       expect(await headOp(repo), before, reason: 'a cancelled fetch imports nothing');
       await fetch.cancel();
+    });
+
+    test('a fetch that fails before it reaches Rust leaves no cancel token registered', () async {
+      final RepoHandle repo = await repoWithOrigin('a');
+      // Session ids and tokens share one counter; this suite runs alone in the
+      // process (dart_test.yaml), so the fetch's token is the next id.
+      final String logDir = ZanshinDiagnosticsModule().zanshinDiagnostics()().logPath;
+      final Map<String, int> logged = _logSizes(logDir);
+      final marker = 'refused-remote-${DateTime.now().microsecondsSinceEpoch}';
+      final int before = zanshinNetworkToken();
+      late final int commandId;
+      // Past the calling side's guard: the helper's adapter refuses the remote.
+      final WorkerResponse response = await worker.sendRaw((id) {
+        commandId = id;
+        return GitFetchCommand(
+          commandId: id,
+          handleId: repo.handleId,
+          remotes: NamedFetchRemotes(['$marker\u0000']),
+          refs: const DefaultFetchRefs(),
+        );
+      });
+      expect(
+        () => decodeGitFetchResultEnvelopeInternal((response as BufferResult).bytes),
+        ffiError('internal.dispatch_error'),
+      );
+      final int after = zanshinNetworkToken();
+      expect(after, before + 2, reason: 'the fetch took exactly one id, so its token was ${before + 1}');
+      expect(zanshinNetworkRelease(before + 1), isFalse, reason: 'the worker released the fetch token');
+      expect(zanshinNetworkRelease(before), isTrue, reason: 'the test releases its own token');
+      expect(zanshinNetworkRelease(after), isTrue);
+
+      final List<String> lines = _logTail(logDir, logged).split('\n');
+      expect(
+        lines.where((line) => line.contains('helper failed for command $commandId: ArgumentError')),
+        isNotEmpty,
+        reason: 'the helper failure names the command and the error type',
+      );
+      expect(lines.where((line) => line.contains(marker)), isEmpty, reason: 'the refused remote stays out of the log');
     });
 
     test('a call on another repo does not wait for a fetch; one on the same repo does', () async {
@@ -477,3 +517,15 @@ void main() {
     });
   });
 }
+
+/// The size of every `zanshin.log*` file of the tracing sink's directory, by path.
+Map<String, int> _logSizes(String dir) => {
+  for (final FileSystemEntity entity in Directory(dir).listSync())
+    if (entity is File && entity.uri.pathSegments.last.startsWith('zanshin.log')) entity.path: entity.lengthSync(),
+};
+
+/// What the `zanshin.log*` files gained since [sizes] was taken.
+String _logTail(String dir, Map<String, int> sizes) => [
+  for (final String path in _logSizes(dir).keys)
+    String.fromCharCodes(File(path).readAsBytesSync().skip(sizes[path] ?? 0)),
+].join();

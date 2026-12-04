@@ -6,13 +6,14 @@
 //! - `.jj/repo/op_heads/heads/` — every committed jj operation writes here.
 //! - `.jj/working_copy/checkout` — updated on every working-copy change.
 //!
-//! Call [`Watcher::new`] to arm; receive [`WatcherEvent`]s on the returned
-//! [`Receiver`]. Drop the [`Watcher`] or call [`Watcher::stop`] to disarm.
+//! Call [`Watcher::new`] to arm; take [`WatcherEvent`]s from the returned
+//! [`PendingEvents`]. Drop the [`Watcher`] or call [`Watcher::stop`] to disarm.
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::mpsc::RecvTimeoutError;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use notify_debouncer_full::notify::{RecommendedWatcher, RecursiveMode};
@@ -67,9 +68,100 @@ enum WatchKind {
 /// Created via [`Watcher::new`]. Call [`Watcher::stop`] or drop to disarm.
 pub struct Watcher {
     // WHY: the Debouncer owns the background thread and the handler closure
-    // (which holds the SyncSender). Dropping it stops both OS watches and
-    // closes the sender side of the channel.
+    // (which holds the `Publisher`). Dropping it stops both OS watches and
+    // closes the `PendingEvents`.
     debouncer: Debouncer<RecommendedWatcher, RecommendedCache>,
+}
+
+/// The events a [`Watcher`] has seen and its consumer has not taken yet: at most one per kind.
+///
+/// A kind that fires again before the consumer takes it replaces its pending event — the
+/// op-heads change and the heartbeat keep the latest batch's paths, the error its latest
+/// message — so a busy consumer loses no kind and the watcher thread never blocks.
+#[derive(Debug, Default)]
+pub struct PendingEvents {
+    slots: Mutex<Slots>,
+    ready: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct Slots {
+    op_heads: Option<Vec<PathBuf>>,
+    heartbeat: Option<Vec<PathBuf>>,
+    error: Option<String>,
+    /// The watcher stopped: nothing new arrives.
+    closed: bool,
+}
+
+impl Slots {
+    fn is_empty(&self) -> bool {
+        self.op_heads.is_none() && self.heartbeat.is_none() && self.error.is_none()
+    }
+
+    fn take(&mut self) -> Vec<WatcherEvent> {
+        let op_heads = self.op_heads.take().map(|paths| WatcherEvent::OpHeadsChanged { paths });
+        let heartbeat = self
+            .heartbeat
+            .take()
+            .map(|paths| WatcherEvent::WorkingCopyHeartbeat { paths });
+        let error = self.error.take().map(|message| WatcherEvent::WatchError { message });
+        [op_heads, heartbeat, error].into_iter().flatten().collect()
+    }
+}
+
+impl PendingEvents {
+    fn slots(&self) -> MutexGuard<'_, Slots> {
+        // WHY into_inner: the slots hold plain values, so a panic elsewhere cannot leave them
+        // half-written, and the watcher thread must never panic.
+        self.slots.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn update(&self, write: impl FnOnce(&mut Slots)) {
+        write(&mut self.slots());
+        self.ready.notify_all();
+    }
+
+    fn close(&self) {
+        self.update(|slots| slots.closed = true);
+    }
+
+    /// Blocks until an event is pending, then takes every pending one (one per kind, op-heads
+    /// first). `None` once the watcher stopped and nothing is left.
+    pub fn recv(&self) -> Option<Vec<WatcherEvent>> {
+        let mut slots = self
+            .ready
+            .wait_while(self.slots(), |slots| slots.is_empty() && !slots.closed)
+            .unwrap_or_else(PoisonError::into_inner);
+        (!slots.is_empty()).then(|| slots.take())
+    }
+
+    /// [`Self::recv`] that waits at most `timeout`.
+    ///
+    /// # Errors
+    ///
+    /// [`RecvTimeoutError::Timeout`] when nothing arrived in time,
+    /// [`RecvTimeoutError::Disconnected`] once the watcher stopped and nothing is left.
+    pub fn recv_timeout(&self, timeout: Duration) -> Result<Vec<WatcherEvent>, RecvTimeoutError> {
+        let (mut slots, _) = self
+            .ready
+            .wait_timeout_while(self.slots(), timeout, |slots| slots.is_empty() && !slots.closed)
+            .unwrap_or_else(PoisonError::into_inner);
+        match (slots.is_empty(), slots.closed) {
+            (false, _) => Ok(slots.take()),
+            (true, true) => Err(RecvTimeoutError::Disconnected),
+            (true, false) => Err(RecvTimeoutError::Timeout),
+        }
+    }
+}
+
+/// The watcher thread's side of [`PendingEvents`]; dropping it (the debouncer drops its handler)
+/// closes them.
+struct Publisher(Arc<PendingEvents>);
+
+impl Drop for Publisher {
+    fn drop(&mut self) {
+        self.0.close();
+    }
 }
 
 fn classify(path: &Path, op_heads_dir: &Path, checkout_path: &Path) -> Option<WatchKind> {
@@ -80,14 +172,6 @@ fn classify(path: &Path, op_heads_dir: &Path, checkout_path: &Path) -> Option<Wa
     } else {
         None
     }
-}
-
-fn send_or_drop(tx: &SyncSender<WatcherEvent>, event: WatcherEvent) {
-    if let Err(mpsc::TrySendError::Full(_)) = tx.try_send(event) {
-        tracing::warn!("watcher channel full, dropping oldest");
-    }
-    // Disconnected (receiver gone): this send no-ops; the debouncer thread keeps
-    // running until the Watcher is dropped or stopped.
 }
 
 /// Resolve the jj repo directory, following the `.jj/repo` indirection.
@@ -109,10 +193,10 @@ fn resolve_repo_dir(jj_dir: &Path) -> Result<PathBuf, WatcherError> {
     }
 }
 
-// Route a debounced result to the channel. Extracted from the handler closure so
+// Route a debounced result to the pending events. Extracted from the handler closure so
 // the Err-arm (WatchError emission) is unit-testable without driving the OS
 // watcher. Runs on the debouncer's background thread → must never panic or block.
-fn handle(result: DebounceEventResult, op_heads_dir: &Path, checkout_path: &Path, tx: &SyncSender<WatcherEvent>) {
+fn handle(result: DebounceEventResult, op_heads_dir: &Path, checkout_path: &Path, pending: &PendingEvents) {
     match result {
         Ok(events) => {
             let mut op_paths: Vec<PathBuf> = Vec::new();
@@ -126,16 +210,21 @@ fn handle(result: DebounceEventResult, op_heads_dir: &Path, checkout_path: &Path
                     }
                 }
             }
-            if !op_paths.is_empty() {
-                send_or_drop(tx, WatcherEvent::OpHeadsChanged { paths: op_paths });
+            if op_paths.is_empty() && heartbeat_paths.is_empty() {
+                return;
             }
-            if !heartbeat_paths.is_empty() {
-                send_or_drop(tx, WatcherEvent::WorkingCopyHeartbeat { paths: heartbeat_paths });
-            }
+            pending.update(|slots| {
+                if !op_paths.is_empty() {
+                    slots.op_heads = Some(op_paths);
+                }
+                if !heartbeat_paths.is_empty() {
+                    slots.heartbeat = Some(heartbeat_paths);
+                }
+            });
         }
         Err(errors) => {
             let message = errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ");
-            send_or_drop(tx, WatcherEvent::WatchError { message });
+            pending.update(|slots| slots.error = Some(message));
         }
     }
 }
@@ -143,7 +232,7 @@ fn handle(result: DebounceEventResult, op_heads_dir: &Path, checkout_path: &Path
 impl Watcher {
     /// Start watching the jj repository at `repo_path`.
     ///
-    /// Returns `(watcher, receiver)`. Keep `watcher` alive while you need
+    /// Returns `(watcher, pending)`. Keep `watcher` alive while you need
     /// events, then drop it or call [`Self::stop`].
     ///
     /// # Errors
@@ -153,7 +242,7 @@ impl Watcher {
     /// cannot be canonicalized, e.g. it does not exist. Returns
     /// [`WatcherError::Notify`] if the OS watch cannot be armed (e.g. the
     /// `checkout` file is absent, or an OS watch limit is reached).
-    pub fn new(repo_path: &Path) -> Result<(Self, Receiver<WatcherEvent>), WatcherError> {
+    pub fn new(repo_path: &Path) -> Result<(Self, Arc<PendingEvents>), WatcherError> {
         // WHY: on macOS, callers may hold a /var/… path (tempfile, Finder) while
         // FSEvents delivers /private/var/… (the resolved canonical path). Canonicalize
         // repo_root — and, below, the actual watch targets — so the paths we classify
@@ -173,29 +262,30 @@ impl Watcher {
         // the dir (stable) rather than the file (atomically rewritten by jj).
         let checkout_path = jj_dir.join("working_copy").canonicalize()?.join("checkout");
 
-        let (tx, rx) = mpsc::sync_channel::<WatcherEvent>(256);
+        let pending = Arc::new(PendingEvents::default());
 
         let handler = {
             let op_heads_dir = op_heads_dir.clone();
             let checkout_path = checkout_path.clone();
-            move |result: DebounceEventResult| handle(result, &op_heads_dir, &checkout_path, &tx)
+            let publisher = Publisher(Arc::clone(&pending));
+            move |result: DebounceEventResult| handle(result, &op_heads_dir, &checkout_path, &publisher.0)
         };
 
         let mut debouncer = new_debouncer(Duration::from_millis(50), None, handler)?;
         debouncer.watch(&op_heads_dir, RecursiveMode::NonRecursive)?;
         debouncer.watch(&checkout_path, RecursiveMode::NonRecursive)?;
 
-        Ok((Self { debouncer }, rx))
+        Ok((Self { debouncer }, pending))
     }
 
-    /// Stop watching and close the event channel.
+    /// Stop watching and close the [`PendingEvents`].
     ///
     /// Blocks until the debouncer background thread exits (at most one tick,
-    /// ~12 ms). After this returns, the paired [`Receiver`] will return
-    /// `Err(RecvError)` once all buffered events are drained.
+    /// ~12 ms). After this returns, the paired [`PendingEvents`] answer `None`
+    /// once the events still pending are taken.
     pub fn stop(self) {
         // WHY: Debouncer::stop() joins the background thread (unlike plain drop,
-        // which only signals it). Joining guarantees the handler's SyncSender is
+        // which only signals it). Joining guarantees the handler's Publisher is
         // dropped before this function returns, so callers get a synchronous close.
         self.debouncer.stop();
     }
@@ -203,16 +293,14 @@ impl Watcher {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{self, Write};
     use std::path::PathBuf;
-    use std::sync::{mpsc, Arc, Mutex};
+    use std::sync::mpsc::RecvTimeoutError;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
-    use notify_debouncer_full::notify;
-    use tracing_subscriber::fmt::MakeWriter;
-    use tracing_subscriber::layer::SubscriberExt;
-    use tracing_subscriber::EnvFilter;
+    use notify_debouncer_full::{notify, DebouncedEvent};
 
-    use super::{classify, handle, send_or_drop, WatchKind, WatcherEvent};
+    use super::{classify, handle, PendingEvents, Publisher, WatchKind, WatcherEvent};
 
     #[test]
     fn classify_op_heads() {
@@ -237,78 +325,89 @@ mod tests {
         assert!(classify(&p, &op, &ck).is_none());
     }
 
-    // Capture tracing output so the channel-full warn can be asserted. Mirrors the
-    // `Recorder`/`run_scoped` test helper in `logging.rs` / `tracing_init.rs`.
-    #[derive(Clone, Default)]
-    struct Recorder(Arc<Mutex<Vec<u8>>>);
-    impl Recorder {
-        fn contents(&self) -> String {
-            String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
-        }
-    }
-    impl Write for Recorder {
-        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-    impl<'a> MakeWriter<'a> for Recorder {
-        type Writer = Recorder;
-        fn make_writer(&'a self) -> Self::Writer {
-            self.clone()
-        }
-    }
-    fn run_scoped(body: impl FnOnce()) -> String {
-        let rec = Recorder::default();
-        let subscriber = tracing_subscriber::registry().with(EnvFilter::new("trace")).with(
-            tracing_subscriber::fmt::layer()
-                .with_ansi(false)
-                .with_writer(rec.clone()),
-        );
-        tracing::subscriber::with_default(subscriber, body);
-        rec.contents()
+    /// One debounced batch of events on `paths`.
+    fn batch(paths: &[&PathBuf]) -> Vec<DebouncedEvent> {
+        let event = paths
+            .iter()
+            .fold(notify::Event::new(notify::EventKind::Any), |event, path| {
+                event.add_path((*path).clone())
+            });
+        vec![DebouncedEvent::new(event, Instant::now())]
     }
 
     #[test]
-    fn send_or_drop_fills_then_drops_and_warns() {
-        let (tx, rx) = mpsc::sync_channel::<WatcherEvent>(1);
-        let logs = run_scoped(|| {
-            // First send succeeds.
-            send_or_drop(&tx, WatcherEvent::WatchError { message: "a".into() });
-            // Second is dropped (channel full) — must not panic, and must warn.
-            send_or_drop(&tx, WatcherEvent::WatchError { message: "b".into() });
-        });
-        // Only the first event is in the channel (the second was dropped).
-        assert!(matches!(rx.recv().unwrap(), WatcherEvent::WatchError { .. }));
-        assert!(rx.try_recv().is_err());
-        // AC 9 / AC 16: the verbatim warn text fired (grep-stability contract).
-        assert!(
-            logs.contains("watcher channel full, dropping oldest"),
-            "expected channel-full warn, got logs: {logs:?}"
-        );
-    }
-
-    #[test]
-    fn send_or_drop_disconnected_does_not_panic() {
-        let (tx, rx) = mpsc::sync_channel::<WatcherEvent>(1);
-        drop(rx);
-        send_or_drop(&tx, WatcherEvent::WatchError { message: "gone".into() });
-    }
-
-    #[test]
-    fn handle_err_emits_watch_error() {
-        // Drives the handler's Err-arm directly (the only producer of WatchError),
-        // which the OS-watcher integration tests cannot deterministically reach.
-        let (tx, rx) = mpsc::sync_channel::<WatcherEvent>(4);
+    fn a_busy_consumer_gets_one_event_per_kind_with_the_latest_values() {
+        let pending = PendingEvents::default();
         let op = PathBuf::from("/r/.jj/repo/op_heads/heads");
         let ck = PathBuf::from("/r/.jj/working_copy/checkout");
-        handle(Err(vec![notify::Error::generic("boom")]), &op, &ck, &tx);
-        match rx.recv().unwrap() {
-            WatcherEvent::WatchError { message } => assert!(message.contains("boom")),
-            other => panic!("expected WatchError, got {other:?}"),
+        for _ in 0..300 {
+            handle(Ok(batch(&[&ck])), &op, &ck, &pending);
         }
+        handle(Ok(batch(&[&op.join("abc")])), &op, &ck, &pending);
+        handle(Err(vec![notify::Error::generic("first")]), &op, &ck, &pending);
+        handle(Err(vec![notify::Error::generic("second")]), &op, &ck, &pending);
+        let events = pending.recv_timeout(Duration::ZERO).expect("pending events");
+        let op_heads = events
+            .iter()
+            .filter(|e| matches!(e, WatcherEvent::OpHeadsChanged { .. }))
+            .count();
+        let heartbeats = events
+            .iter()
+            .filter(|e| matches!(e, WatcherEvent::WorkingCopyHeartbeat { .. }))
+            .count();
+        let errors: Vec<&str> = events
+            .iter()
+            .filter_map(|e| match e {
+                WatcherEvent::WatchError { message } => Some(message.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(op_heads, 1, "the op-heads change is kept");
+        assert_eq!(heartbeats, 1, "heartbeats collapse into one");
+        assert_eq!(errors.len(), 1, "errors collapse into one");
+        assert!(errors[0].contains("second"), "the latest message wins: {errors:?}");
+    }
+
+    #[test]
+    fn a_kind_keeps_the_paths_of_its_latest_batch() {
+        let pending = PendingEvents::default();
+        let op = PathBuf::from("/r/.jj/repo/op_heads/heads");
+        let ck = PathBuf::from("/r/.jj/working_copy/checkout");
+        handle(Ok(batch(&[&op.join("old")])), &op, &ck, &pending);
+        handle(Ok(batch(&[&op.join("new"), &ck])), &op, &ck, &pending);
+        // A batch with no watched path leaves the pending events as they are.
+        handle(Ok(batch(&[&PathBuf::from("/r/elsewhere")])), &op, &ck, &pending);
+        let events = pending.recv().expect("pending events");
+        assert!(
+            matches!(&events[..], [
+                WatcherEvent::OpHeadsChanged { paths: op_paths },
+                WatcherEvent::WorkingCopyHeartbeat { paths: heartbeat_paths },
+            ] if *op_paths == [op.join("new")] && *heartbeat_paths == [ck.clone()]),
+            "{events:?}"
+        );
+        assert!(matches!(
+            pending.recv_timeout(Duration::ZERO),
+            Err(RecvTimeoutError::Timeout)
+        ));
+    }
+
+    #[test]
+    fn closed_events_still_hand_out_what_is_pending_then_disconnect() {
+        let pending = Arc::new(PendingEvents::default());
+        let op = PathBuf::from("/r/.jj/repo/op_heads/heads");
+        let ck = PathBuf::from("/r/.jj/working_copy/checkout");
+        let publisher = Publisher(Arc::clone(&pending));
+        handle(Err(vec![notify::Error::generic("boom")]), &op, &ck, &publisher.0);
+        drop(publisher);
+        let events = pending.recv().expect("the pending error");
+        assert!(
+            matches!(&events[..], [WatcherEvent::WatchError { message }] if message.contains("boom")),
+            "{events:?}"
+        );
+        assert!(pending.recv().is_none(), "nothing pending after the close");
+        assert!(matches!(
+            pending.recv_timeout(Duration::ZERO),
+            Err(RecvTimeoutError::Disconnected)
+        ));
     }
 }

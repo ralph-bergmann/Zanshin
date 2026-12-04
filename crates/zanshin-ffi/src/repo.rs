@@ -11,7 +11,7 @@
 use core::ffi::c_char;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::Receiver;
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
 use flatbuffers::{FlatBufferBuilder, VerifierOptions};
@@ -39,7 +39,7 @@ use crate::envelope_generated::zanshin::ffi as fbs;
 use crate::events;
 use crate::ffi_strings::{cstr_to_string, vec_into_token, ZanshinBuf};
 use crate::handle::{handle_drop, handle_from_raw, handle_into_raw};
-use crate::watcher::{Watcher, WatcherError, WatcherEvent};
+use crate::watcher::{PendingEvents, Watcher, WatcherError};
 
 // ── Error mapping ─────────────────────────────────────────────────────────────
 
@@ -570,13 +570,20 @@ pub(crate) struct RepoSession {
     pub(crate) session_id: u64,
 }
 
+// WHY: a handle moves between OS threads — the worker's network scheduler hands it to a helper
+// isolate for one call — so a session holding a field that is not `Send` must not compile.
+const _: () = {
+    const fn assert_send<T: Send>() {}
+    assert_send::<RepoSession>();
+};
+
 impl RepoSession {
-    /// Tear down the watcher and its dispatch thread, in that order (AC 8):
-    /// `Watcher::stop()` joins the debouncer thread first (Story 3.5 chose
-    /// `stop()` over bare drop precisely so this is synchronous), which drops
-    /// the `SyncSender` and lets the dispatch thread's `recv()` loop see
-    /// disconnect and exit; joining it then blocks until that happens. After
-    /// this returns, no Rust thread for this repo can invoke the event sink.
+    /// Tear down the watcher and its dispatch thread, in that order:
+    /// `Watcher::stop()` joins the debouncer thread first (`stop()` over bare
+    /// drop precisely so this is synchronous), which closes the
+    /// `PendingEvents` and lets the dispatch thread's `recv()` loop end once
+    /// it took what was pending; joining it then blocks until that happens.
+    /// After this returns, no Rust thread for this repo can invoke the event sink.
     fn close(&mut self) {
         if let Some(watcher) = self.watcher.take() {
             watcher.stop();
@@ -598,14 +605,16 @@ fn map_watcher_err(e: &WatcherError) -> FfiErrorObj {
 
 /// Spawn the per-session dispatch thread (AC 7).
 ///
-/// Blocking `recv()` loop: each [`WatcherEvent`] is serialised to a
-/// `FlatBuffers` `Envelope` tagged with the session's process-unique
-/// `session_id` (the ABA-safe correlation id — never the raw handle) and
-/// forwarded to the process-global event sink. Exits on `RecvError` (the
-/// channel disconnected because the `Watcher` was stopped/dropped).
+/// Blocking `recv()` loop: it takes whatever the watcher has pending (one
+/// [`WatcherEvent`] per kind), serialises each to a `FlatBuffers` `Envelope`
+/// tagged with the session's process-unique `session_id` (the ABA-safe
+/// correlation id — never the raw handle) and forwards it to the
+/// process-global event sink. A kind that fires while the sink is busy waits
+/// in its slot, so no kind is lost. Exits once the `Watcher` was
+/// stopped/dropped and nothing is pending.
 /// Panic-proof: no `unwrap`/`expect` in the loop body, so nothing can unwind
 /// toward the `extern "C"` boundary.
-fn spawn_dispatch_thread(session_id: u64, rx: Receiver<WatcherEvent>) -> std::io::Result<JoinHandle<()>> {
+fn spawn_dispatch_thread(session_id: u64, pending: Arc<PendingEvents>) -> std::io::Result<JoinHandle<()>> {
     // WHY thread::Builder instead of thread::spawn: bare `spawn` PANICS on OS
     // spawn failure — a panic source on an FFI-reachable path (forbidden); the
     // Builder returns the error so arm_session_with can map it to watcher.io_error
@@ -613,8 +622,10 @@ fn spawn_dispatch_thread(session_id: u64, rx: Receiver<WatcherEvent>) -> std::io
     thread::Builder::new()
         .name("zanshin-event-dispatch".to_owned())
         .spawn(move || {
-            while let Ok(event) = rx.recv() {
-                events::dispatch(events::watcher_event_to_envelope(session_id, &event));
+            while let Some(batch) = pending.recv() {
+                for event in &batch {
+                    events::dispatch(events::watcher_event_to_envelope(session_id, event));
+                }
             }
         })
 }
@@ -638,8 +649,10 @@ fn next_session_id() -> u64 {
 /// The token is a fresh id from the session-id space (never `0`, never reused, never a live
 /// session's id), registered until the call it is passed to ends; `zanshin_network_cancel`
 /// cancels it. A clone uses its token as the new session's id, so the caller can route the
-/// clone's progress before the clone returns. A token that is never passed to a call stays
-/// registered (a few bytes) until the process ends.
+/// clone's progress before the clone returns. The caller that allocated the token releases it
+/// with `zanshin_network_release` once the call has ended, whatever the outcome: a call that
+/// refused before it reached the verb, or a token never passed to a call, stays registered
+/// until then.
 ///
 /// Infallible: returns `0` (no token) only if the allocation panicked.
 #[no_mangle]
@@ -670,6 +683,20 @@ pub extern "C" fn zanshin_network_cancel(token: u64) {
     let _ = std::panic::catch_unwind(|| zanshin_jj::cancel::cancel(token));
 }
 
+/// Release a token from `zanshin_network_token` once the call it was passed to has ended.
+///
+/// Removes the token when it is still registered and no running call holds it — the call refused
+/// before it reached the verb (a request the reader rejects), or the caller never made the call.
+/// A call that reached its verb removed the token itself when it ended. Returns whether it
+/// removed one; an attached (still running), unknown, already released or `0` token is left
+/// alone (`false`). A cancel of a released token is a no-op. Callable from any thread.
+///
+/// Infallible and `catch_unwind`-wrapped, like `zanshin_network_cancel`; `false` if it panicked.
+#[no_mangle]
+pub extern "C" fn zanshin_network_release(token: u64) -> bool {
+    std::panic::catch_unwind(|| zanshin_jj::cancel::release(token)).unwrap_or(false)
+}
+
 /// Construct a [`RepoSession`] for `repo`, arm its filesystem watcher, and spawn the per-session
 /// dispatch thread — all before returning (AR-G-5: "watcher must start before the wrapper
 /// returns").
@@ -689,7 +716,7 @@ pub extern "C" fn zanshin_network_cancel(token: u64) {
 fn arm_session_with(
     repo: Repo,
     session_id: u64,
-    spawn: impl FnOnce(u64, Receiver<WatcherEvent>) -> std::io::Result<JoinHandle<()>>,
+    spawn: impl FnOnce(u64, Arc<PendingEvents>) -> std::io::Result<JoinHandle<()>>,
 ) -> Result<(u64, u64), FfiErrorObj> {
     let repo_path = repo.workspace_root().to_path_buf();
     let raw = handle_into_raw(RepoSession {
@@ -698,7 +725,7 @@ fn arm_session_with(
         dispatch: None,
         session_id,
     });
-    let (watcher, rx) = match Watcher::new(&repo_path) {
+    let (watcher, pending) = match Watcher::new(&repo_path) {
         Ok(pair) => pair,
         Err(e) => {
             // SAFETY: raw is the exact pointer handle_into_raw produced above
@@ -708,7 +735,7 @@ fn arm_session_with(
             return Err(map_watcher_err(&e));
         }
     };
-    let dispatch = match spawn(session_id, rx) {
+    let dispatch = match spawn(session_id, pending) {
         Ok(handle) => handle,
         Err(e) => {
             // Synchronous close (joins the debouncer thread) before reclaiming
@@ -998,9 +1025,10 @@ pub unsafe extern "C" fn zanshin_repo_clone(data: *const u8, len: usize) -> *mut
 /// `handle` must be a value previously returned by a successful `zanshin_repo_open`,
 /// `zanshin_repo_init`, or `zanshin_repo_clone` call that has not yet been closed.
 /// Passing a freed non-zero handle is undefined behaviour; the Dart contract is to
-/// null the local handle after `close`. There is no handle table in Rust (AD-2,
-/// single-isolate), but the Dart worker's Model-A `handleId` table (Story 3.9) removes
-/// the mapping on close, so a stale handle never reaches Rust. The repo handle is a warm
+/// null the local handle after `close`. There is no handle table in Rust (one isolate at a
+/// time per handle: the worker, or a helper isolate its network scheduler hands the handle
+/// to exclusively), but the Dart worker's `handleId` table removes the mapping on close, so
+/// a stale handle never reaches Rust. The repo handle is a warm
 /// loader, not a state cache — reads re-resolve to head (ADR-0002).
 /// *(2026-09-30, Story 4.10: `zanshin_commit_contents` is a pinned read — it answers at
 /// the caller-supplied operation and returns commit-intrinsic values only; see the ADR-0002
@@ -1021,11 +1049,13 @@ pub unsafe extern "C" fn zanshin_repo_close(handle: u64) -> *mut ZanshinBuf {
         }
         // SAFETY: handle is a non-zero value that originated from arm_session_with's
         // handle_into_raw in zanshin_repo_open/init/clone/convert (a Box<RepoSession>
-        // leaked to Dart). The single-isolate model (AD-2) guarantees no concurrent
-        // access. The Dart worker removes the handleId mapping on close (Model A,
-        // Story 3.9), and the explicit close + Dart Finalizer backstop fire at most
-        // once, so a freed handle is not re-passed. `close()` stops the watcher (joins
-        // the debouncer thread) and joins the dispatch thread (AC 8) before the
+        // leaked to Dart). One isolate at a time uses a handle: the worker, or the helper
+        // isolate its network scheduler hands the handle to exclusively for one call (the
+        // close queues behind that call), so nothing else touches it concurrently; the
+        // session is `Send` (checked at compile time next to the struct). The Dart worker
+        // removes the handleId mapping on close, and the explicit close + Dart Finalizer
+        // backstop fire at most once, so a freed handle is not re-passed. `close()` stops
+        // the watcher (joins the debouncer thread) and joins the dispatch thread before the
         // reclaimed `Box<RepoSession>` — and the repo it owns — is dropped.
         if let Some(session) = unsafe { handle_from_raw::<RepoSession>(handle as *mut RepoSession) } {
             session.close();

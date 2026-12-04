@@ -188,7 +188,7 @@ WarnedList<String> decodeGitPushRemotesEnvelopeInternal(Uint8List bytes) {
   if (names == null) {
     throw const ZanshinFfiException('ffi.unknown', 'GitPushRemotes payload is missing its names');
   }
-  return WarnedList(names, decodeEnvelopeWarningsInternal(env));
+  return WarnedList(List.unmodifiable(names), decodeEnvelopeWarningsInternal(env));
 }
 
 /// Decode a `GitFetchRemotes` `Envelope` buffer into the remote names, in
@@ -215,7 +215,7 @@ WarnedList<String> decodeGitFetchRemotesEnvelopeInternal(Uint8List bytes) {
   if (names == null) {
     throw const ZanshinFfiException('ffi.unknown', 'GitFetchRemotes payload is missing its names');
   }
-  return WarnedList(names, decodeEnvelopeWarningsInternal(env));
+  return WarnedList(List.unmodifiable(names), decodeEnvelopeWarningsInternal(env));
 }
 
 /// Decode a `RemoteChanges` `Envelope` buffer into the changed refs —

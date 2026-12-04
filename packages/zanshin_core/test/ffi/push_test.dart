@@ -20,6 +20,8 @@ import 'package:zanshin_core/src/ffi/repo.dart';
 import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 
+import 'plain_list.dart';
+
 final Matcher _unknown = throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'ffi.unknown'));
 
 void main() {
@@ -131,6 +133,9 @@ void main() {
       expect(r.failure!.message, 'Failed to push some bookmarks');
       expect(r.failure!.hint, 'h');
       expect(r.warnings.single.code, ZanshinWarningCode.pushRefSkipped);
+      for (final List<String> list in [r.hints, tag.rejection!.reasons, tag.rejection!.hints]) {
+        expect(list, isPlainList);
+      }
     });
 
     test('Story 11.30: the sign plan decodes both lists; absent it is null', () {

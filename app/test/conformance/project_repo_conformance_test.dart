@@ -17,7 +17,7 @@ import '../helpers/fake_projects.dart';
 
 /// What a [RepoHandle] call after its close throws.
 final Matcher _closed = throwsA(
-  isA<StateError>().having((e) => e.message, 'message', 'RepoHandle is already closed'),
+  isA<RepoHandleClosedError>().having((e) => e.message, 'message', 'RepoHandle is already closed'),
 );
 
 void main() {

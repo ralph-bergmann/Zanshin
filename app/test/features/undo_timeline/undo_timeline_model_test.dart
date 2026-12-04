@@ -243,7 +243,7 @@ void main() {
   });
 }
 
-/// [FakeTimelineSource] whose read throws a [StateError] (a closed handle) while [fail] is set.
+/// [FakeTimelineSource] whose read throws a [RepoHandleClosedError] while [fail] is set.
 class _ThrowingSource extends FakeTimelineSource {
   _ThrowingSource(super.operations);
 
@@ -252,7 +252,7 @@ class _ThrowingSource extends FakeTimelineSource {
   @override
   Future<List<Operation>> opLog({required int limit}) {
     if (fail) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return super.opLog(limit: limit);
   }

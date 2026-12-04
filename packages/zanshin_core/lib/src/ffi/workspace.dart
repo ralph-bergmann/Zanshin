@@ -408,8 +408,8 @@ WorkspaceRemoveResult decodeWorkspaceRemoveEnvelopeInternal(Uint8List bytes) {
   }
   return WorkspaceRemoveResult(
     mutation: decodeMutationResultInternal(payload.mutation),
-    gitWorktreesRemoved: payload.gitWorktreesRemoved ?? const [],
-    directoriesRemoved: payload.directoriesRemoved ?? const [],
+    gitWorktreesRemoved: List.unmodifiable(payload.gitWorktreesRemoved ?? const <String>[]),
+    directoriesRemoved: List.unmodifiable(payload.directoriesRemoved ?? const <String>[]),
     warnings: decodeEnvelopeWarningsInternal(env),
   );
 }

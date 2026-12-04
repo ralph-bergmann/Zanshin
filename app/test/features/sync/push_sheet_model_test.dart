@@ -308,6 +308,58 @@ void main() {
     });
   });
 
+  group('a closed handle ends each call quietly', () {
+    test('at load: ready, no plan error', () async {
+      final (PushSheetModel model, _, _) = await _sheet(configure: (sync) => sync.namesError = RepoHandleClosedError());
+      expect(model.phase, PushSheetPhase.ready);
+      expect(model.planError, isNull);
+    });
+
+    test('at the plans: ready, no plan error', () async {
+      final (PushSheetModel model, _, _) = await _sheet(
+        configure: (sync) =>
+            sync.pushAnswer = (request) => request.changes.isEmpty ? throw RepoHandleClosedError() : _plans(request),
+      );
+      expect(model.phase, PushSheetPhase.ready);
+      expect(model.planError, isNull);
+    });
+
+    test("at the change's plan: ready, no change error", () async {
+      final (PushSheetModel model, _, _) = await _sheet(
+        configure: (sync) =>
+            sync.pushAnswer = (request) => request.changes.isNotEmpty ? throw RepoHandleClosedError() : _plans(request),
+      );
+      expect(model.phase, PushSheetPhase.ready);
+      expect(model.changeError, isNull);
+    });
+
+    test('at the check: no longer checking, no check error', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+      sync.pushAnswer = (_) => throw RepoHandleClosedError();
+      model.setMode(model.mode == PushMode.all ? PushMode.tracked : PushMode.all);
+      await pumpEventQueue();
+      expect(model.checking, isFalse);
+      expect(model.checkError, isNull);
+    });
+
+    test('at the push: ready, no push error', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+      sync.pushAnswer = (request) => request.dryRun ? _plans(request) : throw RepoHandleClosedError();
+      await model.push();
+      expect(model.phase, PushSheetPhase.ready);
+      expect(model.pushError, isNull);
+    });
+
+    test('at a fix-it: not fixing, no text on the row', () async {
+      final (PushSheetModel model, _, _) = await _sheet(
+        configure: (sync) => sync.trackError = RepoHandleClosedError(),
+      );
+      await model.track(_main, 'main@origin');
+      expect(model.fixing, isNull);
+      expect(model.fixErrorOf(_main), isNull);
+    });
+  });
+
   test("a default remote no remote carries passes no --remote and shows jj's refusal", () async {
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
       configure: (sync) => sync

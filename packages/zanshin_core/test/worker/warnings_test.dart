@@ -23,6 +23,7 @@ import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/bookmark.dart';
 import 'package:zanshin_core/src/ffi/commit_views.dart';
 import 'package:zanshin_core/src/ffi/config.dart';
+import 'package:zanshin_core/src/ffi/diff.dart' show HunkLine;
 import 'package:zanshin_core/src/ffi/file.dart';
 import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
 import 'package:zanshin_core/src/ffi/mutation_result.dart';
@@ -270,6 +271,23 @@ void main() {
 
       expect(_codes(warnings), [ZanshinWarningCode.configAliasInvalid]);
       expect(warnings.single.message, startsWith('Failed to load `revset-aliases.bad(`: '));
+      await handle.close();
+    });
+
+    test('diff_lines_carries_the_calls_warnings', () async {
+      final RepoHandle handle = await initWithRepoConfig("[revset-aliases]\n'bad(' = 'x'\n");
+      File('$root/f.txt').writeAsStringSync('a\nb\n');
+
+      final List<HunkLine> lines = await handle.diffLines(path: 'f.txt', start: 0, end: 2);
+
+      expect(
+        lines,
+        isA<WarnedList<HunkLine>>().having(
+          (l) => _codes(l.warnings),
+          'warning codes',
+          [ZanshinWarningCode.configAliasInvalid],
+        ),
+      );
       await handle.close();
     });
 

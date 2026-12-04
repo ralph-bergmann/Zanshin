@@ -21,7 +21,8 @@ use zanshin_ffi::fbs;
 use zanshin_ffi::ffi_strings::{zanshin_buffer_free_token, ZanshinBuf};
 use zanshin_ffi::push::zanshin_git_push;
 use zanshin_ffi::repo::{
-    zanshin_network_cancel, zanshin_network_token, zanshin_repo_clone, zanshin_repo_close, zanshin_repo_open,
+    zanshin_network_cancel, zanshin_network_release, zanshin_network_token, zanshin_repo_clone, zanshin_repo_close,
+    zanshin_repo_open,
 };
 use zanshin_ffi::{FFI_INVALID_ARGUMENT, FFI_INVALID_HANDLE, FFI_NULL_POINTER, JJ_CANCELLED, JJ_INVALID_INPUT};
 
@@ -357,6 +358,59 @@ fn network_tokens_are_fresh_and_cancelling_an_unknown_one_is_a_no_op() {
     zanshin_network_cancel(u64::MAX);
     zanshin_network_cancel(first);
     zanshin_network_cancel(first);
+}
+
+/// A push the request reader refuses never reaches its verb, so its token stays registered until
+/// the caller releases it; a token a finished call removed, `0` and an unknown one release
+/// nothing.
+#[test]
+fn releasing_a_token_removes_only_one_no_call_holds() {
+    assert!(!zanshin_network_release(0));
+    assert!(!zanshin_network_release(u64::MAX));
+
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (_src, bare) = remote(tmp.path());
+    let root = pushable(tmp.path(), &bare);
+    let (handle, _) = open(&root);
+    let push_with = |token: u64, kind: fbs::RequestKind| {
+        let mut b = FlatBufferBuilder::new();
+        let req = fbs::GitPushRequest::create(
+            &mut b,
+            &fbs::GitPushRequestArgs {
+                kind,
+                cancel_token: token,
+                dry_run: true,
+                ..Default::default()
+            },
+        );
+        b.finish(req, None);
+        push(handle, b.finished_data())
+    };
+
+    let refused = zanshin_network_token();
+    let bytes = push_with(refused, fbs::RequestKind::GitFetch);
+    assert_eq!(
+        envelope(&bytes).error().and_then(|e| e.code()),
+        Some(FFI_INVALID_ARGUMENT)
+    );
+    assert!(
+        zanshin_network_release(refused),
+        "the refused call left its token behind"
+    );
+    assert!(!zanshin_network_release(refused), "a released token is gone");
+
+    let answered = zanshin_network_token();
+    let bytes = push_with(answered, fbs::RequestKind::GitPush);
+    assert!(
+        envelope(&bytes).ok(),
+        "{:?}",
+        envelope(&bytes).error().and_then(|e| e.context())
+    );
+    assert!(
+        !zanshin_network_release(answered),
+        "the finished call removed its token"
+    );
+    close(handle);
 }
 
 /// Story 9.52: a clone with a token uses it as the new session's id, so its progress events —

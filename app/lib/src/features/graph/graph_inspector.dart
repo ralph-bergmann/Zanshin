@@ -1355,6 +1355,9 @@ class InspectorViewModel extends ChangeNotifier {
         _focusError = error;
         _notify();
       }
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: nothing to show.
     }
   }
 
@@ -1364,6 +1367,9 @@ class InspectorViewModel extends ChangeNotifier {
       return await details.diff(commitId, summary: true);
     } on ZanshinFfiException catch (error) {
       _log.warning('summary diff refused: ${error.code}');
+      return null;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
       return null;
     }
   }
@@ -1614,6 +1620,9 @@ class InspectorViewModel extends ChangeNotifier {
       combined = (await details.squashPlan(squash)).combinedDescription;
     } on ZanshinFfiException catch (error) {
       _log.warning('squashPlan refused: ${error.code}');
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return;
     }
     if (_disposed) {
       return;
@@ -1720,6 +1729,9 @@ class InspectorViewModel extends ChangeNotifier {
         _error = error;
         _clearDiff();
       }
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: nothing to show.
     } finally {
       if (serial == _serial) {
         _loading = false;
@@ -1790,6 +1802,9 @@ class InspectorViewModel extends ChangeNotifier {
       return await details.changeActions(changeId);
     } on ZanshinFfiException catch (error) {
       _log.warning('changeActions refused: ${error.code}');
+      return null;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
       return null;
     }
   }

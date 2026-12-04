@@ -400,6 +400,28 @@ void main() {
       expect(rig.model.badge, isNull);
     });
 
+    _rigTest('a closed handle: the fetch, the poll and the remote reads end with no toast', (tester) async {
+      final rig = _Rig();
+      await tester.pump();
+      rig.sync.changes['origin'] = <RemoteRefChange>[_change('main')];
+      await rig.model.poll();
+      expect(rig.model.badge, 1);
+
+      rig.sync.fetchAnswer = () => throw RepoHandleClosedError();
+      await rig.model.fetch();
+      expect(rig.toasts.current, isNull);
+      expect(rig.model.canFetch, isTrue, reason: 'no longer busy');
+
+      rig.sync.changesError = RepoHandleClosedError();
+      await rig.model.poll();
+      expect(rig.model.badge, 1, reason: 'the findings stay');
+
+      rig.sync.namesError = RepoHandleClosedError();
+      await rig.model.reloadRemotes();
+      expect(rig.toasts.current, isNull);
+      expect(rig.model.canFetch, isTrue, reason: 'the remotes stay as they were');
+    });
+
     _rigTest('a failing tick is silent and leaves the badge; the next tick runs', (tester) async {
       final rig = _Rig();
       final Map<String, List<RemoteRefChange>> changes = rig.sync.changes;
@@ -1012,10 +1034,19 @@ void main() {
         expect(quiet.toasts.current, isNull);
       });
 
+      _rigTest('a closed handle: false, no toast, no longer busy', (tester) async {
+        final rig = _Rig();
+        await tester.pump();
+        rig.sync.pushAnswer = (_) => throw RepoHandleClosedError();
+        expect(await rig.model.pushNow(request), isFalse);
+        expect(rig.toasts.current, isNull);
+        expect(rig.model.canPush, isTrue, reason: 'no longer busy');
+      });
+
       _rigTest('any other error: false and the error toast', (tester) async {
         final rig = _Rig();
         await tester.pump();
-        rig.sync.pushAnswer = (_) => throw StateError('RepoHandle is already closed');
+        rig.sync.pushAnswer = (_) => throw StateError('a programming error');
         expect(await rig.model.pushNow(request), isFalse);
         expect(rig.toasts.current?.tone, ZsToastTone.error);
         expect(rig.model.canPush, isTrue, reason: 'no longer busy');

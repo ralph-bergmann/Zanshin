@@ -398,7 +398,10 @@ class ZanshinWorker {
   /// and ride a refusal's [ZanshinFfiException] too. Throws
   /// [ZanshinFfiException] on FFI errors (`jj.repo_not_found` /
   /// `jj.path_not_found`). Throws [StateError] synchronously after [close].
+  /// Throws [ArgumentError] if [path] contains an interior NUL (U+0000).
   Future<OpenedRepoHandle> openRepo(String path) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNul(path, 'path');
     final WorkerResponse response = await _sendCommand(
       OpenRepoCommand(commandId: _correlator.allocateId(), path: path),
     );
@@ -621,6 +624,9 @@ class ZanshinWorker {
     final WorkerResponse response = await _sendCommand(
       CloseRepoCommand(commandId: _correlator.allocateId(), handleId: handleId),
     );
+    // Replies are FIFO: every reply sent before the close is in by now, and one
+    // of them may have recorded a precondition again.
+    _lastPreconditions.remove(handleId);
     switch (response) {
       case BufferResult(:final Uint8List bytes):
         final env = fbs.Envelope(bytes);
@@ -661,7 +667,10 @@ class ZanshinWorker {
   /// Throws [ZanshinFfiException] on FFI errors (e.g. `ffi.invalid_handle`,
   /// `jj.change_not_found`). Completes with a [StateError] after [close] (this
   /// method is `async`, so the close-guard error is delivered via the Future).
+  /// Throws [ArgumentError] if [changeId] contains an interior NUL (U+0000).
   Future<repo_ffi_change.Change> getChange(int handleId, String changeId) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNul(changeId, 'changeId');
     final Uint8List bytes = await send(
       GetChangeCommand(commandId: _correlator.allocateId(), handleId: handleId, changeId: changeId),
     );
@@ -935,7 +944,10 @@ class ZanshinWorker {
   /// suggestion from the consent-gated ancestor walk (FR-JJ-14).
   ///
   /// Throws [ZanshinFfiException] on FFI errors (e.g. `jj.detect_failed`).
+  /// Throws [ArgumentError] if [path] contains an interior NUL (U+0000).
   Future<repo_ffi_detect.RepoDetectResult> detect(String path) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNul(path, 'path');
     final Uint8List bytes = await send(
       DetectRepoCommand(commandId: _correlator.allocateId(), path: path),
     );
@@ -960,8 +972,11 @@ class ZanshinWorker {
   /// exception's `leftBehind` names the `.jj/` it left (Story 9.57), so the UI
   /// can offer to remove it. A `watcher.io_error` comes after a successful
   /// conversion: the repository is complete, `leftBehind` is empty, and it
-  /// can be opened again.
+  /// can be opened again. Throws [ArgumentError] if [path] contains an
+  /// interior NUL (U+0000).
   Future<CreatedRepoHandle> convert(String path) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNul(path, 'path');
     final WorkerResponse response = await _sendCommand(
       ConvertRepoCommand(commandId: _correlator.allocateId(), path: path),
     );
@@ -1060,8 +1075,11 @@ class ZanshinWorker {
   /// `jj.invalid_input`, `jj.change_not_found`, `jj.immutable`,
   /// `jj.config_error`). Completes with a [StateError]
   /// after [close]. The close-guard [StateError] is delivered synchronously by
-  /// [RepoHandle.abandon].
+  /// [RepoHandle.abandon]. Throws [ArgumentError] if a change id contains an
+  /// interior NUL (U+0000).
   Future<repo_ffi_mutate.MutationResult> abandon(int handleId, List<String> changeIds) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNuls(changeIds, 'changeIds');
     final Uint8List bytes = await send(
       AbandonCommand(commandId: _correlator.allocateId(), handleId: handleId, changeIds: changeIds),
     );
@@ -1737,14 +1755,14 @@ class ZanshinWorker {
   /// [start]..[end] cross unchanged.
   ///
   /// Sends a [DiffLinesCommand] via [send] and decodes the returned FlatBuffers
-  /// `Envelope<DiffLines>` bytes. Writes no operation beyond the pre-verb
-  /// snapshot's.
+  /// `Envelope<DiffLines>` bytes into the lines with the call's warnings.
+  /// Writes no operation beyond the pre-verb snapshot's.
   ///
   /// Throws [ArgumentError] if an argument contains an interior NUL (U+0000)
   /// or [start] / [end] does not fit in 32 bits unsigned. Throws
   /// [ZanshinFfiException] on FFI errors as [diff] does. Completes with a
   /// [StateError] after [close].
-  Future<List<repo_ffi_diff.HunkLine>> diffLines(
+  Future<WarnedList<repo_ffi_diff.HunkLine>> diffLines(
     int handleId, {
     required String path,
     required int start,
@@ -3694,6 +3712,7 @@ class ZanshinWorker {
     _eventPort.close();
     _errorPort.close();
     _eventsController.close().ignore();
+    _lastPreconditions.clear();
     if (_exited.isCompleted) {
       _exitSub?.cancel().ignore();
       _exitSub = null;
@@ -3806,13 +3825,14 @@ class ZanshinWorker {
       // covers both; there is nothing more to wait for.
     }
 
-    _isolate.kill(priority: Isolate.immediate);
     // On the ack-timeout path the worker never processed ShutdownCommand: its
     // sink is still registered and its sessions' dispatch threads still live —
     // the killed isolate's callable must not stay reachable. Clear the sink
     // from main (unconditional-clear is designed for exactly this any-isolate
-    // cleanup, AD-2 exemption); a no-op after a graceful ack.
+    // cleanup, AD-2 exemption) BEFORE the kill, for the reason _onWorkerDeath
+    // gives; a no-op after a graceful ack.
     unregisterEventSink();
+    _isolate.kill(priority: Isolate.immediate);
     _correlator.failAll(StateError('Worker is closed'));
     _teardown();
   }
@@ -4038,7 +4058,9 @@ final class _WorkerDispatcher {
       }
     } catch (e, st) {
       final int commandId = msg.commandId;
-      _log.warning('Worker: dispatch error for command $commandId: $e\n$st');
+      // WHY the type only: an error's text can carry the refused value — a whole
+      // commit message, say — and user data stays out of the log.
+      _log.warning('Worker: dispatch error for command $commandId: ${e.runtimeType}\n$st');
       _reply(commandId, _dispatchErrorEnvelope(e));
     }
   }
@@ -4347,7 +4369,7 @@ final class _WorkerDispatcher {
   void _reply(int commandId, Uint8List bytes) => _responseSP.send((commandId, BufferResult(bytes)));
 
   void _answerNetworkError(int commandId, Object e) {
-    _log.warning('Worker: answering network command $commandId failed: $e');
+    _log.warning('Worker: answering network command $commandId failed: ${e.runtimeType}');
     _reply(commandId, _dispatchErrorEnvelope(e));
   }
 
@@ -4407,7 +4429,7 @@ final class _WorkerDispatcher {
       reply: (bytes, token) => _answerClone(commandId, reserved, bytes, token),
       fail: (e, token) {
         _sessionToId.remove(token);
-        _log.warning('Worker: clone helper failed for command $commandId: $e');
+        _log.warning('Worker: clone helper failed for command $commandId: ${e.runtimeType}');
         _reply(commandId, _dispatchErrorEnvelope(e));
       },
     );
@@ -4553,7 +4575,7 @@ final class _WorkerDispatcher {
       },
       reply: (bytes, _) => _reply(commandId, bytes),
       fail: (e, _) {
-        _log.warning('Worker: $what helper failed for command $commandId: $e');
+        _log.warning('Worker: $what helper failed for command $commandId: ${e.runtimeType}');
         _reply(commandId, _dispatchErrorEnvelope(e));
       },
     );
@@ -5463,7 +5485,8 @@ bool _isNetwork(WorkerCommand command) =>
 /// Calls on other handles, handle-free commands and events do not wait.
 ///
 /// Each call carries a cancel token (`zanshin_network_token`, allocated when
-/// the call starts) that [cancel] cancels; a cancel of a queued call is
+/// the call starts, released by `zanshin_network_release` when it ends by any
+/// path) that [cancel] cancels; a cancel of a queued call is
 /// remembered, so the call starts with a cancelled token. [shutDown] cancels
 /// every token and runs the shutdown once no call is in flight.
 final class _NetworkScheduler {
@@ -5547,6 +5570,9 @@ final class _NetworkScheduler {
         .then((bytes) => answer(() => reply(bytes, token)), onError: (Object e) => answer(() => fail(e, token)))
         .whenComplete(() {
           _tokens.remove(commandId);
+          // The call may have ended before Rust attached the token (a helper
+          // that threw, a request the reader refused): only its owner frees it.
+          repo_ffi.zanshinNetworkRelease(token);
           _inFlight--;
           if (handleId != null) {
             held.remove(handleId);

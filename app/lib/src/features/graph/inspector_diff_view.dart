@@ -1761,6 +1761,9 @@ class _DiffBodyController extends ChangeNotifier {
         lines = await read(gap.key, gap.end);
       } on ZanshinFfiException {
         // A refusal leaves the gap closed; the read already logged it.
+        // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+      } on RepoHandleClosedError {
+        // The project closed: the gap stays closed.
       } finally {
         // Any failure frees the controls again, so a later click retries.
         if (!_disposed && generation == _generation) {
@@ -1806,6 +1809,9 @@ class _DiffBodyController extends ChangeNotifier {
       lines = await read(key, end);
     } on ZanshinFfiException {
       // The read already logged it.
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: the gap closes.
     }
     if (_disposed || generation != _generation) {
       return;

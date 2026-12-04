@@ -22,6 +22,8 @@ import 'package:zanshin_core/src/ffi/workspace.dart';
 import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 
+import 'plain_list.dart';
+
 /// An error envelope carrying [code].
 Uint8List errorEnvelope(String code, String context) => fbs.EnvelopeObjectBuilder(
   ok: false,
@@ -349,6 +351,8 @@ void main() {
       expect(result.mutation.workingCopyChangeId, isNull, reason: 'the current workspace went');
       expect(result.gitWorktreesRemoved, ['/r/ws2']);
       expect(result.directoriesRemoved, ['/r/ws2', '/r/ws3']);
+      expect(result.gitWorktreesRemoved, isPlainList);
+      expect(result.directoriesRemoved, isPlainList);
       expect(result.warnings.map((w) => w.code), [ZanshinWarningCode.workspaceNamesUnmatched]);
 
       final WorkspaceRemoveResult bare = decodeWorkspaceRemoveEnvelope(

@@ -1001,6 +1001,27 @@ void main() {
       expect(sevenLines, findsOneWidget, reason: 'the diff changed: closed again');
     });
 
+    testWidgets('a closed handle leaves the gap closed, its re-read closes it; the controls stay live', (tester) async {
+      Object? failure = RepoHandleClosedError();
+      Future<List<HunkLine>> read(int s, int e) async => failure == null ? lines(s, e) : throw failure;
+      final Finder show = find.bySemanticsIdentifier('inspector-unchanged-show');
+      final Finder sevenLines = find.text('7 unchanged lines');
+      await tester.pumpWidget(gapView(gapped(), read: read, linesRevision: 'c'));
+      await tester.tap(show);
+      await tester.pumpAndSettle();
+      expect(sevenLines, findsOneWidget, reason: 'still closed');
+
+      failure = null;
+      await tester.tap(show);
+      await tester.pumpAndSettle();
+      expect(sevenLines, findsNothing, reason: 'a retry reads again');
+
+      failure = RepoHandleClosedError();
+      await tester.pumpWidget(gapView(gapped(), read: read, linesRevision: 'd'));
+      await tester.pumpAndSettle();
+      expect(sevenLines, findsOneWidget, reason: 'the refused re-read closed it');
+    });
+
     testWidgets('switching the file or the whitespace mode closes every gap', (tester) async {
       Widget view(String path, DiffWhitespaceSetting whitespace) => shellHost(
         SizedBox(

@@ -528,7 +528,7 @@ GitPushResult decodeGitPushResultEnvelopeInternal(Uint8List bytes) {
           changeId: created.changeId ?? _missing('created_bookmarks.change_id'),
         ),
     ],
-    hints: payload.hints ?? const [],
+    hints: List.unmodifiable(payload.hints ?? const <String>[]),
     signing: signing == null
         ? null
         : PushSigning(updatedSignatures: signing.updatedSignatures, rebasedDescendants: signing.rebasedDescendants),
@@ -622,11 +622,11 @@ PushRef _ref(fbs.PushRef row) {
         ? null
         : PushCommitRejection(
             commitId: rejection.commitId ?? _missing('rejection.commit_id'),
-            reasons: rejection.reasons ?? const [],
+            reasons: List.unmodifiable(rejection.reasons ?? const <String>[]),
             reasonKinds: [for (final kind in rejection.reasonKinds ?? const <fbs.PushRejectReason>[]) _reason(kind)],
             workingCopy: rejection.workingCopy,
             message: rejection.message ?? _missing('rejection.message'),
-            hints: rejection.hints ?? const [],
+            hints: List.unmodifiable(rejection.hints ?? const <String>[]),
           ),
     untracked: _untracked(row.untracked),
     status: _status(row.status),

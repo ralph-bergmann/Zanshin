@@ -45,7 +45,7 @@ class FakeRemoteSync implements RemoteSync {
   Completer<void>? fetchRemotesGate;
 
   /// While set, a poll fails with it.
-  ZanshinFfiException? changesError;
+  Object? changesError;
 
   /// While set, a poll waits for it.
   Completer<void>? changesGate;
@@ -68,13 +68,13 @@ class FakeRemoteSync implements RemoteSync {
   Completer<void>? _freed;
 
   /// While set, a track fails with it.
-  ZanshinFfiException? trackError;
+  Object? trackError;
 
   /// While set, a track waits for it.
   Completer<void>? trackGate;
 
   /// While set, reading every remote fails with it.
-  ZanshinFfiException? namesError;
+  Object? namesError;
 
   /// While set, a rename fails with it.
   ZanshinFfiException? renameError;
@@ -103,7 +103,7 @@ class FakeRemoteSync implements RemoteSync {
 
   @override
   Future<List<String>> remoteNames() async {
-    final ZanshinFfiException? error = namesError;
+    final Object? error = namesError;
     if (error != null) {
       throw error;
     }
@@ -129,7 +129,7 @@ class FakeRemoteSync implements RemoteSync {
       'changes $remote',
       () async {
         await changesGate?.future;
-        final ZanshinFfiException? error = changesError;
+        final Object? error = changesError;
         if (error != null) {
           throw error;
         }
@@ -144,7 +144,7 @@ class FakeRemoteSync implements RemoteSync {
   Future<void> track(List<String> symbols) async {
     log.add('track ${symbols.join(' ')}');
     await trackGate?.future;
-    final ZanshinFfiException? error = trackError;
+    final Object? error = trackError;
     if (error != null) {
       throw error;
     }
@@ -153,7 +153,7 @@ class FakeRemoteSync implements RemoteSync {
   @override
   Future<void> trackTags(List<String> symbols) async {
     log.add('track tags ${symbols.join(' ')}');
-    final ZanshinFfiException? error = trackError;
+    final Object? error = trackError;
     if (error != null) {
       throw error;
     }

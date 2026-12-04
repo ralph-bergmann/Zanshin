@@ -396,6 +396,13 @@ void main() {
     });
   });
 
+  testWidgets('a closed handle while it plans: the sheet leaves "Checking…" and shows no error', (tester) async {
+    final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = (_) => throw RepoHandleClosedError());
+    expect(find.text('Checking…'), findsNothing);
+    expect(_id('push-plan-error'), findsNothing);
+    rig.dispose();
+  });
+
   testWidgets('focus starts on Push; ↩ pushes, but not from the name field', (tester) async {
     final _Rig rig = await open(tester);
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push');

@@ -16,6 +16,8 @@ import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs
 import 'package:zanshin_core/src/ffi/remote.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 
+import 'plain_list.dart';
+
 void main() {
   group('decodeRemotesEnvelope decode contract', () {
     // ── Error envelope ────────────────────────────────────────────────────────
@@ -147,6 +149,7 @@ void main() {
 
     test('decodes the names in order, an empty list included', () {
       expect(decodeGitPushRemotesEnvelope(pushRemotes(['origin', 'fork'])), ['origin', 'fork']);
+      expect(decodeGitPushRemotesEnvelope(pushRemotes(['origin'])), isPlainList);
       expect(decodeGitPushRemotesEnvelope(pushRemotes([])), isEmpty);
     });
 
@@ -187,6 +190,7 @@ void main() {
 
     test('decodes the names in order, an empty list included', () {
       expect(decodeGitFetchRemotesEnvelope(fetchRemotes(['origin', 'up'])), ['origin', 'up']);
+      expect(decodeGitFetchRemotesEnvelope(fetchRemotes(['origin'])), isPlainList);
       expect(decodeGitFetchRemotesEnvelope(fetchRemotes([])), isEmpty);
     });
 

@@ -209,7 +209,7 @@ ResolveList decodeResolveListEnvelopeInternal(Uint8List bytes) {
           description: file.description ?? '',
           numSides: file.numSides,
           unresolvable: file.unresolvable,
-          labels: file.labels ?? const [],
+          labels: List.unmodifiable(file.labels ?? const <String>[]),
           hunks: [
             for (final fbs.ConflictHunk hunk in file.hunks ?? const <fbs.ConflictHunk>[])
               ConflictHunk(

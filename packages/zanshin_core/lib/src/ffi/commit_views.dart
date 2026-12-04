@@ -344,10 +344,10 @@ WarnedList<ShowEntry> _decodeShowViewEnvelope(Uint8List bytes) {
 ShowEntry _mapShowEntry(fbs.ShowEntry e) => ShowEntry(
   change: _requireChange(e.change, 'ShowEntry'),
   fileChanges: e.fileChanges?.map(mapFileChangeTable).toList() ?? const [],
-  parentTreeIds: e.parentTreeIds ?? const [],
-  treeIds: e.treeIds ?? const [],
-  parentTreeLabels: e.parentTreeLabels ?? const [],
-  treeLabels: e.treeLabels ?? const [],
+  parentTreeIds: List.unmodifiable(e.parentTreeIds ?? const <String>[]),
+  treeIds: List.unmodifiable(e.treeIds ?? const <String>[]),
+  parentTreeLabels: List.unmodifiable(e.parentTreeLabels ?? const <String>[]),
+  treeLabels: List.unmodifiable(e.treeLabels ?? const <String>[]),
 );
 
 WarnedList<EvologEntry> _decodeEvologViewEnvelope(Uint8List bytes) {

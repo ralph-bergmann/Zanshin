@@ -10,6 +10,9 @@
 //!   unconditional layer is the live dev view. Dart-origin logs forwarded via
 //!   [`crate::logging::zanshin_log`] appear here too.
 //!
+//! It also installs a panic hook that logs every panic at `error` with its location and message,
+//! then runs the hook installed before it.
+//!
 //! **Path / overrides:** Zanshin ships **unsandboxed** (App Sandbox disabled in both
 //! `DebugProfile.entitlements` and `Release.entitlements`, decided 2026-06-21 — a jj/git GUI
 //! needs arbitrary-repo filesystem access and `zanshin-mcp` rules out the App Store; see
@@ -92,7 +95,24 @@ fn init_with_dir(dir: &Path) {
             .with(file_layer)
             .with(console_layer)
             .try_init();
+
+        install_panic_hook();
     });
+}
+
+/// Logs every panic at `error` with its location and message, then runs the hook that was
+/// installed before. WHY: `catch` turns a panic into `internal.panic` without its location, and
+/// the default hook writes only to stderr, so without this the log file never sees a panic.
+fn install_panic_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let message = crate::envelope::panic_message(info.payload());
+        let location = info
+            .location()
+            .map_or_else(|| "<unknown location>".to_owned(), ToString::to_string);
+        tracing::error!(%location, "panic: {message}");
+        previous(info);
+    }));
 }
 
 /// Build the daily file appender, returning `None` instead of panicking when the log file

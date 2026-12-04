@@ -15,7 +15,7 @@ use zanshin_jj::{ChangeId, MutateError, ResolveListOptions, ResolveOptions, Reso
 
 use crate::envelope::{
     catch, expect_request_kind, invalid_request, ok_mutation_result, ok_resolve_list, precondition_envelope,
-    reject_null_request, session_from_handle, FfiErrorObj,
+    reject_null_request, session_from_handle, FfiErrorObj, FFI_INVALID_ARGUMENT,
 };
 use crate::fbs;
 use crate::ffi_strings::{vec_into_token, ZanshinBuf};
@@ -58,9 +58,9 @@ fn read_resolve_list_request(data: *const u8, len: usize) -> Result<ResolveListO
 ///
 /// # Errors
 /// - `ffi.null_pointer` — `data` is a null pointer.
-/// - `ffi.invalid_argument` — `data` does not verify as a `ResolveRequest` buffer, or its `kind`
-///   is not `Resolve`.
-/// - `jj.invalid_input` — `files` together with `tool` `Ours` or `Theirs`, or an unknown `tool`.
+/// - `ffi.invalid_argument` — `data` does not verify as a `ResolveRequest` buffer, its `kind`
+///   is not `Resolve`, or its `tool` is unknown.
+/// - `jj.invalid_input` — `files` together with `tool` `Ours` or `Theirs`.
 fn read_resolve_request(data: *const u8, len: usize) -> Result<ResolveOptions, FfiErrorObj> {
     reject_null_request(data)?;
     // SAFETY: caller-owned, borrowed for this call only (see above).
@@ -94,10 +94,12 @@ fn read_resolve_request(data: *const u8, len: usize) -> Result<ResolveOptions, F
         }
         fbs::ResolveTool::Files => ResolveTool::Files(files),
         other => {
-            return Err(map_mutate_err(MutateError::invalid(format!(
-                "unknown resolve tool {}",
-                other.0
-            ))))
+            return Err(FfiErrorObj {
+                report: None,
+                hints: Vec::new(),
+                code: FFI_INVALID_ARGUMENT.to_owned(),
+                context: Some(format!("unknown resolve tool {}", other.0)),
+            })
         }
     };
     Ok(ResolveOptions {
@@ -174,8 +176,9 @@ pub unsafe extern "C" fn zanshin_resolve_list(handle: u64, data: *const u8, len:
 /// # Errors
 /// - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
 /// - `ffi.null_pointer` — `data` is a null pointer.
-/// - `ffi.invalid_argument` — `data` does not verify as a `ResolveRequest` buffer, or its `kind`
-///   is not `Resolve`.
+/// - `ffi.invalid_argument` — `data` does not verify as a `ResolveRequest` buffer, its `kind`
+///   is not `Resolve`, or its `tool` is unknown (before the snapshot: nothing written, no
+///   `precondition`).
 /// - `jj.invalid_input` — `files` with `Ours`/`Theirs`, `Files` with `paths` or without files, an
 ///   invalid, root or duplicate file path, a file without `term_ids` (all before the snapshot:
 ///   nothing written, no `precondition`), or a `paths` entry is not a valid repo path; detail in
@@ -311,7 +314,7 @@ mod tests {
         }
         let bytes = resolve_request(fbs::RequestKind::Resolve, fbs::ResolveTool(9), &[]);
         let err = read_resolve_request(bytes.as_ptr(), bytes.len()).expect_err("unknown tool");
-        assert_eq!(err.code, JJ_INVALID_INPUT);
+        assert_eq!(err.code, FFI_INVALID_ARGUMENT);
         let bytes = resolve_request(fbs::RequestKind::ResolveList, fbs::ResolveTool::Ours, &[]);
         let err = read_resolve_request(bytes.as_ptr(), bytes.len()).expect_err("wrong kind");
         assert_eq!(err.code, FFI_INVALID_ARGUMENT);

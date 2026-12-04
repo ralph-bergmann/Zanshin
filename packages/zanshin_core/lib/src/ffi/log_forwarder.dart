@@ -77,8 +77,8 @@ int ffiLogLevel(Level level) {
 /// `dart:developer` so logging never throws back into the caller.
 void forwardLogRecord(LogRecord record) {
   final int levelInt = ffiLogLevel(record.level);
-  final String message = _composeMessage(record);
-  final Pointer<Utf8> targetPtr = record.loggerName.toNativeUtf8();
+  final String message = _visibleNul(_composeMessage(record));
+  final Pointer<Utf8> targetPtr = _visibleNul(record.loggerName).toNativeUtf8();
   final Pointer<Utf8> messagePtr = message.toNativeUtf8();
   try {
     bindings.zanshin_log(levelInt, targetPtr.cast(), messagePtr.cast());
@@ -90,6 +90,10 @@ void forwardLogRecord(LogRecord record) {
       ..free(messagePtr);
   }
 }
+
+/// Writes an interior NUL as `\0`: a C string ends at the first NUL, and logging must not throw, so the record is
+/// kept whole instead of being cut off or refused.
+String _visibleNul(String text) => text.replaceAll('\u0000', r'\0');
 
 /// Fold a record's optional error and stack trace into the forwarded message so
 /// they survive into the single Rust log file (the support scenario AR-P-5 cares

@@ -4,7 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
-import 'package:zanshin_core/zanshin_core.dart' show ZanshinFfiException;
+import 'package:zanshin_core/zanshin_core.dart' show RepoHandleClosedError, ZanshinFfiException;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../projects/project_capsule.dart';
@@ -119,10 +119,14 @@ class HomePageViewModel extends ChangeNotifier {
     toasts.show(entry);
   }
 
-  /// `jj bookmark track` of [symbols] in [repo]; a failure shows jj's text (else the error) as an error toast.
+  /// `jj bookmark track` of [symbols] in [repo]; a failure shows jj's text (else the error) as an error toast, a closed
+  /// handle none.
   Future<void> _track(ShellToasts toasts, ProjectRepo? repo, List<String> symbols) async {
     try {
       await repo?.trackBookmarks(symbols);
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: nothing to report.
     } on Object catch (error) {
       final String text = error is ZanshinFfiException
           ? <String>[error.context ?? error.code, ...error.hints].join('\n')

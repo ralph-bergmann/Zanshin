@@ -273,8 +273,8 @@ SelectedTree decodeSelectedTreeEnvelopeInternal(Uint8List bytes) {
     throw ZanshinFfiException('ffi.unknown', 'expected SelectedTree payload, got ${env.dataType}');
   }
   return SelectedTree(
-    treeIds: payload.treeIds ?? const [],
-    labels: payload.labels ?? const [],
+    treeIds: List.unmodifiable(payload.treeIds ?? const <String>[]),
+    labels: List.unmodifiable(payload.labels ?? const <String>[]),
     warnings: decodeEnvelopeWarningsInternal(env),
   );
 }

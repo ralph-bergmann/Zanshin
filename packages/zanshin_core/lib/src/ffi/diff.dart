@@ -411,15 +411,16 @@ Diff decodeDiffEnvelopeInternal(Uint8List bytes) {
   );
 }
 
-/// Decode a `DiffLines` `Envelope` buffer into its lines (Story 10.43).
+/// Decode a `DiffLines` `Envelope` buffer into its lines and the call's
+/// warnings (Story 10.43).
 ///
 /// Exposed for decode-contract tests with synthetic buffers; production calls
 /// go through `ZanshinWorker.diffLines`.
 @visibleForTesting
-List<HunkLine> decodeDiffLinesEnvelope(Uint8List bytes) => decodeDiffLinesEnvelopeInternal(bytes);
+WarnedList<HunkLine> decodeDiffLinesEnvelope(Uint8List bytes) => decodeDiffLinesEnvelopeInternal(bytes);
 
 /// Internal decoder used by production code.
-List<HunkLine> decodeDiffLinesEnvelopeInternal(Uint8List bytes) {
+WarnedList<HunkLine> decodeDiffLinesEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {
     throw decodeEnvelopeErrorInternal(env);
@@ -428,7 +429,9 @@ List<HunkLine> decodeDiffLinesEnvelopeInternal(Uint8List bytes) {
   if (payload is! fbs.DiffLines) {
     throw ZanshinFfiException('ffi.unknown', 'expected DiffLines payload, got ${env.dataType}');
   }
-  return [for (final fbs.HunkLine line in payload.lines ?? const []) _line(line)];
+  return WarnedList([
+    for (final fbs.HunkLine line in payload.lines ?? const []) _line(line),
+  ], decodeEnvelopeWarningsInternal(env));
 }
 
 FileDiff _file(fbs.FileDiff file) => FileDiff(

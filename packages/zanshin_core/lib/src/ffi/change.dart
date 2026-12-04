@@ -28,6 +28,7 @@ import 'zanshin_warning.dart';
 /// (an ambiguous change-id prefix, or a `revsets.short-prefixes` that fails to
 /// load), `jj.jj_lib_error`.
 Uint8List zanshinChange(int rawHandle, String changeId) {
+  rejectInteriorNul(changeId, 'changeId');
   final ffi.Pointer<Utf8> p = changeId.toNativeUtf8();
   try {
     return readToken(zanshin_change(rawHandle, p.cast()));

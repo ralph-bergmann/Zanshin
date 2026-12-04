@@ -1594,6 +1594,8 @@
   "@undoTimelineShowChanges": {"description": "Undo Timeline row action: jj op show, what the operation changed."},
   "operationChangesBack": "Back",
   "@operationChangesBack": {"description": "Undo Timeline's operation view (jj op show): returns to the operation list."},
+  "operationChangesClosed": "The project closed before its changes were read.",
+  "@operationChangesClosed": {"description": "Undo Timeline's operation view: the project closed while jj op show was read, so there is nothing to show."},
   "operationChangesMerge": "This operation merges several operations; jj shows no changes for it.",
   "@operationChangesMerge": {"description": "Undo Timeline's operation view: the operation has several parents, so jj op show prints no changes."},
   "operationChangesNone": "jj shows no changes for this operation.",

@@ -3105,8 +3105,10 @@ ZanshinBuf *zanshin_git_remote_changes(const char *workspace_root,
  * The token is a fresh id from the session-id space (never `0`, never reused, never a live
  * session's id), registered until the call it is passed to ends; `zanshin_network_cancel`
  * cancels it. A clone uses its token as the new session's id, so the caller can route the
- * clone's progress before the clone returns. A token that is never passed to a call stays
- * registered (a few bytes) until the process ends.
+ * clone's progress before the clone returns. The caller that allocated the token releases it
+ * with `zanshin_network_release` once the call has ended, whatever the outcome: a call that
+ * refused before it reached the verb, or a token never passed to a call, stays registered
+ * until then.
  *
  * Infallible: returns `0` (no token) only if the allocation panicked.
  */
@@ -3128,6 +3130,19 @@ uint64_t zanshin_network_token(void);
  * Infallible and `catch_unwind`-wrapped, like `zanshin_log`.
  */
 void zanshin_network_cancel(uint64_t token);
+
+/**
+ * Release a token from `zanshin_network_token` once the call it was passed to has ended.
+ *
+ * Removes the token when it is still registered and no running call holds it — the call refused
+ * before it reached the verb (a request the reader rejects), or the caller never made the call.
+ * A call that reached its verb removed the token itself when it ended. Returns whether it
+ * removed one; an attached (still running), unknown, already released or `0` token is left
+ * alone (`false`). A cancel of a released token is a no-op. Callable from any thread.
+ *
+ * Infallible and `catch_unwind`-wrapped, like `zanshin_network_cancel`; `false` if it panicked.
+ */
+bool zanshin_network_release(uint64_t token);
 
 /**
  * Open an existing jj repository at `path`.
@@ -3323,9 +3338,10 @@ ZanshinBuf *zanshin_repo_clone(const uint8_t *data, uintptr_t len);
  * `handle` must be a value previously returned by a successful `zanshin_repo_open`,
  * `zanshin_repo_init`, or `zanshin_repo_clone` call that has not yet been closed.
  * Passing a freed non-zero handle is undefined behaviour; the Dart contract is to
- * null the local handle after `close`. There is no handle table in Rust (AD-2,
- * single-isolate), but the Dart worker's Model-A `handleId` table (Story 3.9) removes
- * the mapping on close, so a stale handle never reaches Rust. The repo handle is a warm
+ * null the local handle after `close`. There is no handle table in Rust (one isolate at a
+ * time per handle: the worker, or a helper isolate its network scheduler hands the handle
+ * to exclusively), but the Dart worker's `handleId` table removes the mapping on close, so
+ * a stale handle never reaches Rust. The repo handle is a warm
  * loader, not a state cache — reads re-resolve to head (ADR-0002).
  * *(2026-09-30, Story 4.10: `zanshin_commit_contents` is a pinned read — it answers at
  * the caller-supplied operation and returns commit-intrinsic values only; see the ADR-0002
@@ -3991,8 +4007,9 @@ ZanshinBuf *zanshin_resolve_list(uint64_t handle,
  * # Errors
  * - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
  * - `ffi.null_pointer` — `data` is a null pointer.
- * - `ffi.invalid_argument` — `data` does not verify as a `ResolveRequest` buffer, or its `kind`
- *   is not `Resolve`.
+ * - `ffi.invalid_argument` — `data` does not verify as a `ResolveRequest` buffer, its `kind`
+ *   is not `Resolve`, or its `tool` is unknown (before the snapshot: nothing written, no
+ *   `precondition`).
  * - `jj.invalid_input` — `files` with `Ours`/`Theirs`, `Files` with `paths` or without files, an
  *   invalid, root or duplicate file path, a file without `term_ids` (all before the snapshot:
  *   nothing written, no `precondition`), or a `paths` entry is not a valid repo path; detail in

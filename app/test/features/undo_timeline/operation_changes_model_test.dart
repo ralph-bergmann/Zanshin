@@ -498,6 +498,39 @@ void main() {
     });
   });
 
+  group('a closed handle', () {
+    testWidgets('at opShow: the view says the project closed, no error text', (tester) async {
+      final changes = FakeOperationChangesSource(OpShow(operation: testOperation(1, now: _now)))
+        ..refuseOpShow = RepoHandleClosedError();
+      await withView(tester, changes, () async {
+        expect(find.text(strings.operationChangesClosed), findsOneWidget);
+        expect(find.byKey(const ValueKey<String>('operation-changes-error')), findsNothing);
+        expect(_button('operation-changes-back'), findsOneWidget, reason: 'Back stays');
+      });
+    });
+
+    testWidgets('at the summaries and the files: no error text in place of the files', (tester) async {
+      final FakeOperationChangesSource changes = rewriteSource()
+        ..refuseShow = RepoHandleClosedError()
+        ..refuseDiff = RepoHandleClosedError();
+      await withView(tester, changes, () async {
+        expect(find.text('Changed commits:'), findsOneWidget);
+        expect(find.byKey(const ValueKey<String>('operation-changes-files-error')), findsNothing);
+      });
+    });
+
+    testWidgets("at the focused file's diff: the files list, no error in the diff", (tester) async {
+      final changes = FakeOperationChangesSource(
+        testOpShow(testOperation(1, now: _now, description: _rewrite), <OpChangedCommit>[_rewritten()]),
+        diff: (call) => call.summary ? testDiff(const <String>['a.txt']) : throw RepoHandleClosedError(),
+      );
+      await withView(tester, changes, () async {
+        expect(find.text('a.txt'), findsWidgets);
+        expect(find.byKey(const ValueKey<String>('operation-changes-files-error')), findsNothing);
+      });
+    });
+  });
+
   testWidgets("a refused commit diff shows jj's text in place of the files", (tester) async {
     final FakeOperationChangesSource changes = rewriteSource()
       ..refuseDiff = const ZanshinFfiException('jj.jj_lib_error');

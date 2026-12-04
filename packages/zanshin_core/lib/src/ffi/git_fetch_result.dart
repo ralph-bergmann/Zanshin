@@ -204,9 +204,9 @@ GitFetchResult decodeGitFetchResultEnvelopeInternal(Uint8List bytes) {
       value ?? (throw ZanshinFfiException('ffi.unknown', 'GitFetchResult payload is missing its $field'));
   return GitFetchResult(
     mutation: decodeMutationResultInternal(present(payload.mutation, 'mutation')),
-    remotes: present(payload.remotes, 'remotes'),
-    hints: present(payload.hints, 'hints'),
-    failedRefNames: present(payload.failedRefNames, 'failed_ref_names'),
+    remotes: List.unmodifiable(present(payload.remotes, 'remotes')),
+    hints: List.unmodifiable(present(payload.hints, 'hints')),
+    failedRefNames: List.unmodifiable(present(payload.failedRefNames, 'failed_ref_names')),
     changedBookmarks: decodeRefUpdatesInternal(present(payload.changedBookmarks, 'changed_bookmarks')),
     changedTags: decodeRefUpdatesInternal(present(payload.changedTags, 'changed_tags')),
     numRewritten: payload.numRewritten,

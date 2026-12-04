@@ -276,6 +276,11 @@ class PushSheetModel extends ChangeNotifier {
       _phase = PushSheetPhase.ready;
       _notify();
       return;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      _phase = PushSheetPhase.ready;
+      _notify();
+      return;
     }
     // A default no remote carries (the implicit `origin`, say) stays: the plan passes no `--remote` and shows jj's
     // refusal, as the CLI's bare `jj git push` would.
@@ -495,16 +500,17 @@ class PushSheetModel extends ChangeNotifier {
       final SyncRun? syncing = _syncing;
       result = await (syncing == null ? operation.result : syncing(() => operation.result));
     } on Object catch (error, stack) {
-      // Not only jj's refusals: any failure (a closed handle) must leave the pushing state.
-      final ZanshinFfiException failure = error is ZanshinFfiException
-          ? error
-          : ZanshinFfiException('ffi.unknown', '$error');
-      _logPushFailure(error, stack);
-      _pushError = failure;
+      // Not only jj's refusals: any failure must leave the pushing state. A closed handle leaves it with no error: the
+      // project closed.
+      final closed = error is RepoHandleClosedError;
+      if (!closed) {
+        _logPushFailure(error, stack);
+        _pushError = error is ZanshinFfiException ? error : ZanshinFfiException('ffi.unknown', '$error');
+      }
       _phase = PushSheetPhase.ready;
       _notify();
       // Tracking that ran stays and changed the plans; the graph's re-plan was dropped while the push ran.
-      if (tracked > 0 && !_disposed) {
+      if (tracked > 0 && !_disposed && !closed) {
         await _replan();
       }
       return;
@@ -619,6 +625,9 @@ class PushSheetModel extends ChangeNotifier {
     } on ZanshinFfiException catch (error) {
       _log.warning('planning the push failed: ${error.code}');
       return (plans: plans, error: error);
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return (plans: plans, error: null);
     }
     return (plans: plans, error: null);
   }
@@ -636,6 +645,9 @@ class PushSheetModel extends ChangeNotifier {
       return (plan: plan, error: null);
     } on ZanshinFfiException catch (error) {
       return (plan: null, error: error);
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return (plan: null, error: null);
     }
   }
 
@@ -718,6 +730,9 @@ class PushSheetModel extends ChangeNotifier {
     _notify();
     try {
       await run();
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return;
     } on Object catch (error) {
       // The sheet runs fix-its unawaited: every failure lands on the row, none escapes to the zone.
       final String text = error is ZanshinFfiException
@@ -757,6 +772,9 @@ class PushSheetModel extends ChangeNotifier {
         }
       } on ZanshinFfiException catch (e) {
         error = <String>[e.context ?? e.code, ...e.hints].join('\n');
+        // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+      } on RepoHandleClosedError {
+        // The project closed: the check ends with neither a result nor an error.
       }
       if (serial != _checkSerial || _disposed) {
         return;

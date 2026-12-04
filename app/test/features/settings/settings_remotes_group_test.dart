@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart' show trunkKey;
+import 'package:zanshin/src/features/settings/settings_project_tab.dart' show SettingsProjectTab;
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
@@ -362,6 +363,37 @@ void main() {
     expect(find.text("Git remote named 'upstream' has nonstandard configuration"), findsOneWidget);
     expect(find.textContaining('git remote remove upstream removes it.', findRichText: true), findsOneWidget);
     expect(rig.id('settings-remote-upstream'), findsOneWidget);
+  });
+
+  testWidgets('a closed handle ends the project reads quietly', (tester) async {
+    final SettingsRig rig = await _pump(tester, configure: (rig) => rig.reads.readError = RepoHandleClosedError());
+    expect(rig.reads.remotesReads, greaterThan(0));
+    expect(rig.id('settings-remote-upstream'), findsNothing);
+  });
+
+  testWidgets('a closed handle: a remove notes nothing, a revset check finds no error', (tester) async {
+    final SettingsRig rig = await _pump(tester);
+    rig.reads.verbError = RepoHandleClosedError();
+    await rig.menu('upstream', 'remove');
+    await rig.answer('Remove remote');
+    expect(find.textContaining('RepoHandle'), findsNothing);
+    expect(rig.id('settings-remote-upstream'), findsOneWidget);
+
+    rig.reads.readError = RepoHandleClosedError();
+    final SettingsViewModel vm = tester.widget<SettingsProjectTab>(find.byType(SettingsProjectTab)).vm;
+    expect(await vm.revsetError('main'), isNull);
+    final RevsetCount? count = vm.immutableCount;
+    final List<String>? labels = vm.immutableHeadLabels;
+    await vm.recountImmutable();
+    expect(vm.immutableCount, same(count), reason: 'a closed count read keeps what shows');
+    expect(vm.immutableHeadLabels, same(labels));
+
+    // The count is read, then the handle closes before the heads are.
+    rig.reads
+      ..readError = null
+      ..membersError = RepoHandleClosedError();
+    await vm.recountImmutable();
+    expect(vm.immutableHeadLabels, same(labels), reason: 'a closed heads read keeps what shows');
   });
 
   testWidgets('↩ runs the form; ↩ while the verb is off issues nothing', (tester) async {

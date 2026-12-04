@@ -24,9 +24,10 @@ one exception — its envelope is read through the `FfiBuffer` view and copied o
 `TransferableTypedData`, so it crosses the isolate boundary with ONE copy instead of the
 two every other envelope costs; see § GraphTopology payload below.)*
 
-**Infallible functions return plain types — no envelope.** There are ten:
+**Infallible functions return plain types — no envelope.** There are eleven:
 `zanshin_ffi_version` (a `char *` the caller frees via `zanshin_string_free`),
-`zanshin_network_token` (a `uint64_t`, Story 9.52) and the eight `void`-returning
+`zanshin_network_token` (a `uint64_t`, Story 9.52), `zanshin_network_release` (a `bool`) and the
+eight `void`-returning
 ones — `zanshin_string_free`, `zanshin_buffer_free`, `zanshin_buffer_free_token`,
 `zanshin_log`, `zanshin_logging_init`, `zanshin_events_register`,
 `zanshin_events_unregister`, `zanshin_network_cancel` (Story 9.52).
@@ -37,8 +38,8 @@ by contract (three compile-time constants plus one path resolution with a temp
 fallback), so it carries no `# Errors` block and answers `ok == true` for every
 input — the `internal.panic` backstop below is its only `ok == false` arm. It
 is on the token path purely because its result is composite. "Infallible" in this
-document means *has no `# Errors` block in `zanshin_ffi.h`* — eleven of the 122
-exported symbols, these ten plus `zanshin_diagnostics`.
+document means *has no `# Errors` block in `zanshin_ffi.h`* — twelve of the 123
+exported symbols, these eleven plus `zanshin_diagnostics`.
 
 `zanshin_buffer_free_token` frees **two** allocations: the payload the token
 points at, and the token struct itself. It skips the payload when `ptr` is null
@@ -339,7 +340,7 @@ a blanket guarantee that no panic ever crosses the boundary.
 
 ## Request-buffer contract
 
-Eighty-one of the 122 exported symbols take their arguments as a **FlatBuffers
+Eighty-one of the 123 exported symbols take their arguments as a **FlatBuffers
 request buffer** — the ADR-0001 composite-input pattern — rather than as C
 strings. Sixty-nine use the handle-scoped three-parameter shape:
 
@@ -607,7 +608,7 @@ Order must stay identical to `zanshin_jj::RepoKind` and `fbs::RepoKind`
 
 ## Symbol index
 
-The cdylib exports **122** `extern "C"` functions. Every one has a row here; the
+The cdylib exports **123** `extern "C"` functions. Every one has a row here; the
 list is derived from `crates/zanshin-ffi/include/zanshin_ffi.h` and kept in sync
 by `crates/zanshin-ffi/tests/it/ffi_abi_doc_sync.rs`, which fails if a header symbol
 appears in neither a heading nor a first table cell of this file.
@@ -739,6 +740,7 @@ or no `# Errors` block.
 | `zanshin_environment_adopt` | `(const uint8_t *data, uintptr_t len)` | `EnvironmentAdoptRequest` | — (no-payload success, no warnings) | `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input` | 9.36 |
 | `zanshin_network_token` | `(void)` → `uint64_t` | — | — | — | 9.52 |
 | `zanshin_network_cancel` | `(uint64_t token)` → `void` | — | — | — | 9.52 |
+| `zanshin_network_release` | `(uint64_t token)` → `bool` | — | — | — | 14.7 |
 | `zanshin_ffi_version` | `(void)` → `char *` | — | — | — | 3.2 |
 | `zanshin_diagnostics` | `(void)` | — | `Diagnostics` | — (infallible; see *Token contract*) | 3.8 (+11.6) |
 | `zanshin_log` | `(int32_t level, const char *target, const char *message)` → `void` | — | — | — | 3.3 |
@@ -1034,9 +1036,10 @@ token), and the handler's own `try`/`catch` is what keeps a violation from
 unwinding into the callback.
 
 **Undelivered tokens at callable-close leak by design.** If the callable is
-closed while events are still in flight, those tokens are never freed. This
-is bounded (at most the channel capacity — 256 — per repo, per Story 3.5) and
-shutdown-only; the graceful-shutdown ordering above (repos closed → threads
+closed while events are still in flight, those tokens are never freed: the
+envelopes a dispatch thread already posted to the listener's port and Dart has
+not read yet. The watcher's one pending event per kind does not bound them (the
+listener queues without waiting for Dart), but the leak is shutdown-only; the graceful-shutdown ordering above (repos closed → threads
 joined → *then* the callable closes) makes the window empty in practice. No
 machinery is built to reclaim it.
 
@@ -1160,6 +1163,12 @@ is idempotent, callable from any thread, and a no-op for `0`, an unknown or a fi
 token cancelled before its call starts (a call queued behind another call on its handle) makes the
 call start cancelled. A clone uses a live (registered, not finished) token as the new session's
 id, so its `Progress` events are routable before it returns (*Payload schemas* above).
+The caller that allocated a token releases it once the call has ended, whatever the outcome:
+`zanshin_network_release(token)` removes a token that is still registered and that no running call
+holds — a call whose request reader refused before it reached the verb, or a call never made — and
+returns whether it removed one. It leaves an attached, unknown, already released or `0` token alone
+(`false`), so a late release cannot pull the token from a running call; a cancel of a released
+token is a no-op.
 
 **Checkpoints.** A cancelled token refuses at its verb's next checkpoint:
 
@@ -1206,8 +1215,8 @@ already have accepted some of its refs, as after any failed git push. A cancel t
 the last checkpoint and after the git work changes nothing.
 
 **Dart.** The worker owns the tokens: each fetch, push and clone runs on a short-lived helper
-isolate (`Isolate.run`) with a token the worker allocates (`zanshin_network_token`, on the worker),
-and every call on the same handle — `closeRepo` included — waits for it in arrival order, so the
+isolate (`Isolate.run`) with a token the worker allocates (`zanshin_network_token`, on the worker)
+and releases after the call by any path (`zanshin_network_release`), and every call on the same handle — `closeRepo` included — waits for it in arrival order, so the
 helper is the only isolate touching the raw session (AD-2; Rust adds no handle locking). Calls on
 other handles, handle-free commands and events do not wait. `ZanshinWorker.gitFetch` / `gitPush` /
 `cloneRepo` and `RepoHandle.gitFetch` / `gitPush` return a `NetworkOperation<T>`: `result` (the

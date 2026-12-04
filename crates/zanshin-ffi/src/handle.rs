@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! AD-2 opaque-handle helpers: Rust owns every handle as `Box<T>`; Dart holds the raw
 //! `*mut c_void`. `zanshin_X_open` leaks a `Box` via [`handle_into_raw`]; `zanshin_X_close`
-//! reclaims it via [`handle_drop`]. Single-threaded worker-isolate access (AD-2) — no locking.
+//! reclaims it via [`handle_drop`]. One isolate at a time per handle — the worker, or a helper
+//! isolate the worker's network scheduler hands the handle to exclusively — so no locking.
 
 use crate::envelope::{FfiErrorObj, FFI_INVALID_HANDLE};
 use std::ffi::c_void;
@@ -17,8 +18,9 @@ pub fn handle_into_raw<T>(value: T) -> *mut T {
 ///
 /// # Safety
 /// `ptr` must be null or a pointer returned by [`handle_into_raw`] that is still live.
-/// The caller must not hold two `&mut` to the same handle simultaneously (AD-2 guarantees
-/// this: the single worker isolate serialises all handle access).
+/// The caller must not hold two `&mut` to the same handle simultaneously (the Dart worker
+/// guarantees this: one isolate at a time uses a handle, and its network scheduler hands a
+/// handle to a helper isolate exclusively, queueing every other call on it).
 pub unsafe fn handle_from_raw<'a, T>(ptr: *mut T) -> Option<&'a mut T> {
     // SAFETY: null yields None; otherwise the caller's invariant makes the deref sound.
     unsafe { ptr.as_mut() }

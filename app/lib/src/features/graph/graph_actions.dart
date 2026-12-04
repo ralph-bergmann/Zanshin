@@ -912,6 +912,9 @@ enum GraphDisabledReason {
 
   /// The op-log head is no longer Zanshin's own operation.
   foreignOperation,
+
+  /// The project closed: its handle refuses every call.
+  closed,
 }
 
 /// What one action did (Story 10.9), for the toast (10.23), the Change menu (11.13) and the animations (10.20): the

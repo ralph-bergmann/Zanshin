@@ -84,6 +84,9 @@ class GraphSearchController extends ChangeNotifier {
     } on ZanshinFfiException catch (error) {
       _log.warning('a search read failed: ${error.code}');
       return fallback;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return fallback;
     }
   }
 
@@ -503,6 +506,9 @@ class GraphSearchController extends ChangeNotifier {
     } on ZanshinFfiException catch (error) {
       _log.warning('counting search rows failed: ${error.code}');
       counts = <RevsetCount>[for (final _ in expressions) RevsetCount(n: 0, capped: false, error: error)];
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return;
     }
     if (op != _cacheOp) {
       return;
@@ -533,6 +539,9 @@ class GraphSearchController extends ChangeNotifier {
         }
       } on ZanshinFfiException catch (error) {
         _log.warning('loading found changes failed: ${error.code}');
+        // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+      } on RepoHandleClosedError {
+        // The project closed: the lookups already kept are still announced.
       }
     }
     _notify();
@@ -569,6 +578,9 @@ class GraphSearchController extends ChangeNotifier {
       if (op == _cacheOp) {
         _lookups[_cacheKey(op, l.expression)] = error;
       }
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: nothing to keep.
     }
   }
 

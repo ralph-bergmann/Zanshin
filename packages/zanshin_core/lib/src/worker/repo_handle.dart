@@ -156,7 +156,7 @@ final class RepoHandle {
   /// `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<WorkingCopyStatus> status() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.status(_handleId);
   }
@@ -166,13 +166,14 @@ final class RepoHandle {
   /// commit, with `divergent` set.
   ///
   /// Throws [StateError] if the handle is already [_closed].
+  /// Throws [ArgumentError] if [changeId] contains an interior NUL (U+0000).
   /// Throws [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
   /// `jj.change_not_found`, `jj.revset_resolution_error` (an ambiguous
   /// change-id prefix or a failing `revsets.short-prefixes` load),
   /// `jj.jj_lib_error`).
   Future<Change> getChange(String changeId) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.getChange(_handleId, changeId);
   }
@@ -213,7 +214,7 @@ final class RepoHandle {
     String shortPrefixes = defaultShortPrefixes,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.graphTopology(
       _handleId,
@@ -281,7 +282,7 @@ final class RepoHandle {
     List<String> keepOpenKeys = const [],
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.graphLayout(
       _handleId,
@@ -308,7 +309,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<WarnedList<Operation>> opLog({int limit = -1}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.opLog(_handleId, limit);
   }
@@ -344,7 +345,7 @@ final class RepoHandle {
     List<BookmarkSortKey> sort = const [],
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.bookmarks(
       _handleId,
@@ -369,7 +370,7 @@ final class RepoHandle {
   /// `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<WarnedList<Tag>> tags() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.tags(_handleId);
   }
@@ -381,7 +382,7 @@ final class RepoHandle {
   /// `jj.not_a_git_repo` for a native-backend repo, `jj.jj_lib_error`).
   Future<WarnedList<Remote>> remotes() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.remotes(_handleId);
   }
@@ -400,7 +401,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<WarnedList<String>> gitPushRemotes() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitPushRemotes(_handleId);
   }
@@ -423,7 +424,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<WarnedList<String>> gitFetchRemotes() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitFetchRemotes(_handleId);
   }
@@ -443,7 +444,7 @@ final class RepoHandle {
   /// `jj.config_error`).
   Future<LogDefaults> logDefaults() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.logDefaults(_handleId);
   }
@@ -472,7 +473,7 @@ final class RepoHandle {
     List<String> extraOperationIds = const [],
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.commitContents(
       _handleId,
@@ -503,7 +504,7 @@ final class RepoHandle {
   /// `jj.config_error`, `jj.jj_lib_error`).
   Future<RevsetCounts> revsetCounts(String operationId, List<String> expressions, {required int cap}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.revsetCounts(_handleId, operationId: operationId, expressions: expressions, cap: cap);
   }
@@ -533,7 +534,7 @@ final class RepoHandle {
     required String shortPrefixes,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.findChanges(
       _handleId,
@@ -556,7 +557,7 @@ final class RepoHandle {
   /// `jj.config_error`).
   Future<MutationResult> describe({required String changeId, required String description}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.describe(_handleId, changeId: changeId, description: description);
   }
@@ -606,7 +607,7 @@ final class RepoHandle {
     List<String> revsets = const [],
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.newChange(
       _handleId,
@@ -633,7 +634,7 @@ final class RepoHandle {
   /// commit reports `jj.immutable` (which is what the jj CLI reports for it).
   Future<MutationResult> edit(String changeId) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.edit(_handleId, changeId);
   }
@@ -642,6 +643,7 @@ final class RepoHandle {
   /// any bookmarks that pointed only at the abandoned commits (Story 6.5).
   ///
   /// Throws [StateError] synchronously if the handle is already [_closed].
+  /// Throws [ArgumentError] if a change id contains an interior NUL (U+0000).
   /// Throws [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
   /// `jj.invalid_input`, `jj.change_not_found`,
   /// `jj.revset_resolution_error` (an ambiguous change-id prefix, a divergent
@@ -649,7 +651,7 @@ final class RepoHandle {
   /// `jj.config_error`).
   Future<MutationResult> abandon(List<String> changeIds) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.abandon(_handleId, changeIds);
   }
@@ -672,7 +674,7 @@ final class RepoHandle {
   /// `jj.nothing_to_undo`).
   Future<MutationResult> undo({bool allowCrossWorkspace = false}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.undo(_handleId, allowCrossWorkspace: allowCrossWorkspace);
   }
@@ -692,7 +694,7 @@ final class RepoHandle {
   /// `"<operation>\n<workspace>"`).
   Future<MutationResult> redo({bool allowCrossWorkspace = false}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.redo(_handleId, allowCrossWorkspace: allowCrossWorkspace);
   }
@@ -710,7 +712,7 @@ final class RepoHandle {
   /// `jj.invalid_input`, `jj.revset_parse_error`, `jj.config_error`, …).
   Future<OpShow> opShow({String? operation, String? showChangesIn}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.opShow(_handleId, operation: operation, showChangesIn: showChangesIn);
   }
@@ -725,7 +727,7 @@ final class RepoHandle {
   /// Throws [ZanshinFfiException] on FFI errors (as [opShow]).
   Future<OpDiffResult> opDiff({String? operation, String? from, String? to, String? showChangesIn}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.opDiff(_handleId, operation: operation, from: from, to: to, showChangesIn: showChangesIn);
   }
@@ -741,7 +743,7 @@ final class RepoHandle {
   /// `jj.operation_not_found`).
   Future<OpAbandonResult> opAbandon(String operation) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.opAbandon(_handleId, operation);
   }
@@ -761,7 +763,7 @@ final class RepoHandle {
   /// `jj.invalid_input`, `jj.config_error`, …).
   Future<MutationResult> opRestore(String operation, {List<RestoreWhat> what = const []}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.opRestore(_handleId, operation, what: what);
   }
@@ -780,7 +782,7 @@ final class RepoHandle {
   /// `jj.operation_not_found`, …).
   Future<MutationResult> opRevert({String operation = '@', List<RestoreWhat> what = const []}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.opRevert(_handleId, operation: operation, what: what);
   }
@@ -795,7 +797,7 @@ final class RepoHandle {
   /// `jj.invalid_input`, …).
   Future<OpIntegrateResult> opIntegrate(String operation) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.opIntegrate(_handleId, operation);
   }
@@ -851,7 +853,7 @@ final class RepoHandle {
     FetchRefs refs = const DefaultFetchRefs(),
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitFetch(_handleId, remotes: remotes, refs: refs);
   }
@@ -890,7 +892,7 @@ final class RepoHandle {
   /// (`jj.cancelled`). git sends no progress, so `progress` stays empty.
   NetworkOperation<WarnedList<RemoteRefChange>> remoteChanges(String remoteName) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.remoteChanges(_handleId, remoteName);
   }
@@ -957,7 +959,7 @@ final class RepoHandle {
     List<String> trackTags = const [],
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitPush(
       _handleId,
@@ -1032,7 +1034,7 @@ final class RepoHandle {
     List<String> right = const <String>[],
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.restore(
       _handleId,
@@ -1067,7 +1069,7 @@ final class RepoHandle {
   /// `jj.change_not_found`, `jj.immutable`, `jj.config_error`).
   Future<AbsorbResult> absorb({String? from, String? into, List<String> paths = const <String>[]}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.absorb(_handleId, from: from, into: into, paths: paths);
   }
@@ -1121,7 +1123,7 @@ final class RepoHandle {
     List<SourceTree> trees = const [],
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.squash(
       _handleId,
@@ -1155,7 +1157,7 @@ final class RepoHandle {
   /// interior NUL; [StateError] after [close].
   Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.dropActions(_handleId, source, locations);
   }
@@ -1168,7 +1170,7 @@ final class RepoHandle {
   /// Throws [ArgumentError] for an interior NUL; [StateError] after [close].
   Future<ChangeActions> changeActions(String changeId) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.changeActions(_handleId, changeId);
   }
@@ -1191,7 +1193,7 @@ final class RepoHandle {
     List<SourceTree> trees = const [],
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.squashPlan(
       _handleId,
@@ -1249,7 +1251,7 @@ final class RepoHandle {
     String? editedRemainingDescription,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.split(
       _handleId,
@@ -1299,7 +1301,7 @@ final class RepoHandle {
     bool simplifyParents = false,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.rebase(
       _handleId,
@@ -1331,7 +1333,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<MutationResult> parallelize(List<String> changeIds) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.parallelize(_handleId, changeIds);
   }
@@ -1356,7 +1358,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<MutationResult> arrange({List<String> revisions = const [], List<ArrangeAction> actions = const []}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.arrange(_handleId, revisions: revisions, actions: actions);
   }
@@ -1380,7 +1382,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<SimplifyParentsResult> simplifyParents({List<String> source = const [], List<String> revisions = const []}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.simplifyParents(_handleId, source: source, revisions: revisions);
   }
@@ -1415,7 +1417,7 @@ final class RepoHandle {
     bool forceRewrite = false,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.metaedit(
       _handleId,
@@ -1461,7 +1463,7 @@ final class RepoHandle {
     String? target,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.moveWorkingCopy(
       _handleId,
@@ -1494,7 +1496,7 @@ final class RepoHandle {
     bool conflict = false,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.movementTargets(
       _handleId,
@@ -1531,7 +1533,7 @@ final class RepoHandle {
     List<String> insertBefore = const [],
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.duplicate(
       _handleId,
@@ -1570,7 +1572,7 @@ final class RepoHandle {
     List<String> insertBefore = const [],
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.revert(
       _handleId,
@@ -1618,7 +1620,7 @@ final class RepoHandle {
     bool allLines = false,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.fix(
       _handleId,
@@ -1658,7 +1660,7 @@ final class RepoHandle {
   /// `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<MutationResult> commit({required List<String> message, List<String> paths = const [], TreeSelection? tree}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.commit(_handleId, message: message, paths: paths, tree: tree);
   }
@@ -1704,7 +1706,7 @@ final class RepoHandle {
     SelectTreeVerb? verb,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.selectTree(_handleId, revision: revision, left: left, files: files, from: from, verb: verb);
   }
@@ -1754,7 +1756,7 @@ final class RepoHandle {
     bool interdiff = false,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.diff(
       _handleId,
@@ -1788,7 +1790,7 @@ final class RepoHandle {
   /// throws [ArgumentError] if an argument contains an interior NUL (U+0000)
   /// or [start] / [end] does not fit in 32 bits unsigned; throws
   /// [ZanshinFfiException] on FFI errors as [diff] does.
-  Future<List<HunkLine>> diffLines({
+  Future<WarnedList<HunkLine>> diffLines({
     required String path,
     required int start,
     required int end,
@@ -1799,7 +1801,7 @@ final class RepoHandle {
     DiffWhitespace whitespace = DiffWhitespace.exact,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.diffLines(
       _handleId,
@@ -1831,7 +1833,7 @@ final class RepoHandle {
   /// `jj.no_conflicts`, `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<ResolveList> resolveList({String? revision, List<String> paths = const []}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.resolveList(_handleId, revision: revision, paths: paths);
   }
@@ -1859,7 +1861,7 @@ final class RepoHandle {
   /// `jj.not_a_git_repo`, `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<MutationResult> resolve({required ResolveTool tool, String? revision, List<String> paths = const []}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.resolve(_handleId, tool: tool, revision: revision, paths: paths);
   }
@@ -1895,7 +1897,7 @@ final class RepoHandle {
     bool restoreDescendants = false,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.diffedit(
       _handleId,
@@ -1934,7 +1936,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<WarnedList<FileEntry>> fileList({String? revision, List<String> paths = const <String>[]}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.fileList(_handleId, revision: revision, paths: paths);
   }
@@ -1963,7 +1965,7 @@ final class RepoHandle {
   /// effective jj config — `jj.jj_lib_error`).
   Future<FileContents> fileShow({required List<String> paths, String? revision}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.fileShow(_handleId, revision: revision, paths: paths);
   }
@@ -1987,7 +1989,7 @@ final class RepoHandle {
   /// change or a failing `revsets.short-prefixes` load), `jj.jj_lib_error`).
   Future<WarnedList<AnnotationLine>> fileAnnotate({required String path, String? revision}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.fileAnnotate(_handleId, path: path, revision: revision);
   }
@@ -2027,7 +2029,7 @@ final class RepoHandle {
     FileSearchBinary binary = FileSearchBinary.detect,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.fileSearch(
       _handleId,
@@ -2061,7 +2063,7 @@ final class RepoHandle {
   /// `jj.not_a_git_repo`, `jj.config_error`, `jj.jj_lib_error`).
   Future<GitImportResult> gitImport() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitImport(_handleId);
   }
@@ -2085,7 +2087,7 @@ final class RepoHandle {
   /// `jj.not_a_git_repo`, `jj.jj_lib_error`).
   Future<GitExportResult> gitExport() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitExport(_handleId);
   }
@@ -2100,7 +2102,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<GitColocationStatus> gitColocationStatus() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitColocationStatus(_handleId);
   }
@@ -2120,7 +2122,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<GitColocationResult> gitColocationEnable() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitColocationEnable(_handleId);
   }
@@ -2139,7 +2141,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<GitColocationResult> gitColocationDisable() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitColocationDisable(_handleId);
   }
@@ -2162,7 +2164,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<MutationResult> gitRemoteAdd({required String name, required String url, String? pushUrl}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitRemoteAdd(_handleId, name: name, url: url, pushUrl: pushUrl);
   }
@@ -2190,7 +2192,7 @@ final class RepoHandle {
   /// `jj.not_a_git_repo`, `jj.jj_lib_error`).
   Future<MutationResult> gitRemoteRemove(String name) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitRemoteRemove(_handleId, name);
   }
@@ -2218,7 +2220,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<MutationResult> gitRemoteRename(String oldName, String newName) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitRemoteRename(_handleId, oldName, newName);
   }
@@ -2241,7 +2243,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<MutationResult> gitRemoteSetUrl({required String name, String? url, String? pushUrl}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.gitRemoteSetUrl(_handleId, name: name, url: url, pushUrl: pushUrl);
   }
@@ -2284,7 +2286,7 @@ final class RepoHandle {
   /// `jj.config_error`, `jj.jj_lib_error`).
   Future<WarnedList<ShowEntry>> show({String? revset, int? limit}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.show(_handleId, revset: revset, limit: limit);
   }
@@ -2322,7 +2324,7 @@ final class RepoHandle {
   /// `jj.config_error`, `jj.jj_lib_error`).
   Future<WarnedList<EvologEntry>> evolog({String? revset, int? limit}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.evolog(_handleId, revset: revset, limit: limit);
   }
@@ -2366,7 +2368,7 @@ final class RepoHandle {
   /// an ambiguous [CommitIdRef] prefix — `jj.jj_lib_error`).
   Future<InterdiffView> interdiff({RevisionRef? from, RevisionRef? to, List<String> paths = const <String>[]}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.interdiff(_handleId, from: from, to: to, paths: paths);
   }
@@ -2392,7 +2394,7 @@ final class RepoHandle {
   /// (`ffi.invalid_handle`, `jj.jj_lib_error`).
   Future<WarnedList<WorkspaceEntry>> workspaces() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.workspaces(_handleId);
   }
@@ -2428,7 +2430,7 @@ final class RepoHandle {
   /// `jj.workspace_no_recorded_path`, `jj.jj_lib_error`).
   Future<WorkspaceRootResult> workspaceRoot({String? name}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.workspaceRoot(_handleId, name: name);
   }
@@ -2468,7 +2470,7 @@ final class RepoHandle {
     SparseInheritance sparse = SparseInheritance.copy,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.workspaceAdd(
       _handleId,
@@ -2499,7 +2501,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<StaleRecovery> workspaceUpdateStale() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.workspaceUpdateStale(_handleId);
   }
@@ -2523,7 +2525,7 @@ final class RepoHandle {
   /// `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<WorkspaceRemoveResult> workspaceForget([List<String> names = const []]) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.workspaceForget(_handleId, names);
   }
@@ -2541,7 +2543,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<MutationResult> workspaceRename(String newName) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.workspaceRename(_handleId, newName);
   }
@@ -2567,7 +2569,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<WorkspaceRemoveResult> workspaceRemove(List<String> names) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.workspaceRemove(_handleId, names);
   }
@@ -2609,7 +2611,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<MutationResult> bookmarkCreate(List<String> names, {String? revision}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.bookmarkCreate(_handleId, names, revision: revision);
   }
@@ -2639,7 +2641,7 @@ final class RepoHandle {
   /// `jj.invalid_input`, `jj.jj_lib_error`).
   Future<MutationResult> bookmarkDelete(List<String> names) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.bookmarkDelete(_handleId, names);
   }
@@ -2674,7 +2676,7 @@ final class RepoHandle {
     bool allowBackwards = false,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.bookmarkMove(_handleId, names, from: from, to: to, allowBackwards: allowBackwards);
   }
@@ -2698,7 +2700,7 @@ final class RepoHandle {
   /// `jj.config_error`, `jj.jj_lib_error`).
   Future<MutationResult> bookmarkAdvance({List<String> names = const [], String? to}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.bookmarkAdvance(_handleId, names: names, to: to);
   }
@@ -2721,7 +2723,7 @@ final class RepoHandle {
   /// `jj.bookmark_exists`, `jj.config_error`, `jj.jj_lib_error`).
   Future<MutationResult> bookmarkRename(String oldName, String newName, {bool overwriteExisting = false}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.bookmarkRename(_handleId, oldName, newName, overwriteExisting: overwriteExisting);
   }
@@ -2748,7 +2750,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<MutationResult> bookmarkSet(List<String> names, {String? revision, bool allowBackwards = false}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.bookmarkSet(_handleId, names, revision: revision, allowBackwards: allowBackwards);
   }
@@ -2771,7 +2773,7 @@ final class RepoHandle {
   /// `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<MutationResult> bookmarkForget(List<String> names, {bool includeRemotes = false}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.bookmarkForget(_handleId, names, includeRemotes: includeRemotes);
   }
@@ -2798,7 +2800,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<MutationResult> bookmarkTrack(List<String> names, {List<String> remotes = const []}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.bookmarkTrack(_handleId, names, remotes: remotes);
   }
@@ -2813,7 +2815,7 @@ final class RepoHandle {
   /// Throws as [bookmarkTrack].
   Future<MutationResult> bookmarkUntrack(List<String> names, {List<String> remotes = const []}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.bookmarkUntrack(_handleId, names, remotes: remotes);
   }
@@ -2840,7 +2842,7 @@ final class RepoHandle {
   /// `jj.jj_lib_error`).
   Future<MutationResult> tagSet(List<String> names, {String? revision, bool allowMove = false}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.tagSet(_handleId, names, revision: revision, allowMove: allowMove);
   }
@@ -2863,7 +2865,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<WarnedList<UnsignedCommit>> tagUnsigned(String name, {String? revision}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.tagUnsigned(_handleId, name, revision: revision);
   }
@@ -2882,7 +2884,7 @@ final class RepoHandle {
   /// `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<MutationResult> tagDelete(List<String> names) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.tagDelete(_handleId, names);
   }
@@ -2905,7 +2907,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<MutationResult> tagTrack(List<String> names, {List<String> remotes = const []}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.tagTrack(_handleId, names, remotes: remotes);
   }
@@ -2919,7 +2921,7 @@ final class RepoHandle {
   /// Throws as [tagTrack].
   Future<MutationResult> tagUntrack(List<String> names, {List<String> remotes = const []}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.tagUntrack(_handleId, names, remotes: remotes);
   }
@@ -2945,7 +2947,7 @@ final class RepoHandle {
   /// `jj.concurrent_working_copy`, `jj.jj_lib_error`).
   Future<TrackResult> fileTrack(List<String> paths, {bool includeIgnored = false}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.fileTrack(_handleId, paths, includeIgnored: includeIgnored);
   }
@@ -2967,7 +2969,7 @@ final class RepoHandle {
   /// `jj.concurrent_working_copy`, `jj.path_not_ignored`, `jj.jj_lib_error`).
   Future<UntrackResult> fileUntrack(List<String> paths) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.fileUntrack(_handleId, paths);
   }
@@ -2989,7 +2991,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<MutationResult> fileChmod(List<String> paths, {required bool executable, String? revision}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.fileChmod(_handleId, paths, executable: executable, revision: revision);
   }
@@ -3021,7 +3023,7 @@ final class RepoHandle {
     bool restoreDescendants = false,
   }) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.fileEdit(
       _handleId,
@@ -3050,7 +3052,7 @@ final class RepoHandle {
   /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<MutationResult> fileDelete(List<String> paths, {String? revision, bool restoreDescendants = false}) {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.fileDelete(_handleId, paths, revision: revision, restoreDescendants: restoreDescendants);
   }
@@ -3073,7 +3075,7 @@ final class RepoHandle {
   /// empty) and the call's warnings as its `warnings` (Story 9.35).
   Future<Precondition> snapshot() {
     if (_closed) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
     return _worker.snapshot(_handleId);
   }
@@ -3143,4 +3145,14 @@ final class OpenedRepoHandle extends RepoHandle {
   /// there were none — `jj.config_migrated`, `jj.config_copied` or
   /// `jj.config_regenerated`.
   final List<ZanshinWarning> warnings;
+}
+
+/// What every [RepoHandle] verb throws once the handle is closed.
+///
+/// A [StateError] with the message it always had, so an `on StateError` caller
+/// keeps working; a caller that only wants to drop a result its closed handle can
+/// no longer give catches this type and lets every other [StateError] through.
+final class RepoHandleClosedError extends StateError {
+  /// The closed-handle error.
+  RepoHandleClosedError() : super('RepoHandle is already closed');
 }

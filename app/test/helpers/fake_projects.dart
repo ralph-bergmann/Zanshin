@@ -259,7 +259,7 @@ class FakeProjectRepo implements ProjectRepo {
   /// As a [RepoHandle] refuses a call that comes after its close was asked for.
   void _throwIfClosed() {
     if (_closeRequested) {
-      throw StateError('RepoHandle is already closed');
+      throw RepoHandleClosedError();
     }
   }
 }

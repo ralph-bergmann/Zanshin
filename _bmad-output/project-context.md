@@ -332,9 +332,12 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   <workspace_root>/.jj/working_copy`, per-workspace). The op_heads store is resolved
   through the `.jj/repo` indirection (a FILE in secondary workspaces). prd.md/epics.md/
   architecture.md still carry the stale `.jj/repo/working_copy/checkout` path — fix on next touch.
-- Use `notify-debouncer-full` with a 50ms debounce window. Bounded `tokio::mpsc`
-  channel, capacity 256. On full: drop-oldest with `tracing::warn!`. NEVER panic
-  or block the watcher thread. (AD-5)
+- Use `notify-debouncer-full` with a 50ms debounce window. The watcher keeps ONE
+  pending event per kind (op-heads change, heartbeat, watch error) behind a `Mutex` +
+  `Condvar`; a kind that fires again before the dispatch thread takes it replaces its
+  pending event (the latest batch's paths, the latest error message), so a busy sink
+  loses no kind. The dispatch thread takes and delivers whatever is pending. NEVER
+  panic or block the watcher thread. (AD-5)
 - The watcher must start BEFORE `zanshin_repo_open` returns. No race window
   where mutations happen before the watcher is armed.
 - Watchman is NOT bundled or launched. Its client IS linked, through jj-lib's

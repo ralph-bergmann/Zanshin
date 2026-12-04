@@ -12,15 +12,17 @@ const RECV_TIMEOUT: Duration = Duration::from_secs(5);
 fn watcher_op_heads_changed() {
     test_helpers::pin_test_env();
     let fixture = test_helpers::extract_fixture("tiny-3-commits").unwrap();
-    let (watcher, rx) = Watcher::new(&fixture.path).unwrap();
+    let (watcher, pending) = Watcher::new(&fixture.path).unwrap();
 
     let heads_dir = fixture.path.join(".jj/repo/op_heads/heads");
     fs::write(heads_dir.join("test_event"), b"").unwrap();
 
-    let event = rx.recv_timeout(RECV_TIMEOUT).expect("OpHeadsChanged should arrive");
+    let events = pending
+        .recv_timeout(RECV_TIMEOUT)
+        .expect("OpHeadsChanged should arrive");
     assert!(
-        matches!(event, WatcherEvent::OpHeadsChanged { .. }),
-        "expected OpHeadsChanged, got {event:?}"
+        events.iter().any(|e| matches!(e, WatcherEvent::OpHeadsChanged { .. })),
+        "expected OpHeadsChanged, got {events:?}"
     );
 
     watcher.stop();
@@ -30,19 +32,21 @@ fn watcher_op_heads_changed() {
 fn watcher_working_copy_heartbeat() {
     test_helpers::pin_test_env();
     let fixture = test_helpers::extract_fixture("tiny-3-commits").unwrap();
-    let (watcher, rx) = Watcher::new(&fixture.path).unwrap();
+    let (watcher, pending) = Watcher::new(&fixture.path).unwrap();
 
     let checkout = fixture.path.join(".jj/working_copy/checkout");
     // Re-write the file to trigger a modify event.
     let contents = fs::read(&checkout).unwrap();
     fs::write(&checkout, &contents).unwrap();
 
-    let event = rx
+    let events = pending
         .recv_timeout(RECV_TIMEOUT)
         .expect("WorkingCopyHeartbeat should arrive");
     assert!(
-        matches!(event, WatcherEvent::WorkingCopyHeartbeat { .. }),
-        "expected WorkingCopyHeartbeat, got {event:?}"
+        events
+            .iter()
+            .any(|e| matches!(e, WatcherEvent::WorkingCopyHeartbeat { .. })),
+        "expected WorkingCopyHeartbeat, got {events:?}"
     );
 
     watcher.stop();
@@ -76,7 +80,7 @@ fn watcher_new_no_jj_tree_errors_io() {
 fn watcher_burst_coalesces() {
     test_helpers::pin_test_env();
     let fixture = test_helpers::extract_fixture("tiny-3-commits").unwrap();
-    let (watcher, rx) = Watcher::new(&fixture.path).unwrap();
+    let (watcher, pending) = Watcher::new(&fixture.path).unwrap();
 
     let heads_dir = fixture.path.join(".jj/repo/op_heads/heads");
     let burst: usize = 50;
@@ -86,12 +90,11 @@ fn watcher_burst_coalesces() {
 
     // Drain until 200 ms of silence (debounce window is 50 ms).
     let mut received: usize = 0;
-    loop {
-        match rx.recv_timeout(Duration::from_millis(200)) {
-            Ok(WatcherEvent::OpHeadsChanged { .. }) => received += 1,
-            Ok(_) => {}
-            Err(_) => break,
-        }
+    while let Ok(events) = pending.recv_timeout(Duration::from_millis(200)) {
+        received += events
+            .iter()
+            .filter(|e| matches!(e, WatcherEvent::OpHeadsChanged { .. }))
+            .count();
     }
 
     assert!(received > 0, "expected at least one OpHeadsChanged");
@@ -104,25 +107,25 @@ fn watcher_burst_coalesces() {
 }
 
 #[test]
-fn watcher_stop_closes_receiver() {
+fn watcher_stop_closes_pending_events() {
     use std::sync::mpsc::RecvTimeoutError;
 
     test_helpers::pin_test_env();
     let fixture = test_helpers::extract_fixture("tiny-3-commits").unwrap();
-    let (watcher, rx) = Watcher::new(&fixture.path).unwrap();
+    let (watcher, pending) = Watcher::new(&fixture.path).unwrap();
 
-    // stop() joins the debouncer thread, ensuring the handler's SyncSender is
-    // dropped before this call returns — so the channel is definitely closed.
+    // stop() joins the debouncer thread, ensuring the handler's publisher is
+    // dropped before this call returns — so the pending events are definitely closed.
     watcher.stop();
 
-    // Drain any events buffered before the stop; a Disconnected error confirms the
-    // channel closed. Bounded so a regression that leaves the channel open fails
-    // loudly instead of hanging the (test-timeout-less) gate forever.
+    // Take any events pending before the stop; Disconnected confirms the close.
+    // Bounded so a regression that leaves them open fails loudly instead of
+    // hanging the (test-timeout-less) gate forever.
     loop {
-        match rx.recv_timeout(RECV_TIMEOUT) {
+        match pending.recv_timeout(RECV_TIMEOUT) {
             Ok(_) => {}
             Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => panic!("channel not closed after stop()"),
+            Err(RecvTimeoutError::Timeout) => panic!("pending events not closed after stop()"),
         }
     }
 }
@@ -146,18 +149,18 @@ fn watcher_secondary_workspace_resolves_op_heads() {
     let primary_repo = primary.path.join(".jj/repo").canonicalize().unwrap();
     fs::write(sec_jj.join("repo"), primary_repo.as_os_str().as_bytes()).unwrap();
 
-    let (watcher, rx) = Watcher::new(secondary.path()).unwrap();
+    let (watcher, pending) = Watcher::new(secondary.path()).unwrap();
 
     // A change in the PRIMARY op_heads must reach the secondary workspace's watcher.
     let heads_dir = primary.path.join(".jj/repo/op_heads/heads");
     fs::write(heads_dir.join("sec_event"), b"").unwrap();
 
-    let event = rx
+    let events = pending
         .recv_timeout(RECV_TIMEOUT)
         .expect("OpHeadsChanged should arrive from the primary repo");
     assert!(
-        matches!(event, WatcherEvent::OpHeadsChanged { .. }),
-        "expected OpHeadsChanged, got {event:?}"
+        events.iter().any(|e| matches!(e, WatcherEvent::OpHeadsChanged { .. })),
+        "expected OpHeadsChanged, got {events:?}"
     );
 
     watcher.stop();
@@ -170,17 +173,17 @@ fn watcher_recovers_after_watched_dir_moved_away_and_back() {
 
     test_helpers::pin_test_env();
     let fixture = test_helpers::extract_fixture("tiny-3-commits").unwrap();
-    let (watcher, rx) = Watcher::new(&fixture.path).unwrap();
+    let (watcher, pending) = Watcher::new(&fixture.path).unwrap();
     let heads_dir = fixture.path.join(".jj/repo/op_heads/heads");
 
     // Baseline: the watcher is live before any disturbance.
     fs::write(heads_dir.join("baseline_touch"), b"").unwrap();
-    let event = rx
+    let events = pending
         .recv_timeout(RECV_TIMEOUT)
         .expect("baseline OpHeadsChanged should arrive");
     assert!(
-        matches!(event, WatcherEvent::OpHeadsChanged { .. }),
-        "expected OpHeadsChanged, got {event:?}"
+        events.iter().any(|e| matches!(e, WatcherEvent::OpHeadsChanged { .. })),
+        "expected OpHeadsChanged, got {events:?}"
     );
 
     // Simulate an FS disturbance (FR-RX-4): move the watched dir away and back.
@@ -191,11 +194,11 @@ fn watcher_recovers_after_watched_dir_moved_away_and_back() {
 
     // The move itself generates noise on the watched path; drain until 200 ms of
     // silence before touching again (debounce window is 50 ms).
-    while rx.recv_timeout(Duration::from_millis(200)).is_ok() {}
+    while pending.recv_timeout(Duration::from_millis(200)).is_ok() {}
 
     fs::write(heads_dir.join("recovery_touch"), b"").unwrap();
 
-    // Loop-recv, draining non-matching events, bounded by RECV_TIMEOUT overall.
+    // Loop-recv, skipping non-matching events, bounded by RECV_TIMEOUT overall.
     // No re-arm, no new Watcher — recovery must come from this SAME instance
     // (FR-RX-4; a deterministic failure here is a real product gap, per the
     // story's binding escalation rule — never patched around with manual
@@ -208,18 +211,19 @@ fn watcher_recovers_after_watched_dir_moved_away_and_back() {
             "recovery_touch OpHeadsChanged did not arrive within RECV_TIMEOUT after the watched \
              dir was moved away and back — FR-RX-4 recovery gap"
         );
-        match rx.recv_timeout(remaining) {
-            Ok(WatcherEvent::OpHeadsChanged { paths }) => {
-                if paths
-                    .iter()
-                    .any(|p| p.file_name().is_some_and(|n| n == "recovery_touch"))
-                {
+        match pending.recv_timeout(remaining) {
+            Ok(events) => {
+                let recovered = events.iter().any(|e| {
+                    matches!(e, WatcherEvent::OpHeadsChanged { paths }
+                        if paths.iter().any(|p| p.file_name().is_some_and(|n| n == "recovery_touch")))
+                });
+                if recovered {
                     break;
                 }
             }
-            Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
-                panic!("channel disconnected while waiting for recovery_touch")
+                panic!("pending events closed while waiting for recovery_touch")
             }
         }
     }

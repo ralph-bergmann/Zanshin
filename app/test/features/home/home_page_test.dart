@@ -600,6 +600,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
+  testWidgets('a track on a repository whose close was asked for shows no error toast', (tester) async {
+    final repos = FakeProjectRepos()..creationTrackable['/r/bad'] = const <String>['main@origin'];
+    final ProjectSession session = await pumpHome(tester, repos: repos);
+    await tester.runAsync(() => session.convert('/r/bad'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final VoidCallback track = tester.widget<ZsToast>(find.byType(ZsToast)).actions.single.onPressed;
+    // The close is asked for, but the session has not taken the toast away yet.
+    unawaited(repos.repoAt('/r/bad').close());
+
+    track();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byWidgetPredicate((widget) => widget is ZsToast && widget.identifier == 'project-toast-track-error'),
+      findsNothing,
+    );
+  });
+
   for (final (String how, AsyncValueSetter<ProjectSession> leave) in <(String, AsyncValueSetter<ProjectSession>)>[
     ('a switch to another project', (session) => session.open('/r/other')),
     ('closing the project', (session) => session.closeProject()),

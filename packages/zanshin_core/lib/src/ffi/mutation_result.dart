@@ -80,11 +80,14 @@ Uint8List zanshinEdit(int rawHandle, String changeId) {
 
 /// Call `zanshin_abandon` with the raw `u64` handle and [changeIds] (crossed as
 /// a `ChangeIdList` request buffer), and return the FlatBuffers `Envelope` bytes.
-Uint8List zanshinAbandon(int rawHandle, List<String> changeIds) => _withChangeIdListBytes(
-  fbs.RequestKind.Abandon,
-  changeIds,
-  (ptr, len) => readToken(zanshin_abandon(rawHandle, ptr, len)),
-);
+Uint8List zanshinAbandon(int rawHandle, List<String> changeIds) {
+  rejectInteriorNuls(changeIds, 'changeIds');
+  return _withChangeIdListBytes(
+    fbs.RequestKind.Abandon,
+    changeIds,
+    (ptr, len) => readToken(zanshin_abandon(rawHandle, ptr, len)),
+  );
+}
 
 /// Call `zanshin_undo` with the raw `u64` handle and [allowCrossWorkspace] (the
 /// CLI's `--allow-cross-workspace`, a plain C `bool` — ADR-0001's scalar rule),

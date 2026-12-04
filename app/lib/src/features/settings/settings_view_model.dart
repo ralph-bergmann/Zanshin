@@ -251,6 +251,9 @@ class SettingsViewModel extends ChangeNotifier {
       if (identical(reads, _reads)) {
         immutableCount = null;
       }
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return;
     }
     // The count shows without waiting for the heads.
     _notify();
@@ -266,6 +269,9 @@ class SettingsViewModel extends ChangeNotifier {
       if (identical(reads, _reads)) {
         immutableHeadLabels = null;
       }
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return;
     }
     _notify();
   }
@@ -282,6 +288,9 @@ class SettingsViewModel extends ChangeNotifier {
       return error == null ? null : settingsErrorText(error);
     } on ZanshinFfiException catch (error) {
       return settingsErrorText(error);
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return null;
     }
   }
 
@@ -372,6 +381,9 @@ class SettingsViewModel extends ChangeNotifier {
       }
       _notify();
       return refusal;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return null;
     }
     // The project switched while the verb ran: its results belong to the old project.
     if (generation != _generation) {
@@ -608,6 +620,9 @@ class SettingsViewModel extends ChangeNotifier {
       builtinMatches = <String, List<String>>{...builtinMatches, term: names};
     } on ZanshinFfiException catch (error) {
       _log.fine('reading $term failed: ${error.code}');
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return;
     }
     _notify();
   }
@@ -631,6 +646,9 @@ class SettingsViewModel extends ChangeNotifier {
     } on ZanshinFfiException catch (error) {
       // A native repository has no remotes; the rows show what they have.
       _log.fine('reading the remotes failed: ${error.code}');
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return;
     }
     _notify();
   }
@@ -644,6 +662,9 @@ class SettingsViewModel extends ChangeNotifier {
       bookmarks = names;
     } on ZanshinFfiException catch (error) {
       _log.fine('reading the bookmarks failed: ${error.code}');
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return;
     }
     _notify();
   }

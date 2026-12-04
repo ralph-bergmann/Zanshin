@@ -199,12 +199,15 @@ class _Details implements GraphDetails {
   /// The conflicted paths per key (Story 10.51); a key without an entry has none.
   final conflictedPaths = <String, List<String>>{};
   var hold = false;
-  ZanshinFfiException? refuseSummary;
-  ZanshinFfiException? refuseDiff;
+  Object? refuseSummary;
+  Object? refuseDiff;
 
   /// While set, each focused-file read (not the summary) parks in [heldDiffs].
   var holdDiff = false;
-  ZanshinFfiException? refuse;
+  Object? refuse;
+
+  /// The refusal of `changeActions`.
+  Object? refusePreviews;
   ActionOutcome squash = _available;
   ActionOutcome absorb = _available;
   VoidCallback? onShow;
@@ -226,7 +229,7 @@ class _Details implements GraphDetails {
   var lines = const <HunkLine>[];
   ZanshinFfiException? refuseLines;
   String? combined;
-  ZanshinFfiException? refusePlan;
+  Object? refusePlan;
 
   /// The focused-file reads, in call order.
   List<(String, List<String>, bool)> get focusReads => diffs.where((d) => !d.$3).toList();
@@ -272,6 +275,9 @@ class _Details implements GraphDetails {
   @override
   Future<ChangeActions> changeActions(String changeId) async {
     previews.add(changeId);
+    if (refusePreviews case final error?) {
+      throw error;
+    }
     return ChangeActions(
       newOnto: _available,
       newInsertAfter: _available,
@@ -1983,6 +1989,44 @@ void main() {
     await pump(tester);
     expect(find.text('Revision `cmmm` does not exist'), findsOneWidget);
     await unmount(tester);
+  });
+
+  group('a closed handle ends each read quietly', () {
+    testWidgets('the show: not loading, no error text', (tester) async {
+      details.refuse = RepoHandleClosedError();
+      await pump(tester);
+      expect(inspector.loading, isFalse);
+      expect(inspector.error, isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('the summary and the previews: the show still lands', (tester) async {
+      details
+        ..refuseSummary = RepoHandleClosedError()
+        ..refusePreviews = RepoHandleClosedError();
+      await pump(tester);
+      expect(inspector.entry?.change.id, _mutable);
+      expect(inspector.loading, isFalse);
+      await unmount(tester);
+    });
+
+    testWidgets('the focused diff: no error text in the block', (tester) async {
+      details.refuseDiff = RepoHandleClosedError();
+      await pump(tester);
+      await tester.pump();
+      await tester.pump();
+      expect(inspector.focusError, isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('a squash plan runs nothing', (tester) async {
+      await pump(tester, select: null);
+      details.refusePlan = RepoHandleClosedError();
+      await inspector.squash(_mutable);
+      await tester.pump();
+      expect(actions.ran, isEmpty);
+      await unmount(tester);
+    });
   });
 
   testWidgets('a late reply for an older selection is dropped', (tester) async {

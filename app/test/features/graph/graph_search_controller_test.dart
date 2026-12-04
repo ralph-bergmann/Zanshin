@@ -82,6 +82,47 @@ void main() {
     },
   );
 
+  test('a closed handle ends every search read quietly and announces the lookups it kept', () async {
+    final source = ScriptedGraphSource(
+      respond: (_) => handLayout(<(String, int, int)>[('a', 0, 0)], operationId: 'op1'),
+    );
+    final model = GraphViewModel();
+    const hidden = FoundChange(commitId: 'chid', changeId: 'hid', commitPrefixLen: 2, changePrefixLen: 3);
+    final searchSource = FakeGraphSearchSource()
+      ..bookmarkFailure = RepoHandleClosedError()
+      ..count = ((_) => throw RepoHandleClosedError())
+      ..contentFailure = RepoHandleClosedError();
+    final search = GraphSearchController(
+      model: model,
+      source: searchSource,
+      store: MemoryGraphSearchStore(),
+      pause: Duration.zero,
+    );
+    addTearDown(() {
+      search.dispose();
+      model.dispose();
+    });
+    model.init(source, revset: search.revset);
+    await pumpEventQueue();
+
+    await search.prepare();
+    search.wantCounts(<String>['all()']);
+    await pumpEventQueue();
+    expect(search.countOf('all()'), isNull, reason: 'no count, so no refusal shows');
+
+    // One lookup finds a change the layout lacks, so its content is read; the other is refused.
+    searchSource.find = (expression, _) => expression.contains('hid')
+        ? const FoundChanges(entries: <FoundChange>[hidden], truncated: false, warnings: <ZanshinWarning>[])
+        : throw RepoHandleClosedError();
+    var notified = 0;
+    search
+      ..addListener(() => notified++)
+      ..lookup(GraphSearchScope.change, 'hid');
+    await pumpEventQueue();
+    expect(searchSource.contentCalls, isNotEmpty);
+    expect(notified, greaterThan(0), reason: 'the kept lookup is announced although its content read was refused');
+  });
+
   test('Story 10.19: a gap\'s Show in all() reads `\$ all()` and ✕ returns to the default search; a failed show '
       'changes nothing; an active filter is replaced and stays in Recent', () async {
     final source = ScriptedGraphSource();

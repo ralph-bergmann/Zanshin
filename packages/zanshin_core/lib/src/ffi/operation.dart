@@ -506,7 +506,7 @@ OpAbandonResult decodeOpAbandonResultEnvelopeInternal(Uint8List bytes) {
     abandonedCount: payload.abandonedCount,
     reparentedCount: payload.reparentedCount,
     nothingChanged: payload.nothingChanged,
-    headOpIds: payload.headOpIds ?? const [],
+    headOpIds: List.unmodifiable(payload.headOpIds ?? const <String>[]),
     warnings: decodeEnvelopeWarningsInternal(env),
   );
 }
@@ -581,8 +581,8 @@ OpDiff _mapDiff(fbs.OpDiff d) {
                 OpChangedCommit(
                   commitId: c.commitId ?? '',
                   abandoned: c.abandoned,
-                  addedCommitIds: c.addedCommitIds ?? const [],
-                  removedCommitIds: c.removedCommitIds ?? const [],
+                  addedCommitIds: List.unmodifiable(c.addedCommitIds ?? const <String>[]),
+                  removedCommitIds: List.unmodifiable(c.removedCommitIds ?? const <String>[]),
                 ),
             ],
             elidedNewlyVisible: _mapDistance(commits.elidedNewlyVisible),
@@ -603,8 +603,11 @@ OpDiff _mapDiff(fbs.OpDiff d) {
 RefDistance _mapDistance(fbs.RefDistance? d) =>
     d == null ? const RefDistance(lower: 0, upper: 0) : RefDistance(lower: d.lower, upper: d.hasUpper ? d.upper : null);
 
-OpRefTarget _mapTarget(fbs.OpRefTarget? t) =>
-    OpRefTarget(adds: t?.adds ?? const [], removes: t?.removes ?? const [], conflicted: t?.conflicted ?? false);
+OpRefTarget _mapTarget(fbs.OpRefTarget? t) => OpRefTarget(
+  adds: List.unmodifiable(t?.adds ?? const <String>[]),
+  removes: List.unmodifiable(t?.removes ?? const <String>[]),
+  conflicted: t?.conflicted ?? false,
+);
 
 OpRefChange _mapRefChange(fbs.OpRefChange r) =>
     OpRefChange(name: r.name ?? '', from: _mapTarget(r.from), to: _mapTarget(r.to));

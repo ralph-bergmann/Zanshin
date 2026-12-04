@@ -3388,6 +3388,12 @@ abstract class AppLocalizations {
   /// **'Back'**
   String get operationChangesBack;
 
+  /// Undo Timeline's operation view: the project closed while jj op show was read, so there is nothing to show.
+  ///
+  /// In en, this message translates to:
+  /// **'The project closed before its changes were read.'**
+  String get operationChangesClosed;
+
   /// Undo Timeline's operation view: the operation has several parents, so jj op show prints no changes.
   ///
   /// In en, this message translates to:

@@ -20,6 +20,8 @@ import 'package:zanshin_core/src/ffi/ffi_buffer.dart' show NativeTokenCallback;
 import 'package:zanshin_core/src/ffi/zanshin_raw_event.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 
+import 'plain_list.dart';
+
 void main() {
   group('decodeEventEnvelope decode contract', () {
     test('throws ffi.unknown on non-event payload', () {
@@ -51,6 +53,7 @@ void main() {
       final raw = event as RawOpHeadsChangedEvent;
       expect(raw.sessionId, 42);
       expect(raw.paths, ['.jj/repo/op_heads/heads/abc']);
+      expect(raw.paths, isPlainList);
     });
 
     test('decodes WatcherEventKind.WorkingCopyHeartbeat with paths', () {
@@ -69,6 +72,7 @@ void main() {
       final raw = event as RawWorkingCopyHeartbeatEvent;
       expect(raw.sessionId, 7);
       expect(raw.paths, ['.jj/working_copy/checkout']);
+      expect(raw.paths, isPlainList);
     });
 
     test('decodes WatcherEventKind.WatchError with message, no paths (null-for-absence)', () {

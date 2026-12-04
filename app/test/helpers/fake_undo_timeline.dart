@@ -148,13 +148,13 @@ class FakeOperationChangesSource implements OperationChangesSource {
   DiffReply diffReply;
 
   /// Thrown by `opShow` while set.
-  ZanshinFfiException? refuseOpShow;
+  Object? refuseOpShow;
 
   /// Thrown by `show` while set.
-  ZanshinFfiException? refuseShow;
+  Object? refuseShow;
 
   /// Thrown by `diff` while set.
-  ZanshinFfiException? refuseDiff;
+  Object? refuseDiff;
 
   /// While set, a `diff` (recorded first) waits for it.
   Completer<void>? diffGate;

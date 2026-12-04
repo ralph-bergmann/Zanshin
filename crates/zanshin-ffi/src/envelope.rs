@@ -794,8 +794,9 @@ pub(crate) fn missing_field(field: &str) -> FfiErrorObj {
 ///   is the Dart side, which may close (and free) the session as soon as the call returns.
 pub(crate) unsafe fn session_from_handle<'a>(handle: u64) -> Result<&'a mut RepoSession, FfiErrorObj> {
     // SAFETY: non-zero handle originated from arm_session's handle_into_raw
-    // (Box<RepoSession>) in zanshin_repo_open/init/clone/convert; single-isolate model
-    // (AD-2) guarantees no concurrent access.
+    // (Box<RepoSession>) in zanshin_repo_open/init/clone/convert; one isolate at a time uses
+    // a handle — the worker, or a helper isolate the worker's network scheduler hands it to
+    // exclusively for one call — so no access is concurrent.
     unsafe { handle_from_raw::<RepoSession>(handle as *mut RepoSession) }.ok_or_else(|| FfiErrorObj {
         report: None,
         hints: Vec::new(),
@@ -1638,7 +1639,7 @@ fn err_never_unwind(code: &str, context: Option<&str>, hints: &[String], report:
     catch_unwind(|| err_with_report(code, context, hints, *report)).unwrap_or_else(|_| PANIC_FALLBACK_ENVELOPE.to_vec())
 }
 
-fn panic_message(p: &(dyn Any + Send)) -> String {
+pub(crate) fn panic_message(p: &(dyn Any + Send)) -> String {
     if let Some(s) = p.downcast_ref::<&str>() {
         return (*s).to_owned();
     }

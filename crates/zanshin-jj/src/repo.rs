@@ -1242,7 +1242,7 @@ impl Repo {
     /// `jj log` order parity holds for the CLI's graph mode without `--reversed`/`--limit`
     /// (paging/presentation concerns). Nodes already handed to `visit` before an `Err` are not
     /// retracted — discard partial output on `Err`. No internal locking: callers serialize
-    /// access (single worker isolate, AD-2).
+    /// access (one thread at a time per `Repo`).
     ///
     /// # Errors
     ///
@@ -1490,7 +1490,7 @@ impl Repo {
     /// [`Repo::walk_graph`], and this primitive is the unopinionated one. Read-only; never
     /// shells to the `jj` CLI (AR-AP-1). Changes already handed to `visit` before an `Err` are
     /// not retracted — discard partial output on `Err`. No internal locking: callers serialize
-    /// access (single worker isolate, AD-2).
+    /// access (one thread at a time per `Repo`).
     ///
     /// # Errors
     ///

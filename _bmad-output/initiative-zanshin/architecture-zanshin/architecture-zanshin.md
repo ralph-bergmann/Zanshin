@@ -247,11 +247,10 @@ Per [ADR-0002](../../../docs/adr/0002-repository-state-model-warm-loader-reload-
 
 **Decision:** Use `notify-debouncer-full` (the official `notify-rs` companion crate) with a **50ms debounce window**.
 
-- Single bounded `tokio::mpsc` channel from debouncer → `NativeCallable.listener` dispatch loop. Capacity: 256 events.
-- **On channel-full:** drop-oldest with a `tracing::warn!` log. Degradation is recoverable (UI will refresh on next non-storm event); the alternative — panicking or blocking — is unacceptable.
+- **One pending event per kind** between the debouncer and the dispatch thread that forwards to the `NativeCallable.listener` sink: an op-heads change, a heartbeat and a watch error, each in its own slot behind a `Mutex` + `Condvar`. A kind that fires again before the dispatch thread takes it replaces its pending event — the latest batch's paths, the latest error message. The dispatch thread takes and delivers whatever is pending, one event per kind. The watcher thread never panics or blocks on a busy sink, and no kind is lost. *(Changed 2026-12-04: replaces the 256-event channel, which dropped the newest event when full.)*
 - **Recovery from FS disturbances** (FR-RX-4): the debouncer auto-rescans when a watched path disappears and reappears (network drives, Time Machine snapshots).
 
-**Rationale:** 50ms window leaves 50ms headroom inside the <100ms NFR-P-4 budget. Drop-oldest preserves the latest state — the only state that matters for UI refresh.
+**Rationale:** 50ms window leaves 50ms headroom inside the <100ms NFR-P-4 budget. Keeping the latest event per kind preserves the latest state — the only state that matters for UI refresh — and every consumer matches on the kind only.
 
 ### AD-6: MCP Server Process Model
 

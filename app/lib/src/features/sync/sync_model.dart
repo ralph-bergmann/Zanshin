@@ -263,6 +263,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       if (error.code != 'jj.stale_working_copy') {
         _show(_fetchFailedEntry(error));
       }
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: nothing to report.
     } finally {
       unawaited(progress?.cancel());
       _fetching = false;
@@ -306,6 +309,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     } on ZanshinFfiException catch (error) {
       // Silent (Ralph, 2026-10-21): an unconfirmed credential prompt fails the tick; the next one tries again.
       _log.fine('the remote poll failed: ${error.code}');
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: the findings stay.
     } finally {
       _polling = false;
     }
@@ -367,8 +373,11 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
         _show(_pushFailedEntry((_) => <String>[error.context ?? error.code, ...error.hints].join('\n')));
       }
       return false;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return false;
     } on Object catch (error, stack) {
-      // Not jj's refusal (a closed handle): the caller does not await it, so it is reported here.
+      // Not jj's refusal: the caller does not await it, so it is reported here.
       _log.warning('the push failed: ${error.runtimeType}', error, stack);
       _show(_pushFailedEntry((_) => '$error'));
       return false;
@@ -464,9 +473,15 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   Future<void> _loadRemotes() async {
     _remotesFailed = false;
-    _fetchRemotes = await _read('git fetch remotes', _sync.fetchRemotes);
-    _pushRemotes = await _read('git push remotes', _sync.pushRemotes);
-    _remoteNames = await _read('remotes', _sync.remoteNames);
+    try {
+      _fetchRemotes = await _read('git fetch remotes', _sync.fetchRemotes);
+      _pushRemotes = await _read('git push remotes', _sync.pushRemotes);
+      _remoteNames = await _read('remotes', _sync.remoteNames);
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: the lists not read yet stay as they were.
+      return;
+    }
     // A remote no longer fetched keeps no poll findings.
     _changes = <String, List<String>>{
       for (final MapEntry<String, List<String>> entry in _changes.entries)
@@ -497,7 +512,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     },
   );
 
-  /// [read]'s names; none when it fails (`jj.not_a_git_repo`, a closed handle).
+  /// [read]'s names; none when jj refuses (`jj.not_a_git_repo`). A closed handle's error passes through.
   Future<List<String>> _read(String what, AsyncValueGetter<List<String>> read) async {
     try {
       return await read();

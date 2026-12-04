@@ -2361,6 +2361,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get operationChangesBack => 'Back';
 
   @override
+  String get operationChangesClosed => 'The project closed before its changes were read.';
+
+  @override
   String get operationChangesMerge => 'This operation merges several operations; jj shows no changes for it.';
 
   @override

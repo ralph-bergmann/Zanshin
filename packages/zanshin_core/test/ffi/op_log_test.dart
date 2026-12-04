@@ -13,6 +13,8 @@ import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs
 import 'package:zanshin_core/src/ffi/operation.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 
+import 'plain_list.dart';
+
 void main() {
   group('decodeOpLogEnvelope decode contract', () {
     // ── Error envelope ────────────────────────────────────────────────────────
@@ -266,6 +268,14 @@ void main() {
       final OpRemoteRefChange remote = d.remoteBookmarks.single;
       expect((remote.name, remote.remote, remote.fromTracked, remote.toTracked), ('main', 'origin', false, true));
       expect(d.remoteTags, isEmpty);
+      for (final List<String> list in [
+        commits.changes.single.addedCommitIds,
+        commits.changes.single.removedCommitIds,
+        conflicted.adds,
+        conflicted.removes,
+      ]) {
+        expect(list, isPlainList);
+      }
     });
 
     test('OpShow of a merge operation has no diff', () {
@@ -313,6 +323,7 @@ void main() {
 
       expect((result.abandonedCount, result.reparentedCount, result.nothingChanged), (4, 1, false));
       expect(result.headOpIds, ['h']);
+      expect(result.headOpIds, isPlainList);
     });
 
     test('each decoder throws on an error envelope and on a foreign payload', () {

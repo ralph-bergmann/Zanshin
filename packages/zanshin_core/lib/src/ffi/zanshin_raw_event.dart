@@ -82,10 +82,13 @@ ZanshinRawEvent decodeEventEnvelope(Uint8List bytes) {
   final Object? payload = env.data;
   if (payload is fbs.WatcherEvent) {
     return switch (payload.kind) {
-      fbs.WatcherEventKind.OpHeadsChanged => RawOpHeadsChangedEvent(payload.sessionId, payload.paths ?? const []),
+      fbs.WatcherEventKind.OpHeadsChanged => RawOpHeadsChangedEvent(
+        payload.sessionId,
+        List.unmodifiable(payload.paths ?? const <String>[]),
+      ),
       fbs.WatcherEventKind.WorkingCopyHeartbeat => RawWorkingCopyHeartbeatEvent(
         payload.sessionId,
-        payload.paths ?? const [],
+        List.unmodifiable(payload.paths ?? const <String>[]),
       ),
       fbs.WatcherEventKind.WatchError => RawWatchErrorEvent(payload.sessionId, payload.message ?? ''),
     };

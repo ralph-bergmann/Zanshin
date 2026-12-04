@@ -3013,6 +3013,7 @@ fn story_9_52_cancel_tokens_resolve() {
     _ = zanshin_jj::cancel::register as fn(u64);
     _ = zanshin_jj::cancel::attach as fn(u64) -> Option<zanshin_jj::cancel::CancelGuard>;
     _ = zanshin_jj::cancel::cancel as fn(u64);
+    _ = zanshin_jj::cancel::release as fn(u64) -> bool;
     _ = zanshin_jj::cancel::CancelGuard::is_cancelled as fn(&zanshin_jj::cancel::CancelGuard) -> bool;
     _ = zanshin_jj::cancel::CancelGuard::checkpoint
         as fn(&zanshin_jj::cancel::CancelGuard) -> Result<(), zanshin_jj::cancel::Cancelled>;
