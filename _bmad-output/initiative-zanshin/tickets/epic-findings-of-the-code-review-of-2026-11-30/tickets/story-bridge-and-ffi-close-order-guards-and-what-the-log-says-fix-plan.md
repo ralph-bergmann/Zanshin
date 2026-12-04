@@ -20,6 +20,8 @@ warnings: [oversized]
 deferred:
   - summary: 'R7-B1 has no witness: no test seam observes that `_doClose` clears the event sink before it kills the worker isolate on the ack-timeout path, short of a hook only for the test; the order is fixed in code and matches `_onWorkerDeath`.'
     evidence: '`packages/zanshin_core/lib/src/worker/zanshin_worker.dart` `_doClose`; `_shutdownAckTimeout` is a `static const` and every `ShutdownCommand` is answered, so a test cannot reach the ack-timeout path.'
+    resolved: >-
+      2026-12-04 — handed on: note on 14.22, whether a seam only for the test is allowed (Ralph).
   - summary: >-
       project-context.md still calls the Rust side single-threaded with the worker isolate as the sole consumer, while the new safety comments say one isolate at a time per handle (the worker, or a helper isolate its network scheduler hands the handle to).
     evidence: |-
@@ -27,6 +29,8 @@ deferred:
     location: >-
       _bmad-output/project-context.md:311
     severity: low
+    resolved: >-
+      2026-12-04 — handed on: note on 14.16, which corrects project-context.md (Ralph).
 ---
 
 <intent-contract>

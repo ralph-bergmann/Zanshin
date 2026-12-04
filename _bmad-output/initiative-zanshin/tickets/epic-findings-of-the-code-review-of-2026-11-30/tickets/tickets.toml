@@ -611,7 +611,7 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-22-tests-fail-on-what-their-names-claim"
-notes = ["Four parity scenarios' names disagree with their expected outcome — deferred by Story 14.21: bookmark_set_noop is Done (both sides write a 'point bookmark' operation), undo_no_change is Done (the start-up 'import git head'), file_list_without_working_copy and commit_without_working_copy are Done (in the colocated repo the start-up 'import git head' gives default a new working copy); rename each or change its setup (Ralph, 2026-12-03)."]
+notes = ["Four parity scenarios' names disagree with their expected outcome — deferred by Story 14.21: bookmark_set_noop is Done (both sides write a 'point bookmark' operation), undo_no_change is Done (the start-up 'import git head'), file_list_without_working_copy and commit_without_working_copy are Done (in the colocated repo the start-up 'import git head' gives default a new working copy); rename each or change its setup (Ralph, 2026-12-03).", "B1's close order has no witness: no test reaches _doClose's ack-timeout path without a seam only for the test; decide whether such a seam is allowed — deferred by Story 14.7: zanshin_worker.dart _doClose clears the event sink before it kills the worker, as _onWorkerDeath does; _shutdownAckTimeout is a static const and every ShutdownCommand is answered (Ralph, 2026-12-04)."]
 
 [[entry]]
 id = 9
@@ -887,6 +887,7 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-16-the-documents-say-what-the-code-does"
+notes = ["project-context.md still calls the Rust side single-threaded with the worker isolate as the sole consumer — deferred by Story 14.7: lines 311-313 and 853-854 contradict the new SAFETY comments (one isolate at a time per handle, handed to a helper isolate by the network scheduler) and the RepoSession: Send assert (Ralph, 2026-12-04)."]
 
 [[entry]]
 id = 25
