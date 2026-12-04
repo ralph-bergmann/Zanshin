@@ -2023,6 +2023,67 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('after a Save showed the hint, Load new puts in the description that Save found', (tester) async {
+      await pump(tester);
+      await openForm(tester);
+      await tester.enterText(summary, 'my text');
+      await tester.pump();
+      // Someone described the change; no watcher event tells the graph.
+      details.descriptions[_mutable] = 'theirs\n';
+      details.ops++;
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect(hint, findsOneWidget);
+      await tester.tap(_button('inspector-load-new'));
+      await tester.pump();
+      await tester.pump();
+      expect(shown(tester, summary), 'theirs', reason: 'Save loaded the operation it found');
+      await unmount(tester);
+    });
+
+    testWidgets('a Save that changes nothing after the hint drops it: the form opens again without it', (tester) async {
+      await pump(tester);
+      await openForm(tester);
+      await tester.enterText(summary, 'my text');
+      await tester.pump();
+      details.descriptions[_mutable] = 'theirs\n';
+      details.ops++;
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect(hint, findsOneWidget);
+      await tester.enterText(summary, 'theirs');
+      await tester.pump();
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect(actions.ran, isEmpty, reason: 'the text equals the description');
+      expect(inspector.describedMeanwhile(_mutable), isFalse, reason: 'no edit is left for the hint');
+      await unmount(tester);
+    });
+
+    testWidgets('a draft typed back to its prefill after the hint goes, and the hint with it', (tester) async {
+      await pump(tester);
+      await openForm(tester);
+      await tester.enterText(summary, 'my text');
+      await tester.pump();
+      details.descriptions[_mutable] = 'theirs\n';
+      details.ops++;
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect(hint, findsOneWidget);
+      await tester.enterText(summary, 'about $_mutable');
+      await tester.pump();
+      // The next landed layout rebuilds the form: the old prefill is stale and goes.
+      await reload(tester);
+      expect(shown(tester, summary), 'theirs');
+      expect(inspector.describedMeanwhile(_mutable), isFalse, reason: 'no edit is left for the hint');
+      expect(hint, findsNothing);
+      await unmount(tester);
+    });
+
     testWidgets('a Save whose fresh read is refused writes nothing and reports the refusal as the describe', (
       tester,
     ) async {
@@ -3973,6 +4034,20 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('an untouched composer that fades out keeps its fields when the description changes', (tester) async {
+      await pump(tester);
+      await tap(tester, box('src/a.dart'));
+      final String before = tester.widget<EditableText>(field('inspector-composer-summary')).controller.text;
+      await tester.tap(_button('inspector-composer-cancel'));
+      await tester.pump();
+      details.descriptions[_mutable] = 'newer\n';
+      await reload(tester);
+      expect(composer, findsOneWidget, reason: 'the exit still plays');
+      expect(tester.widget<EditableText>(field('inspector-composer-summary')).controller.text, before);
+      await tester.pump(const Duration(milliseconds: 300));
+      await unmount(tester);
+    });
+
     testWidgets('Story 10.40: split with everything picked shows only the hint and Cancel, keeps the draft, and runs '
         'nothing; one file less brings the fields back as typed', (tester) async {
       await pump(tester);
@@ -5450,6 +5525,26 @@ void main() {
       expect(squash.editedDescription, 'A\n\nB\n');
       expect(squash.message, isNull);
       expect(_id('inspector-summary'), findsNothing, reason: 'the form closes once it ran');
+      await unmount(tester);
+    });
+
+    testWidgets('an edited squash form keeps its text when the inspector rebuilds', (tester) async {
+      details.combined = 'A\n\nB\n';
+      await pump(tester);
+      await _chooseFromSquashMenu(tester, 'Squash into parent');
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      final Finder summaryField = find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText));
+      await tester.enterText(summaryField, 'mine');
+      await tester.pump();
+      inspector.setViewed('src/a.dart', true);
+      await tester.pump();
+      expect(tester.widget<EditableText>(summaryField).controller.text, 'mine', reason: 'a squash form keeps no draft');
+      await tester.tap(_button('inspector-save'));
+      await tester.pump();
+      await tester.pump();
+      expect((actions.ran.single as GraphSquash).editedDescription, 'mine\n\nB\n');
       await unmount(tester);
     });
 
@@ -7886,7 +7981,10 @@ class _Actions implements GraphActions {
     }
     final String at = _newAt ?? _at;
     final bool startsAt = switch (action) {
-      GraphCommit(:final String id) || GraphSplit(:final String id) => id == at,
+      GraphCommit(:final String id) => id == at,
+      // With -A / -B the selected part moves away and @ keeps its change.
+      GraphSplit(:final String id, :final List<String> insertAfter, :final List<String> insertBefore) =>
+        id == at && insertAfter.isEmpty && insertBefore.isEmpty,
       _ => false,
     };
     if (startsAt) {

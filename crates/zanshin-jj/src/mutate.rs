@@ -2323,7 +2323,7 @@ pub(crate) fn absorb(
 mod tests {
     use jj_lib::repo_path::{RepoPath, RepoPathBuf};
 
-    use super::{build_matcher, flatten_chain, res, rev, MutateError};
+    use super::{build_matcher, flatten_chain, res, rev, MutateError, PathFilter};
     use crate::config::ConfigError;
     use crate::op_support::ResolveError;
     use crate::{ChangeId, RevsetError};
@@ -2634,6 +2634,33 @@ mod tests {
     #[test]
     fn build_matcher_refuses_a_malformed_path() {
         let err = build_matcher(&["/absolute.txt".to_owned()]).expect_err("a leading slash is not a repo path");
+        assert!(
+            matches!(&err, MutateError::InvalidInput { reason, .. } if reason.contains("invalid path")),
+            "unexpected error: {err:?}"
+        );
+    }
+
+    /// The exact arm matches only the named files; an empty list is still everything, an entry
+    /// `""` names no file, and a malformed path is refused as in the prefix arm.
+    #[test]
+    fn path_filter_exact_matches_only_the_named_files() {
+        let path = |p: &str| RepoPath::from_internal_string(p).expect("valid path").to_owned();
+        let exact = |paths: &[String]| PathFilter { paths, exact: true }.matcher();
+
+        let foo = exact(&["foo".to_owned()]).expect("a valid path");
+        assert!(foo.matches(&path("foo")));
+        assert!(
+            !foo.matches(&path("foo/a.txt")),
+            "a path below the file is not the file"
+        );
+
+        let all = exact(&[]).expect("no paths");
+        assert!(all.matches(&path("deep/nested/file.txt")), "no paths is everything");
+
+        let none = exact(&[String::new()]).expect("the empty string is a valid repo path");
+        assert!(!none.matches(&path("foo")), "the root names no file");
+
+        let err = exact(&["/absolute.txt".to_owned()]).expect_err("a leading slash is not a repo path");
         assert!(
             matches!(&err, MutateError::InvalidInput { reason, .. } if reason.contains("invalid path")),
             "unexpected error: {err:?}"

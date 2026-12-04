@@ -731,7 +731,14 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// [key]'s draft, when the form was edited. A draft that is stale — the selection's description changed since it
   /// was kept, and it is empty or still the old prefill — is dropped, so the form prefills the new description.
-  InspectorDraft? draftOf(String key) => _keptDraft(_drafts, key);
+  InspectorDraft? draftOf(String key) {
+    final InspectorDraft? draft = _keptDraft(_drafts, key);
+    if (draft == null) {
+      // With no edit left the hint protects nothing, and a kept hint would let the next Save skip its fresh read.
+      _hinted.remove(key);
+    }
+    return draft;
+  }
 
   /// Whether [key]'s describe form shows the "description changed" hint: the selection's description changed since
   /// its kept draft was first kept and the draft differs from it, or a Save found a newer one.
@@ -791,6 +798,7 @@ class InspectorViewModel extends ChangeNotifier {
     final List<String> paragraphs = paragraphsOf(draft);
     if (key == _key ? _unchanged(draft) : joinMessageParagraphs(paragraphs).isEmpty) {
       _drafts.remove(key);
+      _hinted.remove(key);
       closeForm(key);
       return null;
     }

@@ -16,6 +16,7 @@
 .zs-callout{position:relative;width:290px;border-radius:var(--radius-popover);background:var(--fl-sheen),var(--fl-bg-solid);border:1px solid var(--fl-border);box-shadow:var(--shadow-menu);color:var(--text);animation:zs-callout-in var(--dur-pop) var(--ease-glide)}
 .zs-callout::before{content:"";position:absolute;left:-6px;top:16px;width:10px;height:10px;background:var(--fl-bg-solid);border-left:1px solid var(--fl-border);border-bottom:1px solid var(--fl-border);transform:rotate(45deg)}
 .zs-callout.no-arrow::before{display:none}
+.zs-callout.no-arrow{width:auto;animation:none}
 .zs-callout-hd{display:flex;align-items:center;gap:8px;padding:11px 14px 8px;font-size:var(--fs-base);font-weight:600}
 .zs-callout-hd>.zs-icon{color:var(--text-muted)}
 .zs-callout-n{margin-left:auto;font:var(--fs-sm) var(--font-mono);font-weight:400;color:var(--text-dim)}

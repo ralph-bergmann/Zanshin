@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/implementation-artifacts/design_system/components/surfaces/Callout.jsx
@@ -199,6 +199,45 @@ All app paths under `app/lib/src/features/graph/` (lib) and `app/test/features/g
   - `[medium]` `[patch]` (verification-gap) a touched-but-unchanged composer draft dropped on a newer description is untested — test added.
   - `[medium]` `[patch]` (verification-gap) a Save under a reload-shown hint writing at once is untested — test added.
 
+### 2026-12-04 — Review pass (follow-up: witnesses against their tests)
+- verdicts: 35 findings — high 0, medium 5, low 21, false 8, maybe-false 1
+- findings:
+  - `[false]` `[reject]` (edge) the watcher lands the run's own layout before `graph.run` returns, so `_settlingOp` holds the new op — carried: the action's reply reaches the main isolate before any layout reply of its op (worker port order).
+  - `[false]` `[reject]` (edge) a failed reload after the run leaves the composer disabled — carried: it stays until the next landed layout, as Retry gives.
+  - `[low]` `[reject]` (edge) Cancel, typing or a second Save while Save's fresh read is in flight — one round trip; `graph.run` had the same window before; the fix needs an in-flight guard per key.
+  - `[medium]` `[patch]` (edge) `_hinted` outlives its draft (unchanged Save; Cancel) — grouped with the `_hinted` rows below. Cancel keeps the draft, so the hint rightly stays with it; the unchanged Save and the dropped stale draft were real: `save`'s unchanged branch and `draftOf` (when no draft is left) now drop the key from `_hinted`.
+  - `[false]` `[reject]` (edge) Load new before the reload lands puts the old description in — the form is then untouched and follows the newer description once its layout lands (`_DescribeFormState.didUpdateWidget`); if the reload failed, the next Save's fresh read raises the hint again.
+  - `[low]` `[reject]` (edge) Select All side by side copies only the left side — carried: the intent defines the copy of a selection started on one side.
+  - `[low]` `[reject]` (edge) the squash's change missing from the reloaded layout drops the squash silently — the change must leave the graph during one plan read (abandoned by another tool); reporting it needs a new refusal kind.
+  - `[low]` `[reject]` (edge) a short gap read leaves arrows that do nothing — carried: needs a stale gap count; the fix adds branches.
+  - `[false]` `[reject]` (intent) the fresh read on Save is tested only against the stand-in — `save` compares `details.show(key).change.description` with `InspectorViewModel.description`, which is `_entry.change.description` from the same `details.show` (by commit id); jj resolves a change id as a revset, so the real worker cannot format the two differently.
+  - `[false]` `[reject]` (intent) I4's premises (the plan's snapshot op, the reloaded layout carrying it) are shown only by the stand-in — carried: widget-level defects; the squash plan stand-in follows the worker (T45).
+  - `[false]` `[reject]` (intent) R5-3's commit arm has no witness — carried: commit and split share the one code path the split witness covers.
+  - `[false]` `[reject]` (intent) R5-4 "Save/Commit shall send it" has no witness for the send — the describe witness shows an untouched Save sends nothing because the shown text is the description; the composer's run already built `-m` from the model's `composerFields` (`draftFrom(description)`) before this story, so only its display changed, and that is witnessed.
+  - `[medium]` `[defer]` (intent) the composer's Commit/Split makes no fresh read — carried: already in `deferred:`, a decision for Ralph.
+  - `[low]` `[reject]` (intent) C2 via `resolveList`, and no test of the unmatched-path warning under `exact_paths` — carried for the `resolveList` check (jj lists only the conflicted `a.txt`); `warn_unmatched` is unchanged and the GUI sends only paths of listed files.
+  - `[low]` `[reject]` (intent) the drag-and-drop preview plans with prefix paths — carried: differs only when a picked file became a directory; the fix needs a schema field on `SelectionDropSource`.
+  - `[low]` `[patch]` (intent) the `_Actions` stand-in starts a new @ for any split of @, also with `-A`/`-B` — jj keeps @'s change there (`SplitResult.remaining_change_id`: the target's own otherwise); the stand-in now starts a new @ only for a plain split. No witness leaned on that path.
+  - `[low]` `[reject]` (intent) the squash is still dropped when its change left the layout — grouped with the edge row above.
+  - `[low]` `[reject]` (intent) a blank line inside a copy is lost; the `_startsLeft == null` fallback has no witness — carried: the blank line is in `deferred:`; a selection with no press is Select All (carried row).
+  - `[low]` `[patch]` (intent) behaviour changes without a witness: the `!widget.closing` guard in `_ComposerState.didUpdateWidget`, the `graph.reloaded()` wait in `_planSquash`, the dropped `logicalKey == slash` match — the closing guard got a test (below); the reload wait is the I4 change its witness covers; dropping the logical-key match is the I9 fix its `?` witness covers.
+  - `[low]` `[patch]` (verification-gap) `graph.reload()` after a Save finds a newer description has no test — added "after a Save showed the hint, Load new puts in the description that Save found"; without the reload: Expected 'theirs', Actual 'about mmmmmmmmmmmm'.
+  - `[medium]` `[patch]` (verification-gap) the squash-form guard `widget.squashCommand == null` in `_DescribeFormState.didUpdateWidget` has no test — added "an edited squash form keeps its text when the inspector rebuilds"; without the guard: Expected 'mine', Actual 'A'.
+  - `[medium]` `[patch]` (verification-gap) `_hinted` outlives its draft after an unchanged Save or a dropped stale draft — fix as the edge row; witnesses "a Save that changes nothing after the hint drops it …" and "a draft typed back to its prefill after the hint goes, and the hint with it", each Expected false, Actual true without the fix.
+  - `[medium]` `[patch]` (blind) `_hinted` survives Cancel, an unchanged Save and `_keptDraft` dropping the draft — as the edge row.
+  - `[low]` `[reject]` (blind) a description cleared to empty is lost after the hint — the empty-draft-is-untouched rule predates this story (`draftOf` at the baseline); clearing a whole description while another tool rewrites it is rare, and the fix adds a branch to that rule.
+  - `[low]` `[reject]` (blind) the fresh read's `.single` throws `StateError` when the change became divergent meanwhile — another tool must make it divergent between load and Save; handling it needs a new details read or catching an Error, which the lints forbid.
+  - `[low]` `[reject]` (blind) `load()` drops the caret and selection of a focused field — only when a newer description lands into an untouched, focused form; the fix adds a focus branch.
+  - `[low]` `[reject]` (blind) the settling guard does not cover Discard — the run clears the picks; a Discard in the window needs a new pick and a click before one layout round trip lands; R5-3 names the composer's button and Cmd+Enter.
+  - `[low]` `[reject]` (blind) the settling composer shows no disabled reason, and another change's composer is disabled in the window — the window is one layout round trip; the failed-reload part is carried false (above).
+  - `[low]` `[patch]` (blind) `_ds_bundle.js` still renders `role: "tooltip"` and the DS log has no entry — the Callout block's comment, its role (`arrow ? "tooltip" : "status"`) and its source hash (`fa670bb52e29`) updated by hand; entry added to the DS readme's log.
+  - `[low]` `[patch]` (blind) the DS leaves the inline callout at 290px with the slide-in, and the prompt's hover line follows the inline example — `.zs-callout.no-arrow{width:auto;animation:none}` (as the app's `ZsCallout` draws it), the hover line moved back to the hover bullets, the inline use in its own paragraph.
+  - `[low]` `[patch]` (blind) `PathFilter::matcher` has no unit test for its doc promises — added `path_filter_exact_matches_only_the_named_files` (exact file, empty list = everything, `""` = nothing, malformed refused); with the exact arm taken back it panicked at its first `!foo.matches("foo/a.txt")`.
+  - `[low]` `[reject]` (blind) no bridge-level or FFI-reader test for `exactPaths` on restore, squash, split — the real-worker app tests run Dart → worker → FFI → jj per verb and were seen red with the flag off; the readers' lines run in every existing request test.
+  - `[maybe-false]` `[reject]` (blind) a structural live-region check does not show VoiceOver announces the inserted hint — settling it needs a VoiceOver run on macOS; if true it is low: the sentence is on screen, and the hint is in the Marionette/visual checks deferred to Ralph.
+  - `[low]` `[reject]` (blind) the drop preview plans with prefix paths but shows `root-file:` — carried (intent row above).
+  - `[false]` `[reject]` (blind) the composer's hint text does not fit the composer — R5-5 fixes this sentence for an edited form, the composer included (R5-4 names both).
+
 ## Design Notes
 
 - **I7 is a worker defect, not a string.** The `root:` token is only shown; the worker matches `paths` as prefixes (`PrefixMatcher`), which is the CLI's bare-path meaning and stays the default. The GUI's whole-file pick means `root-file:`, so the verbs get an explicit exact flag; every existing caller keeps prefix semantics. jj-lib's `FilesMatcher` is what `root-file:` evaluates to.
@@ -289,6 +328,16 @@ All app paths under `app/lib/src/features/graph/` (lib) and `app/test/features/g
 - `cargo make --allow-private test-core` -- 1248 passed.
 - `test-dart-analyze`, `test-core-analyze`, `test-ui-analyze` -- 0 findings. `dart format --set-exit-if-changed` on app, zanshin_core, zanshin_ui -- 0 changed.
 
+**Follow-up review pass (2026-12-04): witnesses read against their tests.** Every listed witness can fail on its change (the verification-gap lens read each one). Changes of behaviour that had no witness, and the fixes of this pass, each with the failure seen when its change was taken back:
+- `save`'s unchanged branch and `draftOf` drop the key from `_hinted`. Witnesses: "a Save that changes nothing after the hint drops it: the form opens again without it" -- `describedMeanwhile` Expected false, Actual true (line 2062); "a draft typed back to its prefill after the hint goes, and the hint with it" -- Expected false, Actual true (line 2082).
+- `graph.reload()` after a Save finds a newer description (story change, no witness before). Witness: "after a Save showed the hint, Load new puts in the description that Save found" -- Expected 'theirs', Actual 'about mmmmmmmmmmmm'.
+- `widget.squashCommand == null` in `_DescribeFormState.didUpdateWidget` (story change, no witness before). Witness: "an edited squash form keeps its text when the inspector rebuilds" -- Expected 'mine', Actual 'A'.
+- `!widget.closing` in `_ComposerState.didUpdateWidget` (story change, no witness before). Witness: "an untouched composer that fades out keeps its fields when the description changes" -- Expected 'about mmmmmmmmmmmm', Actual 'newer'.
+- `PathFilter::matcher` (story change, witnessed only through the verbs). Unit test `mutate::tests::path_filter_exact_matches_only_the_named_files` -- with the exact arm taken back it panicked at `!foo.matches("foo/a.txt")`.
+- The `_Actions` stand-in starts a new @ only for a plain split of @, not with `-A`/`-B`: a stand-in correction, no test uses that path, no witness.
+- DS: `_ds_bundle.js` Callout block (comment, role, source hash), `surfaces.css` `.zs-callout.no-arrow`, `Callout.prompt.md`, readme log entry: documents only, no witness.
+- Checks: `cargo fmt --all --check` -- clean (after `cargo fmt --all`); `cargo clippy -p zanshin-jj --all-targets -- -D warnings` -- clean (after `expect_err`); `cargo test -p zanshin-jj --lib` -- 472 passed; `cd app && flutter test test/features/graph/` -- 1453 passed (3 skipped); `cargo make --allow-private test-dart-analyze` -- 0 findings; `dart format --set-exit-if-changed` on the two touched app files -- 0 changed. Not run, by the gate rule: `cargo make test`, `test-full`, `coverage`.
+
 ## Auto Run Result
 
 Status: built
@@ -311,7 +360,11 @@ Status: built
 
 **Review.** 41 findings (thorough: blind, edge case, verification gap, intent alignment): 0 high, 8 medium, 25 low, 8 false. Patched: 4 medium entries (exact-path verbs and squash plan through the real worker; VoiceOver live region and the DS Callout role/text; a touched-but-unchanged composer draft; a Save under a shown hint) and 8 low (hint cleared by a composer run, no refill while settling, squash form for a vanished change, `_SideCell` lookup cost, the P1 witness's prefix, a P6 composer test, story references in rewritten doc lines, `paths`/`""` docs). Deferred: the composer's Commit/Split without a fresh read (medium, pre-existing; question for Ralph); the blank-line copy limit and the Marionette check were already deferred. Rejected, with reasons in the triage log: drag-and-drop preview rows with prefix paths, parity scenarios for commit/split/squash, Select All side by side, short up-reads, the read/write window of Save, the P5 record (above), and the 8 false findings. The direct `a.txt/x.txt` file-list check could not be added (jj lists only the conflicted `a.txt`); the `resolveList` check stays.
 
-**Follow-up review recommended:** true (patched: 4 medium, 8 low). Unverified risk: the review patches themselves — the `composerSettling` skip in `_ComposerState.didUpdateWidget`, the early return in `_planSquash`, and the hint's live region — were checked by their own tests only, not by a review lens.
+**Follow-up review recommended:** true after the first pass (patched: 4 medium, 8 low). Unverified risk then: the review patches themselves — the `composerSettling` skip in `_ComposerState.didUpdateWidget`, the early return in `_planSquash`, and the hint's live region — were checked by their own tests only, not by a review lens.
+
+**Follow-up review pass (2026-12-04).** Focus: the Witnesses against the tests they name. All four lenses ran; 35 findings: 0 high, 5 medium, 21 low, 8 false, 1 maybe-false. No listed witness was found that cannot fail on its change. Patched: 2 medium entries (`_hinted` outliving its draft after an unchanged Save or a dropped stale draft, now cleared in `save` and `draftOf`; a witness for the squash form's `squashCommand` guard) and 6 low (witnesses for Save's `graph.reload()` and the composer's `closing` guard, a `PathFilter::matcher` unit test, the `_Actions` stand-in no longer starting a new @ for a split with `-A`/`-B`, the DS bundle's Callout block and log entry, the inline callout's width and slide-in in the DS). Deferred: nothing new; the composer's missing fresh read stays deferred (carried). Rejected with reasons in the triage log: an in-flight Save, Load new before the reload lands, a squash whose change left the layout, a cleared description after the hint, `StateError` on a divergent fresh read, the caret after `load()`, Discard while settling, the missing disabled reason while settling, bridge-level `exactPaths` tests, the VoiceOver live-region check (maybe-false), the composer hint's wording, and the carried rows. Follow-up review recommended: false (no high patched).
+- Files changed in this pass: `app/lib/src/features/graph/graph_inspector.dart` (`_hinted` cleanup); `app/test/features/graph/graph_inspector_test.dart` (five tests, the `_Actions` split rule); `crates/zanshin-jj/src/mutate.rs` (unit test); `_bmad-output/implementation-artifacts/design_system/{_ds_bundle.js,readme.md,components/surfaces/surfaces.css,components/surfaces/Callout.prompt.md}`.
+- Verification of this pass: see "Follow-up review pass" under Verification (clippy/fmt clean, `zanshin-jj` lib 472, app graph folder 1453, analyze 0 findings, format clean).
 
 **Verification.** Targeted checks only, by the gate rule (see Verification above): `zanshin-jj` 1621 integration + unit, `zanshin-ffi` 248 + 421, the parity oracle 612, `zanshin_core` 1248, `zanshin_ui` 531, the app graph folder 1448 (3 skipped), clippy/fmt clean, analyze 0 findings for app, core and ui, `dart format` clean. Not run: `cargo make test`, `test-full`, `coverage` (the loop's final gate).
 
