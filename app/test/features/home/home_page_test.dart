@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show AsyncValueSetter, ValueListenable;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
 
@@ -15,17 +16,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/bookmarks/list_model.dart' show RefKind;
 import 'package:zanshin/src/features/graph/active_graph.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
+import 'package:zanshin/src/features/graph/graph_out_of_date_notice.dart';
 import 'package:zanshin/src/features/graph/graph_search_field.dart';
 import 'package:zanshin/src/features/graph/graph_search_shortcuts.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_controls.dart';
 import 'package:zanshin/src/features/graph/new_change_button.dart';
+import 'package:zanshin/src/features/graph/stale_notice.dart';
 import 'package:zanshin/src/features/home/home_page.dart';
 import 'package:zanshin/src/features/home/project_scope.dart' show GraphSourceOf, RefListSourceOf, RemoteSyncOf;
 import 'package:zanshin/src/features/projects/project_capsule.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/pinned_panel.dart';
+import 'package:zanshin/src/features/shell/rail_preview.dart';
 import 'package:zanshin/src/features/shell/shell_empty_island.dart';
 import 'package:zanshin/src/features/shell/shell_rail.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart' show PushRequest;
@@ -33,7 +37,15 @@ import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/undo_timeline/undo_timeline_rail_item.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart'
-    show Bookmark, RepoDetectResult, RepoKind, ZanshinFfiException, ZanshinWarning, ZanshinWarningCode;
+    show
+        Bookmark,
+        OpHeadsChangedEvent,
+        RepoDetectResult,
+        RepoKind,
+        WatchErrorEvent,
+        ZanshinFfiException,
+        ZanshinWarning,
+        ZanshinWarningCode;
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_shell/zanshin_shell.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart' show ZanshinShellPlatform;
@@ -382,6 +394,81 @@ void main() {
     }
     expect(find.byType(ErrorWidget), findsNothing);
   });
+
+  for (final shown in <String>['out-of-date notice', 'stale notice', 'rail preview', 'fading rail preview']) {
+    for (final close in <bool>[false, true]) {
+      testWidgets('${close ? 'closing the project' : 'a switch to another project'} with the $shown shown throws '
+          'nothing; a notice stays for its exit, a preview of the old project goes at once', (tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        ScriptedGraphSource? source;
+        final ProjectSession session = await pumpHome(tester, graphSources: (_) => source = ScriptedGraphSource());
+        await tester.runAsync(() => session.open('/r/jj'));
+        await tester.runAsync(() => session.open('/r/zanshin'));
+        await tester.pump();
+        await tester.pump();
+        final Finder slot = switch (shown) {
+          'out-of-date notice' => find.byType(GraphOutOfDateNotice),
+          'stale notice' => find.byType(StaleNotice),
+          _ => find.byType(RailPreview),
+        };
+        // An open preview stays open across a switch, on the new project's item.
+        final bool stillOpen = shown == 'rail preview' && !close;
+        switch (shown) {
+          case 'out-of-date notice':
+            source!.emit(const WatchErrorEvent(0, 'watch failed'));
+            await tester.pump();
+            expect(find.byType(GraphOutOfDateNotice), findsOneWidget);
+          case 'stale notice':
+            source!
+              ..respond = ((_) => throw staleError('stale'))
+              ..emit(const OpHeadsChangedEvent(0, <String>[]));
+            await settle(tester, () => find.byType(StaleNotice).evaluate().isNotEmpty);
+          default:
+            final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+            addTearDown(mouse.removePointer);
+            await mouse.addPointer(location: Offset.zero);
+            await mouse.moveTo(tester.getCenter(find.bySemanticsIdentifier('rail-bookmarks')));
+            await tester.pump(ZsMotion.full.delayCallout);
+            await tester.pump(ZsMotion.full.durExitLg);
+            expect(slot, findsOneWidget);
+            if (shown == 'fading rail preview') {
+              await mouse.moveTo(Offset.zero);
+              await tester.pump(ZsMotion.full.delayCalloutOut);
+              await tester.pump();
+              expect(tester.widget<FloatingShell>(find.byType(FloatingShell)).controller.previewId, isNull);
+              expect(slot, findsOneWidget, reason: 'its exit plays');
+            }
+        }
+
+        // The switch or close lands while a fading preview's exit still plays.
+        await tester.runAsync(close ? session.closeProject : () => session.open('/r/jj'));
+        await tester.pump();
+        if (close) {
+          expect(session.current, isNull);
+        } else {
+          expect(capsuleName('jj'), findsOneWidget);
+        }
+        if (shown.endsWith('notice')) {
+          expect(slot, findsOneWidget, reason: "the old project's notice is kept for its exit");
+        } else if (stillOpen) {
+          expect(
+            tester.widget<FloatingShell>(find.byType(FloatingShell)).railItems,
+            contains(same(tester.widget<RailPreview>(slot).item)),
+          );
+        } else {
+          expect(slot, findsNothing, reason: "the old project's preview goes at once");
+        }
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(ZsMotion.full.durExitLg ~/ 5);
+        }
+
+        expect(slot, stillOpen ? findsOneWidget : findsNothing);
+        expect(find.byType(ErrorWidget), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        handle.dispose();
+      });
+    }
+  }
 
   testWidgets("Edit › Find's binding focuses the graph search field", (tester) async {
     final ProjectSession session = await pumpHome(tester);
