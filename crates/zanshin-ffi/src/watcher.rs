@@ -89,6 +89,9 @@ struct Slots {
     op_heads: Option<Vec<PathBuf>>,
     heartbeat: Option<Vec<PathBuf>>,
     error: Option<String>,
+    /// An op-heads change or heartbeat arrived after the pending error: the batch then hands the
+    /// error out first, so its last event is the newest kind, as the consumer expects.
+    error_first: bool,
     /// The watcher stopped: nothing new arrives.
     closed: bool,
 }
@@ -105,7 +108,12 @@ impl Slots {
             .take()
             .map(|paths| WatcherEvent::WorkingCopyHeartbeat { paths });
         let error = self.error.take().map(|message| WatcherEvent::WatchError { message });
-        [op_heads, heartbeat, error].into_iter().flatten().collect()
+        let events = if self.error_first {
+            [error, op_heads, heartbeat]
+        } else {
+            [op_heads, heartbeat, error]
+        };
+        events.into_iter().flatten().collect()
     }
 }
 
@@ -126,7 +134,8 @@ impl PendingEvents {
     }
 
     /// Blocks until an event is pending, then takes every pending one (one per kind, op-heads
-    /// first). `None` once the watcher stopped and nothing is left.
+    /// before the heartbeat; the error first when one of them arrived after it, else last). `None`
+    /// once the watcher stopped and nothing is left.
     pub fn recv(&self) -> Option<Vec<WatcherEvent>> {
         let mut slots = self
             .ready
@@ -214,6 +223,7 @@ fn handle(result: DebounceEventResult, op_heads_dir: &Path, checkout_path: &Path
                 return;
             }
             pending.update(|slots| {
+                slots.error_first = slots.error.is_some();
                 if !op_paths.is_empty() {
                     slots.op_heads = Some(op_paths);
                 }
@@ -224,7 +234,10 @@ fn handle(result: DebounceEventResult, op_heads_dir: &Path, checkout_path: &Path
         }
         Err(errors) => {
             let message = errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ");
-            pending.update(|slots| slots.error = Some(message));
+            pending.update(|slots| {
+                slots.error = Some(message);
+                slots.error_first = false;
+            });
         }
     }
 }
@@ -389,6 +402,62 @@ mod tests {
             pending.recv_timeout(Duration::ZERO),
             Err(RecvTimeoutError::Timeout)
         ));
+    }
+
+    /// The kind of each event, in the order the batch hands them out.
+    fn kinds(events: &[WatcherEvent]) -> Vec<&'static str> {
+        events
+            .iter()
+            .map(|e| match e {
+                WatcherEvent::OpHeadsChanged { .. } => "op-heads",
+                WatcherEvent::WorkingCopyHeartbeat { .. } => "heartbeat",
+                WatcherEvent::WatchError { .. } => "error",
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_error_is_handed_out_before_deliveries_that_arrived_after_it() {
+        let pending = PendingEvents::default();
+        let op = PathBuf::from("/r/.jj/repo/op_heads/heads");
+        let ck = PathBuf::from("/r/.jj/working_copy/checkout");
+        // The consumer acts on the last event: an error before a delivery must not come last.
+        handle(Err(vec![notify::Error::generic("boom")]), &op, &ck, &pending);
+        handle(Ok(batch(&[&op.join("abc"), &ck])), &op, &ck, &pending);
+        let events = pending.recv().expect("pending events");
+        assert_eq!(kinds(&events), ["error", "op-heads", "heartbeat"]);
+
+        handle(Err(vec![notify::Error::generic("boom")]), &op, &ck, &pending);
+        handle(Ok(batch(&[&ck])), &op, &ck, &pending);
+        let events = pending.recv().expect("pending events");
+        assert_eq!(
+            kinds(&events),
+            ["error", "heartbeat"],
+            "a heartbeat alone ends the error too"
+        );
+
+        // An error between two deliveries goes first: the newest event is a delivery.
+        handle(Ok(batch(&[&op.join("abc")])), &op, &ck, &pending);
+        handle(Err(vec![notify::Error::generic("boom")]), &op, &ck, &pending);
+        handle(Ok(batch(&[&ck])), &op, &ck, &pending);
+        let events = pending.recv().expect("pending events");
+        assert_eq!(kinds(&events), ["error", "op-heads", "heartbeat"]);
+
+        handle(Ok(batch(&[&ck])), &op, &ck, &pending);
+        handle(Err(vec![notify::Error::generic("boom")]), &op, &ck, &pending);
+        let events = pending.recv().expect("pending events");
+        assert_eq!(
+            kinds(&events),
+            ["heartbeat", "error"],
+            "an error after the delivery stays last"
+        );
+
+        // A newer error goes last again.
+        handle(Err(vec![notify::Error::generic("first")]), &op, &ck, &pending);
+        handle(Ok(batch(&[&ck])), &op, &ck, &pending);
+        handle(Err(vec![notify::Error::generic("second")]), &op, &ck, &pending);
+        let events = pending.recv().expect("pending events");
+        assert_eq!(kinds(&events), ["heartbeat", "error"]);
     }
 
     #[test]
