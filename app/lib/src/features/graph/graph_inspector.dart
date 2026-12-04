@@ -6224,8 +6224,9 @@ class _ComposerState extends State<_Composer> {
   @override
   void didUpdateWidget(_Composer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // A composer without a kept draft is untouched: it shows the description as it is now. An edited one keeps its
-    // text under the hint. While a run settles the entry is still the one from before the run.
+    // A composer without a kept draft is untouched: it shows the description as it is now, or the text it held when its
+    // run found a newer one. An edited one keeps its text under the hint. While a run settles the entry is still the
+    // one from before the run.
     final InspectorDraft fields = widget.model.composerFields;
     if (!widget.closing &&
         !widget.model.composerSettling &&

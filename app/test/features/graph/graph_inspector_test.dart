@@ -2302,6 +2302,7 @@ void main() {
       await runComposer(tester);
       expect(actions.ran, isEmpty, reason: 'the first run writes nothing');
       expect(hint, findsOneWidget);
+      expect(inspector.description, 'theirs\n', reason: 'the inspector loaded the newer description');
       expect(shown(tester, composerSummary), 'about $_mutable', reason: 'the text shown stays');
       await runComposer(tester);
       final split = actions.ran.single as GraphSplit;
@@ -2318,12 +2319,36 @@ void main() {
       details.ops++;
       await runComposer(tester);
       expect(hint, findsOneWidget);
+      expect(inspector.description, 'theirs\n', reason: 'the inspector loaded the newer description');
       expect(shown(tester, composerSummary), 'about $_at');
       await tester.tap(_button('inspector-composer-load-new'));
       await tester.pump();
       await tester.pump();
       expect(shown(tester, composerSummary), 'theirs');
       expect(hint, findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('an untouched composer whose fresh read waits while the graph loads the newer description holds the '
+        'text it showed before the read', (tester) async {
+      final Finder composerSummary = await untouchedComposer(tester);
+      details.descriptions[_at] = 'theirs\n';
+      details.ops++;
+      details.hold = true;
+      await tester.tap(_part('inspector-composer-run'));
+      await tester.pump();
+      // The fresh read is parked; the graph's reload lands meanwhile and the inspector reads `theirs`.
+      details.hold = false;
+      await reload(tester);
+      expect(inspector.description, 'theirs\n', reason: 'the graph loaded the newer description during the read');
+      details.held.single.$2.complete(details.entryOf(_at));
+      await tester.pump();
+      await tester.pump();
+      expect(actions.ran, isEmpty, reason: 'the first run writes nothing');
+      expect(hint, findsOneWidget);
+      expect(shown(tester, composerSummary), 'about $_at', reason: 'the text shown before the read stays');
+      await runComposer(tester);
+      expect((actions.ran.single as GraphCommit).message, <String>['about $_at']);
       await unmount(tester);
     });
 
