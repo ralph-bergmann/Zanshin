@@ -3,7 +3,7 @@ title: 'Graph — scroll, drag and reload do not cross'
 type: bugfix
 ticket: '4'
 created: '2026-12-04'
-status: built
+status: done
 baseline_revision: 'c9fc94e0cde78c3d8baa9091db27ebb1e6ac6232'
 route: full
 route_source: auto

@@ -3,7 +3,7 @@ title: 'Bridge and FFI — close order, guards and what the log says [fix]'
 type: bugfix
 ticket: '7'
 created: '2026-12-04'
-status: built
+status: done
 baseline_revision: 'c5f686692c12c9f22d057513fdeaaa501d91f5b1'
 route: full
 route_source: auto
