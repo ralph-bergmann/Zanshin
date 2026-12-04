@@ -205,14 +205,21 @@ fn resolve_repo_dir(jj_dir: &Path) -> Result<PathBuf, WatcherError> {
 // Route a debounced result to the pending events. Extracted from the handler closure so
 // the Err-arm (WatchError emission) is unit-testable without driving the OS
 // watcher. Runs on the debouncer's background thread → must never panic or block.
+//
+// A removed op head is no op-heads change: jj's `update_op_heads` writes the new head before it
+// removes the old one, so the write already reported the operation. Under load the removal lands
+// in a later debounce batch and would report the same operation twice. A heartbeat's removal still
+// counts, because jj rewrites `checkout` by rename.
 fn handle(result: DebounceEventResult, op_heads_dir: &Path, checkout_path: &Path, pending: &PendingEvents) {
     match result {
         Ok(events) => {
             let mut op_paths: Vec<PathBuf> = Vec::new();
             let mut heartbeat_paths: Vec<PathBuf> = Vec::new();
             for event in events {
+                let removal = event.kind.is_remove();
                 for path in &event.paths {
                     match classify(path, op_heads_dir, checkout_path) {
+                        Some(WatchKind::OpHeads) if removal => {}
                         Some(WatchKind::OpHeads) => op_paths.push(path.clone()),
                         Some(WatchKind::Heartbeat) => heartbeat_paths.push(path.clone()),
                         None => {}
@@ -340,12 +347,42 @@ mod tests {
 
     /// One debounced batch of events on `paths`.
     fn batch(paths: &[&PathBuf]) -> Vec<DebouncedEvent> {
+        batch_of(notify::EventKind::Any, paths)
+    }
+
+    /// One debounced batch of one event of `kind` on `paths`.
+    fn batch_of(kind: notify::EventKind, paths: &[&PathBuf]) -> Vec<DebouncedEvent> {
         let event = paths
             .iter()
-            .fold(notify::Event::new(notify::EventKind::Any), |event, path| {
-                event.add_path((*path).clone())
-            });
+            .fold(notify::Event::new(kind), |event, path| event.add_path((*path).clone()));
         vec![DebouncedEvent::new(event, Instant::now())]
+    }
+
+    #[test]
+    fn a_removed_op_head_is_no_op_heads_change_but_a_created_one_is() {
+        use notify::event::{CreateKind, RemoveKind};
+        let pending = PendingEvents::default();
+        let op = PathBuf::from("/r/.jj/repo/op_heads/heads");
+        let ck = PathBuf::from("/r/.jj/working_copy/checkout");
+        let removed = notify::EventKind::Remove(RemoveKind::File);
+        handle(Ok(batch_of(removed, &[&op.join("old")])), &op, &ck, &pending);
+        assert!(
+            matches!(pending.recv_timeout(Duration::ZERO), Err(RecvTimeoutError::Timeout)),
+            "a removed head alone is no new operation"
+        );
+
+        // jj rewrites `checkout` by rename, so its removal still beats.
+        handle(Ok(batch_of(removed, &[&op.join("old"), &ck])), &op, &ck, &pending);
+        let events = pending.recv().expect("pending events");
+        assert_eq!(kinds(&events), ["heartbeat"]);
+
+        let created = notify::EventKind::Create(CreateKind::File);
+        handle(Ok(batch_of(created, &[&op.join("new")])), &op, &ck, &pending);
+        let events = pending.recv().expect("pending events");
+        assert!(
+            matches!(&events[..], [WatcherEvent::OpHeadsChanged { paths }] if *paths == [op.join("new")]),
+            "{events:?}"
+        );
     }
 
     #[test]

@@ -163,6 +163,8 @@ void main() {
     final int before = requests.length;
 
     await describeAt(repo, 'from the graph test');
+    // Under load the event can come late: wait for the new request, then give a stray second one time to show.
+    await until(() => requests.length > before);
     await settle();
     expect(requests, hasLength(before + 1));
   });
