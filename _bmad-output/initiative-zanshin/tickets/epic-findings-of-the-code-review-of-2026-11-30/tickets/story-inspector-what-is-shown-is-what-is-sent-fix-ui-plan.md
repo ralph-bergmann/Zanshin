@@ -26,8 +26,12 @@ deferred:
     evidence: '`_bmad-output/implementation-artifacts/design_system/components/surfaces/Callout.*`, `surfaces.card.html`.'
   - summary: 'A copied diff selection loses a blank code line inside it: the empty line registers no selectable fragment, so the copy of first / (blank) / third reads `first\nthird`. No small fix (the line would need a non-empty selectable stand-in or a delegate that infers gaps from line numbers).'
     evidence: 'A widget test dragging over first / blank / third in `inspector_diff_view_test.dart` copied `first\nthird` (removed again, not kept as a skip). Flutter `RenderParagraph` adds no `Selectable` for empty text, so `_DiffSelectionDelegate.getSelectedContent` never sees the line.'
+    resolved: >-
+      2026-12-04 — fixed (plan-14-5-closing-run, commit f0569bd1): an empty line shows a zero-width stand-in that the copy turns back into an empty line.
   - summary: '"a describe through the handle fires exactly one more layout request" (`app/test/features/graph/graph_actions_test.dart`, real worker and watcher, Story 10.5) failed once while Rust test suites ran in parallel, and passed alone and in a re-run of its file: it looks timing-sensitive under load.'
     evidence: 'Step-3 run of `flutter test test/features/graph/` on 2026-12-04 (one failure, no change to that test in this story); `flutter test test/features/graph/graph_actions_test.dart` afterwards: 64 passed.'
+    resolved: >-
+      2026-12-04 — fixed (plan-14-5-closing-run, commit 7c704cc5): the watcher ignores the removal of an old op head, so one operation makes one layout request under load.
   - summary: >-
       The composer's Commit/Split with an edited draft makes no fresh read of the description, so it can write the
       user's message over a newer description another tool wrote and the graph has not loaded yet; the describe form's
@@ -39,6 +43,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart runComposer
     severity: medium
+    resolved: >-
+      2026-12-04 — fixed (plan-14-5-closing-run, commit e2c36950): with an edited draft, Commit and Split read the description first and show the hint when it changed.
 ---
 
 <intent-contract>
