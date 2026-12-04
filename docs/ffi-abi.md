@@ -320,6 +320,12 @@ therefore in no row of the symbol index below. Assume it for every symbol that
 returns an envelope, including the otherwise-infallible `zanshin_diagnostics` —
 that is the one way such a symbol can answer `ok == false`.
 
+Once logging is initialised (`zanshin_logging_init`), a process-wide panic
+hook also writes every panic — caught or not, on any thread — to the log at
+`error`, with its location (`file:line`) and message, then runs the hook
+installed before it. The message can hold what the panicking code put in it,
+such as a path.
+
 The backstop relies on the crate being built with `panic = "unwind"` (the
 workspace default); under `panic = "abort"` `catch_unwind` cannot intercept at
 all (`crates/zanshin-ffi/src/envelope.rs:499-502`).
@@ -944,8 +950,10 @@ Every handle-producing wrapper (`zanshin_repo_open`/`_init`/`_clone`/`_convert`)
 constructs a `RepoSession { repo, watcher, dispatch }` and arms its filesystem
 watcher **before returning** (AR-G-5). The `u64` handle Dart holds is a
 `*mut RepoSession` (no wire/ABI change — handles were always opaque `u64`).
-Each session owns one background dispatch thread that drains the watcher's
-`Receiver` and forwards serialised events to the process-global sink.
+Each session owns one background dispatch thread that takes the watcher's
+`PendingEvents` — at most one event per kind (op-heads, heartbeat, error),
+each with its latest batch — and forwards each one, serialised, to the
+process-global sink.
 `zanshin_repo_close` stops the watcher (joins the debouncer thread) and joins
 the dispatch thread **before** the session — and the repo it holds — is
 dropped, so no callback can fire for a handle after `close` returns.

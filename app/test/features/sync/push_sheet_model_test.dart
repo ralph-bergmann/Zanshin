@@ -633,6 +633,21 @@ void main() {
       expect(pushed, hasLength(1));
     });
 
+    test('a push that hits a closed handle after its tracking re-plans nothing', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(configure: (sync) => sync.pushAnswer = plan);
+      model
+        ..toggle(side)
+        ..toggle(tag);
+      await pumpEventQueue();
+      sync.pushAnswer = (request) => request.dryRun ? plan(request) : throw RepoHandleClosedError();
+      final int checked = sync.log.length;
+      await model.push();
+      await pumpEventQueue();
+      expect(sync.log.skip(checked).where((entry) => entry.endsWith('--dry-run')), isEmpty);
+      expect(model.phase, PushSheetPhase.ready);
+      expect(model.pushError, isNull);
+    });
+
     test('a to-track row beside another: the check dry-runs the whole command after the tracking', () async {
       final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(configure: (sync) => sync.pushAnswer = plan);
       model

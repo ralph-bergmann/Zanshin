@@ -5559,6 +5559,9 @@ final class _NetworkScheduler {
     // A throw while answering (a decode, say) still answers — `internal.dispatch_error` — and the
     // handle is released below either way.
     void answer(VoidCallback step) {
+      // The call may have ended before Rust attached the token (a helper that threw, a request the
+      // reader refused): only its owner frees it — before the answer, so its caller finds it gone.
+      repo_ffi.zanshinNetworkRelease(token);
       try {
         step();
       } catch (e) {
@@ -5570,9 +5573,6 @@ final class _NetworkScheduler {
         .then((bytes) => answer(() => reply(bytes, token)), onError: (Object e) => answer(() => fail(e, token)))
         .whenComplete(() {
           _tokens.remove(commandId);
-          // The call may have ended before Rust attached the token (a helper
-          // that threw, a request the reader refused): only its owner frees it.
-          repo_ffi.zanshinNetworkRelease(token);
           _inFlight--;
           if (handleId != null) {
             held.remove(handleId);

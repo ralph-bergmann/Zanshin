@@ -286,6 +286,50 @@ fn close_stops_further_dispatch() {
     zanshin_events_unregister();
 }
 
+#[test]
+fn an_op_heads_change_and_a_heartbeat_together_both_reach_the_sink() {
+    test_helpers::own_process!("an_op_heads_change_and_a_heartbeat_together_both_reach_the_sink");
+    let _guard = TEST_GUARD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    pin_env();
+    clear_received();
+    zanshin_events_register(Some(test_sink));
+
+    let fixture = extract_fixture("tiny-3-commits").expect("fixture must extract");
+    let (handle, session_id) = open_handle(&fixture.path);
+
+    // Back to back, inside one debounce window: the dispatch thread takes both kinds as one batch.
+    fs::write(heads_dir(&fixture.path).join("together"), b"").unwrap();
+    let checkout = fixture.path.join(".jj/working_copy/checkout");
+    let contents = fs::read(&checkout).unwrap();
+    fs::write(&checkout, &contents).unwrap();
+
+    // Whole drains, not `collect_until_watcher_event`: it stops mid-drain at its match and would
+    // drop the heartbeat that follows the op-heads event.
+    let wanted = [
+        fbs::WatcherEventKind::OpHeadsChanged,
+        fbs::WatcherEventKind::WorkingCopyHeartbeat,
+    ];
+    let mut kinds = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !wanted.iter().all(|kind| kinds.contains(kind)) && Instant::now() < deadline {
+        for bytes in drain_received() {
+            if let Some(event) = parse_envelope(&bytes).data_as_watcher_event() {
+                if event.session_id() == session_id {
+                    kinds.push(event.kind());
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        wanted.iter().all(|kind| kinds.contains(kind)),
+        "both kinds reach the sink for session {session_id}; got {kinds:?}"
+    );
+
+    close_handle(handle);
+    zanshin_events_unregister();
+}
+
 // Arming-failure coverage (AC 14's "watcher.io_error on arming failure" bullet)
 // lives as an inline unit test in `repo.rs::tests::arm_session_returns_watcher_io_error_when_checkout_missing_after_open`:
 // deleting `.jj/working_copy/checkout` BEFORE `zanshin_repo_open` fails inside

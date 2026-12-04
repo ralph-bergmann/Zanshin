@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/research/technical-code-review-2026-11-30.md
@@ -20,6 +20,13 @@ warnings: [oversized]
 deferred:
   - summary: 'R7-B1 has no witness: no test seam observes that `_doClose` clears the event sink before it kills the worker isolate on the ack-timeout path, short of a hook only for the test; the order is fixed in code and matches `_onWorkerDeath`.'
     evidence: '`packages/zanshin_core/lib/src/worker/zanshin_worker.dart` `_doClose`; `_shutdownAckTimeout` is a `static const` and every `ShutdownCommand` is answered, so a test cannot reach the ack-timeout path.'
+  - summary: >-
+      project-context.md still calls the Rust side single-threaded with the worker isolate as the sole consumer, while the new safety comments say one isolate at a time per handle (the worker, or a helper isolate its network scheduler hands the handle to).
+    evidence: |-
+      `_bmad-output/project-context.md` lines 311-313 ("The Dart worker isolate is the sole consumer (AD-2) … one isolate serializes all access") and 853-854 ("single-threaded Rust-side"); the story rewrote the same claim in `envelope.rs`, `handle.rs`, `repo.rs` and added a `RepoSession: Send` assert. The fix edits the agent ruleset, so it is deferred to Ralph.
+    location: >-
+      _bmad-output/project-context.md:311
+    severity: low
 ---
 
 <intent-contract>
@@ -188,6 +195,43 @@ App callers of a closed handle (item 11). `RepoHandle` is `final`; tests fake on
   - `[low]` `[reject]` (intent) D1's warnings reach no UI — the story asks only that the caller reads the lines from the `WarnedList`.
   - `[low]` `[patch]` (intent) `forwardLogRecord` still cuts a record at an interior NUL — it writes the NUL as `\0`; witness `log_forwarder_test` "a record with an interior NUL reaches the log whole", seen red (the line ended at `nul-head-…`).
 
+### 2026-12-04 — Review pass (follow-up: witnesses against their tests)
+- verdicts: 33 findings — high 0, medium 5, low 24, false 4, maybe-false 0
+- findings:
+  - `[low]` `[defer]` (blind) project-context.md 311-313 and 853 still say the Rust side is single-threaded with the worker as sole consumer — real; the fix edits the agent ruleset, so it is in `deferred:`.
+  - `[low]` `[patch]` (blind) `docs/ffi-abi.md` § `RepoSession` says the dispatch thread drains the watcher's `Receiver` — now names `PendingEvents` and one event per kind.
+  - `[low]` `[reject]` (blind) a watcher slot keeps only the latest batch's paths, so the `paths` doc and the recovery test's `recovery_touch` lookup can miss a path — no consumer reads paths (plan Design Notes); the test drains 200 ms of silence before its touch, so a later op-heads batch needs new noise; merging paths would drop the O(1) slot bound, more than a direct correction.
+  - `[low]` `[patch]` (blind) the worker released the token in `whenComplete`, after the reply was posted, so a caller reading the token right after its reply races the worker — the release now runs in `answer`, before the reply or the failure is sent. No witness: the window is a scheduling race that no test reaches deterministically; `network_operation_test`'s two token cases now hold without it.
+  - `[low]` `[reject]` (blind) a worker close or death still fails handle calls with a plain `StateError` the new arms do not catch — a different event from a closed handle (the intent's note is about closed handles); on quit the UI goes away, and a worker death is an error worth showing; a fix changes the correlator's error type, more than a direct correction.
+  - `[false]` `[reject]` (blind) the dispatch and helper logs now drop the error's `name` and `message` — the I/O matrix (R7-B2log) asks for the type and the command id and "neither marker nor error text in the log".
+  - `[low]` `[reject]` (blind) every panic is printed to stderr twice (console layer + the chained default hook) — dev console only; skipping the chain would lose the default hook's backtrace, more than a direct correction.
+  - `[low]` `[patch]` (blind) the process-wide panic hook is not documented — `docs/ffi-abi.md` § `internal.panic` now says every panic after `zanshin_logging_init` reaches the log at `error` with location and message.
+  - `[low]` `[reject]` (blind) 37 `// ignore: avoid_catching_errors` lines at the end of each try body — style only; one boundary conversion is a refactor across the ports, more than a direct correction.
+  - `[low]` `[reject]` (blind) `SyncModel._loadRemotes` keeps a partial update when a later read hits the closed handle — the lists belong to a project that is closing and nothing reads them after; the `reload` toast part is the carried row below.
+  - `[low]` `[patch]` (blind) the `!closed` guard on the re-plan after a push has no test — `push_sheet_model_test` "a push that hits a closed handle after its tracking re-plans nothing"; seen red with `!closed` taken out ("Expected: empty Actual: WhereIterable<String>:[…dry-run…]").
+  - `[low]` `[reject]` (edge) carried — the panic hook could re-enter tracing if the file writer panics (same row in the first pass).
+  - `[low]` `[patch]` (edge) a throw from `zanshinNetworkRelease` inside `whenComplete` would skip `_inFlight--` and hold the handle — fixed by the release move above: the release now runs in `answer`, and `whenComplete` holds only the bookkeeping.
+  - `[low]` `[reject]` (edge) a worker killed while a helper isolate runs a network call leaks that call's token — the registry is process-wide and the worker is killed only at shutdown or death; `docs/ffi-abi.md` already calls the leak shutdown-only; a fix needs a sweep of `_tokens` before the kill.
+  - `[false]` `[reject]` (edge) the exported release called after the call started but before `attach` makes the verb uncancellable — `zanshin_network_release`'s doc says "once the call it was passed to has ended", and the worker, the only caller, releases only after the call answered.
+  - `[low]` `[reject]` (edge) carried — `revsetError` answers `null` on a closed handle.
+  - `[low]` `[reject]` (edge) carried — `runRemote` answers `null` on a closed handle.
+  - `[low]` `[reject]` (edge) carried — `SyncModel.reload` shows its success toast after a closed remote read.
+  - `[false]` `[reject]` (edge) carried — the precondition witness passes vacuously because `status()` records none (it was seen red).
+  - `[medium]` `[patch]` (verification-gap) the closed-error type is asserted for 17 verbs, not for `graphLayout`, `diff`, `findChanges`, `squashPlan`, `edit`, `describe` or `gitRemoteRemove`, which the fixed callers reach — added to the `verbs` map in `bridge_guards_test`; seen red with `graphLayout`'s guard put back to a plain `StateError` ("threw StateError:<Bad state: RepoHandle is already closed>").
+  - `[medium]` `[patch]` (verification-gap) the dispatch thread's per-batch loop has no test; a loop that delivers only the first event passes every sink test — `events_ffi::an_op_heads_change_and_a_heartbeat_together_both_reach_the_sink`; seen red 3 of 3 runs with the loop cut to `batch.iter().take(1)` ("both kinds reach the sink for session 1; got [OpHeadsChanged]"). The test drains whole batches: `collect_until_watcher_event` returns mid-drain and drops the events after its match.
+  - `[medium]` `[patch]` (verification-gap) the clone-helper failure log moved to the type with no test — `network_operation_test` "a clone that fails before it reaches Rust logs only the error type and frees its token" (marker in a `user:…@` source); seen red with `$e` put back ("Expected: non-empty").
+  - `[low]` `[reject]` (intent) carried — B6 is witnessed at `PendingEvents`, below the dispatch thread (the dispatch loop now has its own sink-level witness, row above).
+  - `[low]` `[reject]` (intent) the B4 witness calls `envelope::catch` directly, not an `extern "C"` export, and the hook logs every panic — every export runs its body in `envelope::catch`; logging all panics is what the hook is for (now documented).
+  - `[low]` `[reject]` (intent) the worker-level token witness covers only "failed before Rust"; "attached" is shown at `cancel::release`, not through the export — every path ends in the same `answer` call, and the export is a `catch_unwind` around `cancel::release`.
+  - `[low]` `[reject]` (intent) "no native call" for a NUL argument is not asserted directly — the guard runs before `_sendCommand`/`toNativeUtf8` and the adapter witnesses saw the native answer turn into a throw.
+  - `[medium]` `[patch]` (intent) the clone-helper log and `_answerNetworkError` are untested — grouped with the clone-log row above (same fix); `_answerNetworkError`'s log line stays without a test of its own (the same one-line change as its two tested siblings).
+  - `[false]` `[reject]` (intent) `isPlainList` is stricter than "not a `_Fb…` view" — no defect: it pins the read-only lists the models had.
+  - `[medium]` `[patch]` (intent) app witnesses inject the closed error at the port; real handles are linked to it for 17 verbs only — grouped with the 17-verbs row above (same fix).
+  - `[low]` `[reject]` (intent) Show changes shows a neutral "closed" line rather than nothing — the plan's design (a blank body was the defect); it is not error text.
+  - `[low]` `[reject]` (intent) carried — `SyncModel.reload`'s success toast.
+  - `[low]` `[reject]` (intent) carried — `revsetError` / `runRemote` answer "no error".
+  - `[low]` `[reject]` (intent) the `graph_inspector_test` closed group asserts view-model fields, not rendered text — the inspector is not one of the two surfaces the criterion names for widget level, and its fields drive what renders.
+
 ## Design Notes
 
 - **D3 does not reproduce:** commit `bcb1e206` (2026-12-02) already removes a cancel remembered for a queued call that answers without starting (`_drain`), with its test in `network_operation_test.dart:228-267`. No change.
@@ -248,6 +292,21 @@ App callers of a closed handle (item 11). `RepoHandle` is `final`; tests fake on
 - `flutter test` `test/features/graph/graph_search_controller_test.dart test/features/settings test/features/undo_timeline` -- 224 passed; `cargo make --allow-private test-dart-analyze` 0 findings.
 - Before the patches, the touched app files (conformance, graph, home, settings remotes, sync, undo timeline): 776 passed.
 
+**Witnesses added by the follow-up pass (2026-12-04),** each seen red with its change taken back for one run, then green with it put back:
+- `events_ffi::an_op_heads_change_and_a_heartbeat_together_both_reach_the_sink`: with the dispatch loop cut to `batch.iter().take(1)`, red 3 of 3 runs, "both kinds reach the sink for session 1; got [OpHeadsChanged]".
+- `bridge_guards_test` "a verb on a closed handle throws a RepoHandleClosedError, …" (now 24 verbs: `graphLayout`, `diff`, `findChanges`, `squashPlan`, `edit`, `describe`, `gitRemoteRemove` added): with `graphLayout`'s guard back on `StateError`, "threw StateError:<Bad state: RepoHandle is already closed>".
+- `network_operation_test` "a clone that fails before it reaches Rust logs only the error type and frees its token": with `$e` back in the clone arm, "Expected: non-empty".
+- `push_sheet_model_test` "a push that hits a closed handle after its tracking re-plans nothing": with `!closed` taken out of the re-plan condition, "Expected: empty Actual: WhereIterable<String>:[…--dry-run…]".
+- No witness: the token release now runs before the reply instead of in `whenComplete` — the order only closes a scheduling race no test reaches deterministically. The two doc patches (`docs/ffi-abi.md` § `RepoSession`, § `internal.panic`) change no behaviour.
+
+**Checks run in the follow-up pass (2026-12-04):**
+- `cargo test -p zanshin-ffi --test it events_ffi::` -- 4 passed (3 runs); `watcher::` 8 passed; `ffi_abi_doc_sync::` 17 passed.
+- `cargo clippy -p zanshin-ffi --all-targets -- -D warnings` -- clean. `cargo fmt --all --check` -- clean (after `cargo fmt --all` on the new test).
+- `dart test` (gate env) `test/worker/bridge_guards_test.dart test/worker/network_operation_test.dart` -- 24 passed. Whole zanshin_core suite, `dart test` with the gate env -- 1248 passed.
+- `flutter test test/features/sync/push_sheet_model_test.dart` -- 47 passed.
+- `cargo make --allow-private test-core-analyze` and `test-dart-analyze` -- 0 findings each. `dart format --set-exit-if-changed` in `packages/zanshin_core` and `app` -- clean.
+- Not run, by the gate rule: `cargo make test`, `test-full`, `coverage`; no codegen (no FFI or schema change); no parity oracle (no jj verb changed).
+
 ## Auto Run Result
 
 Status: built
@@ -261,6 +320,7 @@ Status: built
   - `app/lib/src/features/{graph,undo_timeline,sync,settings,home}` — closed-handle arms; `GraphDisabledReason.closed`; l10n string `operationChangesClosed`.
   - Tests in `crates/zanshin-ffi/tests/it`, `packages/zanshin_core/test`, `app/test` (fakes, conformance); docs `docs/ffi-abi.md`, `project-context.md`, `architecture-zanshin.md`.
 - **Review:** 33 findings — 13 patched (4 medium, 9 low; several rows share one fix), 0 deferred, 20 rejected (4 false, 16 low with their reasons in the Review Triage Log).
-- **Follow-up review recommended: true** — 4 medium entries were patched by the orchestrating run after the implementer had finished; the closed-error type is now asserted for 17 port verbs, not for all 96 `RepoHandle` verbs, and the 37 `// ignore: avoid_catching_errors` lines sit as the last line of each try body (a style a reviewer may want changed).
-- **Verification:** see Verification → Checks run and Checks run after the review patches. The full gate (`cargo make test`, coverage) was not run, by the gate rule.
-- **Residual risks:** the panic hook is process-wide and logs the panic message at `error` (the story asks for it; a jj-lib panic text can hold a path); `revsetError` and `runRemote` treat a closed handle as no error (rejected as unlikely); the new Show-changes string is UI text not checked visually in the catalogue.
+- **Follow-up review pass (2026-12-04):** 33 findings — 7 patch entries (3 medium entries carrying 5 medium rows, 4 low, plus 1 low fixed by the same release move), 1 deferred (project-context.md wording, an agent ruleset), 25 rejected (4 false, 21 low, reasons in the Review Triage Log). Patches: sink-level witness for the dispatch loop (`events_ffi`), the closed-error type asserted for 24 verbs (adds `graphLayout`, `diff`, `findChanges`, `squashPlan`, `edit`, `describe`, `gitRemoteRemove`), a clone-helper log witness, a witness for the push sheet's no-re-plan-on-close guard, the worker releases a network token before it sends the answer, and two `docs/ffi-abi.md` corrections (dispatch thread, panic hook). Files: `crates/zanshin-ffi/tests/it/events_ffi.rs`, `packages/zanshin_core/lib/src/worker/zanshin_worker.dart`, `packages/zanshin_core/test/worker/{bridge_guards,network_operation}_test.dart`, `app/test/features/sync/push_sheet_model_test.dart`, `docs/ffi-abi.md`.
+- **Follow-up review recommended: false** — this follow-up pass patched no `high` entry (medium 3 entries, low 4).
+- **Verification:** see Verification → Checks run, Checks run after the review patches, and Checks run in the follow-up pass. The full gate (`cargo make test`, coverage) was not run, by the gate rule.
+- **Residual risks:** the closed-error type is asserted for 24 of the 96 `RepoHandle` verbs (`app/lib` also calls others, such as the remaining mutation verbs and the other `gitRemote*` verbs; each shares the same one-line guard); `_answerNetworkError`'s type-only log has no test of its own; a worker or isolate close still fails calls with a plain `StateError` (rejected: not a closed handle). The panic hook is process-wide and logs the panic message at `error` (the story asks for it; a jj-lib panic text can hold a path); `revsetError` and `runRemote` treat a closed handle as no error (rejected as unlikely); the new Show-changes string is UI text not checked visually in the catalogue.

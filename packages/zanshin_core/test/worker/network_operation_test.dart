@@ -170,6 +170,37 @@ void main() {
       expect(lines.where((line) => line.contains(marker)), isEmpty, reason: 'the refused remote stays out of the log');
     });
 
+    test('a clone that fails before it reaches Rust logs only the error type and frees its token', () async {
+      final String logDir = ZanshinDiagnosticsModule().zanshinDiagnostics()().logPath;
+      final Map<String, int> logged = _logSizes(logDir);
+      final marker = 'refused-source-${DateTime.now().microsecondsSinceEpoch}';
+      final int before = zanshinNetworkToken();
+      late final int commandId;
+      // Past the calling side's guard: the helper's adapter refuses the source.
+      final WorkerResponse response = await worker.sendRaw((id) {
+        commandId = id;
+        return CloneRepoCommand(
+          commandId: id,
+          source: 'https://user:$marker@example.invalid/\u0000',
+          destination: '${tempDir.path}/clone',
+        );
+      });
+      expect(response, isA<BufferResult>(), reason: 'the refusal answers with an error envelope');
+      final int after = zanshinNetworkToken();
+      expect(after, before + 2, reason: 'the clone took exactly one id, so its token was ${before + 1}');
+      expect(zanshinNetworkRelease(before + 1), isFalse, reason: 'the worker released the clone token');
+      expect(zanshinNetworkRelease(before), isTrue);
+      expect(zanshinNetworkRelease(after), isTrue);
+
+      final List<String> lines = _logTail(logDir, logged).split('\n');
+      expect(
+        lines.where((line) => line.contains('clone helper failed for command $commandId: ArgumentError')),
+        isNotEmpty,
+        reason: 'the helper failure names the command and the error type',
+      );
+      expect(lines.where((line) => line.contains(marker)), isEmpty, reason: 'the refused source stays out of the log');
+    });
+
     test('a call on another repo does not wait for a fetch; one on the same repo does', () async {
       final RepoHandle a = await repoWithOrigin('a');
       final RepoHandle b = await worker.initRepo('${tempDir.resolveSymbolicLinksSync()}/b', backend: 1);

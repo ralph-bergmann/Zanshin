@@ -115,6 +115,13 @@ void main() {
       'gitFetch': handle.gitFetch,
       'gitPush': handle.gitPush,
       'remoteChanges': () => handle.remoteChanges('origin'),
+      'graphLayout': () => handle.graphLayout(revset: '@', anchors: const [], utcOffsetMin: 0),
+      'diff': handle.diff,
+      'findChanges': () => handle.findChanges('op', 'x', limit: 1, shortPrefixes: ''),
+      'squashPlan': handle.squashPlan,
+      'edit': () => handle.edit('x'),
+      'describe': () => handle.describe(changeId: 'x', description: ''),
+      'gitRemoteRemove': () => handle.gitRemoteRemove('origin'),
     };
     for (final MapEntry(key: name, value: call) in verbs.entries) {
       expect(call, throwsA(isA<RepoHandleClosedError>()), reason: name);
