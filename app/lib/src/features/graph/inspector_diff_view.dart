@@ -448,10 +448,15 @@ List<(HunkLine?, HunkLine?)> pairSideBySide(List<HunkLine> lines) {
 }
 
 /// [line]'s shown text: its text without the trailing line break (`\n`, `\r\n` or `\r`).
-String diffLineText(HunkLine line) {
-  final String full = line.text;
-  final String text = full.endsWith('\n') ? full.substring(0, full.length - 1) : full;
-  return text.endsWith('\r') ? text.substring(0, text.length - 1) : text;
+String diffLineText(HunkLine line) => _withoutLineBreak(line.text);
+
+/// The two lines a changed [line] holds in one row: its equal and removed runs (the old line), then its equal and
+/// added runs (the new line), each without its trailing line break.
+({String oldLine, String newLine}) diffSharedLines(HunkLine line) {
+  String side(SegmentKind kind) => _withoutLineBreak(
+    line.segments.where((s) => s.kind == SegmentKind.equal || s.kind == kind).map((s) => s.text).join(),
+  );
+  return (oldLine: side(SegmentKind.removed), newLine: side(SegmentKind.added));
 }
 
 /// One word mark: a range of a line's shown text and the side its run is on.
@@ -887,6 +892,11 @@ String diffWhitespaceLabel(AppLocalizations strings, DiffWhitespaceSetting setti
   DiffWhitespaceSetting.ignoreChangesInAmount => strings.diffWhitespaceIgnoreAmount,
   DiffWhitespaceSetting.ignoreAll => strings.diffWhitespaceIgnoreAll,
 };
+
+String _withoutLineBreak(String full) {
+  final String text = full.endsWith('\n') ? full.substring(0, full.length - 1) : full;
+  return text.endsWith('\r') ? text.substring(0, text.length - 1) : text;
+}
 
 bool _isChange(HunkLine line) =>
     line.kind == HunkLineKind.removed || line.kind == HunkLineKind.added || line.kind == HunkLineKind.changed;

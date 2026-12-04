@@ -3354,6 +3354,13 @@ void main() {
         await drag(tester, from, to);
         final String copied = (await copy(tester)) ?? '';
         expect(copied, '${right(2).substring(15)}\n${right(3)}\n${right(4)}');
+        // Only the right side shows the selection: a left cell the drag crossed is selected, its highlight hidden.
+        bool shows(RenderParagraph shown) => shown.selections.isNotEmpty && (shown.selectionColor?.a ?? 0) > 0;
+        for (var n = 2; n <= 4; n++) {
+          expect(shows(paragraph(right(n))), isTrue, reason: right(n));
+        }
+        expect(paragraph(left(3)).selections, isNotEmpty, reason: left(3));
+        expect(shows(paragraph(left(3))), isFalse, reason: left(3));
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
@@ -3524,6 +3531,171 @@ void main() {
           expect(await copy(tester), 'first\n\nthird', reason: '$layout');
           await tester.pumpWidget(const SizedBox.shrink());
         }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    /// The clipboard after a drag from the start of "line two" past the end of "line four" in the unified [diff], or
+    /// the other way round when [upward].
+    Future<String?> copyTwoToFour(
+      WidgetTester tester,
+      FileDiff diff, {
+      bool wordMarks = true,
+      bool upward = false,
+    }) async {
+      await tester.pumpWidget(_ZoomedDiff(diff: diff, layout: DiffLayoutSetting.unified, wordMarks: wordMarks));
+      final Offset top = tester.getRect(find.text('line two')).centerLeft + const Offset(1, 0);
+      // An upward drag starts on the last glyph: one that starts past a line's end selects nothing (deferred).
+      final Offset bottom = tester.getRect(find.text('line four')).centerRight + Offset(upward ? -1 : 20, 0);
+      await drag(tester, upward ? bottom : top, upward ? top : bottom);
+      final String? copied = await copy(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      return copied;
+    }
+
+    // jj's default draws the change as one shared row; Inline changes "Never" as a removed and an added row.
+    final FileDiff shared = _file(
+      hunks: <Hunk>[
+        _hunk(<HunkLine>[
+          _line('    2    2|line two'),
+          _line('~   3    3|line [-three-]{+THREE+}'),
+          _line('    4    4|line four'),
+        ]),
+      ],
+    );
+    final FileDiff twoRows = _file(
+      hunks: <Hunk>[
+        _hunk(<HunkLine>[
+          _line('    2    2|line two'),
+          _line('-   3     |line [-three-]'),
+          _line('+        3|line {+THREE+}'),
+          _line('    4    4|line four'),
+        ]),
+      ],
+    );
+
+    testWidgets(
+      'unified, a drag over a shared row copies its old line, then its new line, each on its own line',
+      (tester) async {
+        expect(await copyTwoToFour(tester, shared), 'line two\nline three\nline THREE\nline four');
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'unified, a shared row copies as the removed and the added row of Inline changes "Never" do',
+      (tester) async {
+        final String? never = await copyTwoToFour(tester, twoRows);
+        expect(never, 'line two\nline three\nline THREE\nline four');
+        expect(await copyTwoToFour(tester, shared), never);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'unified, a shared row copies as its old and new line upward and with Changed words off too',
+      (tester) async {
+        const expected = 'line two\nline three\nline THREE\nline four';
+        expect(await copyTwoToFour(tester, twoRows, upward: true), expected, reason: 'upward, two rows');
+        expect(await copyTwoToFour(tester, shared, upward: true), expected, reason: 'upward');
+        expect(await copyTwoToFour(tester, shared, wordMarks: false), expected, reason: 'Changed words off');
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'unified, a shared row that changes only its line ending copies as two lines, as "Never" shows it',
+      (tester) async {
+        final FileDiff ending = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              _line('    2    2|line two'),
+              _line('~   3    3|line three[-\r-]'),
+              _line('    4    4|line four'),
+            ]),
+          ],
+        );
+        expect(await copyTwoToFour(tester, ending), 'line two\nline three\nline three\nline four');
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'side by side, a conflict header copied with a selection started on the left shows that selection',
+      (tester) async {
+        const header = '<<<<<<< conflict 1 of 1';
+        final FileDiff conflicted = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              _line('#         |$header'),
+              _line('-   1     |old 1'),
+              _line('+        1|new 1'),
+            ]),
+          ],
+        );
+        await tester.pumpWidget(_ZoomedDiff(diff: conflicted, layout: DiffLayoutSetting.sideBySide));
+        final Rect first = tester.getRect(find.text(header));
+        final Rect last = tester.getRect(find.text('old 1'));
+        await drag(tester, first.centerLeft + const Offset(1, 0), last.centerRight + const Offset(5, 0));
+        expect(await copy(tester), '$header\nold 1');
+        final RenderParagraph shown = tester.renderObject(
+          find.descendant(of: find.text(header), matching: find.byType(RichText)),
+        );
+        expect(shown.selections, isNotEmpty);
+        expect(shown.selectionColor?.a, greaterThan(0));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'unified, a drag ending inside a shared row copies the part it shows',
+      (tester) async {
+        await tester.pumpWidget(_ZoomedDiff(diff: shared, layout: DiffLayoutSetting.unified));
+        final RenderParagraph row = tester.renderObject(
+          find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == 'line threeTHREE'),
+        );
+        // The end edge comes down inside "three", before its "r".
+        final TextBox glyph = row.getBoxesForSelection(const TextSelection(baseOffset: 7, extentOffset: 8)).single;
+        final Rect first = tester.getRect(find.text('line two'));
+        await drag(
+          tester,
+          first.centerLeft + const Offset(1, 0),
+          row.localToGlobal(Offset(glyph.left + 1, (glyph.top + glyph.bottom) / 2)),
+        );
+        expect(await copy(tester), 'line two\nline th');
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'side by side, a drag starting on the left shows the selection on the left side only',
+      (tester) async {
+        final FileDiff changed = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              for (var n = 1; n <= 3; n++) _line('-${'$n'.padLeft(4)}     |old $n'),
+              for (var n = 1; n <= 3; n++) _line('+     ${'$n'.padLeft(4)}|new $n'),
+            ]),
+          ],
+        );
+        RenderParagraph paragraph(String text) =>
+            tester.renderObject(find.descendant(of: find.text(text), matching: find.byType(RichText)));
+        // A selection shows where the paragraph holds one and paints it in a visible colour.
+        bool shows(String text) {
+          final RenderParagraph shown = paragraph(text);
+          return shown.selections.isNotEmpty && (shown.selectionColor?.a ?? 0) > 0;
+        }
+
+        await tester.pumpWidget(_ZoomedDiff(diff: changed, layout: DiffLayoutSetting.sideBySide));
+        final Rect first = tester.getRect(find.text('old 1'));
+        final Rect last = tester.getRect(find.text('old 3'));
+        await drag(tester, first.centerLeft + const Offset(1, 0), last.centerRight + const Offset(5, 0));
+        expect(await copy(tester), 'old 1\nold 2\nold 3');
+        for (var n = 1; n <= 3; n++) {
+          expect(shows('old $n'), isTrue, reason: 'old $n');
+          expect(shows('new $n'), isFalse, reason: 'new $n');
+        }
+        expect(paragraph('new 1').selections, isNotEmpty, reason: 'selected, with its highlight hidden');
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
@@ -3945,19 +4117,33 @@ bool _lit(WidgetTester tester, String text, [DiffLayoutSetting layout = DiffLayo
 /// [diff] in a 420 wide view, 300 high when [bounded] (else in a vertical scroll, as the operation view), in a window
 /// zoomed by [zoom] (Story 10.52).
 class _ZoomedDiff extends StatelessWidget {
-  const _ZoomedDiff({required this.diff, required this.layout, this.zoom = 1, this.bounded = true});
+  const _ZoomedDiff({
+    required this.diff,
+    required this.layout,
+    this.zoom = 1,
+    this.bounded = true,
+    this.wordMarks = true,
+  });
 
   final FileDiff diff;
   final DiffLayoutSetting layout;
   final double zoom;
   final bool bounded;
+  final bool wordMarks;
 
   @override
   Widget build(BuildContext context) {
     final Widget view = SizedBox(
       width: 420,
       height: bounded ? 300 : null,
-      child: InspectorDiffView(path: 'src/main.rs', diff: diff, error: null, layout: layout, onLayoutChanged: (_) {}),
+      child: InspectorDiffView(
+        path: 'src/main.rs',
+        diff: diff,
+        error: null,
+        layout: layout,
+        onLayoutChanged: (_) {},
+        wordMarks: wordMarks,
+      ),
     );
     // A window's app adds the text shortcuts (⌘C); the shell host alone has none.
     return WindowZoomBox(

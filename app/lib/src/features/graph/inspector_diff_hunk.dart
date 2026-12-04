@@ -2,6 +2,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart'
     show DragStartDetails, PanGestureRecognizer, PointerDeviceKind, kPrecisePointerHitSlop;
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -13,7 +14,8 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
 import 'diff_pinned.dart';
-import 'diff_selection_scope.dart' show emptyLineStandIn;
+import 'diff_selection_scope.dart' show diffSelectionOf, emptyLineStandIn;
+import 'diff_shared_row_selection.dart';
 import 'diff_word_marks.dart';
 import 'graph_drag.dart' show GraphLiftedPainter, graphLiftedOpacity;
 import 'hatch_swatch.dart';
@@ -890,6 +892,11 @@ class _UnifiedRowList extends _RowList {
       return;
     }
     final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
+    Widget text = _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks);
+    if (line.kind == HunkLineKind.changed) {
+      final (:String oldLine, :String newLine) = diffSharedLines(line);
+      text = DiffSharedRowSelection(oldLine: oldLine, newLine: newLine, child: text);
+    }
     add(
       part,
       (grip) => _MenuOn(
@@ -899,7 +906,7 @@ class _UnifiedRowList extends _RowList {
           view: view,
           gutters: gutters,
           fill: look.fill,
-          text: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
+          text: text,
           grip: grip,
           left: line.left,
           right: line.right,
@@ -1326,12 +1333,44 @@ class _SideCellLine extends StatelessWidget {
                 minWidth: 0,
                 maxWidth: double.infinity,
                 alignment: Alignment.centerLeft,
-                child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks, cell: true),
+                // A conflict header spans both sides from the left, and the copy reads it as left text.
+                child: _CellSelectionStyle(
+                  left: left || line.kind == HunkLineKind.conflictHeader,
+                  child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks, cell: true),
+                ),
               ),
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A side-by-side cell's text on the [left] or right side: it hides its selection while the selection started on the
+/// other side, since the copy holds only the side it started on.
+class _CellSelectionStyle extends StatelessWidget {
+  const _CellSelectionStyle({required this.left, required this.child});
+
+  final bool left;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ValueListenable<bool?>? startsLeft = diffSelectionOf(context)?.startsLeft;
+    if (startsLeft == null) {
+      return child;
+    }
+    // The same widget shape either way, so the text and its selection stay when the side changes.
+    return ValueListenableBuilder<bool?>(
+      valueListenable: startsLeft,
+      builder: (context, startedLeft, child) => DefaultSelectionStyle.merge(
+        selectionColor: startedLeft == null || startedLeft == left
+            ? null
+            : ZsColors.of(context).text.withValues(alpha: 0),
+        child: child!,
+      ),
+      child: child,
     );
   }
 }

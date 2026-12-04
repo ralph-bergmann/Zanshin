@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart' show SelectionRegistrar;
 import 'package:flutter/widgets.dart';
 
@@ -16,7 +17,9 @@ class DiffSelectionContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ({SelectionRegistrar registrar, Key content})? scope = diffSelectionOf(context);
+    final ({SelectionRegistrar registrar, Key content, ValueListenable<bool?> startsLeft})? scope = diffSelectionOf(
+      context,
+    );
     if (scope == null) {
       return child;
     }

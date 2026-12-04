@@ -2,7 +2,7 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/rendering.dart'
     show
         ClearSelectionEvent,
@@ -83,11 +83,13 @@ class _DiffSelectionScopeState extends State<DiffSelectionScope> {
   );
 }
 
-/// The registrar and the content key of the [DiffSelectionScope] above [context], for a `DiffSelectionContent`; null
-/// outside a scope.
-({SelectionRegistrar registrar, Key content})? diffSelectionOf(BuildContext context) {
+/// The registrar and the content key of the [DiffSelectionScope] above [context], for a `DiffSelectionContent`, and
+/// whether the selection started on the left side (null for no selection); null outside a scope.
+({SelectionRegistrar registrar, Key content, ValueListenable<bool?> startsLeft})? diffSelectionOf(
+  BuildContext context,
+) {
   final _DiffSelectionDelegate? delegate = context.dependOnInheritedWidgetOfExactType<_DiffSelectionHost>()?.delegate;
-  return delegate == null ? null : (registrar: delegate, content: delegate.content);
+  return delegate == null ? null : (registrar: delegate, content: delegate.content, startsLeft: delegate.startsLeft);
 }
 
 /// Hands a [DiffSelectionScope]'s delegate to the `DiffSelectionContent` below it.
@@ -117,6 +119,10 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   final _scrollers = <ScrollableState, EdgeDraggingAutoScroller>{};
 
+  /// Whether the start edge came down left of the content's middle: side by side, on the left side. Side by side, only
+  /// that side shows the selection.
+  final startsLeft = ValueNotifier<bool?>(null);
+
   /// The horizontal scroll the text follows inside the content; null when the text moves with the content.
   ScrollController? textScroll;
 
@@ -126,9 +132,6 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   /// the same characters at any later offset.
   Offset? _start;
   Offset? _end;
-
-  /// Whether the start edge came down left of the content's middle: side by side, on the left side.
-  bool? _startsLeft;
 
   var _layoutScheduled = false;
 
@@ -166,7 +169,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
       _end = local;
     } else {
       _start = local;
-      _startsLeft = box == null || shown == null ? null : shown.dx < box.size.width / 2;
+      startsLeft.value = box == null || shown == null ? null : shown.dx < box.size.width / 2;
     }
     super.updateLastSelectionEdgeLocation(globalSelectionEdgeLocation: globalSelectionEdgeLocation, forEnd: forEnd);
   }
@@ -175,7 +178,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   void clearInternalSelectionState() {
     _start = null;
     _end = null;
-    _startsLeft = null;
+    startsLeft.value = null;
     super.clearInternalSelectionState();
   }
 
@@ -228,6 +231,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     _stopScrolling();
     follow(const <ScrollController>[]);
     super.dispose();
+    startsLeft.dispose();
   }
 
   /// Side by side, whether a fragment sits on the side where the selection started; null otherwise. A right text starts
@@ -243,7 +247,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     final double shift = _textOffset;
     bool left(Selectable selectable) =>
         box.globalToLocal(MatrixUtils.transformPoint(selectable.getTransformTo(null), Offset.zero)).dx + shift < middle;
-    final bool startLeft = _startsLeft ?? left(selectables[start]);
+    final bool startLeft = startsLeft.value ?? left(selectables[start]);
     return (selectable) => left(selectable) == startLeft;
   }
 
