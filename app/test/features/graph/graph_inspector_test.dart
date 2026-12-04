@@ -2175,6 +2175,96 @@ void main() {
       await unmount(tester);
     });
 
+    /// The composer of @ with one added file, its summary edited to `mine`; returns the summary field.
+    Future<Finder> editComposer(WidgetTester tester) async {
+      final Finder composerSummary = find.descendant(
+        of: _id('inspector-composer-summary'),
+        matching: find.byType(EditableText),
+      );
+      details.files[_at] = const <FileChange>[FileChange(path: 'a.txt', kind: FileChangeKind.added)];
+      details.fileDiffs[_at] = <FileDiff>[fileDiff('a.txt', kind: FileChangeKind.added, added: 2, fingerprint: 'fa')];
+      await pump(tester, select: _at);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(composerSummary, 'mine');
+      await tester.pump();
+      return composerSummary;
+    }
+
+    Future<void> runComposer(WidgetTester tester) async {
+      await tester.tap(_part('inspector-composer-run'));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('a composer run over a description changed unnoticed writes nothing and shows the hint; a second '
+        'run writes', (tester) async {
+      final Finder composerSummary = await editComposer(tester);
+      // Someone described the change; the graph has not seen that operation yet.
+      details.descriptions[_at] = 'theirs\n';
+      details.ops++;
+      await runComposer(tester);
+      expect(actions.ran, isEmpty, reason: 'the first run writes nothing');
+      expect(hint, findsOneWidget);
+      expect(shown(tester, composerSummary), 'mine');
+      await runComposer(tester);
+      expect((actions.ran.single as GraphCommit).message, <String>['mine'], reason: 'the second run writes');
+      await unmount(tester);
+    });
+
+    testWidgets('after a composer run showed the hint, Load new puts in the description the run found', (tester) async {
+      final Finder composerSummary = await editComposer(tester);
+      details.descriptions[_at] = 'theirs\n';
+      details.ops++;
+      await runComposer(tester);
+      expect(hint, findsOneWidget);
+      await tester.tap(_button('inspector-composer-load-new'));
+      await tester.pump();
+      expect(shown(tester, composerSummary), 'theirs');
+      expect(hint, findsNothing);
+      expect(inspector.composerDescribedMeanwhile(_at), isFalse);
+      await unmount(tester);
+    });
+
+    testWidgets('a composer draft typed back to its prefill after the run hint goes, and the hint with it', (
+      tester,
+    ) async {
+      final Finder composerSummary = await editComposer(tester);
+      details.descriptions[_at] = 'theirs\n';
+      details.ops++;
+      await runComposer(tester);
+      expect(hint, findsOneWidget);
+      await tester.enterText(composerSummary, 'about $_at');
+      await tester.pump();
+      await reload(tester);
+      expect(shown(tester, composerSummary), 'theirs');
+      expect(inspector.composerDescribedMeanwhile(_at), isFalse, reason: 'no edit is left for the hint');
+      expect(hint, findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('a composer run whose description did not change writes at once, after a fresh read', (tester) async {
+      await editComposer(tester);
+      await runComposer(tester);
+      expect((actions.ran.single as GraphCommit).message, <String>['mine']);
+      expect(details.shows, contains(_at), reason: 'the run read the description fresh first');
+      await unmount(tester);
+    });
+
+    testWidgets('a composer run whose fresh read is refused writes nothing and reports the refusal as the commit', (
+      tester,
+    ) async {
+      final Finder composerSummary = await editComposer(tester);
+      const refusal = ZanshinFfiException('jj.internal', 'the read failed');
+      details.refuse = refusal;
+      await runComposer(tester);
+      expect(actions.ran, isEmpty, reason: 'without the current description nothing is written');
+      final GraphOutcome? outcome = graph.outcome.value;
+      expect(outcome?.action, isA<GraphCommit>());
+      expect(outcome?.error, refusal);
+      expect(shown(tester, composerSummary), 'mine', reason: 'the text stays');
+      await unmount(tester);
+    });
+
     testWidgets('an edited describe form whose hint already shows writes at the first Save', (tester) async {
       await pump(tester);
       await openForm(tester);
@@ -3344,7 +3434,6 @@ void main() {
       await tester.pump();
       expect(inspector.draftOf(_at), (summary: '', details: ''), reason: 'the emptied draft is kept');
       await type(tester, 'inspector-composer-summary', 'Fix');
-      details.descriptions[_at] = 'Fix\n';
       await runIt(tester);
       await reload(tester);
       expect(inspector.draftOf(_at), isNull, reason: 'the commit described the change: its title draft goes');
@@ -3364,7 +3453,6 @@ void main() {
       inspector.closeForm(_at);
       await tester.pump();
       await type(tester, 'inspector-composer-summary', 'Fix');
-      details.descriptions[_at] = 'Fix\n';
       await runIt(tester);
       await reload(tester);
       expect(inspector.draftOf(_at), isNull, reason: 'a typed draft survives draftOf, so runComposer drops it');
@@ -3453,7 +3541,6 @@ void main() {
       inspector.closeForm(_at);
       await tester.pump();
       await type(tester, 'inspector-composer-summary', 'Fix');
-      details.descriptions[_at] = 'Fix\n';
       await runIt(tester);
       await reload(tester);
       graph.select(_at);
@@ -4118,7 +4205,6 @@ void main() {
       final Finder summary = _id('inspector-summary');
       expect(summary, findsOneWidget);
       await type(tester, 'inspector-composer-summary', 'Fix');
-      details.descriptions[_at] = 'Fix\n';
       await runIt(tester);
       graph.select(_mutable);
       await tester.pump();
@@ -7976,8 +8062,21 @@ class _Actions implements GraphActions {
     if (refuse case final error?) {
       throw error;
     }
-    if (action is GraphDescribe) {
-      details.descriptions[action.id] = action.description;
+    // `-m` describes the change it names; a split with -A / -B gives the selected part a new change instead.
+    switch (action) {
+      case GraphDescribe(:final String id, :final String description):
+        details.descriptions[id] = description;
+      case GraphCommit(:final String id, :final List<String> message):
+        details.descriptions[id] = joinMessageParagraphs(message);
+      case GraphSplit(
+        :final String id,
+        message: final List<String> message?,
+        insertAfter: [],
+        insertBefore: [],
+      ):
+        details.descriptions[id] = joinMessageParagraphs(message);
+      default:
+        break;
     }
     final String at = _newAt ?? _at;
     final bool startsAt = switch (action) {

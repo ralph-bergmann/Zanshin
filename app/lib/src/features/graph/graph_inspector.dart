@@ -274,6 +274,9 @@ class InspectorViewModel extends ChangeNotifier {
   // Save that writes.
   final _hinted = <String>{};
 
+  // The keys whose composer run found a newer description in its fresh read, as [_hinted] for the composer.
+  final _composerHinted = <String>{};
+
   // The picks the last whitespace-mode switch cleared, for [undoClearedPicks]; [_restoring] while its switch back runs.
   final _picksCleared = ValueNotifier<InspectorPicksCleared?>(null);
   _ClearedPicks? _cleared;
@@ -430,8 +433,15 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// What the selection's composer fields hold: its draft, else the change's description — the text the CLI's editor
   /// starts with (an undescribed change starts empty). A stale untouched draft goes as in [draftOf].
-  InspectorDraft get composerFields =>
-      (_key == null ? null : _keptDraft(_composerDrafts, _key!)) ?? draftFrom(description ?? '');
+  InspectorDraft get composerFields {
+    final String? key = _key;
+    final InspectorDraft? draft = key == null ? null : _keptDraft(_composerDrafts, key);
+    if (draft == null) {
+      // With no edit left the hint protects nothing, and a kept hint would let the next run skip its fresh read.
+      _composerHinted.remove(key);
+    }
+    return draft ?? draftFrom(description ?? '');
+  }
 
   /// Whether the composer waits for the layout of the operation its last run wrote: until it lands the composer
   /// shows the change as it was before the run, and must not run again.
@@ -744,8 +754,9 @@ class InspectorViewModel extends ChangeNotifier {
   /// its kept draft was first kept and the draft differs from it, or a Save found a newer one.
   bool describedMeanwhile(String key) => _hinted.contains(key) || _changedUnder(_drafts, key);
 
-  /// Whether the composer of [key] shows the "description changed" hint, as [describedMeanwhile] for its draft.
-  bool composerDescribedMeanwhile(String key) => _changedUnder(_composerDrafts, key);
+  /// Whether the composer of [key] shows the "description changed" hint, as [describedMeanwhile] for its draft: the
+  /// description changed under its kept draft, or a run found a newer one.
+  bool composerDescribedMeanwhile(String key) => _composerHinted.contains(key) || _changedUnder(_composerDrafts, key);
 
   /// "Load new" in [key]'s describe form: its draft and hint go, so the form shows the newest description.
   void loadNewDescription(String key) {
@@ -757,6 +768,7 @@ class InspectorViewModel extends ChangeNotifier {
   /// "Load new" in [key]'s composer: its draft goes, so the fields show the newest description.
   void loadNewComposerDescription(String key) {
     _composerDrafts.remove(key);
+    _composerHinted.remove(key);
     _notify();
   }
 
@@ -1060,12 +1072,21 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// Runs [composerActionAs] [verb] (default [composerVerb]) through the runner: done clears the key's drafts (the
   /// composer's and the title's — the change was described) and checks; a refusal stays in [composerError], the draft
-  /// and checks with it. Nothing runs while [splitsEverything].
+  /// and checks with it. Nothing runs while [splitsEverything]. With a kept draft and no hint showing it first reads
+  /// the description fresh, as [save] does: one the draft never saw writes nothing and shows the hint instead, so a
+  /// second run overwrites it knowingly.
   Future<GraphActionResult?> runComposer([ComposerVerb? verb]) async {
     final GraphAction? action = composerActionAs(verb);
     final String? key = _key;
     if (action == null || key == null || splitsEverything) {
       return null;
+    }
+    final String? base = _composerDrafts[key]?.base;
+    if (base != null && !composerDescribedMeanwhile(key)) {
+      final ({bool run, GraphActionResult? result}) read = await _composerReadFresh(key, base, action);
+      if (!read.run) {
+        return read.result;
+      }
     }
     _composerError = null;
     _notify();
@@ -1073,6 +1094,7 @@ class InspectorViewModel extends ChangeNotifier {
     switch (result) {
       case GraphActionDone(:final GraphOutcome outcome):
         _composerDrafts.remove(key);
+        _composerHinted.remove(key);
         _drafts.remove(key);
         _hinted.remove(key);
         if (_key == key) {
@@ -1447,6 +1469,38 @@ class InspectorViewModel extends ChangeNotifier {
       return null;
     }
     return draft;
+  }
+
+  /// The composer's fresh read before [action] writes [key]'s kept draft over [base], as in [save]: whether [action]
+  /// may run, and else what [runComposer] answers. A newer description writes nothing: [key] shows the hint and the
+  /// graph reloads. A refused read is reported as [action]'s.
+  Future<({bool run, GraphActionResult? result})> _composerReadFresh(
+    String key,
+    String base,
+    GraphAction action,
+  ) async {
+    final String fresh;
+    try {
+      fresh = (await details.show(key)).change.description;
+    } on ZanshinFfiException catch (error) {
+      _log.warning('composer: reading the description refused: ${error.code}');
+      graph.reportRefusal(action, error);
+      return (run: false, result: GraphActionRefused(error));
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return (run: false, result: null);
+    }
+    if (_disposed) {
+      return (run: false, result: null);
+    }
+    if (fresh != base) {
+      _composerHinted.add(key);
+      // The newer description came with an operation the graph has not shown yet.
+      graph.reload();
+      _notify();
+      return (run: false, result: null);
+    }
+    return (run: true, result: null);
   }
 
   /// The selection [key]'s description changed since its draft in [drafts] was first kept, and the draft differs
