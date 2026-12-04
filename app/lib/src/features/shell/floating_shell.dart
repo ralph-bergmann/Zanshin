@@ -146,7 +146,8 @@ class FloatingShell extends StatefulWidget {
 
   /// What the inspector's models belong to, such as the open project, compared by identity: pass the same object for
   /// as long as those models live. When [inspector] turns null, the last inspector is kept for its exit only while
-  /// the owner stays; under another owner it goes at once, because its models went with the old one.
+  /// the owner stays; under another owner it goes at once, because its models went with the old one. A change of
+  /// owner also closes the rail preview: the next owner shows none until the pointer enters a rail item.
   final Object? inspectorOwner;
 
   /// The minimap (10.16).
@@ -191,6 +192,11 @@ class _FloatingShellState extends State<FloatingShell> {
       oldWidget.controller.calm.decideInspectorPinned = null;
       widget.controller.calm.decideInspectorPinned = _view.typingInInspector;
       widget.controller.inactive = ZsAppearance.of(context).inactive;
+    }
+    // The rail button under the pointer may be gone with the old owner, so no exit would close its preview. The
+    // notify is safe here: the controller's listeners all sit below the shell.
+    if (!identical(oldWidget.inspectorOwner, widget.inspectorOwner)) {
+      widget.controller.closePreview();
     }
   }
 

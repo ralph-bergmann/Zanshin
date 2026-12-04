@@ -30,6 +30,7 @@ import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/pinned_panel.dart';
 import 'package:zanshin/src/features/shell/rail_preview.dart';
+import 'package:zanshin/src/features/shell/shell_controller.dart' show ShellController;
 import 'package:zanshin/src/features/shell/shell_empty_island.dart';
 import 'package:zanshin/src/features/shell/shell_rail.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart' show PushRequest;
@@ -411,8 +412,6 @@ void main() {
           'stale notice' => find.byType(StaleNotice),
           _ => find.byType(RailPreview),
         };
-        // An open preview stays open across a switch, on the new project's item.
-        final bool stillOpen = shown == 'rail preview' && !close;
         switch (shown) {
           case 'out-of-date notice':
             source!.emit(const WatchErrorEvent(0, 'watch failed'));
@@ -450,24 +449,73 @@ void main() {
         }
         if (shown.endsWith('notice')) {
           expect(slot, findsOneWidget, reason: "the old project's notice is kept for its exit");
-        } else if (stillOpen) {
-          expect(
-            tester.widget<FloatingShell>(find.byType(FloatingShell)).railItems,
-            contains(same(tester.widget<RailPreview>(slot).item)),
-          );
         } else {
-          expect(slot, findsNothing, reason: "the old project's preview goes at once");
+          expect(slot, findsNothing, reason: "the old project's preview goes at once, also under the pointer");
         }
         for (var i = 0; i < 10; i++) {
           await tester.pump(ZsMotion.full.durExitLg ~/ 5);
         }
 
-        expect(slot, stillOpen ? findsOneWidget : findsNothing);
+        expect(slot, findsNothing);
         expect(find.byType(ErrorWidget), findsNothing);
         await tester.pumpWidget(const SizedBox());
         handle.dispose();
       });
     }
+  }
+
+  for (final close in <bool>[true, false]) {
+    testWidgets('${close ? 'closing the project' : 'a switch to another project'} with the rail preview open: the next '
+        'project shows no preview and holds no calm until a rail item is hovered', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      final ProjectSession session = await pumpHome(tester, graphSources: (_) => ScriptedGraphSource());
+      await tester.runAsync(() => session.open('/r/jj'));
+      await tester.runAsync(() => session.open('/r/zanshin'));
+      await tester.pump();
+      await tester.pump();
+      final Finder preview = find.byType(RailPreview);
+      ShellController controller() => tester.widget<FloatingShell>(find.byType(FloatingShell)).controller;
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      Future<void> hoverBookmarks() async {
+        await mouse.moveTo(tester.getCenter(find.bySemanticsIdentifier('rail-bookmarks')));
+        await tester.pump(ZsMotion.full.delayCallout);
+        await tester.pump(ZsMotion.full.durExitLg);
+      }
+
+      await hoverBookmarks();
+      expect(preview, findsOneWidget);
+
+      if (close) {
+        await tester.runAsync(session.closeProject);
+        await tester.pump();
+        expect(controller().previewId, isNull, reason: 'closed with its project, not on the next open');
+        expect(controller().calm.held, isFalse);
+      }
+      // The pointer leaves the rail for the graph; a switch lands before the preview's close wait ends.
+      await mouse.moveTo(const Offset(700, 500));
+      await tester.runAsync(() => session.open('/r/jj'));
+      await tester.pump();
+      await tester.pump();
+      expect(capsuleName('jj'), findsOneWidget);
+      expect(preview, findsNothing, reason: 'the next project shows no preview without a hover');
+      expect(controller().previewId, isNull);
+      expect(controller().calm.held, isFalse, reason: 'the closed preview holds calm no longer');
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(ZsMotion.full.durExitLg ~/ 5);
+      }
+      expect(preview, findsNothing);
+
+      await hoverBookmarks();
+      expect(preview, findsOneWidget, reason: 'a hover opens the preview as before');
+      expect(
+        tester.widget<FloatingShell>(find.byType(FloatingShell)).railItems,
+        contains(same(tester.widget<RailPreview>(preview).item)),
+      );
+      await tester.pumpWidget(const SizedBox());
+      handle.dispose();
+    });
   }
 
   testWidgets("Edit › Find's binding focuses the graph search field", (tester) async {

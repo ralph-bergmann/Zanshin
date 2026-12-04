@@ -643,6 +643,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a rail preview stays while the owner stays; a new owner closes it, its calm hold and a pending open', (
+    tester,
+  ) async {
+    final rig = _Rig()..inspectorOwner = Object();
+    await _pump(tester, rig);
+    final Finder preview = find.byType(RailPreview);
+    rig.controller.railEnter('bookmarks');
+    await tester.pump(ZsMotion.full.delayCallout);
+    await tester.pumpAndSettle();
+    expect(preview, findsOneWidget);
+
+    await tester.pumpWidget(rig.shell());
+    await tester.pumpAndSettle();
+    expect(preview, findsOneWidget, reason: 'the same owner: a rebuild keeps the preview');
+    expect(rig.controller.previewId, 'bookmarks');
+
+    rig.inspectorOwner = Object();
+    await tester.pumpWidget(rig.shell());
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing, reason: 'another owner: the preview closes');
+    expect(rig.controller.previewId, isNull);
+    expect(rig.controller.calm.held, isFalse);
+
+    rig.controller.railEnter('bookmarks');
+    await tester.pump(ZsMotion.full.delayCallout ~/ 2);
+    rig.inspectorOwner = Object();
+    await tester.pumpWidget(rig.shell());
+    await tester.pump(ZsMotion.full.delayCallout);
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing, reason: 'another owner: a pending open is cancelled');
+  });
+
   group('the inspector (Story 10.8)', () {
     Rect island(WidgetTester tester) =>
         tester.getRect(find.ancestor(of: find.byKey(_inspector), matching: find.byType(ZsIsland)));
