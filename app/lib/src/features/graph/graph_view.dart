@@ -265,7 +265,9 @@ class _GraphViewController extends ChangeNotifier {
       _ghost = OverlayEntry(builder: (context) => _GraphDragGhostLayer(drag: drag));
       overlay!.insert(_ghost!);
     } else if (drag.ghost == null && _ghost != null) {
-      _ghost!.remove();
+      _ghost!
+        ..remove()
+        ..dispose();
       _ghost = null;
     }
   }
@@ -453,7 +455,9 @@ class _GraphViewController extends ChangeNotifier {
       ..drag.cancel();
     _dragHold?.release();
     _dragHold = null;
-    _ghost?.remove();
+    _ghost
+      ?..remove()
+      ..dispose();
     _ghost = null;
   }
 

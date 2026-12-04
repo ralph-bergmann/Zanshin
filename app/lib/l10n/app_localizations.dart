@@ -730,6 +730,24 @@ abstract class AppLocalizations {
   /// **'Working copy is stale'**
   String get staleTitle;
 
+  /// The notice shown when live updates failed: the watcher reported an error, so the graph may miss a change.
+  ///
+  /// In en, this message translates to:
+  /// **'The graph may be out of date'**
+  String get outOfDateTitle;
+
+  /// The out-of-date notice's detail after its title and a dot: why the graph may be out of date.
+  ///
+  /// In en, this message translates to:
+  /// **'live updates missed a change'**
+  String get outOfDateDetail;
+
+  /// The out-of-date notice's button: reads the project and the graph again, as View › Reload (⌘R).
+  ///
+  /// In en, this message translates to:
+  /// **'Reload'**
+  String get outOfDateReload;
+
   /// Button that updates the stale working copy.
   ///
   /// In en, this message translates to:

@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="980x380" name="Working copy is stale" subtitle="A project-level state over the graph — the last valid layout stays; one sentence and the command. Notice only · with the action" -->
+<!-- @dsCard group="Components" viewport="980x720" name="Working copy is stale" subtitle="A project-level state over the graph — the last valid layout stays; one sentence and the command. Notice only · with the action · the watcher failed" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -15,18 +15,19 @@
 <script type="text/babel">
 (() => {
   const { StaleNotice, ChangeCard, Island, NamiMark, Icon, TrafficLights } = window.ZanshinDesignSystem_a33847;
-  const Stage = ({ action }) => (
+  const Stage = ({ action, watcher }) => (
     <div className="stage">
       <TrafficLights style={{ position: "absolute", left: 19, top: 19 }}/>
       <div style={{ position: "absolute", left: 91, top: 4 }}>
-        <Island shape="bar" className="zs-glass" style={{ gap: 10, padding: "0 12px 0 8px" }} title="Working copy is stale">
+        {/* A failed watcher leaves the capsule's dot as it is (here: clean). */}
+        <Island shape="bar" className="zs-glass" style={{ gap: 10, padding: "0 12px 0 8px" }} title={watcher ? "MyApp" : "Working copy is stale"}>
           <NamiMark size={28} chip/><span style={{ fontWeight: 600 }}>MyApp</span>
-          <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--proj-stale)" }} title="working copy is stale"></span>
+          <span style={{ width: 7, height: 7, borderRadius: "50%", background: watcher ? "var(--proj-clean)" : "var(--proj-stale)" }} title={watcher ? "clean" : "working copy is stale"}></span>
           <Icon name="chevron-down" size="md" style={{ color: "var(--text-dim)" }}/>
         </Island>
       </div>
       <div style={{ position: "absolute", top: 60, left: 0, right: 0, display: "flex", justifyContent: "center", zIndex: 2 }}>
-        {action ? <StaleNotice onUpdate={() => {}}/> : <StaleNotice onCopy={() => {}}/>}
+        {watcher ? <StaleNotice watcher={watcher} onReload={() => {}}/> : action ? <StaleNotice onUpdate={() => {}}/> : <StaleNotice onCopy={() => {}}/>}
       </div>
       <ChangeCard style={{ position: "absolute", left: 120, top: 136 }} id="ovknlmro" subject="feat(onboarding): swipe gestures" author="Ralph Stein" date="now" workingCopy workspaces={["default"]} ownWorkspace="default"/>
       <ChangeCard style={{ position: "absolute", left: 120, top: 222 }} id="xyzrmwpo" subject="feat(onboarding): animated page indicator" author="Ralph Stein" date="5h"/>
@@ -36,6 +37,7 @@
     <div className="wrap" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 22 }}>
       <div><div className="lbl" style={{ width: "auto", paddingTop: 0, marginBottom: 8 }}><b>Notice only</b>the sentence, the command, Copy — no Retry</div><Stage/></div>
       <div><div className="lbl" style={{ width: "auto", paddingTop: 0, marginBottom: 8 }}><b>With the action</b>Update working copy — the command in its tooltip, then the result toast</div><Stage action/></div>
+      <div><div className="lbl" style={{ width: "auto", paddingTop: 0, marginBottom: 8 }}><b>The watcher failed</b>the same slot, the dot unchanged — the watcher's message as the tooltip, Reload (⌘R)</div><Stage watcher={'Input/output error (os error 5) about ["/r/.jj/repo/op_heads/heads"]'}/></div>
     </div>
   );
   ReactDOM.createRoot(document.getElementById("root")).render(<Demo/>);

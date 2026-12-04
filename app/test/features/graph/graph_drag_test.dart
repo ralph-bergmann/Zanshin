@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart' show FlutterMemoryAllocations, ObjectCreated, ObjectDisposed, ObjectEvent;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -16,6 +17,7 @@ import 'package:zanshin/src/features/graph/graph_card.dart' show GraphCardContro
 import 'package:zanshin/src/features/graph/graph_drag.dart';
 import 'package:zanshin/src/features/graph/graph_drop_menu.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_stack_card.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
@@ -31,6 +33,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/icon_registry.dart';
+import '../../helpers/recorded_fixture_layout.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import 'graph_harness.dart';
@@ -750,6 +753,58 @@ void main() {
     });
   });
 
+  test("an op-heads event while the pointer rests on a previewed target queries that target's preview again", () {
+    fakeAsync((async) {
+      final source = ScriptedGraphSource();
+      final drops = _Drops();
+      final model = GraphViewModel()..init(source, drops: drops);
+      async.flushMicrotasks();
+      model.drag
+        ..start(_source, Offset.zero)
+        ..hover('b');
+      async.elapse(graphDropDebounce);
+      expect(model.drag.highlightedTarget, 'b');
+      expect(drops.calls, hasLength(1));
+      drops.answer = (_, _) => _changeRows(_noOp);
+      source.emit(const OpHeadsChangedEvent(0, <String>[]));
+      async.flushMicrotasks();
+      expect(model.drag.rows, isNull, reason: "the old operation's rows are gone");
+      async.elapse(graphDropDebounce);
+      expect(drops.calls, hasLength(2), reason: 'b is queried again without a new hover');
+      expect(model.drag.target, 'b');
+      expect(model.drag.highlightedTarget, isNull, reason: "the new operation's rows");
+      model.dispose();
+    });
+  });
+
+  test('a layout in flight at the drag start lands only after the drop and its verb', () {
+    fakeAsync((async) {
+      final source = ScriptedGraphSource();
+      final model = GraphViewModel()..init(source, actions: _Actions(), drops: _Drops());
+      async.flushMicrotasks();
+      final GraphLayout? before = model.layout;
+      source
+        ..hold = true
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      async.flushMicrotasks();
+      model.drag
+        ..start(_source, Offset.zero)
+        ..hover('c');
+      source.held.single.complete(GraphLoad(keysLayout(<String>['x', 'a', 'b', 'c'], at: 'a')));
+      async.elapse(graphDropDebounce + graphDropMenuDelay);
+      expect(model.layout, same(before), reason: 'held while the drag runs');
+      unawaited(model.drag.drop());
+      async.flushMicrotasks();
+      expect(model.layout, same(before));
+      expect(source.requests, hasLength(3), reason: 'one reload after the verb');
+      final RecordedGraphLayout after = keysLayout(<String>['y', 'a', 'b', 'c'], at: 'a');
+      source.held.last.complete(GraphLoad(after));
+      async.flushMicrotasks();
+      expect(model.layout, same(after));
+      model.dispose();
+    });
+  });
+
   test('after a drop the held reload runs once, when the verb finished', () {
     fakeAsync((async) {
       final source = ScriptedGraphSource();
@@ -1182,6 +1237,166 @@ void main() {
       model.dispose();
     });
 
+    testWidgets(
+      'a wheel scroll under a resting drag pointer targets the card now under it; the verb runs on that card',
+      (
+        tester,
+      ) async {
+        useShellWindow(tester);
+        final RecordedGraphLayout shapes = recordedFixtureLayout('real-shapes');
+        final source = ScriptedGraphSource(respond: (_) => shapes);
+        final actions = _Actions();
+        final model = GraphViewModel()..init(source, actions: actions, drops: _Drops());
+        await tester.pumpWidget(shellHost(GraphView(model: model)));
+        await tester.pumpAndSettle();
+        final GraphDrag drag = model.drag;
+        final RenderGraphViewport render = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
+        final Rect area = render.insets.deflateRect(Offset.zero & render.size);
+        // The pointer rests on A in the lower part, its menu above it, far from the auto-scroll zone; B lies just below
+        // A in the same column, so the scroll moves A and its menu up and away from the pointer.
+        final String dragged = shapes.keyOf(0);
+        final String a = shapes.keyOf(10);
+        final String b = shapes.keyOf(12);
+        final double delta = _centre(tester, b).dy - _centre(tester, a).dy;
+        final double y = render.verticalOffset.pixels;
+        render.verticalOffset.jumpTo(
+          y + _centre(tester, a).dy - render.localToGlobal(Offset(0, area.top + area.height * .7)).dy,
+        );
+        await tester.pumpAndSettle();
+        final Offset from = _centre(tester, dragged);
+        final Offset rest = _centre(tester, a);
+        expect(area.deflate(graphAutoScrollZone + 1).contains(render.globalToLocal(rest)), isTrue);
+        final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+        await mouse.moveTo(Offset.lerp(from, rest, .5)!);
+        await tester.pump();
+        await mouse.moveTo(rest);
+        await tester.pump(graphDropDebounce);
+        await tester.pump(graphDropMenuDelay);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(drag.target, a);
+        expect(drag.menuOpen, isTrue);
+        final double before = render.verticalOffset.pixels;
+        await tester.sendEventToBinding(
+          PointerScrollEvent(position: rest, scrollDelta: Offset(0, delta)),
+        );
+        await tester.pump();
+        expect(render.verticalOffset.pixels, before + delta, reason: 'the wheel scrolled B under the resting pointer');
+        expect(_centre(tester, b).dy, moreOrLessEquals(rest.dy));
+        await tester.pump();
+        expect(drag.target, b, reason: 'the card now under the pointer');
+        await tester.pump(graphDropDebounce);
+        await tester.pump(graphDropMenuDelay);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(drag.menuOpen, isTrue, reason: "B's menu");
+        expect(drag.target, b);
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect((actions.ran.single as GraphRebase).onto, <String>[b], reason: 'the verb runs on B');
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      },
+    );
+
+    testWidgets(
+      'a sideways wheel scroll under a resting drag pointer targets the card of the other column now under it',
+      (
+        tester,
+      ) async {
+        useShellWindow(tester);
+        final RecordedGraphLayout shapes = recordedFixtureLayout('real-shapes');
+        final source = ScriptedGraphSource(respond: (_) => shapes);
+        final actions = _Actions();
+        final model = GraphViewModel()..init(source, actions: actions, drops: _Drops());
+        await tester.pumpWidget(shellHost(GraphView(model: model)));
+        await tester.pumpAndSettle();
+        final GraphDrag drag = model.drag;
+        final RenderGraphViewport render = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
+        // A (column 1) and B (column 3) sit near the same height, so a sideways scroll brings B under the pointer on A.
+        final String dragged = shapes.keyOf(0);
+        final String a = shapes.keyOf(7);
+        final String b = shapes.keyOf(6);
+        final double delta = _centre(tester, b).dx - _centre(tester, a).dx;
+        final Offset from = _centre(tester, dragged);
+        final Offset rest = _centre(tester, a);
+        final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+        await mouse.moveTo(Offset.lerp(from, rest, .5)!);
+        await tester.pump();
+        await mouse.moveTo(rest);
+        await tester.pump(graphDropDebounce);
+        expect(drag.target, a);
+        final double before = render.horizontalOffset.pixels;
+        await tester.sendEventToBinding(PointerScrollEvent(position: rest, scrollDelta: Offset(delta, 0)));
+        await tester.pump();
+        expect(
+          render.horizontalOffset.pixels,
+          before + delta,
+          reason: 'the wheel scrolled B under the resting pointer',
+        );
+        final RenderGraphCard card = _card(tester, b);
+        expect((card.localToGlobal(Offset.zero) & card.size).contains(rest), isTrue);
+        await tester.pump();
+        expect(drag.target, b, reason: 'the card now under the pointer');
+        await tester.pump(graphDropDebounce);
+        await tester.pump(graphDropMenuDelay);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(drag.menuOpen, isTrue, reason: "B's menu");
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect((actions.ran.single as GraphRebase).onto, <String>[b], reason: 'the verb runs on B');
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      },
+    );
+
+    for (final end in <String>['drop', 'cancel', 'detach']) {
+      testWidgets("the ghost's overlay entry is disposed when the drag ends by a $end", (tester) async {
+        useShellWindow(tester);
+        final source = ScriptedGraphSource(respond: (_) => keysLayout(<String>['a', 'b', 'c'], at: 'a'));
+        final actions = _Actions();
+        final model = GraphViewModel()..init(source, actions: actions, drops: _Drops());
+        await tester.pumpWidget(shellHost(GraphView(model: model)));
+        await tester.pumpAndSettle();
+        final created = <Object>{};
+        final disposed = <Object>{};
+        void track(ObjectEvent event) {
+          if (event is ObjectCreated && event.className == 'OverlayEntry') {
+            created.add(event.object);
+          } else if (event is ObjectDisposed) {
+            disposed.add(event.object);
+          }
+        }
+
+        FlutterMemoryAllocations.instance.addListener(track);
+        addTearDown(() => FlutterMemoryAllocations.instance.removeListener(track));
+        final Offset from = _centre(tester, 'a');
+        final Offset to = _centre(tester, 'c');
+        final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+        await mouse.moveTo(Offset.lerp(from, to, .5)!);
+        await tester.pump();
+        await mouse.moveTo(to);
+        await tester.pump(graphDropDebounce);
+        await tester.pump(graphDropMenuDelay);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(ZsDragGhost), findsOneWidget);
+        switch (end) {
+          case 'drop':
+            await mouse.up();
+          case 'cancel':
+            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            await mouse.up();
+          default:
+            await tester.pumpWidget(const SizedBox());
+            await mouse.up();
+        }
+        await tester.pumpAndSettle();
+        expect(actions.ran, hasLength(end == 'drop' ? 1 : 0));
+        expect(created, isNotEmpty, reason: 'the ghost came on an overlay entry');
+        expect(created.difference(disposed), isEmpty);
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      });
+    }
+
     testWidgets('a target whose rows are all refused is not highlighted; the ghost says why', (tester) async {
       useShellWindow(tester);
       final source = ScriptedGraphSource(respond: (_) => keysLayout(<String>['a', 'b', 'c'], at: 'a'));
@@ -1237,11 +1452,32 @@ void main() {
           .reduce(
             (a, b) => a.dy < b.dy ? a : b,
           );
-      // Scroll until the menu (still above its card) touches the top: its top row is then in the top zone.
       final double top = render.localToGlobal(area.topLeft).dy;
+      // A scroll moves the cards under the resting pointer: the card now under it takes the drag, with its own menu.
+      render.verticalOffset.jumpTo(render.verticalOffset.pixels + 100);
+      await tester.pump();
+      await tester.pump();
+      final Offset pointer = _centre(tester, target) + const Offset(0, 100);
+      final String under = keys.firstWhere((k) {
+        final RenderGraphCard card = _card(tester, k);
+        return (card.localToGlobal(card.cardRect.topLeft) & card.cardRect.size).contains(pointer);
+      });
+      expect(under, isNot(target));
+      expect(drag.target, under);
+      await tester.pump(graphDropDebounce);
+      await tester.pump(graphDropMenuDelay);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(drag.menuOpen, isTrue, reason: "the new target's menu");
+      // With the pointer on that menu, scroll until the menu (still above its card) touches the top: its top row is
+      // then in the top zone, and the pointer is still over the menu.
+      await mouse.moveTo(topRow());
+      await tester.pump();
+      expect(drag.overMenu, isTrue);
       final double menuTop = tester.getRect(find.byType(GraphDropMenu)).top;
       render.verticalOffset.jumpTo(render.verticalOffset.pixels + menuTop - (top + 1));
       await tester.pump();
+      await tester.pump();
+      expect(drag.target, under, reason: 'the pointer stayed on the menu');
       expect(topRow().dy - top, lessThan(graphAutoScrollZone));
       await mouse.moveTo(topRow());
       await tester.pump();

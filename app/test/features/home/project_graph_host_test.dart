@@ -9,6 +9,7 @@ import 'package:zanshin/src/features/bookmarks/ref_delete_flow.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_minimap.dart';
+import 'package:zanshin/src/features/graph/graph_out_of_date_notice.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_view.dart';
@@ -22,9 +23,10 @@ import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart' show PushChangeTarget;
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart';
-import 'package:zanshin_core/zanshin_core.dart' show Bookmark, LocalBookmark, OpHeadsChangedEvent, RemoteBookmark;
+import 'package:zanshin_core/zanshin_core.dart'
+    show Bookmark, LocalBookmark, OpHeadsChangedEvent, RemoteBookmark, WatchErrorEvent, ZanshinFfiException;
 import 'package:zanshin_settings/zanshin_settings.dart';
-import 'package:zanshin_ui/zanshin_ui.dart' show ZsIconButton;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsButton, ZsIconButton, ZsTooltip;
 
 import '../../helpers/fake_projects.dart';
 import '../../helpers/fake_projects_environment.dart';
@@ -185,6 +187,121 @@ void main() {
     expect(activeGraph.value, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     semantics.dispose();
+  });
+
+  testWidgets('a failed watcher shows the out-of-date pill in the stale slot: its Reload runs the Reload; a landed '
+      'Reload or a watcher event clears it, a failed Reload keeps it, a stale working copy wins', (tester) async {
+    useShellWindow(tester);
+    final source = ScriptedGraphSource();
+    final TestComponent component = await testComponent(
+      tester,
+      testModule: TestModule(graphSources: (_) => source),
+    );
+    final ProjectSession session = component.session;
+    addTearDown(session.dispose);
+    final ActiveGraph activeGraph = component.activeGraph;
+    addTearDown(activeGraph.dispose);
+    final toasts = ShellToasts();
+    addTearDown(toasts.dispose);
+    ProjectGraphSlots? lastSlots;
+    await tester.runAsync(() => session.open('/r/zanshin'));
+    await tester.pumpWidget(
+      shellHost(
+        component.graphHosts.create(
+          toasts: toasts,
+          builder: (context, slots) {
+            lastSlots = slots;
+            return Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                ?slots.graph,
+                Align(alignment: Alignment.topCenter, child: slots.staleNotice),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    final SyncModel sync = lastSlots!.scope!.sync;
+    final Finder pill = find.byType(GraphOutOfDateNotice);
+    final Finder reload = find.bySemanticsIdentifier('graph-out-of-date.reload');
+
+    /// The Reload's project and remote reads run in the fake zone: alternate real time and pumps until it is done.
+    Future<void> reloadAndSettle() async {
+      await tester.tap(reload);
+      await tester.pump();
+      final watch = Stopwatch()..start();
+      while (sync.reloading && watch.elapsed < const Duration(seconds: 10)) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+        await tester.pump();
+      }
+      expect(sync.reloading, isFalse);
+      await tester.pump();
+    }
+
+    expect(pill, findsNothing);
+    source.emit(const WatchErrorEvent(0, 'watch failed'));
+    await tester.pump();
+    expect(pill, findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is ZsTooltip && w.message == 'watch failed'), findsOneWidget);
+
+    // A failed Reload keeps it.
+    source.respond = (_) => throw const ZanshinFfiException('jj.io_error');
+    final int requests = source.requests.length;
+    await reloadAndSettle();
+    expect(source.requests, hasLength(requests + 1), reason: 'its Reload ran the Reload');
+    expect(pill, findsOneWidget);
+
+    // While a Reload runs, its button is busy; once it lands, the pill goes.
+    source
+      ..respond = ((_) => keysLayout(<String>['a', 'b', 'c'], at: 'a'))
+      ..hold = true;
+    final int heldBefore = source.held.length;
+    await tester.tap(reload);
+    await tester.pump();
+    final running = Stopwatch()..start();
+    while (source.held.length == heldBefore && running.elapsed < const Duration(seconds: 10)) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump();
+    }
+    expect(sync.reloading, isTrue);
+    expect(tester.widget<ZsButton>(find.descendant(of: pill, matching: find.byType(ZsButton))).busy, isTrue);
+    source.hold = false;
+    source.held.last.complete(GraphLoad(keysLayout(<String>['a', 'b', 'c'], at: 'a')));
+    while (sync.reloading && running.elapsed < const Duration(seconds: 10)) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump();
+    }
+    await tester.pump();
+    expect(pill, findsNothing);
+
+    // A watcher event clears it.
+    source.emit(const WatchErrorEvent(0, 'watch failed'));
+    await tester.pump();
+    expect(pill, findsOneWidget);
+    source.emit(const OpHeadsChangedEvent(0, <String>[]));
+    await tester.pump();
+    expect(pill, findsNothing);
+
+    // A stale working copy wins.
+    source.emit(const WatchErrorEvent(0, 'watch failed'));
+    await tester.pump();
+    source.respond = (_) => throw staleError('stale');
+    await reloadAndSettle();
+    expect(lastSlots?.scope?.model.degraded, 'watch failed');
+    expect(pill, findsNothing);
+    expect(find.byType(StaleNotice), findsOneWidget);
+
+    var closed = false;
+    unawaited(session.closeProject().then((_) => closed = true));
+    final watch = Stopwatch()..start();
+    while (!closed && watch.elapsed < const Duration(seconds: 10)) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump();
+    }
+    expect(closed, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('a project switch publishes the new graph; the host clears only its own binding', (tester) async {

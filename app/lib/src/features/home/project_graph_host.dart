@@ -12,6 +12,7 @@ import '../graph/active_graph.dart';
 import '../graph/graph_at_pill.dart';
 import '../graph/graph_inspector.dart';
 import '../graph/graph_minimap.dart';
+import '../graph/graph_out_of_date_notice.dart';
 import '../graph/graph_preferences.dart';
 import '../graph/graph_view.dart';
 import '../graph/graph_view_controls.dart';
@@ -118,14 +119,18 @@ class ProjectGraphSlots {
       inspector: scope.inspector.graph.selected == null ? null : GraphInspector(model: scope.inspector),
       minimap: preferences.showMinimap ? GraphMinimap(model: model, key: ObjectKey(scope)) : null,
       atPill: GraphAtPill(model: model),
-      staleNotice: switch (model.stale) {
-        null => null,
-        final GraphStale stale => StaleNotice(
+      staleNotice: switch ((model.stale, model.degraded)) {
+        (final GraphStale stale, _) => StaleNotice(
           command: stale.command,
           message: stale.message,
           busy: model.staleUpdating,
           onUpdate: () => unawaited(model.updateStale()),
         ),
+        (null, final String message) => ListenableBuilder(
+          listenable: scope.sync,
+          builder: (_, _) => GraphOutOfDateNotice(message: message, busy: scope.sync.reloading, onReload: onReload),
+        ),
+        (null, null) => null,
       },
     );
   }
@@ -154,7 +159,8 @@ class ProjectGraphSlots {
   /// The @ pill.
   final Widget? atPill;
 
-  /// The stale notice, while the working copy is stale.
+  /// The stale notice, while the working copy is stale; else the out-of-date notice, while the watcher failed. The
+  /// stale notice wins: jj refuses until the working copy is updated, and a Reload cannot help.
   final Widget? staleNotice;
 }
 

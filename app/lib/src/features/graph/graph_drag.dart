@@ -200,6 +200,16 @@ class GraphDrag extends ChangeNotifier {
     }
   }
 
+  /// A new operation arrived: the target's preview answered for the old one, so it is dropped and queried again, though
+  /// the pointer stays on the target (a menu open on it closes until the new rows arrive).
+  void operationChanged() {
+    if (!active || _target == null) {
+      return;
+    }
+    _setTarget(_target);
+    notifyListeners();
+  }
+
   /// The pointer was released at its last position: a bookmark drag runs its row on a target; a change drag runs the
   /// highlighted row once the menu is open (before it, nothing runs); a diff drag (Story 10.27) runs the highlighted
   /// row, the default before the menu opens; else cancels.

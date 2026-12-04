@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show AsyncValueGetter, ValueGetter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/clock.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
+import 'package:zanshin/src/features/graph/graph_drag.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
@@ -15,8 +16,11 @@ import 'package:zanshin/src/features/graph/graph_viewport.dart' show GraphReveal
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+import '../../helpers/recorded_fixture_layout.dart';
 import '../../helpers/scripted_graph_source.dart';
 import 'graph_harness.dart';
+
+const _dragged = GraphChangeDrag(key: 'b', changeId: 'b', prefix: 1, short: 'b');
 
 /// Story 10.5's view model on fake ports: the I/O matrix and the epic's witnesses.
 void main() {
@@ -524,6 +528,136 @@ void main() {
     });
   });
 
+  group('a failed watcher clears once it delivers again or a Reload lands', () {
+    for (final (String name, RepoEvent event) in <(String, RepoEvent)>[
+      ('an op-heads event', const OpHeadsChangedEvent(0, <String>[])),
+      ('a heartbeat', const WorkingCopyHeartbeatEvent(0, <String>[])),
+    ]) {
+      test('$name clears degraded', () {
+        fakeAsync((async) {
+          final GraphViewModel model = start(async);
+          source
+            ..emit(const WatchErrorEvent(0, 'x'))
+            ..emit(event);
+          async.flushMicrotasks();
+          expect(model.degraded, isNull);
+          model.dispose();
+        });
+      });
+    }
+
+    test('a heartbeat while degraded requests a layout; a heartbeat after it requests none', () {
+      fakeAsync((async) {
+        final GraphViewModel model = start(async);
+        final int before = source.requests.length;
+        source
+          ..emit(const WatchErrorEvent(0, 'x'))
+          ..emit(const WorkingCopyHeartbeatEvent(0, <String>[]));
+        async.flushMicrotasks();
+        expect(source.requests, hasLength(before + 1), reason: 'the layout reads what the watcher missed');
+        source.emit(const WorkingCopyHeartbeatEvent(0, <String>[]));
+        async.flushMicrotasks();
+        expect(source.requests, hasLength(before + 1));
+        model.dispose();
+      });
+    });
+
+    test('a progress event keeps degraded', () {
+      fakeAsync((async) {
+        final GraphViewModel model = start(async);
+        source
+          ..emit(const WatchErrorEvent(0, 'x'))
+          ..emit(const ProgressEvent(0, 'fetch', .5, 'm'));
+        async.flushMicrotasks();
+        expect(model.degraded, 'x');
+        model.dispose();
+      });
+    });
+
+    test('a Reload that lands clears degraded; a plain layout landing does not', () {
+      fakeAsync((async) {
+        final GraphViewModel model = start(async);
+        source.emit(const WatchErrorEvent(0, 'x'));
+        model.setMode(GraphMode.compact);
+        async.flushMicrotasks();
+        expect(model.degraded, 'x', reason: 'a layout that is no Reload');
+        unawaited(model.reloaded());
+        async.flushMicrotasks();
+        expect(model.degraded, isNull);
+        model.dispose();
+      });
+    });
+
+    for (final (String name, Object failure) in <(String, Object)>[
+      ('an error', const ZanshinFfiException('jj.io_error')),
+      ('a revset error', const ZanshinFfiException('jj.revset_parse_error', 'bad')),
+      ('a stale working copy', staleError('working_copy_stale')),
+    ]) {
+      test('a Reload that fails with $name keeps degraded', () {
+        fakeAsync((async) {
+          final GraphViewModel model = start(async);
+          source
+            ..emit(const WatchErrorEvent(0, 'x'))
+            ..respond = (_) => throw failure;
+          unawaited(model.reloaded());
+          async.flushMicrotasks();
+          expect(model.degraded, 'x');
+          model.dispose();
+        });
+      });
+    }
+  });
+
+  group('a layout landing during a drag waits for its end', () {
+    test('a load completing while the drag holds is not applied; after the cancel one lands', () {
+      fakeAsync((async) {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final GraphViewModel model = start(async);
+        final GraphLayout? before = model.layout;
+        source.hold = true;
+        heads(async);
+        expect(model.drag.start(_dragged, Offset.zero), isTrue);
+        source.held.single.complete(GraphLoad(keysLayout(<String>['x', 'a', 'b', 'c'], at: 'a')));
+        async.flushMicrotasks();
+        expect(model.layout, same(before), reason: 'held while the drag runs');
+        expect(source.requests, hasLength(2));
+        model.drag.cancel();
+        async.flushMicrotasks();
+        expect(source.requests, hasLength(3), reason: 'one reload after the drag');
+        final RecordedGraphLayout after = keysLayout(<String>['y', 'a', 'b', 'c'], at: 'a');
+        source.held.last.complete(GraphLoad(after));
+        async.flushMicrotasks();
+        expect(model.layout, same(after));
+        expect(source.requests, hasLength(3));
+        model.dispose();
+      });
+    });
+
+    test('a failure completing while the drag holds is held too; reloaded() settles after the held reload', () {
+      fakeAsync((async) {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final GraphViewModel model = start(async);
+        source.hold = true;
+        var settled = false;
+        unawaited(model.reloaded().then((_) => settled = true));
+        async.flushMicrotasks();
+        model.drag.start(_dragged, Offset.zero);
+        source.held.single.completeError(const ZanshinFfiException('jj.io_error'));
+        async.flushMicrotasks();
+        expect(model.error, isNull, reason: 'held while the drag runs');
+        expect(settled, isFalse);
+        model.drag.cancel();
+        async.flushMicrotasks();
+        expect(source.requests, hasLength(3));
+        expect(settled, isFalse);
+        source.held.last.complete(GraphLoad(keysLayout(<String>['a', 'b'], at: 'a')));
+        async.flushMicrotasks();
+        expect(settled, isTrue);
+        model.dispose();
+      });
+    });
+  });
+
   test('Story 10.21: every request re-reads logDefaults; setRevset(null) sends the effective revsets.log', () {
     fakeAsync((async) {
       final GraphViewModel model = start(async)..setRevset('all()');
@@ -775,6 +909,23 @@ void main() {
         run(async, model, const GraphAbandon(<String>['b']));
         expect(model.selected, isNull);
         expect(model.anchorHint, 'c');
+        model.dispose();
+      });
+    });
+
+    test('abandon of another change keeps the selection; abandon of the selected key clears it', () {
+      fakeAsync((async) {
+        final RecordedGraphLayout shapes = recordedFixtureLayout('real-shapes');
+        source.respond = (_) => shapes;
+        // A hidden or divergent node's key is its commit id, not its change id.
+        final String selected = shapes.keyOf(2);
+        expect(selected, shapes.commitIdOf(2));
+        expect(selected, isNot(shapes.changeIdOf(2)));
+        final GraphViewModel model = start(async, actions: actions)..select(selected);
+        run(async, model, GraphAbandon(<String>[shapes.keyOf(5)]));
+        expect(model.selected, selected);
+        run(async, model, GraphAbandon(<String>[selected]));
+        expect(model.selected, isNull);
         model.dispose();
       });
     });

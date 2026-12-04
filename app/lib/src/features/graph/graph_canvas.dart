@@ -334,6 +334,31 @@ Set<int> _bornEdgesOf(GraphTransition transition) {
   };
 }
 
+/// A canvas axis's scroll controller. The viewport corrects the offset during layout (a far reveal, the anchor), which
+/// notifies no listener, and notifying inside layout would schedule a build during the frame: [announce] tells the
+/// listeners after the frame instead.
+class _CanvasScrollController extends ScrollController {
+  _CanvasScrollController() {
+    addListener(_heard);
+  }
+
+  // The offset the listeners last heard.
+  double _pixels = 0;
+
+  /// Notifies the listeners when the offset moved since they last heard.
+  void announce() {
+    if (hasClients && position.hasPixels && position.pixels != _pixels) {
+      notifyListeners();
+    }
+  }
+
+  void _heard() {
+    if (hasClients && position.hasPixels) {
+      _pixels = position.pixels;
+    }
+  }
+}
+
 /// What the canvas owns beside its widget: the scroll controllers, the rows, painters and gaps it caches, the
 /// animations (on the vsync it is given), the timers, and the hover, peek, tooltip, gap, stack, transition and drag
 /// state. It keeps the canvas's inputs and lookups as [attach], [follow] and [dependenciesChanged] last handed them in,
@@ -343,8 +368,8 @@ class _CanvasController extends ChangeNotifier {
 
   final TickerProvider _vsync;
 
-  final _vertical = ScrollController();
-  final _horizontal = ScrollController();
+  final _vertical = _CanvasScrollController();
+  final _horizontal = _CanvasScrollController();
   final _viewport = GraphViewportController();
   late final _routes = GraphRouteCache(onRouted: notifyListeners);
 
@@ -445,6 +470,7 @@ class _CanvasController extends ChangeNotifier {
   var _dragActive = false;
   Offset? _dragPointer;
   var _autoScrollArmed = false;
+  var _resolvePending = false;
   Rect? _menuRect;
   var _menuAbove = false;
 
@@ -481,10 +507,12 @@ class _CanvasController extends ChangeNotifier {
     inputs.flash?.addListener(_flashChanged);
     _vertical
       ..addListener(_measureDirection)
-      ..addListener(_scheduleContent);
+      ..addListener(_scheduleContent)
+      ..addListener(_scrolledUnderDrag);
     _horizontal
       ..addListener(_measureDirection)
-      ..addListener(_scheduleContent);
+      ..addListener(_scheduleContent)
+      ..addListener(_scrolledUnderDrag);
     _scheduleContent();
   }
 
@@ -658,8 +686,16 @@ class _CanvasController extends ChangeNotifier {
 
   /// After this frame's layout: measures where @ lies and hands the minimap the frame of [rows] and [metrics].
   void _scheduleAfterLayout(VerticalLayout rows, GraphMetrics metrics) {
-    // After layout: the layout, the insets or the size may have moved @ in or out of view.
-    final SchedulerBinding scheduler = SchedulerBinding.instance..addPostFrameCallback((_) => _measureDirection());
+    // After layout: the layout, the insets or the size may have moved @ in or out of view, and a reveal or an anchor
+    // may have corrected the offsets without telling their listeners.
+    final SchedulerBinding scheduler = SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!_disposed) {
+          _vertical.announce();
+          _horizontal.announce();
+        }
+        _measureDirection();
+      });
     final _CanvasInputs inputs = _inputs;
     final GraphMinimapSource? minimap = inputs.minimapSource;
     if (minimap != null) {
@@ -814,6 +850,21 @@ class _CanvasController extends ChangeNotifier {
     }
   }
 
+  /// Any scroll during a drag (the wheel, a trackpad, the auto-scroll, a reveal) moves the cards under a resting
+  /// pointer: the target is resolved again after the frame, once the menu's rect follows the new offset.
+  void _scrolledUnderDrag() {
+    if (!_dragActive || _resolvePending) {
+      return;
+    }
+    _resolvePending = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _resolvePending = false;
+      if (!_disposed && _dragActive) {
+        _resolveDropTarget();
+      }
+    });
+  }
+
   /// The drag's target from its pointer: the open menu's row, else the top-most card in the unobscured area that is
   /// neither the source nor a stack.
   void _resolveDropTarget() {
@@ -879,8 +930,6 @@ class _CanvasController extends ChangeNotifier {
         c.jumpTo(clampDouble(position.pixels + d, position.minScrollExtent, position.maxScrollExtent));
       }
     }
-    // The cards moved under a resting pointer.
-    _resolveDropTarget();
   }
 
   /// The local day of [nowMs] at the layout's fixed offset.

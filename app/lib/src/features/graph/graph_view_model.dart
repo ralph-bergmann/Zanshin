@@ -52,7 +52,8 @@ const _minuteMs = 60000;
 ///   last transition [GraphTransition.continued] onto it, so a running one keeps going.
 /// - **Story 11.9**: the Undo Timeline's runner — [undoOperation] undoes any op-log head, [restoreOperation] restores.
 /// - **Story 10.10**: [drag] previews through `init`'s [GraphDrops] and runs its drop through [run] with the ghost's
-///   rect; while a drag or its verb runs ([GraphDrag.holding]) every reload waits (at most one) and runs after it.
+///   rect; while a drag or its verb runs ([GraphDrag.holding]) every reload waits (at most one) and runs after it, and
+///   a result arriving meanwhile is not shown but asked for again after it.
 class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// A view model; [init] connects it.
   GraphViewModel();
@@ -272,7 +273,8 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// The stale working copy, while jj refuses for it.
   GraphStale? get stale => _stale;
 
-  /// A watcher error's message: live updates are degraded.
+  /// A watcher error's message: live updates are degraded until the next op-heads or heartbeat event, or a
+  /// [reloaded] whose layout lands.
   String? get degraded => _degraded;
 
   /// The last landed load's warnings.
@@ -928,8 +930,10 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     required AbsorbResult? absorbed,
   }) {
     switch (action) {
-      case GraphAbandon():
-        _selected = null;
+      case GraphAbandon(:final List<String> ids):
+        if (ids.contains(selected)) {
+          _selected = null;
+        }
       case GraphSquash():
         if (plan.destination != null && result.abandonedChangeIds.contains(selected)) {
           _selected = plan.destination;
@@ -1008,12 +1012,16 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     switch (event) {
       case OpHeadsChangedEvent():
         _opHeadsEvents++;
+        _watcherDelivered();
+        drag.operationChanged();
         _requestLayout();
         unawaited(_checkHead());
       case WorkingCopyHeartbeatEvent():
         // A heartbeat fires on any jj activity, our own reads included: outside the stale state it would double every
-        // reload, so it only lifts a stale state.
-        if (_stale != null) {
+        // reload, so it only lifts a stale state — or reads what a failed watcher missed.
+        final missed = _degraded != null;
+        _watcherDelivered();
+        if (_stale != null || missed) {
           _requestLayout();
         }
       case WatchErrorEvent(:final String message):
@@ -1021,6 +1029,14 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
         _notify();
       case ProgressEvent():
         break;
+    }
+  }
+
+  /// A watcher event proves the watcher delivers again: live updates are no longer degraded.
+  void _watcherDelivered() {
+    if (_degraded != null) {
+      _degraded = null;
+      _notify();
     }
   }
 
@@ -1067,6 +1083,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   Future<void> _run() async {
     _inFlight = true;
     _queued = false;
+    var landed = false;
     _notify();
     try {
       // Re-read with every request (Story 10.21): a config edit writes no operation.
@@ -1089,11 +1106,12 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       _defaults = fresh;
       final GraphRequest request = _request = _build(_defaults!);
       final GraphLoad load = await _source.layout(request);
-      if (!_disposed && !_queued) {
+      if (_showOrHold()) {
         _land(load);
+        landed = true;
       }
     } on ZanshinFfiException catch (error) {
-      if (!_disposed && !_queued) {
+      if (_showOrHold()) {
         _fail(error);
       }
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
@@ -1104,10 +1122,35 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       if (_queued) {
         _requestLayout();
       } else {
-        _notify();
-        _settleReloads();
+        _settle(landed: landed);
       }
     }
+  }
+
+  /// Ends a request that no newer one follows; [landed] tells whether its layout was shown.
+  void _settle({required bool landed}) {
+    // A Reload that landed shows the repository as it is, whatever the watcher missed.
+    if (landed && _reloads.isNotEmpty) {
+      _degraded = null;
+    }
+    _notify();
+    // The [reloaded] callers wait for the held reload.
+    if (!_heldReload) {
+      _settleReloads();
+    }
+  }
+
+  /// Whether a result arriving now may show: not after dispose, not when a newer request is queued, and not during a
+  /// drag — then it sets the held reload: the cards stay where the drag sees them, as for a request asked for
+  /// meanwhile; the drag's end requests again.
+  bool _showOrHold() {
+    if (_disposed || _queued) {
+      return false;
+    }
+    if (drag.holding) {
+      _heldReload = true;
+    }
+    return !drag.holding;
   }
 
   GraphRequest _build(LogDefaults defaults) => GraphRequest(

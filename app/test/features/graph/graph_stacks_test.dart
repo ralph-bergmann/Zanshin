@@ -1243,6 +1243,39 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('after a far go-to the bracket strip sits by its run: a pointer there lights the collapse button', (
+      tester,
+    ) async {
+      const window = Size(1600, 300);
+      await pumpView(tester, window: window);
+      final GraphLayout grouped = model.layout!;
+      final String oldest = grouped.keyOf(grouped.runMembersOf(0).first);
+      model.expandStack(oldest);
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      final GraphLayout expanded = model.layout!;
+      final String newest = expanded.keyOf(expanded.runMembersOf(0).last);
+      // Away from the run by more than three views, then a go-to back to it: the canvas jumps without animating.
+      final ScrollPosition vertical = verticalOf(tester);
+      final double at = vertical.pixels;
+      vertical.jumpTo(at > vertical.maxScrollExtent / 2 ? 0 : vertical.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final double away = vertical.pixels;
+      model.goTo(newest);
+      await tester.pump();
+      await tester.pump();
+      expect((vertical.pixels - away).abs(), greaterThan(3 * vertical.viewportDimension), reason: 'a far jump');
+      final Rect card = _cardRect(tester, newest);
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset(card.left - 14, card.center.dy));
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      expect(find.byKey(ValueKey<String>('graph-stack-collapse-$oldest')), findsOneWidget);
+      await tester.pumpAndSettle();
+      await finish(tester);
+    });
+
     testWidgets('a rest on a stack opens its list after 380 ms below it; a row rest of 180 ms its callout; card → '
         'list → callout keeps them; leaving closes them; the peek never opens on a stack', (tester) async {
       await pumpView(tester);

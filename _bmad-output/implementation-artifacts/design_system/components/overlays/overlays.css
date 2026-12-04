@@ -79,3 +79,6 @@
 .zs-stale-sep{color:var(--text-faint)}
 .zs-stale-cmd{font:var(--fs-id) var(--font-mono);color:var(--text-muted)}
 .zs-stale>.zs-btn{margin-left:4px}
+/* the watcher-failed variant: the sentence carries the watcher's message as its tooltip */
+.zs-stale-s{display:inline-flex;align-items:center;gap:9px;min-width:0}
+.zs-stale-d{color:var(--text-muted);overflow:hidden;text-overflow:ellipsis}

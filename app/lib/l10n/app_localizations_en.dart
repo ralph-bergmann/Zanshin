@@ -396,6 +396,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staleTitle => 'Working copy is stale';
 
   @override
+  String get outOfDateTitle => 'The graph may be out of date';
+
+  @override
+  String get outOfDateDetail => 'live updates missed a change';
+
+  @override
+  String get outOfDateReload => 'Reload';
+
+  @override
   String get staleUpdate => 'Update working copy';
 
   @override

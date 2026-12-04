@@ -854,7 +854,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(model.anchorHint, isNull);
-      expect(viewportOf(tester).anchorKey, isNull, reason: 'abandon cleared the selection');
+      expect(model.selected, 'r150', reason: 'abandoning another change keeps the selection');
+      expect(viewportOf(tester).anchorKey, 'r150');
       await finish(tester);
     });
 

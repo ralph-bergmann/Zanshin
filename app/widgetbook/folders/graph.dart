@@ -25,6 +25,7 @@ import 'package:zanshin/src/features/graph/graph_metrics.dart';
 import 'package:zanshin/src/features/graph/graph_minimap.dart';
 import 'package:zanshin/src/features/graph/graph_move_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_name_sheet.dart';
+import 'package:zanshin/src/features/graph/graph_out_of_date_notice.dart';
 import 'package:zanshin/src/features/graph/graph_peek.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_ref_popover.dart';
@@ -113,10 +114,11 @@ import 'projects.dart' show DemoCapsule;
 /// layout of a pair after the other with a `GraphTransition` (Story 10.20; slow it with the TimeDilation addon).
 /// "Card / States" shows one commit card per state (Story 10.3); "Peek / Open" the commit callout and "@ pill /
 /// Directions" the pill (Story 10.6); "Stale notice / Variants" the notice with its action, busy, and with Copy (Story
-/// 10.5). "Floating shell / Controls" hosts the graph's top-bar controls in the floating shell (Story 10.7) and the
-/// inspector of the selection, a mutable change selected when it opens (Story 10.8). "Minimap / Recording" shows the
-/// minimap in the floating shell over the view-model demo's graph (Story 10.16). "Drop menu / Open" and "Inspector diff /
-/// Hunk selection" hold the drag's menu and a partly picked file still for a look (Stories 10.10, 10.26).
+/// 10.5), then the graph's out-of-date notice for a failed watcher, plain and busy. "Floating shell / Controls" hosts
+/// the graph's top-bar controls in the floating shell (Story 10.7) and the inspector of the selection, a mutable change
+/// selected when it opens (Story 10.8). "Minimap / Recording" shows the minimap in the floating shell over the
+/// view-model demo's graph (Story 10.16). "Drop menu / Open" and "Inspector diff / Hunk selection" hold the drag's menu
+/// and a partly picked file still for a look (Stories 10.10, 10.26).
 final graphFolder = WidgetbookFolder(
   name: 'Graph',
   children: <WidgetbookNode>[
@@ -3419,6 +3421,16 @@ class _StaleNotices extends StatelessWidget {
                 StaleNotice(command: stale.command, message: stale.message, onUpdate: () {}),
               StaleNotice(command: first.command, message: first.message, onUpdate: () {}, busy: true),
               StaleNotice(command: first.command, message: first.message),
+              // The watcher-failed variant in the same slot, with a simulated watcher message.
+              GraphOutOfDateNotice(
+                message: 'Input/output error (os error 5) about ["/r/.jj/repo/op_heads/heads"]',
+                onReload: () {},
+              ),
+              GraphOutOfDateNotice(
+                message: 'Input/output error (os error 5) about ["/r/.jj/repo/op_heads/heads"]',
+                onReload: () {},
+                busy: true,
+              ),
             ],
           ),
         ),

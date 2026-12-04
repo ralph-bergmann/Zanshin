@@ -10,4 +10,8 @@
 - **One sentence and the command that fixes it:** "Working copy is stale · `jj workspace update-stale`". No Retry — retrying can't help.
 - **With the action** (when the app offers it): "Update working copy" — a quiet 30px button with the command in its tooltip; while it runs, busy; then the usual result toast ("Updated the working copy · Undo").
 - Material: `--fl-sheen` over `--fl-bg` glass, 1px `--fl-border`, `--fl-shadow`, radius pill, 44px high (`--control-xl`, the bar's height); the mark `conflict` in `--warn`, the sentence `--text` 500, the command mono `--text-muted`.
+- **The watcher failed** (`watcher` = its error message): the same slot shows "The graph may be out of date · live updates missed a change" — the mark `conflict` in `--warn`, the title `--text` 500, the detail `--text-muted`, the message as the sentence's tooltip — and a quiet 30px "Reload" (glyph `reload`, tooltip the Reload's, ⌘R) that runs the app's Reload; busy while it runs. The capsule dot stays as it is. It goes away on the watcher's next event or a Reload that lands; a failed Reload keeps it. A stale working copy wins the slot: jj refuses until it is updated.
+  ~~~jsx
+  <StaleNotice watcher={message} onReload={reload} />
+  ~~~
 - Keyboard · VoiceOver · Reduce motion: the action (or Copy) is a Tab stop after the top bar · role status — announced once when the state begins · it fades in (`--dur-panel`), no movement.

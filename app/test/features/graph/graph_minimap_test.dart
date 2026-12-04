@@ -706,6 +706,27 @@ void main() {
       },
     );
 
+    testWidgets('a far go-to moves the raster window with the offset, with no further scroll', (tester) async {
+      // Taller than the three strip heights a raster window covers; @ (r100) near the oldest end.
+      await pump(tester, rows: 2000);
+      await tester.pumpAndSettle();
+      final GraphMinimapFrame frame = model.minimapSource.frame!;
+      final mapping = MinimapMapping.of(frame, strip(tester).height, model.minimapSource.extent);
+      expect(mapping.over, greaterThan(2 * strip(tester).height));
+      final ScrollPosition position = frame.vertical.position;
+      final double before = position.pixels;
+      final rasters = runs;
+      final double ay = lastInput!.ay;
+      model.goTo(before > position.maxScrollExtent / 2 ? 'r1999' : 'r0');
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect((before - position.pixels).abs(), greaterThan(3 * position.viewportDimension), reason: 'a far jump');
+      expect(runs, rasters + 1, reason: 'the window around the new offset');
+      expect(lastInput!.ay, isNot(ay));
+      await finish(tester);
+    });
+
     testWidgets('the glass fades only through ZsFade, with no Opacity or FadeTransition above it', (tester) async {
       await pump(tester);
       final Finder glass = find.descendant(of: find.byType(GraphMinimap), matching: find.byType(ZsGlass));

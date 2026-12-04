@@ -391,8 +391,8 @@
         "message": "<StackCard> doesn't accept that prop. Declared props: count, subject, from, to, author, date, detailed, immutable, width."
       },
       {
-        "selector": "JSXOpeningElement[name.name='StaleNotice'] > JSXAttribute > JSXIdentifier[name!=/^(?:command|onUpdate|onCopy|busy|className|style|key|ref|className|style|children)$/]",
-        "message": "<StaleNotice> doesn't accept that prop. Declared props: command, onUpdate, onCopy, busy, className, style."
+        "selector": "JSXOpeningElement[name.name='StaleNotice'] > JSXAttribute > JSXIdentifier[name!=/^(?:command|onUpdate|onCopy|watcher|onReload|busy|className|style|key|ref|className|style|children)$/]",
+        "message": "<StaleNotice> doesn't accept that prop. Declared props: command, onUpdate, onCopy, watcher, onReload, busy, className, style."
       },
       {
         "selector": "JSXOpeningElement[name.name='Switch'] > JSXAttribute > JSXIdentifier[name!=/^(?:checked|onChange|label|disabled|key|ref|className|style|children)$/]",

@@ -4179,14 +4179,47 @@ try { (() => {
 // The graph keeps its last valid layout (as with a revset error); the project capsule's dot turns warn. No Retry — retrying can't help.
 // Without onUpdate: the sentence and the command (copyable). With onUpdate: "Update working copy" — the command in its tooltip, then the
 // usual result toast.
+// With watcher (the file watcher's error message): "The graph may be out of date" in the same slot — live updates stopped, so the graph
+// can miss a change. The message is the sentence's tooltip; a quiet Reload runs the app's Reload (⌘R). The capsule dot stays as it is.
+// A stale working copy wins the slot: with command given, the stale notice shows whatever watcher says.
 function StaleNotice({
-  command = "jj workspace update-stale",
+  command,
   onUpdate,
   onCopy,
+  watcher,
+  onReload,
   busy = false,
   className = "",
   style
 }) {
+  if (watcher != null && command == null) {
+    return /*#__PURE__*/React.createElement("div", {
+      role: "status",
+      className: ("zs-stale " + className).trim(),
+      style: style
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "zs-stale-s",
+      title: watcher
+    }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
+      name: "conflict",
+      size: "md",
+      className: "zs-stale-ic"
+    }), /*#__PURE__*/React.createElement("span", {
+      className: "zs-stale-t"
+    }, "The graph may be out of date"), /*#__PURE__*/React.createElement("span", {
+      className: "zs-stale-sep",
+      "aria-hidden": "true"
+    }, "\xB7"), /*#__PURE__*/React.createElement("span", {
+      className: "zs-stale-d"
+    }, "live updates missed a change")), /*#__PURE__*/React.createElement(__ds_scope.Button, {
+      size: "md",
+      icon: "reload",
+      busy: busy,
+      title: "Reads the project and the graph again; your changes stay as they are. ⌘R",
+      onClick: onReload
+    }, "Reload"));
+  }
+  command = command ?? "jj workspace update-stale";
   return /*#__PURE__*/React.createElement("div", {
     role: "status",
     className: ("zs-stale " + className).trim(),
