@@ -13,9 +13,9 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
+import 'diff_change_row_selection.dart';
 import 'diff_pinned.dart';
 import 'diff_selection_scope.dart' show diffSelectionOf, emptyLineStandIn;
-import 'diff_shared_row_selection.dart';
 import 'diff_word_marks.dart';
 import 'graph_drag.dart' show GraphLiftedPainter, graphLiftedOpacity;
 import 'hatch_swatch.dart';
@@ -840,23 +840,31 @@ class _UnifiedRowList extends _RowList {
   // The parts whose checkbox already shows, on their first row.
   final shown = <int>{};
 
+  // The run of change rows the next change row joins; any other row ends it, except the no-newline marker: added rows
+  // of the same run may follow the old file's last line, and the marker holds no selectable text.
+  DiffRowBlock? _block;
+
   /// Adds the row of an unchanged [entry].
-  void addUnchanged(DiffUnchangedRow entry) => add(
-    null,
-    (grip) => KeyedSubtree(
-      key: ValueKey<String>('inspector-unchanged-${entry.key}'),
-      child: _UnifiedGapRow(
-        view: view,
-        gutters: gutters,
-        text: _UnchangedText(view: view, gap: entry),
-        grip: grip,
-        arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
+  void addUnchanged(DiffUnchangedRow entry) {
+    _block = null;
+    add(
+      null,
+      (grip) => KeyedSubtree(
+        key: ValueKey<String>('inspector-unchanged-${entry.key}'),
+        child: _UnifiedGapRow(
+          view: view,
+          gutters: gutters,
+          text: _UnchangedText(view: view, gap: entry),
+          grip: grip,
+          arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   /// Adds the row of a whitespace gap [entry].
   void addGap(DiffGapRow entry) {
+    _block = null;
     final int? fold = entry.part;
     final Widget? box = fold != null && view._foldPicks && shown.add(fold) ? _FoldBox(view: view, part: fold) : null;
     final bool folded = InspectorDiffHunk._folded(entry);
@@ -880,6 +888,7 @@ class _UnifiedRowList extends _RowList {
     final _Look look = _lookOf(colors, line.kind);
     final int? part = view._parts ? entry.part : null;
     if (line.kind == HunkLineKind.conflictHeader) {
+      _block = null;
       // A dim full-width row without number columns, its text at 10.
       add(
         null,
@@ -893,9 +902,8 @@ class _UnifiedRowList extends _RowList {
     }
     final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
     Widget text = _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks);
-    if (line.kind == HunkLineKind.changed) {
-      final (:String oldLine, :String newLine) = diffSharedLines(line);
-      text = DiffSharedRowSelection(oldLine: oldLine, newLine: newLine, child: text);
+    if (_copiedAs(line) case (:final block, :final oldSide, :final newSide)) {
+      text = DiffChangeRowSelection(block: block, oldSide: oldSide, newSide: newSide, child: text);
     }
     add(
       part,
@@ -923,6 +931,19 @@ class _UnifiedRowList extends _RowList {
         (grip) => _UnifiedRow(view: view, gutters: gutters, fill: none, text: const _NoNewline(), grip: grip),
       );
     }
+  }
+
+  /// A change [line]'s block, counted with it, and its sides, as its row copies; null for any other line, which ends the
+  /// block.
+  ({DiffRowBlock block, String oldSide, String newSide})? _copiedAs(HunkLine line) {
+    if (line.kind case HunkLineKind.removed || HunkLineKind.added || HunkLineKind.changed) {
+      final (:String oldSide, :String newSide) = diffSides(line);
+      final DiffRowBlock block = _block ??= DiffRowBlock();
+      block.count++;
+      return (block: block, oldSide: oldSide, newSide: newSide);
+    }
+    _block = null;
+    return null;
   }
 }
 

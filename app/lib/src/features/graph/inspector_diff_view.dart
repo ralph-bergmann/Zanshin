@@ -450,13 +450,16 @@ List<(HunkLine?, HunkLine?)> pairSideBySide(List<HunkLine> lines) {
 /// [line]'s shown text: its text without the trailing line break (`\n`, `\r\n` or `\r`).
 String diffLineText(HunkLine line) => _withoutLineBreak(line.text);
 
-/// The two lines a changed [line] holds in one row: its equal and removed runs (the old line), then its equal and
-/// added runs (the new line), each without its trailing line break.
-({String oldLine, String newLine}) diffSharedLines(HunkLine line) {
-  String side(SegmentKind kind) => _withoutLineBreak(
-    line.segments.where((s) => s.kind == SegmentKind.equal || s.kind == kind).map((s) => s.text).join(),
-  );
-  return (oldLine: side(SegmentKind.removed), newLine: side(SegmentKind.added));
+/// What a change [line] holds of the old and the new lines, line breaks kept: a removed line is old, an added line new,
+/// and a changed line's equal and removed runs are old, its equal and added runs new.
+({String oldSide, String newSide}) diffSides(HunkLine line) {
+  String side(SegmentKind kind) =>
+      line.segments.where((s) => s.kind == SegmentKind.equal || s.kind == kind).map((s) => s.text).join();
+  return switch (line.kind) {
+    HunkLineKind.removed => (oldSide: line.text, newSide: ''),
+    HunkLineKind.added => (oldSide: '', newSide: line.text),
+    _ => (oldSide: side(SegmentKind.removed), newSide: side(SegmentKind.added)),
+  };
 }
 
 /// One word mark: a range of a line's shown text and the side its run is on.

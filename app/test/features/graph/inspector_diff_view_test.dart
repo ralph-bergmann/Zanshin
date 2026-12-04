@@ -3535,18 +3535,28 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
 
-    /// The clipboard after a drag from the start of "line two" past the end of "line four" in the unified [diff], or
-    /// the other way round when [upward].
-    Future<String?> copyTwoToFour(
+    /// The clipboard after a drag from the start of the line [first] to 20 px past the end of the line [last]'s text in
+    /// the unified [diff] (shown at `-w` as [ignoring] lists it, when given), or the other way round when [upward].
+    Future<String?> copyLines(
       WidgetTester tester,
       FileDiff diff, {
       bool wordMarks = true,
       bool upward = false,
+      String first = 'line two',
+      String last = 'line four',
+      FileDiff? ignoring,
     }) async {
-      await tester.pumpWidget(_ZoomedDiff(diff: diff, layout: DiffLayoutSetting.unified, wordMarks: wordMarks));
-      final Offset top = tester.getRect(find.text('line two')).centerLeft + const Offset(1, 0);
-      // An upward drag starts on the last glyph: one that starts past a line's end selects nothing (deferred).
-      final Offset bottom = tester.getRect(find.text('line four')).centerRight + Offset(upward ? -1 : 20, 0);
+      await tester.pumpWidget(
+        _ZoomedDiff(diff: diff, layout: DiffLayoutSetting.unified, wordMarks: wordMarks, ignoring: ignoring),
+      );
+      final Offset top = tester.getRect(find.text(first)).centerLeft + const Offset(1, 0);
+      // The line's text box spans the row, so its end is its last glyph's right edge, inside the view.
+      final RenderParagraph end = tester.renderObject(
+        find.descendant(of: find.text(last), matching: find.byType(RichText)),
+      );
+      final TextBox glyph = end.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: last.length)).last;
+      final Offset bottom = end.localToGlobal(Offset(glyph.right + 20, (glyph.top + glyph.bottom) / 2));
+      expect(tester.getRect(find.byType(InspectorDiffView)).contains(bottom), isTrue, reason: 'inside the view');
       await drag(tester, upward ? bottom : top, upward ? top : bottom);
       final String? copied = await copy(tester);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -3577,7 +3587,7 @@ void main() {
     testWidgets(
       'unified, a drag over a shared row copies its old line, then its new line, each on its own line',
       (tester) async {
-        expect(await copyTwoToFour(tester, shared), 'line two\nline three\nline THREE\nline four');
+        expect(await copyLines(tester, shared), 'line two\nline three\nline THREE\nline four');
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
@@ -3585,9 +3595,9 @@ void main() {
     testWidgets(
       'unified, a shared row copies as the removed and the added row of Inline changes "Never" do',
       (tester) async {
-        final String? never = await copyTwoToFour(tester, twoRows);
+        final String? never = await copyLines(tester, twoRows);
         expect(never, 'line two\nline three\nline THREE\nline four');
-        expect(await copyTwoToFour(tester, shared), never);
+        expect(await copyLines(tester, shared), never);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
@@ -3596,9 +3606,9 @@ void main() {
       'unified, a shared row copies as its old and new line upward and with Changed words off too',
       (tester) async {
         const expected = 'line two\nline three\nline THREE\nline four';
-        expect(await copyTwoToFour(tester, twoRows, upward: true), expected, reason: 'upward, two rows');
-        expect(await copyTwoToFour(tester, shared, upward: true), expected, reason: 'upward');
-        expect(await copyTwoToFour(tester, shared, wordMarks: false), expected, reason: 'Changed words off');
+        expect(await copyLines(tester, twoRows, upward: true), expected, reason: 'upward, two rows');
+        expect(await copyLines(tester, shared, upward: true), expected, reason: 'upward');
+        expect(await copyLines(tester, shared, wordMarks: false), expected, reason: 'Changed words off');
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
@@ -3615,7 +3625,216 @@ void main() {
             ]),
           ],
         );
-        expect(await copyTwoToFour(tester, ending), 'line two\nline three\nline three\nline four');
+        expect(await copyLines(tester, ending), 'line two\nline three\nline three\nline four');
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'unified, a line jj splits over several shared rows copies as "Never" does: the old line, then the new lines',
+      (tester) async {
+        const old2454 = '        .map_err(|err| GitResetHeadError::from_git(err.into_error()))?;';
+        // Inline changes "Never" shows the block as its old line, then its six new lines.
+        final FileDiff never = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              _line(_jj.first),
+              _line('-2454     |$old2454'),
+              _line('+     2454|        .map_err(|err| {'),
+              for (final String s in _jj.sublist(2, 6)) _line(s),
+              _line('+     2459|        .map_err(GitResetHeadError::from_git)?;'),
+              _line(_jj.last),
+            ]),
+          ],
+        );
+        final FileDiff split = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[for (final String s in _jj) _line(s)]),
+          ],
+        );
+        Future<String?> copyBlock(FileDiff diff) =>
+            copyLines(tester, diff, first: '        .into_inner()', last: '    lock.commit()');
+        final String? shown = await copyBlock(never);
+        expect(
+          shown,
+          <String>[
+            '        .into_inner()',
+            old2454,
+            '        .map_err(|err| {',
+            '            let (source, out) = err.into_parts();',
+            '            let path = out.get_ref().lock_path().to_owned();',
+            '            PathError { path, source }',
+            '        })',
+            '        .map_err(GitResetHeadError::from_git)?;',
+            '    lock.commit()',
+          ].join('\n'),
+        );
+        expect(await copyBlock(split), shown);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'unified, a selection that holds only some rows of a split line copies each row as its old, then its new part',
+      (tester) async {
+        final FileDiff split = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[for (final String s in _jj) _line(s)]),
+          ],
+        );
+        const added = <String>[
+          '            let (source, out) = err.into_parts();',
+          '            let path = out.get_ref().lock_path().to_owned();',
+          '            PathError { path, source }',
+          '        })',
+        ];
+        // From the first added row: row 2454/2459 keeps its old part beside its new line.
+        expect(
+          await copyLines(tester, split, first: added.first, last: '    lock.commit()'),
+          <String>[
+            ...added,
+            'GitResetHeadError::from_git(err.into_error()))?;',
+            '        .map_err(GitResetHeadError::from_git)?;',
+            '    lock.commit()',
+          ].join('\n'),
+        );
+        // To the end of the last added row: row 2454/2454 copies its old part, then its new line.
+        expect(
+          await copyLines(tester, split, first: '        .into_inner()', last: added.last),
+          <String>['        .into_inner()', '        .map_err(|err| ', '        .map_err(|err| {', ...added].join('\n'),
+        );
+        // From inside row 2454/2454, at its ".": that part as shown, then the other rows one by one.
+        await tester.pumpWidget(_ZoomedDiff(diff: split, layout: DiffLayoutSetting.unified));
+        final RenderParagraph first = tester.renderObject(
+          find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == '        .map_err(|err| {'),
+        );
+        final RenderParagraph last = tester.renderObject(
+          find.descendant(of: find.text('    lock.commit()'), matching: find.byType(RichText)),
+        );
+        final TextBox dot = first.getBoxesForSelection(const TextSelection(baseOffset: 8, extentOffset: 9)).single;
+        final TextBox end = last.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 17)).last;
+        await drag(
+          tester,
+          first.localToGlobal(Offset(dot.left + 1, (dot.top + dot.bottom) / 2)),
+          last.localToGlobal(Offset(end.right + 20, (end.top + end.bottom) / 2)),
+        );
+        expect(
+          await copy(tester),
+          <String>[
+            '.map_err(|err| {',
+            ...added,
+            'GitResetHeadError::from_git(err.into_error()))?;',
+            '        .map_err(GitResetHeadError::from_git)?;',
+            '    lock.commit()',
+          ].join('\n'),
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'unified, removed and added rows of one block copy as "Never" shows them: the old lines, then the new lines',
+      (tester) async {
+        final FileDiff interleaved = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              _line('    2    2|line two'),
+              _line('-   3     |line three'),
+              _line('+        3|line THREE'),
+              _line('-   4     |line 3b'),
+              _line('+        4|line 3B'),
+              _line('    5    5|line four'),
+            ]),
+          ],
+        );
+        expect(await copyLines(tester, interleaved), 'line two\nline three\nline 3b\nline THREE\nline 3B\nline four');
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'unified, a context row or a conflict header between two blocks of one hunk ends the first block',
+      (tester) async {
+        const first = <String>['-   3     |line a', '+        3|line A', '-   4     |line a2', '+        4|line A2'];
+        FileDiff withRow(String between) => _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              _line('    2    2|line two'),
+              for (final String spec in first) _line(spec),
+              _line(between),
+              _line('-   6     |line b'),
+              _line('+        6|line B'),
+              _line('    7    7|line four'),
+            ]),
+          ],
+        );
+        expect(
+          await copyLines(tester, withRow('    5    5|line five')),
+          'line two\nline a\nline a2\nline A\nline A2\nline five\nline b\nline B\nline four',
+        );
+        expect(
+          await copyLines(tester, withRow('#         |%%%%%%%')),
+          'line two\nline a\nline a2\nline A\nline A2\n%%%%%%%\nline b\nline B\nline four',
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'unified at -w, change rows on both sides of a closed whitespace gap copy each block as its own old, then new lines',
+      (tester) async {
+        // Line 2 changed only in whitespace: the read at -w (no context) does not list it, so it hides in a gap row.
+        FileDiff read(List<String> specs, {List<String> spaces = const <String>[]}) => FileDiff(
+          path: 'src/main.rs',
+          kind: FileChangeKind.modified,
+          fromPath: null,
+          binary: false,
+          modeChange: false,
+          sections: const <HunkKey>[],
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[for (final String spec in specs) _line(spec)]),
+          ],
+          removed: 0,
+          added: 0,
+          fingerprint: spaces.isEmpty ? 'f' : 'w',
+          whitespaceLines: <HunkLine>[for (final String spec in spaces) _line(spec)],
+        );
+        const changes = <String>['-   1     |line a', '+        1|line A', '-   3     |line b', '+        3|line B'];
+        final FileDiff exact = read(<String>[...changes.take(2), '~   2    2|line x{+ +}', ...changes.skip(2)]);
+        final FileDiff ignoring = read(changes, spaces: <String>['~   2    2|line x{+ +}']);
+        expect(
+          await copyLines(tester, exact, ignoring: ignoring, first: 'line a', last: 'line B'),
+          'line a\nline A\nline b\nline B',
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'unified, shared rows of two hunks with no line between them copy each as its old line, then its new line',
+      (tester) async {
+        final FileDiff twoHunks = _file(
+          hunks: <Hunk>[
+            _hunk(
+              <HunkLine>[
+                _line('    2    2|line two'),
+                _line('~   3    3|line [-three-]{+THREE+}'),
+              ],
+              before: (start: 2, end: 4),
+            ),
+            _hunk(
+              <HunkLine>[
+                _line('~   9    9|line [-nine-]{+NINE+}'),
+                _line('   10   10|line four'),
+              ],
+              before: (start: 9, end: 11),
+            ),
+          ],
+        );
+        expect(
+          await copyLines(tester, twoHunks),
+          'line two\nline three\nline THREE\nline nine\nline NINE\nline four',
+        );
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
@@ -4123,6 +4342,7 @@ class _ZoomedDiff extends StatelessWidget {
     this.zoom = 1,
     this.bounded = true,
     this.wordMarks = true,
+    this.ignoring,
   });
 
   final FileDiff diff;
@@ -4130,6 +4350,9 @@ class _ZoomedDiff extends StatelessWidget {
   final double zoom;
   final bool bounded;
   final bool wordMarks;
+
+  /// The read at `-w`, shown with whitespace ignored; null shows the exact lines.
+  final FileDiff? ignoring;
 
   @override
   Widget build(BuildContext context) {
@@ -4143,6 +4366,8 @@ class _ZoomedDiff extends StatelessWidget {
         layout: layout,
         onLayoutChanged: (_) {},
         wordMarks: wordMarks,
+        whitespace: ignoring == null ? DiffWhitespaceSetting.showAll : DiffWhitespaceSetting.ignoreAll,
+        ignoring: ignoring,
       ),
     );
     // A window's app adds the text shortcuts (⌘C); the shell host alone has none.

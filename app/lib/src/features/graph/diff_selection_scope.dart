@@ -14,6 +14,8 @@ import 'package:flutter/rendering.dart'
         SelectionResult;
 import 'package:flutter/widgets.dart';
 
+import 'diff_change_row_selection.dart' show DiffRowContent, diffRowsText;
+
 /// The diff's text selection between the `SelectionArea` and the diff's scroll views (Story 10.52): a
 /// [SelectionContainer] whose delegate takes the lines below a `DiffSelectionContent` directly, so the scroll views'
 /// own selection handlers never run, and auto-scrolls [controllers] while a selection drag is held past an edge.
@@ -208,18 +210,17 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   }
 
   // Every line is its own fragment, so the lines join with a line break. Side by side the two sides are different
-  // code: the copy keeps the side where the selection started.
+  // code: the copy keeps the side where the selection started. Whole change rows of one block copy together, since jj
+  // may split one line over several of them.
   @override
   SelectedContent? getSelectedContent() {
     final _Kept? kept = _onStartSide();
-    final texts = <String>[
+    final contents = <SelectedContent>[
       for (final Selectable selectable in selectables)
         if (kept?.call(selectable) ?? true)
-          if (selectable.getSelectedContent() case final SelectedContent content)
-            // shortcut: a source line that is exactly one U+200B copies as empty; mark stand-ins if that ever matters.
-            if (content.plainText == emptyLineStandIn) '' else content.plainText,
+          if (selectable.getSelectedContent() case final SelectedContent content) content,
     ];
-    return texts.isEmpty ? null : SelectedContent(plainText: texts.join('\n'));
+    return contents.isEmpty ? null : SelectedContent(plainText: _copied(contents));
   }
 
   /// The pointer that drove a drag went up or was cancelled: no auto-scroll goes on.
@@ -319,4 +320,32 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
       }
     }, debugLabel: 'DiffSelectionScope.layoutDidChange');
   }
+}
+
+/// The copy of the selected [contents], one line after the other; consecutive whole change rows of one block copy
+/// together ([diffRowsText]).
+String _copied(List<SelectedContent> contents) {
+  final texts = <String>[];
+  final rows = <DiffRowContent>[];
+  void endRows() {
+    if (rows.isNotEmpty) {
+      texts.add(diffRowsText(rows));
+      rows.clear();
+    }
+  }
+
+  for (final content in contents) {
+    if (content is DiffRowContent && content.whole) {
+      if (rows.isNotEmpty && !identical(rows.last.block, content.block)) {
+        endRows();
+      }
+      rows.add(content);
+    } else {
+      endRows();
+      // shortcut: a source line that is exactly one U+200B copies as empty; mark stand-ins if that ever matters.
+      texts.add(content.plainText == emptyLineStandIn ? '' : content.plainText);
+    }
+  }
+  endRows();
+  return texts.join('\n');
 }
