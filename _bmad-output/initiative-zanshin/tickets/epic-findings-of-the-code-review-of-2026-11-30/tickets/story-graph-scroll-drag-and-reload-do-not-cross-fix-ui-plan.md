@@ -34,6 +34,8 @@ deferred:
     location: >-
       crates/zanshin-ffi/src/watcher.rs
     severity: low
+    resolved: >-
+      2026-12-04 — fixed (plan-14-4-closing-run, commit f30b02c0): `Slots::take` hands out a pending error before deliveries that arrived after it.
 ---
 
 <intent-contract>
