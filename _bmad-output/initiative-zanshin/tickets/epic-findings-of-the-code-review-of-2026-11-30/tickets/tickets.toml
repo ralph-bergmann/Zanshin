@@ -1106,3 +1106,61 @@ after = [23]
 hitl = true
 risk = "low"
 refine = true
+
+[[entry]]
+id = 32
+type = "story"
+title = "An untouched composer does not write over a newer description [fix] [UI]"
+description = '''
+*(Added 2026-12-04, Ralph — deferred by the closing run of Story 14.5, `plan-14-5-closing-run.md`.)*
+
+**Motivation.** Story 14.5 and its closing run gave the describe form and the composer one rule (decision of 2026-12-04, Story 14.5's Notes): before writing an edited draft, they read the current description; when it changed, they show "The description changed since you opened this." with "Load new" and write nothing; a second press writes. A composer the user has not edited skips that read. Its Commit or Split sends the description of the last loaded entry as `-m`, so it can write that text over a newer description that another tool (an agent's `jj describe`) wrote and the graph has not loaded yet. `jj commit` without `-m` starts from the current description.
+
+**Scope.**
+1. Reproduce first: an untouched composer on `@`, a describe through the handle that the graph has not loaded yet, then Commit. One that does not reproduce is recorded with what was tried, and gets no fix (epic C1).
+2. If it reproduces: an untouched composer's Commit and Split write the current description, not the loaded one, as `jj commit` without `-m` does. The user sees no hint, because they had nothing to lose.
+
+**Non-goals.** The edited composer and the describe form (Story 14.5).
+
+**Depends on.** 14.5.
+
+**Witnesses.**
+- A widget test against a real worker: an untouched composer commits after a describe the graph has not loaded; the new commit carries the newer description.
+
+**Related:** 14.5.
+'''
+verify = "A widget test against a real worker: an untouched composer commits after an unloaded describe, and the commit carries the newer description."
+covers = ["R5"]
+after = [5]
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 33
+type = "story"
+title = "A rail preview open when a project closes does not come back in the next one [fix] [UI]"
+description = '''
+*(Added 2026-12-04, Ralph — deferred by the closing run of Story 14.28, `plan-14-28-closing-run.md`; a reviewer's report, not reproduced.)*
+
+**Motivation.** After a project is closed with the Bookmarks rail preview open, `ShellController.previewId` stays `bookmarks` and its calm hold stays. The next project opened may then show the Bookmarks preview without a hover.
+
+**Scope.**
+1. Reproduce first: open the Bookmarks rail preview, close the project, open a project. One that does not reproduce is recorded with what was tried, and gets no fix (epic C1).
+2. If it reproduces: closing or switching a project closes the rail preview, and the next project shows none until the user hovers a rail item.
+
+**Non-goals.** The rail preview's look and its hover rules within one project.
+
+**Depends on.** 14.28.
+
+**Witnesses.**
+- A widget test that closes the project with the rail preview open, opens a project and expects no `RailPreview`.
+
+**Related:** 14.28, R19 (rail panels).
+'''
+verify = "A widget test that closes the project with the rail preview open, opens a project and expects no RailPreview."
+covers = ["R19"]
+after = [28]
+hitl = false
+risk = "low"
+refine = true
