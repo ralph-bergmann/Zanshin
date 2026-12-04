@@ -26,9 +26,10 @@ use thiserror::Error;
 // call sites outside this module where the module name is not in scope.
 #[derive(Debug)]
 pub enum WatcherEvent {
-    /// One or more files changed under `.jj/repo/op_heads/heads/`.
+    /// One or more op heads were written under `.jj/repo/op_heads/heads/`; a removed head alone
+    /// reports none, because jj writes the new head before it removes the old one.
     OpHeadsChanged {
-        /// Paths that changed.
+        /// The op-head paths written or otherwise changed; never a removed one.
         paths: Vec<PathBuf>,
     },
     /// The working-copy checkout file changed.
@@ -378,6 +379,16 @@ mod tests {
 
         let created = notify::EventKind::Create(CreateKind::File);
         handle(Ok(batch_of(created, &[&op.join("new")])), &op, &ck, &pending);
+        let events = pending.recv().expect("pending events");
+        assert!(
+            matches!(&events[..], [WatcherEvent::OpHeadsChanged { paths }] if *paths == [op.join("new")]),
+            "{events:?}"
+        );
+
+        // The usual operation: one batch with the new head written and the old one removed.
+        let mut both = batch_of(created, &[&op.join("new")]);
+        both.extend(batch_of(removed, &[&op.join("old")]));
+        handle(Ok(both), &op, &ck, &pending);
         let events = pending.recv().expect("pending events");
         assert!(
             matches!(&events[..], [WatcherEvent::OpHeadsChanged { paths }] if *paths == [op.join("new")]),

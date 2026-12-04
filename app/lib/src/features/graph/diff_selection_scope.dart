@@ -105,7 +105,7 @@ typedef _Kept = bool Function(Selectable selectable);
 
 /// What an empty code line shows: an empty text registers no selectable, so a copy across it would drop the line.
 /// A zero-width space keeps the line's height and width, and the copy turns it back into an empty line.
-const emptyLineStandIn = '​'; // l10n-ignore: an invisible stand-in, no text
+const emptyLineStandIn = '\u{200B}';
 
 /// The scope's delegate: the lines register here; the stored edges live in the content's coordinates.
 class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {

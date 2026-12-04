@@ -1485,6 +1485,10 @@ class InspectorViewModel extends ChangeNotifier {
     } on ZanshinFfiException catch (error) {
       _log.warning('composer: reading the description refused: ${error.code}');
       graph.reportRefusal(action, error);
+      if (_key == key) {
+        _composerError = error;
+        _notify();
+      }
       return (run: false, result: GraphActionRefused(error));
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {

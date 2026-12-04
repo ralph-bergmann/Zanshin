@@ -2261,7 +2261,18 @@ void main() {
       final GraphOutcome? outcome = graph.outcome.value;
       expect(outcome?.action, isA<GraphCommit>());
       expect(outcome?.error, refusal);
+      expect(inspector.composerError, refusal, reason: 'the composer shows the refusal too');
       expect(shown(tester, composerSummary), 'mine', reason: 'the text stays');
+      await unmount(tester);
+    });
+
+    testWidgets('an edited composer whose hint already shows writes at the first run', (tester) async {
+      await editComposer(tester);
+      details.descriptions[_at] = 'newer\n';
+      await reload(tester);
+      expect(hint, findsOneWidget);
+      await runComposer(tester);
+      expect((actions.ran.single as GraphCommit).message, <String>['mine']);
       await unmount(tester);
     });
 

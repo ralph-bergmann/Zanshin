@@ -14,12 +14,13 @@ sealed class RepoEvent {
   final int handleId;
 }
 
-/// One or more files changed under `.jj/repo/op_heads/heads/` — a jj
-/// operation was committed (FR-RX-1).
+/// One or more op heads were written under `.jj/repo/op_heads/heads/` — a jj
+/// operation was committed (FR-RX-1). A removed head alone reports none: jj
+/// writes the new head before it removes the old one.
 final class OpHeadsChangedEvent extends RepoEvent {
   const OpHeadsChangedEvent(super.handleId, this.paths);
 
-  /// Paths that changed.
+  /// The op-head paths written or otherwise changed; never a removed one.
   final List<String> paths;
 }
 
