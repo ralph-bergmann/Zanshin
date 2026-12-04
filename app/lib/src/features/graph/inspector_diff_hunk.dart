@@ -13,6 +13,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
 import 'diff_pinned.dart';
+import 'diff_selection_scope.dart' show emptyLineStandIn;
 import 'diff_word_marks.dart';
 import 'graph_drag.dart' show GraphLiftedPainter, graphLiftedOpacity;
 import 'hatch_swatch.dart';
@@ -1467,7 +1468,13 @@ class _LineText extends StatelessWidget {
         ? diffWordMarks(line)
         : const <DiffWordMark>[];
     if (marks.isEmpty) {
-      return Text(text, maxLines: maxLines, softWrap: false, overflow: overflow, style: style);
+      return Text(
+        text.isEmpty ? emptyLineStandIn : text,
+        maxLines: maxLines,
+        softWrap: false,
+        overflow: overflow,
+        style: style,
+      );
     }
     final paragraph = Text.rich(
       TextSpan(children: _markedSpans(text, marks, colors, wordMarks: wordMarks)),

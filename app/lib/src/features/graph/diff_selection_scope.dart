@@ -103,6 +103,10 @@ class _DiffSelectionHost extends InheritedWidget {
 /// Whether a selected fragment goes into the copy.
 typedef _Kept = bool Function(Selectable selectable);
 
+/// What an empty code line shows: an empty text registers no selectable, so a copy across it would drop the line.
+/// A zero-width space keeps the line's height and width, and the copy turns it back into an empty line.
+const emptyLineStandIn = '​'; // l10n-ignore: an invisible stand-in, no text
+
 /// The scope's delegate: the lines register here; the stored edges live in the content's coordinates.
 class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   /// Flutter's own scroll selection speed (`scrollable.dart` `_kDefaultSelectToScrollVelocityScalar`).
@@ -208,7 +212,9 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     final texts = <String>[
       for (final Selectable selectable in selectables)
         if (kept?.call(selectable) ?? true)
-          if (selectable.getSelectedContent() case final SelectedContent content) content.plainText,
+          if (selectable.getSelectedContent() case final SelectedContent content)
+            // shortcut: a source line that is exactly one U+200B copies as empty; mark stand-ins if that ever matters.
+            if (content.plainText == emptyLineStandIn) '' else content.plainText,
     ];
     return texts.isEmpty ? null : SelectedContent(plainText: texts.join('\n'));
   }

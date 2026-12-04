@@ -3503,6 +3503,30 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       }
     });
+
+    testWidgets(
+      'a drag over an empty line copies it as an empty line (both layouts)',
+      (tester) async {
+        final FileDiff blank = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              _line('+     ${'1'.padLeft(4)}|first'),
+              _line('+     ${'2'.padLeft(4)}|'),
+              _line('+     ${'3'.padLeft(4)}|third'),
+            ]),
+          ],
+        );
+        for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+          await tester.pumpWidget(_ZoomedDiff(diff: blank, layout: layout));
+          final Rect first = tester.getRect(find.text('first'));
+          final Rect third = tester.getRect(find.text('third'));
+          await drag(tester, first.centerLeft + const Offset(1, 0), third.centerRight + const Offset(20, 0));
+          expect(await copy(tester), 'first\n\nthird', reason: '$layout');
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
   });
 }
 
