@@ -28,6 +28,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/diff_selection_scope.dart (_DiffSelectionDelegate)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-05 — rejected (plan-14-34-closing-run): no defect; the test's start point lay outside the 420 px view, and a drag starting 20 px right of the last glyph inside the view copies the lines.
   - summary: >-
       jj can split one old line over several shared rows (a changed block, as in the `_jj` example of inspector_diff_view_test.dart, where old line 2454 shows in two rows). Each row then copies its own old and new part, so a copy of the block is not the text "Never" copies (all old lines, then all new lines).
     evidence: |-
@@ -35,6 +37,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/inspector_diff_view.dart (diffSharedLines)
     severity: low
+    resolved: >-
+      2026-12-05 — fixed (plan-14-34-closing-run, commit 6598edcc): a selection holding a whole block of change rows copies all its old lines, then all its new lines, as "Never" does.
 ---
 
 <intent-contract>
