@@ -12,20 +12,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
 import 'package:zanshin/src/features/graph/graph_edge_painter.dart';
+import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_metrics.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart';
+import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin_core/zanshin_core.dart';
-import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting;
+import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting, SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_projects_environment.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/word_marks.dart';
 
@@ -204,7 +207,100 @@ void main() {
       dir.deleteSync(recursive: true);
     });
   });
+
+  testWidgets('an untouched composer whose description changed unseen commits nothing and shows the hint; a second '
+      'Commit writes the text it shows', (tester) async {
+    useShellWindow(tester);
+    final (ZanshinWorker worker, Directory dir, ProjectRepo repo, String path) = (await tester.runAsync(() async {
+      final ZanshinWorker worker = await ZanshinWorker.start();
+      final Directory dir = Directory.systemTemp.createTempSync('zanshin_composer_race_');
+      final String path = dir.resolveSymbolicLinksSync();
+      await (await worker.initRepo(path, backend: 0)).close();
+      return (worker, dir, await WorkerProjectRepos(worker).open(path), path);
+    }))!;
+    final RepoHandle handle = repo.handle;
+    final String at = (await tester.runAsync(() async {
+      File('$path/a.txt').writeAsStringSync('one\n');
+      final String at = (await handle.status()).workingCopyChangeId!;
+      await handle.describe(changeId: at, description: 'loaded\n');
+      return at;
+    }))!;
+    final SettingsStore settings = (await tester.runAsync(
+      () => SettingsStore.load(File('${dir.path}/settings.json')),
+    ))!;
+    final graph = GraphViewModel();
+    await tester.runAsync(() async => graph.init(RepoGraphSource(repo), actions: RepoGraphActions(repo)));
+    final inspector = InspectorViewModel(
+      graph: graph,
+      details: RepoGraphDetails(repo, FakeProjectsEnvironment(), root: path),
+      viewed: ProjectViewedStore(settings, path),
+      settings: settings,
+    );
+    await tester.pumpWidget(
+      shellHost(SizedBox(width: 460, height: 840, child: GraphInspector(model: inspector))),
+    );
+    await _settle(tester, () => graph.layout != null);
+    graph.select(at);
+    final Finder summary = find.descendant(of: _id('inspector-composer-summary'), matching: find.byType(EditableText));
+    String shown() => tester.widget<EditableText>(summary).controller.text;
+    await _settle(tester, () => summary.evaluate().isNotEmpty && shown() == 'loaded');
+    final Finder hint = find.text('The description changed since you opened this.');
+
+    // An agent describes @; the watcher's event waits for real time, so the press lands before the graph reloads.
+    await tester.runAsync(() => handle.describe(changeId: at, description: 'theirs\n'));
+    await tester.tap(_part('inspector-composer-run'));
+    await tester.pump();
+    await _settle(tester, () => hint.evaluate().isNotEmpty || graph.outcome.value != null);
+    final (String? workingCopy, String description) = (await tester.runAsync(
+      () async =>
+          ((await handle.status()).workingCopyChangeId, (await handle.show(revset: at)).single.change.description),
+    ))!;
+    expect((workingCopy, description), (at, 'theirs\n'), reason: 'the first Commit writes nothing');
+    expect(hint, findsOneWidget);
+    expect(shown(), 'loaded', reason: 'the fields keep the text they showed');
+
+    // The graph loads `theirs` meanwhile; the hint and the text stay until the user decides.
+    await _settle(tester, () => inspector.description == 'theirs\n');
+    expect(hint, findsOneWidget);
+    expect(shown(), 'loaded');
+    await tester.tap(_part('inspector-composer-run'));
+    await tester.pump();
+    await _settle(tester, () => graph.outcome.value != null);
+    final (String? next, String committed) = (await tester.runAsync(
+      () async =>
+          ((await handle.status()).workingCopyChangeId, (await handle.show(revset: at)).single.change.description),
+    ))!;
+    expect(next, isNot(at), reason: 'the second Commit started a new working copy');
+    expect(committed, 'loaded\n', reason: 'the second Commit writes the text shown');
+    // The composer shows the change as it was until the new layout lands, then fades.
+    await _settle(tester, () => !inspector.composerSettling);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(hint, findsNothing);
+    expect(inspector.composerDescribedMeanwhile(at), isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    inspector.dispose();
+    graph.dispose();
+    await settleSettingsWrites(tester, settings);
+    await tester.runAsync(() async {
+      await repo.close();
+      await worker.close();
+      dir.deleteSync(recursive: true);
+    });
+  });
 }
+
+Finder _id(String identifier) => find.byWidgetPredicate(
+  (widget) => switch (widget) {
+    final ZsControl control => control.identifier == identifier,
+    final ZsControlCore core => core.identifier == identifier,
+    _ => false,
+  },
+);
+
+/// A split button's part by its identifier.
+Finder _part(String identifier) =>
+    find.byWidgetPredicate((widget) => widget is ZsControlCore && widget.identifier == identifier);
 
 Finder _cardOf(String key) =>
     find.byWidgetPredicate((w) => w is GraphCard && w.layout.keyOf(w.node) == key, skipOffstage: false);

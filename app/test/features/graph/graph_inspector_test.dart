@@ -2276,6 +2276,90 @@ void main() {
       await unmount(tester);
     });
 
+    /// The composer of @ with one added file, untouched; returns the summary field.
+    Future<Finder> untouchedComposer(WidgetTester tester) async {
+      details.files[_at] = const <FileChange>[FileChange(path: 'a.txt', kind: FileChangeKind.added)];
+      details.fileDiffs[_at] = <FileDiff>[fileDiff('a.txt', kind: FileChangeKind.added, added: 2, fingerprint: 'fa')];
+      await pump(tester, select: _at);
+      await tester.pump(const Duration(milliseconds: 300));
+      return find.descendant(of: _id('inspector-composer-summary'), matching: find.byType(EditableText));
+    }
+
+    testWidgets('an untouched composer split over a description changed unnoticed writes nothing and shows the hint; '
+        'a second run splits with the text shown', (tester) async {
+      await pump(tester, width: 1000);
+      await tester.tap(find.byWidgetPredicate((w) => w is ZsCheckbox && w.label == 'src/a.dart'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final Finder composerSummary = find.descendant(
+        of: _id('inspector-composer-summary'),
+        matching: find.byType(EditableText),
+      );
+      expect(shown(tester, composerSummary), 'about $_mutable');
+      // Someone described the change; the graph has not seen that operation yet.
+      details.descriptions[_mutable] = 'theirs\n';
+      details.ops++;
+      await runComposer(tester);
+      expect(actions.ran, isEmpty, reason: 'the first run writes nothing');
+      expect(hint, findsOneWidget);
+      expect(shown(tester, composerSummary), 'about $_mutable', reason: 'the text shown stays');
+      await runComposer(tester);
+      final split = actions.ran.single as GraphSplit;
+      expect(split.paths, <String>['src/a.dart']);
+      expect(split.message, <String>['about $_mutable'], reason: 'the second run splits with the text shown');
+      await unmount(tester);
+    });
+
+    testWidgets('after an untouched composer run showed the hint, Load new puts in the description the run found', (
+      tester,
+    ) async {
+      final Finder composerSummary = await untouchedComposer(tester);
+      details.descriptions[_at] = 'theirs\n';
+      details.ops++;
+      await runComposer(tester);
+      expect(hint, findsOneWidget);
+      expect(shown(tester, composerSummary), 'about $_at');
+      await tester.tap(_button('inspector-composer-load-new'));
+      await tester.pump();
+      await tester.pump();
+      expect(shown(tester, composerSummary), 'theirs');
+      expect(hint, findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets(
+      'an untouched composer whose description did not change commits at the first run, after one fresh read',
+      (
+        tester,
+      ) async {
+        await untouchedComposer(tester);
+        await runComposer(tester);
+        expect((actions.ran.single as GraphCommit).message, <String>['about $_at']);
+        expect(details.shows.where((revision) => revision == _at), hasLength(1), reason: 'one fresh read by change id');
+        expect(hint, findsNothing);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'an untouched composer whose fresh read is refused writes nothing and reports the refusal as the commit',
+      (
+        tester,
+      ) async {
+        final Finder composerSummary = await untouchedComposer(tester);
+        const refusal = ZanshinFfiException('jj.internal', 'the read failed');
+        details.refuse = refusal;
+        await runComposer(tester);
+        expect(actions.ran, isEmpty, reason: 'without the current description nothing is written');
+        final GraphOutcome? outcome = graph.outcome.value;
+        expect(outcome?.action, isA<GraphCommit>());
+        expect(outcome?.error, refusal);
+        expect(inspector.composerError, refusal, reason: 'the composer shows the refusal too');
+        expect(shown(tester, composerSummary), 'about $_at', reason: 'the text stays');
+        await unmount(tester);
+      },
+    );
+
     testWidgets('an edited describe form whose hint already shows writes at the first Save', (tester) async {
       await pump(tester);
       await openForm(tester);
