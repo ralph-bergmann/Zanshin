@@ -51,6 +51,8 @@ Stories und in den Notes des Epics.
   Braucht 14.5.
 - [ ] **14.33** Eine Rail-Vorschau, die beim Schließen offen war, kommt im nächsten Projekt nicht wieder.
   Erst nachstellen. Braucht 14.28.
+- [ ] **14.34** Eine kopierte geänderte Zeile im Unified-Diff ist eine Zeile der Datei, nicht alt und neu
+  zusammengeklebt. Erst nachstellen. Braucht 14.5.
 - [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
 - [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.
 - [ ] **14.6** Zs-Controls und Fensterrahmen: Tastatur, Fokus, Hover.

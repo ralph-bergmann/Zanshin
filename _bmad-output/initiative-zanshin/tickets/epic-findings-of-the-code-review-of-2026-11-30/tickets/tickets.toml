@@ -1164,3 +1164,34 @@ after = [28]
 hitl = false
 risk = "low"
 refine = true
+
+[[entry]]
+id = 34
+type = "story"
+title = "Copying a changed line of a unified diff gives a line of the file [fix] [UI]"
+description = '''
+*(Added 2026-12-04, Ralph — found in the Marionette check of Story 14.5.)*
+
+**Motivation.** Story 14.5 made copied diff lines keep their line breaks (decision 14.a). In the running app, copying a changed line from the unified diff, where the word diff shows the old and the new text in one row, puts both texts run together on the clipboard: `line three` changed to `line THREE` copies as `line threeTHREE`. That line is in neither version of the file.
+
+**Scope.**
+1. Reproduce first in a widget test: select a changed row of a unified word diff and copy it. One that does not reproduce is recorded with what was tried, and gets no fix (epic C1).
+2. If it reproduces: a changed row copies as text that is in the file. Which text is decided in refine; Claude's proposal is the new text only (`line THREE`), because that is what the file holds after the change. The alternative is the old and the new line, each on its own line.
+
+**Non-goals.** Side-by-side copy, which copies one side (Story 14.5, criterion 2). Unchanged, added and removed rows, which copy correctly today.
+
+**Depends on.** 14.5.
+
+**Witnesses.**
+- A widget test that copies a changed row of a unified word diff and expects the decided text.
+- Marionette: the same copy in the running app, then the clipboard.
+
+**Related:** 14.5 (I1, decision 14.a).
+'''
+verify = "A widget test copies a changed row of a unified word diff and gets a line that is in the file, not the old and new text run together."
+covers = ["R5"]
+after = [5]
+hitl = false
+risk = "low"
+refine = true
+notes = ["Also seen in the same check (Claude, 2026-12-04): in side by side, the selection highlight also shows on the right column, although only the left side is copied. Cosmetic; refine decides whether it belongs here."]
