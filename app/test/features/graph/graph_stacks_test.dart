@@ -1276,6 +1276,43 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('after a far sideways go-to the bracket strip sits by its run', (tester) async {
+      const window = Size(300, 300);
+      await pumpView(tester, window: window);
+      final GraphLayout grouped = model.layout!;
+      final String oldest = grouped.keyOf(grouped.runMembersOf(0).first);
+      model.expandStack(oldest);
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      final GraphLayout expanded = model.layout!;
+      final String newest = expanded.keyOf(expanded.runMembersOf(0).last);
+      model.goTo(newest);
+      await tester.pumpAndSettle();
+      // Away from the run by more than three views sideways only, then a go-to back to it: only the horizontal offset
+      // is corrected.
+      final ScrollPosition vertical = verticalOf(tester);
+      final horizontal =
+          tester.allRenderObjects.whereType<RenderGraphViewport>().single.horizontalOffset as ScrollPosition;
+      final double y = vertical.pixels;
+      horizontal.jumpTo(horizontal.pixels > horizontal.maxScrollExtent / 2 ? 0 : horizontal.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final double side = horizontal.pixels;
+      model.goTo(newest);
+      await tester.pump();
+      await tester.pump();
+      expect(vertical.pixels, y, reason: 'only the horizontal offset moves');
+      expect((horizontal.pixels - side).abs(), greaterThan(3 * horizontal.viewportDimension), reason: 'a far jump');
+      final Rect card = _cardRect(tester, newest);
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset(card.left - 14, card.center.dy));
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      expect(find.byKey(ValueKey<String>('graph-stack-collapse-$oldest')), findsOneWidget);
+      await tester.pumpAndSettle();
+      await finish(tester);
+    });
+
     testWidgets('a rest on a stack opens its list after 380 ms below it; a row rest of 180 ms its callout; card → '
         'list → callout keeps them; leaving closes them; the peek never opens on a stack', (tester) async {
       await pumpView(tester);

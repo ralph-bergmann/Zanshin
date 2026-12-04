@@ -777,6 +777,55 @@ void main() {
     });
   });
 
+  test('an op-heads event closes the menu open on the target; it opens again with the rows of the new operation', () {
+    fakeAsync((async) {
+      final source = ScriptedGraphSource();
+      final drops = _Drops();
+      final model = GraphViewModel()..init(source, drops: drops);
+      async.flushMicrotasks();
+      model.drag
+        ..start(_source, Offset.zero)
+        ..hover('b');
+      async.elapse(graphDropDebounce + graphDropMenuDelay);
+      expect(model.drag.menuOpen, isTrue);
+      source.emit(const OpHeadsChangedEvent(0, <String>[]));
+      async.flushMicrotasks();
+      expect(model.drag.menuOpen, isFalse, reason: 'its rows answered for the old operation');
+      async.elapse(graphDropDebounce + graphDropMenuDelay);
+      expect(drops.calls, hasLength(2));
+      expect(model.drag.menuOpen, isTrue);
+      model.dispose();
+    });
+  });
+
+  test('a query answered for an old operation leaves no second timer: the next target waits out its debounce', () {
+    fakeAsync((async) {
+      final source = ScriptedGraphSource();
+      final drops = _Drops()..hold = true;
+      final model = GraphViewModel()..init(source, drops: drops);
+      async.flushMicrotasks();
+      model.drag
+        ..start(_source, Offset.zero)
+        ..hover('b');
+      async.elapse(graphDropDebounce);
+      expect(drops.calls, hasLength(1), reason: "b's query is in flight");
+      source.emit(const OpHeadsChangedEvent(0, <String>[]));
+      async.flushMicrotasks();
+      drops.hold = false;
+      drops.held.single.complete(_changeRows(_available));
+      async.flushMicrotasks();
+      final Duration half = graphDropDebounce ~/ 2;
+      async.elapse(half);
+      model.drag.hover('c');
+      async.elapse(half + const Duration(milliseconds: 1));
+      expect(drops.calls, hasLength(1), reason: 'c waits out its own debounce');
+      async.elapse(half);
+      expect(drops.calls, hasLength(2));
+      expect(drops.calls.last.$2.first.onto, <String>['c']);
+      model.dispose();
+    });
+  });
+
   test('a layout in flight at the drag start lands only after the drop and its verb', () {
     fakeAsync((async) {
       final source = ScriptedGraphSource();
@@ -1555,6 +1604,50 @@ void main() {
       final double yArmed = render.verticalOffset.pixels;
       expect(yArmed, greaterThan(y));
       expect(render.horizontalOffset.pixels, x);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    });
+
+    testWidgets('the auto-scroll moves the target to the card it brings under the resting pointer', (tester) async {
+      useShellWindow(tester);
+      final keys = <String>[for (var i = 0; i < 60; i++) 'k$i'];
+      final source = ScriptedGraphSource(respond: (_) => keysLayout(keys, at: 'k0'));
+      final model = GraphViewModel()..init(source, actions: _Actions(), drops: _Drops());
+      await tester.pumpWidget(shellHost(GraphView(model: model)));
+      await tester.pumpAndSettle();
+      final RenderGraphViewport render = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
+      final Rect area = render.insets.deflateRect(Offset.zero & render.size);
+      final Offset from = _centre(tester, 'k0');
+      // In the cards' column, inside the bottom zone.
+      final rest = Offset(from.dx, render.localToGlobal(area.bottomLeft).dy - 8);
+      String? under() {
+        for (final RenderGraphCard card in tester.allRenderObjects.whereType<RenderGraphCard>()) {
+          if ((card.localToGlobal(card.cardRect.topLeft) & card.cardRect.size).contains(rest)) {
+            return card.data.key;
+          }
+        }
+        return null;
+      }
+
+      final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+      await mouse.moveTo(render.localToGlobal(area.center));
+      await tester.pump(const Duration(milliseconds: 16));
+      await mouse.moveTo(rest);
+      await tester.pump(const Duration(milliseconds: 16));
+      final String? first = under();
+      final double y = render.verticalOffset.pixels;
+      // The pointer rests while the auto-scroll runs, until another card lies under it.
+      for (var i = 0; i < 60 && under() == first; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(render.verticalOffset.pixels, greaterThan(y), reason: 'the auto-scroll ran');
+      final String? now = under();
+      expect(now, isNotNull);
+      expect(now, isNot(first));
+      expect(model.drag.target, now, reason: 'the card now under the pointer, not the one the pointer came to rest on');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await mouse.up();
       await tester.pumpAndSettle();

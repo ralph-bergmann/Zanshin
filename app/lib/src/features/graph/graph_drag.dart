@@ -353,7 +353,8 @@ class GraphDrag extends ChangeNotifier {
     }
     if (identical(payload, _payload) && _target == key) {
       if (op != operationId()) {
-        // Answered for an older operation: ask again for the current one.
+        // Answered for an older operation: ask again for the current one, once (an op-heads event armed one already).
+        _debounce?.cancel();
         _debounce = Timer(graphDropDebounce, _fetch);
         return;
       }

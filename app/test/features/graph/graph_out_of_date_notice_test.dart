@@ -31,8 +31,13 @@ void main() {
       ),
       findsOneWidget,
     );
+    final Finder mark = find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == ZI.conflict);
+    expect(tester.widget<ZanshinIcon>(mark).color, ZsColors.of(tester.element(mark)).warn, reason: 'the warn mark');
     final ZsButton button = tester.widget<ZsButton>(find.byType(ZsButton));
-    expect((button.icon, button.size, button.iconOnly), (ZI.reload, ZsButtonSize.md, false));
+    expect(
+      (button.icon, button.size, button.iconOnly, button.variant),
+      (ZI.reload, ZsButtonSize.md, false, ZsButtonVariant.quiet),
+    );
     expect(tester.getSize(find.byType(ZsGlass)).height, 44);
     await tester.tap(find.bySemanticsIdentifier('graph-out-of-date.reload'));
     expect(reloads, 1);
