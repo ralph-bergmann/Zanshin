@@ -3,7 +3,7 @@ title: 'Inspector — what is shown is what is sent'
 type: bugfix
 ticket: '5'
 created: '2026-12-04'
-status: built
+status: done
 baseline_revision: '9842ec99d07655e7b2b43e2fcb7604adbb5a1002'
 route: full
 route_source: auto

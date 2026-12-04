@@ -44,8 +44,8 @@ Stories und in den Notes des Epics.
 - [x] **14.2** jj schreiben wie die CLI. Braucht 14.21.
 - [x] **14.7** Brücke und FFI: Reihenfolge beim Schließen, Prüfungen, Log.
 - [x] **14.4** Graph: Scrollen, Ziehen und Neuladen kreuzen sich nicht.
-- [ ] **14.5** Inspektor: Was er zeigt, schickt er auch.
-- [ ] **14.28** Projektwechsel mit offenem Inspektor ohne Assertion (roter Fehlerkasten im Debug-Build).
+- [x] **14.5** Inspektor: Was er zeigt, schickt er auch.
+- [x] **14.28** Projektwechsel mit offenem Inspektor ohne Assertion (roter Fehlerkasten im Debug-Build).
   Erst nachstellen. Am besten nach 14.5, das den Inspektor anfasst.
 - [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
 - [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.

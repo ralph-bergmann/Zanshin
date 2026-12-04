@@ -3,7 +3,7 @@ title: 'Switching a project with the inspector open throws no assertion'
 type: bugfix
 ticket: '28'
 created: '2026-12-04'
-status: built
+status: done
 baseline_revision: 'd396eeb573c6610a9cff6fcc4258ef791856717f'
 route: oneshot
 route_source: auto
