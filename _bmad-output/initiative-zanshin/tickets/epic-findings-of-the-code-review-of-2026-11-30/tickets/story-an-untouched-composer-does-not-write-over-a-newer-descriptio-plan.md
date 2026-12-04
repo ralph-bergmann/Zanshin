@@ -3,7 +3,7 @@ title: 'Story 14.32: an untouched composer does not write over a newer descripti
 type: bugfix
 ticket: '32'
 created: '2026-12-04'
-status: built
+status: done
 baseline_revision: '27ff8fa45d9a1d474c78ba1fd14f291521381b59'
 route: full
 route_source: auto

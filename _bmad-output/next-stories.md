@@ -47,11 +47,11 @@ Stories und in den Notes des Epics.
 - [x] **14.5** Inspektor: Was er zeigt, schickt er auch.
 - [x] **14.28** Projektwechsel mit offenem Inspektor ohne Assertion (roter Fehlerkasten im Debug-Build).
   Erst nachstellen. Am besten nach 14.5, das den Inspektor anfasst.
-- [ ] **14.32** Ein unberührter Composer schreibt nicht über eine neuere Beschreibung. Erst nachstellen.
+- [x] **14.32** Ein unberührter Composer schreibt nicht über eine neuere Beschreibung. Erst nachstellen.
   Braucht 14.5.
-- [ ] **14.33** Eine Rail-Vorschau, die beim Schließen offen war, kommt im nächsten Projekt nicht wieder.
+- [x] **14.33** Eine Rail-Vorschau, die beim Schließen offen war, kommt im nächsten Projekt nicht wieder.
   Erst nachstellen. Braucht 14.28.
-- [ ] **14.34** Eine kopierte geänderte Zeile im Unified-Diff ist eine Zeile der Datei, nicht alt und neu
+- [x] **14.34** Eine kopierte geänderte Zeile im Unified-Diff ist eine Zeile der Datei, nicht alt und neu
   zusammengeklebt. Erst nachstellen. Braucht 14.5.
 - [ ] **14.35** Jede Seite eines Side-by-side-Diffs kann für sich horizontal scrollen (Schalter, wie
   IntelliJs „Synchronize Scrolling“). Vorher: wo der Schalter sitzt, mit Ralph im Design.

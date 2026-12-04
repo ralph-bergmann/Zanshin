@@ -3,7 +3,7 @@ title: 'Copying a changed line of a unified diff gives a line of the file'
 type: bugfix
 ticket: '34'
 created: '2026-12-04'
-status: built
+status: done
 baseline_revision: 'ac7700b610f57ca193f1fe5faa4d1584d4349b9b'
 route: oneshot
 route_source: auto

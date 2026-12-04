@@ -3,7 +3,7 @@ title: 'A rail preview open when a project closes does not come back in the next
 type: bugfix
 ticket: '33'
 created: '2026-12-04'
-status: built
+status: done
 baseline_revision: '48aac61d170271472421c08767e53e0a19712cc7'
 route: oneshot
 route_source: auto
