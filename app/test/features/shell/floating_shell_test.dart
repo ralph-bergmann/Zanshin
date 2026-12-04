@@ -801,6 +801,31 @@ void main() {
       expect(inspector, findsNothing);
     });
 
+    testWidgets("the exit plays while the inspector's owner stays; under a new owner it goes at once", (tester) async {
+      final rig = _Rig(minimap: false)..inspectorOwner = Object();
+      await _pump(tester, rig);
+      final Finder inspector = find.byKey(_inspector);
+      expect(inspector, findsOneWidget);
+
+      rig.inspector = false;
+      await tester.pumpWidget(rig.shell());
+      await _ms(tester, 90);
+      expect(inspector, findsOneWidget, reason: 'the same owner: kept for the exit');
+      await _ms(tester, 100);
+      await tester.pump();
+      expect(inspector, findsNothing);
+
+      rig.inspector = true;
+      await tester.pumpWidget(rig.shell());
+      await _ms(tester, 250);
+      expect(inspector, findsOneWidget);
+      rig
+        ..inspector = false
+        ..inspectorOwner = Object();
+      await tester.pumpWidget(rig.shell());
+      expect(inspector, findsNothing, reason: "another owner: the old one's models are gone, so no exit");
+    });
+
     testWidgets('under reduce motion it fades in and out without a slide', (tester) async {
       final rig = _Rig(minimap: false)..inspector = false;
       const appearance = ZsAppearance(reduceMotion: true);
@@ -864,6 +889,9 @@ class _Rig {
   /// Put into the inspector slot when set (a focused text field there pins the inspector).
   Widget? inspectorContent;
 
+  /// Passed as the inspector's owner.
+  Object? inspectorOwner;
+
   /// Put into the View slot when set.
   Widget? viewContent;
 
@@ -902,6 +930,7 @@ class _Rig {
               child: SizedBox.expand(key: _inspector, child: inspectorContent),
             )
           : null,
+      inspectorOwner: inspectorOwner,
       minimap: minimap
           ? const ZsGlass(
               radius: 14,

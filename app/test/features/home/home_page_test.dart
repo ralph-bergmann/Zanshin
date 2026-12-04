@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/bookmarks/list_model.dart' show RefKind;
 import 'package:zanshin/src/features/graph/active_graph.dart';
+import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_search_field.dart';
 import 'package:zanshin/src/features/graph/graph_search_shortcuts.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
@@ -314,6 +315,72 @@ void main() {
     expect(session.current, isNull);
     expect(remotes.log, <String>['fetch', 'cancel fetch', 'jj git push', 'cancel jj git push']);
     expect(repos.log, contains('close /r/jj'));
+  });
+
+  for (final fetching in <bool>[false, true]) {
+    testWidgets('a switch from the capsule menu with the inspector open throws nothing, also after the window closes '
+        '(${fetching ? 'a fetch running' : 'no fetch'})', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      final remotes = FakeRemoteSync();
+      if (fetching) {
+        final Completer<void> gate = remotes.fetchGate = Completer<void>();
+        addTearDown(gate.complete);
+      }
+      final ProjectSession session = await pumpHome(
+        tester,
+        graphSources: (_) => ScriptedGraphSource(),
+        remoteSyncs: (_, _) => remotes,
+      );
+      await tester.runAsync(() => session.open('/r/jj'));
+      await tester.runAsync(() => session.open('/r/zanshin'));
+      await tester.pump();
+      await tester.pump();
+      activeGraph.value!.model.select('b');
+      await tester.pump();
+      await tester.pump(ZsMotion.full.durExitLg);
+      expect(find.byType(GraphInspector), findsOneWidget);
+      if (fetching) {
+        unawaited(activeGraph.value!.sync!.fetch());
+        await settle(tester, () => session.current?.status == ProjectStatus.syncing);
+      }
+
+      await tester.tap(find.bySemanticsIdentifier('project-capsule'));
+      await tester.pump();
+      await tester.pump(ZsMotion.full.durMenu);
+      await tester.tap(find.bySemanticsIdentifier('project-menu-recent-1'));
+      await tester.pump(ZsMotion.full.durBlink * 2);
+      await settle(tester, () => session.current?.path == '/r/jj');
+      expect(find.byType(GraphInspector), findsNothing, reason: "the old project's inspector goes with its graph");
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(ZsMotion.full.durExitLg ~/ 5);
+      }
+
+      expect(capsuleName('jj'), findsOneWidget);
+      expect(find.byType(ErrorWidget), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      handle.dispose();
+    });
+  }
+
+  testWidgets('closing the project with the inspector open throws nothing; the inspector goes with the graph', (
+    tester,
+  ) async {
+    final ProjectSession session = await pumpHome(tester, graphSources: (_) => ScriptedGraphSource());
+    await tester.runAsync(() => session.open('/r/zanshin'));
+    await tester.pump();
+    await tester.pump();
+    activeGraph.value!.model.select('b');
+    await tester.pump();
+    await tester.pump(ZsMotion.full.durExitLg);
+    expect(find.byType(GraphInspector), findsOneWidget);
+
+    await tester.runAsync(session.closeProject);
+    await tester.pump();
+    expect(find.byType(GraphInspector), findsNothing);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(ZsMotion.full.durExitLg ~/ 5);
+    }
+    expect(find.byType(ErrorWidget), findsNothing);
   });
 
   testWidgets("Edit › Find's binding focuses the graph search field", (tester) async {

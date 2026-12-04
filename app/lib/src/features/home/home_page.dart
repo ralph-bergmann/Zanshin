@@ -153,6 +153,7 @@ class _ProjectShell extends StatelessWidget {
           syncGroup: graph.sync,
           newChange: graph.newChange,
           inspector: graph.inspector,
+          inspectorOwner: scope,
           minimap: graph.minimap,
           minimapWidth: scope?.model.minimapSource.cardWidth,
           atPill: graph.atPill,

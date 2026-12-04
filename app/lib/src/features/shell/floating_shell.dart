@@ -81,6 +81,7 @@ class FloatingShell extends StatefulWidget {
     this.syncGroup,
     this.newChange,
     this.inspector,
+    this.inspectorOwner,
     this.minimap,
     this.minimapWidth,
     this.atPill,
@@ -142,6 +143,11 @@ class FloatingShell extends StatefulWidget {
 
   /// The inspector (10.8), shown while not null.
   final Widget? inspector;
+
+  /// What the inspector's models belong to, such as the open project, compared by identity: pass the same object for
+  /// as long as those models live. When [inspector] turns null, the last inspector is kept for its exit only while
+  /// the owner stays; under another owner it goes at once, because its models went with the old one.
+  final Object? inspectorOwner;
 
   /// The minimap (10.16).
   final Widget? minimap;
@@ -251,6 +257,9 @@ class _ShellView {
   /// The last inspector, kept for its exit.
   Widget? shownInspector;
 
+  /// The owner of [shownInspector]'s models.
+  Object? shownInspectorOwner;
+
   /// Where focus was before F6, until it leaves the toast.
   FocusNode? _beforeToast;
 
@@ -262,6 +271,18 @@ class _ShellView {
       return false;
     }
     return context.widget is EditableText || context.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  /// Sets [shownInspector]: [inspector] while there is one, else the last one for its exit while [owner] stays the
+  /// owner of its models; null once another owner came, as the old one's models are gone.
+  void keepInspector(Widget? inspector, Object? owner) {
+    if (inspector != null) {
+      shownInspector = inspector;
+      shownInspectorOwner = owner;
+    } else if (!identical(shownInspectorOwner, owner)) {
+      shownInspector = null;
+      shownInspectorOwner = null;
+    }
   }
 
   /// Esc closes [controller]'s preview, then its flyout; F6 moves to the toast while the shell [hasToast].
@@ -418,9 +439,7 @@ class _Chrome extends StatelessWidget {
     final bool calm = phase.calm;
     final List<ShellRailItem> items = shell.railItems;
     final Widget? inspector = shell.inspector;
-    if (inspector != null) {
-      view.shownInspector = inspector;
-    }
+    view.keepInspector(inspector, shell.inspectorOwner);
     final Widget? shownInspector = view.shownInspector;
     final Widget? minimap = shell.minimap;
     final Widget? stale = shell.staleNotice;
