@@ -345,8 +345,8 @@ description = '''
 1. B1: `_doClose` clears the event sink before it kills the worker.
 2. B2: every C-string adapter rejects an interior NUL on the calling side; the dispatch log names the error's type and leaves its text out.
 3. B3: a compile-time check that `RepoSession` is `Send`; the SAFETY comments name the per-handle scheduler. `ZanshinBuf`'s `Send`/`Sync` impls go, or their comment is corrected.
-4. B4: a panic hook logs location and message. B5: one FFI call shell enters a span inside `catch` (shared with 14.10).
-5. B6: the watcher's rule and log text match the code, or the latest `OpHeadsChanged` is kept.
+4. B4: a panic hook logs location and message. (B5 moved to 14.10, Ralph, 2026-12-04.)
+5. B6: the watcher keeps one pending flag per event kind in place of its 256-event queue, so no kind is lost (Ralph, 2026-12-04).
 6. B7: the decoders materialise their lists. B8: `_lastPreconditions` and unattached cancel tokens are released.
 7. D1: `diffLines` returns its lines with the call's warnings (`WarnedList<HunkLine>`), like every other handle verb; its one caller follows. D2: `abandon` rejects an interior NUL, with the other verbs of item 2 (the third-pass reports list them).
 8. D3: a cancel remembered for a queued network call is forgotten when that call never starts. D6: `zanshin_git_push` and `zanshin_fix` release their cancel token when the request reader refuses; passing the token as a scalar argument, as `zanshin_git_remote_changes` does, is one way.
@@ -656,7 +656,7 @@ description = '''
 **Motivation.** Three five-line patterns repeat 73 to 115 times, and `envelope.rs` and `repo.rs` hold several jobs each (report §3).
 
 **Scope.**
-1. One call shell (`debug!`, `catch`, token) for the wrappers; one closure-taking request reader; `FfiErrorObj::new(code, context)`; the string and id vector helpers in one module. The reader replaces `root` in `metaedit_duplicate_fix.rs:46-54` (D4), a safe function that returns a table with a caller-chosen lifetime: the new one keeps the borrow inside the closure. The `strings` helpers carry two contracts under one name (absent is empty; absent is `None`), so the merged module needs two names.
+1. One call shell (`debug!`, `catch`, token) for the wrappers; one closure-taking request reader; `FfiErrorObj::new(code, context)`; the string and id vector helpers in one module. The reader replaces `root` in `metaedit_duplicate_fix.rs:46-54` (D4), a safe function that returns a table with a caller-chosen lifetime: the new one keeps the borrow inside the closure. The `strings` helpers carry two contracts under one name (absent is empty; absent is `None`), so the merged module needs two names. The call shell writes its `debug!` inside `catch` and enters a span per call (B5, moved here from 14.7 by Ralph, 2026-12-04): the one change of log output this story makes.
 2. `envelope.rs`: the code constants to `codes.rs`, the noun builders to their noun files. `repo.rs`: session, verbs and fetch apart.
 3. Remove `handle::validate_handle`, `vec_into_ffi_buf` and `zanshin_buffer_free` with their test and allow-list entry, after checking that nothing calls them.
 4. The common error ladder is described once in `docs/ffi-abi.md`; the wrappers' doc comments refer to it.
