@@ -5393,6 +5393,52 @@ void main() {
       });
 
       testWidgets(
+        'together off at the end starts the narrower side at its own end, not past it, and the wider one at the end',
+        (tester) async {
+          final short = 'short ${'a' * 50}';
+          final wide = 'wide ${'b' * 120}';
+          double clipRight(String text) =>
+              tester.getRect(find.ancestor(of: find.text(text), matching: find.byType(ClipRect)).first).right;
+          for (final wideRight in const [true, false]) {
+            final reason = wideRight ? 'widest text on the new side' : 'widest text on the old side';
+            Widget shown({required bool together}) => _ZoomedDiff(
+              diff: _file(
+                hunks: <Hunk>[
+                  _hunk(<HunkLine>[
+                    _line('-   7     |${wideRight ? short : wide}'),
+                    _line('+        9|${wideRight ? wide : short}'),
+                  ]),
+                ],
+              ),
+              layout: DiffLayoutSetting.sideBySide,
+              scrollTogether: together,
+            );
+            await tester.pumpWidget(shown(together: true));
+            final ScrollController both = horizontalOf(tester);
+            both.jumpTo(both.position.maxScrollExtent);
+            await tester.pump();
+            final double end = both.offset;
+
+            // No pump after the switch: its first frame already holds the narrower side inside its extent.
+            await tester.pumpWidget(shown(together: false));
+            final (ScrollPosition narrow, ScrollPosition wider) = wideRight
+                ? (horizontalOf(tester).position, rightOf(tester).position)
+                : (rightOf(tester).position, horizontalOf(tester).position);
+            expect(narrow.maxScrollExtent, lessThan(end - 100), reason: '$reason: the narrower side reaches less far');
+            expect(narrow.pixels, narrow.maxScrollExtent, reason: '$reason: the narrower side at its own end');
+            expect(wider.pixels, end, reason: '$reason: the wider side stays at its end');
+            expect(tester.getRect(find.text(short)).right, closeTo(clipRight(short), 1), reason: reason);
+            expect(tester.getRect(find.text(wide)).right, closeTo(clipRight(wide), 1), reason: reason);
+            expect(narrow.isScrollingNotifier.value, isFalse, reason: '$reason: no spring back');
+            await tester.pumpAndSettle();
+            expect((narrow.pixels, wider.pixels), (narrow.maxScrollExtent, end), reason: '$reason: settled');
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
         'with scroll bars always shown, a switch either way shows the bottom bar at once: the split bar apart, '
         'one bar together',
         (tester) async {

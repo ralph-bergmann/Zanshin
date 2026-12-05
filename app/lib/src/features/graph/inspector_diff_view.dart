@@ -1783,7 +1783,7 @@ class _DiffBodyController extends ChangeNotifier {
   /// The layout changes or the sides start or stop scrolling apart, which puts the horizontal scrolls on other scroll
   /// views: both start anew at the right side's offset while it has a scroll view (the sides apart), else at the left
   /// one's, the only one. Turning together on brings the left side to the right one (inside the shared extent); turning
-  /// it off keeps both where they were.
+  /// it off keeps both where they were, each inside its own extent: a scroll view's first layout clamps its offset.
   void restartHorizontal() {
     final ScrollController left = _horizontal;
     final ScrollController right = _rightHorizontal;
