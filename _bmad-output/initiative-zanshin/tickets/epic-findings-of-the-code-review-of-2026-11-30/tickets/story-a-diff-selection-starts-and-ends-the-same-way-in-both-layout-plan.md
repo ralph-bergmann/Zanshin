@@ -3,7 +3,7 @@ title: 'A diff selection starts and ends the same way in both layouts'
 type: bugfix
 ticket: '36'
 created: '2026-12-05'
-status: built
+status: done
 baseline_revision: 'c99c7a06e693fda5b899ae433fc948d9dcc85b58'
 route: oneshot
 route_source: auto

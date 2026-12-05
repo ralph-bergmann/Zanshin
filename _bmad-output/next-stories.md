@@ -53,7 +53,7 @@ Stories und in den Notes des Epics.
   Erst nachstellen. Braucht 14.28.
 - [x] **14.34** Eine kopierte geänderte Zeile im Unified-Diff ist eine Zeile der Datei, nicht alt und neu
   zusammengeklebt. Erst nachstellen. Braucht 14.5.
-- [ ] **14.36** Eine Diff-Auswahl beginnt und endet in beiden Ansichten gleich: Drag-Start vor dem Text, Auswahl
+- [x] **14.36** Eine Diff-Auswahl beginnt und endet in beiden Ansichten gleich: Drag-Start vor dem Text, Auswahl
   beim Wechsel der Ansicht. Braucht 14.34.
 - [ ] **14.35** Jede Seite eines Side-by-side-Diffs kann für sich horizontal scrollen (Schalter, wie
   IntelliJs „Synchronize Scrolling“). Vorher: wo der Schalter sitzt, mit Ralph im Design.
