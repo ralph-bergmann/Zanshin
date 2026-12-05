@@ -72,7 +72,11 @@ Stories und in den Notes des Epics.
   Braucht 14.41.
 - [x] **14.44** Lückenbänder stehen fest; das Mausrad über einem Band scrollt den Code darunter, der Text kürzt sich vor
   „Show all“. Nimmt Punkt 1 von 14.43 zurück. Braucht 14.43. Gleich danach, solange der Diff frisch ist.
-- [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
+- [ ] **14.46** jj auf 0.48.0 heben. Vor 14.17, damit deren Punkt zu `--allow-backwards` nicht umsonst gebaut wird
+  (0.48.0 verschiebt Bookmarks rückwärts mit Warnung).
+- [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit. Braucht 14.46.
+- [ ] **14.45** Kleinkram aus 14.17 und Card-Menu-Tests, die an einer falschen Aktion scheitern (aus 14.17
+  abgetrennt). Braucht 14.17.
 - [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.
 - [ ] **14.6** Zs-Controls und Fensterrahmen: Tastatur, Fokus, Hover.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten

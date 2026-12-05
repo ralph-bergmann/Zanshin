@@ -452,6 +452,35 @@ refine = true
 v6_key = "14-5-inspector-what-is-shown-is-what-is-sent"
 
 [[entry]]
+id = 46
+type = "story"
+title = "jj moves to 0.48.0 [chore]"
+description = '''
+*(Added 2026-12-05, Ralph — in the refine of 14.17: jj 0.48.0 (released 2026-12-03) moves bookmarks backwards with a warning, so 14.17's `--allow-backwards` item would be built for nothing. The move to 0.48.0 comes first.)*
+
+**Motivation.** Zanshin pins jj 0.47.1. jj 0.48.0 changes behaviour that Zanshin replicates (`../jj` at `v0.48.0`, `CHANGELOG.md` § 0.48.0), and every later story should be built against it.
+
+**Scope.**
+1. The pin bump as `project-context.md` § Pin bump (jj-lib) says, steps (1) to (5): all nine jj crates at `=0.48.0`, the `../jj` reference tag `v0.48.0` (CLAUDE.md, `project-context.md`), the parity oracle triaged, the hand audit of what the oracle cannot see.
+2. `jj bookmark move` and `jj bookmark set` move a bookmark backwards or sideways with jj's warning "Moving bookmarks backwards or sideways: ‹names›" instead of failing (`cli/src/commands/bookmark/move.rs:124-136` at v0.48.0). The app's switch for moving backwards goes everywhere it exists (move picker, drag, card menu); the warning shows as the app shows other jj warnings. What `zanshin-jj` and the FFI do with the deprecated flag follows the CLI.
+3. Port the other changes of the 0.48.0 changelog that Zanshin replicates, each against the CLI at v0.48.0: `jj git push` checks commits in `immutable()` too (empty description, missing author or committer, conflicts, `git.private-commits`), except those already on the remote; `jj workspace add` puts the new working-copy commit on `heads(::@ & immutable())`, reads `revsets.workspace-add`, and fails when the current workspace has no working copy; `jj git clone` takes the remote's object format unless `--object-hash` is given; the fixed bugs that touch what Zanshin does (colocated `--at-op`, directory/file conflicts, the clone destination's trailing slash, `reftable` refusal, push to several remotes with empty updates).
+4. New 0.48.0 features that Zanshin does not offer yet (`git.confirm-before-push`, colored graph lines, `jj run --keep-changes`, template additions) are listed in the plan's `deferred:` for Ralph, not built.
+
+**Non-goals.** New settings or UI for 0.48.0 features. Story 14.17's other items.
+
+**Witnesses.**
+- Parity-oracle scenarios at v0.48.0: a bookmark moved backwards (warning, no refusal), a push of an immutable commit with an empty description (refused as the CLI refuses it), `workspace add` without `-r`.
+- A widget test: the move picker and Move to… show no backwards switch, and a backwards move shows jj's warning.
+'''
+verify = "`cargo make test` green on jj 0.48.0; the parity oracle has a scenario for a backwards bookmark move (warning, no refusal) and for a push of an immutable commit with an empty description."
+covers = ["R17"]
+after = []
+hitl = false
+risk = "medium"
+refine = false
+notes = ["Decided (Ralph, 2026-12-05): move to jj 0.48.0 before 14.17; 14.17's `--allow-backwards` item is dropped. Risk medium: a pin bump can break the jj-lib API and touches every verb."]
+
+[[entry]]
 id = 17
 type = "story"
 title = "Card, bookmark and ref actions reach the commit the user picked [fix] [UI]"
@@ -461,14 +490,14 @@ description = '''
 **Motivation.** Four findings of the second pass where an action names its target by something that can mean another commit (report §9.2): typed text the backend reads as an id (N1), a commit id the pre-verb snapshot has just replaced (N2), the first shown ancestor in place of the parent (N4), a symbol jj resolves as a tag first (N5). Two reviewers also found a node key read as a change id in five places (report §9.4).
 
 **Scope.**
-1. N1: `bookmark move --to` takes a revset through schema, FFI, `zanshin-jj`, handle and action, as `jj bookmark move --to` does and as `new` already takes `revsets`. The "Move to…" sheet offers `--allow-backwards`, as the move picker does. A drag keeps sending the card's key.
+1. N1: `bookmark move --to` takes a revset through schema, FFI, `zanshin-jj`, handle and action, as `jj bookmark move --to` does and as `new` already takes `revsets`. A drag keeps sending the card's key. (The "Move to…" sheet's `--allow-backwards` was dropped 2026-12-05: jj 0.48.0, Story 14.46.)
 2. N2: reproduce first; the report rates it plausible. If it reproduces, a verb on the working-copy card of a divergent change acts on `@` as it is after the pre-verb snapshot. Propose one of two ways before building: the UI sends `@` for that card, or the adapter maps the replaced commit id to its successor.
 3. N4: the destination of `jj squash -r X` comes only from a direct first-parent edge of a node with one parent. Without one there is no flash and no selection move, and the toast says "into its parent".
 4. N5 (decision 14.j): jj's rule stays, so "New change here" on a bookmark row keeps sending the name and means the tag when one has that name. The row shows a hint when a tag has the bookmark's name (or `name@remote`), decided in the design round of 2026-12-01: the `tag` glyph in `--warn` at the row's end, without changing its height, with the tooltip "A tag is named ‹name› too. jj reads the name as the tag, so New change here starts on the tag's commit, ‹change id›." VoiceOver reads that sentence with the row. The DS's ref-tree kit says so (`design-artifacts`).
 5. A parent shown under its commit id (divergent or hidden) is found by the inspector's meta line, the move picker's row and the gap callout. A toast shortens such a key as `graphShortIdOf` does.
-6. Small items of the same files (report §9.4): the tag popover's Track and Untrack rows show their jj command; `_CountStatus` formats its counts as the search field does; the inspector's chips and its absent parent open their menu from the keyboard; the three strings joined or case-folded in code become ARB entries.
+6. Moved to Story 14.45 (Ralph, 2026-12-05): the small items of the same files (report §9.4).
 7. T2 (decision 14.h): the note in the menu of an immutable card reads "Immutable · ‹reason›", as Story 10.15 and the design system's card show (`card-menu.card.html:51`). The reason is the one `ImmutableReasonBuilder` gives the card's flag; until it has loaded, the note reads "Immutable". The test that expects the bare word changes (`graph_card_menu_test.dart:155`, `:174`).
-8. The stand-ins of the card-menu tests (T10–T12): the action stand-in can refuse and return a no-op, and a test compares the action's fields where two actions print the same command; the bookmark and tag rows of the fixtures point at change ids; one fixture has a card whose key is not its change id, and a hidden card. The fixtures of the action, drag, toast and inspector tests get the same card and one edge that is not direct (T46); `handLayout(indirect:)` exists and no test in these files uses it.
+8. Moved to Story 14.45 (Ralph, 2026-12-05): the stand-ins and fixtures of the card-menu tests (T10–T12, T46).
 9. Three reports of a reviewer; reproduce first. P3: the Undo and Redo toasts cut a commit-id key too; today they cut only ids of 32 letters (`graph_toasts.dart:517-524`), and the test expects a full id that its ten-letter fixture ids let through (`graph_toasts_test.dart:345`; T35). P4: `GraphRevert` and `GraphNew()` without a target send `@`, as the command they show does, not the change id read from `status()` (`graph_actions.dart:963`, `:1053`). P9: the inspector asks `changeActions` with the same id it runs the verbs with.
 10. P11 (decision 14.l): for a bookmark on a divergent change, the row's pick selects the card of the commit the bookmark points at, and New's pending card hangs on that card. Today both use the first commit of that change in the layout. `Bookmark.target` holds a change id only; propose the smallest way to the commit before building: a commit id on `Bookmark` through schema, FFI and bridge, or the commit from the lookup the list model already runs. Story 10.14 (f) gets a dated note.
 11. Decision 14.o: a verb that changes nothing shows the CLI's wording for that verb; today every such toast reads "Nothing changed." (`graph_toasts_test.dart:591-598`). The story lists the wordings from the CLI at the pinned tag, one per verb the app runs, and the pin-bump steps in `project-context.md` name the list. The comment at `graph_toasts.dart:214` is corrected with it.
@@ -487,11 +516,27 @@ description = '''
 '''
 verify = "N1: an oracle scenario for `bookmark move --to <revset>`, and a test from the sheet to the handle that types `@-` and confirms with ↩. Today's test types and never confirms (`graph_card_menu_test.dart:1445-1462`)."
 covers = ["R17"]
-after = []
+after = [46]
 hitl = false
 risk = "low"
 refine = true
 v6_key = "14-17-card-bookmark-and-ref-actions-reach-the-picked-commit"
+
+[[entry]]
+id = 45
+type = "story"
+title = "Small items of the card-menu files, and card-menu tests that can fail on a wrong action [fix] [UI]"
+description = '''
+*(Added 2026-12-05, Ralph — split from Story 14.17 in its refine: items 6 and 8 of 14.17 have nothing to do with which commit an action reaches.)*
+
+Small findings in the files of 14.17 (report §9.4: Track and Untrack commands in the tag popover, count format, keyboard menus of the inspector's chips and absent parent, three ARB texts), and stand-ins of the card-menu tests that can fail on a wrong action (T10–T12, T46). The story file holds the criteria.
+'''
+verify = "A card-menu test fails when the menu sends GraphNew with parents instead of revsets; the tag popover's Track shows `jj tag track v1@origin`."
+covers = ["R17"]
+after = [17]
+hitl = false
+risk = "low"
+refine = true
 
 [[entry]]
 id = 19
