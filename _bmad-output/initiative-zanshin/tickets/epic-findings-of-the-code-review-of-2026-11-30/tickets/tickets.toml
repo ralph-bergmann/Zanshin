@@ -1390,3 +1390,38 @@ hitl = false
 risk = "medium"
 refine = false
 notes = ["Decided (Ralph, 2026-12-05): keep the row layout. A layout in five columns (checkboxes, numbers, old text, numbers, new text) was considered: it would avoid the pointer defect, but rows that span the width (gap and unchanged bands, conflict headers, row hover and menu, the grip, a part's checkbox) and equal row heights across the columns would need a layer of their own; the scroll views laid over each half (`DiffSideScrolls`) already stay.", "Check (Ralph, 2026-12-05): with sides together, inspector_diff_view.dart wraps the whole side-by-side content in DiffPinned(controller: horizontal) inside the horizontal SingleChildScrollView, so a cell's text sits under two opposite translations. With the viewport, check whether together can use the same overlay as apart (DiffSideScrolls, one controller for both halves) and drop the outer pin; do it if every existing test stays green unchanged."]
+
+[[entry]]
+id = 41
+type = "story"
+title = "A unified line is one cell over the full width, on the side-by-side cell's viewport [refactor] [UI]"
+description = '''
+*(Added 2026-12-05, Ralph — one way for both diff layouts, so a defect and the UX do not split in two.)*
+
+**Motivation.** The two layouts scroll sideways in two ways. Unified puts the whole diff in a real horizontal `SingleChildScrollView` and holds each row's number group still with `DiffPinned` (`_UnifiedRow`, `_UnifiedPin` in `app/lib/src/features/graph/inspector_diff_hunk.dart`; `inspector_diff_view.dart` around the `SingleChildScrollView(controller: horizontal, …)`). Side by side scrolls each cell's text in a viewport of its own under scroll views laid over each half (Story 14.40, `DiffSideScrolls`). The selection and pointer code branches by layout (`DiffSelectionScope`'s `textScroll: unified ? null : horizontal`, the unified pin's `DiffTextLead` and arrow region). Stories 14.36 to 14.39 each had to find and fix a defect per layout; two ways double that, and the UX can drift apart.
+
+Ralph wants one way. A unified line is a side-by-side row with one side: its cell holds the two number columns and a text slot over the full width, on the same viewport, under one scroll view laid over the whole width.
+
+**Scope.**
+1. A unified line row is built from the side-by-side cell of Story 14.40: the grip, the gutter and its checkbox, the two number columns, then the text slot on the viewport. The numbers stand still because only the text slot scrolls; `DiffPinned` and the unified pin go.
+2. Unified scrolls sideways under the same overlay as side by side (`DiffSideScrolls` with one part over the full width, or what Story 14.40 leaves), not under a `SingleChildScrollView` around the content. The scroll extent comes from the same overflow report (`DiffSideWidths`).
+3. Gap, unchanged and conflict-header rows in unified use the side-by-side row's parts the same way, where they differ today only by layout.
+4. The selection and pointer code loses its branches by layout (`DiffSelectionScope`, `_TextPointer`, `DiffTextLead`): one rule for a cell's text, in both layouts.
+5. The scroll bar, a mode switch that keeps the scroll position, and the vertical scroll behave as before.
+
+**Non-goals.** What the user sees, selects, copies or hovers: no change of behaviour, beyond a difference between the layouts that this story removes (record each one in the plan). The side-by-side layout itself (Story 14.40).
+
+**Witnesses.**
+- Every existing diff test stays green; a test that reads a unified-only widget (for example the key `inspector-line-pin`) is moved to what replaces it, with the same assertion.
+- The selection and pointer tests of Stories 14.36 to 14.39 run in both layouts where they run in one today.
+- In the running app: unified, scrolled sideways, the hit test along a row finds the text across the whole slot and the arrow over the numbers; a drag, a double click and a copy behave as before.
+
+**Related:** 14.40, 14.35 to 14.39.
+'''
+verify = "Every existing diff test stays green; the selection and pointer tests of Stories 14.36 to 14.39 pass in both layouts; unified has no DiffPinned and no SingleChildScrollView around its content."
+covers = ["R5"]
+after = [40]
+hitl = false
+risk = "medium"
+refine = false
+notes = ["Decided (Ralph, 2026-12-05): one way for both layouts: unified becomes a side-by-side row with one cell over the full width, not side by side two unified panes (that would bring the column layout's costs: row heights across two subtrees, full-width rows cut by the divider)."]
