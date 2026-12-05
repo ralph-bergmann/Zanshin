@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show HitTestResult, PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/rendering.dart' show RenderParagraph, RendererBinding;
+import 'package:flutter/semantics.dart' show SemanticsAction, SemanticsNode;
 import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -4503,6 +4504,93 @@ void main() {
         expect(together.offset, 236, reason: 'together, $how: as before');
       }
     });
+
+    testWidgets(
+      'a text or control scrolled out of view sideways stays in the semantics tree, hidden, in every layout; unified and '
+      'with the sides apart its showOnScreen scrolls it into view',
+      (tester) async {
+        // VoiceOver reaches a node only while it is in the semantics tree, and moves to it by its showOnScreen.
+        Future<void> reach(String what, Finder target, SemanticsNodePredicate isTarget) async {
+          Rect clip() => tester.getRect(find.ancestor(of: target, matching: find.byType(ClipRect)).first);
+          final SemanticsFinder hidden = find.semantics.byPredicate(
+            (node) => isTarget(node) && node.flagsCollection.isHidden,
+          );
+          expect(clip().overlaps(tester.getRect(target)), isFalse, reason: '$what: scrolled fully out of its slot');
+          expect(hidden, findsOne, reason: '$what: in the semantics tree, hidden');
+          final SemanticsNode node = hidden.evaluate().single;
+          node.owner!.performAction(node.id, SemanticsAction.showOnScreen);
+          await tester.pump();
+          expect(clip().expandToInclude(tester.getRect(target)), clip(), reason: '$what: it lies inside its slot');
+          expect(hidden, findsNothing, reason: '$what: shown');
+        }
+
+        // 300 wide, the unified whitespace gap row's Show lies past the body's right edge.
+        await tester.pumpWidget(
+          _ZoomedDiff(
+            diff: _textFieldFile(),
+            ignoring: _textFieldIgnoring(),
+            layout: DiffLayoutSetting.unified,
+            width: 300,
+          ),
+        );
+        await reach(
+          'unified, the gap row\'s Show',
+          find.bySemanticsIdentifier('inspector-gap-show'),
+          (node) => node.identifier == 'inspector-gap-show',
+        );
+
+        final FileDiff diff = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              _line('-   1     |old ${'x' * 150}'),
+              _line('+        1|new ${'x' * 150}'),
+              _line('    2    2|short'),
+            ]),
+          ],
+        );
+        for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+          await tester.pumpWidget(_ZoomedDiff(diff: diff, layout: layout, scrollTogether: false, width: 300));
+          final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
+          final ScrollController left = area.horizontalController!;
+          final ScrollController? right = area.trailingHorizontalController;
+          // Apart one side at a time, so that only its 'short' is out of view.
+          for (final (Finder short, ScrollController side, ScrollController? other)
+              in <(Finder, ScrollController, ScrollController?)>[
+                (find.text('short').first, left, right),
+                if (right != null) (find.text('short').last, right, left),
+              ]) {
+            side.jumpTo(side.position.maxScrollExtent);
+            other?.jumpTo(0);
+            await tester.pump();
+            await reach(
+              '$layout, ${side == left ? 'left' : 'right'}, a line\'s text',
+              short,
+              (node) => node.label == 'short',
+            );
+            expect(other?.offset, other == null ? null : 0, reason: '$layout: the other side stays');
+          }
+        }
+
+        // Sides together a cell's text scrolled out of its cell stays in the tree as well.
+        await tester.pumpWidget(_ZoomedDiff(diff: diff, layout: DiffLayoutSetting.sideBySide, width: 300));
+        final ScrollController together = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).horizontalController!;
+        together.jumpTo(together.position.maxScrollExtent);
+        await tester.pump();
+        final Finder short = find.text('short').last;
+        expect(
+          tester
+              .getRect(find.ancestor(of: short, matching: find.byType(ClipRect)).first)
+              .overlaps(tester.getRect(short)),
+          isFalse,
+          reason: 'together: scrolled fully out of its cell',
+        );
+        expect(
+          find.semantics.byPredicate((node) => node.label == 'short' && node.flagsCollection.isHidden),
+          findsNWidgets(2),
+          reason: 'together: both cells\' texts in the semantics tree, hidden',
+        );
+      },
+    );
 
     testWidgets('a horizontal wheel and Shift + wheel below the last line scroll sideways (both layouts)', (
       tester,

@@ -1434,6 +1434,9 @@ class _TextSlot extends StatelessWidget {
     child: Focus(
       canRequestFocus: false,
       skipTraversal: true,
+      // The hook never takes the focus, so its semantics node carries nothing; it would only hold the line's text at the
+      // slot, where the text neither scrolls nor hides.
+      includeSemantics: false,
       onFocusChange: _SlotReveal(context, _controller).focusChanged,
       child: DiffSideTextViewport(controller: _controller, widths: pin.widths, left: left, child: child),
     ),

@@ -12,7 +12,8 @@ import 'diff_side_scrolls.dart';
 /// slot's left edge, and paints and hit-tests it moved left by [controller]'s offset, so every point of the slot reaches
 /// the text shown there. With [widths] (unified, or the sides scroll apart) it reports how far the text overflows the
 /// slot on the [left] or right side after each layout. Without [controller] nothing moves. With [widths],
-/// `Scrollable.ensureVisible` and `showOnScreen` scroll [controller] to reveal a target in the slot.
+/// `Scrollable.ensureVisible` and `showOnScreen` scroll [controller] to reveal a target in the slot. With [controller]
+/// the whole text stays in the semantics tree; a text or control wholly out of view is hidden.
 ///
 /// It paints the text past its own size and does not clip, so a [ClipRect] must wrap it (as in every line's slot).
 class DiffSideTextViewport extends SingleChildRenderObjectWidget {
@@ -165,6 +166,15 @@ class _RenderDiffSideTextViewport extends RenderShiftedBox implements RenderAbst
     _reveal(target, rect);
     return RenderAbstractViewport.of(parent).getOffsetToReveal(target, alignment, rect: rect, axis: axis);
   }
+
+  // The slot's clip, and the vertical scroll's where it is only as wide as the body, would drop a text or control
+  // scrolled out of the slot. Like a horizontal scroll view's, this clip keeps the whole text; it takes the place of
+  // every semantics clip above it, the vertical one too, and the paint clips still mark a text wholly out of view hidden.
+  @override
+  Rect? describeSemanticsClip(RenderObject? child) => switch (this.child) {
+    final RenderBox text when _controller != null => (Offset.zero & size).expandToInclude(_shown(text) & text.size),
+    _ => null,
+  };
 
   @override
   void showOnScreen({
