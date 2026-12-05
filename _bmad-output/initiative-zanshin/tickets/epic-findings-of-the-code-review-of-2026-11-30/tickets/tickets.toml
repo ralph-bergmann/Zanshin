@@ -1357,3 +1357,36 @@ hitl = false
 risk = "low"
 refine = false
 notes = ["Decided (Ralph, 2026-12-05): the text pointer covers the whole text, from far right to far left; the arrow over text is a defect."]
+
+[[entry]]
+id = 40
+type = "story"
+title = "A side-by-side cell's text scrolls in a viewport of its own [refactor] [UI]"
+description = '''
+*(Added 2026-12-05, Ralph — after Stories 14.36 to 14.39, which all fixed defects at the sideways-scrolled text of a side-by-side cell.)*
+
+**Motivation.** A side-by-side cell's text is laid out in one place and painted in another. `_SideCellLine` (`app/lib/src/features/graph/inspector_diff_hunk.dart`) builds `ClipRect > DiffPinned(follows: true) > DiffSideOverflowBox > text`: `DiffPinned` moves the box with `Transform.translate` by the side's scroll offset, and `DiffSideOverflowBox` has the text slot's width while its child, the text, is wider. So the box's own area (what the hit test checks first) moves away with the scroll and no longer matches the slot the user sees. Measured in the running app before Story 14.39 (left side scrolled 100 px): the `ClipRect` covered x 1596–2115, the overflow box 1496–2015, so no point in 2015–2115 reached the text. Story 14.39 covered the pointer with a `MouseRegion` of its own; the selection code carries rules for the same mismatch (`DiffSelectionScope`'s `_leftShownEnd`, `_pastEnd`, `_onSide`, Stories 14.36 to 14.38).
+
+Flutter's scroll views avoid it: a viewport keeps its own size and maps a point into its scrolled child before the child's hit test. A cell's text slot should work the same way.
+
+**Scope.**
+1. One render object for a side-by-side cell's text slot replaces `DiffPinned(follows: true)` with `DiffSideOverflowBox` in `_SideCellLine`. It has the slot's size, lays its child out as wide as the text, paints the child moved left by the side's scroll offset, clipped to the slot, and hit-tests a point inside the slot at the point moved by the offset (outside the slot: no hit). It still reports how far its text overflows the slot to `DiffSideWidths`, so each side's scroll extent stays as it is.
+2. Sides together and apart, and a conflict header (which reads the left side's scroll), behave as before.
+3. Where the selection code (`diff_selection_scope.dart`) or `_TextPointer` carries a rule only for the mismatch, simplify it, as long as every existing selection and pointer test stays green unchanged. Where a rule is still needed, keep it.
+
+**Non-goals.** A new layout of the side-by-side diff in columns (see notes). The unified pin (`DiffPinned` without `follows`), which moves the numbers against the scroll. Anything the user sees, selects, copies or hovers: no change of behaviour.
+
+**Witnesses.**
+- A test of the new render object: its size is the slot's; a point near the slot's right end, scrolled sideways, hits the text; a point outside the slot does not; it reports the overflow.
+- All existing tests in `app/test/features/graph/inspector_diff_view_test.dart` and the other diff tests stay green unchanged, in particular those of Stories 14.35 to 14.39.
+- In the running app: the hit test along a row, scrolled sideways, sides together and apart, finds the text across the whole slot.
+
+**Related:** 14.35, 14.36, 14.37, 14.38, 14.39.
+'''
+verify = "A render-object test: the slot keeps its size and position, a point anywhere inside it hits the scrolled text, outside it nothing; every existing diff test stays green unchanged."
+covers = ["R5"]
+after = [39]
+hitl = false
+risk = "medium"
+refine = false
+notes = ["Decided (Ralph, 2026-12-05): keep the row layout. A layout in five columns (checkboxes, numbers, old text, numbers, new text) was considered: it would avoid the pointer defect, but rows that span the width (gap and unchanged bands, conflict headers, row hover and menu, the grip, a part's checkbox) and equal row heights across the columns would need a layer of their own; the scroll views laid over each half (`DiffSideScrolls`) already stay."]
