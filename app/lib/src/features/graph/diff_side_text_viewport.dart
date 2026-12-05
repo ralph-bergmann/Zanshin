@@ -7,14 +7,14 @@ import 'package:flutter/widgets.dart';
 
 import 'diff_side_scrolls.dart';
 
-/// A side-by-side cell's text slot: it keeps the slot's size, lays its text out as wide as the text, from the slot's
-/// left edge, and paints and hit-tests it moved left by [controller]'s offset, so every point of the slot reaches the
-/// text shown there. With [widths] (the sides scroll apart) it reports how far the text overflows the slot on the
-/// [left] or right side after each layout. Without [controller] nothing moves.
+/// A line's text slot, in either layout: it keeps the slot's size, lays its text out as wide as the text, from the
+/// slot's left edge, and paints and hit-tests it moved left by [controller]'s offset, so every point of the slot reaches
+/// the text shown there. With [widths] (unified, or the sides scroll apart) it reports how far the text overflows the
+/// slot on the [left] or right side after each layout. Without [controller] nothing moves.
 ///
-/// It paints the text past its own size and does not clip, so a [ClipRect] must wrap it (as in a side-by-side cell).
+/// It paints the text past its own size and does not clip, so a [ClipRect] must wrap it (as in every line's slot).
 class DiffSideTextViewport extends SingleChildRenderObjectWidget {
-  /// The cell's text [child], scrolled by [controller].
+  /// The line's text [child], scrolled by [controller].
   const DiffSideTextViewport({
     required this.controller,
     required this.widths,
@@ -142,7 +142,7 @@ class _RenderDiffSideTextViewport extends RenderShiftedBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _controller?.addListener(_scrolled);
-    // A cell that moves under another parent reports again: a move alone may not lay it out.
+    // A text slot that moves under another parent reports again: a move alone may not lay it out.
     if (_widths != null) {
       markNeedsLayout();
     }

@@ -2,11 +2,10 @@
 
 import 'package:flutter/widgets.dart';
 
-/// A line's region whose text shows from [inset] to [trailing] before its right edge in [child]: unified the pinned
-/// group, whose [inset] is its width (the text shows right of it), side by side the whole cell. Scrolled sideways, the text outside that span is hidden under the pinned group
-/// (unified) or clipped by the cell (side by side): a selection edge or a word click on [child] outside the span moves
-/// to the span's nearest edge, at the first or last character shown (`DiffSelectionScope`), so the selection holds no
-/// hidden character.
+/// A line's region whose text shows from [inset] to [trailing] before its right edge in [child], the span of its text
+/// slot: unified the whole row, side by side the whole cell. Scrolled sideways, the text outside that span is clipped by
+/// the slot: a selection edge or a word click on [child] outside the span moves to the span's nearest edge, at the
+/// first or last character shown (`DiffSelectionScope`), so the selection holds no hidden character.
 class DiffTextLead extends StatelessWidget {
   /// [child], its line's text shown from [inset] to [trailing] before its right edge.
   const DiffTextLead({required this.inset, required this.child, this.trailing = 0, super.key});

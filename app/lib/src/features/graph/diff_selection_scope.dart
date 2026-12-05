@@ -37,8 +37,9 @@ class DiffSelectionScope extends StatefulWidget {
   /// The selection of the `DiffSelectionContent` below [child], auto-scrolling [controllers].
   const DiffSelectionScope({
     required this.controllers,
+    required this.textScroll,
+    required this.sides,
     required this.child,
-    this.textScroll,
     this.rightTextScroll,
     super.key,
   });
@@ -46,9 +47,12 @@ class DiffSelectionScope extends StatefulWidget {
   /// The scroll positions a selection drag held past their edge scrolls; one without a client is skipped.
   final List<ScrollController> controllers;
 
-  /// The horizontal scroll the text follows inside a content that stays in view (side by side); null when the text
-  /// moves with the content.
-  final ScrollController? textScroll;
+  /// The horizontal scroll the text follows inside a content that stays in view.
+  final ScrollController textScroll;
+
+  /// Whether the texts stand on two sides (side by side): the copy keeps the side the selection started on, and a left
+  /// text that runs on under the right cell yields the right half to it.
+  final bool sides;
 
   /// The horizontal scroll the right side's texts follow when the sides scroll apart; null: they follow [textScroll].
   /// While the start side is known, a held drag does not scroll the other side.
@@ -70,20 +74,24 @@ class _DiffSelectionScopeState extends State<DiffSelectionScope> {
     _delegate
       ..follow(widget.controllers)
       ..textScroll = widget.textScroll
-      ..rightTextScroll = widget.rightTextScroll;
+      ..rightTextScroll = widget.rightTextScroll
+      ..sides = widget.sides;
   }
 
   @override
   void didUpdateWidget(DiffSelectionScope oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Another text scroll is another layout: the kept edges would select other characters in its rows.
-    if (widget.textScroll != oldWidget.textScroll || widget.rightTextScroll != oldWidget.rightTextScroll) {
+    // Another text scroll or side rule is another layout: the kept edges would select other characters in its rows.
+    if (widget.textScroll != oldWidget.textScroll ||
+        widget.rightTextScroll != oldWidget.rightTextScroll ||
+        widget.sides != oldWidget.sides) {
       context.findAncestorStateOfType<SelectableRegionState>()?.clearSelection();
     }
     _delegate
       ..follow(widget.controllers)
       ..textScroll = widget.textScroll
-      ..rightTextScroll = widget.rightTextScroll;
+      ..rightTextScroll = widget.rightTextScroll
+      ..sides = widget.sides;
   }
 
   @override
@@ -155,8 +163,11 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   final _rights = <Selectable>{};
 
-  /// The horizontal scroll the text follows inside the content; null when the text moves with the content.
-  ScrollController? textScroll;
+  /// The horizontal scroll the text follows inside the content.
+  late ScrollController textScroll;
+
+  /// Whether the texts stand on two sides ([DiffSelectionScope.sides]).
+  var sides = false;
 
   /// The horizontal scroll the right side's texts follow; null: [textScroll].
   ScrollController? rightTextScroll;
@@ -281,7 +292,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
       _ => null,
     };
     final RenderBox? box = _box;
-    if (at == null || textScroll == null || box == null || !_pastLeftText(box, selectable, at)) {
+    if (at == null || !sides || box == null || !_pastLeftText(box, selectable, at)) {
       return super.dispatchSelectionEventToChild(selectable, event);
     }
     if (event is! SelectionEdgeUpdateEvent) {
@@ -317,7 +328,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   _Kept? _onStartSide() {
     final RenderBox? box = _box;
     final int start = currentSelectionStartIndex;
-    if (textScroll == null || box == null || start < 0 || start >= selectables.length) {
+    if (!sides || box == null || start < 0 || start >= selectables.length) {
       return null;
     }
     final double middle = box.size.width / 2;
@@ -422,7 +433,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     }
     final (:RenderMetaData target, :DiffTextLead lead) = found;
     final double from = target.localToGlobal(Offset(lead.inset, 0)).dx;
-    // Unified the lead is the pin, whose text shows right of it: the span is its right edge alone.
+    // A slot narrower than its lead's inset and trailing shows nothing: the span is its left edge alone.
     final double to = math.max(from, target.localToGlobal(Offset(target.size.width - lead.trailing, 0)).dx);
     final double x = clampDouble(global.dx, from, to);
     return x == global.dx ? null : Offset(x, global.dy);

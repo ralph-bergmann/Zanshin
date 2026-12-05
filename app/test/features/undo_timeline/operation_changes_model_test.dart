@@ -861,6 +861,16 @@ void main() {
       expect(find.text('1 more line with only whitespace changes'), findsOneWidget);
       final Finder gapShow = find.bySemanticsIdentifier('inspector-gap-show');
       await tester.ensureVisible(gapShow);
+      // The diff's sideways scroll view lies over its lines, so ensureVisible finds no horizontal Scrollable to move.
+      final ScrollController sideways = tester
+          .widget<ZsScrollArea>(
+            find.descendant(
+              of: find.byWidgetPredicate((w) => w is InspectorDiffView && w.path == 'new.txt'),
+              matching: find.byType(ZsScrollArea),
+            ),
+          )
+          .horizontalController!;
+      sideways.jumpTo(sideways.position.maxScrollExtent);
       await tester.pump();
       await tester.tap(gapShow);
       await tester.pump();

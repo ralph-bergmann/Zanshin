@@ -2,7 +2,7 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, clampDouble;
 import 'package:flutter/gestures.dart'
     show DragStartDetails, PanGestureRecognizer, PointerDeviceKind, kPrecisePointerHitSlop;
 import 'package:flutter/rendering.dart' show SelectionRegistrar;
@@ -14,7 +14,6 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
 import 'diff_change_row_selection.dart';
-import 'diff_pinned.dart';
 import 'diff_selection_scope.dart' show diffSelectionOf, emptyLineStandIn;
 import 'diff_side_text_viewport.dart';
 import 'diff_text_lead.dart';
@@ -37,10 +36,10 @@ typedef DiffLineMenuRequest = void Function(int line, Offset global);
 
 /// One hunk (DS components/content/DiffHunk): its color-words lines (Story 5.10), unified (a left and a right
 /// line-number column) or side by side (two clipped cells per row, each with its number, whole lines rebuilt by
-/// [pairSideBySide]), with no header (Story 10.43). Unified, the lines scroll sideways with the whole file ([pin]): the
-/// numbers (and the part gutter) stay at the visible left edge, painted over the text on an opaque backing (the well
-/// colour plus the line's fill) (Story 10.38, deferred-work I1). Story 10.32: a line's changed words carry
-/// [DiffWordMarks] in both layouts.
+/// [pairSideBySide]), with no header (Story 10.43). In both layouts the rows stay in view and each line's text scrolls
+/// sideways inside its clipped slot with the file's horizontal scroll ([pin]); unified, the numbers (and the part
+/// gutter) stand left of the slot on an opaque backing (the well colour plus the line's fill). Story 10.32: a line's
+/// changed words carry [DiffWordMarks] in both layouts.
 ///
 /// Parts (Stories 10.38, 10.43; design calm-study.css): with [partPicked], every part of the hunk ([hunkPartOf], or
 /// [parts]) gets one 13 px checkbox in a 22 px gutter before the numbers (side by side: leading the row), on the part's
@@ -85,15 +84,15 @@ class InspectorDiffHunk extends StatelessWidget {
   /// The part gutter's width (design inspector-study.css:170).
   static const double _gutter = 22;
 
-  /// The grip strip's width (DS content.css `.zs-diff-grip`): unified it fills the pinned group's 10 px padding.
+  /// The grip strip's width (DS content.css `.zs-diff-grip`): unified it fills the number group's 10 px padding.
   static const double _grip = 10;
 
   /// The height of a gap row.
   static const double _gapHeight = 26;
 
-  /// The opaque base of every pinned backing: the well colour on the solid window fill, so no text scrolled beneath
-  /// shows through in either theme.
-  static Color _pinBase(ZsColors colors) => Color.alphaBlend(colors.codeBg, colors.flBgSolid);
+  /// The opaque base of every unified number group's backing: the well colour on the solid window fill, so the group
+  /// looks the same over any well in either theme.
+  static Color _numbersBase(ZsColors colors) => Color.alphaBlend(colors.codeBg, colors.flBgSolid);
 
   /// The width of a gap row's arrow columns: [numbers], the number columns they stand over, and at least two arrow
   /// buttons wide when the diff can open gaps ([arrows]) — on every gap row of it, so their texts line up.
@@ -790,8 +789,8 @@ class _UnchangedText extends StatelessWidget {
   }
 }
 
-/// [view]'s rows unified: a left and a right number column, pinned at the visible left edge while the lines scroll
-/// sideways.
+/// [view]'s rows unified: a left and a right number column, which stay while each line's text scrolls sideways in its
+/// slot.
 class _UnifiedHunk extends StatelessWidget {
   const _UnifiedHunk({required this.view});
 
@@ -891,17 +890,7 @@ class _UnifiedRowList extends _RowList {
     final int? part = view._parts ? entry.part : null;
     if (line.kind == HunkLineKind.conflictHeader) {
       _block = null;
-      // A dim full-width row without number columns, its text at 10.
-      add(
-        null,
-        (_) => _TextPointer(
-          child: Container(
-            color: look.fill,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
-          ),
-        ),
-      );
+      add(null, (_) => _UnifiedHeaderRow(view: view, line: line, look: look));
       return;
     }
     final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
@@ -951,9 +940,37 @@ class _UnifiedRowList extends _RowList {
   }
 }
 
-/// A unified line row. The text runs under the pinned group — 10 padding, the gutter while [gutters], the two number
-/// columns 8 apart, 8 before the text — which paints after it on the well colour plus the line's [fill]. The [grip]
-/// strip fills the group's 10 px padding.
+/// A unified conflict header row: dim, full width, without number columns, its text slot inside 10 of padding on each
+/// side.
+class _UnifiedHeaderRow extends StatelessWidget {
+  const _UnifiedHeaderRow({required this.view, required this.line, required this.look});
+
+  final InspectorDiffHunk view;
+  final HunkLine line;
+  final _Look look;
+
+  @override
+  Widget build(BuildContext context) => _TextPointer(
+    child: DiffTextLead(
+      inset: 10,
+      trailing: 10,
+      child: Container(
+        color: look.fill,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: _TextSlot(
+          pin: view.pin,
+          left: true,
+          child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A unified line row: the number group — 10 padding, the gutter while [gutters], the two number columns 8 apart, 8
+/// before the text — on the well colour plus the line's [fill], then the text's slot up to 10 before the row's end. The
+/// [grip] strip fills the group's 10 px padding. A selection edge or a word click outside the slot lands at its
+/// nearest character shown, as in a side-by-side cell.
 class _UnifiedRow extends StatelessWidget {
   const _UnifiedRow({
     required this.view,
@@ -982,40 +999,39 @@ class _UnifiedRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DiffPin pin = view.pin;
-    final double pinWidth = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + pin.numberWidth * 2 + 16;
+    final double numbersWidth = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + pin.numberWidth * 2 + 16;
     return _TextPointer(
-      child: Stack(
-        fit: StackFit.passthrough,
-        children: <Widget>[
-          Container(
-            color: fill,
-            padding: EdgeInsets.only(left: pinWidth, right: 10),
-            child: text,
-          ),
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: pinWidth,
-            child: DiffPinned(
-              controller: pin.horizontal,
-              child: _UnifiedPin(row: this, width: pinWidth),
+      child: DiffTextLead(
+        inset: numbersWidth,
+        trailing: 10,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: <Widget>[
+            Container(
+              color: fill,
+              padding: EdgeInsets.only(left: numbersWidth, right: 10),
+              child: _TextSlot(pin: pin, left: true, child: text),
             ),
-          ),
-        ],
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: numbersWidth,
+              child: _UnifiedNumbers(row: this),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// A unified line [row]'s pinned group, [width] wide: the grip, the gutter, the two number columns, and the 8 px blank
-/// before the text, which selects as the blank before a side-by-side cell's text does. A selection edge or a word click
-/// on the group lands at the first character shown.
-class _UnifiedPin extends StatelessWidget {
-  const _UnifiedPin({required this.row, required this.width});
+/// A unified line [row]'s number group: the grip, the gutter, the two number columns, and the 8 px blank before the
+/// text slot, which selects as the blank before a side-by-side cell's text does.
+class _UnifiedNumbers extends StatelessWidget {
+  const _UnifiedNumbers({required this.row});
 
   final _UnifiedRow row;
-  final double width;
 
   @override
   Widget build(BuildContext context) {
@@ -1023,31 +1039,28 @@ class _UnifiedPin extends StatelessWidget {
     final TextStyle code = CodeStyleScope.of(context);
     final DiffPin pin = row.view.pin;
     final Color none = colors.textMuted.withValues(alpha: 0);
-    return DiffTextLead(
-      inset: width,
-      child: Container(
-        key: const ValueKey<String>('inspector-line-pin'),
-        color: Color.alphaBlend(row.fill, InspectorDiffHunk._pinBase(colors)),
-        padding: const EdgeInsets.only(right: 8),
-        child: MouseRegion(
-          cursor: SystemMouseCursors.basic,
-          child: _NoSelect(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                row.grip,
-                if (row.gutters) SizedBox(width: InspectorDiffHunk._gutter, child: row.gutter),
-                Align(
-                  alignment: Alignment.topLeft,
-                  child: _LineNumber(pin: pin, code: code, number: row.left, ink: row.leftInk ?? none),
-                ),
-                const SizedBox(width: 8),
-                Align(
-                  alignment: Alignment.topLeft,
-                  child: _LineNumber(pin: pin, code: code, number: row.right, ink: row.rightInk ?? none),
-                ),
-              ],
-            ),
+    return Container(
+      key: const ValueKey<String>('inspector-line-pin'),
+      color: Color.alphaBlend(row.fill, InspectorDiffHunk._numbersBase(colors)),
+      padding: const EdgeInsets.only(right: 8),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.basic,
+        child: _NoSelect(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              row.grip,
+              if (row.gutters) SizedBox(width: InspectorDiffHunk._gutter, child: row.gutter),
+              Align(
+                alignment: Alignment.topLeft,
+                child: _LineNumber(pin: pin, code: code, number: row.left, ink: row.leftInk ?? none),
+              ),
+              const SizedBox(width: 8),
+              Align(
+                alignment: Alignment.topLeft,
+                child: _LineNumber(pin: pin, code: code, number: row.right, ink: row.rightInk ?? none),
+              ),
+            ],
           ),
         ),
       ),
@@ -1055,8 +1068,9 @@ class _UnifiedPin extends StatelessWidget {
   }
 }
 
-/// A unified gap row (calm-study.css `.cs-gap`): the band, then pinned the [grip], the [gutter] (a fold's checkbox)
-/// while [gutters], and the [arrows] columns. A closed [fold] is its hatch alone; every other gap row is the band.
+/// A unified gap row (calm-study.css `.cs-gap`): the band, then on an opaque backing the [grip], the [gutter] (a fold's
+/// checkbox) while [gutters], and the [arrows] columns, which stay; the [text] scrolls sideways in its slot. A closed
+/// [fold] is its hatch alone; every other gap row is the band.
 /// With [hatch] the row lies on the 135° hatch of a folded part.
 class _UnifiedGapRow extends StatelessWidget {
   const _UnifiedGapRow({
@@ -1084,7 +1098,7 @@ class _UnifiedGapRow extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final DiffPin pin = view.pin;
     final double arrowWidth = InspectorDiffHunk._arrowWidth(pin.numberWidth * 2 + 8, arrows: view.onExpand != null);
-    final double gapPin = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + arrowWidth;
+    final double gapNumbersWidth = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + arrowWidth;
     final Color fill = fold ? colors.textMuted.withValues(alpha: 0) : colors.flHover;
     final Widget band = Stack(
       fit: StackFit.passthrough,
@@ -1092,34 +1106,33 @@ class _UnifiedGapRow extends StatelessWidget {
         Container(
           height: InspectorDiffHunk._gapHeight,
           decoration: InspectorDiffHunk._band(colors).copyWith(color: fill),
-          padding: EdgeInsets.only(left: gapPin, right: 10),
+          padding: EdgeInsets.only(left: gapNumbersWidth, right: 10),
           alignment: Alignment.centerLeft,
-          child: text,
+          // The text and its buttons scroll in a slot as a line's text does: in a body narrower than them, the scroll
+          // still reaches their end.
+          child: _TextSlot(pin: pin, left: true, child: text),
         ),
         Positioned(
           left: 0,
           top: 0,
           bottom: 0,
-          width: gapPin,
-          child: DiffPinned(
-            controller: pin.horizontal,
-            child: Container(
-              key: const ValueKey<String>('inspector-line-pin'),
-              color: Color.alphaBlend(fill, InspectorDiffHunk._pinBase(colors)),
-              // The opaque backing hides the row's hatch, so a fold row repeats it here (full width, as the DS draws).
-              child: CustomPaint(
-                painter: hatch ? _FoldHatchPainter(colors.flHover) : null,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    grip,
-                    if (gutters) SizedBox(width: InspectorDiffHunk._gutter, child: gutter),
-                    SizedBox(
-                      width: arrowWidth,
-                      child: Center(child: arrows),
-                    ),
-                  ],
-                ),
+          width: gapNumbersWidth,
+          child: Container(
+            key: const ValueKey<String>('inspector-line-pin'),
+            color: Color.alphaBlend(fill, InspectorDiffHunk._numbersBase(colors)),
+            // The opaque backing hides the row's hatch, so a fold row repeats it here (full width, as the DS draws).
+            child: CustomPaint(
+              painter: hatch ? _FoldHatchPainter(colors.flHover) : null,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  grip,
+                  if (gutters) SizedBox(width: InspectorDiffHunk._gutter, child: gutter),
+                  SizedBox(
+                    width: arrowWidth,
+                    child: Center(child: arrows),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1391,20 +1404,67 @@ class _SideCellLine extends StatelessWidget {
             ),
           ),
         Expanded(
-          child: ClipRect(
-            child: DiffSideTextViewport(
-              controller: leftText ? pin.horizontal : (pin.rightHorizontal ?? pin.horizontal),
-              widths: pin.widths,
+          child: _TextSlot(
+            pin: pin,
+            left: leftText,
+            child: _CellSelectionStyle(
               left: leftText,
-              child: _CellSelectionStyle(
-                left: leftText,
-                child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks, cell: true),
-              ),
+              child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks, cell: true),
             ),
           ),
         ),
       ],
     );
+  }
+}
+
+/// A line's text slot in either layout: it keeps its place and clips [child], the line's text on the [left] or right
+/// side, which moves left by that side's horizontal scroll ([DiffSideTextViewport]).
+class _TextSlot extends StatelessWidget {
+  const _TextSlot({required this.pin, required this.left, required this.child});
+
+  final DiffPin pin;
+  final bool left;
+  final Widget child;
+
+  ScrollController? get _controller => left ? pin.horizontal : (pin.rightHorizontal ?? pin.horizontal);
+
+  @override
+  Widget build(BuildContext context) => ClipRect(
+    child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: _SlotReveal(context, _controller).focusChanged,
+      child: DiffSideTextViewport(controller: _controller, widths: pin.widths, left: left, child: child),
+    ),
+  );
+}
+
+/// Scrolls the text [slot] by its [controller] just far enough that a control focused inside it lies inside it.
+// The sideways scroll views lie over the lines, so focus traversal finds no horizontal scroll to reveal a control in
+// the slot.
+class _SlotReveal {
+  const _SlotReveal(this.slot, this.controller);
+
+  final BuildContext slot;
+  final ScrollController? controller;
+
+  void focusChanged(bool inside) {
+    final ScrollController? controller = this.controller;
+    final Rect? focused = FocusManager.instance.primaryFocus?.rect;
+    if (!inside || controller == null || !controller.hasClients || focused == null) {
+      return;
+    }
+    if (slot.findRenderObject() case final RenderBox box when box.hasSize) {
+      final Rect shown = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
+      // A control wider than the slot shows from its left edge.
+      final double by = focused.left < shown.left
+          ? focused.left - shown.left
+          : focused.right > shown.right
+          ? math.min(focused.right - shown.right, focused.left - shown.left)
+          : 0;
+      controller.jumpTo(clampDouble(controller.offset + by, 0, controller.position.maxScrollExtent));
+    }
   }
 }
 

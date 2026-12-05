@@ -14,6 +14,7 @@ import 'package:zanshin/src/features/graph/diff_word_marks.dart';
 import 'package:zanshin/src/features/graph/inspector_check_reveal.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart' show HunkPartPicked, InspectorPartSource;
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart';
+import 'package:zanshin/src/features/graph/inspector_flat_button.dart' show InspectorFlatButton;
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin/src/features/window/window_zoom_box.dart' show WindowZoomBox;
 import 'package:zanshin/src/l10n/strings.dart';
@@ -1019,6 +1020,71 @@ void main() {
         expect(find.bySemanticsIdentifier('inspector-unchanged-all'), findsOneWidget);
         expect(find.bySemanticsLabel('Show 7 lines'), findsOneWidget);
         expect(find.bySemanticsLabel('Show 20 lines below'), findsOneWidget);
+      }
+    });
+
+    testWidgets('scrolled sideways by 100, a gap row\'s text and Show all move with the lines unified and keep their '
+        'place side by side, and a conflict header\'s text moves inside its padding (both layouts)', (tester) async {
+      const header = '<<<<<<< conflict';
+      final gaps = FileDiff(
+        path: 'src/main.rs',
+        kind: FileChangeKind.modified,
+        fromPath: null,
+        binary: false,
+        modeChange: false,
+        sections: const <HunkKey>[],
+        hunks: <Hunk>[
+          _hunk(
+            <HunkLine>[
+              for (var n = 1; n <= 7; n++) _line('${'$n'.padLeft(5)} ${'$n'.padLeft(4)}|c$n ${'x' * 200}'),
+              _line('#         |$header'),
+              _line('~   8    8|[-a-]{+b+}'),
+            ],
+            before: (start: 0, end: 8),
+          ),
+          _hunk(
+            <HunkLine>[
+              for (var n = 16; n <= 24; n++) _line('${'$n'.padLeft(5)} ${'$n'.padLeft(4)}|c$n'),
+            ],
+            before: (start: 15, end: 24),
+          ),
+        ],
+        removed: 1,
+        added: 1,
+        fingerprint: 'g',
+        leftLineCount: 120,
+      );
+      final Finder unchanged = find.byKey(const ValueKey<String>('inspector-unchanged-text'));
+      final Finder all = find.bySemanticsIdentifier('inspector-unchanged-all');
+      for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+        await tester.pumpWidget(gapView(gaps, read: (s, e) async => lines(s, e), layout: layout));
+        expect(unchanged, findsNWidgets(2), reason: '$layout');
+        expect(all, findsOneWidget, reason: '$layout');
+        List<Rect> places() => <Rect>[
+          tester.getRect(unchanged.first),
+          tester.getRect(unchanged.last),
+          tester.getRect(all),
+        ];
+        final List<Rect> before = places();
+        final ScrollController horizontal = tester
+            .widget<ZsScrollArea>(find.byType(ZsScrollArea))
+            .horizontalController!;
+        expect(horizontal.position.maxScrollExtent, greaterThan(100), reason: '$layout');
+        horizontal.jumpTo(100);
+        await tester.pump();
+        // Unified a gap row's text scrolls in its slot, so a row wider than the body still shows its buttons.
+        final double moved = layout == DiffLayoutSetting.unified ? 100 : 0;
+        expect(places(), <Rect>[for (final Rect r in before) r.shift(Offset(-moved, 0))], reason: '$layout: gap rows');
+        final Finder text = find.text(header);
+        final double rowLeft = tester.getRect(find.ancestor(of: text, matching: find.byType(DiffTextLead)).first).left;
+        final Rect clip = tester.getRect(find.ancestor(of: text, matching: find.byType(ClipRect)).first);
+        expect(
+          clip.left - rowLeft,
+          layout == DiffLayoutSetting.unified ? 10 : 8,
+          reason: '$layout: the header\'s padding',
+        );
+        expect(tester.getTopLeft(text).dx, closeTo(clip.left - 100, .01), reason: '$layout: the header\'s text moves');
+        await tester.pumpWidget(const SizedBox.shrink());
       }
     });
 
@@ -3372,10 +3438,11 @@ void main() {
       (tester) async {
         const letters = 'abcdefghijklmnopqrstuvwxyz0123456789';
         final text = '$letters${'.' * 80}';
-        // Side by side, besides the blank, the cell's padding left of the number, and a conflict header's cell, whose
-        // padding is its blank.
+        // Side by side, besides the blank, the cell's padding left of the number; in both layouts a conflict header,
+        // whose padding is its blank.
         for (final (DiffLayoutSetting layout, String kind, bool padding) in const [
           (DiffLayoutSetting.unified, ' ', false),
+          (DiffLayoutSetting.unified, '#', false),
           (DiffLayoutSetting.sideBySide, ' ', false),
           (DiffLayoutSetting.sideBySide, ' ', true),
           (DiffLayoutSetting.sideBySide, '#', false),
@@ -3404,7 +3471,8 @@ void main() {
           // Four characters scroll out of view; the fifth starts where the text is shown.
           horizontalOf(tester).jumpTo(glyph(4).left - glyph(0).left);
           await tester.pump();
-          final double shown = layout == DiffLayoutSetting.unified
+          // Unified, a line's text shows right of its numbers; a header has none.
+          final double shown = layout == DiffLayoutSetting.unified && kind != '#'
               ? tester
                     .getRect(
                       find.descendant(
@@ -3503,7 +3571,7 @@ void main() {
       }
 
       testWidgets(
-        'a drag that ends on the pinned numbers or left of a cell\'s text ends at the first character shown',
+        'a drag that ends on a line\'s numbers or left of its slot\'s clip ends at the first character shown',
         (tester) async {
           // Unified, the end on the numbers; side by side, in the blank before the text and in the cell's padding.
           for (final (DiffLayoutSetting layout, bool padding) in const [
@@ -3535,8 +3603,8 @@ void main() {
       );
 
       testWidgets(
-        'side by side, a drag from or to a cell\'s right padding, or a double click there, stops at the last character '
-        'shown (both cells)',
+        'a drag from or to a line\'s right padding, or a double click there, stops at the last character shown '
+        '(unified, a line and a conflict header, and both side-by-side cells)',
         (tester) async {
           // The right cell's line is new, beside a short old line: a long left line would run on under the right cell.
           final FileDiff changed = _file(
@@ -3544,30 +3612,49 @@ void main() {
               _hunk(<HunkLine>[_line('-   1     |x'), _line('+        1|$text')]),
             ],
           );
-          for (final left in const [true, false]) {
-            await tester.pumpWidget(_ZoomedDiff(diff: left ? diff : changed, layout: DiffLayoutSetting.sideBySide));
-            final Finder line = find.text(text).first;
+          // Unified the slot is wider than a cell: a longer first word still runs on past its clip.
+          final unifiedText = '${letters * 3}${'.' * 80}';
+          for (final (DiffLayoutSetting layout, String kind, bool left) in const [
+            (DiffLayoutSetting.unified, ' ', true),
+            (DiffLayoutSetting.unified, '#', true),
+            (DiffLayoutSetting.sideBySide, ' ', true),
+            (DiffLayoutSetting.sideBySide, ' ', false),
+          ]) {
+            final unified = layout == DiffLayoutSetting.unified;
+            final content = unified ? unifiedText : text;
+            final FileDiff shownDiff = unified
+                ? _file(
+                    hunks: <Hunk>[
+                      _hunk(<HunkLine>[_line('$kind   1    1|$content')]),
+                    ],
+                  )
+                : left
+                ? diff
+                : changed;
+            final reason = '$layout, kind "$kind", left: $left';
+            await tester.pumpWidget(_ZoomedDiff(diff: shownDiff, layout: layout));
+            final Finder line = find.text(content).first;
             final double clip = tester.getRect(find.ancestor(of: line, matching: find.byType(ClipRect)).first).right;
             // The first character that runs past the clip; scrolled so it is the last one shown, wholly. The next one
             // is wholly hidden, and its right edge is the boundary nearest a press 7 px into the padding.
-            final int last = List<int>.generate(text.length, (i) => i).firstWhere(
+            final int last = List<int>.generate(content.length, (i) => i).firstWhere(
               (i) => glyphOf(tester, line, i).right > clip,
             );
             horizontalOf(tester).jumpTo(glyphOf(tester, line, last).right - clip);
             await tester.pump();
-            expect(glyphOf(tester, line, last).right, closeTo(clip, .01), reason: 'left: $left');
+            expect(glyphOf(tester, line, last).right, closeTo(clip, .01), reason: reason);
             final double middle = glyphOf(tester, line, last).center.dy;
             final padding = Offset(clip + 7, middle);
             final shown = Offset(glyphOf(tester, line, last - 6).left + 1, middle);
             await drag(tester, padding, shown);
-            expect(await copy(tester), text.substring(last - 6, last + 1), reason: 'from the padding, left: $left');
+            expect(await copy(tester), content.substring(last - 6, last + 1), reason: 'from the padding, $reason');
             await tester.pump(const Duration(seconds: 1));
             await drag(tester, shown, padding);
-            expect(await copy(tester), text.substring(last - 6, last + 1), reason: 'to the padding, left: $left');
+            expect(await copy(tester), content.substring(last - 6, last + 1), reason: 'to the padding, $reason');
             await tester.pump(const Duration(seconds: 1));
             // The word `abc…789` runs on past the clip; its first character is partly shown at the left.
             await click(tester, padding, 2);
-            expect(await copy(tester), text.substring(0, last + 1), reason: 'double click, left: $left');
+            expect(await copy(tester), content.substring(0, last + 1), reason: 'double click, $reason');
             await tester.pumpWidget(const SizedBox.shrink());
           }
         },
@@ -3808,24 +3895,28 @@ void main() {
       );
 
       testWidgets(
-        'side by side, scrolled sideways, a point anywhere in a cell\'s text slot hits the cell\'s text, the sides '
-        'together or apart',
+        'scrolled sideways, a point anywhere in a line\'s text slot hits its text: unified, and side by side in each '
+        'cell, the sides together or apart',
         (tester) async {
           // The hit sampling of every cell runs, so the failure names all misses.
           final failures = <String>[];
-          for (final together in const [true, false]) {
-            await tester.pumpWidget(
-              _ZoomedDiff(diff: diff, layout: DiffLayoutSetting.sideBySide, scrollTogether: together),
-            );
+          for (final (DiffLayoutSetting layout, bool together) in const [
+            (DiffLayoutSetting.unified, true),
+            (DiffLayoutSetting.sideBySide, true),
+            (DiffLayoutSetting.sideBySide, false),
+          ]) {
+            await tester.pumpWidget(_ZoomedDiff(diff: diff, layout: layout, scrollTogether: together));
             final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
             for (final scroll in <ScrollController>[area.horizontalController!, ?area.trailingHorizontalController]) {
               scroll.jumpTo(100);
             }
             await tester.pump();
             final Finder shown = find.text(text);
-            expect(shown, findsNWidgets(2), reason: 'together: $together');
-            for (var cell = 0; cell < 2; cell++) {
-              final reason = 'together: $together, cell $cell';
+            // Unified the line shows once, side by side in both cells.
+            final cells = layout == DiffLayoutSetting.unified ? 1 : 2;
+            expect(shown, findsNWidgets(cells), reason: '$layout, together: $together');
+            for (var cell = 0; cell < cells; cell++) {
+              final reason = '$layout, together: $together, cell $cell';
               final RenderParagraph paragraph = tester.renderObject(
                 find.descendant(of: shown.at(cell), matching: find.byType(RichText)),
               );
@@ -3872,7 +3963,7 @@ void main() {
       testWidgets(
         'a double click on a shown word, dragged into the blank before the text, stops at the first character shown',
         (tester) async {
-          // `abcdefgh` runs on under the pin or the clip; the drag goes by word from `ijkl`.
+          // `abcdefgh` runs on past the slot's clip, behind the numbers or the blank; the drag goes by word from `ijkl`.
           final content = 'abcdefgh ijkl${'.' * 120}';
           for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
             final ({double shown, Finder line, double middle}) at = await scrolledFour(tester, layout, content);
@@ -4078,7 +4169,8 @@ void main() {
     );
 
     testWidgets(
-      'side by side, a sideways scroll during a held drag: a cell the drag reaches later is selected from its start',
+      'a sideways scroll during a held drag: a line or cell the drag reaches later is selected from its start (both '
+      'layouts)',
       (tester) async {
         String left(int n) => 'old $n${'.' * 90}';
         String right(int n) => 'new $n${'.' * 90}';
@@ -4092,44 +4184,52 @@ void main() {
         );
         RenderParagraph paragraph(String text) =>
             tester.renderObject(find.descendant(of: find.text(text), matching: find.byType(RichText)));
-        await tester.pumpWidget(_ZoomedDiff(diff: changed, layout: DiffLayoutSetting.sideBySide, zoom: 1.1));
-        final RenderParagraph pressed = paragraph(left(2));
-        // Index 15 lands on a dot past "old 2".
-        final TextBox glyph = pressed
-            .getBoxesForSelection(const TextSelection(baseOffset: 15, extentOffset: 16))
-            .single;
-        final Offset from = pressed.localToGlobal(Offset(glyph.left + 1, (glyph.top + glyph.bottom) / 2));
-        final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
-        addTearDown(mouse.removePointer);
-        await tester.pump();
-        // The drag starts inside the pressed cell, before the scroll, so it never touches row 2's right cell yet.
-        final Offset dragged = from - const Offset(20, 0);
-        await mouse.moveTo(dragged);
-        await tester.pump();
-        final ScrollController horizontal = horizontalOf(tester);
-        // 30 points of overshoot put row 2's right text clearly under the press point (the precondition below checks it).
-        final double d = paragraph(right(2)).localToGlobal(Offset.zero).dx - from.dx + 30;
-        expect(d, lessThan(horizontal.position.maxScrollExtent));
-        horizontal.jumpTo(d);
-        await tester.pump();
-        // Without this the unshifted replay of the start edge would land left of the right text and still pass.
-        expect(
-          paragraph(right(2)).localToGlobal(Offset.zero).dx,
-          lessThan(from.dx),
-          reason: "row 2's right text starts left of the press point",
-        );
-        final RenderParagraph target = paragraph(left(4));
-        final to = Offset(from.dx, target.localToGlobal(Offset(0, target.size.height / 2)).dy);
-        for (var i = 1; i <= 10; i++) {
-          await mouse.moveTo(Offset.lerp(dragged, to, i / 10)!);
+        for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+          final sides = layout == DiffLayoutSetting.sideBySide;
+          await tester.pumpWidget(_ZoomedDiff(diff: changed, layout: layout, zoom: 1.1));
+          final RenderParagraph pressed = paragraph(left(2));
+          // Index 15 lands on a dot past "old 2".
+          final TextBox glyph = pressed
+              .getBoxesForSelection(const TextSelection(baseOffset: 15, extentOffset: 16))
+              .single;
+          final Offset from = pressed.localToGlobal(Offset(glyph.left + 1, (glyph.top + glyph.bottom) / 2));
+          final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
           await tester.pump();
+          // The drag starts inside the pressed cell, before the scroll, so it never touches row 2's right cell yet.
+          final Offset dragged = from - const Offset(20, 0);
+          await mouse.moveTo(dragged);
+          await tester.pump();
+          final ScrollController horizontal = horizontalOf(tester);
+          // Side by side, 30 points of overshoot put row 2's right text clearly under the press point (the
+          // precondition below checks it). Unified, the lines below the pressed one move by as much.
+          final double d = sides ? paragraph(right(2)).localToGlobal(Offset.zero).dx - from.dx + 30 : 60;
+          expect(d, lessThan(horizontal.position.maxScrollExtent), reason: '$layout');
+          horizontal.jumpTo(d);
+          await tester.pump();
+          // Without this the unshifted replay of the start edge would land left of the right text and still pass.
+          if (sides) {
+            expect(
+              paragraph(right(2)).localToGlobal(Offset.zero).dx,
+              lessThan(from.dx),
+              reason: "row 2's right text starts left of the press point",
+            );
+          }
+          final RenderParagraph target = paragraph(left(4));
+          final to = Offset(from.dx, target.localToGlobal(Offset(0, target.size.height / 2)).dy);
+          for (var i = 1; i <= 10; i++) {
+            await mouse.moveTo(Offset.lerp(dragged, to, i / 10)!);
+            await tester.pump();
+          }
+          await mouse.up();
+          await mouse.removePointer();
+          await tester.pump();
+          final String copied = (await copy(tester)) ?? '';
+          // The selection starts where the press was, and row 3 is whole. Side by side, the drag started on the left:
+          // the copy holds the left side's lines only.
+          expect(copied, startsWith('${left(2).substring(15)}\n${left(3)}\nold 4'), reason: '$layout: "$copied"');
+          expect(copied, isNot(contains('new')), reason: '$layout: "$copied"');
+          await tester.pumpWidget(const SizedBox.shrink());
         }
-        await mouse.up();
-        await tester.pump();
-        final String copied = (await copy(tester)) ?? '';
-        // The drag started on the left: the copy holds the left side's lines only.
-        expect(copied, startsWith('${left(2).substring(15)}\n${left(3)}\nold 4'), reason: '"$copied"');
-        expect(copied, isNot(contains('new')), reason: '"$copied"');
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
@@ -4211,6 +4311,130 @@ void main() {
 
       await tester.pumpWidget(_ZoomedDiff(diff: newFile(2), layout: DiffLayoutSetting.sideBySide));
       expect(horizontalOf(tester).position.maxScrollExtent, 0, reason: 'short lines: nothing to scroll');
+    });
+
+    testWidgets('unified: a long line\'s text moves by the scroll, the numbers stay; at the end the widest line\'s end '
+        'meets its clip, 10 px before the row\'s end', (tester) async {
+      final short = 'old ${'a' * 60}';
+      final long = 'new ${'b' * 90}';
+      final FileDiff lines = _file(
+        hunks: <Hunk>[
+          _hunk(<HunkLine>[
+            _line('-   7     |$short'),
+            _line('+        9|$long'),
+          ]),
+        ],
+      );
+      await tester.pumpWidget(_ZoomedDiff(diff: lines, layout: DiffLayoutSetting.unified));
+      final ScrollController horizontal = horizontalOf(tester);
+      final double extent = horizontal.position.maxScrollExtent;
+      expect(extent, greaterThan(40));
+      Offset at(String text) => tester.getTopLeft(find.text(text));
+      final Offset longBefore = at(long);
+      final Offset sevenBefore = at('7');
+      final Offset nineBefore = at('9');
+      horizontal.jumpTo(40);
+      await tester.pump();
+      expect(at(long), longBefore - const Offset(40, 0));
+      expect(at('7'), sevenBefore, reason: 'the old number stays');
+      expect(at('9'), nineBefore, reason: 'the new number stays');
+      horizontal.jumpTo(extent);
+      await tester.pump();
+      final double rowRight = tester.getRect(_rowOf(long, DiffLayoutSetting.unified)).right;
+      expect(tester.getRect(find.text(long)).right, closeTo(rowRight - 10, 1), reason: 'the widest line ends there');
+      final Rect clip = tester.getRect(find.ancestor(of: find.text(long), matching: find.byType(ClipRect)).first);
+      expect(clip.right, closeTo(rowRight - 10, 1), reason: 'its clip');
+      final double numbersRight = tester
+          .getRect(
+            find.descendant(
+              of: _rowOf(long, DiffLayoutSetting.unified),
+              matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
+            ),
+          )
+          .right;
+      expect(clip.left, closeTo(numbersRight, .01), reason: 'the clip starts where the numbers end');
+    });
+
+    testWidgets('a switch between unified and side by side, the sides together or apart, keeps the sideways offset', (
+      tester,
+    ) async {
+      final FileDiff long = _file(
+        hunks: <Hunk>[
+          _hunk(<HunkLine>[
+            _line('-   7     |old ${'a' * 90}'),
+            _line('+        9|new ${'b' * 90}'),
+          ]),
+        ],
+      );
+      for (final together in const [true, false]) {
+        Widget shown(DiffLayoutSetting layout) => _ZoomedDiff(diff: long, layout: layout, scrollTogether: together);
+        await tester.pumpWidget(shown(DiffLayoutSetting.unified));
+        horizontalOf(tester).jumpTo(40);
+        await tester.pump();
+        await tester.pumpWidget(shown(DiffLayoutSetting.sideBySide));
+        await tester.pump();
+        final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
+        expect(
+          <double?>[area.horizontalController!.offset, area.trailingHorizontalController?.offset],
+          <double?>[40, if (together) null else 40],
+          reason: 'unified to side by side, together: $together',
+        );
+        await tester.pumpWidget(shown(DiffLayoutSetting.unified));
+        await tester.pump();
+        expect(horizontalOf(tester).offset, 40, reason: 'side by side to unified, together: $together');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    testWidgets(
+      'unified, a drag that starts on the mode row right of the middle and ends on a line copies the lines selected',
+      (tester) async {
+        final FileDiff mode = _file(
+          modeChange: true,
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[for (var n = 1; n <= 4; n++) _line('+        $n|line $n')]),
+          ],
+        );
+        await tester.pumpWidget(_ZoomedDiff(diff: mode, layout: DiffLayoutSetting.unified));
+        final Rect note = tester.getRect(find.byKey(const ValueKey<String>('inspector-diff-note')));
+        final Rect body = tester.getRect(find.byType(DiffSelectionContent));
+        final from = Offset(body.center.dx + 40, note.center.dy);
+        expect(note.contains(from), isTrue, reason: 'the start is on the mode row');
+        await drag(tester, from, tester.getRect(find.text('line 3')).centerRight + const Offset(20, 0));
+        expect(numbers((await copy(tester)) ?? ''), <int>[1, 2, 3]);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets('unified, focus on a gap row\'s Show past the body\'s edge scrolls it into its slot', (tester) async {
+      // 300 wide, the whitespace gap row's text and its Show run past the body's right edge.
+      await tester.pumpWidget(
+        _ZoomedDiff(
+          diff: _textFieldFile(),
+          ignoring: _textFieldIgnoring(),
+          layout: DiffLayoutSetting.unified,
+          width: 300,
+        ),
+      );
+      final Finder show = find.bySemanticsIdentifier('inspector-gap-show');
+      Rect clip() => tester.getRect(find.ancestor(of: show, matching: find.byType(ClipRect)).first);
+      // Rect.contains leaves out the right edge, and the slot scrolls Show just up to it.
+      bool inside() => clip().expandToInclude(tester.getRect(show)) == clip();
+      expect(inside(), isFalse, reason: 'Show starts past the clip');
+      // The test host binds no Tab traversal, so the button's own focus node takes the focus as Tab would.
+      final FocusNode node =
+          tester
+                .widget<FocusableActionDetector>(
+                  find.descendant(
+                    of: find.ancestor(of: show, matching: find.byType(InspectorFlatButton)).first,
+                    matching: find.byType(FocusableActionDetector),
+                  ),
+                )
+                .focusNode!
+            ..requestFocus();
+      await tester.pump();
+      expect(node.hasPrimaryFocus, isTrue, reason: 'Show has the focus');
+      expect(inside(), isTrue, reason: 'Show lies inside its slot');
     });
 
     testWidgets('a horizontal wheel and Shift + wheel below the last line scroll sideways (both layouts)', (
@@ -5559,7 +5783,7 @@ Finder _rowOf(String text, DiffLayoutSetting layout) => find
 bool _lit(WidgetTester tester, String text, [DiffLayoutSetting layout = DiffLayoutSetting.unified]) =>
     (_stripOf(tester, _rowOf(text, layout))?.pick.a ?? 0) > 0;
 
-/// [diff] in a 420 wide view, 300 high when [bounded] (else in a vertical scroll, as the operation view), in a window
+/// [diff] in a view [width] wide (420), 300 high when [bounded] (else in a vertical scroll, as the operation view), in a window
 /// zoomed by [zoom] (Story 10.52).
 class _ZoomedDiff extends StatelessWidget {
   const _ZoomedDiff({
@@ -5571,11 +5795,13 @@ class _ZoomedDiff extends StatelessWidget {
     this.ignoring,
     this.scrollTogether = true,
     this.partPicked,
+    this.width = 420,
   });
 
   final FileDiff diff;
   final DiffLayoutSetting layout;
   final double zoom;
+  final double width;
   final bool bounded;
   final bool wordMarks;
   final bool scrollTogether;
@@ -5589,7 +5815,7 @@ class _ZoomedDiff extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Widget view = SizedBox(
-      width: 420,
+      width: width,
       height: bounded ? 300 : null,
       child: InspectorDiffView(
         path: 'src/main.rs',

@@ -49,10 +49,9 @@ typedef HunkLineSide = int? Function(HunkLine line);
 /// Story 10.39: the bar's path shows the name first and its folder dimmed; with [copyPath] a click copies the absolute
 /// path. With [lineMenu] a right-click on a line (either layout) opens its context menu in place of the selection's.
 ///
-/// **Scrolling** (Stories 10.38, 10.52). One horizontal scroll covers the whole diff area in both layouts, below the
-/// last line too. Unified, the lines of the whole file scroll sideways as one unit, every line as wide as the widest;
-/// the number columns stay in view ([DiffPin]). Side by side, the rows stay in view and each cell's text scrolls by the
-/// same offset, its number stays; the extent is the widest cell text's overflow. With [scrollTogether] off, side by
+/// **Scrolling**. One horizontal scroll covers the whole diff area in both layouts, below the last line too. The rows
+/// stay in view and each line's text scrolls by the same offset inside its clipped slot, the numbers stay ([DiffPin]);
+/// the extent is the widest text's overflow of its slot. With [scrollTogether] off, side by
 /// side each half scrolls on its own: a wheel, Shift + wheel or trackpad pan over a half moves only that side's texts,
 /// each side reaches as far as its own widest text overflows, and the bottom bar splits in two. With a bounded height
 /// (the inspector) the body fills it and scrolls both ways in one [ZsScrollArea]; with an unbounded one (the Undo
@@ -1282,16 +1281,16 @@ class DiffPin {
     this.widths,
   });
 
-  /// The file's horizontal scroll: unified pins the number columns against it, side by side moves each cell's text
-  /// with it (with [rightHorizontal] only the left side's); null when the lines do not scroll (nothing moves).
+  /// The file's horizontal scroll: each line's text moves with it inside its slot, in both layouts (with
+  /// [rightHorizontal] only the left side's); null when the lines do not scroll (nothing moves).
   final ScrollController? horizontal;
 
   /// Side by side with the sides scrolling apart, the right side's horizontal scroll; null: the right side follows
   /// [horizontal].
   final ScrollController? rightHorizontal;
 
-  /// Side by side with the sides scrolling apart, where each cell reports how far its text overflows it; null
-  /// otherwise.
+  /// Unified, or side by side with the sides scrolling apart, where each text slot reports how far its text overflows
+  /// it; null otherwise.
   final DiffSideWidths? widths;
 
   /// A number column's width in digits.
@@ -1691,6 +1690,9 @@ class _DiffBody extends StatefulWidget {
   /// Whether the sides scroll apart: side by side with "Scroll sides together" off.
   bool get _apart => layout == DiffLayoutSetting.sideBySide && !scrollTogether;
 
+  /// Whether the sideways scroll views lie over the lines ([DiffSideScrolls]): unified, or the sides apart.
+  bool get _overlay => layout == DiffLayoutSetting.unified || _apart;
+
   @override
   State<_DiffBody> createState() => _DiffBodyState();
 }
@@ -1701,7 +1703,7 @@ class _DiffBodyState extends State<_DiffBody> {
   @override
   void didUpdateWidget(_DiffBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget._apart != oldWidget._apart) {
+    if (widget.layout != oldWidget.layout || widget._apart != oldWidget._apart) {
       _body.restartHorizontal();
     }
     _body.follow(
@@ -1737,7 +1739,7 @@ class _DiffBodyController extends ChangeNotifier {
   // Moves the vertical scroll view with its position when a mode switch rebuilds the scroll views around it.
   final GlobalKey verticalKey = GlobalKey();
 
-  /// Each side's widest overflow while the sides scroll apart.
+  /// Each side's widest overflow while the scroll views lie over the lines (unified, or the sides apart).
   final widths = DiffSideWidths();
 
   final menu = ZsMenuController();
@@ -1772,18 +1774,21 @@ class _DiffBodyController extends ChangeNotifier {
   /// The right side's horizontal scroll while the sides scroll apart.
   ScrollController get rightHorizontal => _rightHorizontal;
 
-  /// The pin of the lines, [digits] wide in number columns of [numberWidth]; [apart]: the sides scroll apart.
-  DiffPin pin({required bool apart, required int digits, required double numberWidth}) => DiffPin(
-    horizontal: _horizontal,
-    rightHorizontal: apart ? _rightHorizontal : null,
-    widths: apart ? widths : null,
-    digits: digits,
-    numberWidth: numberWidth,
-  );
+  /// The pin of the lines, [digits] wide in number columns of [numberWidth]; [apart]: the sides scroll apart;
+  /// [overlay]: the scroll views lie over the lines and take their extent from the texts' overflow.
+  DiffPin pin({required bool apart, required bool overlay, required int digits, required double numberWidth}) =>
+      DiffPin(
+        horizontal: _horizontal,
+        rightHorizontal: apart ? _rightHorizontal : null,
+        widths: overlay ? widths : null,
+        digits: digits,
+        numberWidth: numberWidth,
+      );
 
-  /// The sides start or stop scrolling apart, which puts the horizontal scrolls on other scroll views: both start anew
-  /// at the right side's offset, which is the shared one while the sides scroll together. Turning together on brings
-  /// the left side to the right one (inside the shared extent); turning it off keeps both where they were.
+  /// The layout changes or the sides start or stop scrolling apart, which puts the horizontal scrolls on other scroll
+  /// views: both start anew at the right side's offset while it has a scroll view (the sides apart), else at the left
+  /// one's, the only one. Turning together on brings the left side to the right one (inside the shared extent); turning
+  /// it off keeps both where they were.
   void restartHorizontal() {
     final ScrollController left = _horizontal;
     final ScrollController right = _rightHorizontal;
@@ -2036,7 +2041,12 @@ class _DiffBodyLines extends StatelessWidget {
               controller: controller,
               rows: rows,
               shown: shown,
-              pin: controller.pin(apart: widget._apart, digits: digits, numberWidth: numberWidth),
+              pin: controller.pin(
+                apart: widget._apart,
+                overlay: widget._overlay,
+                digits: digits,
+                numberWidth: numberWidth,
+              ),
               colors: colors,
               onLineMenu: lineMenu == null
                   ? null
@@ -2202,9 +2212,9 @@ class _DiffHunkColumn extends StatelessWidget {
 }
 
 /// [_DiffBody]'s [lines] under its mode note, in the selection and the scroll views: one horizontal scroll covers the
-/// whole area in both layouts, below the last line too; the vertical one (bounded only) sits inside it. Side by side
-/// the rows stay in view and only each cell's text follows; with the sides apart each half's scroll moves only its
-/// side's texts ([DiffSideScrolls]).
+/// whole area in both layouts, below the last line too; the vertical one (bounded only) sits inside it. The rows stay
+/// in view and only each line's text follows. Unified, and with the sides apart, the scroll views lie over the lines
+/// ([DiffSideScrolls]), apart one over each half, which moves only its side's texts.
 class _DiffScrollContent extends StatelessWidget {
   const _DiffScrollContent({
     required this.body,
@@ -2220,36 +2230,26 @@ class _DiffScrollContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unified = body.layout == DiffLayoutSetting.unified;
     final ScrollController horizontal = controller.horizontal;
     final Widget? mode = body.mode;
-    // Unified, the mode row stays in view at the viewport's width while the lines scroll sideways.
-    final Widget? modeRow = unified && mode != null
-        ? Align(
-            alignment: Alignment.centerLeft,
-            child: SizedBox(
-              width: viewport,
-              child: DiffPinned(controller: horizontal, child: mode),
-            ),
-          )
-        : mode;
     final selectable = DiffSelectionContent(
-      child: modeRow == null
+      child: mode == null
           ? lines
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[modeRow, lines]),
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[mode, lines]),
     );
     final Widget content = body.bounded ? _DiffVerticalScroll(controller: controller, child: selectable) : selectable;
     final ScrollController? right = body._apart ? controller.rightHorizontal : null;
     return DiffSelectionScope(
       controllers: <ScrollController>[controller.vertical, horizontal, ?right],
-      textScroll: unified ? null : horizontal,
+      textScroll: horizontal,
       rightTextScroll: right,
+      sides: body.layout == DiffLayoutSetting.sideBySide,
       child: ZsScrollArea(
         controller: controller.vertical,
         horizontalController: horizontal,
         trailingHorizontalController: right,
         identifier: body.bounded ? 'inspector-diff-body' : null,
-        child: right != null
+        child: body._overlay
             ? DiffSideScrolls(
                 content: content,
                 left: horizontal,
@@ -2262,8 +2262,7 @@ class _DiffScrollContent extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 child: _DiffWidthBox(
                   viewport: viewport,
-                  halve: !unified,
-                  child: unified ? content : DiffPinned(controller: horizontal, child: content),
+                  child: DiffPinned(controller: horizontal, child: content),
                 ),
               ),
       ),
@@ -2284,43 +2283,30 @@ class _DiffVerticalScroll extends StatelessWidget {
       SingleChildScrollView(key: controller.verticalKey, controller: controller.vertical, child: child);
 }
 
-/// The lines' width across the horizontal scroll (Story 10.52). Unified ([halve] false) lays them out at the wider of
-/// [viewport] and their widest line. Side by side ([halve]) lays them out at [viewport] and is wider by half their
-/// overflow: a row is the lead and two equal cells, so its widest intrinsic width is the lead plus twice the widest
-/// cell, and the widest cell's text overflows its laid-out cell by exactly that half.
+/// The side-by-side lines' width across the horizontal scroll with the sides together: it lays them out at [viewport]
+/// and is wider by half their overflow: a row is the lead and two equal cells, so its widest intrinsic width is the
+/// lead plus twice the widest cell, and the widest cell's text overflows its laid-out cell by exactly that half.
 class _DiffWidthBox extends SingleChildRenderObjectWidget {
-  const _DiffWidthBox({required this.viewport, required this.halve, required super.child});
+  const _DiffWidthBox({required this.viewport, required super.child});
 
   final double viewport;
-  final bool halve;
 
   @override
-  _RenderDiffWidthBox createRenderObject(BuildContext context) => _RenderDiffWidthBox(viewport: viewport, halve: halve);
+  _RenderDiffWidthBox createRenderObject(BuildContext context) => _RenderDiffWidthBox(viewport: viewport);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderDiffWidthBox renderObject) => renderObject
-    ..viewport = viewport
-    ..halve = halve;
+  void updateRenderObject(BuildContext context, _RenderDiffWidthBox renderObject) => renderObject.viewport = viewport;
 }
 
 class _RenderDiffWidthBox extends RenderProxyBox {
-  _RenderDiffWidthBox({required this._viewport, required this._halve});
+  _RenderDiffWidthBox({required this._viewport});
 
   double _viewport;
-  bool _halve;
 
   double get viewport => _viewport;
   set viewport(double value) {
     if (value != _viewport) {
       _viewport = value;
-      markNeedsLayout();
-    }
-  }
-
-  bool get halve => _halve;
-  set halve(bool value) {
-    if (value != _halve) {
-      _halve = value;
       markNeedsLayout();
     }
   }
@@ -2360,11 +2346,7 @@ class _RenderDiffWidthBox extends RenderProxyBox {
   /// The child's width and the box's at [height].
   ({double child, double box}) _widths(double height) {
     final double widest = child?.getMaxIntrinsicWidth(height) ?? 0;
-    if (_halve) {
-      return (child: _viewport, box: _viewport + math.max(0, widest - _viewport) / 2);
-    }
-    final double width = math.max(_viewport, widest);
-    return (child: width, box: width);
+    return (child: _viewport, box: _viewport + math.max(0, widest - _viewport) / 2);
   }
 
   BoxConstraints _childConstraints(BoxConstraints constraints, double width) =>
