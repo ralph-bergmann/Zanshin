@@ -3,7 +3,7 @@ title: 'The text pointer covers all of a diff line''s text area'
 type: bugfix
 ticket: '39'
 created: '2026-12-05'
-status: built
+status: done
 baseline_revision: '745f565d094b5b11c94489d48f64445c0defdf23'
 route: oneshot
 route_source: auto
@@ -26,6 +26,11 @@ deferred:
       The ticket asks for the hit test in the running app (VM evaluate or Computer Use). This unattended run starts no
       app; the widget test hovers every one of these spots with a real mouse pointer.
     severity: low
+    resolved: >-
+      2026-12-05 — record: checked by the story loop in the running app (hit test through the VM, long and short
+      lines): side by side together scrolled 100, apart scrolled 150 / 60, and unified scrolled 60 show the text
+      pointer without a gap from the blank after the number to the cell's right edge; the arrow over the numbers
+      and the divider.
   - summary: >-
       Question for Ralph: should the 8 px left padding before a side-by-side line number show the text pointer too? A
       drag from it selects (from the first character shown), but it lies left of the number, which keeps the arrow.
