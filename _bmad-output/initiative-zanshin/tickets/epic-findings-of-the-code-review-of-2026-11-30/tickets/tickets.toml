@@ -1320,3 +1320,40 @@ hitl = false
 risk = "low"
 refine = false
 notes = ["Decided (Ralph, 2026-12-05): both are defects; the scroll bar must not disappear on a sync switch."]
+
+[[entry]]
+id = 39
+type = "story"
+title = "The text pointer covers all of a diff line's text area [fix] [UI]"
+description = '''
+*(Added 2026-12-05, Ralph — found while checking Story 14.38 in the running app.)*
+
+**Motivation.** Over a diff line's text, the mouse pointer is the arrow near a cell's right edge and turns into the text pointer only further left. A user reads the arrow as "nothing to select here", although a drag there selects. The text pointer comes from Flutter's `Text` (a `MouseRegion` over its own box when a selection registrar is present); the diff code sets no text cursor of its own.
+
+Measured in the running app (side by side, sides together, scrolled sideways; scratch repo; `RendererBinding.hitTestInView` along each row, the first `MouseTrackerAnnotation` with a cursor; logical px, the left cell's clip ends near x 2171, the right text starts near 2206):
+- Row 3, one long line on both sides: arrow 1534, text 1598, **arrow from 2068** to 2206, text from 2206. About 100 px of the left text that is shown, and the padding, show the arrow.
+- Row 1, `short context line` on both sides, scrolled wholly out of view (the cells look empty): **text pointer over 1598–1670 and 2206–2278**, blank cells.
+- The 8 px blank between the line number and the text is partly the arrow, although a drag from it selects (Story 14.36).
+So the text pointer's area does not follow the text as scrolled sideways, and it stops at the text's own box, not at the cell's edge.
+
+**Scope.**
+1. Over a line's whole text area the pointer is the text pointer: from the blank after the line number (or the pinned number group, unified) to the cell's right edge, its padding included, wherever the text is scrolled, and right of a short line's end. Both layouts, sides together and apart.
+2. Over what does not select (the line numbers, the grip strip, the part gutter and its checkbox, gap rows, the divider) the pointer stays as it is.
+3. Where no text is shown, the pointer does not depend on where the text would be without the sideways scroll.
+
+**Non-goals.** What a drag selects (Stories 14.36 to 14.38). Pointer shapes elsewhere in the app.
+
+**Witnesses.**
+- A widget test that hovers a mouse along a long line's row, scrolled sideways, in both layouts, and reads `RendererBinding.instance.mouseTracker.debugDeviceActiveCursor`: the text pointer from the blank after the number to the cell's right edge; the arrow over the number.
+- The same for a short line's row: the text pointer right of its end, to the cell's edge.
+- In the running app: the same hit test along a row (Marionette has no hover; the VM `evaluate` above, or Computer Use).
+
+**Related:** 14.36, 14.37, 14.38, 14.35.
+'''
+verify = "Widget tests, scrolled sideways, both layouts: hovering a line's row shows the text pointer from the blank after the number to the cell's right edge, and the arrow over the number."
+covers = ["R5"]
+after = [38]
+hitl = false
+risk = "low"
+refine = false
+notes = ["Decided (Ralph, 2026-12-05): the text pointer covers the whole text, from far right to far left; the arrow over text is a defect."]
