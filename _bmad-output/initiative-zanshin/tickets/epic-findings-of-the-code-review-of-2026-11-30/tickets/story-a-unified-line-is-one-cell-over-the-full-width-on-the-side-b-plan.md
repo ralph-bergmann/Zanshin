@@ -19,6 +19,8 @@ warnings: [oversized]
 deferred:
   - summary: 'Question for Ralph: side by side, the gap band stays in view and likely cuts off its Show pill or "Show all" in a narrow body (for example the Undo Timeline''s 400 px panel), where unified now scrolls to it. Should side-by-side bands move with the scroll too? Recommendation: yes, as its own story.'
     evidence: 'operation_changes_model_test.dart line 867 (Story 10.33): in the 400 px panel the unified whitespace gap row is wider than the body; clipped in view, its Show pill was unreachable (tap at Offset(1113, 472) hit nothing). _SideGapBand puts its text in a Flexible inside a band that stays in view.'
+    resolved: >-
+      2026-12-05 — handed on: Story 14.43 (Decided, Ralph: gap bands scroll in both layouts as in unified).
   - summary: >-
       Question for Ralph: should a control in a text slot that `Scrollable.ensureVisible` or VoiceOver's `showOnScreen`
       targets scroll the overlay sideways into view? A focus move (Tab) into a slot now scrolls it: `_TextSlot` jumps
@@ -58,6 +60,8 @@ deferred:
       `_TextSlot` in `app/lib/src/features/graph/inspector_diff_hunk.dart`. Measure before optimising (epic constraint
       C4); if it shows, give only the gap rows' slots the hook.
     severity: low
+    resolved: >-
+      2026-12-05 — handed on: note on Story 14.14 (measure first).
 ---
 
 <intent-contract>

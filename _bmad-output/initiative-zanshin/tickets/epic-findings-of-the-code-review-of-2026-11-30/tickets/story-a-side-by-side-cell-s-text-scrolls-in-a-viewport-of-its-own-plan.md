@@ -27,6 +27,8 @@ deferred:
       Design Notes, "The outer pin with sides together stays". Two scroll views on one `ScrollController` would give
       it two positions, and `offset`, the scroll bar and the pins read one.
     severity: low
+    resolved: >-
+      2026-12-05 — handed on: Story 14.43 scope 2 (Decided, Ralph: the sides together drop the outer pin).
   - summary: >-
       Check for Ralph after the loop: in the running app, scroll a side-by-side diff sideways (sides together and
       apart) and hit-test along a long line's cell from its left to its right edge; the line's text must be hit

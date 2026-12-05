@@ -23,6 +23,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/inspector_diff_hunk.dart (_TextSlot's ClipRect); app/lib/src/features/graph/inspector_diff_view.dart (_DiffVerticalScroll)
     severity: medium
+    resolved: >-
+      2026-12-05 — handed on: Story 14.42 (Decided, Ralph: a regression; nodes scrolled out sideways stay reachable).
   - summary: >-
       With the sides together, ensureVisible and showOnScreen on a short line's text scrolled past leave its start left of its slot.
     evidence: |-
@@ -30,6 +32,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/inspector_diff_view.dart (_DiffScrollContent, the SingleChildScrollView with DiffPinned)
     severity: low
+    resolved: >-
+      2026-12-05 — handed on: Story 14.43 scope 3.
 ---
 
 <intent-contract>

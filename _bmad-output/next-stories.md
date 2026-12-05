@@ -67,6 +67,9 @@ Stories und in den Notes des Epics.
   (Umbau ohne Verhaltensänderung). Braucht 14.39. Gleich danach, solange die Diff-Auswahl frisch ist.
 - [x] **14.41** Eine Unified-Zeile ist eine Zelle über die volle Breite, auf dem Viewport aus 14.40: ein Weg für beide
   Ansichten. Braucht 14.40.
+- [ ] **14.42** VoiceOver erreicht Diff-Text, der seitlich aus dem Bild gescrollt ist (Regression aus 14.41). Braucht 14.41.
+- [ ] **14.43** Lückenbänder und kurze Texte scrollen in beiden Diff-Ansichten gleich; „zusammen“ ohne äußeren Pin.
+  Braucht 14.41.
 - [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
 - [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.
 - [ ] **14.6** Zs-Controls und Fensterrahmen: Tastatur, Fokus, Hover.

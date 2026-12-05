@@ -850,6 +850,7 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-14-measure-then-cut-rebuilds-copies-discarded-work"
+notes = ["From Story 14.41 (2026-12-05): every diff text slot, each line in both layouts, now holds a non-focusable Focus node for the reveal (_TextSlot in app/lib/src/features/graph/inspector_diff_hunk.dart), though only unified gap rows hold focusable controls; not measured on a large diff. Measure it here; if it shows, give only the gap rows' slots the hook."]
 
 [[entry]]
 id = 16
@@ -1425,3 +1426,68 @@ hitl = false
 risk = "medium"
 refine = false
 notes = ["Decided (Ralph, 2026-12-05): one way for both layouts: unified becomes a side-by-side row with one cell over the full width, not side by side two unified panes (that would bring the column layout's costs: row heights across two subtrees, full-width rows cut by the divider).", "From Story 14.40 (2026-12-05): with the sides together the side-by-side content keeps its outer DiffPinned(controller: horizontal) inside one SingleChildScrollView, because one extent built from the cells' overflow reports would differ from today's: _DiffWidthBox counts rows that span both sides (a conflict header, the gap and unchanged bands, the mode row) at half their overflow, the cells' reports would count a header in full and the bands and the mode row not at all. Two scroll views cannot share one ScrollController. Scope 2 here meets the same question for unified; keep each layout's scroll extent unchanged, or record each change in the plan."]
+
+[[entry]]
+id = 42
+type = "story"
+title = "VoiceOver reaches a diff text scrolled out of view sideways [fix] [UI]"
+description = '''
+*(Added 2026-12-05, Ralph — deferred by the closing run of Story 14.41, plan `plan-14-41-closing-run.md`.)*
+
+**Motivation.** Since Story 14.41, VoiceOver cannot reach a control or a text in a diff line that is scrolled fully out of the body sideways, in unified and with the sides apart, so it never sends `showOnScreen` for it. Before Story 14.41, unified kept such nodes in the semantics tree within the horizontal scroll view's cache extent; this is a regression of the refactoring. A test that sent `SemanticsAction.showOnScreen` to the unified gap row's Show past the body's edge (a 300 px body) found its semantics node stale and invisible. Two clips drop it: the text slot's `ClipRect` (`_TextSlot` in `app/lib/src/features/graph/inspector_diff_hunk.dart`), and the vertical scroll view's semantics clip (`_DiffVerticalScroll` in `inspector_diff_view.dart`), which is only as wide as the body since the sideways scroll views lie over the lines (`DiffSideScrolls`). A node partly in view exists, and its `showOnScreen` reveals it (`_RenderDiffSideTextViewport`, closing run commit d2608d47).
+
+**Scope.**
+1. A line's text and controls that are scrolled out of view sideways stay in the semantics tree as hidden nodes, as a horizontal scroll view keeps them within its cache extent; in unified and with the sides apart, and with the sides together as before.
+2. `showOnScreen` from such a node (VoiceOver moving to it) scrolls its side so that it shows, through the reveal the text slot already has.
+3. The semantics tree does not grow past what a horizontal scroll view keeps today (its cache extent), so a large diff stays as cheap as before.
+
+**Non-goals.** What the user sees, selects or copies. The vertical scroll's own semantics.
+
+**Witnesses.**
+- A widget test with semantics enabled: in unified and with the sides apart, a gap row's Show and a long line's text scrolled fully out of a narrow body are in the semantics tree; `SemanticsAction.showOnScreen` on them scrolls them into view.
+- In the running app: VoiceOver (or the Accessibility Inspector) reaches such a node and brings it into view.
+
+**Related:** 14.41, 14.40.
+'''
+verify = "Semantics widget test: a text or control scrolled fully out of view sideways is in the semantics tree, and showOnScreen on it scrolls it into view, in unified and with the sides apart."
+covers = ["R5"]
+after = [41]
+hitl = false
+risk = "medium"
+refine = false
+notes = ["Decided (Ralph, 2026-12-05): a regression of Story 14.41; controls and text scrolled out sideways must stay reachable by VoiceOver."]
+
+[[entry]]
+id = 43
+type = "story"
+title = "Gap bands and short texts scroll the same way in both diff layouts [fix] [UI]"
+description = '''
+*(Added 2026-12-05, Ralph — deferred by Stories 14.40 and 14.41 and the closing run of 14.41; one way for both layouts, so the UX does not differ.)*
+
+**Motivation.** Three left-overs of the second way to scroll sideways:
+1. **Gap bands.** In unified the unchanged, whitespace and fold rows now scroll with the lines (Story 14.41). Side by side, the band stays in view (`_SideGapBand` puts its text in a `Flexible` inside a band that stays), so its Show pill or "Show all" is likely cut off in a narrow body, for example the Undo Timeline's 400 px panel (`operation_changes_model_test.dart`, the Story 10.33 test, shows the unified case).
+2. **The outer pin with the sides together.** `inspector_diff_view.dart` wraps the side-by-side content in `DiffPinned(controller: horizontal)` inside one `SingleChildScrollView`, while unified and the sides apart scroll under `DiffSideScrolls`. Story 14.40 kept the pin because one extent built from the cells' overflow reports would differ from today's: `_DiffWidthBox` counts rows that span both sides (a conflict header, the gap and unchanged bands, the mode row) at half their overflow; the cells' reports would count a header in full and the bands and the mode row not at all.
+3. **`ensureVisible` with the sides together.** `ensureVisible` and `showOnScreen` on a short line's text scrolled past leave its start left of its slot by the slot's left inset (236 px instead of 0 in the closing run's test fixture), because the scroll view around the lines reveals the text's place in the whole row, not in its slot.
+
+**Scope.**
+1. Side by side, the gap and unchanged bands scroll sideways the same way as in unified, so their Show pill and "Show all" can be reached in a narrow body, with the sides together and apart.
+2. With the sides together, the content scrolls under the same overlay as unified and the sides apart; the outer `DiffPinned` and the `SingleChildScrollView` around the lines go. The scroll extent with the sides together counts each row the way the layouts count it after scope 1; record in the plan each change of extent against today.
+3. `ensureVisible` and `showOnScreen` bring a text's start to its slot's left edge in every layout (the guard test "unified and with the sides apart, ensureVisible and showOnScreen scroll a text into its slot" pins the old value for the sides together; it changes to 0).
+
+**Non-goals.** VoiceOver for nodes scrolled out of view (Story 14.42). What a drag selects or a copy holds.
+
+**Witnesses.**
+- A widget test in a narrow body: side by side, together and apart, a gap row's Show pill is reached by scrolling sideways and a tap on it opens the gap.
+- A widget test: with the sides together, no `DiffPinned` around the content, and the scroll extent matches the widest row as recorded.
+- The guard test above, now expecting the text's start at its slot's left edge with the sides together.
+- In the running app: a narrow body (Undo Timeline panel), side by side, scroll to a gap row's Show and tap it.
+
+**Related:** 14.40, 14.41, 14.42, 10.33.
+'''
+verify = "Widget tests: side-by-side gap bands scroll sideways like unified ones and their Show is reachable in a narrow body; with the sides together no outer DiffPinned remains; ensureVisible brings a text's start to its slot's left edge in every layout."
+covers = ["R5"]
+after = [41]
+hitl = false
+risk = "medium"
+refine = false
+notes = ["Decided (Ralph, 2026-12-05): gap bands scroll in both layouts as in unified; the sides together drop the outer pin; one way to scroll sideways for every layout."]
