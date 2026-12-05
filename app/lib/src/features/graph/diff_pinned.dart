@@ -30,7 +30,8 @@ class DiffPinned extends StatelessWidget {
       animation: controller,
       child: child,
       builder: (context, child) {
-        final double offset = controller.hasClients ? math.max(0, controller.offset) : 0;
+        // A scroll view built after the text attaches the controller later, at its initial offset.
+        final double offset = math.max(0, controller.hasClients ? controller.offset : controller.initialScrollOffset);
         return Transform.translate(offset: Offset(follows ? -offset : offset, 0), child: child);
       },
     );

@@ -4,6 +4,8 @@ import * as React from "react";
 export interface ScrollAreaProps {
   /** "y" (default) or "both" — a second overlay bar along the bottom */
   axis?: "y" | "both";
+  /** with axis "both": the bottom bar splits at the middle into two bars, each on its own horizontal scroll (Flutter: trailingHorizontalController); ← → move both */
+  split?: boolean;
   /** track click: true = one page toward the click (macOS default), false = jump to the spot; ⌥ inverts */
   pageJump?: boolean;
   /** VoiceOver name of the scroll region */

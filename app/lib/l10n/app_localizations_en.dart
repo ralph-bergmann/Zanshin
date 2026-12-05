@@ -1666,6 +1666,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get diffContextHead => 'Context lines';
 
   @override
+  String get diffSideBySideHead => 'Side by side';
+
+  @override
+  String get diffScrollTogether => 'Scroll sides together';
+
+  @override
   String get diffContextDefault => 'jj\'s default';
 
   @override
@@ -3246,6 +3252,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsDiffWhitespace => 'Whitespace';
+
+  @override
+  String get settingsDiffScrollTogether => 'Scroll sides together';
+
+  @override
+  String get settingsDiffScrollTogetherHint => 'Side by side: one horizontal scroll moves both sides.';
+
+  @override
+  String get settingsDiffScrollTogetherSwitch => 'Scroll both sides of a side-by-side diff together';
 
   @override
   String get settingsDiffWordMarks => 'Changed words';

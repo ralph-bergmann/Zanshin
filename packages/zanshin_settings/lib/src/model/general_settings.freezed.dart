@@ -19,7 +19,9 @@ mixin _$GeneralSettings {
 /// "While you scroll: Hide controls" — the floating controls step aside while the graph scrolls (epics.md Story
 /// 11.3 item 8); on by default.
  bool get hideControls;/// The inspector's diff layout (Story 10.24); [DiffLayoutSetting.unified] by default.
-@JsonKey(unknownEnumValue: DiffLayoutSetting.unified) DiffLayoutSetting get diffLayout;/// Settings › General › Diffs › "Changed words" (Story 5.14): whether the diff marks the words that changed
+@JsonKey(unknownEnumValue: DiffLayoutSetting.unified) DiffLayoutSetting get diffLayout;/// Settings › General › Diffs › "Scroll sides together" and the diff options menu: whether one horizontal scroll
+/// moves both sides of a side-by-side diff; on by default.
+ bool get diffScrollTogether;/// Settings › General › Diffs › "Changed words" (Story 5.14): whether the diff marks the words that changed
 /// inside a line. It changes only how a loaded diff is drawn; on by default.
  bool get diffWordMarks;/// The diff's whitespace mode (Story 10.33); [DiffWhitespaceSetting.showAll] by default.
 @JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll) DiffWhitespaceSetting get diffWhitespace;/// The inspector's file list (Story 10.39); [DiffFileListSetting.flat] by default.
@@ -45,20 +47,20 @@ $GeneralSettingsCopyWith<GeneralSettings> get copyWith => _$GeneralSettingsCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as GeneralSettings;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is GeneralSettings&&(identical(other.hideControls, _this.hideControls) || other.hideControls == _this.hideControls)&&(identical(other.diffLayout, _this.diffLayout) || other.diffLayout == _this.diffLayout)&&(identical(other.diffWordMarks, _this.diffWordMarks) || other.diffWordMarks == _this.diffWordMarks)&&(identical(other.diffWhitespace, _this.diffWhitespace) || other.diffWhitespace == _this.diffWhitespace)&&(identical(other.diffFileList, _this.diffFileList) || other.diffFileList == _this.diffFileList)&&(identical(other.editor, _this.editor) || other.editor == _this.editor)&&const DeepCollectionEquality().equals(other.fileMasks, _this.fileMasks)&&(identical(other.codeFont, _this.codeFont) || other.codeFont == _this.codeFont)&&(identical(other.codeSize, _this.codeSize) || other.codeSize == _this.codeSize));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GeneralSettings&&(identical(other.hideControls, _this.hideControls) || other.hideControls == _this.hideControls)&&(identical(other.diffLayout, _this.diffLayout) || other.diffLayout == _this.diffLayout)&&(identical(other.diffScrollTogether, _this.diffScrollTogether) || other.diffScrollTogether == _this.diffScrollTogether)&&(identical(other.diffWordMarks, _this.diffWordMarks) || other.diffWordMarks == _this.diffWordMarks)&&(identical(other.diffWhitespace, _this.diffWhitespace) || other.diffWhitespace == _this.diffWhitespace)&&(identical(other.diffFileList, _this.diffFileList) || other.diffFileList == _this.diffFileList)&&(identical(other.editor, _this.editor) || other.editor == _this.editor)&&const DeepCollectionEquality().equals(other.fileMasks, _this.fileMasks)&&(identical(other.codeFont, _this.codeFont) || other.codeFont == _this.codeFont)&&(identical(other.codeSize, _this.codeSize) || other.codeSize == _this.codeSize));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as GeneralSettings;
-  return Object.hash(runtimeType,_this.hideControls,_this.diffLayout,_this.diffWordMarks,_this.diffWhitespace,_this.diffFileList,_this.editor,const DeepCollectionEquality().hash(_this.fileMasks),_this.codeFont,_this.codeSize);
+  return Object.hash(runtimeType,_this.hideControls,_this.diffLayout,_this.diffScrollTogether,_this.diffWordMarks,_this.diffWhitespace,_this.diffFileList,_this.editor,const DeepCollectionEquality().hash(_this.fileMasks),_this.codeFont,_this.codeSize);
 }
 
 @override
 String toString() {
   final _this = this as GeneralSettings;
-  return 'GeneralSettings(hideControls: ${_this.hideControls}, diffLayout: ${_this.diffLayout}, diffWordMarks: ${_this.diffWordMarks}, diffWhitespace: ${_this.diffWhitespace}, diffFileList: ${_this.diffFileList}, editor: ${_this.editor}, fileMasks: ${_this.fileMasks}, codeFont: ${_this.codeFont}, codeSize: ${_this.codeSize})';
+  return 'GeneralSettings(hideControls: ${_this.hideControls}, diffLayout: ${_this.diffLayout}, diffScrollTogether: ${_this.diffScrollTogether}, diffWordMarks: ${_this.diffWordMarks}, diffWhitespace: ${_this.diffWhitespace}, diffFileList: ${_this.diffFileList}, editor: ${_this.editor}, fileMasks: ${_this.fileMasks}, codeFont: ${_this.codeFont}, codeSize: ${_this.codeSize})';
 }
 
 
@@ -69,7 +71,7 @@ abstract mixin class $GeneralSettingsCopyWith<$Res>  {
   factory $GeneralSettingsCopyWith(GeneralSettings value, $Res Function(GeneralSettings) _then) = _$GeneralSettingsCopyWithImpl;
 @useResult
 $Res call({
- bool hideControls,@JsonKey(unknownEnumValue: DiffLayoutSetting.unified) DiffLayoutSetting diffLayout, bool diffWordMarks,@JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll) DiffWhitespaceSetting diffWhitespace,@JsonKey(unknownEnumValue: DiffFileListSetting.flat) DiffFileListSetting diffFileList, String? editor, List<FileMask> fileMasks, String? codeFont, int codeSize
+ bool hideControls,@JsonKey(unknownEnumValue: DiffLayoutSetting.unified) DiffLayoutSetting diffLayout, bool diffScrollTogether, bool diffWordMarks,@JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll) DiffWhitespaceSetting diffWhitespace,@JsonKey(unknownEnumValue: DiffFileListSetting.flat) DiffFileListSetting diffFileList, String? editor, List<FileMask> fileMasks, String? codeFont, int codeSize
 });
 
 
@@ -86,11 +88,12 @@ class _$GeneralSettingsCopyWithImpl<$Res>
 
 /// Create a copy of GeneralSettings
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? hideControls = null,Object? diffLayout = null,Object? diffWordMarks = null,Object? diffWhitespace = null,Object? diffFileList = null,Object? editor = freezed,Object? fileMasks = null,Object? codeFont = freezed,Object? codeSize = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? hideControls = null,Object? diffLayout = null,Object? diffScrollTogether = null,Object? diffWordMarks = null,Object? diffWhitespace = null,Object? diffFileList = null,Object? editor = freezed,Object? fileMasks = null,Object? codeFont = freezed,Object? codeSize = null,}) {
   return _then(GeneralSettings(
 hideControls: null == hideControls ? _self.hideControls : hideControls // ignore: cast_nullable_to_non_nullable
 as bool,diffLayout: null == diffLayout ? _self.diffLayout : diffLayout // ignore: cast_nullable_to_non_nullable
-as DiffLayoutSetting,diffWordMarks: null == diffWordMarks ? _self.diffWordMarks : diffWordMarks // ignore: cast_nullable_to_non_nullable
+as DiffLayoutSetting,diffScrollTogether: null == diffScrollTogether ? _self.diffScrollTogether : diffScrollTogether // ignore: cast_nullable_to_non_nullable
+as bool,diffWordMarks: null == diffWordMarks ? _self.diffWordMarks : diffWordMarks // ignore: cast_nullable_to_non_nullable
 as bool,diffWhitespace: null == diffWhitespace ? _self.diffWhitespace : diffWhitespace // ignore: cast_nullable_to_non_nullable
 as DiffWhitespaceSetting,diffFileList: null == diffFileList ? _self.diffFileList : diffFileList // ignore: cast_nullable_to_non_nullable
 as DiffFileListSetting,editor: freezed == editor ? _self.editor : editor // ignore: cast_nullable_to_non_nullable
@@ -182,10 +185,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool hideControls, @JsonKey(unknownEnumValue: DiffLayoutSetting.unified)  DiffLayoutSetting diffLayout,  bool diffWordMarks, @JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll)  DiffWhitespaceSetting diffWhitespace, @JsonKey(unknownEnumValue: DiffFileListSetting.flat)  DiffFileListSetting diffFileList,  String? editor,  List<FileMask> fileMasks,  String? codeFont,  int codeSize)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool hideControls, @JsonKey(unknownEnumValue: DiffLayoutSetting.unified)  DiffLayoutSetting diffLayout,  bool diffScrollTogether,  bool diffWordMarks, @JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll)  DiffWhitespaceSetting diffWhitespace, @JsonKey(unknownEnumValue: DiffFileListSetting.flat)  DiffFileListSetting diffFileList,  String? editor,  List<FileMask> fileMasks,  String? codeFont,  int codeSize)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _GeneralSettings() when $default != null:
-return $default(_that.hideControls,_that.diffLayout,_that.diffWordMarks,_that.diffWhitespace,_that.diffFileList,_that.editor,_that.fileMasks,_that.codeFont,_that.codeSize);case _:
+return $default(_that.hideControls,_that.diffLayout,_that.diffScrollTogether,_that.diffWordMarks,_that.diffWhitespace,_that.diffFileList,_that.editor,_that.fileMasks,_that.codeFont,_that.codeSize);case _:
   return orElse();
 
 }
@@ -203,10 +206,10 @@ return $default(_that.hideControls,_that.diffLayout,_that.diffWordMarks,_that.di
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool hideControls, @JsonKey(unknownEnumValue: DiffLayoutSetting.unified)  DiffLayoutSetting diffLayout,  bool diffWordMarks, @JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll)  DiffWhitespaceSetting diffWhitespace, @JsonKey(unknownEnumValue: DiffFileListSetting.flat)  DiffFileListSetting diffFileList,  String? editor,  List<FileMask> fileMasks,  String? codeFont,  int codeSize)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool hideControls, @JsonKey(unknownEnumValue: DiffLayoutSetting.unified)  DiffLayoutSetting diffLayout,  bool diffScrollTogether,  bool diffWordMarks, @JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll)  DiffWhitespaceSetting diffWhitespace, @JsonKey(unknownEnumValue: DiffFileListSetting.flat)  DiffFileListSetting diffFileList,  String? editor,  List<FileMask> fileMasks,  String? codeFont,  int codeSize)  $default,) {final _that = this;
 switch (_that) {
 case _GeneralSettings():
-return $default(_that.hideControls,_that.diffLayout,_that.diffWordMarks,_that.diffWhitespace,_that.diffFileList,_that.editor,_that.fileMasks,_that.codeFont,_that.codeSize);case _:
+return $default(_that.hideControls,_that.diffLayout,_that.diffScrollTogether,_that.diffWordMarks,_that.diffWhitespace,_that.diffFileList,_that.editor,_that.fileMasks,_that.codeFont,_that.codeSize);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -223,10 +226,10 @@ return $default(_that.hideControls,_that.diffLayout,_that.diffWordMarks,_that.di
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool hideControls, @JsonKey(unknownEnumValue: DiffLayoutSetting.unified)  DiffLayoutSetting diffLayout,  bool diffWordMarks, @JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll)  DiffWhitespaceSetting diffWhitespace, @JsonKey(unknownEnumValue: DiffFileListSetting.flat)  DiffFileListSetting diffFileList,  String? editor,  List<FileMask> fileMasks,  String? codeFont,  int codeSize)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool hideControls, @JsonKey(unknownEnumValue: DiffLayoutSetting.unified)  DiffLayoutSetting diffLayout,  bool diffScrollTogether,  bool diffWordMarks, @JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll)  DiffWhitespaceSetting diffWhitespace, @JsonKey(unknownEnumValue: DiffFileListSetting.flat)  DiffFileListSetting diffFileList,  String? editor,  List<FileMask> fileMasks,  String? codeFont,  int codeSize)?  $default,) {final _that = this;
 switch (_that) {
 case _GeneralSettings() when $default != null:
-return $default(_that.hideControls,_that.diffLayout,_that.diffWordMarks,_that.diffWhitespace,_that.diffFileList,_that.editor,_that.fileMasks,_that.codeFont,_that.codeSize);case _:
+return $default(_that.hideControls,_that.diffLayout,_that.diffScrollTogether,_that.diffWordMarks,_that.diffWhitespace,_that.diffFileList,_that.editor,_that.fileMasks,_that.codeFont,_that.codeSize);case _:
   return null;
 
 }
@@ -238,7 +241,7 @@ return $default(_that.hideControls,_that.diffLayout,_that.diffWordMarks,_that.di
 @JsonSerializable()
 
 class _GeneralSettings implements GeneralSettings {
-  const _GeneralSettings({this.hideControls = true, @JsonKey(unknownEnumValue: DiffLayoutSetting.unified) this.diffLayout = DiffLayoutSetting.unified, this.diffWordMarks = true, @JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll) this.diffWhitespace = DiffWhitespaceSetting.showAll, @JsonKey(unknownEnumValue: DiffFileListSetting.flat) this.diffFileList = DiffFileListSetting.flat, this.editor,  List<FileMask> fileMasks = defaultFileMasks, this.codeFont, this.codeSize = 11}): _fileMasks = fileMasks;
+  const _GeneralSettings({this.hideControls = true, @JsonKey(unknownEnumValue: DiffLayoutSetting.unified) this.diffLayout = DiffLayoutSetting.unified, this.diffScrollTogether = true, this.diffWordMarks = true, @JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll) this.diffWhitespace = DiffWhitespaceSetting.showAll, @JsonKey(unknownEnumValue: DiffFileListSetting.flat) this.diffFileList = DiffFileListSetting.flat, this.editor,  List<FileMask> fileMasks = defaultFileMasks, this.codeFont, this.codeSize = 11}): _fileMasks = fileMasks;
   factory _GeneralSettings.fromJson(Map<String, dynamic> json) => _$GeneralSettingsFromJson(json);
 
 /// "While you scroll: Hide controls" — the floating controls step aside while the graph scrolls (epics.md Story
@@ -246,6 +249,9 @@ class _GeneralSettings implements GeneralSettings {
 @override@JsonKey() final  bool hideControls;
 /// The inspector's diff layout (Story 10.24); [DiffLayoutSetting.unified] by default.
 @override@JsonKey(unknownEnumValue: DiffLayoutSetting.unified) final  DiffLayoutSetting diffLayout;
+/// Settings › General › Diffs › "Scroll sides together" and the diff options menu: whether one horizontal scroll
+/// moves both sides of a side-by-side diff; on by default.
+@override@JsonKey() final  bool diffScrollTogether;
 /// Settings › General › Diffs › "Changed words" (Story 5.14): whether the diff marks the words that changed
 /// inside a line. It changes only how a loaded diff is drawn; on by default.
 @override@JsonKey() final  bool diffWordMarks;
@@ -287,18 +293,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _GeneralSettings&&(identical(other.hideControls, hideControls) || other.hideControls == hideControls)&&(identical(other.diffLayout, diffLayout) || other.diffLayout == diffLayout)&&(identical(other.diffWordMarks, diffWordMarks) || other.diffWordMarks == diffWordMarks)&&(identical(other.diffWhitespace, diffWhitespace) || other.diffWhitespace == diffWhitespace)&&(identical(other.diffFileList, diffFileList) || other.diffFileList == diffFileList)&&(identical(other.editor, editor) || other.editor == editor)&&const DeepCollectionEquality().equals(other.fileMasks, _fileMasks)&&(identical(other.codeFont, codeFont) || other.codeFont == codeFont)&&(identical(other.codeSize, codeSize) || other.codeSize == codeSize));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _GeneralSettings&&(identical(other.hideControls, hideControls) || other.hideControls == hideControls)&&(identical(other.diffLayout, diffLayout) || other.diffLayout == diffLayout)&&(identical(other.diffScrollTogether, diffScrollTogether) || other.diffScrollTogether == diffScrollTogether)&&(identical(other.diffWordMarks, diffWordMarks) || other.diffWordMarks == diffWordMarks)&&(identical(other.diffWhitespace, diffWhitespace) || other.diffWhitespace == diffWhitespace)&&(identical(other.diffFileList, diffFileList) || other.diffFileList == diffFileList)&&(identical(other.editor, editor) || other.editor == editor)&&const DeepCollectionEquality().equals(other.fileMasks, _fileMasks)&&(identical(other.codeFont, codeFont) || other.codeFont == codeFont)&&(identical(other.codeSize, codeSize) || other.codeSize == codeSize));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,hideControls,diffLayout,diffWordMarks,diffWhitespace,diffFileList,editor,const DeepCollectionEquality().hash(_fileMasks),codeFont,codeSize);
+    return Object.hash(runtimeType,hideControls,diffLayout,diffScrollTogether,diffWordMarks,diffWhitespace,diffFileList,editor,const DeepCollectionEquality().hash(_fileMasks),codeFont,codeSize);
 }
 
 @override
 String toString() {
-    return 'GeneralSettings(hideControls: $hideControls, diffLayout: $diffLayout, diffWordMarks: $diffWordMarks, diffWhitespace: $diffWhitespace, diffFileList: $diffFileList, editor: $editor, fileMasks: $fileMasks, codeFont: $codeFont, codeSize: $codeSize)';
+    return 'GeneralSettings(hideControls: $hideControls, diffLayout: $diffLayout, diffScrollTogether: $diffScrollTogether, diffWordMarks: $diffWordMarks, diffWhitespace: $diffWhitespace, diffFileList: $diffFileList, editor: $editor, fileMasks: $fileMasks, codeFont: $codeFont, codeSize: $codeSize)';
 }
 
 
@@ -309,7 +315,7 @@ abstract mixin class _$GeneralSettingsCopyWith<$Res> implements $GeneralSettings
   factory _$GeneralSettingsCopyWith(_GeneralSettings value, $Res Function(_GeneralSettings) _then) = __$GeneralSettingsCopyWithImpl;
 @override @useResult
 $Res call({
- bool hideControls,@JsonKey(unknownEnumValue: DiffLayoutSetting.unified) DiffLayoutSetting diffLayout, bool diffWordMarks,@JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll) DiffWhitespaceSetting diffWhitespace,@JsonKey(unknownEnumValue: DiffFileListSetting.flat) DiffFileListSetting diffFileList, String? editor, List<FileMask> fileMasks, String? codeFont, int codeSize
+ bool hideControls,@JsonKey(unknownEnumValue: DiffLayoutSetting.unified) DiffLayoutSetting diffLayout, bool diffScrollTogether, bool diffWordMarks,@JsonKey(unknownEnumValue: DiffWhitespaceSetting.showAll) DiffWhitespaceSetting diffWhitespace,@JsonKey(unknownEnumValue: DiffFileListSetting.flat) DiffFileListSetting diffFileList, String? editor, List<FileMask> fileMasks, String? codeFont, int codeSize
 });
 
 
@@ -326,11 +332,12 @@ class __$GeneralSettingsCopyWithImpl<$Res>
 
 /// Create a copy of GeneralSettings
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? hideControls = null,Object? diffLayout = null,Object? diffWordMarks = null,Object? diffWhitespace = null,Object? diffFileList = null,Object? editor = freezed,Object? fileMasks = null,Object? codeFont = freezed,Object? codeSize = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? hideControls = null,Object? diffLayout = null,Object? diffScrollTogether = null,Object? diffWordMarks = null,Object? diffWhitespace = null,Object? diffFileList = null,Object? editor = freezed,Object? fileMasks = null,Object? codeFont = freezed,Object? codeSize = null,}) {
   return _then(_GeneralSettings(
 hideControls: null == hideControls ? _self.hideControls : hideControls // ignore: cast_nullable_to_non_nullable
 as bool,diffLayout: null == diffLayout ? _self.diffLayout : diffLayout // ignore: cast_nullable_to_non_nullable
-as DiffLayoutSetting,diffWordMarks: null == diffWordMarks ? _self.diffWordMarks : diffWordMarks // ignore: cast_nullable_to_non_nullable
+as DiffLayoutSetting,diffScrollTogether: null == diffScrollTogether ? _self.diffScrollTogether : diffScrollTogether // ignore: cast_nullable_to_non_nullable
+as bool,diffWordMarks: null == diffWordMarks ? _self.diffWordMarks : diffWordMarks // ignore: cast_nullable_to_non_nullable
 as bool,diffWhitespace: null == diffWhitespace ? _self.diffWhitespace : diffWhitespace // ignore: cast_nullable_to_non_nullable
 as DiffWhitespaceSetting,diffFileList: null == diffFileList ? _self.diffFileList : diffFileList // ignore: cast_nullable_to_non_nullable
 as DiffFileListSetting,editor: freezed == editor ? _self.editor : editor // ignore: cast_nullable_to_non_nullable

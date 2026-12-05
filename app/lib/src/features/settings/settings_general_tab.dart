@@ -300,7 +300,7 @@ class _TooltipHideRow extends StatelessWidget {
   }
 }
 
-/// Settings › General › Diffs: Layout, Code font and size, Whitespace, Changed words, jj's two
+/// Settings › General › Diffs: Layout, Scroll sides together, Code font and size, Whitespace, Changed words, jj's two
 /// `diff.color-words.*` numbers and the File list.
 class _DiffsGroup extends StatelessWidget {
   const _DiffsGroup({required this.vm, required this.general});
@@ -315,6 +315,7 @@ class _DiffsGroup extends StatelessWidget {
       title: s.settingsDiffs,
       children: <Widget>[
         _DiffLayoutRow(vm: vm, chosen: general.diffLayout),
+        _DiffScrollTogetherRow(vm: vm, on: general.diffScrollTogether),
         _CodeFontRow(vm: vm, saved: general.codeFont),
         _CodeSizeRow(vm: vm, saved: general.codeSize),
         _DiffWhitespaceRow(vm: vm, chosen: general.diffWhitespace),
@@ -350,6 +351,29 @@ class _DiffsGroup extends StatelessWidget {
         ),
         _DiffFileListRow(vm: vm, chosen: general.diffFileList),
       ],
+    );
+  }
+}
+
+/// The Scroll sides together row: whether one horizontal scroll moves both sides of a side-by-side diff.
+class _DiffScrollTogetherRow extends StatelessWidget {
+  const _DiffScrollTogetherRow({required this.vm, required this.on});
+
+  final SettingsViewModel vm;
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsRow(
+      label: s.settingsDiffScrollTogether,
+      hint: s.settingsDiffScrollTogetherHint,
+      child: ZsSwitch(
+        label: s.settingsDiffScrollTogetherSwitch,
+        identifier: 'settings-diff-scroll-together',
+        value: on,
+        onChanged: (on) => vm.updatePreferences((settings) => settings.copyWith.general(diffScrollTogether: on)),
+      ),
     );
   }
 }

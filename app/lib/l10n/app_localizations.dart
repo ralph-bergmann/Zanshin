@@ -2464,6 +2464,18 @@ abstract class AppLocalizations {
   /// **'Context lines'**
   String get diffContextHead;
 
+  /// Heading of the diff options menu's side-by-side choices; shown only in that layout.
+  ///
+  /// In en, this message translates to:
+  /// **'Side by side'**
+  String get diffSideBySideHead;
+
+  /// Diff options menu item, checked while one horizontal scroll moves both sides of a side-by-side diff.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll sides together'**
+  String get diffScrollTogether;
+
   /// Hint beside the context-line choice 3 in the diff options menu.
   ///
   /// In en, this message translates to:
@@ -4773,6 +4785,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Whitespace'**
   String get settingsDiffWhitespace;
+
+  /// Settings › General › Diffs row under Layout: whether one horizontal scroll moves both sides of a side-by-side diff.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll sides together'**
+  String get settingsDiffScrollTogether;
+
+  /// The Scroll sides together row's hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Side by side: one horizontal scroll moves both sides.'**
+  String get settingsDiffScrollTogetherHint;
+
+  /// VoiceOver name of the Scroll sides together switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll both sides of a side-by-side diff together'**
+  String get settingsDiffScrollTogetherSwitch;
 
   /// Settings › General › Diffs row: whether the diff marks the words that changed inside a line.
   ///

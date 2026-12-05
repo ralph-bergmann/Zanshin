@@ -16,6 +16,7 @@ import '../window/installed_code_fonts.dart' show CodeStyleScope;
 import 'diff_pinned.dart';
 import 'diff_selection_content.dart';
 import 'diff_selection_scope.dart';
+import 'diff_side_scrolls.dart';
 import 'inspector_check.dart';
 import 'inspector_diff_hunk.dart';
 import 'inspector_flat_button.dart';
@@ -51,8 +52,10 @@ typedef HunkLineSide = int? Function(HunkLine line);
 /// **Scrolling** (Stories 10.38, 10.52). One horizontal scroll covers the whole diff area in both layouts, below the
 /// last line too. Unified, the lines of the whole file scroll sideways as one unit, every line as wide as the widest;
 /// the number columns stay in view ([DiffPin]). Side by side, the rows stay in view and each cell's text scrolls by the
-/// same offset, its number stays; the extent is the widest cell text's overflow. With a bounded height (the inspector)
-/// the body fills it and scrolls both ways in one [ZsScrollArea]; with an unbounded one (the Undo Timeline's operation
+/// same offset, its number stays; the extent is the widest cell text's overflow. With [scrollTogether] off, side by
+/// side each half scrolls on its own: a wheel, Shift + wheel or trackpad pan over a half moves only that side's texts,
+/// each side reaches as far as its own widest text overflows, and the bottom bar splits in two. With a bounded height
+/// (the inspector) the body fills it and scrolls both ways in one [ZsScrollArea]; with an unbounded one (the Undo Timeline's operation
 /// view, the catalogue) it keeps the height of its content and scrolls only sideways.
 ///
 /// **Selection** (Story 10.52): a [DiffSelectionScope] between the `SelectionArea` and the scroll views keeps a drag
@@ -65,6 +68,8 @@ class InspectorDiffView extends StatelessWidget {
     required this.error,
     required this.layout,
     required this.onLayoutChanged,
+    this.scrollTogether = true,
+    this.onScrollTogetherChanged,
     this.wordMarks = true,
     this.viewed = false,
     this.onViewedChanged,
@@ -177,6 +182,13 @@ class InspectorDiffView extends StatelessWidget {
 
   /// Changes the layout.
   final ValueChanged<DiffLayoutSetting> onLayoutChanged;
+
+  /// Whether one horizontal scroll moves both sides of the side-by-side layout ("Scroll sides together"); off, each
+  /// half scrolls its own side's text as far as that side's widest line.
+  final bool scrollTogether;
+
+  /// Turns [scrollTogether] on or off from the diff options menu; null: the menu has no such row.
+  final ValueChanged<bool>? onScrollTogetherChanged;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -847,7 +859,9 @@ class DiffGapOpen {
 /// The diff options menu's rows (Story 10.33, design `inspector-study.jsx`): Whitespace — show all (`jj diff`),
 /// ignore changes in amount (`-b`), ignore all (`-w`); Context lines — 0, 1, 2, 3 ("jj's default"), 5, 10, 20 plus
 /// [contextLines] in order when it is off that list, none checked when null (jj cannot read it), and with
-/// [contextFromRepo] the note that the repository's config wins (Story 10.40); then the note.
+/// [contextFromRepo] the note that the repository's config wins (Story 10.40); side by side with
+/// [onScrollTogetherChanged], Side by side — "Scroll sides together", checked while [scrollTogether] (Scroll Sync
+/// Study, option A); then the note.
 List<ZsMenuEntry> diffOptionsEntries(
   AppLocalizations strings, {
   required DiffWhitespaceSetting whitespace,
@@ -855,6 +869,9 @@ List<ZsMenuEntry> diffOptionsEntries(
   required int? contextLines,
   required ValueChanged<int>? onContextLinesChanged,
   bool contextFromRepo = false,
+  DiffLayoutSetting layout = DiffLayoutSetting.unified,
+  bool scrollTogether = true,
+  ValueChanged<bool>? onScrollTogetherChanged,
 }) {
   final List<int> choices = <int>{...diffContextChoices, ?contextLines}.toList()..sort();
   return <ZsMenuEntry>[
@@ -884,6 +901,8 @@ List<ZsMenuEntry> diffOptionsEntries(
         onSelected: onContextLinesChanged == null ? null : () => onContextLinesChanged(n),
       ),
     if (contextFromRepo) ZsMenuNote(strings.diffContextFromRepo),
+    if (onScrollTogetherChanged != null && layout == DiffLayoutSetting.sideBySide)
+      ..._sideBySideEntries(strings, scrollTogether, onScrollTogetherChanged),
     const ZsMenuSeparator(),
     ZsMenuNote(strings.diffOptionsNote),
   ];
@@ -895,6 +914,22 @@ String diffWhitespaceLabel(AppLocalizations strings, DiffWhitespaceSetting setti
   DiffWhitespaceSetting.ignoreChangesInAmount => strings.diffWhitespaceIgnoreAmount,
   DiffWhitespaceSetting.ignoreAll => strings.diffWhitespaceIgnoreAll,
 };
+
+/// The diff options menu's side-by-side rows: the heading and "Scroll sides together", checked while [scrollTogether].
+List<ZsMenuEntry> _sideBySideEntries(
+  AppLocalizations strings,
+  bool scrollTogether,
+  ValueChanged<bool> onScrollTogetherChanged,
+) => <ZsMenuEntry>[
+  const ZsMenuSeparator(),
+  ZsMenuHeader(strings.diffSideBySideHead),
+  ZsMenuItem(
+    label: strings.diffScrollTogether,
+    checked: scrollTogether,
+    identifier: 'diff-options-scroll-together',
+    onSelected: () => onScrollTogetherChanged(!scrollTogether),
+  ),
+];
 
 String _withoutLineBreak(String full) {
   final String text = full.endsWith('\n') ? full.substring(0, full.length - 1) : full;
@@ -1239,11 +1274,25 @@ bool _listedBefore(HunkLine space, HunkLine line) => switch ((line.left, line.ri
 @immutable
 class DiffPin {
   /// The pin of one file's lines.
-  const DiffPin({required this.horizontal, required this.digits, required this.numberWidth});
+  const DiffPin({
+    required this.horizontal,
+    required this.digits,
+    required this.numberWidth,
+    this.rightHorizontal,
+    this.widths,
+  });
 
   /// The file's horizontal scroll: unified pins the number columns against it, side by side moves each cell's text
-  /// with it; null when the lines do not scroll (nothing moves).
+  /// with it (with [rightHorizontal] only the left side's); null when the lines do not scroll (nothing moves).
   final ScrollController? horizontal;
+
+  /// Side by side with the sides scrolling apart, the right side's horizontal scroll; null: the right side follows
+  /// [horizontal].
+  final ScrollController? rightHorizontal;
+
+  /// Side by side with the sides scrolling apart, where each cell reports how far its text overflows it; null
+  /// otherwise.
+  final DiffSideWidths? widths;
 
   /// A number column's width in digits.
   final int digits;
@@ -1383,6 +1432,7 @@ class _DiffFrameBody extends StatelessWidget {
               revealAll: view.revealAll,
               mode: diff.modeChange ? mode : null,
               layout: view.layout,
+              scrollTogether: view.scrollTogether,
               wordMarks: view.wordMarks,
               bounded: bounded,
               readLines: view.readLines,
@@ -1519,6 +1569,9 @@ class _DiffOptionsMenu extends StatelessWidget {
         contextLines: lines,
         contextFromRepo: view.contextFromRepo,
         onContextLinesChanged: view.onContextLinesChanged,
+        layout: view.layout,
+        scrollTogether: view.scrollTogether,
+        onScrollTogetherChanged: view.onScrollTogetherChanged,
       ),
     );
   }
@@ -1606,6 +1659,7 @@ class _DiffBody extends StatefulWidget {
     required this.revealAll,
     required this.mode,
     required this.layout,
+    required this.scrollTogether,
     required this.wordMarks,
     required this.bounded,
     required this.readLines,
@@ -1623,6 +1677,7 @@ class _DiffBody extends StatefulWidget {
   final bool revealAll;
   final Widget? mode;
   final DiffLayoutSetting layout;
+  final bool scrollTogether;
   final bool wordMarks;
   final bool bounded;
   final HunkLinesRead? readLines;
@@ -1632,6 +1687,9 @@ class _DiffBody extends StatefulWidget {
   final DiffLineMenu? lineMenu;
   final InspectorPartSource? partSource;
   final InspectorHunkLifted? lifted;
+
+  /// Whether the sides scroll apart: side by side with "Scroll sides together" off.
+  bool get _apart => layout == DiffLayoutSetting.sideBySide && !scrollTogether;
 
   @override
   State<_DiffBody> createState() => _DiffBodyState();
@@ -1643,6 +1701,9 @@ class _DiffBodyState extends State<_DiffBody> {
   @override
   void didUpdateWidget(_DiffBody oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget._apart != oldWidget._apart) {
+      _body.restartHorizontal();
+    }
     _body.follow(
       old: oldWidget.diff,
       now: widget.diff,
@@ -1672,7 +1733,12 @@ class _DiffBodyState extends State<_DiffBody> {
 class _DiffBodyController extends ChangeNotifier {
   // Unbounded, the vertical controller stays unattached: the body scrolls only sideways, its host scrolls it down.
   final vertical = ScrollController();
-  final horizontal = ScrollController();
+
+  // Moves the vertical scroll view with its position when a mode switch rebuilds the scroll views around it.
+  final GlobalKey verticalKey = GlobalKey();
+
+  /// Each side's widest overflow while the sides scroll apart.
+  final widths = DiffSideWidths();
 
   final menu = ZsMenuController();
 
@@ -1695,6 +1761,42 @@ class _DiffBodyController extends ChangeNotifier {
 
   // A read may finish after this controller is disposed.
   var _disposed = false;
+
+  // The horizontal scroll (the left side's while the sides scroll apart) and the right side's, attached only then.
+  var _horizontal = ScrollController();
+  var _rightHorizontal = ScrollController();
+
+  /// The horizontal scroll; while the sides scroll apart, the left side's.
+  ScrollController get horizontal => _horizontal;
+
+  /// The right side's horizontal scroll while the sides scroll apart.
+  ScrollController get rightHorizontal => _rightHorizontal;
+
+  /// The pin of the lines, [digits] wide in number columns of [numberWidth]; [apart]: the sides scroll apart.
+  DiffPin pin({required bool apart, required int digits, required double numberWidth}) => DiffPin(
+    horizontal: _horizontal,
+    rightHorizontal: apart ? _rightHorizontal : null,
+    widths: apart ? widths : null,
+    digits: digits,
+    numberWidth: numberWidth,
+  );
+
+  /// The sides start or stop scrolling apart, which puts the horizontal scrolls on other scroll views: both start anew
+  /// at the right side's offset, which is the shared one while the sides scroll together. Turning together on brings
+  /// the left side to the right one (inside the shared extent); turning it off keeps both where they were.
+  void restartHorizontal() {
+    final ScrollController left = _horizontal;
+    final ScrollController right = _rightHorizontal;
+    final double leftOffset = left.hasClients ? left.offset : left.initialScrollOffset;
+    final double start = right.hasClients ? right.offset : leftOffset;
+    _horizontal = ScrollController(initialScrollOffset: start);
+    _rightHorizontal = ScrollController(initialScrollOffset: start);
+    // The old scroll views let go of them in this frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      left.dispose();
+      right.dispose();
+    }, debugLabel: 'InspectorDiffView.restartHorizontal');
+  }
 
   /// The body went from [old] at [oldRevision] to [now] at [revision]: a new diff drops the opened gaps, a new lines
   /// revision reads them again through [read]. Without [parts] (no part can be picked) no part is hot.
@@ -1821,7 +1923,9 @@ class _DiffBodyController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     vertical.dispose();
-    horizontal.dispose();
+    _horizontal.dispose();
+    _rightHorizontal.dispose();
+    widths.dispose();
     menu.dispose();
     super.dispose();
   }
@@ -1932,7 +2036,7 @@ class _DiffBodyLines extends StatelessWidget {
               controller: controller,
               rows: rows,
               shown: shown,
-              pin: DiffPin(horizontal: controller.horizontal, digits: digits, numberWidth: numberWidth),
+              pin: controller.pin(apart: widget._apart, digits: digits, numberWidth: numberWidth),
               colors: colors,
               onLineMenu: lineMenu == null
                   ? null
@@ -2099,7 +2203,8 @@ class _DiffHunkColumn extends StatelessWidget {
 
 /// [_DiffBody]'s [lines] under its mode note, in the selection and the scroll views: one horizontal scroll covers the
 /// whole area in both layouts, below the last line too; the vertical one (bounded only) sits inside it. Side by side
-/// the rows stay in view and only each cell's text follows.
+/// the rows stay in view and only each cell's text follows; with the sides apart each half's scroll moves only its
+/// side's texts ([DiffSideScrolls]).
 class _DiffScrollContent extends StatelessWidget {
   const _DiffScrollContent({
     required this.body,
@@ -2116,50 +2221,67 @@ class _DiffScrollContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final unified = body.layout == DiffLayoutSetting.unified;
-    final ScrollController vertical = controller.vertical;
     final ScrollController horizontal = controller.horizontal;
     final Widget? mode = body.mode;
-    Widget content = mode == null
-        ? lines
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              // Unified, the mode row stays in view at the viewport's width while the lines scroll sideways.
-              if (unified)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: SizedBox(
-                    width: viewport,
-                    child: DiffPinned(controller: horizontal, child: mode),
-                  ),
-                )
-              else
-                mode,
-              lines,
-            ],
-          );
-    content = DiffSelectionContent(child: content);
-    if (body.bounded) {
-      content = SingleChildScrollView(controller: vertical, child: content);
-    }
-    if (!unified) {
-      content = DiffPinned(controller: horizontal, child: content);
-    }
+    // Unified, the mode row stays in view at the viewport's width while the lines scroll sideways.
+    final Widget? modeRow = unified && mode != null
+        ? Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: viewport,
+              child: DiffPinned(controller: horizontal, child: mode),
+            ),
+          )
+        : mode;
+    final selectable = DiffSelectionContent(
+      child: modeRow == null
+          ? lines
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[modeRow, lines]),
+    );
+    final Widget content = body.bounded ? _DiffVerticalScroll(controller: controller, child: selectable) : selectable;
+    final ScrollController? right = body._apart ? controller.rightHorizontal : null;
     return DiffSelectionScope(
-      controllers: <ScrollController>[vertical, horizontal],
+      controllers: <ScrollController>[controller.vertical, horizontal, ?right],
       textScroll: unified ? null : horizontal,
+      rightTextScroll: right,
       child: ZsScrollArea(
-        controller: vertical,
+        controller: controller.vertical,
         horizontalController: horizontal,
+        trailingHorizontalController: right,
         identifier: body.bounded ? 'inspector-diff-body' : null,
-        child: SingleChildScrollView(
-          controller: horizontal,
-          scrollDirection: Axis.horizontal,
-          child: _DiffWidthBox(viewport: viewport, halve: !unified, child: content),
-        ),
+        child: right != null
+            ? DiffSideScrolls(
+                content: content,
+                left: horizontal,
+                right: right,
+                widths: controller.widths,
+                viewport: viewport,
+              )
+            : SingleChildScrollView(
+                controller: horizontal,
+                scrollDirection: Axis.horizontal,
+                child: _DiffWidthBox(
+                  viewport: viewport,
+                  halve: !unified,
+                  child: unified ? content : DiffPinned(controller: horizontal, child: content),
+                ),
+              ),
       ),
     );
   }
+}
+
+/// A bounded body's vertical scroll of [child]; its key keeps the position when a mode switch rebuilds the scroll
+/// views around it.
+class _DiffVerticalScroll extends StatelessWidget {
+  const _DiffVerticalScroll({required this.controller, required this.child});
+
+  final _DiffBodyController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      SingleChildScrollView(key: controller.verticalKey, controller: controller.vertical, child: child);
 }
 
 /// The lines' width across the horizontal scroll (Story 10.52). Unified ([halve] false) lays them out at the wider of

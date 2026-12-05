@@ -26,7 +26,9 @@ import 'zs_lerp_builder.dart';
 /// `--scroll-thumb`, `--scroll-thumb-hover`, `--scroll-thumb-drag`, over a `--scroll-track` while hovered or dragged
 /// (colours on `--dur-hover`). Hidden at rest: it fades in on `--dur-hover` while scrolling or with the pointer in
 /// the gutter and out on `--dur-exit-lg` `--delay-scroll-hide` after the last scroll — unless the shell reports the
-/// legacy scroller style ("Show scroll bars: Always") or [alwaysShowScrollBars] is set.
+/// legacy scroller style ("Show scroll bars: Always") or [alwaysShowScrollBars] is set. With
+/// [trailingHorizontalController] the bottom bar is one bar in two parts, split at the middle: the left part scrolls
+/// [horizontalController], the right part the trailing one; the pointer in the gutter or a drag widens both.
 ///
 /// **Track press.** One page (the viewport less 40 — the DS's Page Down) toward the press, or with "Jump to the spot
 /// that's clicked" the thumb centred on the press (story 11.11 item 2, r4out a11y KVS-14); ⌥ does the other; the
@@ -37,7 +39,8 @@ import 'zs_lerp_builder.dart';
 /// `:2460-2469`); and the page amount of the keys for the track.
 ///
 /// **Keys.** The viewport is a Tab stop only while it scrolls and holds nothing focusable itself (r4out a11y KVS-1;
-/// V2 §4), with the ring inside; while it has focus ↑ ↓ (and ← → with a horizontal controller) move 40, Page Up / Page
+/// V2 §4), with the ring inside; while it has focus ↑ ↓ (and ← → with a horizontal controller, both horizontal ones
+/// with [trailingHorizontalController]) move 40, Page Up / Page
 /// Down and Space / ⇧Space one page less 40, Home / End to the ends. VoiceOver: a region named [label]; the bars are
 /// decoration.
 // WHY: Flutter needs a State for the viewport's FocusNode it owns.
@@ -48,6 +51,7 @@ class ZsScrollArea extends StatefulWidget implements ZsControl {
     required this.controller,
     required this.child,
     this.horizontalController,
+    this.trailingHorizontalController,
     this.label,
     this.jumpToClickedSpot,
     this.alwaysShowScrollBars,
@@ -69,6 +73,10 @@ class ZsScrollArea extends StatefulWidget implements ZsControl {
 
   /// The horizontal scroll position, for an area scrolling both ways; it adds a bar along the bottom.
   final ScrollController? horizontalController;
+
+  /// A second horizontal scroll position, for an area whose right half scrolls on its own: the bottom bar splits at
+  /// the middle, its left half on [horizontalController], its right half on this one. ← and → move both.
+  final ScrollController? trailingHorizontalController;
 
   /// A scrollable on [controller].
   final Widget child;
@@ -95,13 +103,13 @@ class _ZsScrollAreaState extends State<ZsScrollArea> {
   @override
   void initState() {
     super.initState();
-    _view.attach(widget.controller, widget.horizontalController);
+    _view.attach(widget.controller, widget.horizontalController, widget.trailingHorizontalController);
   }
 
   @override
   void didUpdateWidget(ZsScrollArea oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _view.follow(widget.controller, widget.horizontalController);
+    _view.follow(widget.controller, widget.horizontalController, widget.trailingHorizontalController);
   }
 
   @override
@@ -157,12 +165,14 @@ class _ScrollAreaView extends ChangeNotifier {
   /// The vertical bar's drag.
   late final vertical = _BarDrag(this, Axis.vertical);
 
-  /// The horizontal bar's drag.
+  /// The horizontal bar's drag, and its right half's when it splits.
   late final horizontal = _BarDrag(this, Axis.horizontal);
+  late final trailing = _BarDrag(this, Axis.horizontal);
 
-  /// The vertical scroll position, and the horizontal one, as last handed in.
+  /// The vertical scroll position, the horizontal one and the trailing horizontal one, as last handed in.
   late ScrollController _controller;
   ScrollController? _horizontalController;
+  ScrollController? _trailingController;
 
   /// Whether the viewport is a Tab stop.
   var tabStop = false;
@@ -196,15 +206,26 @@ class _ScrollAreaView extends ChangeNotifier {
   bool show(bool? alwaysShowScrollBars) =>
       (alwaysShowScrollBars ?? _shellAlwaysShows) || _scrolling || hover != null || drag != null;
 
-  /// Starts following the viewport's focus and the scroll positions [controller] and [horizontalController].
-  void attach(ScrollController controller, ScrollController? horizontalController) {
+  /// Starts following the viewport's focus and the scroll positions [controller], [horizontalController] and
+  /// [trailingController].
+  void attach(
+    ScrollController controller,
+    ScrollController? horizontalController,
+    ScrollController? trailingController,
+  ) {
     viewport.addListener(_focusChanged);
     _controller = controller..addListener(_scrolled);
     _horizontalController = horizontalController?..addListener(_scrolled);
+    _trailingController = trailingController?..addListener(_scrolled);
   }
 
-  /// Follows [controller] and [horizontalController] when they are other ones than the area follows.
-  void follow(ScrollController controller, ScrollController? horizontalController) {
+  /// Follows [controller], [horizontalController] and [trailingController] when they are other ones than the area
+  /// follows.
+  void follow(
+    ScrollController controller,
+    ScrollController? horizontalController,
+    ScrollController? trailingController,
+  ) {
     if (controller != _controller) {
       _controller.removeListener(_scrolled);
       _controller = controller..addListener(_scrolled);
@@ -212,6 +233,10 @@ class _ScrollAreaView extends ChangeNotifier {
     if (horizontalController != _horizontalController) {
       _horizontalController?.removeListener(_scrolled);
       _horizontalController = horizontalController?..addListener(_scrolled);
+    }
+    if (trailingController != _trailingController) {
+      _trailingController?.removeListener(_scrolled);
+      _trailingController = trailingController?..addListener(_scrolled);
     }
   }
 
@@ -221,6 +246,7 @@ class _ScrollAreaView extends ChangeNotifier {
     _hide?.cancel();
     _controller.removeListener(_scrolled);
     _horizontalController?.removeListener(_scrolled);
+    _trailingController?.removeListener(_scrolled);
     viewport
       ..removeListener(_focusChanged)
       ..dispose();
@@ -245,7 +271,7 @@ class _ScrollAreaView extends ChangeNotifier {
       if (_disposed) {
         return;
       }
-      final bool scrolls = _scrolls(_controller) || _scrolls(_horizontalController);
+      final bool scrolls = _scrolls(_controller) || _scrolls(_horizontalController) || _scrolls(_trailingController);
       final bool holdsFocusable = viewport.descendants.any((node) => node.canRequestFocus && !node.skipTraversal);
       final bool stop = scrolls && !holdsFocusable;
       if (stop != tabStop) {
@@ -270,6 +296,9 @@ class _ScrollAreaView extends ChangeNotifier {
     }
     final ScrollController vertical = _controller;
     final ScrollController? horizontal = _horizontalController;
+    final ScrollController? trailing = _trailingController;
+    // Both horizontal scrolls move: `|` so the trailing one moves too when the first one did.
+    bool sideways(double delta) => _jump(horizontal, delta) | _jump(trailing, delta);
     final double page = vertical.hasClients
         ? math.max(0, vertical.position.viewportDimension - ZsScrollArea._keyStep)
         : 0;
@@ -277,8 +306,8 @@ class _ScrollAreaView extends ChangeNotifier {
     final bool moved = switch (key) {
       LogicalKeyboardKey.arrowDown => _jump(vertical, ZsScrollArea._keyStep),
       LogicalKeyboardKey.arrowUp => _jump(vertical, -ZsScrollArea._keyStep),
-      LogicalKeyboardKey.arrowRight => _jump(horizontal, ZsScrollArea._keyStep),
-      LogicalKeyboardKey.arrowLeft => _jump(horizontal, -ZsScrollArea._keyStep),
+      LogicalKeyboardKey.arrowRight => sideways(ZsScrollArea._keyStep),
+      LogicalKeyboardKey.arrowLeft => sideways(-ZsScrollArea._keyStep),
       LogicalKeyboardKey.pageDown => _jump(vertical, page),
       LogicalKeyboardKey.pageUp => _jump(vertical, -page),
       LogicalKeyboardKey.space => _jump(vertical, HardwareKeyboard.instance.isShiftPressed ? -page : page),
@@ -294,7 +323,7 @@ class _ScrollAreaView extends ChangeNotifier {
     Axis? hover;
     if (size.width - local.dx <= gutter && _scrolls(_controller)) {
       hover = Axis.vertical;
-    } else if (size.height - local.dy <= gutter && _scrolls(_horizontalController)) {
+    } else if (size.height - local.dy <= gutter && (_scrolls(_horizontalController) || _scrolls(_trailingController))) {
       hover = Axis.horizontal;
     }
     if (hover != this.hover) {
@@ -419,6 +448,7 @@ class _AreaContent extends StatelessWidget {
             child: _AreaBar(
               axis: Axis.vertical,
               controller: area.controller,
+              drag: view.vertical,
               active: view.scrollsVertically,
               view: view,
               show: show,
@@ -431,10 +461,9 @@ class _AreaContent extends StatelessWidget {
               right: ZsScrollArea._inset,
               bottom: 0,
               height: metrics.scrollGutter,
-              child: _AreaBar(
-                axis: Axis.horizontal,
-                controller: horizontal,
-                active: () => _scrolls(horizontal),
+              child: _HorizontalBar(
+                horizontal: horizontal,
+                trailing: area.trailingHorizontalController,
                 view: view,
                 show: show,
                 jumpToSpot: jumpToSpot,
@@ -446,11 +475,64 @@ class _AreaContent extends StatelessWidget {
   }
 }
 
+/// The bottom bar on [horizontal]; with [trailing] one bar in two parts, split at the middle, the right part on
+/// [trailing].
+class _HorizontalBar extends StatelessWidget {
+  const _HorizontalBar({
+    required this.horizontal,
+    required this.trailing,
+    required this.view,
+    required this.show,
+    required this.jumpToSpot,
+  });
+
+  final ScrollController horizontal;
+  final ScrollController? trailing;
+  final _ScrollAreaView view;
+  final bool show;
+  final bool jumpToSpot;
+
+  @override
+  Widget build(BuildContext context) {
+    final ScrollController? trailing = this.trailing;
+    final bar = _AreaBar(
+      axis: Axis.horizontal,
+      controller: horizontal,
+      drag: view.horizontal,
+      active: () => _scrolls(horizontal),
+      view: view,
+      show: show,
+      jumpToSpot: jumpToSpot,
+    );
+    if (trailing == null) {
+      return bar;
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(child: bar),
+        Expanded(
+          child: _AreaBar(
+            axis: Axis.horizontal,
+            controller: trailing,
+            drag: view.trailing,
+            active: () => _scrolls(trailing),
+            view: view,
+            show: show,
+            jumpToSpot: jumpToSpot,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// The bar along [axis], taking the pointer only while [active] says its axis scrolls.
 class _AreaBar extends StatelessWidget {
   const _AreaBar({
     required this.axis,
     required this.controller,
+    required this.drag,
     required this.active,
     required this.view,
     required this.show,
@@ -459,6 +541,7 @@ class _AreaBar extends StatelessWidget {
 
   final Axis axis;
   final ScrollController controller;
+  final _BarDrag drag;
   final ValueGetter<bool> active;
   final _ScrollAreaView view;
   final bool show;
@@ -473,7 +556,7 @@ class _AreaBar extends StatelessWidget {
       visible: show,
       hovered: view.hover == axis,
       dragging: view.drag == axis,
-      drag: axis == Axis.vertical ? view.vertical : view.horizontal,
+      drag: drag,
       jumpToSpot: jumpToSpot,
     ),
   );

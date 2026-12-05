@@ -61,6 +61,7 @@ class OperationChangesModel extends ChangeNotifier {
   OperationChangesModel(this._source, {@assisted required this.operation, required this.settings})
     : _layout = settings.value.general.diffLayout,
       _wordMarks = settings.value.general.diffWordMarks,
+      _scrollTogether = settings.value.general.diffScrollTogether,
       _whitespace = settings.value.general.diffWhitespace,
       _masks = FileMaskMatcher(settings.value.general.fileMasks) {
     settings.addListener(_settingsChanged);
@@ -91,6 +92,7 @@ class OperationChangesModel extends ChangeNotifier {
 
   DiffLayoutSetting _layout;
   bool _wordMarks;
+  bool _scrollTogether;
   DiffWhitespaceSetting _whitespace;
   FileMaskMatcher _masks;
   var _showMasked = false;
@@ -165,6 +167,9 @@ class OperationChangesModel extends ChangeNotifier {
   /// Unified or side by side.
   DiffLayoutSetting get layout => _layout;
 
+  /// Whether one horizontal scroll moves both sides of a side-by-side diff: `general.diffScrollTogether` in [settings].
+  bool get scrollTogether => _scrollTogether;
+
   /// How the focused diff treats whitespace: `general.diffWhitespace` in [settings] (Story 10.33).
   DiffWhitespaceSetting get whitespace => _whitespace;
 
@@ -224,6 +229,18 @@ class OperationChangesModel extends ChangeNotifier {
     unawaited(
       settings
           .update((s) => s.copyWith(general: s.general.copyWith(diffLayout: layout)))
+          .onError<FileSystemException>((_, _) {}),
+    );
+  }
+
+  /// Writes whether the sides scroll together (a failed write is swallowed; the store keeps the value).
+  void setScrollTogether(bool together) {
+    if (together == _scrollTogether) {
+      return;
+    }
+    unawaited(
+      settings
+          .update((s) => s.copyWith(general: s.general.copyWith(diffScrollTogether: together)))
           .onError<FileSystemException>((_, _) {}),
     );
   }
@@ -432,6 +449,11 @@ class OperationChangesModel extends ChangeNotifier {
     final bool wordMarks = general.diffWordMarks;
     if (wordMarks != _wordMarks) {
       _wordMarks = wordMarks;
+      _notify();
+    }
+    final bool scrollTogether = general.diffScrollTogether;
+    if (scrollTogether != _scrollTogether) {
+      _scrollTogether = scrollTogether;
       _notify();
     }
     final DiffWhitespaceSetting whitespace = general.diffWhitespace;
@@ -1226,6 +1248,7 @@ class _DescriptionDiff extends StatelessWidget {
       error: null,
       layout: model.layout,
       onLayoutChanged: model.setLayout,
+      scrollTogether: model.scrollTogether,
     ),
   );
 }
@@ -1260,6 +1283,8 @@ class _FocusedDiff extends StatelessWidget {
         error: model.focusError,
         layout: model.layout,
         onLayoutChanged: model.setLayout,
+        scrollTogether: model.scrollTogether,
+        onScrollTogetherChanged: model.setScrollTogether,
       ),
     ),
   );

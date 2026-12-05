@@ -9,8 +9,8 @@ part 'general_settings.g.dart';
 @freezed
 abstract class GeneralSettings with _$GeneralSettings {
   /// Creates general settings; an omitted [hideControls] is on, an omitted [diffLayout] unified, an omitted
-  /// [diffWordMarks] on, an omitted [diffWhitespace] show all, an omitted [diffFileList] flat, an omitted [editor]
-  /// none.
+  /// [diffScrollTogether] on, an omitted [diffWordMarks] on, an omitted [diffWhitespace] show all, an omitted
+  /// [diffFileList] flat, an omitted [editor] none.
   const factory GeneralSettings({
     /// "While you scroll: Hide controls" — the floating controls step aside while the graph scrolls (epics.md Story
     /// 11.3 item 8); on by default.
@@ -20,6 +20,10 @@ abstract class GeneralSettings with _$GeneralSettings {
     @JsonKey(unknownEnumValue: DiffLayoutSetting.unified)
     @Default(DiffLayoutSetting.unified)
     DiffLayoutSetting diffLayout,
+
+    /// Settings › General › Diffs › "Scroll sides together" and the diff options menu: whether one horizontal scroll
+    /// moves both sides of a side-by-side diff; on by default.
+    @Default(true) bool diffScrollTogether,
 
     /// Settings › General › Diffs › "Changed words" (Story 5.14): whether the diff marks the words that changed
     /// inside a line. It changes only how a loaded diff is drawn; on by default.

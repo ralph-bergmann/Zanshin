@@ -80,6 +80,35 @@ void main() {
       expect(rig.calls, isEmpty, reason: 'an app preference, not jj config');
     });
 
+    testWidgets('Scroll sides together: a switch under Layout, on by default, writes general.diffScrollTogether, '
+        'follows a write from elsewhere', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump(project: false);
+      expect(rig.store.value.general.diffScrollTogether, isTrue);
+      expect(find.text('Scroll sides together'), findsOneWidget);
+      expect(find.text('Side by side: one horizontal scroll moves both sides.'), findsOneWidget);
+      final Finder together = find.byWidgetPredicate(
+        (w) => w is ZsSwitch && w.identifier == 'settings-diff-scroll-together',
+      );
+      expect(tester.widget<ZsSwitch>(together).value, isTrue);
+      final double layout = tester.getTopLeft(rig.id('settings-diff-layout')).dy;
+      expect(tester.getTopLeft(together).dy, greaterThan(layout));
+      expect(tester.getTopLeft(together).dy, lessThan(tester.getTopLeft(rig.id('settings-code-font')).dy));
+      for (final on in <bool>[false, true]) {
+        await rig.tap('settings-diff-scroll-together');
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await rig.settle();
+        expect(rig.store.value.general.diffScrollTogether, on);
+        expect(tester.widget<ZsSwitch>(together).value, on);
+      }
+      unawaited(rig.store.update((s) => s.copyWith.general(diffScrollTogether: false)));
+      await rig.settle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await rig.settle();
+      expect(tester.widget<ZsSwitch>(together).value, isFalse, reason: 'a write from elsewhere');
+      expect(rig.calls, isEmpty, reason: 'an app preference, not jj config');
+    });
+
     testWidgets(
       'Density says it is space only; the Zoom row offers the steps and writes appearance.zoom (Story 11.20)',
       (

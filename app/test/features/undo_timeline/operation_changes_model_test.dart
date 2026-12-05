@@ -620,6 +620,39 @@ void main() {
     });
   });
 
+  testWidgets('Scroll sides together reaches the description block and the focused file, which writes it', (
+    tester,
+  ) async {
+    final changes = FakeOperationChangesSource(
+      testOpShow(testOperation(1, now: _now), <OpChangedCommit>[
+        OpChangedCommit(commitId: _x, abandoned: false, addedCommitIds: <String>[_x], removedCommitIds: const []),
+      ]),
+      diff: (call) => testDiff(const <String>['new.txt'], description: true),
+    );
+    await withView(tester, changes, () async {
+      InspectorDiffView description() => tester.widget(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('operation-changes-description')),
+          matching: find.byType(InspectorDiffView),
+        ),
+      );
+      InspectorDiffView focused() =>
+          tester.widget(find.byWidgetPredicate((w) => w is InspectorDiffView && w.path == 'new.txt'));
+      expect((description().scrollTogether, focused().scrollTogether), (true, true), reason: 'on by default');
+      focused().onScrollTogetherChanged!(false);
+      await tester.pump();
+      expect(settings.value.general.diffScrollTogether, isFalse);
+      expect((description().scrollTogether, focused().scrollTogether), (false, false));
+      unawaited(
+        settings
+            .update((s) => s.copyWith(general: s.general.copyWith(diffScrollTogether: true)))
+            .onError<FileSystemException>((_, _) {}),
+      );
+      await tester.pump();
+      expect((description().scrollTogether, focused().scrollTogether), (true, true), reason: 'another writer');
+    });
+  });
+
   group('Story 10.43: gap rows in the operation view', () {
     /// A source whose files have 40 left lines (a bottom gap of 39) and whose gap reads answer lines 2-40.
     FakeOperationChangesSource gapSource(OpChangedCommit change) =>

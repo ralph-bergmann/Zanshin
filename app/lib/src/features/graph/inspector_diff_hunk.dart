@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart'
     show DragStartDetails, PanGestureRecognizer, PointerDeviceKind, kPrecisePointerHitSlop;
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'package:flutter/rendering.dart' show SelectionRegistrar;
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting;
@@ -16,6 +16,7 @@ import '../window/installed_code_fonts.dart' show CodeStyleScope;
 import 'diff_change_row_selection.dart';
 import 'diff_pinned.dart';
 import 'diff_selection_scope.dart' show diffSelectionOf, emptyLineStandIn;
+import 'diff_side_overflow_box.dart';
 import 'diff_text_lead.dart';
 import 'diff_word_marks.dart';
 import 'graph_drag.dart' show GraphLiftedPainter, graphLiftedOpacity;
@@ -1359,6 +1360,8 @@ class _SideCellLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DiffPin pin = view.pin;
+    // A conflict header spans both sides from the left, and the copy reads it as left text.
+    final bool leftText = left || line.kind == HunkLineKind.conflictHeader;
     return Row(
       spacing: 8,
       children: <Widget>[
@@ -1374,16 +1377,13 @@ class _SideCellLine extends StatelessWidget {
         Expanded(
           child: ClipRect(
             child: DiffPinned(
-              controller: pin.horizontal,
+              controller: leftText ? pin.horizontal : (pin.rightHorizontal ?? pin.horizontal),
               follows: true,
-              child: OverflowBox(
-                fit: OverflowBoxFit.deferToChild,
-                minWidth: 0,
-                maxWidth: double.infinity,
-                alignment: Alignment.centerLeft,
-                // A conflict header spans both sides from the left, and the copy reads it as left text.
+              child: DiffSideOverflowBox(
+                widths: pin.widths,
+                left: leftText,
                 child: _CellSelectionStyle(
-                  left: left || line.kind == HunkLineKind.conflictHeader,
+                  left: leftText,
                   child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks, cell: true),
                 ),
               ),
@@ -1396,7 +1396,8 @@ class _SideCellLine extends StatelessWidget {
 }
 
 /// A side-by-side cell's text on the [left] or right side: it hides its selection while the selection started on the
-/// other side, since the copy holds only the side it started on.
+/// other side, since the copy holds only the side it started on. A right text registers as right, so the selection
+/// maps it with the right side's scroll.
 class _CellSelectionStyle extends StatelessWidget {
   const _CellSelectionStyle({required this.left, required this.child});
 
@@ -1405,13 +1406,14 @@ class _CellSelectionStyle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ValueListenable<bool?>? startsLeft = diffSelectionOf(context)?.startsLeft;
-    if (startsLeft == null) {
+    final ({SelectionRegistrar registrar, SelectionRegistrar right, Key content, ValueListenable<bool?> startsLeft})?
+    scope = diffSelectionOf(context);
+    if (scope == null) {
       return child;
     }
     // The same widget shape either way, so the text and its selection stay when the side changes.
-    return ValueListenableBuilder<bool?>(
-      valueListenable: startsLeft,
+    final Widget styled = ValueListenableBuilder<bool?>(
+      valueListenable: scope.startsLeft,
       builder: (context, startedLeft, child) => DefaultSelectionStyle.merge(
         selectionColor: startedLeft == null || startedLeft == left
             ? null
@@ -1420,6 +1422,7 @@ class _CellSelectionStyle extends StatelessWidget {
       ),
       child: child,
     );
+    return left ? styled : SelectionRegistrarScope(registrar: scope.right, child: styled);
   }
 }
 

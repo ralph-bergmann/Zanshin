@@ -66,6 +66,7 @@ void main() {
       'general': {
         'hideControls': true,
         'diffLayout': 'unified',
+        'diffScrollTogether': true,
         'diffWordMarks': true,
         'diffWhitespace': 'showAll',
         'diffFileList': 'flat',
@@ -141,6 +142,7 @@ void main() {
       'general': {
         'hideControls': true,
         'diffLayout': 'unified',
+        'diffScrollTogether': true,
         'diffWordMarks': true,
         'diffWhitespace': 'showAll',
         'diffFileList': 'flat',
@@ -196,6 +198,7 @@ void main() {
     expect(json['general'], {
       'hideControls': false,
       'diffLayout': 'unified',
+      'diffScrollTogether': true,
       'diffWordMarks': true,
       'diffWhitespace': 'showAll',
       'diffFileList': 'flat',
@@ -232,6 +235,7 @@ void main() {
     expect(settings.toJson()['general'], {
       'hideControls': true,
       'diffLayout': 'sideBySide',
+      'diffScrollTogether': true,
       'diffWordMarks': true,
       'diffWhitespace': 'showAll',
       'diffFileList': 'flat',
@@ -250,6 +254,7 @@ void main() {
     expect(settings.toJson()['general'], {
       'hideControls': true,
       'diffLayout': 'unified',
+      'diffScrollTogether': true,
       'diffWordMarks': false,
       'diffWhitespace': 'showAll',
       'diffFileList': 'flat',
@@ -267,6 +272,15 @@ void main() {
     expect(() => GeneralSettings.fromJson({'diffWordMarks': 'off'}), throwsA(isA<CheckedFromJsonException>()));
   });
 
+  test('scrolling the sides together defaults to on and off survives a JSON round trip', () {
+    expect(const GeneralSettings().diffScrollTogether, isTrue);
+    expect(GeneralSettings.fromJson({'hideControls': false}).diffScrollTogether, isTrue);
+    const settings = AppSettings(general: GeneralSettings(diffScrollTogether: false));
+    expect(settings.toJson()['general'], containsPair('diffScrollTogether', false));
+    expect(AppSettings.fromJson(settings.toJson()), settings);
+    expect(() => GeneralSettings.fromJson({'diffScrollTogether': 'off'}), throwsA(isA<CheckedFromJsonException>()));
+  });
+
   test(
     'the whitespace mode defaults to show all, -w survives a JSON round trip, an unknown value reads as show all',
     () {
@@ -277,6 +291,7 @@ void main() {
       expect(settings.toJson()['general'], {
         'hideControls': true,
         'diffLayout': 'unified',
+        'diffScrollTogether': true,
         'diffWordMarks': true,
         'diffWhitespace': 'ignoreAll',
         'diffFileList': 'flat',

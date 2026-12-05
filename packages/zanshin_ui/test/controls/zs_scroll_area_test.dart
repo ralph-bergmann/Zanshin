@@ -181,6 +181,172 @@ void main() {
       expect(find.byType(ZsScrollArea), _thumb(_c.scrollThumb));
     });
 
+    testWidgets('with a trailing horizontal controller the bottom bar splits at the middle: each half drags its own '
+        'controller; the gutter widens both', (tester) async {
+      final ScrollController vertical = _controller();
+      final ScrollController horizontal = _controller();
+      final ScrollController trailing = _controller();
+      Widget half(ScrollController controller) => Expanded(
+        child: SingleChildScrollView(
+          controller: controller,
+          scrollDirection: Axis.horizontal,
+          child: const SizedBox(width: 600, height: 100),
+        ),
+      );
+      await tester.pumpWidget(
+        zsHost(
+          ZsShellScope(
+            shellTheme: _shell(style: ScrollerStyle.legacy),
+            child: SizedBox(
+              width: 300,
+              height: 100,
+              child: ZsScrollArea(
+                controller: vertical,
+                horizontalController: horizontal,
+                trailingHorizontalController: trailing,
+                child: Row(children: <Widget>[half(horizontal), half(trailing)]),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final Rect area = tester.getRect(find.byType(ZsScrollArea));
+      Future<void> dragThumb(double x) async {
+        final TestGesture gesture = await tester.startGesture(Offset(x, area.bottom - 7));
+        await tester.pump();
+        await gesture.moveBy(const Offset(30, 0));
+        await tester.pump();
+        await gesture.up();
+        await tester.pump();
+      }
+
+      // Each half's track is 148 long over 600 of content in a 150 viewport: a thumb of 37 at the half's start.
+      await dragThumb(area.left + 2 + 10);
+      expect(horizontal.offset, closeTo(30 * 450 / 111, .01), reason: 'the left half');
+      expect(trailing.offset, 0);
+      horizontal.jumpTo(0);
+      await dragThumb(area.center.dx + 10);
+      expect(trailing.offset, closeTo(30 * 450 / 111, .01), reason: 'the right half');
+      expect(horizontal.offset, 0);
+
+      trailing.jumpTo(0);
+      await tester.pump();
+      final Finder bars = find.byType(ZsScrollArea);
+      // A pill 10 high (the thumb at --scroll-w-hover) on each half.
+      bool wide(Symbol method, List<dynamic> arguments) =>
+          method == #drawRRect && (arguments.first as RRect).height == 10;
+      expect(bars, isNot(paints..something(wide)));
+      await hover(tester, bars, at: Offset(area.left + 60, area.bottom - 7));
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        bars,
+        paints
+          ..something(wide)
+          ..something(wide),
+      );
+    });
+
+    group('split', () {
+      /// An area of 300 × 100 split in two halves of 150; the left content is [leftWidth] wide, the right one 600.
+      Widget split(
+        ScrollController horizontal,
+        ScrollController trailing, {
+        ShellTheme? shell,
+        double leftWidth = 600,
+        FocusNode? before,
+      }) {
+        Widget half(ScrollController controller, double width) => Expanded(
+          child: SingleChildScrollView(
+            controller: controller,
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(width: width, height: 100),
+          ),
+        );
+        return zsHost(
+          ZsShellScope(
+            shellTheme: shell ?? _shell(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Focus(focusNode: before, child: const SizedBox(width: 10, height: 10)),
+                SizedBox(
+                  width: 300,
+                  height: 100,
+                  child: ZsScrollArea(
+                    controller: _controller(),
+                    horizontalController: horizontal,
+                    trailingHorizontalController: trailing,
+                    child: Row(children: <Widget>[half(horizontal, leftWidth), half(trailing, 600)]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
+      testWidgets('→ moves both halves 40, ← brings both back', (tester) async {
+        final ScrollController horizontal = _controller();
+        final ScrollController trailing = _controller();
+        final FocusNode before = _node();
+        await tester.pumpWidget(split(horizontal, trailing, before: before));
+        await tester.pump();
+        before.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        expect((horizontal.offset, trailing.offset), (40, 40));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        expect((horizontal.offset, trailing.offset), (0, 0));
+      });
+
+      testWidgets('scrolling only the trailing controller shows the bar; so does a swapped trailing controller', (
+        tester,
+      ) async {
+        final ScrollController horizontal = _controller();
+        final Finder area = find.byType(ZsScrollArea);
+        // The bottom bar's thumb: a pill 6 high.
+        final PaintPattern thumb = paints
+          ..something(
+            (method, arguments) =>
+                method == #drawRRect &&
+                (arguments.first as RRect).height == 6 &&
+                sameColor((arguments[1] as Paint).color, _c.scrollThumb),
+          );
+        for (final trailing in <ScrollController>[_controller(), _controller()]) {
+          await tester.pumpWidget(split(horizontal, trailing));
+          await tester.pump();
+          // The previous controller's bar fades out.
+          await tester.pump(ZsMotion.full.delayScrollHide);
+          await tester.pump();
+          await tester.pump(ZsMotion.full.durExitLg + const Duration(milliseconds: 1));
+          expect(area, isNot(thumb));
+          // A swapped controller's position takes over the old one's offset: move on from there.
+          trailing.jumpTo(trailing.offset + 50);
+          await tester.pump();
+          await tester.pump(ZsMotion.full.durHover + const Duration(milliseconds: 1));
+          expect(area, thumb);
+        }
+        await tester.pump(ZsMotion.full.delayScrollHide);
+      });
+
+      testWidgets('with only the trailing half scrolling, the gutter over it widens its thumb', (tester) async {
+        await tester.pumpWidget(
+          split(_controller(), _controller(), shell: _shell(style: ScrollerStyle.legacy), leftWidth: 100),
+        );
+        await tester.pump();
+        final Finder area = find.byType(ZsScrollArea);
+        final Rect rect = tester.getRect(area);
+        bool wide(Symbol method, List<dynamic> arguments) =>
+            method == #drawRRect && (arguments.first as RRect).height == 10;
+        expect(area, isNot(paints..something(wide)));
+        await hover(tester, area, at: Offset(rect.right - 40, rect.bottom - 7));
+        await tester.pump(const Duration(seconds: 1));
+        expect(area, paints..something(wide));
+      });
+    });
+
     testWidgets('under reduce motion the gutter widens the thumb to --scroll-w-hover on the next frame', (
       tester,
     ) async {

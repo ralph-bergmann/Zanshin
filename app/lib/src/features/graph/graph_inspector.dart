@@ -199,6 +199,7 @@ class InspectorViewModel extends ChangeNotifier {
        _layout = settings.value.general.diffLayout,
        _fileList = settings.value.general.diffFileList,
        _wordMarks = settings.value.general.diffWordMarks,
+       _scrollTogether = settings.value.general.diffScrollTogether,
        _whitespace = settings.value.general.diffWhitespace,
        _masks = FileMaskMatcher(settings.value.general.fileMasks),
        _sizes = (
@@ -293,6 +294,7 @@ class InspectorViewModel extends ChangeNotifier {
   DiffLayoutSetting _layout;
   DiffFileListSetting _fileList;
   bool _wordMarks;
+  bool _scrollTogether;
   DiffWhitespaceSetting _whitespace;
   DiffContext _context = (lines: 3, fromRepo: false);
   var _contextSerial = 0;
@@ -376,6 +378,9 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// Whether the diff fills the words that changed inside a line (Settings › Changed words, Story 5.14).
   bool get wordMarks => _wordMarks;
+
+  /// Whether one horizontal scroll moves both sides of a side-by-side diff: `general.diffScrollTogether` in [settings].
+  bool get scrollTogether => _scrollTogether;
 
   /// How the diff treats whitespace: `general.diffWhitespace` in [settings] (Story 10.33).
   DiffWhitespaceSetting get whitespace => _whitespace;
@@ -636,6 +641,18 @@ class InspectorViewModel extends ChangeNotifier {
     unawaited(
       settings
           .update((s) => s.copyWith(general: s.general.copyWith(diffLayout: layout)))
+          .onError<FileSystemException>((_, _) {}),
+    );
+  }
+
+  /// Writes whether the sides scroll together (a failed write is swallowed; the store keeps the value).
+  void setScrollTogether(bool together) {
+    if (together == _scrollTogether) {
+      return;
+    }
+    unawaited(
+      settings
+          .update((s) => s.copyWith(general: s.general.copyWith(diffScrollTogether: together)))
           .onError<FileSystemException>((_, _) {}),
     );
   }
@@ -1345,6 +1362,11 @@ class InspectorViewModel extends ChangeNotifier {
     final bool wordMarks = general.diffWordMarks;
     if (wordMarks != _wordMarks) {
       _wordMarks = wordMarks;
+      changed = true;
+    }
+    final bool scrollTogether = general.diffScrollTogether;
+    if (scrollTogether != _scrollTogether) {
+      _scrollTogether = scrollTogether;
       changed = true;
     }
     // The mode changes the reads: the focused diff loads again, the old one stays meanwhile.
@@ -5946,6 +5968,8 @@ class _ChangesDiff extends StatelessWidget {
           viewedEnabled: previousPath == null || previousPath == focused,
           layout: model.layout,
           onLayoutChanged: model.setLayout,
+          scrollTogether: model.scrollTogether,
+          onScrollTogetherChanged: model.setScrollTogether,
           // The dimmed previous file's diff takes no picks: they would land on the focused path.
           // The previous file's lines belong to its own path: its gaps show their counts only.
           readLines: model.previousDiff == null ? (start, end) => model.diffLines(focused, start, end) : null,

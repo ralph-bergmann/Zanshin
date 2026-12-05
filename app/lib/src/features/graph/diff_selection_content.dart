@@ -17,9 +17,8 @@ class DiffSelectionContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ({SelectionRegistrar registrar, Key content, ValueListenable<bool?> startsLeft})? scope = diffSelectionOf(
-      context,
-    );
+    final ({SelectionRegistrar registrar, SelectionRegistrar right, Key content, ValueListenable<bool?> startsLeft})?
+    scope = diffSelectionOf(context);
     if (scope == null) {
       return child;
     }

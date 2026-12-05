@@ -35,7 +35,13 @@ import 'diff_text_lead.dart';
 // ignore: extra_lints/avoid_stateful_widget
 class DiffSelectionScope extends StatefulWidget {
   /// The selection of the `DiffSelectionContent` below [child], auto-scrolling [controllers].
-  const DiffSelectionScope({required this.controllers, required this.child, this.textScroll, super.key});
+  const DiffSelectionScope({
+    required this.controllers,
+    required this.child,
+    this.textScroll,
+    this.rightTextScroll,
+    super.key,
+  });
 
   /// The scroll positions a selection drag held past their edge scrolls; one without a client is skipped.
   final List<ScrollController> controllers;
@@ -43,6 +49,10 @@ class DiffSelectionScope extends StatefulWidget {
   /// The horizontal scroll the text follows inside a content that stays in view (side by side); null when the text
   /// moves with the content.
   final ScrollController? textScroll;
+
+  /// The horizontal scroll the right side's texts follow when the sides scroll apart; null: they follow [textScroll].
+  /// While the start side is known, a held drag does not scroll the other side.
+  final ScrollController? rightTextScroll;
 
   /// The scroll views, with a `DiffSelectionContent` inside.
   final Widget child;
@@ -59,19 +69,21 @@ class _DiffSelectionScopeState extends State<DiffSelectionScope> {
     super.initState();
     _delegate
       ..follow(widget.controllers)
-      ..textScroll = widget.textScroll;
+      ..textScroll = widget.textScroll
+      ..rightTextScroll = widget.rightTextScroll;
   }
 
   @override
   void didUpdateWidget(DiffSelectionScope oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Another text scroll is another layout: the kept edges would select other characters in its rows.
-    if (widget.textScroll != oldWidget.textScroll) {
+    if (widget.textScroll != oldWidget.textScroll || widget.rightTextScroll != oldWidget.rightTextScroll) {
       context.findAncestorStateOfType<SelectableRegionState>()?.clearSelection();
     }
     _delegate
       ..follow(widget.controllers)
-      ..textScroll = widget.textScroll;
+      ..textScroll = widget.textScroll
+      ..rightTextScroll = widget.rightTextScroll;
   }
 
   @override
@@ -96,13 +108,15 @@ class _DiffSelectionScopeState extends State<DiffSelectionScope> {
   );
 }
 
-/// The registrar and the content key of the [DiffSelectionScope] above [context], for a `DiffSelectionContent`, and
-/// whether the selection started on the left side (null for no selection); null outside a scope.
-({SelectionRegistrar registrar, Key content, ValueListenable<bool?> startsLeft})? diffSelectionOf(
-  BuildContext context,
-) {
+/// The registrar and the content key of the [DiffSelectionScope] above [context], for a `DiffSelectionContent`, the
+/// registrar of the right side's texts, and whether the selection started on the left side (null for no selection);
+/// null outside a scope.
+({SelectionRegistrar registrar, SelectionRegistrar right, Key content, ValueListenable<bool?> startsLeft})?
+diffSelectionOf(BuildContext context) {
   final _DiffSelectionDelegate? delegate = context.dependOnInheritedWidgetOfExactType<_DiffSelectionHost>()?.delegate;
-  return delegate == null ? null : (registrar: delegate, content: delegate.content, startsLeft: delegate.startsLeft);
+  return delegate == null
+      ? null
+      : (registrar: delegate, right: delegate.right, content: delegate.content, startsLeft: delegate.startsLeft);
 }
 
 /// Hands a [DiffSelectionScope]'s delegate to the `DiffSelectionContent` below it.
@@ -136,15 +150,23 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   /// that side shows the selection.
   final startsLeft = ValueNotifier<bool?>(null);
 
+  /// The registrar of the right side's texts: they register here, marked as right.
+  late final SelectionRegistrar right = _RightRegistrar(this);
+
+  final _rights = <Selectable>{};
+
   /// The horizontal scroll the text follows inside the content; null when the text moves with the content.
   ScrollController? textScroll;
 
+  /// The horizontal scroll the right side's texts follow; null: [textScroll].
+  ScrollController? rightTextScroll;
+
   var _controllers = const <ScrollController>[];
 
-  /// The last start and end edge in the content's coordinates, x shifted by [textScroll]'s offset then, so they name
-  /// the same characters at any later offset.
-  Offset? _start;
-  Offset? _end;
+  /// The last start and end edge in the content's coordinates, and whether it lay on the right half, x shifted by
+  /// that side's text offset then, so they name the same characters at any later offset.
+  ({Offset at, bool right})? _start;
+  ({Offset at, bool right})? _end;
 
   var _layoutScheduled = false;
 
@@ -153,11 +175,11 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     _ => null,
   };
 
-  /// How far the text has moved left inside the content, as `DiffPinned` moves it.
-  double get _textOffset => switch (textScroll) {
-    final ScrollController scroll when scroll.hasClients => math.max(0, scroll.offset),
-    _ => 0,
-  };
+  /// How far the left side's text (or all text) has moved left inside the content, as `DiffPinned` moves it.
+  double get _textOffset => _offsetOf(textScroll);
+
+  /// How far the right side's text has moved left inside the content.
+  double get _rightOffset => rightTextScroll == null ? _textOffset : _offsetOf(rightTextScroll);
 
   /// Follows [controllers] when they are other ones.
   void follow(List<ScrollController> controllers) {
@@ -175,7 +197,10 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   @override
   void updateLastSelectionEdgeLocation({required Offset globalSelectionEdgeLocation, required bool forEnd}) {
-    final Offset? local = _box?.globalToLocal(globalSelectionEdgeLocation).translate(_textOffset, 0);
+    final ({Offset at, bool right})? local = switch (_box) {
+      final RenderBox box => _onSide(box.globalToLocal(globalSelectionEdgeLocation), box),
+      null => null,
+    };
     if (forEnd) {
       _end = local;
     } else {
@@ -308,7 +333,20 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   /// Where [selectable]'s text starts in the content, wherever the text has scrolled.
   double _textStart(RenderBox box, Selectable selectable) =>
-      box.globalToLocal(MatrixUtils.transformPoint(selectable.getTransformTo(null), Offset.zero)).dx + _textOffset;
+      box.globalToLocal(MatrixUtils.transformPoint(selectable.getTransformTo(null), Offset.zero)).dx +
+      (_rights.contains(selectable) ? _rightOffset : _textOffset);
+
+  /// [local], a point in [box], on its half, shifted by that side's text offset.
+  ({Offset at, bool right}) _onSide(Offset local, RenderBox box) {
+    final bool right = local.dx >= box.size.width / 2;
+    return (at: local.translate(right ? _rightOffset : _textOffset, 0), right: right);
+  }
+
+  /// How far the text on [scroll] has moved left inside the content.
+  double _offsetOf(ScrollController? scroll) => switch (scroll) {
+    final ScrollController scroll when scroll.hasClients => math.max(0, scroll.offset),
+    _ => 0,
+  };
 
   /// Side by side, whether [global] lies right of the middle, off the cell of [selectable]'s left text: on the right
   /// cell or an empty one. A conflict header's one cell spans the middle, so its text keeps the edge.
@@ -403,27 +441,31 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     if (box == null) {
       return;
     }
-    final double shift = -_textOffset;
-    if (_start case final Offset start) {
-      super.updateLastSelectionEdgeLocation(
-        globalSelectionEdgeLocation: box.localToGlobal(start.translate(shift, 0)),
-        forEnd: false,
-      );
+    Offset shown(({Offset at, bool right}) edge) =>
+        box.localToGlobal(edge.at.translate(-(edge.right ? _rightOffset : _textOffset), 0));
+    if (_start case final ({Offset at, bool right}) start) {
+      super.updateLastSelectionEdgeLocation(globalSelectionEdgeLocation: shown(start), forEnd: false);
     }
-    if (_end case final Offset end) {
-      super.updateLastSelectionEdgeLocation(
-        globalSelectionEdgeLocation: box.localToGlobal(end.translate(shift, 0)),
-        forEnd: true,
-      );
+    if (_end case final ({Offset at, bool right}) end) {
+      super.updateLastSelectionEdgeLocation(globalSelectionEdgeLocation: shown(end), forEnd: true);
     }
   }
 
-  /// Starts or steers the auto-scroll of every scroll position toward [global]; whether one scrolls.
+  /// Starts or steers the auto-scroll of every scroll position toward [global]; whether one scrolls. With the sides
+  /// apart and the start side known, the other side's scroll stays.
   bool _autoScroll(Offset global) {
     final target = Rect.fromCenter(center: global, width: 0, height: 0);
     final live = <ScrollableState>{};
     var scrolling = false;
+    final ScrollController? otherSide = switch ((rightTextScroll, startsLeft.value)) {
+      (final ScrollController right, true) => right,
+      (ScrollController(), false) => textScroll,
+      _ => null,
+    };
     for (final ScrollController controller in _controllers) {
+      if (controller == otherSide) {
+        continue;
+      }
       for (final ScrollPosition position in controller.positions) {
         if (position.context case final ScrollableState scrollable) {
           live.add(scrollable);
@@ -464,6 +506,25 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
         layoutDidChange();
       }
     }, debugLabel: 'DiffSelectionScope.layoutDidChange');
+  }
+}
+
+/// Registers the right side's texts with [_delegate], which marks them as right.
+class _RightRegistrar implements SelectionRegistrar {
+  _RightRegistrar(this._delegate);
+
+  final _DiffSelectionDelegate _delegate;
+
+  @override
+  void add(Selectable selectable) {
+    _delegate._rights.add(selectable);
+    _delegate.add(selectable);
+  }
+
+  @override
+  void remove(Selectable selectable) {
+    _delegate._rights.remove(selectable);
+    _delegate.remove(selectable);
   }
 }
 

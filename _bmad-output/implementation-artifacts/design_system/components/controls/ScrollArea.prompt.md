@@ -5,7 +5,7 @@ Scroll container for panels, lists and menus taller than their space (Projects t
 <ScrollArea height={240} axis="both">{wideDiff}</ScrollArea>
 ~~~
 
-- Overlay, never a gutter that takes width. Rest: hidden. Scrolling: the `--scroll-thumb` (6px pill, 4px from the edge) fades in (`--dur-hover`) and fades out `--delay-scroll-hide` (800ms) after the last scroll. `axis="both"` adds the same bar along the bottom.
+- Overlay, never a gutter that takes width. Rest: hidden. Scrolling: the `--scroll-thumb` (6px pill, 4px from the edge) fades in (`--dur-hover`) and fades out `--delay-scroll-hide` (800ms) after the last scroll. `axis="both"` adds the same bar along the bottom. `split` (Flutter: `trailingHorizontalController`) splits the bottom bar at the middle into two bars, each on its own horizontal scroll (a side-by-side diff whose sides scroll apart); the gutter widens both, and ← → move both.
 - Pointer within the 14px gutter: the `--scroll-track` appears and the thumb widens to 10px (`--scroll-thumb-hover`, `--dur-nudge` on glide). Dragging: `--scroll-thumb-drag`. Thumb ≥ 24px.
 - **Click in the track:** one page toward the click — macOS's default "Jump to the next page"; with the system setting "Jump to the spot that's clicked" (`pageJump={false}`, Flutter: `AppleScrollerPagingBehavior`) it jumps there. ⌥-click does the other. The press can continue as a drag.
 - **Overscroll** is contained (`overscroll-behavior: contain`): the graph behind never scrolls along; the rubber band is the platform's.

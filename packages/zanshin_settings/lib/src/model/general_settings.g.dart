@@ -22,6 +22,10 @@ _GeneralSettings _$GeneralSettingsFromJson(
           ) ??
           DiffLayoutSetting.unified,
     ),
+    diffScrollTogether: $checkedConvert(
+      'diffScrollTogether',
+      (v) => v as bool? ?? true,
+    ),
     diffWordMarks: $checkedConvert('diffWordMarks', (v) => v as bool? ?? true),
     diffWhitespace: $checkedConvert(
       'diffWhitespace',
@@ -63,6 +67,7 @@ Map<String, dynamic> _$GeneralSettingsToJson(
 ) => <String, dynamic>{
   'hideControls': instance.hideControls,
   'diffLayout': _$DiffLayoutSettingEnumMap[instance.diffLayout]!,
+  'diffScrollTogether': instance.diffScrollTogether,
   'diffWordMarks': instance.diffWordMarks,
   'diffWhitespace': _$DiffWhitespaceSettingEnumMap[instance.diffWhitespace]!,
   'diffFileList': _$DiffFileListSettingEnumMap[instance.diffFileList]!,

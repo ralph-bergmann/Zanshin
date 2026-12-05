@@ -2995,6 +2995,138 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('Scroll sides together, tapped in the options menu: on by default the old side scrolls with the new '
+        'side; off it stays; on again it moves to the new side\'s offset and both scroll', (tester) async {
+      final left = 'old ${'a' * 80}';
+      final right = 'new ${'b' * 80}';
+      details.fileDiffs[_mutable] = <FileDiff>[
+        fileDiff(
+          'src/a.dart',
+          added: 1,
+          removed: 1,
+          fingerprint: 'fa',
+          hunks: <Hunk>[
+            hunk(
+              before: (start: 1, end: 2),
+              after: (start: 1, end: 2),
+              lines: <HunkLine>[
+                HunkLine(
+                  kind: HunkLineKind.removed,
+                  text: '$left\n',
+                  segments: <Segment>[Segment(kind: SegmentKind.equal, text: '$left\n')],
+                  left: 1,
+                ),
+                HunkLine(
+                  kind: HunkLineKind.added,
+                  text: '$right\n',
+                  segments: <Segment>[Segment(kind: SegmentKind.equal, text: '$right\n')],
+                  right: 1,
+                ),
+              ],
+            ),
+          ],
+        ),
+        details.fileDiffs[_mutable]![1],
+      ];
+      await pump(tester);
+      await settle(tester);
+      inspector.setLayout(DiffLayoutSetting.sideBySide);
+      await settle(tester);
+      expect(settings.value.general.diffScrollTogether, isTrue, reason: 'a fresh settings store');
+      double x(String text) => tester.getTopLeft(find.textContaining(text, findRichText: true)).dx;
+      final Rect body = tester.getRect(
+        find.byWidgetPredicate((w) => w is ZsScrollArea && w.identifier == 'inspector-diff-body'),
+      );
+      var pointers = 20;
+      // A horizontal wheel over the new side.
+      Future<void> scrollNewSide() async {
+        final pointer = TestPointer(pointers++, PointerDeviceKind.mouse);
+        final over = Offset(
+          body.left + body.width * .75,
+          tester.getCenter(find.textContaining(right, findRichText: true)).dy,
+        );
+        await tester.sendEventToBinding(pointer.hover(over));
+        await tester.sendEventToBinding(pointer.scroll(const Offset(30, 0)));
+        await tester.pump();
+      }
+
+      Future<void> toggle() async {
+        await tester.tap(find.bySemanticsIdentifier('inspector-diff-options'));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text('Scroll sides together'));
+        await settle(tester);
+        // The menu's exit.
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('Scroll sides together'), findsNothing, reason: 'the menu closed');
+      }
+
+      final (double leftHome, double rightHome) = (x(left), x(right));
+      await scrollNewSide();
+      expect((leftHome - x(left), rightHome - x(right)), (30, 30), reason: 'R1: together by default');
+      await toggle();
+      expect(settings.value.general.diffScrollTogether, isFalse);
+      await scrollNewSide();
+      expect((leftHome - x(left), rightHome - x(right)), (30, 60), reason: 'R2: the old side stays');
+      await toggle();
+      expect(settings.value.general.diffScrollTogether, isTrue);
+      expect((leftHome - x(left), rightHome - x(right)), (60, 60), reason: 'R4: the old side moves to the new side');
+      await scrollNewSide();
+      expect((leftHome - x(left), rightHome - x(right)), (90, 90), reason: 'R4: then both scroll');
+      await unmount(tester);
+    });
+
+    testWidgets(
+      'Scroll sides together: the options menu writes it off, a newly built diff stays apart, follows another '
+      'writer',
+      (tester) async {
+        await pump(tester);
+        await settle(tester);
+        inspector.setLayout(DiffLayoutSetting.sideBySide);
+        await settle(tester);
+        bool apart() =>
+            tester
+                .widget<ZsScrollArea>(
+                  find.byWidgetPredicate((w) => w is ZsScrollArea && w.identifier == 'inspector-diff-body'),
+                )
+                .trailingHorizontalController !=
+            null;
+        ZsMenuItem together() => tester
+            .widget<ZsMenuButton>(
+              find.byWidgetPredicate(
+                (widget) => widget is ZsMenuButton && widget.identifier == 'inspector-diff-options',
+              ),
+            )
+            .entries
+            .whereType<ZsMenuItem>()
+            .singleWhere((item) => item.identifier == 'diff-options-scroll-together');
+        expect(together().checked, isTrue);
+        expect(apart(), isFalse);
+        together().onSelected!();
+        await settle(tester);
+        expect(settings.value.general.diffScrollTogether, isFalse);
+        expect(inspector.scrollTogether, isFalse);
+        expect(together().checked, isFalse);
+        expect(apart(), isTrue);
+        // Another change and back: the diff view is built anew and stays apart.
+        graph.select(_at);
+        await settle(tester);
+        graph.select(_mutable);
+        await settle(tester);
+        expect(apart(), isTrue, reason: 'a newly built diff');
+        unawaited(
+          settings
+              .update((s) => s.copyWith(general: s.general.copyWith(diffScrollTogether: true)))
+              .onError<FileSystemException>((_, _) {}),
+        );
+        await tester.pump();
+        expect(inspector.scrollTogether, isTrue);
+        expect(apart(), isFalse);
+        await unmount(tester);
+      },
+    );
+
     testWidgets('Changed words: flipping general.diffWordMarks repaints the open diff and calls diff zero times', (
       tester,
     ) async {
