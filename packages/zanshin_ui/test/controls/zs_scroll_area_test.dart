@@ -301,6 +301,21 @@ void main() {
         expect((horizontal.offset, trailing.offset), (0, 0));
       });
 
+      testWidgets('with only the trailing half scrolling, the viewport is a Tab stop and → moves that half', (
+        tester,
+      ) async {
+        final ScrollController horizontal = _controller();
+        final ScrollController trailing = _controller();
+        final FocusNode before = _node();
+        await tester.pumpWidget(split(horizontal, trailing, before: before, leftWidth: 100));
+        await tester.pump();
+        before.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        expect((horizontal.offset, trailing.offset), (0, 40));
+      });
+
       testWidgets('scrolling only the trailing controller shows the bar; so does a swapped trailing controller', (
         tester,
       ) async {

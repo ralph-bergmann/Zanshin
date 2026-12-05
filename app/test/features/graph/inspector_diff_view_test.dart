@@ -3105,6 +3105,19 @@ void main() {
         expect(find.text(ZsType.caps('Side by side')), findsOneWidget, reason: 'together: $together');
         expect(find.text('Scroll sides together'), findsOneWidget, reason: 'together: $together');
         expect(scrollRow()?.checked, together);
+        final List<ZsMenuEntry> entries = tester.widget<ZsMenuButton>(find.byType(ZsMenuButton)).entries;
+        final int row = entries.indexOf(scrollRow()!);
+        expect(
+          row,
+          greaterThan(
+            entries.lastIndexWhere(
+              (entry) => entry is ZsMenuItem && (entry.identifier ?? '').startsWith('diff-options-context-'),
+            ),
+          ),
+          reason: 'after the Context lines rows',
+        );
+        expect(entries.last, isA<ZsMenuNote>());
+        expect(row, lessThan(entries.length - 1), reason: 'before the note');
         await tester.tap(find.text('Scroll sides together'));
         await settle();
         expect(toggled.last, !together);

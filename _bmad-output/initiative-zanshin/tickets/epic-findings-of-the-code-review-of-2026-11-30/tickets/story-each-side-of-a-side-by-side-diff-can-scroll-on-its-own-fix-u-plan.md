@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/implementation-artifacts/design/scroll-sync-study.jsx
@@ -148,6 +148,46 @@ Also never: change the together mode's widget tree or behaviour, the unified lay
   - `[low]` `[reject]` (edge-case-hunter) The mode switch does not clamp the start offset per side. — Same reasoning as the blind-hunter spring-back row.
   - `[medium]` `[patch]` (edge-case-hunter) The new side's overflow is unreachable by keyboard while apart. — Same root cause and fix as the blind-hunter keyboard row.
 
+### 2026-12-05 — Review pass (follow-up: the Witnesses against their tests)
+- verdicts: 36 findings — high 0, medium 0, low 23, false 12, maybe-false 1
+- findings:
+  - `[low]` `[reject]` (blind-hunter) With the part gutter (32 px `_Lead`: 10 grip + 22 box) the cells meet at the content's middle + 16, but the halves' scroll views and `_onSide` split at the middle: over the left cell's last 16 px a wheel scrolls the new side, and a selection edge there takes the new side's offset. — Real (`_Lead` in `_SideBySideRowList.flush`; `DiffSideScrolls` splits at `viewport / 2`). Met only with the sides apart (not the default) while parts are picked, inside a 16 px band; the 14.37 rules in the same file (`_leftOfMiddle`, `_pastLeftText`) already use the same middle. A fix needs the gutter width carried into the body and the scope, and the gutter is per hunk (`hasGutter`), so one split point cannot be right for every hunk. Named under residual risks.
+  - `[false]` `[reject]` (blind-hunter) A drag that crosses the middle auto-scrolls the start side. — carried: the earlier pass refuted it (each side's pane ends at the middle; the end edge is held to the start side).
+  - `[low]` `[reject]` (blind-hunter) Dragging one half of the split bar paints both thumbs in `--scroll-thumb-drag`. — Real (`_AreaBar` `dragging: view.drag == axis`). The split bar is one bar in two parts that widens both halves on hover and drag (plan, Code Map); a colour on the undragged half is cosmetic, and keying the drag state by controller changes `dragged` and its callers.
+  - `[low]` `[reject]` (blind-hunter) Switching to unified while apart carries the new side's offset into unified, possibly past its extent. — carried: the layout-switch rows of the earlier pass.
+  - `[low]` `[reject]` (blind-hunter) A wheel over the right half of a conflict header row moves the right side, while the header follows the left side. — Real; conflict headers show only in conflicted files with the sides apart, and routing a wheel by the row under it needs per-row hit logic in `DiffSideScrolls`.
+  - `[maybe-false]` `[reject]` (blind-hunter) The two empty overlay scroll views are exposed to VoiceOver. — carried: needs a VoiceOver run; low if true.
+  - `[low]` `[reject]` (blind-hunter) The options button's glyph and name do not show "Scroll sides together" off. — carried: the plan keeps the `active` glyph rule; the menu shows the state.
+  - `[low]` `[patch]` (blind-hunter) The DS contract text: `.jsx` mock-ups ignore the props (carried, rejected) and `"together:<on|off>"` does not say which value it carries. — Fixed: `DiffView.d.ts` says "(the value the pick sets)".
+  - `[low]` `[reject]` (blind-hunter) No widgetbook knob for `scrollTogether` or the split bar. — carried: the widgetbook rows of the earlier pass.
+  - `[low]` `[reject]` (blind-hunter) No test with the part gutter and the sides apart. — Same root cause as the gutter row above.
+  - `[false]` `[reject]` (blind-hunter) No test of a drag crossing the middle. — carried: same refutation as the crossing row.
+  - `[low]` `[reject]` (blind-hunter) No test of a conflict header with the sides apart. — Same root cause as the conflict-header wheel row.
+  - `[low]` `[reject]` (blind-hunter) No test of a layout switch while apart. — carried: the layout-switch rows.
+  - `[low]` `[reject]` (blind-hunter) No test toggles the mode in an unbounded body (the operation view). — `restartHorizontal` runs from `_DiffBodyState.didUpdateWidget` whatever the height; the bounded witness (c) exercises that same code. A second copy of (c) unbounded adds no failing case.
+  - `[false]` `[reject]` (blind-hunter) ← / → in the diff body are tested only in isolation. — The diff view hands its right controller to `trailingHorizontalController` (the inspector test reads it), and `zs_scroll_area_test.dart` "→ moves both halves 40, ← brings both back" fails without the keys moving that controller.
+  - `[false]` `[reject]` (blind-hunter) The track press on the trailing half is untested. — Each half's track press and thumb drag run on the same `_BarDrag` over that half's controller; the split-bar drag witness fails if the trailing half were wired to the other controller, and the press code is the bar's shared, tested path.
+  - `[low]` `[patch]` (blind-hunter) Two doc paragraphs are badly wrapped: `InspectorDiffView` line 58 ran to 135 columns; the `ZsScrollArea` Keys paragraph left a dangling short line. — Fixed: both reflowed to 120 columns.
+  - `[low]` `[reject]` (edge-case-hunter) A selection edge on a conflict header's right half is classified by position, not by the selectable. — carried: the conflict-header rows of the earlier pass.
+  - `[low]` `[reject]` (edge-case-hunter) A drag that starts on a conflict header's right half sets `startsLeft` false, so the header's side does not auto-scroll. — Real, same family as the conflict-header rows: rare (conflicted file, apart, a drag from the header's right half), and tagging the start by the selectable adds logic to the 14.37 rule.
+  - `[false]` `[reject]` (edge-case-hunter) The start side auto-scrolls once a drag crosses the middle. — carried: the crossing refutation.
+  - `[low]` `[reject]` (edge-case-hunter) `trailingHorizontalController` without `horizontalController` draws no bar but keys move the trailing scroll. — Only caller passes both; a misuse no code makes, and the fix is a new assert (a guard).
+  - `[low]` `[reject]` (edge-case-hunter) Turning together off with a short side springs that side back. — carried: the spring-back rows.
+  - `[low]` `[patch]` (verification-gap) No test shows the area is a Tab stop when only the trailing half scrolls (`|| _scrolls(_trailingController)` in `scheduleTabStop`). — Fixed: `zs_scroll_area_test.dart` "with only the trailing half scrolling, the viewport is a Tab stop and → moves that half"; seen red without the term (`Expected (0, 40) Actual (0.0, 0.0)`).
+  - `[low]` `[reject]` (verification-gap) No test shows a failed write of the setting is swallowed. — The code copies the `diffLayout` setter, `.onError<FileSystemException>`, unchanged; no setter in the app has such a test, and a failing store needs a rig the test helpers do not have (writes in a fake-async test never complete). The harm needs someone to delete the `onError`.
+  - `[low]` `[patch]` (verification-gap) The menu test's name says the rows sit before the note, but nothing checks the order. — Fixed: the test reads `ZsMenuButton.entries` and expects the row after the last Context lines item and before the closing `ZsMenuNote`; seen red with the rows moved after the note (`Expected: <Instance of 'ZsMenuNote'> Actual: <Instance of 'ZsMenuItem'>`).
+  - `[low]` `[reject]` (intent-alignment) Together mode's widget tree is not literally unchanged: right cells sit in a `SelectionRegistrarScope`, `OverflowBox` is `DiffSideOverflowBox`, the vertical scroll view has a `GlobalKey`, the bottom bar goes through `_HorizontalBar`. — Inert there (null `widths`, `rightTextScroll` null so `_rightOffset == _textOffset`); every together-mode test of Stories 14.34/14.36/14.37 passes unchanged. Making each wrapper mode-dependent would add branches for no observable difference.
+  - `[false]` `[reject]` (intent-alignment) The auto-scroll on the start side only goes beyond the intent. — carried: the auto-scroll rows (the other side's scroll stays; the start side's pane edge).
+  - `[low]` `[reject]` (intent-alignment) "Together off" clamping to a short side's extent is untested. — carried: the spring-back rows.
+  - `[low]` `[reject]` (intent-alignment) A layout switch while apart restarts the horizontal scroll. — carried: the layout-switch rows.
+  - `[false]` `[reject]` (intent-alignment) The bar drag is tested only in isolation. — carried: the earlier refutation.
+  - `[false]` `[reject]` (intent-alignment) The extents are reached with `jumpTo(maxScrollExtent)`, not by user input. — The extent a wheel clamps to is that same `maxScrollExtent`; witness (b) fails when the extent is wrong, whatever moves the position.
+  - `[false]` `[reject]` (intent-alignment) No relaunch test for "remembered". — The setting is the persisted `GeneralSettings` field (JSON round-trip test) and the inspector reads it when it is built (the newly-built-diff test); a relaunch is those two steps.
+  - `[false]` `[reject]` (intent-alignment) Switching project is untested. — carried: the app-wide field, no per-project state.
+  - `[low]` `[reject]` (intent-alignment) A swallowed failed write is untested. — Same root cause as the verification-gap failed-write row.
+  - `[false]` `[reject]` (intent-alignment) The operation view's scroll behaviour is untested. — The behaviour is `InspectorDiffView`'s, witnessed in its tests; the operation view's argument at both of its diffs has its own witness (`operation_changes_model_test.dart`).
+  - `[false]` `[reject]` (intent-alignment) The DS docs and the public `trailingHorizontalController` are not in the intent. — Both serve "the bottom bar splits in two"; the project keeps the DS contract in step with UI changes.
+
 ## Design Notes
 
 **Apart body** (`_DiffScrollContent`, side by side and `!scrollTogether`): no horizontal `SingleChildScrollView`, no `_DiffWidthBox`, no `DiffPinned` around the content. The tree is `DiffSelectionScope(controllers: [vertical, horizontal, rightHorizontal], textScroll: horizontal, rightTextScroll: rightHorizontal)` > `ZsScrollArea(horizontalController: horizontal, trailingHorizontalController: rightHorizontal)` > `DiffSideScrolls(content, left: horizontal, right: rightHorizontal, widths, viewport)`, where content is the mode note + lines, in the vertical `SingleChildScrollView` when bounded. Together keeps today's tree untouched.
@@ -213,6 +253,13 @@ Also never: change the together mode's widget tree or behaviour, the unified lay
 - The duplicated `await settle(tester);` after `graph.select(_mutable)` in the inspector test is gone; the test passes without it.
 - Re-run after the review fixes (orchestrator): `flutter test test/features/graph test/features/undo_timeline test/features/settings test/l10n test/widgetbook` (in `app/`): all 2248 pass, 3 skipped. `flutter test` in `packages/zanshin_ui/`: all 535 pass; in `packages/zanshin_settings/`: all 67 pass. `test-dart-analyze`, `test-ui-analyze`, `test-settings-analyze`: 0 findings each. `dart format --set-exit-if-changed lib test` in the three packages: 0 changed. Full gate not run (gate rule of this run).
 
+**Follow-up review pass (2026-12-05): the Witnesses against their tests.** Every Witnesses entry above names a failure seen with its change taken out, and each named test reads the control the change moves. Two changes had no witness that could fail: the Tab stop counting the trailing controller, and the menu rows' place before the note (the test's name claimed it, its assertions only found the texts). Both now have one. A failed settings write being swallowed has no witness, as for every other setting (rejected, see the triage log).
+- Patches: the two tests below; two doc paragraphs reflowed (`InspectorDiffView`, `ZsScrollArea`); `DiffView.d.ts` says what `"together:<on|off>"` carries.
+- Witnesses:
+  - `zs_scroll_area_test.dart` "with only the trailing half scrolling, the viewport is a Tab stop and → moves that half" -- without `|| _scrolls(_trailingController)` in the Tab-stop rule: `Expected (0, 40) Actual (0.0, 0.0)`.
+  - `inspector_diff_view_test.dart` "side by side the options menu shows "Side by side" and a checkable "Scroll sides together" before the note; …" (now reads the entries' order) -- with the rows moved after the note: `Expected: <Instance of 'ZsMenuNote'> Actual: <Instance of 'ZsMenuItem'>`.
+- Checks: `flutter test test/features/graph test/features/undo_timeline test/features/settings test/l10n test/widgetbook` (in `app/`): all 2248 pass, 3 skipped. `flutter test` in `packages/zanshin_ui/`: all 536 pass. `cargo make --allow-private test-dart-analyze` and `test-ui-analyze`: 0 findings each. `dart format --set-exit-if-changed lib test` in `app/` and `packages/zanshin_ui/`: 0 changed. `packages/zanshin_settings/` untouched in this pass. Full gate not run (gate rule of this run).
+
 ## Auto Run Result
 
 Status: built
@@ -255,11 +302,21 @@ Turning the setting on moves the old side to the new side's offset. A mode switc
   - maybe-false: VoiceOver on the empty overlays.
   - low: vertical scroll untested apart (now covered); the layout switch restart (two rows); the selection clearing on a toggle; the `.jsx` mock-ups (two rows); the conflict header edge (two rows); the spring-back without clamping (two rows); diagonal wheel events; the widgetbook knob; the options button's name.
 
-**Follow-up review recommendation:** `true`. This pass patched six medium entries. The named unverified risk: the new `GlobalKey` on the vertical scroll view reparents the whole lines subtree on a mode switch. No test checks that the selection, the focus and the line menu survive that reparenting, or that it does not break in the unbounded (host-scrolled) body. ← / → moving both halves is also a new behaviour of the shared `ZsScrollArea`.
+**Follow-up review recommendation (first pass):** `true`. That pass patched six medium entries. Its named unverified risk: the new `GlobalKey` on the vertical scroll view reparents the whole lines subtree on a mode switch, and no test checks that the selection, the focus and the line menu survive it in the unbounded body.
 
-**Verification:** see the verification notes above. All targeted app, `zanshin_ui` and `zanshin_settings` tests pass, with 0 analyzer findings and 0 format changes. Every behaviour change has a recorded witness. The full gate was not run (gate rule).
+**Follow-up pass (2026-12-05, the Witnesses against their tests):** 36 findings: 23 low, 12 false, 1 maybe-false; no high or medium.
+- Patched (4 low): a Tab-stop witness for a split bar whose leading half cannot scroll; the menu test now checks that the rows sit before the note; two doc paragraphs reflowed; the `"together:<on|off>"` id in `DiffView.d.ts` says it carries the value the pick sets.
+- Deferred: nothing.
+- Rejected, with their reasons in the Review Triage Log:
+  - low: the part gutter shifts the cells' meeting point 16 px past the middle (two rows); both split-bar thumbs take the drag colour; a conflict header row and the wheel or drag start over its right half (four rows); no unbounded-body copy of the mode-switch test; an assert for a trailing controller without a leading one; together mode's tree gains inert wrappers; no failed-write test (two rows); carried rows (layout switch ×3, widgetbook, options button, spring-back ×2, conflict-header edge).
+  - false: carried crossing-the-middle rows (×4 with the auto-scroll one); ← / → and the track press tested only in `ZsScrollArea`; the bar drag in isolation (carried); extents via `jumpTo`; relaunch; project switch (carried); the operation view's scroll; the DS docs and public API.
+  - maybe-false: VoiceOver on the empty overlays (carried).
+- Follow-up review recommendation: `false`. This was a follow-up pass and it patched no high entry (patched: 0 high, 0 medium, 4 low).
+
+**Verification:** see the verification notes above. All targeted app and `zanshin_ui` tests pass, with 0 analyzer findings and 0 format changes. Every behaviour change has a recorded witness, except the swallowed failed settings write (rejected; no setting has one). The full gate was not run (gate rule).
 
 **Residual risks:**
+- With part picks shown and the sides apart, a wheel or a selection edge in the left cell's last 16 px goes to the new side (the 32 px part gutter puts the cells' meeting point 16 px right of the content's middle). Not seen in the running app.
 - Not checked in the running app (deferred for Ralph).
 - In apart mode the content's max intrinsic width is queried on every layout (cached per cell).
 - Turning together off at an offset past a short side's extent springs that side back once.

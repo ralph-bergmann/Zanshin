@@ -40,9 +40,8 @@ import 'zs_lerp_builder.dart';
 ///
 /// **Keys.** The viewport is a Tab stop only while it scrolls and holds nothing focusable itself (r4out a11y KVS-1;
 /// V2 §4), with the ring inside; while it has focus ↑ ↓ (and ← → with a horizontal controller, both horizontal ones
-/// with [trailingHorizontalController]) move 40, Page Up / Page
-/// Down and Space / ⇧Space one page less 40, Home / End to the ends. VoiceOver: a region named [label]; the bars are
-/// decoration.
+/// with [trailingHorizontalController]) move 40, Page Up / Page Down and Space / ⇧Space one page less 40, Home / End
+/// to the ends. VoiceOver: a region named [label]; the bars are decoration.
 // WHY: Flutter needs a State for the viewport's FocusNode it owns.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsScrollArea extends StatefulWidget implements ZsControl {

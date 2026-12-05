@@ -22,7 +22,7 @@ export interface DiffViewProps {
   onViewedChange?: (next: boolean) => void;
   /** shows the diff options menu, the toolbar's last control (Story 10.33): whitespace "show" (jj diff) · "amount" (-b) · "all" (-w), an app setting; context = jj's diff.color-words.context (null: jj cannot read it, nothing checked). The icon-only MenuButton's glyph turns --accent while whitespace ≠ "show" or context ≠ 3; its name says both values. */
   options?: { whitespace?: "show" | "amount" | "all"; context?: number | null; scrollTogether?: boolean };
-  /** a menu row was picked: "ws:<show|amount|all>", "ctx:<n>" or "together:<on|off>". Side by side only, after the Context lines rows and before the note, the menu shows the heading "Side by side" and the checkable row "Scroll sides together" (Settings › General › Diffs, default on); off, each half scrolls sideways on its own and the bottom bar splits in two (ScrollArea). */
+  /** a menu row was picked: "ws:<show|amount|all>", "ctx:<n>" or "together:<on|off>" (the value the pick sets). Side by side only, after the Context lines rows and before the note, the menu shows the heading "Side by side" and the checkable row "Scroll sides together" (Settings › General › Diffs, default on); off, each half scrolls sideways on its own and the bottom bar splits in two (ScrollArea). */
   onOption?: (id: string) => void;
   /** whitespace is ignored and no hunk is left: the note "Only whitespace changed in this file." instead of the hunks */
   onlyWhitespace?: boolean;
