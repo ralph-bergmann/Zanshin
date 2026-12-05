@@ -648,6 +648,55 @@ void main() {
     }
   });
 
+  testWidgets('a mouse drag from the blank before a line\'s text across the next line selects, in both layouts', (
+    tester,
+  ) async {
+    final FileDiff two = _file(
+      hunks: <Hunk>[
+        _hunk(<HunkLine>[_line('    1    1|alpha'), _line('    2    2|beta')]),
+      ],
+    );
+    // The selected range of [text]'s first paragraph, if any.
+    TextRange? selection(String text) => tester
+        .renderObjectList<RenderParagraph>(find.descendant(of: find.text(text).first, matching: find.byType(RichText)))
+        .expand((p) => p.selections)
+        .where((s) => !s.isCollapsed)
+        .firstOrNull;
+    bool selects(String text) => selection(text) != null;
+    Future<void> dragToBeta(Offset start) async {
+      final TestGesture mouse = await tester.startGesture(start, kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      final Offset end = tester.getCenter(find.text('beta').first);
+      for (var i = 1; i <= 10; i++) {
+        await mouse.moveTo(Offset.lerp(start, end, i / 10)!);
+        await tester.pump();
+      }
+      await mouse.up();
+      await tester.pump();
+      await mouse.removePointer();
+    }
+
+    for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+      await tester.pumpWidget(view(two, layout: layout));
+      // 4 px left of the text: in the 8 px blank after the line's number.
+      await dragToBeta(tester.getTopLeft(find.text('alpha').first) + const Offset(-4, 4));
+      expect(
+        selection('alpha'),
+        const TextRange(start: 0, end: 5),
+        reason: '$layout: the whole line the drag started before',
+      );
+      expect(selects('beta'), isTrue, reason: '$layout: the next line');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+    // Unified, the blank between the old and the new number column stays with the numbers.
+    await tester.pumpWidget(view(two));
+    final Finder numbers = find.descendant(of: _rowOf('alpha', DiffLayoutSetting.unified), matching: find.text('1'));
+    await dragToBeta(
+      Offset.lerp(tester.getCenter(numbers.first), tester.getCenter(numbers.last), 0.5)!,
+    );
+    expect(selects('alpha') || selects('beta'), isFalse, reason: 'from between the number columns');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('a new fill or new marks repaint the line; equal ones do not', (tester) async {
     await tester.pumpWidget(
       view(
@@ -3121,6 +3170,49 @@ void main() {
     }
 
     List<int> numbers(String text) => <int>[for (final m in RegExp(r'line (\d+)').allMatches(text)) int.parse(m[1]!)];
+
+    testWidgets(
+      'a selection made side by side is gone after a switch to unified, and a copy then gives nothing; the other way too',
+      (tester) async {
+        // Side by side, each old line stands left of its new line.
+        final FileDiff diff = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              for (var n = 1; n <= 4; n++) _line('-   $n     |line $n'),
+              for (var n = 1; n <= 4; n++) _line('+        $n|line $n c'),
+            ]),
+          ],
+        );
+        for (final (DiffLayoutSetting from, DiffLayoutSetting to) in const [
+          (DiffLayoutSetting.sideBySide, DiffLayoutSetting.unified),
+          (DiffLayoutSetting.unified, DiffLayoutSetting.sideBySide),
+        ]) {
+          await tester.pumpWidget(_ZoomedDiff(diff: diff, layout: from));
+          await drag(
+            tester,
+            tester.getCenter(find.text('line 2')),
+            tester.getRect(find.text('line 4')).centerRight + const Offset(20, 0),
+          );
+          // A rebuild in the same layout keeps the selection.
+          await tester.pumpWidget(_ZoomedDiff(diff: diff, layout: from));
+          await tester.pump();
+          expect(await copy(tester), endsWith('line 3\nline 4'), reason: 'the selection in $from');
+          await tester.pumpWidget(_ZoomedDiff(diff: diff, layout: to));
+          // The other layout's lines register after the frame that builds them, and the frame after takes the edges
+          // over.
+          await tester.pump();
+          final Iterable<RenderParagraph> paragraphs = tester.renderObjectList<RenderParagraph>(find.byType(RichText));
+          expect(
+            paragraphs.where((p) => p.selections.any((s) => !s.isCollapsed)).map((p) => p.text.toPlainText()),
+            isEmpty,
+            reason: 'switched from $from',
+          );
+          expect(await copy(tester), isNull, reason: 'switched from $from');
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
 
     testWidgets(
       'at every zoom step, scrolled 620 down, a drag from line 38 to line 46 copies exactly lines 38-46 (both layouts)',

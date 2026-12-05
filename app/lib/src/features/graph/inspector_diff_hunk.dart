@@ -997,10 +997,12 @@ class _UnifiedRow extends StatelessWidget {
           width: pinWidth,
           child: DiffPinned(
             controller: pin.horizontal,
-            child: _NoSelect(
-              child: Container(
-                key: const ValueKey<String>('inspector-line-pin'),
-                color: Color.alphaBlend(fill, InspectorDiffHunk._pinBase(colors)),
+            // The 8 px before the text select as the blank before a side-by-side cell's text does.
+            child: Container(
+              key: const ValueKey<String>('inspector-line-pin'),
+              color: Color.alphaBlend(fill, InspectorDiffHunk._pinBase(colors)),
+              padding: const EdgeInsets.only(right: 8),
+              child: _NoSelect(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
@@ -1483,6 +1485,8 @@ class _NoSelect extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => RawGestureDetector(
+    // The blanks inside [child], such as the one between the two number columns, keep the drag too.
+    behavior: HitTestBehavior.opaque,
     gestures: const <Type, GestureRecognizerFactory>{
       _NoSelectRecognizer: GestureRecognizerFactoryWithHandlers<_NoSelectRecognizer>(_NoSelectRecognizer.new, _idleOf),
     },

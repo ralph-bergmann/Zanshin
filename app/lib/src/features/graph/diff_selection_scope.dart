@@ -58,6 +58,10 @@ class _DiffSelectionScopeState extends State<DiffSelectionScope> {
   @override
   void didUpdateWidget(DiffSelectionScope oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Another text scroll is another layout: the kept edges would select other characters in its rows.
+    if (widget.textScroll != oldWidget.textScroll) {
+      context.findAncestorStateOfType<SelectableRegionState>()?.clearSelection();
+    }
     _delegate
       ..follow(widget.controllers)
       ..textScroll = widget.textScroll;
