@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -179,6 +181,59 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byType(ZsScrollArea), _thumb(_c.scrollThumb));
+    });
+
+    testWidgets('shown at rest, it appears once the content grows past the area, with no scroll and no rebuild of '
+        'the area', (tester) async {
+      final ScrollController controller = _controller();
+      final height = ValueNotifier<double>(100);
+      addTearDown(height.dispose);
+      final GlobalKey shot = GlobalKey();
+      await tester.pumpWidget(
+        zsHost(
+          ZsShellScope(
+            shellTheme: _shell(style: ScrollerStyle.legacy),
+            child: RepaintBoundary(
+              key: shot,
+              child: SizedBox(
+                width: 300,
+                height: 200,
+                child: ZsScrollArea(
+                  controller: controller,
+                  child: SingleChildScrollView(
+                    controller: controller,
+                    // Something focusable inside keeps the viewport off the Tab order either way.
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: height,
+                      builder: (context, value, _) => SizedBox(
+                        height: value,
+                        child: const Focus(child: SizedBox.expand()),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      // The alpha the screen shows where the vertical thumb's top lies (290 to 296 across), not a fresh paint.
+      Future<int> thumbAlpha() async {
+        final ui.Image image = (await tester.runAsync(() => captureImage(tester.element(find.byKey(shot)))))!;
+        final ByteData bytes = (await tester.runAsync<ByteData?>(image.toByteData))!;
+        final int alpha = bytes.getUint8((15 * image.width + 293) * 4 + 3);
+        image.dispose();
+        return alpha;
+      }
+
+      expect(await thumbAlpha(), 0, reason: 'no bar while the content fits');
+      height.value = 1000;
+      await tester.pump();
+      // The metrics notification comes in a microtask after the frame that laid out the content: the bar shows a frame
+      // later.
+      await tester.pump();
+      expect(await thumbAlpha(), greaterThan(0), reason: 'the bar once the content scrolls');
     });
 
     testWidgets('with a trailing horizontal controller the bottom bar splits at the middle: each half drags its own '

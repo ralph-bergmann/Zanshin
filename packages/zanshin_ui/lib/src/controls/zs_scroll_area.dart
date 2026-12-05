@@ -283,9 +283,11 @@ class _ScrollAreaView extends ChangeNotifier {
   /// Whether the widget's vertical scrollable can move, asked at hit-test time.
   bool scrollsVertically() => _scrolls(_controller);
 
-  /// A change of the content's size: the Tab stop may change; the notification goes on up.
+  /// A change of a scroll's metrics, its offset's or its content's size: the Tab stop may change, and the bars
+  /// rebuild, since a scroll controller does not notify a change of the content's size; the notification goes on up.
   bool metricsChanged(ScrollMetricsNotification notification) {
     scheduleTabStop();
+    notifyListeners();
     return false;
   }
 
