@@ -4,11 +4,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderParagraph, RendererBinding;
 import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/diff_selection_content.dart' show DiffSelectionContent;
+import 'package:zanshin/src/features/graph/diff_text_lead.dart' show DiffTextLead;
 import 'package:zanshin/src/features/graph/diff_word_marks.dart';
 import 'package:zanshin/src/features/graph/inspector_check_reveal.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart' show HunkPartPicked, InspectorPartSource;
@@ -3638,6 +3639,170 @@ void main() {
               }
             }
           }
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'scrolled sideways, the pointer is the text pointer from the blank after the number to the cell\'s right edge, '
+        'right of a short line\'s end too, and the arrow over the number, both layouts, the sides together or apart',
+        (tester) async {
+          const short = 'short';
+          const header = '<<<<<<< conflict';
+          // A long context line, a conflict header, and a short changed line, whose part shows the grip and gutter.
+          final FileDiff lines = _file(
+            hunks: <Hunk>[
+              Hunk(
+                before: (start: 0, end: 2),
+                after: (start: 0, end: 2),
+                symbol: null,
+                sections: const [HunkKey(oldStart: 1, oldCount: 1, newStart: 1, newCount: 1)],
+                removed: 1,
+                added: 1,
+                lines: <HunkLine>[
+                  _line('    1    1|$text'),
+                  _line('#         |$header'),
+                  _line('-   2     |$short'),
+                  _line('+        2|$short'),
+                ],
+              ),
+            ],
+          );
+          final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse, pointer: 1);
+          await mouse.addPointer(location: Offset.zero);
+          addTearDown(mouse.removePointer);
+          Future<MouseCursor?> cursorAt(Offset at) async {
+            await mouse.moveTo(at);
+            await tester.pump();
+            return RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1);
+          }
+
+          // Every case runs, so the failure names all of them.
+          final failures = <String>[];
+          for (final (DiffLayoutSetting layout, bool together, bool gutter) in const [
+            (DiffLayoutSetting.unified, true, false),
+            (DiffLayoutSetting.unified, true, true),
+            (DiffLayoutSetting.sideBySide, true, false),
+            (DiffLayoutSetting.sideBySide, true, true),
+            (DiffLayoutSetting.sideBySide, false, false),
+            (DiffLayoutSetting.sideBySide, false, true),
+          ]) {
+            await tester.pumpWidget(
+              _ZoomedDiff(
+                diff: lines,
+                layout: layout,
+                scrollTogether: together,
+                partPicked: gutter ? (_) => false : null,
+              ),
+            );
+            expect(
+              find.byKey(const ValueKey<String>('inspector-grip-handle')),
+              gutter ? findsWidgets : findsNothing,
+              reason: '$layout, gutter: $gutter',
+            );
+            final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
+            // Past the short line's end, so its cells show no text; then to the end, which shows the rows' right padding.
+            for (final end in const [false, true]) {
+              for (final scroll in <ScrollController>[
+                area.horizontalController!,
+                ?area.trailingHorizontalController,
+              ]) {
+                scroll.jumpTo(end ? scroll.position.maxScrollExtent : 100);
+              }
+              await tester.pump();
+              final Rect areaRect = tester.getRect(find.byType(ZsScrollArea));
+              for (final (String content, String? number) in <(String, String?)>[
+                (text, '1'),
+                (header, null),
+                (short, '2'),
+              ]) {
+                final Finder shown = find.text(content);
+                // A header shows once; the context line unified once, side by side in both cells; the changed line in a
+                // row or a cell per side.
+                final expected = number == null || (content == text && layout == DiffLayoutSetting.unified) ? 1 : 2;
+                expect(shown, findsNWidgets(expected), reason: '$layout, $content');
+                for (var cell = 0; cell < shown.evaluate().length; cell++) {
+                  final reason = '$layout, together: $together, gutter: $gutter, end: $end, $content, cell $cell';
+                  final double middle = tester.getCenter(shown.at(cell)).dy;
+                  // The text area: from the blank after the number (a header has none) to the cell's right edge, its
+                  // padding included; before it the lead: the grip, the gutter, the padding and the number.
+                  final ({double lead, double from, double to, Finder? numbers}) span;
+                  if (layout == DiffLayoutSetting.unified && number == null) {
+                    final Rect row = tester.getRect(
+                      find.ancestor(of: shown.at(cell), matching: find.byType(Container)).first,
+                    );
+                    final double left = math.max(row.left, areaRect.left);
+                    span = (lead: left, from: left, to: math.min(row.right, areaRect.right), numbers: null);
+                  } else if (layout == DiffLayoutSetting.unified) {
+                    final Finder row = find.ancestor(of: shown.at(cell), matching: find.byType(Stack)).first;
+                    final Finder pin = find.descendant(
+                      of: row,
+                      matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
+                    );
+                    span = (
+                      lead: tester.getRect(pin).left,
+                      from: tester.getRect(pin).right - 8,
+                      to: math.min(tester.getRect(row).right, areaRect.right),
+                      numbers: pin,
+                    );
+                  } else {
+                    final Finder lead = find.ancestor(of: shown.at(cell), matching: find.byType(DiffTextLead)).first;
+                    final Rect clip = tester.getRect(
+                      find.ancestor(of: shown.at(cell), matching: find.byType(ClipRect)).first,
+                    );
+                    final Rect row = tester.getRect(
+                      find.ancestor(of: shown.at(cell), matching: find.byType(IntrinsicHeight)).first,
+                    );
+                    span = (
+                      lead: cell == 0 ? math.max(row.left, areaRect.left) : tester.getRect(lead).left,
+                      from: number == null ? tester.getRect(lead).left : clip.left - 8,
+                      to: clip.right + 8,
+                      numbers: lead,
+                    );
+                  }
+                  final arrows = <double>[];
+                  for (double x = span.from + .5; x < span.to; x += 6) {
+                    if (await cursorAt(Offset(x, middle)) != SystemMouseCursors.text) {
+                      arrows.add(x - span.from);
+                    }
+                  }
+                  if (await cursorAt(Offset(span.to - .5, middle)) != SystemMouseCursors.text) {
+                    arrows.add(span.to - .5 - span.from);
+                  }
+                  if (arrows.isNotEmpty) {
+                    failures.add('$reason: no text pointer this far into the text area: $arrows');
+                  }
+                  final texts = <double>[];
+                  for (double x = span.lead + .5; x < span.from; x += 3) {
+                    if (await cursorAt(Offset(x, middle)) == SystemMouseCursors.text) {
+                      texts.add(x - span.lead);
+                    }
+                  }
+                  if (texts.isNotEmpty) {
+                    failures.add('$reason: the text pointer this far into the lead: $texts');
+                  }
+                  if ((span.numbers, number) case (final Finder numbers, final String number)) {
+                    final Offset numberAt = tester.getCenter(
+                      find.descendant(of: numbers, matching: find.text(number)).first,
+                    );
+                    final MouseCursor? overNumber = await cursorAt(numberAt);
+                    if (overNumber != SystemMouseCursors.basic) {
+                      failures.add('$reason: over the number $overNumber');
+                    }
+                  }
+                  // The left cell's right border is the divider between the sides.
+                  if (layout == DiffLayoutSetting.sideBySide && cell == 0) {
+                    final MouseCursor? overDivider = await cursorAt(Offset(span.to + .5, middle));
+                    if (overDivider != SystemMouseCursors.basic) {
+                      failures.add('$reason: over the divider $overDivider');
+                    }
+                  }
+                }
+              }
+            }
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+          expect(failures, isEmpty);
         },
         variant: TargetPlatformVariant.only(TargetPlatform.macOS),
       );

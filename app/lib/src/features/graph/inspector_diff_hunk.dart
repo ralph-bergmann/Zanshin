@@ -894,10 +894,12 @@ class _UnifiedRowList extends _RowList {
       // A dim full-width row without number columns, its text at 10.
       add(
         null,
-        (_) => Container(
-          color: look.fill,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
+        (_) => _TextPointer(
+          child: Container(
+            color: look.fill,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
+          ),
         ),
       );
       return;
@@ -981,25 +983,27 @@ class _UnifiedRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final DiffPin pin = view.pin;
     final double pinWidth = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + pin.numberWidth * 2 + 16;
-    return Stack(
-      fit: StackFit.passthrough,
-      children: <Widget>[
-        Container(
-          color: fill,
-          padding: EdgeInsets.only(left: pinWidth, right: 10),
-          child: text,
-        ),
-        Positioned(
-          left: 0,
-          top: 0,
-          bottom: 0,
-          width: pinWidth,
-          child: DiffPinned(
-            controller: pin.horizontal,
-            child: _UnifiedPin(row: this, width: pinWidth),
+    return _TextPointer(
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: <Widget>[
+          Container(
+            color: fill,
+            padding: EdgeInsets.only(left: pinWidth, right: 10),
+            child: text,
           ),
-        ),
-      ],
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: pinWidth,
+            child: DiffPinned(
+              controller: pin.horizontal,
+              child: _UnifiedPin(row: this, width: pinWidth),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1025,22 +1029,25 @@ class _UnifiedPin extends StatelessWidget {
         key: const ValueKey<String>('inspector-line-pin'),
         color: Color.alphaBlend(row.fill, InspectorDiffHunk._pinBase(colors)),
         padding: const EdgeInsets.only(right: 8),
-        child: _NoSelect(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              row.grip,
-              if (row.gutters) SizedBox(width: InspectorDiffHunk._gutter, child: row.gutter),
-              Align(
-                alignment: Alignment.topLeft,
-                child: _LineNumber(pin: pin, code: code, number: row.left, ink: row.leftInk ?? none),
-              ),
-              const SizedBox(width: 8),
-              Align(
-                alignment: Alignment.topLeft,
-                child: _LineNumber(pin: pin, code: code, number: row.right, ink: row.rightInk ?? none),
-              ),
-            ],
+        child: MouseRegion(
+          cursor: SystemMouseCursors.basic,
+          child: _NoSelect(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                row.grip,
+                if (row.gutters) SizedBox(width: InspectorDiffHunk._gutter, child: row.gutter),
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: _LineNumber(pin: pin, code: code, number: row.left, ink: row.leftInk ?? none),
+                ),
+                const SizedBox(width: 8),
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: _LineNumber(pin: pin, code: code, number: row.right, ink: row.rightInk ?? none),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1329,17 +1336,23 @@ class _SideCell extends StatelessWidget {
         trailing: 8 + edge.width,
         child: Container(
           constraints: const BoxConstraints(minHeight: 17),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          // A header has no number: its left padding lies in the text area.
+          padding: EdgeInsets.only(left: line.kind == HunkLineKind.conflictHeader ? 0 : 8),
           decoration: BoxDecoration(
             color: look.fill,
             border: Border(right: edge),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              _SideCellLine(view: view, line: line, look: look, left: left),
-              if (!line.text.endsWith('\n')) const _NoNewline(),
-            ],
+          child: _TextPointer(
+            child: Padding(
+              padding: EdgeInsets.only(left: line.kind == HunkLineKind.conflictHeader ? 8 : 0, right: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  _SideCellLine(view: view, line: line, look: look, left: left),
+                  if (!line.text.endsWith('\n')) const _NoNewline(),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1366,12 +1379,15 @@ class _SideCellLine extends StatelessWidget {
       spacing: 8,
       children: <Widget>[
         if (line.kind != HunkLineKind.conflictHeader)
-          _NoSelect(
-            child: _LineNumber(
-              pin: pin,
-              code: CodeStyleScope.of(context),
-              number: left ? line.left : line.right,
-              ink: left ? look.left : look.right,
+          MouseRegion(
+            cursor: SystemMouseCursors.basic,
+            child: _NoSelect(
+              child: _LineNumber(
+                pin: pin,
+                code: CodeStyleScope.of(context),
+                number: left ? line.left : line.right,
+                ink: left ? look.left : look.right,
+              ),
             ),
           ),
         Expanded(
@@ -1499,6 +1515,18 @@ class _FoldHatchPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FoldHatchPainter oldDelegate) => oldDelegate.color != color;
+}
+
+/// The text pointer over a line's text area [child], from the blank after its numbers to its right edge: a drag selects
+/// there, while the text's own pointer covers only the text's box, which ends with a short line and which the sideways
+/// scroll moves out of a side-by-side cell. The numbers, the grip and the gutter inside it keep the arrow.
+class _TextPointer extends StatelessWidget {
+  const _TextPointer({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(cursor: SystemMouseCursors.text, child: child);
 }
 
 /// Keeps a mouse drag that starts on [child] (the gutter, a line number, a gap row) from selecting code: the
