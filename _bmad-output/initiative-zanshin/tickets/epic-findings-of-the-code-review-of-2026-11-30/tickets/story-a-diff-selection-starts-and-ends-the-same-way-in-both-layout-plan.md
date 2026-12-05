@@ -28,6 +28,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/inspector_diff_hunk.dart (_UnifiedRow, _SideCellLine)
     severity: low (unverified)
+    resolved: >-
+      2026-12-05 — fixed (plan-14-36-closing-run, commit 9ccfd094): a drag from the blank before scrolled text starts at the first character shown, in both layouts.
 ---
 
 <intent-contract>
