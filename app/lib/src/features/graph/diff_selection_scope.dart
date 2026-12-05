@@ -209,13 +209,14 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   SelectionResult dispatchSelectionEvent(SelectionEvent event) {
     final SelectionResult result = _dispatchShown(event);
     // Flutter moves the start edge to the selected word or line's first character, which may be scrolled out of view
-    // on the other side: the click decides the side.
-    if (event
-        case SelectWordSelectionEvent(:final Offset globalPosition) ||
-            SelectParagraphSelectionEvent(
-              :final Offset globalPosition,
-            )) {
-      startsLeft.value = _leftOfMiddle(globalPosition);
+    // on the other side: the text the click selected decides the side.
+    final RenderBox? box = _box;
+    final int start = currentSelectionStartIndex;
+    if ((event is SelectWordSelectionEvent || event is SelectParagraphSelectionEvent) &&
+        box != null &&
+        start >= 0 &&
+        start < selectables.length) {
+      startsLeft.value = _textStart(box, selectables[start]) < box.size.width / 2;
     }
     if (event is ClearSelectionEvent) {
       _stopScrolling();

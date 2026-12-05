@@ -3598,7 +3598,8 @@ void main() {
       );
 
       testWidgets(
-        'a drag past the middle in a side-by-side conflict header or a unified line ends at the pointer',
+        'a drag past the middle in a side-by-side conflict header or a unified line ends at the pointer; a triple click '
+        'there copies the header',
         (tester) async {
           for (final (DiffLayoutSetting layout, String kind) in const [
             (DiffLayoutSetting.sideBySide, '#'),
@@ -3627,6 +3628,12 @@ void main() {
               Offset(glyphOf(tester, line, past).right - 1, y),
             );
             expect(await copy(tester), text.substring(5, past + 1), reason: '$layout');
+            if (layout == DiffLayoutSetting.sideBySide) {
+              await tester.pump(const Duration(seconds: 1));
+              // The header's text starts left of the middle: a click right of it keeps the left side.
+              await click(tester, glyphOf(tester, line, past).center, 3);
+              expect(await copy(tester), text, reason: 'triple click past the middle');
+            }
             await tester.pumpWidget(const SizedBox.shrink());
           }
         },
