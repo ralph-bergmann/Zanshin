@@ -26,6 +26,11 @@ deferred:
       font (square glyphs overflow at 216 px), in the bounded inspector host; the unbounded Undo Timeline host shares
       the band widgets. Nothing measured the app font at 216 px.
     severity: low
+    resolved: >-
+      2026-12-05 — record: checked by the story loop in the running debug app (TWMS, Undo Timeline, first entry,
+      pipeline-vars.yaml, panel at its narrowest, band 216 px, sides apart): "46 unch…" ends in an ellipsis and
+      "Show all" lies inside the band without scrolling, a hit test reaches it; a wheel over "Show all" scrolled the
+      right side 0→60, over the left half the left side 0→40, the band stayed at x 260 both times.
 ---
 
 <intent-contract>
