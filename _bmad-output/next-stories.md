@@ -77,8 +77,11 @@ Stories und in den Notes des Epics.
 - [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit. Braucht 14.46.
 - [ ] **14.45** Kleinkram aus 14.17 und Card-Menu-Tests, die an einer falschen Aktion scheitern (aus 14.17
   abgetrennt). Braucht 14.17.
-- [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.
-- [ ] **14.6** Zs-Controls und Fensterrahmen: Tastatur, Fokus, Hover.
+- [ ] **14.6** Zs-Controls und Fensterrahmen: Tastatur, Fokus, Hover; ein deaktiviertes Control behält seinen
+  Fokus (aus dem Refine von 14.19).
+- [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline. Braucht 14.6.
+- [ ] **14.47** Breiten von Panel und Inspector, wenn beide offen sind (aus 14.19 abgetrennt; offene Frage
+  zu D11).
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im

@@ -539,48 +539,6 @@ risk = "low"
 refine = true
 
 [[entry]]
-id = 19
-type = "story"
-title = "Rail panels — flyout, bookmark rows, undo timeline and shell widths [fix] [UI]"
-description = '''
-*(Added 2026-11-30, Claude — code review, third pass.)*
-
-**Motivation.** Nine findings in the floating shell, the bookmark and tag lists and the undo timeline (D7–D15, report §10.3). D7 makes the row menu's verbs fail in a narrow window, where the pinned panel shows as a flyout.
-
-**Scope.**
-1. D7: a tap in a menu or popover opened from the flyout does not close the flyout. Reproduce first in a window narrower than the collapse width; check the Masks… popover and the options menu of the operation view in the same run.
-2. D8: a local bookmark's row state compares with the first tracked remote that is not in sync; zero or unknown distances on both sides are not "diverged".
-3. D9: the newest operation row keeps its element when an operation lands, so focus on Undo, Redo or Restore survives. Check whether a landing operation can move another row's Restore under a resting pointer; if it can, propose a guard before building one.
-4. D10: a closing inspector keeps its effective width during its exit while a panel is pinned. D11: the panel's maximum is computed with the inspector at its minimum, and the inspector's with the panel at its minimum.
-5. D12: Back from "Show changes" returns to the row it was opened from, at the same scroll offset. D14: an older operation row shows that it has focus.
-6. D13: the bookmark and tag row menu opens from the keyboard, and the row's verbs are custom semantics actions, as Restore already is in the undo timeline.
-7. D15: a confirmed delete or rename that the runner refuses says so.
-8. The stand-ins of the panel tests (T40–T42): one test mounts a real panel body in the flyout, below the collapse width; the timeline stand-in can accept a verb and land an operation; the runner stand-in of the bookmark tests can be busy and can be held.
-9. Three reports of a reviewer; reproduce first. P2: a read error that is not "stale" clears the stale state of the undo timeline and of the list model; today `_stale` stays set and the timeline keeps its stale notice over the error (`undo_timeline_model.dart:158-165`). P8: an older operation row offers "Show changes" to VoiceOver, with item 6. P10: the undo guard and the Undo name when the target lies beyond the loaded page of 50 operations.
-
-**Non-goals.** Splitting `operation_changes_model.dart` (14.13). The calm hold for the rail panels' menus (report §10.7; the closed ledger item on the shell's calm hold for Zs menus, popovers, selects and sheets covers other slots, see tag `v6-final`).
-
-**Depends on.** Nothing.
-
-**Witnesses.**
-- D7: at 1000 px, pin Bookmarks, secondary-tap a local row, tap Rename…, pump 300 ms, expect the name sheet.
-- D8: `bookmarkRowState` with a synced `origin` and an `upstream` that is behind.
-- D9: focus Undo, send ↩, let the source return a new head, expect focus on the same button.
-- D10, D11: `ShellLayout.resolve` at 1150 px and 1100 px. `shell_layout_test.dart:102-108` and `pinned_panel_test.dart:117-129` expect today's formula (T26); they change, and Story 11.3 item 11 gets a dated note.
-- D8: `list_model_test.dart:443-448` expects `diverged` for a tracked remote tag without distances (T27); it changes.
-- D12: `operation_changes_model_test.dart:518` expects focus on the list after Esc (T28); it changes, and the log of the test is long enough to scroll.
-
-**Related:** 14.6, 14.13, 14.17.
-'''
-verify = "D7: at 1000 px, pin Bookmarks, secondary-tap a local row, tap Rename…, pump 300 ms, expect the name sheet."
-covers = ["R19"]
-after = []
-hitl = false
-risk = "low"
-refine = true
-v6_key = "14-19-rail-panels-flyout-rows-timeline-widths"
-
-[[entry]]
 id = 6
 type = "story"
 title = "Zs controls and the window chrome — keyboard, focus and hover [fix] [UI]"
@@ -599,6 +557,7 @@ description = '''
 7. N6: the disabled large primary button keeps its glass blur. It fades through `ZsFade`, not through the `Opacity` of `ZsControlCore`. Reproduce first in the catalogue, over a busy backdrop.
 8. N7: the resize-edge line stays after a drag is released while the pointer is on the edge.
 9. N8: a chosen `ZsRadio` takes no hover from its row, and a radio's own hover does not depend on the highlight mode. N9: a split-button part shows `--text` on keyboard focus.
+10. (Ralph, 2026-12-05, from the refine of 14.19, D9) A disabled Zs control keeps a keyboard focus it already has, for every control; it takes no new focus while disabled.
 
 **Non-goals.** The token tables (14.15).
 
@@ -608,7 +567,7 @@ description = '''
 - Widget tests for U1, U3, U4, U5 and N7–N9.
 - Marionette on the catalogue: a select with more rows than fit the window; the disabled large primary beside the enabled one.
 
-**Related:** 14.15.
+**Related:** 14.15, 14.19.
 '''
 verify = "Widget tests for U1, U3, U4, U5 and N7–N9."
 covers = ["R6"]
@@ -617,6 +576,63 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-6-zs-controls-and-the-window-chrome"
+
+[[entry]]
+id = 19
+type = "story"
+title = "Rail panels — flyout, bookmark rows, undo timeline and shell widths [fix] [UI]"
+description = '''
+*(Added 2026-11-30, Claude — code review, third pass.)*
+
+**Motivation.** Nine findings in the floating shell, the bookmark and tag lists and the undo timeline (D7–D15, report §10.3). D7 makes the row menu's verbs fail in a narrow window, where the pinned panel shows as a flyout.
+
+**Scope.**
+1. D7: a tap in a menu or popover opened from the flyout does not close the flyout. Reproduce first in a window narrower than the collapse width; check the Masks… popover and the options menu of the operation view in the same run.
+2. D8: a local bookmark's row state compares with the first tracked remote that is not in sync; zero or unknown distances on both sides are not "diverged".
+3. D9: the newest operation row keeps its element when an operation lands, so focus on Undo, Redo or Restore survives. Check whether a landing operation can move another row's Restore under a resting pointer; if it can, propose a guard before building one.
+4. Moved to Story 14.47 (Ralph, 2026-12-05): D10 and D11, the widths of panel and inspector.
+5. D12: Back from "Show changes" returns to the row it was opened from, at the same scroll offset. D14: an older operation row shows that it has focus.
+6. D13: the bookmark and tag row menu opens from the keyboard, and the row's verbs are custom semantics actions, as Restore already is in the undo timeline.
+7. D15: a confirmed delete or rename that the runner refuses says so.
+8. The stand-ins of the panel tests (T40–T42): one test mounts a real panel body in the flyout, below the collapse width; the timeline stand-in can accept a verb and land an operation; the runner stand-in of the bookmark tests can be busy and can be held.
+9. Three reports of a reviewer; reproduce first. P2: a read error that is not "stale" clears the stale state of the undo timeline and of the list model; today `_stale` stays set and the timeline keeps its stale notice over the error (`undo_timeline_model.dart:158-165`). P8: an older operation row offers "Show changes" to VoiceOver, with item 6. P10: the undo guard and the Undo name when the target lies beyond the loaded page of 50 operations.
+
+**Non-goals.** Splitting `operation_changes_model.dart` (14.13). The calm hold for the rail panels' menus (report §10.7; the closed ledger item on the shell's calm hold for Zs menus, popovers, selects and sheets covers other slots, see tag `v6-final`).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- D7: at 1000 px, pin Bookmarks, secondary-tap a local row, tap Rename…, pump 300 ms, expect the name sheet.
+- D8: `bookmarkRowState` with a synced `origin` and an `upstream` that is behind.
+- D9: focus Undo, send ↩, let the source return a new head, expect focus on the same button.
+- D8: `list_model_test.dart:443-448` expects `diverged` for a tracked remote tag without distances (T27); it changes.
+- D12: `operation_changes_model_test.dart:518` expects focus on the list after Esc (T28); it changes, and the log of the test is long enough to scroll.
+
+**Related:** 14.6, 14.13, 14.17.
+'''
+verify = "D7: at 1000 px, pin Bookmarks, secondary-tap a local row, tap Rename…, pump 300 ms, expect the name sheet."
+covers = ["R19"]
+after = [6]
+hitl = false
+risk = "low"
+refine = true
+v6_key = "14-19-rail-panels-flyout-rows-timeline-widths"
+
+[[entry]]
+id = 47
+type = "story"
+title = "Panel and inspector widths when both are open [fix] [UI]"
+description = '''
+*(Added 2026-12-05, Ralph — split from Story 14.19 in its refine: D10 and D11 change Story 11.3's width model and wait on a decision.)*
+
+D10: a closing inspector keeps its effective width during its exit while a panel is pinned. D11: the panel's maximum is computed with the inspector at its minimum, and the inspector's with the panel at its minimum (report §10.3; T26). The story file holds the draft criteria and the open question on how the panel gives way.
+'''
+verify = "`ShellLayout.resolve` at 1150 px and 1100 px; a closing inspector stays 418 wide in every frame of its exit."
+covers = ["R19"]
+after = []
+hitl = false
+risk = "low"
+refine = true
 
 [[entry]]
 id = 22
