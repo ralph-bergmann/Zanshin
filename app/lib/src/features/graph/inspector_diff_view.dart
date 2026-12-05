@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart' show RenderProxyBox, SemanticsProperties;
+import 'package:flutter/rendering.dart' show SemanticsProperties;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show SelectionArea;
@@ -13,7 +13,6 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
-import 'diff_pinned.dart';
 import 'diff_selection_content.dart';
 import 'diff_selection_scope.dart';
 import 'diff_side_scrolls.dart';
@@ -51,11 +50,12 @@ typedef HunkLineSide = int? Function(HunkLine line);
 ///
 /// **Scrolling**. One horizontal scroll covers the whole diff area in both layouts, below the last line too. The rows
 /// stay in view and each line's text scrolls by the same offset inside its clipped slot, the numbers stay ([DiffPin]);
-/// the extent is the widest text's overflow of its slot. With [scrollTogether] off, side by
-/// side each half scrolls on its own: a wheel, Shift + wheel or trackpad pan over a half moves only that side's texts,
-/// each side reaches as far as its own widest text overflows, and the bottom bar splits in two. With a bounded height
-/// (the inspector) the body fills it and scrolls both ways in one [ZsScrollArea]; with an unbounded one (the Undo
-/// Timeline's operation view, the catalogue) it keeps the height of its content and scrolls only sideways.
+/// side by side a gap or unchanged band's text follows the left side. The extent is the widest text's overflow of its
+/// slot, on either side. With [scrollTogether] off, side by side each half scrolls on its own: a wheel, Shift + wheel
+/// or trackpad pan over a half moves only that side's texts, each side reaches as far as its own widest text overflows,
+/// and the bottom bar splits in two. With a bounded height (the inspector) the body fills it and scrolls both ways in
+/// one [ZsScrollArea]; with an unbounded one (the Undo Timeline's operation view, the catalogue) it keeps the height of
+/// its content and scrolls only sideways.
 ///
 /// **Selection** (Story 10.52): a [DiffSelectionScope] between the `SelectionArea` and the scroll views keeps a drag
 /// selection under the pointer at any window zoom and scrolls the body while the drag is held past an edge.
@@ -1289,8 +1289,8 @@ class DiffPin {
   /// [horizontal].
   final ScrollController? rightHorizontal;
 
-  /// Unified, or side by side with the sides scrolling apart, where each text slot reports how far its text overflows
-  /// it; null otherwise.
+  /// Where each text slot reports how far its text overflows it; null when nothing scrolls the lines (no scroll views
+  /// over them).
   final DiffSideWidths? widths;
 
   /// A number column's width in digits.
@@ -1690,9 +1690,6 @@ class _DiffBody extends StatefulWidget {
   /// Whether the sides scroll apart: side by side with "Scroll sides together" off.
   bool get _apart => layout == DiffLayoutSetting.sideBySide && !scrollTogether;
 
-  /// Whether the sideways scroll views lie over the lines ([DiffSideScrolls]): unified, or the sides apart.
-  bool get _overlay => layout == DiffLayoutSetting.unified || _apart;
-
   @override
   State<_DiffBody> createState() => _DiffBodyState();
 }
@@ -1739,7 +1736,7 @@ class _DiffBodyController extends ChangeNotifier {
   // Moves the vertical scroll view with its position when a mode switch rebuilds the scroll views around it.
   final GlobalKey verticalKey = GlobalKey();
 
-  /// Each side's widest overflow while the scroll views lie over the lines (unified, or the sides apart).
+  /// Each side's widest overflow, which the scroll views over the lines reach.
   final widths = DiffSideWidths();
 
   final menu = ZsMenuController();
@@ -1774,16 +1771,14 @@ class _DiffBodyController extends ChangeNotifier {
   /// The right side's horizontal scroll while the sides scroll apart.
   ScrollController get rightHorizontal => _rightHorizontal;
 
-  /// The pin of the lines, [digits] wide in number columns of [numberWidth]; [apart]: the sides scroll apart;
-  /// [overlay]: the scroll views lie over the lines and take their extent from the texts' overflow.
-  DiffPin pin({required bool apart, required bool overlay, required int digits, required double numberWidth}) =>
-      DiffPin(
-        horizontal: _horizontal,
-        rightHorizontal: apart ? _rightHorizontal : null,
-        widths: overlay ? widths : null,
-        digits: digits,
-        numberWidth: numberWidth,
-      );
+  /// The pin of the lines, [digits] wide in number columns of [numberWidth]; [apart]: the sides scroll apart.
+  DiffPin pin({required bool apart, required int digits, required double numberWidth}) => DiffPin(
+    horizontal: _horizontal,
+    rightHorizontal: apart ? _rightHorizontal : null,
+    widths: widths,
+    digits: digits,
+    numberWidth: numberWidth,
+  );
 
   /// The layout changes or the sides start or stop scrolling apart, which puts the horizontal scrolls on other scroll
   /// views: both start anew at the right side's offset while it has a scroll view (the sides apart), else at the left
@@ -2041,12 +2036,7 @@ class _DiffBodyLines extends StatelessWidget {
               controller: controller,
               rows: rows,
               shown: shown,
-              pin: controller.pin(
-                apart: widget._apart,
-                overlay: widget._overlay,
-                digits: digits,
-                numberWidth: numberWidth,
-              ),
+              pin: controller.pin(apart: widget._apart, digits: digits, numberWidth: numberWidth),
               colors: colors,
               onLineMenu: lineMenu == null
                   ? null
@@ -2212,9 +2202,9 @@ class _DiffHunkColumn extends StatelessWidget {
 }
 
 /// [_DiffBody]'s [lines] under its mode note, in the selection and the scroll views: one horizontal scroll covers the
-/// whole area in both layouts, below the last line too; the vertical one (bounded only) sits inside it. The rows stay
-/// in view and only each line's text follows. Unified, and with the sides apart, the scroll views lie over the lines
-/// ([DiffSideScrolls]), apart one over each half, which moves only its side's texts.
+/// whole area in both layouts, below the last line too. The content, in the vertical scroll view (bounded only), lies
+/// under the horizontal scroll views ([DiffSideScrolls]): one over the whole width, or with the sides apart one over
+/// each half, which moves only its side's texts. The rows stay in view and only each line's text follows.
 class _DiffScrollContent extends StatelessWidget {
   const _DiffScrollContent({
     required this.body,
@@ -2249,22 +2239,13 @@ class _DiffScrollContent extends StatelessWidget {
         horizontalController: horizontal,
         trailingHorizontalController: right,
         identifier: body.bounded ? 'inspector-diff-body' : null,
-        child: body._overlay
-            ? DiffSideScrolls(
-                content: content,
-                left: horizontal,
-                right: right,
-                widths: controller.widths,
-                viewport: viewport,
-              )
-            : SingleChildScrollView(
-                controller: horizontal,
-                scrollDirection: Axis.horizontal,
-                child: _DiffWidthBox(
-                  viewport: viewport,
-                  child: DiffPinned(controller: horizontal, child: content),
-                ),
-              ),
+        child: DiffSideScrolls(
+          content: content,
+          left: horizontal,
+          right: right,
+          widths: controller.widths,
+          viewport: viewport,
+        ),
       ),
     );
   }
@@ -2281,75 +2262,4 @@ class _DiffVerticalScroll extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       SingleChildScrollView(key: controller.verticalKey, controller: controller.vertical, child: child);
-}
-
-/// The side-by-side lines' width across the horizontal scroll with the sides together: it lays them out at [viewport]
-/// and is wider by half their overflow: a row is the lead and two equal cells, so its widest intrinsic width is the
-/// lead plus twice the widest cell, and the widest cell's text overflows its laid-out cell by exactly that half.
-class _DiffWidthBox extends SingleChildRenderObjectWidget {
-  const _DiffWidthBox({required this.viewport, required super.child});
-
-  final double viewport;
-
-  @override
-  _RenderDiffWidthBox createRenderObject(BuildContext context) => _RenderDiffWidthBox(viewport: viewport);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderDiffWidthBox renderObject) => renderObject.viewport = viewport;
-}
-
-class _RenderDiffWidthBox extends RenderProxyBox {
-  _RenderDiffWidthBox({required this._viewport});
-
-  double _viewport;
-
-  double get viewport => _viewport;
-  set viewport(double value) {
-    if (value != _viewport) {
-      _viewport = value;
-      markNeedsLayout();
-    }
-  }
-
-  @override
-  double computeMinIntrinsicWidth(double height) => _widths(height).box;
-
-  @override
-  double computeMaxIntrinsicWidth(double height) => _widths(height).box;
-
-  // The child is asked at the width it is laid out at, which side by side is not the box's.
-  @override
-  double computeMinIntrinsicHeight(double width) => child?.getMinIntrinsicHeight(_widths(double.infinity).child) ?? 0;
-
-  @override
-  double computeMaxIntrinsicHeight(double width) => child?.getMaxIntrinsicHeight(_widths(double.infinity).child) ?? 0;
-
-  @override
-  Size computeDryLayout(BoxConstraints constraints) {
-    final (:double child, :double box) = _widths(constraints.maxHeight);
-    final double height = this.child?.getDryLayout(_childConstraints(constraints, child)).height ?? 0;
-    return constraints.constrain(Size(box, height));
-  }
-
-  @override
-  void performLayout() {
-    final (child: double childWidth, :double box) = _widths(constraints.maxHeight);
-    final RenderBox? child = this.child;
-    if (child == null) {
-      size = constraints.constrain(Size(box, 0));
-      return;
-    }
-    child.layout(_childConstraints(constraints, childWidth), parentUsesSize: true);
-    size = constraints.constrain(Size(box, child.size.height));
-  }
-
-  /// The child's width and the box's at [height].
-  ({double child, double box}) _widths(double height) {
-    final double widest = child?.getMaxIntrinsicWidth(height) ?? 0;
-    return (child: _viewport, box: _viewport + math.max(0, widest - _viewport) / 2);
-  }
-
-  BoxConstraints _childConstraints(BoxConstraints constraints, double width) =>
-      BoxConstraints.tightFor(width: width)
-          .copyWith(minHeight: constraints.minHeight, maxHeight: constraints.maxHeight);
 }

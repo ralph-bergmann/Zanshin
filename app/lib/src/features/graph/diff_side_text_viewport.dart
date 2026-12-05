@@ -10,8 +10,8 @@ import 'diff_side_scrolls.dart';
 
 /// A line's text slot, in either layout: it keeps the slot's size, lays its text out as wide as the text, from the
 /// slot's left edge, and paints and hit-tests it moved left by [controller]'s offset, so every point of the slot reaches
-/// the text shown there. With [widths] (unified, or the sides scroll apart) it reports how far the text overflows the
-/// slot on the [left] or right side after each layout. Without [controller] nothing moves. With [widths],
+/// the text shown there. With [widths] (every layout of the diff view) it reports how far the text overflows the slot
+/// on the [left] or right side after each layout. Without [controller] nothing moves. With [widths],
 /// `Scrollable.ensureVisible` and `showOnScreen` scroll [controller] to reveal a target in the slot. With [controller]
 /// the whole text stays in the semantics tree; a text or control wholly out of view is hidden.
 ///
@@ -205,8 +205,8 @@ class _RenderDiffSideTextViewport extends RenderShiftedBox implements RenderAbst
   }
 
   /// Scrolls the side just far enough that [rect] of [target] (all of it without [rect]) lies inside the slot; one
-  /// wider than the slot shows from its left edge. Only where the scroll views lie over the lines ([widths]): with the
-  /// sides together the scroll view around the lines reveals it. A focused control follows the same rule (`_SlotReveal`).
+  /// wider than the slot shows from its left edge. Only where the scroll views lie over the lines ([widths]), in every
+  /// layout of the diff view. A focused control follows the same rule (`_SlotReveal`).
   void _reveal(RenderObject target, Rect? rect) {
     final ScrollController? controller = _controller;
     if (_widths == null || controller == null || !controller.hasClients) {

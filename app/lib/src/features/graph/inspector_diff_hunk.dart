@@ -1147,7 +1147,8 @@ class _UnifiedGapRow extends StatelessWidget {
 
 /// [view]'s rows side by side: two clipped cells per row, each with its number, whole lines rebuilt by
 /// [pairSideBySide]. The rows stay in view; the file's horizontal scroll ([DiffPin.horizontal]) moves each cell's
-/// text, its number stays.
+/// text, its number stays, and the text of a gap or unchanged band or a conflict header, which span both sides, moves
+/// with the left side's.
 class _SideBySideHunk extends StatelessWidget {
   const _SideBySideHunk({required this.view});
 
@@ -1502,8 +1503,8 @@ class _CellSelectionStyle extends StatelessWidget {
   }
 }
 
-/// A gap row spanning both sides (calm-study.css `.cs-gap`) in [fill]: the [arrows] over the left cell's numbers,
-/// then its [text].
+/// A gap row spanning both sides (calm-study.css `.cs-gap`) in [fill]: the [arrows] over the left cell's numbers, which
+/// stay, then its [text], which scrolls in its slot with the left side, as a unified gap row's does.
 class _SideGapBand extends StatelessWidget {
   const _SideGapBand({required this.view, required this.text, required this.fill, this.arrows});
 
@@ -1524,7 +1525,12 @@ class _SideGapBand extends StatelessWidget {
           width: InspectorDiffHunk._arrowWidth(view.pin.numberWidth, arrows: view.onExpand != null),
           child: Center(child: arrows),
         ),
-        Flexible(child: text),
+        // In a body narrower than the text and its buttons, the scroll still reaches their end.
+        // shortcut: with the sides apart only the left half's scroll moves the band, so a wheel over its right half
+        // (where Show often sits) does not; upgrade when a wheel over either half must scroll the band.
+        Flexible(
+          child: _TextSlot(pin: view.pin, left: true, child: text),
+        ),
       ],
     ),
   );
