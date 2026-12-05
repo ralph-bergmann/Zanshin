@@ -32,6 +32,11 @@ deferred:
       Offset(1113, 472)); the test now scrolls the horizontal controller itself. The focus case is pinned by
       `unified, focus on a gap row's Show past the body's edge scrolls it into its slot`.
     severity: low
+    resolved: >-
+      2026-12-05 — fixed (plan-14-41-closing-run, commit d2608d47): the text slot implements RenderAbstractViewport,
+      so ensureVisible and showOnScreen scroll its side in unified and with the sides apart; the Story 10.33 test is
+      back to tester.ensureVisible. VoiceOver reaching a node scrolled fully out sideways stays open in the closing
+      run's plan (for Ralph).
   - summary: >-
       Check for Ralph after the loop: in the running app, unified, scrolled sideways, hit-test along a row (the text
       across the whole slot, the arrow over the numbers), and do a drag, a double click and a copy; in a narrow body,
