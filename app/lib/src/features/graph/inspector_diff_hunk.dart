@@ -16,6 +16,7 @@ import '../window/installed_code_fonts.dart' show CodeStyleScope;
 import 'diff_change_row_selection.dart';
 import 'diff_pinned.dart';
 import 'diff_selection_scope.dart' show diffSelectionOf, emptyLineStandIn;
+import 'diff_text_lead.dart';
 import 'diff_word_marks.dart';
 import 'graph_drag.dart' show GraphLiftedPainter, graphLiftedOpacity;
 import 'hatch_swatch.dart';
@@ -977,11 +978,8 @@ class _UnifiedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final TextStyle code = CodeStyleScope.of(context);
     final DiffPin pin = view.pin;
     final double pinWidth = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + pin.numberWidth * 2 + 16;
-    final Color none = colors.textMuted.withValues(alpha: 0);
     return Stack(
       fit: StackFit.passthrough,
       children: <Widget>[
@@ -997,33 +995,54 @@ class _UnifiedRow extends StatelessWidget {
           width: pinWidth,
           child: DiffPinned(
             controller: pin.horizontal,
-            // The 8 px before the text select as the blank before a side-by-side cell's text does.
-            child: Container(
-              key: const ValueKey<String>('inspector-line-pin'),
-              color: Color.alphaBlend(fill, InspectorDiffHunk._pinBase(colors)),
-              padding: const EdgeInsets.only(right: 8),
-              child: _NoSelect(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    grip,
-                    if (gutters) SizedBox(width: InspectorDiffHunk._gutter, child: gutter),
-                    Align(
-                      alignment: Alignment.topLeft,
-                      child: _LineNumber(pin: pin, code: code, number: left, ink: leftInk ?? none),
-                    ),
-                    const SizedBox(width: 8),
-                    Align(
-                      alignment: Alignment.topLeft,
-                      child: _LineNumber(pin: pin, code: code, number: right, ink: rightInk ?? none),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            child: _UnifiedPin(row: this, width: pinWidth),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A unified line [row]'s pinned group, [width] wide: the grip, the gutter, the two number columns, and the 8 px blank
+/// before the text, which selects as the blank before a side-by-side cell's text does. A selection that starts on the
+/// group starts at the first character shown.
+class _UnifiedPin extends StatelessWidget {
+  const _UnifiedPin({required this.row, required this.width});
+
+  final _UnifiedRow row;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle code = CodeStyleScope.of(context);
+    final DiffPin pin = row.view.pin;
+    final Color none = colors.textMuted.withValues(alpha: 0);
+    return DiffTextLead(
+      inset: width,
+      child: Container(
+        key: const ValueKey<String>('inspector-line-pin'),
+        color: Color.alphaBlend(row.fill, InspectorDiffHunk._pinBase(colors)),
+        padding: const EdgeInsets.only(right: 8),
+        child: _NoSelect(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              row.grip,
+              if (row.gutters) SizedBox(width: InspectorDiffHunk._gutter, child: row.gutter),
+              Align(
+                alignment: Alignment.topLeft,
+                child: _LineNumber(pin: pin, code: code, number: row.left, ink: row.leftInk ?? none),
+              ),
+              const SizedBox(width: 8),
+              Align(
+                alignment: Alignment.topLeft,
+                child: _LineNumber(pin: pin, code: code, number: row.right, ink: row.rightInk ?? none),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1302,19 +1321,23 @@ class _SideCell extends StatelessWidget {
     return _MenuOn(
       view: view,
       line: source,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 17),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: BoxDecoration(
-          color: look.fill,
-          border: Border(right: edge),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            _SideCellLine(view: view, line: line, look: look, left: left),
-            if (!line.text.endsWith('\n')) const _NoNewline(),
-          ],
+      child: DiffTextLead(
+        // The padding, then the number and the 8 apart from the text in [_SideCellLine].
+        inset: 8 + (line.kind == HunkLineKind.conflictHeader ? 0 : view.pin.numberWidth + 8),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 17),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: look.fill,
+            border: Border(right: edge),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _SideCellLine(view: view, line: line, look: look, left: left),
+              if (!line.text.endsWith('\n')) const _NoNewline(),
+            ],
+          ),
         ),
       ),
     );

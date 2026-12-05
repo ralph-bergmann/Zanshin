@@ -3291,6 +3291,72 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
 
+    testWidgets(
+      'scrolled sideways, a drag from the blank before a line\'s text starts at the first character shown (both layouts)',
+      (tester) async {
+        const letters = 'abcdefghijklmnopqrstuvwxyz0123456789';
+        final text = '$letters${'.' * 80}';
+        // Side by side, besides the blank, the cell's padding left of the number, and a conflict header's cell, whose
+        // padding is its blank.
+        for (final (DiffLayoutSetting layout, String kind, bool padding) in const [
+          (DiffLayoutSetting.unified, ' ', false),
+          (DiffLayoutSetting.sideBySide, ' ', false),
+          (DiffLayoutSetting.sideBySide, ' ', true),
+          (DiffLayoutSetting.sideBySide, '#', false),
+        ]) {
+          final FileDiff diff = _file(
+            hunks: <Hunk>[
+              _hunk(<HunkLine>[_line('$kind   1    1|$text')]),
+            ],
+          );
+          await tester.pumpWidget(_ZoomedDiff(diff: diff, layout: layout));
+          // Side by side, the left cell's text.
+          final Finder line = find.text(text).first;
+          final RenderParagraph paragraph = tester.renderObject(
+            find.descendant(of: line, matching: find.byType(RichText)),
+          );
+          Rect glyph(int index) {
+            final TextBox box = paragraph
+                .getBoxesForSelection(TextSelection(baseOffset: index, extentOffset: index + 1))
+                .single;
+            return Rect.fromPoints(
+              paragraph.localToGlobal(Offset(box.left, box.top)),
+              paragraph.localToGlobal(Offset(box.right, box.bottom)),
+            );
+          }
+
+          // Four characters scroll out of view; the fifth starts where the text is shown.
+          horizontalOf(tester).jumpTo(glyph(4).left - glyph(0).left);
+          await tester.pump();
+          final double shown = layout == DiffLayoutSetting.unified
+              ? tester
+                    .getRect(
+                      find.descendant(
+                        of: _rowOf(text, layout),
+                        matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
+                      ),
+                    )
+                    .right
+              : tester.getRect(find.ancestor(of: line, matching: find.byType(ClipRect)).first).left;
+          expect(glyph(4).left, closeTo(shown, .01), reason: '$layout: the fifth character is the first one shown');
+          final double middle = glyph(4).center.dy;
+          // 7 px left of the text: in the 8 px blank, over the hidden fourth character's right half. The cell's
+          // padding: 4 px left of the number.
+          final double start = padding
+              ? tester.getRect(find.ancestor(of: line, matching: find.byType(Row)).first).left - 4
+              : shown - 7;
+          await drag(tester, Offset(start, middle), Offset(glyph(10).right - 1, middle));
+          expect(
+            await copy(tester),
+            letters.substring(4, 11),
+            reason: '$layout, kind "$kind", from the padding: $padding',
+          );
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
     testWidgets('a selection drag held below the bottom edge scrolls the diff down and the selection follows', (
       tester,
     ) async {

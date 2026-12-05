@@ -3,18 +3,23 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
+import 'package:flutter/gestures.dart' show HitTestEntry;
 import 'package:flutter/rendering.dart'
     show
+        BoxHitTestResult,
         ClearSelectionEvent,
+        RenderMetaData,
         Selectable,
         SelectedContent,
         SelectionEdgeUpdateEvent,
         SelectionEvent,
+        SelectionEventType,
         SelectionRegistrar,
         SelectionResult;
 import 'package:flutter/widgets.dart';
 
 import 'diff_change_row_selection.dart' show DiffRowContent, diffRowsText;
+import 'diff_text_lead.dart';
 
 /// The diff's text selection between the `SelectionArea` and the diff's scroll views (Story 10.52): a
 /// [SelectionContainer] whose delegate takes the lines below a `DiffSelectionContent` directly, so the scroll views'
@@ -202,7 +207,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   @override
   SelectionResult dispatchSelectionEvent(SelectionEvent event) {
-    final SelectionResult result = super.dispatchSelectionEvent(event);
+    final SelectionResult result = super.dispatchSelectionEvent(_shownStart(event));
     if (event is ClearSelectionEvent) {
       _stopScrolling();
     }
@@ -254,6 +259,29 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
         box.globalToLocal(MatrixUtils.transformPoint(selectable.getTransformTo(null), Offset.zero)).dx + shift < middle;
     final bool startLeft = startsLeft.value ?? left(selectables[start]);
     return (selectable) => left(selectable) == startLeft;
+  }
+
+  /// [event], or for a start edge on a [DiffTextLead] left of its text, a start edge at the text's first character
+  /// shown: the text under the lead is hidden.
+  SelectionEvent _shownStart(SelectionEvent event) {
+    final RenderBox? box = _box;
+    if (box == null || event is! SelectionEdgeUpdateEvent || event.type != SelectionEventType.startEdgeUpdate) {
+      return event;
+    }
+    final Offset at = event.globalPosition;
+    final result = BoxHitTestResult();
+    box.hitTest(result, position: box.globalToLocal(at));
+    for (final HitTestEntry entry in result.path) {
+      if (entry.target case final RenderMetaData target) {
+        if (target.metaData case final DiffTextLead lead) {
+          final double shown = target.localToGlobal(Offset(lead.inset, 0)).dx;
+          return at.dx >= shown
+              ? event
+              : SelectionEdgeUpdateEvent.forStart(globalPosition: Offset(shown, at.dy), granularity: event.granularity);
+        }
+      }
+    }
+    return event;
   }
 
   /// Moves the stored global edges to where the content shows their points now (a scroll moved it).
