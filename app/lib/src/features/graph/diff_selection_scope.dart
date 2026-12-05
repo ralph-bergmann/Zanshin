@@ -2,13 +2,14 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, clampDouble, listEquals;
 import 'package:flutter/gestures.dart' show HitTestEntry;
 import 'package:flutter/rendering.dart'
     show
         BoxHitTestResult,
         ClearSelectionEvent,
         RenderMetaData,
+        SelectWordSelectionEvent,
         Selectable,
         SelectedContent,
         SelectionEdgeUpdateEvent,
@@ -207,7 +208,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   @override
   SelectionResult dispatchSelectionEvent(SelectionEvent event) {
-    final SelectionResult result = super.dispatchSelectionEvent(_shownStart(event));
+    final SelectionResult result = _dispatchShown(event);
     if (event is ClearSelectionEvent) {
       _stopScrolling();
     }
@@ -261,27 +262,50 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     return (selectable) => left(selectable) == startLeft;
   }
 
-  /// [event], or for a start edge on a [DiffTextLead] left of its text, a start edge at the text's first character
-  /// shown: the text under the lead is hidden.
-  SelectionEvent _shownStart(SelectionEvent event) {
-    final RenderBox? box = _box;
-    if (box == null || event is! SelectionEdgeUpdateEvent || event.type != SelectionEventType.startEdgeUpdate) {
-      return event;
+  /// Dispatches [event]; an edge or a word click on a [DiffTextLead] outside the span where its line's text shows lands
+  /// on the span's nearest edge, at the first or last character shown: the text outside the span is hidden.
+  SelectionResult _dispatchShown(SelectionEvent event) {
+    final Offset? at = switch (event) {
+      SelectionEdgeUpdateEvent(:final Offset globalPosition) ||
+      SelectWordSelectionEvent(:final Offset globalPosition) => _shownAt(globalPosition),
+      _ => null,
+    };
+    if (at == null) {
+      return super.dispatchSelectionEvent(event);
     }
-    final Offset at = event.globalPosition;
+    // A moved edge goes by character: a word around the shown edge may run on into the hidden text.
+    SelectionEvent edge({required bool start}) => start
+        ? SelectionEdgeUpdateEvent.forStart(globalPosition: at)
+        : SelectionEdgeUpdateEvent.forEnd(globalPosition: at);
+    if (event is SelectWordSelectionEvent) {
+      final SelectionResult word = super.dispatchSelectionEvent(SelectWordSelectionEvent(globalPosition: at));
+      // The word at the character shown starts (or ends) there.
+      super.dispatchSelectionEvent(edge(start: at.dx > event.globalPosition.dx));
+      return word;
+    }
+    return super.dispatchSelectionEvent(edge(start: event.type == SelectionEventType.startEdgeUpdate));
+  }
+
+  /// [global] moved into the span where the text of the [DiffTextLead] under it shows; null on no lead or in the span.
+  Offset? _shownAt(Offset global) {
+    final RenderBox? box = _box;
+    if (box == null) {
+      return null;
+    }
     final result = BoxHitTestResult();
-    box.hitTest(result, position: box.globalToLocal(at));
+    box.hitTest(result, position: box.globalToLocal(global));
     for (final HitTestEntry entry in result.path) {
       if (entry.target case final RenderMetaData target) {
         if (target.metaData case final DiffTextLead lead) {
-          final double shown = target.localToGlobal(Offset(lead.inset, 0)).dx;
-          return at.dx >= shown
-              ? event
-              : SelectionEdgeUpdateEvent.forStart(globalPosition: Offset(shown, at.dy), granularity: event.granularity);
+          final double from = target.localToGlobal(Offset(lead.inset, 0)).dx;
+          // Unified the lead is the pin, whose text shows right of it: the span is its right edge alone.
+          final double to = math.max(from, target.localToGlobal(Offset(target.size.width - lead.trailing, 0)).dx);
+          final double x = clampDouble(global.dx, from, to);
+          return x == global.dx ? null : Offset(x, global.dy);
         }
       }
     }
-    return event;
+    return null;
   }
 
   /// Moves the stored global edges to where the content shows their points now (a scroll moved it).

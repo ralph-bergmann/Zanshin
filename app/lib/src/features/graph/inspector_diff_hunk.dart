@@ -1004,8 +1004,8 @@ class _UnifiedRow extends StatelessWidget {
 }
 
 /// A unified line [row]'s pinned group, [width] wide: the grip, the gutter, the two number columns, and the 8 px blank
-/// before the text, which selects as the blank before a side-by-side cell's text does. A selection that starts on the
-/// group starts at the first character shown.
+/// before the text, which selects as the blank before a side-by-side cell's text does. A selection edge or a word click
+/// on the group lands at the first character shown.
 class _UnifiedPin extends StatelessWidget {
   const _UnifiedPin({required this.row, required this.width});
 
@@ -1324,6 +1324,8 @@ class _SideCell extends StatelessWidget {
       child: DiffTextLead(
         // The padding, then the number and the 8 apart from the text in [_SideCellLine].
         inset: 8 + (line.kind == HunkLineKind.conflictHeader ? 0 : view.pin.numberWidth + 8),
+        // The padding and the border right of the clip.
+        trailing: 8 + edge.width,
         child: Container(
           constraints: const BoxConstraints(minHeight: 17),
           padding: const EdgeInsets.symmetric(horizontal: 8),

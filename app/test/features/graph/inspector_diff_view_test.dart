@@ -3357,6 +3357,178 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
 
+    group('scrolled sideways, the selection holds no hidden character', () {
+      const letters = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      final text = '$letters${'.' * 80}';
+      final FileDiff diff = _file(
+        hunks: <Hunk>[
+          _hunk(<HunkLine>[_line('    1    1|$text')]),
+        ],
+      );
+
+      /// [line]'s character at [index], in global coordinates.
+      Rect glyphOf(WidgetTester tester, Finder line, int index) {
+        final RenderParagraph paragraph = tester.renderObject(
+          find.descendant(of: line, matching: find.byType(RichText)),
+        );
+        final TextBox box = paragraph
+            .getBoxesForSelection(TextSelection(baseOffset: index, extentOffset: index + 1))
+            .single;
+        return Rect.fromPoints(
+          paragraph.localToGlobal(Offset(box.left, box.top)),
+          paragraph.localToGlobal(Offset(box.right, box.bottom)),
+        );
+      }
+
+      /// Shows a line of [content] (default [text]) in [layout] with four characters scrolled out of view; the left edge
+      /// of the text shown, the line's (side by side the left cell's) text, and its row's middle.
+      Future<({double shown, Finder line, double middle})> scrolledFour(
+        WidgetTester tester,
+        DiffLayoutSetting layout, [
+        String? content,
+      ]) async {
+        final String shownText = content ?? text;
+        await tester.pumpWidget(
+          _ZoomedDiff(
+            diff: content == null
+                ? diff
+                : _file(
+                    hunks: <Hunk>[
+                      _hunk(<HunkLine>[_line('    1    1|$content')]),
+                    ],
+                  ),
+            layout: layout,
+          ),
+        );
+        final Finder line = find.text(shownText).first;
+        horizontalOf(tester).jumpTo(glyphOf(tester, line, 4).left - glyphOf(tester, line, 0).left);
+        await tester.pump();
+        final double shown = layout == DiffLayoutSetting.unified
+            ? tester
+                  .getRect(
+                    find.descendant(
+                      of: _rowOf(shownText, layout),
+                      matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
+                    ),
+                  )
+                  .right
+            : tester.getRect(find.ancestor(of: line, matching: find.byType(ClipRect)).first).left;
+        expect(glyphOf(tester, line, 4).left, closeTo(shown, .01), reason: '$layout: the fifth character shows first');
+        return (shown: shown, line: line, middle: glyphOf(tester, line, 4).center.dy);
+      }
+
+      Future<void> click(WidgetTester tester, Offset at, int times) async {
+        for (var i = 0; i < times; i++) {
+          final TestGesture mouse = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+          await mouse.up();
+          await mouse.removePointer();
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      testWidgets(
+        'a drag that ends on the pinned numbers or left of a cell\'s text ends at the first character shown',
+        (tester) async {
+          // Unified, the end on the numbers; side by side, in the blank before the text and in the cell's padding.
+          for (final (DiffLayoutSetting layout, bool padding) in const [
+            (DiffLayoutSetting.unified, false),
+            (DiffLayoutSetting.sideBySide, false),
+            (DiffLayoutSetting.sideBySide, true),
+          ]) {
+            final ({double shown, Finder line, double middle}) at = await scrolledFour(tester, layout);
+            final Finder line = at.line;
+            final double end = switch ((layout, padding)) {
+              (DiffLayoutSetting.unified, _) =>
+                tester
+                    .getCenter(
+                      find.descendant(
+                        of: _rowOf(text, layout),
+                        matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
+                      ),
+                    )
+                    .dx,
+              (_, true) => tester.getRect(find.ancestor(of: line, matching: find.byType(Row)).first).left - 4,
+              _ => at.shown - 7,
+            };
+            await drag(tester, Offset(glyphOf(tester, line, 10).right - 1, at.middle), Offset(end, at.middle));
+            expect(await copy(tester), letters.substring(4, 11), reason: '$layout, to the padding: $padding');
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'side by side, a drag from or to a cell\'s right padding, or a double click there, stops at the last character '
+        'shown (both cells)',
+        (tester) async {
+          // The right cell's line is new, beside a short old line: a long left line would run on under the right cell.
+          final FileDiff changed = _file(
+            hunks: <Hunk>[
+              _hunk(<HunkLine>[_line('-   1     |x'), _line('+        1|$text')]),
+            ],
+          );
+          for (final left in const [true, false]) {
+            await tester.pumpWidget(_ZoomedDiff(diff: left ? diff : changed, layout: DiffLayoutSetting.sideBySide));
+            final Finder line = find.text(text).first;
+            final double clip = tester.getRect(find.ancestor(of: line, matching: find.byType(ClipRect)).first).right;
+            // The first character that runs past the clip; scrolled so it is the last one shown, wholly. The next one
+            // is wholly hidden, and its right edge is the boundary nearest a press 7 px into the padding.
+            final int last = List<int>.generate(text.length, (i) => i).firstWhere(
+              (i) => glyphOf(tester, line, i).right > clip,
+            );
+            horizontalOf(tester).jumpTo(glyphOf(tester, line, last).right - clip);
+            await tester.pump();
+            expect(glyphOf(tester, line, last).right, closeTo(clip, .01), reason: 'left: $left');
+            final double middle = glyphOf(tester, line, last).center.dy;
+            final padding = Offset(clip + 7, middle);
+            final shown = Offset(glyphOf(tester, line, last - 6).left + 1, middle);
+            await drag(tester, padding, shown);
+            expect(await copy(tester), text.substring(last - 6, last + 1), reason: 'from the padding, left: $left');
+            await tester.pump(const Duration(seconds: 1));
+            await drag(tester, shown, padding);
+            expect(await copy(tester), text.substring(last - 6, last + 1), reason: 'to the padding, left: $left');
+            await tester.pump(const Duration(seconds: 1));
+            // The word `abc…789` runs on past the clip; its first character is partly shown at the left.
+            await click(tester, padding, 2);
+            expect(await copy(tester), text.substring(0, last + 1), reason: 'double click, left: $left');
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a double click in the blank before a line\'s text selects the shown part of the first word shown',
+        (tester) async {
+          for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+            final ({double shown, Finder line, double middle}) at = await scrolledFour(tester, layout);
+            await click(tester, Offset(at.shown - 7, at.middle), 2);
+            expect(await copy(tester), letters.substring(4), reason: '$layout');
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a double click on a shown word, dragged into the blank before the text, stops at the first character shown',
+        (tester) async {
+          // `abcdefgh` runs on under the pin or the clip; the drag goes by word from `ijkl`.
+          final content = 'abcdefgh ijkl${'.' * 120}';
+          for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+            final ({double shown, Finder line, double middle}) at = await scrolledFour(tester, layout, content);
+            final Offset word = glyphOf(tester, at.line, 10).center;
+            await click(tester, word, 1);
+            await drag(tester, word, Offset(at.shown - 7, at.middle));
+            expect(await copy(tester), content.substring(4, 13), reason: '$layout');
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+    });
+
     testWidgets('a selection drag held below the bottom edge scrolls the diff down and the selection follows', (
       tester,
     ) async {
