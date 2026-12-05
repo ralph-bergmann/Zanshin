@@ -37,6 +37,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/inspector_diff_view.dart, `_DiffBodyController.restartHorizontal`
     severity: low (unverified)
+    resolved: >-
+      2026-12-05 — rejected (plan-14-43-closing-run): the scroll viewport clamps the offset into its extent in its
+      first layout, so the narrower side starts idle at its own end; a widget test now pins it (commit f289ce49).
 ---
 
 <intent-contract>
