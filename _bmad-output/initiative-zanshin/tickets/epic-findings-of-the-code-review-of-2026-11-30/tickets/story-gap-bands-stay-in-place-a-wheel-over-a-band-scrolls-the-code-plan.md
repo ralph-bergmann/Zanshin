@@ -3,7 +3,7 @@ title: 'Gap bands stay in place; a wheel over a band scrolls the code under it'
 type: bugfix
 ticket: '44'
 created: '2026-12-05'
-status: built
+status: done
 baseline_revision: 'cdffdb87f9dcf94e3c510aade942b74320a70259'
 route: full
 route_source: auto

@@ -70,7 +70,7 @@ Stories und in den Notes des Epics.
 - [x] **14.42** VoiceOver erreicht Diff-Text, der seitlich aus dem Bild gescrollt ist (Regression aus 14.41). Braucht 14.41.
 - [x] **14.43** Lückenbänder und kurze Texte scrollen in beiden Diff-Ansichten gleich; „zusammen“ ohne äußeren Pin.
   Braucht 14.41.
-- [ ] **14.44** Lückenbänder stehen fest; das Mausrad über einem Band scrollt den Code darunter, der Text kürzt sich vor
+- [x] **14.44** Lückenbänder stehen fest; das Mausrad über einem Band scrollt den Code darunter, der Text kürzt sich vor
   „Show all“. Nimmt Punkt 1 von 14.43 zurück. Braucht 14.43. Gleich danach, solange der Diff frisch ist.
 - [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
 - [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.
