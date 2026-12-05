@@ -1225,3 +1225,34 @@ hitl = true
 risk = "low"
 refine = true
 notes = ["hitl: the toggle's place in the UI is a design step with Ralph before the build."]
+
+[[entry]]
+id = 36
+type = "story"
+title = "A diff selection starts and ends the same way in both layouts [fix] [UI]"
+description = '''
+*(Added 2026-12-05, Ralph — found in the app check of Stories 14.32 to 14.34.)*
+
+**Motivation.** Two selection defects in the inspector's diff, seen in the running app:
+1. **Drag start.** Side by side, a drag that starts in the 8 px blank between a line number and its text selects. Unified, the same drag selects nothing: there the blank belongs to the pinned number group, which `_NoSelect` keeps from selecting (`inspector_diff_hunk.dart`, `_UnifiedRow`; side by side, `_SideCellLine` wraps only the number). Ralph: the drag start must behave the same in both layouts.
+2. **Layout switch.** A selection made side by side stays after a switch to unified, with its positions taken over into the other layout's rows. Copying then gave `line five c` for a row whose left side `line five` was selected; that text is in neither file.
+
+**Scope.**
+1. Unified, a mouse drag that starts in the blank between the number columns and the text selects code, as side by side does. The grip strip, the gutter and the line numbers still do not start a selection.
+2. A switch between unified and side by side clears the diff's selection (as a mode switch already clears picks under `-w`).
+
+**Non-goals.** Where the selection starts inside the text. Copy rules (Stories 14.5 and 14.34).
+
+**Witnesses.**
+- A widget test that drags, unified, from the blank before a line's text across the next line and reads a non-empty selection; the same drag side by side, for parity.
+- A widget test that selects side by side, switches to unified and reads no selection, and an empty copy.
+
+**Related:** 14.34, 14.5.
+'''
+verify = "Widget tests: unified, a drag from the blank before the text selects as side by side does; a layout switch clears the selection."
+covers = ["R5"]
+after = [34]
+hitl = false
+risk = "low"
+refine = false
+notes = ["Decided (Ralph, 2026-12-05): the drag start behaves the same in both layouts. Clearing the selection on a layout switch is Claude's proposal (2026-12-05), following the -w picks."]
