@@ -31,6 +31,9 @@ deferred:
       app/lib/src/features/graph/inspector_diff_hunk.dart (_SideCellLine) and
       app/lib/src/features/graph/diff_selection_scope.dart (_DiffSelectionDelegate)
     severity: medium
+    resolved: >-
+      2026-12-05 — fixed (plan-14-37-closing-run, commit ab77bf82): a drag, double or triple click in the right
+      cell selects the right text; a drag from the left stops at the left cell's last character shown.
   - summary: >-
       Question for Ralph: should a selection whose unit runs on under the pin or the clip copy only the shown part?
       Today a triple click (the whole line), a double click on a shown word cut by the edge (the whole word), and the
