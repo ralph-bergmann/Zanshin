@@ -29,6 +29,10 @@ deferred:
     location: >-
       app/lib/src/features/graph/diff_selection_scope.dart (_DiffSelectionDelegate._onSide)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-05 — rejected (plan-14-38-closing-run): the stored edge is replayed only to texts that have not had the
+      start yet; the rows are built at once, so a held drag with the left side auto-scrolling keeps its start (guard
+      test, commit c914c85d).
   - summary: >-
       A scroll area's bar reads its position when it paints, but it repaints only on a rebuild or a scroll: content
       that becomes scrollable without either leaves the bar stale until the next scroll.
@@ -38,6 +42,9 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/zs_scroll_area.dart (_Bar, _ScrollAreaView.metricsChanged)
     severity: low
+    resolved: >-
+      2026-12-05 — fixed (plan-14-38-closing-run, commit 2708ed0d): a metrics change rebuilds the area's bars, so
+      content that grows without a scroll shows its thumb at once.
   - summary: >-
       Check for Ralph after the loop (the story is [UI]): in the running app, on a mutable change whose hunks show the
       part boxes, scroll a long line on both sides sideways and drag from the left cell's right padding to the left;
