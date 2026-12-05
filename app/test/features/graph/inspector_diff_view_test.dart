@@ -4752,6 +4752,86 @@ void main() {
         variant: TargetPlatformVariant.only(TargetPlatform.macOS),
       );
 
+      testWidgets(
+        'with the part gutter, a drag held down and right from the left cell\'s right padding keeps its start '
+        'character while the left side and the rows scroll',
+        (tester) async {
+          String old(int n) => 'old $n ${'abcdefghij' * 9}';
+          String young(int n) => 'new $n ${'klmnopqrst' * 9}';
+          const rows = 40;
+          // One part over all rows: picks show the part gutter.
+          final FileDiff changed = _file(
+            hunks: <Hunk>[
+              Hunk(
+                before: (start: 0, end: rows),
+                after: (start: 0, end: rows),
+                symbol: null,
+                sections: const [HunkKey(oldStart: 0, oldCount: rows, newStart: 0, newCount: rows)],
+                removed: rows,
+                added: rows,
+                lines: <HunkLine>[
+                  for (var n = 1; n <= rows; n++) _line('-${'$n'.padLeft(4)}     |${old(n)}'),
+                  for (var n = 1; n <= rows; n++) _line('+     ${'$n'.padLeft(4)}|${young(n)}'),
+                ],
+              ),
+            ],
+          );
+          await tester.pumpWidget(
+            _ZoomedDiff(
+              diff: changed,
+              layout: DiffLayoutSetting.sideBySide,
+              scrollTogether: false,
+              partPicked: (_) => false,
+            ),
+          );
+          final (ScrollController leftScroll, ScrollController rightScroll) = (horizontalOf(tester), rightOf(tester));
+          final Finder line = find.text(old(2));
+          final RenderParagraph paragraph = tester.renderObject(
+            find.descendant(of: line, matching: find.byType(RichText)),
+          );
+          Rect glyph(int index) {
+            final TextBox box = paragraph
+                .getBoxesForSelection(TextSelection(baseOffset: index, extentOffset: index + 1))
+                .single;
+            return Rect.fromPoints(
+              paragraph.localToGlobal(Offset(box.left, box.top)),
+              paragraph.localToGlobal(Offset(box.right, box.bottom)),
+            );
+          }
+
+          final double clip = tester.getRect(find.ancestor(of: line, matching: find.byType(ClipRect)).first).right;
+          expect(
+            clip,
+            greaterThan(tester.getRect(find.byType(DiffSelectionContent)).center.dx),
+            reason: 'the gutter moves the left cell\'s padding past the middle',
+          );
+          // Scrolled so the first character past the clip is the last one shown, wholly.
+          final int last = List<int>.generate(old(2).length, (i) => i).firstWhere((i) => glyph(i).right > clip);
+          leftScroll.jumpTo(glyph(last).right - clip);
+          await tester.pump();
+          final Rect body = tester.getRect(find.byType(ZsScrollArea));
+          final from = Offset(clip + 7, glyph(last).center.dy);
+          final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+          addTearDown(mouse.removePointer);
+          await tester.pump();
+          await mouse.moveTo(from + const Offset(0, 20));
+          await tester.pump();
+          final double before = leftScroll.offset;
+          await mouse.moveTo(Offset(body.right + 30, body.bottom + 30));
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          expect(leftScroll.offset, greaterThan(before + 30), reason: 'the held drag scrolls the left side');
+          expect(rightScroll.offset, 0, reason: 'the right side stays');
+          expect(verticalOf(tester).offset, greaterThan(30), reason: 'and the rows down');
+          await mouse.up();
+          await tester.pump();
+          final String copied = (await copy(tester)) ?? '';
+          expect(copied, startsWith('${old(2).substring(last + 1)}\n${old(3)}\n'), reason: '"$copied"');
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
       testWidgets('a vertical wheel scrolls the lines down apart and together; a mode switch keeps the vertical '
           'offset', (
         tester,
