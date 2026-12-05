@@ -146,8 +146,8 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   final _scrollers = <ScrollableState, EdgeDraggingAutoScroller>{};
 
-  /// Whether the start edge came down left of the content's middle: side by side, on the left side. Side by side, only
-  /// that side shows the selection.
+  /// Whether the start edge came down on the left side ([_onLeftSide]). Side by side, only that side shows the
+  /// selection.
   final startsLeft = ValueNotifier<bool?>(null);
 
   /// The registrar of the right side's texts: they register here, marked as right.
@@ -205,7 +205,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
       _end = local;
     } else {
       _start = local;
-      startsLeft.value = _leftOfMiddle(globalSelectionEdgeLocation);
+      startsLeft.value = _onLeftSide(globalSelectionEdgeLocation);
     }
     super.updateLastSelectionEdgeLocation(globalSelectionEdgeLocation: globalSelectionEdgeLocation, forEnd: forEnd);
   }
@@ -325,11 +325,17 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     return (selectable) => left(selectable) == startLeft;
   }
 
-  /// Whether [global] lies left of the content's middle; null without a content.
-  bool? _leftOfMiddle(Offset global) => switch (_box) {
-    final RenderBox box => box.globalToLocal(global).dx < box.size.width / 2,
-    null => null,
-  };
+  /// Whether [global] lies on the left side: in a cell that starts left of the content's middle, else left of the
+  /// middle; null without a content. The part gutter moves the cells' meeting point right of the middle.
+  bool? _onLeftSide(Offset global) {
+    final RenderBox? box = _box;
+    if (box == null) {
+      return null;
+    }
+    final double middle = box.size.width / 2;
+    final RenderMetaData? cell = _leadAt(box, global)?.target;
+    return box.globalToLocal(cell == null ? global : cell.localToGlobal(Offset.zero)).dx < middle;
+  }
 
   /// Where [selectable]'s text starts in the content, wherever the text has scrolled.
   double _textStart(RenderBox box, Selectable selectable) =>

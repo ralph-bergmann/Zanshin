@@ -652,7 +652,7 @@ class _Bar extends StatelessWidget {
                 size: Size.infinite,
                 painter: _BarPainter(
                   axis: axis,
-                  position: _barPosition(controller),
+                  controller: controller,
                   look: look,
                   thumbWidth: width,
                   gutter: metrics.scrollGutter,
@@ -776,7 +776,7 @@ typedef _ThumbOf = (double, double) Function(ScrollPosition position, double tra
 class _BarPainter extends CustomPainter {
   _BarPainter({
     required this.axis,
-    required this.position,
+    required this.controller,
     required this.look,
     required this.thumbWidth,
     required this.gutter,
@@ -785,7 +785,10 @@ class _BarPainter extends CustomPainter {
   });
 
   final Axis axis;
-  final ScrollPosition? position;
+
+  /// Read at paint time: a scroll view swapped in gets its dimensions in the layout after the bar's build, and
+  /// attaching it notifies nothing.
+  final ScrollController controller;
   final _BarLook look;
   final double thumbWidth;
   final double gutter;
@@ -798,7 +801,7 @@ class _BarPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ScrollPosition? at = position;
+    final ScrollPosition? at = _barPosition(controller);
     if (look.opacity == 0 || at == null || at.maxScrollExtent <= at.minScrollExtent) {
       return;
     }

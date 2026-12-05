@@ -18,6 +18,7 @@ import 'package:zanshin/src/features/window/window_zoom_box.dart' show WindowZoo
 import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting, DiffWhitespaceSetting, GeneralSettings;
+import 'package:zanshin_shell/zanshin_shell.dart' show ScrollerStyle, ShellTheme;
 import 'package:zanshin_ui/zanshin_ui.dart'
     show
         ZI,
@@ -33,6 +34,7 @@ import 'package:zanshin_ui/zanshin_ui.dart'
         ZsMenuNote,
         ZsMenuSeparator,
         ZsScrollArea,
+        ZsShellScope,
         ZsTheme,
         ZsType;
 
@@ -3572,6 +3574,75 @@ void main() {
       );
 
       testWidgets(
+        'side by side, a drag from a cell\'s right padding beside text in the other cell selects from its last character '
+        'shown, with and without the part gutter, the sides together or apart',
+        (tester) async {
+          // A changed line, long on both sides: the hunk has a part, so picks show the part gutter.
+          final FileDiff changed = _file(
+            hunks: <Hunk>[
+              Hunk(
+                before: (start: 0, end: 1),
+                after: (start: 0, end: 1),
+                symbol: null,
+                sections: const [HunkKey(oldStart: 0, oldCount: 1, newStart: 0, newCount: 1)],
+                removed: 1,
+                added: 1,
+                lines: <HunkLine>[_line('-   1     |$text'), _line('+        1|$text')],
+              ),
+            ],
+          );
+          for (final gutter in const [false, true]) {
+            for (final together in const [true, false]) {
+              for (final left in const [true, false]) {
+                final reason = 'gutter: $gutter, together: $together, left: $left';
+                await tester.pumpWidget(
+                  _ZoomedDiff(
+                    diff: changed,
+                    layout: DiffLayoutSetting.sideBySide,
+                    scrollTogether: together,
+                    partPicked: gutter ? (_) => false : null,
+                  ),
+                );
+                final Finder line = left ? find.text(text).first : find.text(text).last;
+                final double clip = tester
+                    .getRect(find.ancestor(of: line, matching: find.byType(ClipRect)).first)
+                    .right;
+                final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
+                final ScrollController scroll = left
+                    ? area.horizontalController!
+                    : (area.trailingHorizontalController ?? area.horizontalController!);
+                // Scrolled so the first character past the clip is the last one shown, wholly.
+                final int last = List<int>.generate(text.length, (i) => i).firstWhere(
+                  (i) => glyphOf(tester, line, i).right > clip,
+                );
+                scroll.jumpTo(glyphOf(tester, line, last).right - clip);
+                await tester.pump();
+                expect(glyphOf(tester, line, last).right, closeTo(clip, .01), reason: reason);
+                expect(find.text(text), findsNWidgets(2), reason: '$reason: both cells hold the long line');
+                final double leftClip = tester
+                    .getRect(find.ancestor(of: find.text(text).first, matching: find.byType(ClipRect)).first)
+                    .right;
+                expect(
+                  leftClip > tester.getRect(find.byType(DiffSelectionContent)).center.dx,
+                  gutter,
+                  reason: '$reason: the gutter moves the left cell\'s padding past the middle',
+                );
+                final double middle = glyphOf(tester, line, last).center.dy;
+                await drag(tester, Offset(clip + 7, middle), Offset(glyphOf(tester, line, last - 6).left + 1, middle));
+                final RenderParagraph paragraph = tester.renderObject(
+                  find.descendant(of: line, matching: find.byType(RichText)),
+                );
+                expect(paragraph.selectionColor?.a ?? 0, greaterThan(0), reason: '$reason: the selection shows');
+                expect(await copy(tester), text.substring(last - 6, last + 1), reason: reason);
+                await tester.pumpWidget(const SizedBox.shrink());
+              }
+            }
+          }
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
         'a double click in the blank before a line\'s text selects the shown part of the first word shown',
         (tester) async {
           for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
@@ -3701,6 +3772,14 @@ void main() {
             );
             expect(await copy(tester), text.substring(5, past + 1), reason: '$layout');
             if (layout == DiffLayoutSetting.sideBySide) {
+              await tester.pump(const Duration(seconds: 1));
+              // The header's one cell starts left of the middle: a drag that starts right of the middle keeps it.
+              await drag(
+                tester,
+                Offset(glyphOf(tester, line, past).right - 1, y),
+                Offset(glyphOf(tester, line, 5).left + 1, y),
+              );
+              expect(await copy(tester), text.substring(5, past + 1), reason: 'a drag from right of the middle');
               await tester.pump(const Duration(seconds: 1));
               // The header's text starts left of the middle: a click right of it keeps the left side.
               await click(tester, glyphOf(tester, line, past).center, 3);
@@ -4611,6 +4690,34 @@ void main() {
       });
 
       testWidgets(
+        'with scroll bars always shown, a switch either way shows the bottom bar at once: the split bar apart, '
+        'one bar together',
+        (tester) async {
+          // A horizontal thumb: a pill 6 high (the vertical one is at least 24 high).
+          bool thumb(Symbol method, List<dynamic> arguments) =>
+              method == #drawRRect && (arguments.first as RRect).height == 6;
+          final Finder area = find.byType(ZsScrollArea);
+          Widget shown({required bool together}) => ZsShellScope(
+            shellTheme: const ShellTheme(
+              brightness: Brightness.dark,
+              accentColor: Color(0xFF0A84FF),
+              scrollerStyle: ScrollerStyle.legacy,
+            ),
+            child: _ZoomedDiff(diff: long, layout: DiffLayoutSetting.sideBySide, scrollTogether: together),
+          );
+          for (final together in const [true, false, true]) {
+            await tester.pumpWidget(shown(together: together));
+            final reason = 'together: $together';
+            final PaintPattern two = paints
+              ..something(thumb)
+              ..something(thumb);
+            expect(area, paints..something(thumb), reason: reason);
+            expect(area, together ? isNot(two) : two, reason: '$reason: ${together ? 'one bar' : 'the split bar'}');
+          }
+        },
+      );
+
+      testWidgets(
         'a selection drag held past the right edge scrolls only the side it started on',
         (tester) async {
           for (final startRight in const [true, false]) {
@@ -5169,6 +5276,7 @@ class _ZoomedDiff extends StatelessWidget {
     this.wordMarks = true,
     this.ignoring,
     this.scrollTogether = true,
+    this.partPicked,
   });
 
   final FileDiff diff;
@@ -5177,6 +5285,9 @@ class _ZoomedDiff extends StatelessWidget {
   final bool bounded;
   final bool wordMarks;
   final bool scrollTogether;
+
+  /// The parts' picks; with them the rows lead with the part gutter.
+  final HunkPartPicked? partPicked;
 
   /// The read at `-w`, shown with whitespace ignored; null shows the exact lines.
   final FileDiff? ignoring;
@@ -5196,6 +5307,8 @@ class _ZoomedDiff extends StatelessWidget {
         whitespace: ignoring == null ? DiffWhitespaceSetting.showAll : DiffWhitespaceSetting.ignoreAll,
         ignoring: ignoring,
         scrollTogether: scrollTogether,
+        partPicked: partPicked,
+        onPartToggled: partPicked == null ? null : (_) {},
       ),
     );
     // A window's app adds the text shortcuts (⌘C); the shell host alone has none.
