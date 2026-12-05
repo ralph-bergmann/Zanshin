@@ -63,9 +63,9 @@ Stories und in den Notes des Epics.
   von „Scroll sides together“. Braucht 14.35 und 14.37.
 - [x] **14.39** Über dem ganzen Text einer Diff-Zeile zeigt die Maus den Textzeiger, nicht den Pfeil, auch seitlich
   gescrollt. Braucht 14.38.
-- [ ] **14.40** Der Text einer Side-by-side-Zelle scrollt in einem eigenen Viewport, statt verschoben gezeichnet zu werden
+- [x] **14.40** Der Text einer Side-by-side-Zelle scrollt in einem eigenen Viewport, statt verschoben gezeichnet zu werden
   (Umbau ohne Verhaltensänderung). Braucht 14.39. Gleich danach, solange die Diff-Auswahl frisch ist.
-- [ ] **14.41** Eine Unified-Zeile ist eine Zelle über die volle Breite, auf dem Viewport aus 14.40: ein Weg für beide
+- [x] **14.41** Eine Unified-Zeile ist eine Zelle über die volle Breite, auf dem Viewport aus 14.40: ein Weg für beide
   Ansichten. Braucht 14.40.
 - [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
 - [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.

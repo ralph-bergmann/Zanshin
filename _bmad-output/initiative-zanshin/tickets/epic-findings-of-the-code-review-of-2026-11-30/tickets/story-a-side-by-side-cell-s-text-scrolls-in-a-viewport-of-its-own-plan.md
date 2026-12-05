@@ -3,7 +3,7 @@ title: 'A side-by-side cell''s text scrolls in a viewport of its own'
 type: refactor
 ticket: '40'
 created: '2026-12-05'
-status: built
+status: done
 baseline_revision: '4db346c006ece05fb4e6aa358da32b23da682ad9'
 route: full
 route_source: auto
@@ -35,6 +35,10 @@ deferred:
       This unattended run starts no app. The widget witness hit-tests every 3 px along both cells' slots with the
       sides together and apart, scrolled by 100.
     severity: low
+    resolved: >-
+      2026-12-05 — record: checked by the story loop in the running app after Story 14.41 (hit test through the VM):
+      side by side together scrolled 100 and apart scrolled 150 / 60, the text is hit across each slot to its right
+      end, the text pointer runs to the cell's edge, the arrow over the numbers and the divider.
 ---
 
 <intent-contract>

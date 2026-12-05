@@ -3,7 +3,7 @@ title: 'A unified line is one cell over the full width, on the side-by-side cell
 type: refactor
 ticket: '41'
 created: '2026-12-05'
-status: built
+status: done
 baseline_revision: 'fcfb0b503464e2bec708837db7a637126171fb39'
 route: full
 route_source: auto
@@ -45,6 +45,12 @@ deferred:
       The ticket's running-app witness. This unattended run starts no app; the widget tests W1 to W7 cover the same
       paths in the test host.
     severity: low
+    resolved: >-
+      2026-12-05 — record: checked in part by the story loop in the running app: unified, scrolled sideways, the text
+      is hit across the whole slot, the text pointer from the blank after the numbers, the arrow over the numbers; a
+      double click selects the word under the pointer; a layout switch keeps the sideways offset. Not checked there:
+      the copy (the clipboard needs full-screen control) and Tab to a gap row's Show (the scratch repo has no gap row);
+      the widget tests W1 to W7 cover both.
   - summary: >-
       Watch for Ralph: every text slot (each line in both layouts) now holds a non-focusable `Focus` node for the
       reveal, though only unified gap rows hold focusable controls; not measured on a large diff.
