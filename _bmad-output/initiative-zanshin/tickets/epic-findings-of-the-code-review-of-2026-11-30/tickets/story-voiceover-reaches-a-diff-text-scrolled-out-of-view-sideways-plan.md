@@ -3,7 +3,7 @@ title: 'VoiceOver reaches a diff text scrolled out of view sideways'
 type: bugfix
 ticket: '42'
 created: '2026-12-05'
-status: built
+status: done
 baseline_revision: '7c93979971e154e380f9ca0714cac5c87f4ebace'
 route: oneshot
 route_source: auto

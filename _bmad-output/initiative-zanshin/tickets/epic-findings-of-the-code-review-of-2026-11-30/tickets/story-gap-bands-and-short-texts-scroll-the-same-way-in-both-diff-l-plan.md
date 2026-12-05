@@ -3,7 +3,7 @@ title: 'Gap bands and short texts scroll the same way in both diff layouts'
 type: bugfix
 ticket: '43'
 created: '2026-12-05'
-status: built
+status: done
 baseline_revision: '9adaf70dd3df8904184dd82ffc118349565693dc'
 route: full
 route_source: auto
