@@ -27,6 +27,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/diff_selection_scope.dart (_DiffSelectionDelegate._shownStart)
     severity: low
+    resolved: >-
+      2026-12-05 — handed on: Story 14.37, item 1 (Ralph asked for the ticket).
   - summary: >-
       Side by side, a drag that starts in a cell's right padding, past its clipped text, starts on a character
       clipped at the cell's right edge.
@@ -36,6 +38,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/inspector_diff_hunk.dart (_SideCell)
     severity: low
+    resolved: >-
+      2026-12-05 — handed on: Story 14.37, item 2 (Ralph asked for the ticket).
   - summary: >-
       With the diff scrolled sideways, a double or triple click in the blank before a line's text selects the hidden
       word or line part under the pointer.
@@ -46,6 +50,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/diff_selection_scope.dart (_DiffSelectionDelegate._shownStart)
     severity: low
+    resolved: >-
+      2026-12-05 — handed on: Story 14.37, item 3 (Ralph asked for the ticket).
 ---
 
 <intent-contract>

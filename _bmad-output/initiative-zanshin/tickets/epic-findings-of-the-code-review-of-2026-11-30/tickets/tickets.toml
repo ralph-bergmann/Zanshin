@@ -1256,3 +1256,35 @@ hitl = false
 risk = "low"
 refine = false
 notes = ["Decided (Ralph, 2026-12-05): the drag start behaves the same in both layouts. Clearing the selection on a layout switch is Claude's proposal (2026-12-05), following the -w picks."]
+
+[[entry]]
+id = 37
+type = "story"
+title = "A diff selection holds no character the user cannot see [fix] [UI]"
+description = '''
+*(Added 2026-12-05, Ralph — three findings the review of Story 14.36's closing run deferred.)*
+
+**Motivation.** Story 14.36's closing run moved a drag's start to the first character shown when it starts in the blank before a scrolled line's text. Its review found three more ways a selection takes in characters hidden under the pinned line numbers (unified) or clipped by a side-by-side cell. All three are older than 14.36, low severity, and inferred from the code, not reproduced:
+1. **Drag end.** With the diff scrolled sideways, a drag whose end lands on the pinned numbers (unified) or left of a cell's clipped text (side by side) ends on hidden characters, and the copy holds them. Only the start edge is moved (`_DiffSelectionDelegate._shownStart` in `diff_selection_scope.dart` handles `startEdgeUpdate` only).
+2. **Right padding, side by side.** A drag that starts in a cell's right padding, past its clipped text, starts on a character clipped at the cell's right edge (`_SideCell` in `inspector_diff_hunk.dart`).
+3. **Double and triple click.** With the diff scrolled sideways, a double or triple click in the blank before a line's text selects the hidden word or line part under the pointer: a `SelectWordSelectionEvent` is not moved by `_shownStart`.
+
+**Scope.**
+1. Reproduce each in a widget test first. One that does not reproduce is recorded with what was tried, and gets no fix (epic C1).
+2. A reproduced one is fixed in both layouts: the selection, and so the copy, holds only characters shown in the cell or right of the pinned numbers.
+
+**Non-goals.** Copy rules (Stories 14.5, 14.34). A drag inside the shown text.
+
+**Witnesses.**
+- Per reproduced item, a widget test that scrolls the diff sideways, selects as the item describes and reads the copy: without the fix it holds a hidden character, with it none.
+- Marionette or Computer Use: the same in the running app.
+
+**Related:** 14.36 (closing run, plan `plan-14-36-closing-run.md`), 14.34.
+'''
+verify = "Widget tests, with the diff scrolled sideways: a drag end on the pinned numbers, a drag start in a cell's right padding, and a double click in the blank each copy no hidden character, or are recorded as not reproduced."
+covers = ["R5"]
+after = [36]
+hitl = false
+risk = "low"
+refine = false
+notes = []

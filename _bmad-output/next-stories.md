@@ -55,6 +55,8 @@ Stories und in den Notes des Epics.
   zusammengeklebt. Erst nachstellen. Braucht 14.5.
 - [x] **14.36** Eine Diff-Auswahl beginnt und endet in beiden Ansichten gleich: Drag-Start vor dem Text, Auswahl
   beim Wechsel der Ansicht. Braucht 14.34.
+- [ ] **14.37** Eine Diff-Auswahl enthält kein Zeichen, das man nicht sieht (Drag-Ende, rechter Rand, Doppelklick;
+  bei seitlich gescrolltem Diff). Erst nachstellen. Braucht 14.36.
 - [ ] **14.35** Jede Seite eines Side-by-side-Diffs kann für sich horizontal scrollen (Schalter, wie
   IntelliJs „Synchronize Scrolling“). Vorher: wo der Schalter sitzt, mit Ralph im Design.
 - [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
