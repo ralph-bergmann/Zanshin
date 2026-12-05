@@ -50,12 +50,12 @@ typedef HunkLineSide = int? Function(HunkLine line);
 ///
 /// **Scrolling**. One horizontal scroll covers the whole diff area in both layouts, below the last line too. The rows
 /// stay in view and each line's text scrolls by the same offset inside its clipped slot, the numbers stay ([DiffPin]);
-/// side by side a gap or unchanged band's text follows the left side. The extent is the widest text's overflow of its
-/// slot, on either side. With [scrollTogether] off, side by side each half scrolls on its own: a wheel, Shift + wheel
-/// or trackpad pan over a half moves only that side's texts, each side reaches as far as its own widest text overflows,
-/// and the bottom bar splits in two. With a bounded height (the inspector) the body fills it and scrolls both ways in
-/// one [ZsScrollArea]; with an unbounded one (the Undo Timeline's operation view, the catalogue) it keeps the height of
-/// its content and scrolls only sideways.
+/// gap rows stay in place in every layout, and side by side a conflict header's text follows the left side. The extent
+/// is the widest text's overflow of its slot, on either side. With [scrollTogether] off, side by side each half
+/// scrolls on its own: a wheel, Shift + wheel or trackpad pan over a half moves only that side's texts, each side
+/// reaches as far as its own widest text overflows, and the bottom bar splits in two. With a bounded height (the
+/// inspector) the body fills it and scrolls both ways in one [ZsScrollArea]; with an unbounded one (the Undo Timeline's
+/// operation view, the catalogue) it keeps the height of its content and scrolls only sideways.
 ///
 /// **Selection** (Story 10.52): a [DiffSelectionScope] between the `SelectionArea` and the scroll views keeps a drag
 /// selection under the pointer at any window zoom and scrolls the body while the drag is held past an edge.

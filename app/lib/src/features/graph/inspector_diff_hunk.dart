@@ -2,7 +2,7 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable, clampDouble;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart'
     show DragStartDetails, PanGestureRecognizer, PointerDeviceKind, kPrecisePointerHitSlop;
 import 'package:flutter/rendering.dart' show SelectionRegistrar;
@@ -563,11 +563,14 @@ class _GapText extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 10,
           children: <Widget>[
-            Text(
-              text ?? (gap.open ? strings.inspectorGapOpen(count) : strings.inspectorGapClosed(count)),
-              key: const ValueKey<String>('inspector-gap-text'),
-              softWrap: false,
-              style: ZsType.secondary.copyWith(fontSize: 11.5, height: 22 / 11.5, color: colors.textFaint),
+            Flexible(
+              child: Text(
+                text ?? (gap.open ? strings.inspectorGapOpen(count) : strings.inspectorGapClosed(count)),
+                key: const ValueKey<String>('inspector-gap-text'),
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: ZsType.secondary.copyWith(fontSize: 11.5, height: 22 / 11.5, color: colors.textFaint),
+              ),
             ),
             if (gap.hideable)
               _OnDemand(
@@ -755,11 +758,14 @@ class _UnchangedText extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 10,
           children: <Widget>[
-            Text(
-              strings.inspectorUnchangedLines(gap.count),
-              key: const ValueKey<String>('inspector-unchanged-text'),
-              softWrap: false,
-              style: style.copyWith(color: colors.textFaint),
+            Flexible(
+              child: Text(
+                strings.inspectorUnchangedLines(gap.count),
+                key: const ValueKey<String>('inspector-unchanged-text'),
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: style.copyWith(color: colors.textFaint),
+              ),
             ),
             if (onExpand != null && gap.count > diffGapStep)
               _OnDemand(
@@ -1069,7 +1075,7 @@ class _UnifiedNumbers extends StatelessWidget {
 }
 
 /// A unified gap row (calm-study.css `.cs-gap`): the band, then on an opaque backing the [grip], the [gutter] (a fold's
-/// checkbox) while [gutters], and the [arrows] columns, which stay; the [text] scrolls sideways in its slot. A closed
+/// checkbox) while [gutters], and the [arrows] columns; the band and its [text] stay in place too. A closed
 /// [fold] is its hatch alone; every other gap row is the band.
 /// With [hatch] the row lies on the 135° hatch of a folded part.
 class _UnifiedGapRow extends StatelessWidget {
@@ -1108,9 +1114,7 @@ class _UnifiedGapRow extends StatelessWidget {
           decoration: InspectorDiffHunk._band(colors).copyWith(color: fill),
           padding: EdgeInsets.only(left: gapNumbersWidth, right: 10),
           alignment: Alignment.centerLeft,
-          // The text and its buttons scroll in a slot as a line's text does: in a body narrower than them, the scroll
-          // still reaches their end.
-          child: _TextSlot(pin: pin, left: true, child: text),
+          child: text,
         ),
         Positioned(
           left: 0,
@@ -1147,8 +1151,7 @@ class _UnifiedGapRow extends StatelessWidget {
 
 /// [view]'s rows side by side: two clipped cells per row, each with its number, whole lines rebuilt by
 /// [pairSideBySide]. The rows stay in view; the file's horizontal scroll ([DiffPin.horizontal]) moves each cell's
-/// text, its number stays, and the text of a gap or unchanged band or a conflict header, which span both sides, moves
-/// with the left side's.
+/// text, its number stays, and the text of a conflict header, which spans both sides, moves with the left side's.
 class _SideBySideHunk extends StatelessWidget {
   const _SideBySideHunk({required this.view});
 
@@ -1432,44 +1435,8 @@ class _TextSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipRect(
-    child: Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      // The hook never takes the focus, so its semantics node carries nothing; it would only hold the line's text at the
-      // slot, where the text neither scrolls nor hides.
-      includeSemantics: false,
-      onFocusChange: _SlotReveal(context, _controller).focusChanged,
-      child: DiffSideTextViewport(controller: _controller, widths: pin.widths, left: left, child: child),
-    ),
+    child: DiffSideTextViewport(controller: _controller, widths: pin.widths, left: left, child: child),
   );
-}
-
-/// Scrolls the text [slot] by its [controller] just far enough that a control focused inside it lies inside it.
-// Focus traversal reveals a control through `Scrollable.ensureVisible`, which the slot (`DiffSideTextViewport`) answers
-// with the same rule; a focus request outside traversal calls nothing that reveals it.
-class _SlotReveal {
-  const _SlotReveal(this.slot, this.controller);
-
-  final BuildContext slot;
-  final ScrollController? controller;
-
-  void focusChanged(bool inside) {
-    final ScrollController? controller = this.controller;
-    final Rect? focused = FocusManager.instance.primaryFocus?.rect;
-    if (!inside || controller == null || !controller.hasClients || focused == null) {
-      return;
-    }
-    if (slot.findRenderObject() case final RenderBox box when box.hasSize) {
-      final Rect shown = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
-      // A control wider than the slot shows from its left edge.
-      final double by = focused.left < shown.left
-          ? focused.left - shown.left
-          : focused.right > shown.right
-          ? math.min(focused.right - shown.right, focused.left - shown.left)
-          : 0;
-      controller.jumpTo(clampDouble(controller.offset + by, 0, controller.position.maxScrollExtent));
-    }
-  }
 }
 
 /// A side-by-side cell's text on the [left] or right side: it hides its selection while the selection started on the
@@ -1504,7 +1471,7 @@ class _CellSelectionStyle extends StatelessWidget {
 }
 
 /// A gap row spanning both sides (calm-study.css `.cs-gap`) in [fill]: the [arrows] over the left cell's numbers, which
-/// stay, then its [text], which scrolls in its slot with the left side, as a unified gap row's does.
+/// stay, then its [text], which stays in place as a unified gap row's does.
 class _SideGapBand extends StatelessWidget {
   const _SideGapBand({required this.view, required this.text, required this.fill, this.arrows});
 
@@ -1525,12 +1492,7 @@ class _SideGapBand extends StatelessWidget {
           width: InspectorDiffHunk._arrowWidth(view.pin.numberWidth, arrows: view.onExpand != null),
           child: Center(child: arrows),
         ),
-        // In a body narrower than the text and its buttons, the scroll still reaches their end.
-        // shortcut: with the sides apart only the left half's scroll moves the band, so a wheel over its right half
-        // (where Show often sits) does not; upgrade when a wheel over either half must scroll the band.
-        Flexible(
-          child: _TextSlot(pin: view.pin, left: true, child: text),
-        ),
+        Flexible(child: text),
       ],
     ),
   );

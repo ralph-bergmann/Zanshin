@@ -15,7 +15,6 @@ import 'package:zanshin/src/features/graph/diff_word_marks.dart';
 import 'package:zanshin/src/features/graph/inspector_check_reveal.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart' show HunkPartPicked, InspectorPartSource;
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart';
-import 'package:zanshin/src/features/graph/inspector_flat_button.dart' show InspectorFlatButton;
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin/src/features/window/window_zoom_box.dart' show WindowZoomBox;
 import 'package:zanshin/src/l10n/strings.dart';
@@ -903,7 +902,8 @@ void main() {
   });
 
   group('Story 10.43: unchanged gap rows', () {
-    /// The view of [diff] with [read] as its gap read, the reads in [reads]; inside a reveal scope when [scoped].
+    /// The view of [diff] [width] wide with [read] as its gap read, the reads in [reads]; inside a reveal scope when
+    /// [scoped].
     Widget gapView(
       FileDiff diff, {
       HunkLinesRead? read,
@@ -911,6 +911,8 @@ void main() {
       bool scoped = false,
       Object? linesRevision,
       DiffLineMenu? lineMenu,
+      double width = 520,
+      bool scrollTogether = true,
     }) {
       final Widget view = InspectorDiffView(
         path: 'src/main.rs',
@@ -921,8 +923,18 @@ void main() {
         readLines: read,
         linesRevision: linesRevision,
         lineMenu: lineMenu,
+        scrollTogether: scrollTogether,
       );
-      return shellHost(SizedBox(width: 520, child: scoped ? InspectorCheckReveal(child: view) : view));
+      // The host's overlay sizes its child tightly to the window: the Align lets the view be [width] wide.
+      return shellHost(
+        Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: width,
+            child: scoped ? InspectorCheckReveal(child: view) : view,
+          ),
+        ),
+      );
     }
 
     /// The read of lines [start] + 1 to [end] as the worker returns it: none past the file's [fileEnd].
@@ -947,6 +959,38 @@ void main() {
       added: 2,
       fingerprint: 'g',
       leftLineCount: 33,
+    );
+
+    const conflictHeader = '<<<<<<< conflict';
+
+    /// Hunks over left 1-8 (7 lines of 200 characters, a [conflictHeader]) and 16-24 of 120: gaps of 7 and 96.
+    FileDiff longGaps() => FileDiff(
+      path: 'src/main.rs',
+      kind: FileChangeKind.modified,
+      fromPath: null,
+      binary: false,
+      modeChange: false,
+      sections: const <HunkKey>[],
+      hunks: <Hunk>[
+        _hunk(
+          <HunkLine>[
+            for (var n = 1; n <= 7; n++) _line('${'$n'.padLeft(5)} ${'$n'.padLeft(4)}|c$n ${'x' * 200}'),
+            _line('#         |$conflictHeader'),
+            _line('~   8    8|[-a-]{+b+}'),
+          ],
+          before: (start: 0, end: 8),
+        ),
+        _hunk(
+          <HunkLine>[
+            for (var n = 16; n <= 24; n++) _line('${'$n'.padLeft(5)} ${'$n'.padLeft(4)}|c$n'),
+          ],
+          before: (start: 15, end: 24),
+        ),
+      ],
+      removed: 1,
+      added: 1,
+      fingerprint: 'g',
+      leftLineCount: 120,
     );
 
     testWidgets('side by side, a right-click on either half of a line a gap opened gives the menu its number', (
@@ -1024,37 +1068,9 @@ void main() {
       }
     });
 
-    testWidgets('scrolled sideways by 100, a gap row\'s text and Show all move with the lines in both layouts, and a '
+    testWidgets('scrolled sideways by 100, a gap row\'s text and Show all keep their place in both layouts, and a '
         'conflict header\'s text moves inside its padding (both layouts)', (tester) async {
-      const header = '<<<<<<< conflict';
-      final gaps = FileDiff(
-        path: 'src/main.rs',
-        kind: FileChangeKind.modified,
-        fromPath: null,
-        binary: false,
-        modeChange: false,
-        sections: const <HunkKey>[],
-        hunks: <Hunk>[
-          _hunk(
-            <HunkLine>[
-              for (var n = 1; n <= 7; n++) _line('${'$n'.padLeft(5)} ${'$n'.padLeft(4)}|c$n ${'x' * 200}'),
-              _line('#         |$header'),
-              _line('~   8    8|[-a-]{+b+}'),
-            ],
-            before: (start: 0, end: 8),
-          ),
-          _hunk(
-            <HunkLine>[
-              for (var n = 16; n <= 24; n++) _line('${'$n'.padLeft(5)} ${'$n'.padLeft(4)}|c$n'),
-            ],
-            before: (start: 15, end: 24),
-          ),
-        ],
-        removed: 1,
-        added: 1,
-        fingerprint: 'g',
-        leftLineCount: 120,
-      );
+      final FileDiff gaps = longGaps();
       final Finder unchanged = find.byKey(const ValueKey<String>('inspector-unchanged-text'));
       final Finder all = find.bySemanticsIdentifier('inspector-unchanged-all');
       for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
@@ -1073,11 +1089,8 @@ void main() {
         expect(horizontal.position.maxScrollExtent, greaterThan(100), reason: '$layout');
         horizontal.jumpTo(100);
         await tester.pump();
-        // A gap row's text scrolls in its slot, so a row wider than the body still shows its buttons.
-        expect(places(), <Rect>[
-          for (final Rect r in before) r.shift(const Offset(-100, 0)),
-        ], reason: '$layout: gap rows');
-        final Finder text = find.text(header);
+        expect(places(), before, reason: '$layout: gap rows stay');
+        final Finder text = find.text(conflictHeader);
         final double rowLeft = tester.getRect(find.ancestor(of: text, matching: find.byType(DiffTextLead)).first).left;
         final Rect clip = tester.getRect(find.ancestor(of: text, matching: find.byType(ClipRect)).first);
         expect(
@@ -1086,6 +1099,147 @@ void main() {
           reason: '$layout: the header\'s padding',
         );
         expect(tester.getTopLeft(text).dx, closeTo(clip.left - 100, .01), reason: '$layout: the header\'s text moves');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    testWidgets(
+      'in a band narrower than its content, ↓ and Show all lie inside the body and Show all opens the gap; the text '
+      'ends in an ellipsis and keeps its full text for VoiceOver (every layout, the sides together and apart)',
+      (tester) async {
+        final Finder text = find.text('96 unchanged lines');
+        final Finder down = find.bySemanticsIdentifier('inspector-unchanged-down');
+        final Finder all = find.bySemanticsIdentifier('inspector-unchanged-all');
+        for (final (DiffLayoutSetting layout, bool together) in const <(DiffLayoutSetting, bool)>[
+          (DiffLayoutSetting.unified, true),
+          (DiffLayoutSetting.sideBySide, true),
+          (DiffLayoutSetting.sideBySide, false),
+        ]) {
+          final what = '$layout, together: $together';
+          // The test font's glyphs are square, about twice as wide as the app's: 300 here is about the Undo
+          // Timeline's narrowest 216.
+          await tester.pumpWidget(
+            gapView(
+              gapped(),
+              read: (s, e) async => lines(s, e),
+              layout: layout,
+              width: 300,
+              scrollTogether: together,
+            ),
+          );
+          final Rect body = tester.getRect(find.byType(ZsScrollArea));
+          expect(body.expandToInclude(tester.getRect(down)), body, reason: '$what: ↓ lies inside the body');
+          expect(body.expandToInclude(tester.getRect(all)), body, reason: '$what: Show all lies inside the body');
+          final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(text);
+          expect(
+            paragraph.size.width,
+            lessThan(paragraph.getMaxIntrinsicWidth(double.infinity)),
+            reason: '$what: the text is cut',
+          );
+          expect(tester.widget<Text>(text).overflow, TextOverflow.ellipsis, reason: '$what: with an ellipsis');
+          expect(find.bySemanticsLabel('96 unchanged lines'), findsOneWidget, reason: '$what: its full text');
+          await tester.tap(all);
+          await tester.pumpAndSettle();
+          expect(text, findsNothing, reason: '$what: Show all opened the gap');
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+    );
+
+    testWidgets(
+      'sides apart, a wheel over a band\'s right half scrolls only the right side, over its left half only the left '
+      'side; the band\'s text and Show all stay',
+      (tester) async {
+        await tester.pumpWidget(
+          gapView(
+            longGaps(),
+            read: (s, e) async => lines(s, e),
+            layout: DiffLayoutSetting.sideBySide,
+            scrollTogether: false,
+          ),
+        );
+        final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
+        final ScrollController left = area.horizontalController!;
+        final ScrollController right = area.trailingHorizontalController!;
+        final Finder text = find.text('96 unchanged lines');
+        final Finder all = find.bySemanticsIdentifier('inspector-unchanged-all');
+        (Rect, Rect) band() => (tester.getRect(text), tester.getRect(all));
+        final (Rect, Rect) home = band();
+        final Rect body = tester.getRect(find.byType(ZsScrollArea));
+        var pointers = 1;
+        Future<void> wheelAt(double share) async {
+          final pointer = TestPointer(pointers++, PointerDeviceKind.mouse);
+          await tester.sendEventToBinding(
+            pointer.hover(Offset(body.left + body.width * share, tester.getCenter(text).dy)),
+          );
+          await tester.sendEventToBinding(pointer.scroll(const Offset(30, 0)));
+          await tester.pump();
+        }
+
+        await wheelAt(.75);
+        expect(right.offset, greaterThan(0), reason: 'right half: the right side scrolls');
+        expect(left.offset, 0, reason: 'right half: the left side stays');
+        expect(band(), home, reason: 'right half: the band stays');
+        final double rightOffset = right.offset;
+        await wheelAt(.25);
+        expect(left.offset, greaterThan(0), reason: 'left half: the left side scrolls');
+        expect(right.offset, rightOffset, reason: 'left half: the right side stays');
+        expect(band(), home, reason: 'left half: the band stays');
+      },
+    );
+
+    testWidgets(
+      'unified and side by side with the sides together, a wheel over a band scrolls the one horizontal scroll; the '
+      'band\'s text and Show all stay',
+      (tester) async {
+        final Finder text = find.text('96 unchanged lines');
+        final Finder all = find.bySemanticsIdentifier('inspector-unchanged-all');
+        (Rect, Rect) band() => (tester.getRect(text), tester.getRect(all));
+        var pointers = 1;
+        for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+          await tester.pumpWidget(gapView(longGaps(), read: (s, e) async => lines(s, e), layout: layout));
+          final ScrollController horizontal = tester
+              .widget<ZsScrollArea>(find.byType(ZsScrollArea))
+              .horizontalController!;
+          final (Rect, Rect) home = band();
+          final pointer = TestPointer(pointers++, PointerDeviceKind.mouse);
+          await tester.sendEventToBinding(
+            pointer.hover(Offset(tester.getCenter(find.byType(ZsScrollArea)).dx, tester.getCenter(text).dy)),
+          );
+          await tester.sendEventToBinding(pointer.scroll(const Offset(30, 0)));
+          await tester.pump();
+          expect(horizontal.offset, greaterThan(0), reason: '$layout: the scroll moves');
+          expect(band(), home, reason: '$layout: the band stays');
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+    );
+
+    testWidgets('a band wider than a narrow body adds nothing to the sideways extent (every layout, the sides together '
+        'and apart)', (tester) async {
+      for (final (DiffLayoutSetting layout, bool together) in const <(DiffLayoutSetting, bool)>[
+        (DiffLayoutSetting.unified, true),
+        (DiffLayoutSetting.sideBySide, true),
+        (DiffLayoutSetting.sideBySide, false),
+      ]) {
+        final what = '$layout, together: $together';
+        // Every code line fits in 300; the 96-line band's text is cut.
+        await tester.pumpWidget(
+          gapView(gapped(), read: (s, e) async => lines(s, e), layout: layout, width: 300, scrollTogether: together),
+        );
+        final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
+        expect(area.horizontalController!.position.maxScrollExtent, 0, reason: '$what: nothing to scroll');
+        expect(
+          area.trailingHorizontalController?.position.maxScrollExtent,
+          together ? null : 0,
+          reason: '$what: nothing to scroll on the right',
+        );
+        final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(find.text('96 unchanged lines'));
+        expect(
+          paragraph.size.width,
+          lessThan(paragraph.getMaxIntrinsicWidth(double.infinity)),
+          reason: '$what: the band is wider than the body',
+        );
         await tester.pumpWidget(const SizedBox.shrink());
       }
     });
@@ -4459,80 +4613,41 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
 
-    testWidgets('unified, focus on a gap row\'s Show past the body\'s edge scrolls it into its slot', (tester) async {
-      // 300 wide, the whitespace gap row's text and its Show run past the body's right edge.
-      await tester.pumpWidget(
-        _ZoomedDiff(
-          diff: _textFieldFile(),
-          ignoring: _textFieldIgnoring(),
-          layout: DiffLayoutSetting.unified,
-          width: 300,
-        ),
-      );
-      final Finder show = find.bySemanticsIdentifier('inspector-gap-show');
-      Rect clip() => tester.getRect(find.ancestor(of: show, matching: find.byType(ClipRect)).first);
-      // Rect.contains leaves out the right edge, and the slot scrolls Show just up to it.
-      bool inside() => clip().expandToInclude(tester.getRect(show)) == clip();
-      expect(inside(), isFalse, reason: 'Show starts past the clip');
-      // The test host binds no Tab traversal, so the button's own focus node takes the focus as Tab would.
-      final FocusNode node =
-          tester
-                .widget<FocusableActionDetector>(
-                  find.descendant(
-                    of: find.ancestor(of: show, matching: find.byType(InspectorFlatButton)).first,
-                    matching: find.byType(FocusableActionDetector),
-                  ),
-                )
-                .focusNode!
-            ..requestFocus();
-      await tester.pump();
-      expect(node.hasPrimaryFocus, isTrue, reason: 'Show has the focus');
-      expect(inside(), isTrue, reason: 'Show lies inside its slot');
-    });
-
     testWidgets(
-      'side by side in a narrow body, a gap row\'s Show scrolls with the left side into its slot and opens the '
-      'gap, the sides together and apart',
+      'in a narrow body, a whitespace gap row\'s Show lies inside the body and opens the gap, in every layout, the '
+      'sides together and apart',
       (tester) async {
-        for (final together in const [true, false]) {
-          // 300 wide, the whitespace gap row's text and its Show run past the body's right edge.
+        for (final (DiffLayoutSetting layout, bool together) in const <(DiffLayoutSetting, bool)>[
+          (DiffLayoutSetting.unified, true),
+          (DiffLayoutSetting.sideBySide, true),
+          (DiffLayoutSetting.sideBySide, false),
+        ]) {
+          final what = '$layout, together: $together';
+          // 300 wide, the whitespace gap row's text and its Show are wider than the body.
           await tester.pumpWidget(
             _ZoomedDiff(
               diff: _textFieldFile(),
               ignoring: _textFieldIgnoring(),
-              layout: DiffLayoutSetting.sideBySide,
+              layout: layout,
               scrollTogether: together,
               width: 300,
             ),
           );
           final Finder show = find.bySemanticsIdentifier('inspector-gap-show');
-          Rect clip() => tester.getRect(find.ancestor(of: show, matching: find.byType(ClipRect)).first);
-          // Rect.contains leaves out the right edge, and the scroll's end brings Show just up to it.
-          bool inside() => clip().expandToInclude(tester.getRect(show)) == clip();
-          expect(inside(), isFalse, reason: 'together: $together, Show starts past the clip');
-          final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
-          final ScrollController left = area.horizontalController!;
-          final ScrollController? right = area.trailingHorizontalController;
-          if (right != null) {
-            // Apart the band follows only the left side: the right side's scroll leaves Show where it is.
-            final Rect home = tester.getRect(show);
-            expect(right.position.maxScrollExtent, greaterThan(0), reason: 'the right side scrolls');
-            right.jumpTo(right.position.maxScrollExtent);
-            await tester.pump();
-            expect(tester.getRect(show), home, reason: 'the right side\'s scroll does not move Show');
-          }
-          final double? rightOffset = right?.offset;
-          left.jumpTo(left.position.maxScrollExtent);
-          await tester.pump();
-          expect(inside(), isTrue, reason: 'together: $together, Show lies inside its slot');
-          expect(right?.offset, rightOffset, reason: 'together: $together, the left scroll leaves the right side');
+          final Rect body = tester.getRect(find.byType(ZsScrollArea));
+          expect(body.expandToInclude(tester.getRect(show)), body, reason: '$what: Show lies inside the body');
+          final Finder text = find.byKey(const ValueKey<String>('inspector-gap-text'));
+          final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(text);
+          expect(
+            paragraph.size.width,
+            lessThan(paragraph.getMaxIntrinsicWidth(double.infinity)),
+            reason: '$what: the text is cut',
+          );
+          expect(tester.widget<Text>(text).overflow, TextOverflow.ellipsis, reason: '$what: with an ellipsis');
           await tester.tap(show);
           await tester.pump();
-          expect(
-            find.text('      focusNode: focusNode,'),
-            findsOneWidget,
-            reason: 'together: $together, the gap opened',
-          );
+          // The new side's line: unified's only line, side by side the right cell.
+          expect(find.text('        focusNode: focusNode,'), findsOneWidget, reason: '$what: the gap opened');
           await tester.pumpWidget(const SizedBox.shrink());
         }
       },
@@ -4608,7 +4723,7 @@ void main() {
     });
 
     testWidgets(
-      'a text or control scrolled out of view sideways stays in the semantics tree, hidden, in every layout; its '
+      'a text scrolled out of view sideways stays in the semantics tree, hidden, in every layout; its '
       'showOnScreen scrolls it into view',
       (tester) async {
         // VoiceOver reaches a node only while it is in the semantics tree, and moves to it by its showOnScreen.
@@ -4625,21 +4740,6 @@ void main() {
           expect(clip().expandToInclude(tester.getRect(target)), clip(), reason: '$what: it lies inside its slot');
           expect(hidden, findsNothing, reason: '$what: shown');
         }
-
-        // 300 wide, the unified whitespace gap row's Show lies past the body's right edge.
-        await tester.pumpWidget(
-          _ZoomedDiff(
-            diff: _textFieldFile(),
-            ignoring: _textFieldIgnoring(),
-            layout: DiffLayoutSetting.unified,
-            width: 300,
-          ),
-        );
-        await reach(
-          'unified, the gap row\'s Show',
-          find.bySemanticsIdentifier('inspector-gap-show'),
-          (node) => node.identifier == 'inspector-gap-show',
-        );
 
         final FileDiff diff = _file(
           hunks: <Hunk>[

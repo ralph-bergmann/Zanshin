@@ -13,7 +13,7 @@ import 'diff_side_scrolls.dart';
 /// the text shown there. With [widths] (every layout of the diff view) it reports how far the text overflows the slot
 /// on the [left] or right side after each layout. Without [controller] nothing moves. With [widths],
 /// `Scrollable.ensureVisible` and `showOnScreen` scroll [controller] to reveal a target in the slot. With [controller]
-/// the whole text stays in the semantics tree; a text or control wholly out of view is hidden.
+/// the whole text stays in the semantics tree; a text wholly out of view is hidden.
 ///
 /// It paints the text past its own size and does not clip, so a [ClipRect] must wrap it (as in every line's slot).
 class DiffSideTextViewport extends SingleChildRenderObjectWidget {
@@ -167,8 +167,8 @@ class _RenderDiffSideTextViewport extends RenderShiftedBox implements RenderAbst
     return RenderAbstractViewport.of(parent).getOffsetToReveal(target, alignment, rect: rect, axis: axis);
   }
 
-  // The slot's clip, and the vertical scroll's where it is only as wide as the body, would drop a text or control
-  // scrolled out of the slot. Like a horizontal scroll view's, this clip keeps the whole text; it takes the place of
+  // The slot's clip, and the vertical scroll's where it is only as wide as the body, would drop a text scrolled
+  // out of the slot. Like a horizontal scroll view's, this clip keeps the whole text; it takes the place of
   // every semantics clip above it, the vertical one too, and the paint clips still mark a text wholly out of view hidden.
   @override
   Rect? describeSemanticsClip(RenderObject? child) => switch (this.child) {
@@ -206,7 +206,7 @@ class _RenderDiffSideTextViewport extends RenderShiftedBox implements RenderAbst
 
   /// Scrolls the side just far enough that [rect] of [target] (all of it without [rect]) lies inside the slot; one
   /// wider than the slot shows from its left edge. Only where the scroll views lie over the lines ([widths]), in every
-  /// layout of the diff view. A focused control follows the same rule (`_SlotReveal`).
+  /// layout of the diff view.
   void _reveal(RenderObject target, Rect? rect) {
     final ScrollController? controller = _controller;
     if (_widths == null || controller == null || !controller.hasClients) {

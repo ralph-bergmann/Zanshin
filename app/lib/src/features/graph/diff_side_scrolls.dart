@@ -75,7 +75,7 @@ class DiffSideScrolls extends Stack {
 }
 
 /// How far each side's widest text overflows its slot, as the lines' `DiffSideTextViewport`s report it (unified, every
-/// text is on the left side; side by side a band or conflict header spanning both sides is too). A [DiffSideScrolls]
+/// text is on the left side; side by side a conflict header spanning both sides is too). A [DiffSideScrolls]
 /// publishes the maxima while it lays out; its scroll views listen.
 class DiffSideWidths extends ChangeNotifier {
   final _left = <Object, double>{};
