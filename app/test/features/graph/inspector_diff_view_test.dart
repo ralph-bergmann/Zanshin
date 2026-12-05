@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
+import 'package:flutter/gestures.dart' show HitTestResult, PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/rendering.dart' show RenderParagraph, RendererBinding;
 import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:flutter/widgets.dart';
@@ -3798,6 +3798,55 @@ void main() {
                     }
                   }
                 }
+              }
+            }
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+          expect(failures, isEmpty);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'side by side, scrolled sideways, a point anywhere in a cell\'s text slot hits the cell\'s text, the sides '
+        'together or apart',
+        (tester) async {
+          // The hit sampling of every cell runs, so the failure names all misses.
+          final failures = <String>[];
+          for (final together in const [true, false]) {
+            await tester.pumpWidget(
+              _ZoomedDiff(diff: diff, layout: DiffLayoutSetting.sideBySide, scrollTogether: together),
+            );
+            final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
+            for (final scroll in <ScrollController>[area.horizontalController!, ?area.trailingHorizontalController]) {
+              scroll.jumpTo(100);
+            }
+            await tester.pump();
+            final Finder shown = find.text(text);
+            expect(shown, findsNWidgets(2), reason: 'together: $together');
+            for (var cell = 0; cell < 2; cell++) {
+              final reason = 'together: $together, cell $cell';
+              final RenderParagraph paragraph = tester.renderObject(
+                find.descendant(of: shown.at(cell), matching: find.byType(RichText)),
+              );
+              final Rect slot = tester.getRect(
+                find.ancestor(of: shown.at(cell), matching: find.byType(ClipRect)).first,
+              );
+              final Rect painted = paragraph.localToGlobal(Offset.zero) & paragraph.size;
+              expect(
+                painted.left < slot.left && painted.right > slot.right,
+                isTrue,
+                reason: '$reason: the text fills it',
+              );
+              final misses = <double>[];
+              for (double x = slot.left + .5; x < slot.right; x += 3) {
+                final HitTestResult result = tester.hitTestOnBinding(Offset(x, slot.center.dy));
+                if (!result.path.any((entry) => identical(entry.target, paragraph))) {
+                  misses.add(x - slot.left);
+                }
+              }
+              if (misses.isNotEmpty) {
+                failures.add('$reason: the text is not hit this far into its slot: $misses');
               }
             }
             await tester.pumpWidget(const SizedBox.shrink());

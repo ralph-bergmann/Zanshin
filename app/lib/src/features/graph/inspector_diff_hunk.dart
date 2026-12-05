@@ -16,7 +16,7 @@ import '../window/installed_code_fonts.dart' show CodeStyleScope;
 import 'diff_change_row_selection.dart';
 import 'diff_pinned.dart';
 import 'diff_selection_scope.dart' show diffSelectionOf, emptyLineStandIn;
-import 'diff_side_overflow_box.dart';
+import 'diff_side_text_viewport.dart';
 import 'diff_text_lead.dart';
 import 'diff_word_marks.dart';
 import 'graph_drag.dart' show GraphLiftedPainter, graphLiftedOpacity;
@@ -1392,16 +1392,13 @@ class _SideCellLine extends StatelessWidget {
           ),
         Expanded(
           child: ClipRect(
-            child: DiffPinned(
+            child: DiffSideTextViewport(
               controller: leftText ? pin.horizontal : (pin.rightHorizontal ?? pin.horizontal),
-              follows: true,
-              child: DiffSideOverflowBox(
-                widths: pin.widths,
+              widths: pin.widths,
+              left: leftText,
+              child: _CellSelectionStyle(
                 left: leftText,
-                child: _CellSelectionStyle(
-                  left: leftText,
-                  child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks, cell: true),
-                ),
+                child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks, cell: true),
               ),
             ),
           ),
@@ -1518,8 +1515,8 @@ class _FoldHatchPainter extends CustomPainter {
 }
 
 /// The text pointer over a line's text area [child], from the blank after its numbers to its right edge: a drag selects
-/// there, while the text's own pointer covers only the text's box, which ends with a short line and which the sideways
-/// scroll moves out of a side-by-side cell. The numbers, the grip and the gutter inside it keep the arrow.
+/// there, while the text's own pointer covers only the text's box, which ends with a short line, sooner still once the
+/// sideways scroll moves it left. The numbers, the grip and the gutter inside it keep the arrow.
 class _TextPointer extends StatelessWidget {
   const _TextPointer({required this.child});
 

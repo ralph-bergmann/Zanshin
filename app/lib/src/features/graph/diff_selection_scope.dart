@@ -175,7 +175,8 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     _ => null,
   };
 
-  /// How far the left side's text (or all text) has moved left inside the content, as `DiffPinned` moves it.
+  /// How far the left side's text (or all text) has moved left inside the content, as each cell's
+  /// `DiffSideTextViewport` moves it.
   double get _textOffset => _offsetOf(textScroll);
 
   /// How far the right side's text has moved left inside the content.

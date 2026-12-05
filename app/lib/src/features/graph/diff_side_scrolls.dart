@@ -66,7 +66,7 @@ class DiffSideScrolls extends Stack {
   }
 }
 
-/// How far each side's widest text overflows its cell, as the cells' `DiffSideOverflowBox`es report it. A
+/// How far each side's widest text overflows its cell, as the cells' `DiffSideTextViewport`s report it. A
 /// [DiffSideScrolls] publishes the maxima while it lays out; its scroll views listen.
 class DiffSideWidths extends ChangeNotifier {
   final _left = <Object, double>{};
