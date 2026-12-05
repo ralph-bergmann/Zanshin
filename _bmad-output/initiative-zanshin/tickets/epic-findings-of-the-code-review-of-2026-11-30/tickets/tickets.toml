@@ -1491,3 +1491,40 @@ hitl = false
 risk = "medium"
 refine = false
 notes = ["Decided (Ralph, 2026-12-05): gap bands scroll in both layouts as in unified; the sides together drop the outer pin; one way to scroll sideways for every layout."]
+
+[[entry]]
+id = 44
+type = "story"
+title = "Gap bands stay in place; a wheel over a band scrolls the code under it [fix] [UI]"
+description = '''
+*(Added 2026-12-05, Ralph — found in the app check of Story 14.43 in a real repository; reverses scope 1 of 14.43.)*
+
+**Motivation.** Since Story 14.43 a gap band's text and its buttons scroll sideways in a text slot (`_TextSlot` in `_UnifiedGapRow` and `_SideGapBand`, `inspector_diff_hunk.dart`). With the sides apart a band spans both halves but follows only the left half's scroll (the `shortcut:` comment in `_SideGapBand`). A wheel over the band's right half scrolls the right side, and the band does not move. Seen in the app:
+- Inspector, sides apart: a wheel over the right half of a "66 unchanged lines" band scrolled the right side from 632 to 732; the band's text stayed at x 1923.
+- Undo Timeline panel at its narrowest, sides apart: after scrolling the left side, "Show all" sits over the right half (x 206); a wheel right over "Show all" scrolled the right side from 0 to 60, and "Show all" stayed.
+
+A band is a control, not code: nothing in it needs to be read sideways.
+
+**Scope.**
+1. Every gap row (unchanged lines, whitespace-only lines with Show, a folded part), unified and side by side, together and apart, stays in place when the code scrolls sideways. It is no longer in a text slot.
+2. When a band's content is wider than the band, the arrows and the Show pill or "Show all" stay fully visible and can be tapped; the text ("N unchanged lines" and the like) gives way first, with an ellipsis. VoiceOver still reads the full text.
+3. A wheel or trackpad scroll over a band scrolls the code under the pointer: with the sides apart the half under the pointer, otherwise the one scroll.
+4. Remove the `shortcut:` comment in `_SideGapBand` and the code that only served the band's scrolling.
+
+**Non-goals.** How code lines scroll (Stories 14.40 to 14.43). What a drag selects or a copy holds.
+
+**Witnesses.**
+- A widget test in a narrow body (the Undo Timeline's width at its narrowest, a band about 216 px wide): side by side and unified, the arrows and "Show all" are inside the band and a tap on "Show all" opens the gap; the text is cut with an ellipsis.
+- A widget test with the sides apart: a wheel over a band's right half scrolls the right side and leaves the left side and the band where they were; over the left half, the left side.
+- A widget test: after a sideways scroll in each layout, a band's text and buttons are where they were before it.
+- In the running app: Undo Timeline panel at its narrowest, side by side, sides apart: hover the code, "Show all" is visible without scrolling; a wheel over the band scrolls the code, not the band.
+
+**Related:** 14.43, 14.41, 10.33.
+'''
+verify = "Widget tests: gap bands stay in place in every layout; in a narrow body their arrows and Show all stay visible and tappable while the text ellipsizes; with the sides apart a wheel over a band scrolls the half under the pointer."
+covers = ["R5"]
+after = [43]
+hitl = false
+risk = "low"
+refine = false
+notes = ["Decided (Ralph, 2026-12-05): gap bands do not scroll sideways in any layout; the text gives way before the buttons; a wheel over a band scrolls the code under it. Reverses scope 1 of 14.43."]
