@@ -3,7 +3,7 @@ title: 'A drag from the left padding selects, and the scroll bar stays on a sync
 type: bugfix
 ticket: '38'
 created: '2026-12-05'
-status: built
+status: done
 baseline_revision: 'cc5bc0beca833e04c0cf4c2dfee2c52427ef20fd'
 route: oneshot
 route_source: auto

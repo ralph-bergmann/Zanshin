@@ -59,7 +59,7 @@ Stories und in den Notes des Epics.
   bei seitlich gescrolltem Diff). Erst nachstellen. Braucht 14.36.
 - [x] **14.35** Jede Seite eines Side-by-side-Diffs kann für sich horizontal scrollen (Schalter, wie
   IntelliJs „Synchronize Scrolling“). Vorher: wo der Schalter sitzt, mit Ralph im Design.
-- [ ] **14.38** Ein Drag aus dem rechten Rand der linken Zelle wählt aus, und der Scrollbalken bleibt beim Umschalten
+- [x] **14.38** Ein Drag aus dem rechten Rand der linken Zelle wählt aus, und der Scrollbalken bleibt beim Umschalten
   von „Scroll sides together“. Braucht 14.35 und 14.37.
 - [ ] **14.17** Karten-, Bookmark- und Ref-Aktionen treffen den gemeinten Commit.
 - [ ] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline, Breiten.
