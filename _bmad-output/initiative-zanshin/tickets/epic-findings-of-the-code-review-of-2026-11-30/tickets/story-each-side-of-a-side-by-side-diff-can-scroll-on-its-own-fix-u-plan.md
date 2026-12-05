@@ -3,7 +3,7 @@ title: 'Each side of a side-by-side diff can scroll on its own'
 type: feature
 ticket: '35'
 created: '2026-12-05'
-status: built
+status: done
 baseline_revision: 'a16953a74f604ecf17f66e7693c39efe62772664'
 route: full
 route_source: auto

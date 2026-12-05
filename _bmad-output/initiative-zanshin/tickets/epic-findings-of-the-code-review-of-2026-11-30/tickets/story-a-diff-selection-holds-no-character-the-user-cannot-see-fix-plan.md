@@ -3,7 +3,7 @@ title: 'A diff selection holds no character the user cannot see'
 type: bugfix
 ticket: '37'
 created: '2026-12-05'
-status: built
+status: done
 baseline_revision: 'c6aec0a6266ac3b04113685ae98cf292a8a7bf15'
 route: oneshot
 route_source: auto
