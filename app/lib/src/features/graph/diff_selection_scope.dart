@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart'
         BoxHitTestResult,
         ClearSelectionEvent,
         RenderMetaData,
+        SelectParagraphSelectionEvent,
         SelectWordSelectionEvent,
         Selectable,
         SelectedContent,
@@ -174,14 +175,12 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   @override
   void updateLastSelectionEdgeLocation({required Offset globalSelectionEdgeLocation, required bool forEnd}) {
-    final RenderBox? box = _box;
-    final Offset? shown = box?.globalToLocal(globalSelectionEdgeLocation);
-    final Offset? local = shown?.translate(_textOffset, 0);
+    final Offset? local = _box?.globalToLocal(globalSelectionEdgeLocation).translate(_textOffset, 0);
     if (forEnd) {
       _end = local;
     } else {
       _start = local;
-      startsLeft.value = box == null || shown == null ? null : shown.dx < box.size.width / 2;
+      startsLeft.value = _leftOfMiddle(globalSelectionEdgeLocation);
     }
     super.updateLastSelectionEdgeLocation(globalSelectionEdgeLocation: globalSelectionEdgeLocation, forEnd: forEnd);
   }
@@ -209,6 +208,15 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   @override
   SelectionResult dispatchSelectionEvent(SelectionEvent event) {
     final SelectionResult result = _dispatchShown(event);
+    // Flutter moves the start edge to the selected word or line's first character, which may be scrolled out of view
+    // on the other side: the click decides the side.
+    if (event
+        case SelectWordSelectionEvent(:final Offset globalPosition) ||
+            SelectParagraphSelectionEvent(
+              :final Offset globalPosition,
+            )) {
+      startsLeft.value = _leftOfMiddle(globalPosition);
+    }
     if (event is ClearSelectionEvent) {
       _stopScrolling();
     }
@@ -233,6 +241,38 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     return contents.isEmpty ? null : SelectedContent(plainText: _copied(contents));
   }
 
+  // Side by side, a left line longer than its cell runs on under the right cell, clipped, and Flutter gives an edge or
+  // a click to the first text whose rect holds it. Past the left text's cell, a word or line click goes on to the right
+  // cell's text. An edge stops at the left cell's last character shown while the selection keeps the left side;
+  // otherwise it lies past the left text's end, as past a short left line, and the right cell's text gets it.
+  @override
+  SelectionResult dispatchSelectionEventToChild(Selectable selectable, SelectionEvent event) {
+    final Offset? at = switch (event) {
+      SelectionEdgeUpdateEvent(:final Offset globalPosition) ||
+      SelectWordSelectionEvent(:final Offset globalPosition) ||
+      SelectParagraphSelectionEvent(:final Offset globalPosition) => globalPosition,
+      _ => null,
+    };
+    final RenderBox? box = _box;
+    if (at == null || textScroll == null || box == null || !_pastLeftText(box, selectable, at)) {
+      return super.dispatchSelectionEventToChild(selectable, event);
+    }
+    if (event is! SelectionEdgeUpdateEvent) {
+      return SelectionResult.next;
+    }
+    final Offset to =
+        (event.type == SelectionEventType.endEdgeUpdate && (startsLeft.value ?? false)
+            ? _leftShownEnd(box, selectable, at)
+            : null) ??
+        _pastEnd(selectable, at);
+    return super.dispatchSelectionEventToChild(
+      selectable,
+      event.type == SelectionEventType.startEdgeUpdate
+          ? SelectionEdgeUpdateEvent.forStart(globalPosition: to)
+          : SelectionEdgeUpdateEvent.forEnd(globalPosition: to),
+    );
+  }
+
   /// The pointer that drove a drag went up or was cancelled: no auto-scroll goes on.
   void pointerEnded(PointerEvent event) => _stopScrolling();
 
@@ -246,8 +286,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   }
 
   /// Side by side, whether a fragment sits on the side where the selection started; null otherwise. A right text starts
-  /// past the content's middle, a left one before it, wherever the text has scrolled. The press decides the side: a
-  /// long left line runs on under the right cell, clipped, so the fragment under a press there may be a left one.
+  /// past the content's middle, a left one before it, wherever the text has scrolled. The press decides the side.
   _Kept? _onStartSide() {
     final RenderBox? box = _box;
     final int start = currentSelectionStartIndex;
@@ -255,11 +294,50 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
       return null;
     }
     final double middle = box.size.width / 2;
-    final double shift = _textOffset;
-    bool left(Selectable selectable) =>
-        box.globalToLocal(MatrixUtils.transformPoint(selectable.getTransformTo(null), Offset.zero)).dx + shift < middle;
+    bool left(Selectable selectable) => _textStart(box, selectable) < middle;
     final bool startLeft = startsLeft.value ?? left(selectables[start]);
     return (selectable) => left(selectable) == startLeft;
+  }
+
+  /// Whether [global] lies left of the content's middle; null without a content.
+  bool? _leftOfMiddle(Offset global) => switch (_box) {
+    final RenderBox box => box.globalToLocal(global).dx < box.size.width / 2,
+    null => null,
+  };
+
+  /// Where [selectable]'s text starts in the content, wherever the text has scrolled.
+  double _textStart(RenderBox box, Selectable selectable) =>
+      box.globalToLocal(MatrixUtils.transformPoint(selectable.getTransformTo(null), Offset.zero)).dx + _textOffset;
+
+  /// Side by side, whether [global] lies right of the middle, off the cell of [selectable]'s left text: on the right
+  /// cell or an empty one. A conflict header's one cell spans the middle, so its text keeps the edge.
+  bool _pastLeftText(RenderBox box, Selectable selectable, Offset global) {
+    final double middle = box.size.width / 2;
+    final double start = _textStart(box, selectable);
+    if (start >= middle || box.globalToLocal(global).dx < middle) {
+      return false;
+    }
+    final RenderMetaData? cell = _leadAt(box, global)?.target;
+    return cell == null || box.globalToLocal(cell.localToGlobal(Offset.zero)).dx > start;
+  }
+
+  /// At [at]'s height, the right edge of the span where the left cell around [selectable]'s text shows it; null on no
+  /// left cell there.
+  Offset? _leftShownEnd(RenderBox box, Selectable selectable, Offset at) {
+    final double start = box.localToGlobal(Offset(_textStart(box, selectable), 0)).dx;
+    if (_leadAt(box, Offset(start, at.dy)) case (:final RenderMetaData target, :final DiffTextLead lead)) {
+      return Offset(target.localToGlobal(Offset(target.size.width - lead.trailing, 0)).dx, at.dy);
+    }
+    return null;
+  }
+
+  /// At [at]'s height, just right of [selectable]'s text.
+  Offset _pastEnd(Selectable selectable, Offset at) {
+    final Rect text = MatrixUtils.transformRect(
+      selectable.getTransformTo(null),
+      selectable.boundingBoxes.fold(Rect.zero, (all, rect) => all.expandToInclude(rect)),
+    );
+    return Offset(text.right + 1, at.dy);
   }
 
   /// Dispatches [event]; an edge or a word click on a [DiffTextLead] outside the span where its line's text shows lands
@@ -292,16 +370,26 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     if (box == null) {
       return null;
     }
+    final ({RenderMetaData target, DiffTextLead lead})? found = _leadAt(box, global);
+    if (found == null) {
+      return null;
+    }
+    final (:RenderMetaData target, :DiffTextLead lead) = found;
+    final double from = target.localToGlobal(Offset(lead.inset, 0)).dx;
+    // Unified the lead is the pin, whose text shows right of it: the span is its right edge alone.
+    final double to = math.max(from, target.localToGlobal(Offset(target.size.width - lead.trailing, 0)).dx);
+    final double x = clampDouble(global.dx, from, to);
+    return x == global.dx ? null : Offset(x, global.dy);
+  }
+
+  /// The [DiffTextLead] under [global] and the box that carries it; null on none.
+  ({RenderMetaData target, DiffTextLead lead})? _leadAt(RenderBox box, Offset global) {
     final result = BoxHitTestResult();
     box.hitTest(result, position: box.globalToLocal(global));
     for (final HitTestEntry entry in result.path) {
       if (entry.target case final RenderMetaData target) {
         if (target.metaData case final DiffTextLead lead) {
-          final double from = target.localToGlobal(Offset(lead.inset, 0)).dx;
-          // Unified the lead is the pin, whose text shows right of it: the span is its right edge alone.
-          final double to = math.max(from, target.localToGlobal(Offset(target.size.width - lead.trailing, 0)).dx);
-          final double x = clampDouble(global.dx, from, to);
-          return x == global.dx ? null : Offset(x, global.dy);
+          return (target: target, lead: lead);
         }
       }
     }

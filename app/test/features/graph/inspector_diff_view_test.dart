@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/diff_selection_content.dart' show DiffSelectionContent;
 import 'package:zanshin/src/features/graph/diff_word_marks.dart';
 import 'package:zanshin/src/features/graph/inspector_check_reveal.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart' show HunkPartPicked, InspectorPartSource;
@@ -3522,6 +3523,110 @@ void main() {
             await click(tester, word, 1);
             await drag(tester, word, Offset(at.shown - 7, at.middle));
             expect(await copy(tester), content.substring(4, 13), reason: '$layout');
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'side by side, a drag in the right cell\'s text selects it, not the long left line that runs on under it',
+        (tester) async {
+          final ({double shown, Finder line, double middle}) at = await scrolledFour(
+            tester,
+            DiffLayoutSetting.sideBySide,
+          );
+          final Finder right = find.text(text).last;
+          final from = Offset(glyphOf(tester, right, 5).left + 1, at.middle);
+          final to = Offset(glyphOf(tester, right, 10).right - 1, at.middle);
+          expect(
+            glyphOf(tester, at.line, text.length - 1).right,
+            greaterThan(to.dx),
+            reason: 'the left line runs on under the right cell\'s text',
+          );
+          final RenderParagraph left = tester.renderObject(
+            find.descendant(of: at.line, matching: find.byType(RichText)),
+          );
+          await drag(tester, from, to);
+          expect(await copy(tester), letters.substring(5, 11));
+          expect(left.selections.every((s) => s.isCollapsed), isTrue, reason: 'the left line holds no selection');
+          await tester.pump(const Duration(seconds: 1));
+          // A double click selects the word `abc…789`, a triple click the line.
+          await click(tester, Offset(glyphOf(tester, right, 10).center.dx, at.middle), 2);
+          expect(await copy(tester), letters, reason: 'double click');
+          await tester.pump(const Duration(seconds: 1));
+          await click(tester, Offset(glyphOf(tester, right, 10).center.dx, at.middle), 3);
+          expect(await copy(tester), text, reason: 'triple click');
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'side by side, a drag from a long left line into the right cell stops at the left cell\'s last character shown '
+        '(text or empty cell)',
+        (tester) async {
+          // A context line shows on both sides; a removed line beside an empty right cell.
+          for (final kind in const [' ', '-']) {
+            await tester.pumpWidget(
+              _ZoomedDiff(
+                diff: _file(
+                  hunks: <Hunk>[
+                    _hunk(<HunkLine>[_line('$kind   1    ${kind == ' ' ? '1' : ' '}|$text')]),
+                  ],
+                ),
+                layout: DiffLayoutSetting.sideBySide,
+              ),
+            );
+            final Finder line = find.text(text).first;
+            horizontalOf(tester).jumpTo(glyphOf(tester, line, 4).left - glyphOf(tester, line, 0).left);
+            await tester.pump();
+            final double middle = glyphOf(tester, line, 5).center.dy;
+            final double clip = tester.getRect(find.ancestor(of: line, matching: find.byType(ClipRect)).first).right;
+            final from = Offset(glyphOf(tester, line, 5).left + 1, middle);
+            // Story 14.37: a drag to the left cell's right padding stops at its last character shown.
+            await drag(tester, from, Offset(clip + 4, middle));
+            final String shown = (await copy(tester)) ?? '';
+            expect(shown.length, lessThan(text.length - 5), reason: 'kind "$kind": the line runs on past the clip');
+            await tester.pump(const Duration(seconds: 1));
+            expect(glyphOf(tester, line, text.length - 1).right, greaterThan(clip + 60), reason: 'kind "$kind"');
+            await drag(tester, from, Offset(clip + 60, middle));
+            expect(await copy(tester), shown, reason: 'kind "$kind"');
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a drag past the middle in a side-by-side conflict header or a unified line ends at the pointer',
+        (tester) async {
+          for (final (DiffLayoutSetting layout, String kind) in const [
+            (DiffLayoutSetting.sideBySide, '#'),
+            (DiffLayoutSetting.unified, ' '),
+          ]) {
+            await tester.pumpWidget(
+              _ZoomedDiff(
+                diff: _file(
+                  hunks: <Hunk>[
+                    _hunk(<HunkLine>[_line('$kind   1    1|$text')]),
+                  ],
+                ),
+                layout: layout,
+              ),
+            );
+            final Finder line = find.text(text);
+            final double middle = tester.getRect(find.byType(DiffSelectionContent)).center.dx;
+            // The first character wholly right of the middle.
+            final int past = List<int>.generate(text.length, (i) => i).firstWhere(
+              (i) => glyphOf(tester, line, i).left > middle,
+            );
+            final double y = glyphOf(tester, line, past).center.dy;
+            await drag(
+              tester,
+              Offset(glyphOf(tester, line, 5).left + 1, y),
+              Offset(glyphOf(tester, line, past).right - 1, y),
+            );
+            expect(await copy(tester), text.substring(5, past + 1), reason: '$layout');
             await tester.pumpWidget(const SizedBox.shrink());
           }
         },
