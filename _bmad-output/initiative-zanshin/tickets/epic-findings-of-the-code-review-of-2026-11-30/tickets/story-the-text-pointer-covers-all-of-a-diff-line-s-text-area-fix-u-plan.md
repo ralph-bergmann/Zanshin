@@ -41,6 +41,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/inspector_diff_hunk.dart (_SideCell)
     severity: low
+    resolved: >-
+      2026-12-05 — record: Decided (Ralph, 2026-12-05): the padding before a side-by-side line number keeps the arrow.
 ---
 
 <intent-contract>
