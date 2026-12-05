@@ -1,0 +1,52 @@
+/* SCROLL SYNC STUDY — where the side-by-side "scroll sides together" toggle sits (2026-12-05, Story 14.35).
+   Builds on inspector-study.css. */
+html,body{overflow:auto}
+.sss-win{min-height:100%;box-sizing:border-box;padding:20px;background:var(--isd-win)}
+.sss-head{max-width:1280px;margin:0 0 16px;font-size:13px;line-height:1.5;color:var(--text-dim)}
+.sss-head b{color:var(--text)}
+.sss-head .isd-seg{margin-left:10px;vertical-align:middle}
+.sss-row{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+.sss-panel{flex:1 1 520px;min-width:0;max-width:620px;position:relative}
+.sss-panel h2{margin:0 0 4px;font-size:14px;font-weight:600;color:var(--text)}
+.sss-note{margin:0 0 10px;min-height:40px;font-size:12px;line-height:1.5;color:var(--text-dim)}
+.sss-note code{font:11.5px var(--font-mono);color:var(--text)}
+.sss-panel .isd-diff{max-height:none}
+.sss-state{margin:8px 2px 0;font:11px var(--font-mono);color:var(--text-faint)}
+
+/* the toggle in the diff header (B) */
+.sss-sync{display:inline-grid;place-items:center;width:28px;height:26px;border-radius:7px;color:var(--text-dim);flex-shrink:0}
+.sss-sync:hover{background:var(--fl-hover);color:var(--text)}
+.sss-sync.on{background:var(--fl-on);color:var(--text)}
+
+/* the options menu, drawn open inside the panel (A) */
+.sss-menu{position:absolute;z-index:20;right:6px;top:40px;min-width:270px;padding:5px;border-radius:11px;background:var(--fl-bg-solid);border:1px solid var(--fl-border);box-shadow:var(--fl-shadow),0 18px 40px -16px rgba(0,0,0,.5)}
+.sss-menu-head{padding:6px 10px 3px;font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint)}
+.sss-menu .isd-menu-row{gap:10px}
+.sss-ck{display:inline-grid;place-items:center;width:12px;flex-shrink:0}
+.sss-menu .isd-menu-row.is-new{box-shadow:inset 0 0 0 1px var(--accent-ring)}
+
+/* the side-by-side body: each side keeps its numbers and scrolls its own text */
+.sss-sides{display:flex;font:11.5px/20px var(--font-mono)}
+.sss-col{flex:1 1 0;min-width:0;display:flex;border-right:1px solid var(--fl-border)}
+.sss-col:last-child{border-right:0}
+.sss-nums{flex-shrink:0;user-select:none}
+.sss-nums div{width:34px;padding-right:8px;box-sizing:border-box;text-align:right;color:var(--text-faint)}
+.sss-scroll{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:var(--fl-border) transparent}
+.sss-text{width:max-content;min-width:100%}
+.sss-text div{white-space:pre;padding-right:18px;color:var(--text-muted)}
+.sss-nums .kr,.sss-text .kr{background:var(--rem-bg);color:var(--rem)}
+.sss-nums .ka,.sss-text .ka{background:var(--add-bg);color:var(--add)}
+.sss-nums .kb,.sss-text .kb{background:var(--fl-hover)}
+
+/* Settings › General › Diffs, as a cut-out (C) */
+.sss-settings{margin-top:12px;border:1px solid var(--fl-border);border-radius:12px;background:var(--fl-sheen),var(--fl-bg);padding:6px 0}
+.sss-settings h3{margin:4px 14px 6px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint)}
+.sss-srow{display:flex;align-items:center;gap:12px;min-height:36px;padding:0 14px;font-size:12.5px;color:var(--text)}
+.sss-srow+.sss-srow{border-top:1px solid var(--fl-border)}
+.sss-srow small{display:block;font-size:11px;color:var(--text-faint)}
+.sss-srow .isd-seg,.sss-switch{margin-left:auto}
+.sss-switch{position:relative;width:30px;height:18px;border-radius:9px;background:var(--fl-on);flex-shrink:0;transition:background 120ms}
+.sss-switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--text-dim);transition:left 120ms,background 120ms}
+.sss-switch.on{background:var(--accent)}
+.sss-switch.on::after{left:14px;background:var(--accent-ink)}
+.sss-srow.is-new{box-shadow:inset 2px 0 0 var(--accent)}
