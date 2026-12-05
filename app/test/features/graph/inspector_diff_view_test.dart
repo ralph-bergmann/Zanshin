@@ -4437,6 +4437,73 @@ void main() {
       expect(inside(), isTrue, reason: 'Show lies inside its slot');
     });
 
+    testWidgets('unified and with the sides apart, ensureVisible and showOnScreen scroll a text into its slot', (
+      tester,
+    ) async {
+      final String long = 'x' * 150;
+      final FileDiff diff = _file(
+        hunks: <Hunk>[
+          _hunk(<HunkLine>[
+            _line('-   1     |old $long'),
+            _line('+        1|new $long'),
+            _line('    2    2|short'),
+          ]),
+        ],
+      );
+      final reveals = <(String, Future<void> Function(Finder))>[
+        ('ensureVisible', tester.ensureVisible),
+        ('showOnScreen', (text) async => tester.renderObject(text).showOnScreen()),
+      ];
+      for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+        await tester.pumpWidget(_ZoomedDiff(diff: diff, layout: layout, scrollTogether: false));
+        final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
+        final ScrollController left = area.horizontalController!;
+        final ScrollController? right = area.trailingHorizontalController;
+        // Unified one 'short'; apart the left side's, then the right side's, each on its side's scroll.
+        for (final (Finder short, ScrollController side, ScrollController? other)
+            in <(Finder, ScrollController, ScrollController?)>[
+              (find.text('short').first, left, right),
+              if (right != null) (find.text('short').last, right, left),
+            ]) {
+          Rect clip() => tester.getRect(find.ancestor(of: short, matching: find.byType(ClipRect)).first);
+          bool inside() => clip().expandToInclude(tester.getRect(short)) == clip();
+          for (final (String how, Future<void> Function(Finder) reveal) in reveals) {
+            final what = '$layout, ${side == left ? 'left' : 'right'}, $how';
+            left.jumpTo(left.position.maxScrollExtent);
+            right?.jumpTo(right.position.maxScrollExtent);
+            await tester.pump();
+            final double? otherEnd = other?.offset;
+            expect(inside(), isFalse, reason: '$what: scrolled past the text');
+            await reveal(short);
+            await tester.pump();
+            expect(inside(), isTrue, reason: '$what: the text lies inside its slot');
+            expect(side.offset, 0, reason: '$what: its side scrolls just to the text');
+            expect(other?.offset, otherEnd, reason: '$what: the other side stays');
+          }
+        }
+        // A text wider than its slot shows from its left edge.
+        final ScrollController wideSide = right ?? left;
+        for (final (String how, Future<void> Function(Finder) reveal) in reveals) {
+          wideSide.jumpTo(0);
+          await tester.pump();
+          await reveal(find.text('new $long'));
+          await tester.pump();
+          expect(wideSide.offset, 0, reason: '$layout, $how: a wide text from its left edge');
+        }
+      }
+      // Sides together the scroll view around the lines reveals the text: the offsets the code before the slot's reveal
+      // gave (it reveals the text's place in the row, so the text's start lies left of the slot).
+      await tester.pumpWidget(_ZoomedDiff(diff: diff, layout: DiffLayoutSetting.sideBySide));
+      final ScrollController together = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).horizontalController!;
+      for (final (String how, Future<void> Function(Finder) reveal) in reveals) {
+        together.jumpTo(together.position.maxScrollExtent);
+        await tester.pump();
+        await reveal(find.text('short').last);
+        await tester.pump();
+        expect(together.offset, 236, reason: 'together, $how: as before');
+      }
+    });
+
     testWidgets('a horizontal wheel and Shift + wheel below the last line scroll sideways (both layouts)', (
       tester,
     ) async {

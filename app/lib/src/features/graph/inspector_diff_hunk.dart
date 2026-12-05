@@ -1441,8 +1441,8 @@ class _TextSlot extends StatelessWidget {
 }
 
 /// Scrolls the text [slot] by its [controller] just far enough that a control focused inside it lies inside it.
-// The sideways scroll views lie over the lines, so focus traversal finds no horizontal scroll to reveal a control in
-// the slot.
+// Focus traversal reveals a control through `Scrollable.ensureVisible`, which the slot (`DiffSideTextViewport`) answers
+// with the same rule; a focus request outside traversal calls nothing that reveals it.
 class _SlotReveal {
   const _SlotReveal(this.slot, this.controller);
 

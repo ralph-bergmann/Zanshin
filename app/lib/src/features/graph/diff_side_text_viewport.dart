@@ -2,6 +2,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -10,7 +11,8 @@ import 'diff_side_scrolls.dart';
 /// A line's text slot, in either layout: it keeps the slot's size, lays its text out as wide as the text, from the
 /// slot's left edge, and paints and hit-tests it moved left by [controller]'s offset, so every point of the slot reaches
 /// the text shown there. With [widths] (unified, or the sides scroll apart) it reports how far the text overflows the
-/// slot on the [left] or right side after each layout. Without [controller] nothing moves.
+/// slot on the [left] or right side after each layout. Without [controller] nothing moves. With [widths],
+/// `Scrollable.ensureVisible` and `showOnScreen` scroll [controller] to reveal a target in the slot.
 ///
 /// It paints the text past its own size and does not clip, so a [ClipRect] must wrap it (as in every line's slot).
 class DiffSideTextViewport extends SingleChildRenderObjectWidget {
@@ -43,7 +45,8 @@ class DiffSideTextViewport extends SingleChildRenderObjectWidget {
     ..left = left;
 }
 
-class _RenderDiffSideTextViewport extends RenderShiftedBox {
+// A viewport: the sideways scroll views lie over the lines, so no Scrollable around the slot reveals a target in it.
+class _RenderDiffSideTextViewport extends RenderShiftedBox implements RenderAbstractViewport {
   _RenderDiffSideTextViewport({required this._controller, required this._widths, required this._left}) : super(null);
 
   static BoxConstraints _inner(BoxConstraints constraints) =>
@@ -155,6 +158,27 @@ class _RenderDiffSideTextViewport extends RenderShiftedBox {
     super.detach();
   }
 
+  // `Scrollable.ensureVisible` asks the target's nearest viewport, this slot: it reveals the target sideways, then
+  // answers for the viewport around it.
+  @override
+  RevealedOffset getOffsetToReveal(RenderObject target, double alignment, {Rect? rect, Axis? axis}) {
+    _reveal(target, rect);
+    return RenderAbstractViewport.of(parent).getOffsetToReveal(target, alignment, rect: rect, axis: axis);
+  }
+
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {
+    if (descendant != null) {
+      _reveal(descendant, rect);
+    }
+    super.showOnScreen(descendant: descendant, rect: rect, duration: duration, curve: curve);
+  }
+
   /// Where [child] shows: its place in the slot, moved left by the scroll.
   Offset _shown(RenderBox child) {
     final ScrollController? controller = _controller;
@@ -168,5 +192,22 @@ class _RenderDiffSideTextViewport extends RenderShiftedBox {
   void _scrolled() {
     markNeedsPaint();
     markNeedsSemanticsUpdate();
+  }
+
+  /// Scrolls the side just far enough that [rect] of [target] (all of it without [rect]) lies inside the slot; one
+  /// wider than the slot shows from its left edge. Only where the scroll views lie over the lines ([widths]): with the
+  /// sides together the scroll view around the lines reveals it. A focused control follows the same rule (`_SlotReveal`).
+  void _reveal(RenderObject target, Rect? rect) {
+    final ScrollController? controller = _controller;
+    if (_widths == null || controller == null || !controller.hasClients) {
+      return;
+    }
+    final Rect shown = MatrixUtils.transformRect(target.getTransformTo(this), rect ?? target.paintBounds);
+    final double by = shown.left < 0
+        ? shown.left
+        : shown.right > size.width
+        ? math.min(shown.right - size.width, shown.left)
+        : 0;
+    controller.jumpTo(clampDouble(controller.offset + by, 0, controller.position.maxScrollExtent));
   }
 }
