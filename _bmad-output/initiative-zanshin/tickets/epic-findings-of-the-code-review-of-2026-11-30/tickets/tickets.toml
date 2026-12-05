@@ -1288,3 +1288,35 @@ hitl = false
 risk = "low"
 refine = false
 notes = []
+
+[[entry]]
+id = 38
+type = "story"
+title = "A drag from the left padding selects, and the scroll bar stays on a sync switch [fix] [UI]"
+description = '''
+*(Added 2026-12-05, Ralph — found in the app check of Stories 14.37 and 14.35.)*
+
+**Motivation.** Two defects in the side-by-side diff, seen in the running app (scratch repo, a row with one long line on both sides, scrolled sideways):
+1. **Left padding drag.** A drag that starts in the left cell's right padding (past its last shown character, before the divider) and moves left selects nothing, and Meta+C copies nothing. A drag from the same row's shown text, or one that ends in that padding, works; so does a double click there. Story 14.37 fixed a drag from the padding, but its witness ("side by side, a drag from or to a cell's right padding …", `app/test/features/graph/inspector_diff_view_test.dart`) uses a left row with no text on the right side. Likely cause (unconfirmed): Story 14.37's closing run (commit ab77bf82) hands a drag edge right of the content's middle and off the left text to the right text, and the left padding lies right of the middle.
+2. **Scroll bar on a sync switch.** After "Scroll sides together" is switched (diff options menu or Settings › General › Diffs), the horizontal scroll bar is gone. It comes back on the first scroll and then stays. Ralph: not wanted.
+
+**Scope.**
+1. Side by side, a drag that starts in the left cell's right padding selects from the left cell's last shown character, also when the right cell has text on that row (Story 14.37 item 2's rule). Check the right cell's padding the same way.
+2. After a switch of "Scroll sides together", in either direction, the scroll bar shows as it did before the switch (one bar together, the split bar apart), without a scroll first.
+
+**Non-goals.** Copy rules (Stories 14.5, 14.34). What the scroll bar looks like.
+
+**Witnesses.**
+- A widget test that drags from the left cell's right padding on a row with long text on both sides, scrolled sideways, and reads the copy: the left text's shown characters, none hidden.
+- A widget test that switches "Scroll sides together" both ways and reads the scroll bar shown without a scroll.
+- Marionette or Computer Use: the same in the running app.
+
+**Related:** 14.37 (closing run, plan `plan-14-37-closing-run.md`), 14.35.
+'''
+verify = "Widget tests: a drag from the left cell's right padding selects its shown text when the right cell has text; after a sync switch the scroll bar shows without a scroll."
+covers = ["R5"]
+after = [35, 37]
+hitl = false
+risk = "low"
+refine = false
+notes = ["Decided (Ralph, 2026-12-05): both are defects; the scroll bar must not disappear on a sync switch."]
