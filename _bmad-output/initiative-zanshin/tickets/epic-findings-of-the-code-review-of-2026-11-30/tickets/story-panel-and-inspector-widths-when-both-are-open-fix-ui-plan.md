@@ -3,7 +3,7 @@ title: 'Panel and inspector widths when both are open'
 type: bugfix
 ticket: '47'
 created: '2026-12-06'
-status: built
+status: done
 baseline_revision: 'c3083f9333a88c006dffb559fa63a0a4fc44dda2'
 route: full
 route_source: auto

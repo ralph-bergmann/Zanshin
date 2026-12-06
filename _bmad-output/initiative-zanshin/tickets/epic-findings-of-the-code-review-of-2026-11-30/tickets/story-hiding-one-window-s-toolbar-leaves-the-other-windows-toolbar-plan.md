@@ -3,7 +3,7 @@ title: "Hiding one window's toolbar leaves the other windows' toolbars alone"
 type: bugfix
 ticket: '49'
 created: '2026-12-06'
-status: built
+status: done
 baseline_revision: 'd94aeb8c15c5fbae5185c6b9717fc582b2caaacf'
 route: oneshot
 route_source: auto

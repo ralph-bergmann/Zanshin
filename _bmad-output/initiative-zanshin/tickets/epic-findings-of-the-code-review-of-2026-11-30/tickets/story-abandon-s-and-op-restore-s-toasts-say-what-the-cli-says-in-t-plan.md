@@ -3,7 +3,7 @@ title: "Story 14.50: abandon's and op restore's toasts say what the CLI says in 
 type: bugfix
 ticket: '50'
 created: '2026-12-06'
-status: built
+status: done
 baseline_revision: 'eb06db14165430349d53cfd29f078aad58bd10a4'
 route: full
 route_source: auto

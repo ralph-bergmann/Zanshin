@@ -3,7 +3,7 @@ title: 'A parent that is not shown is found by its commit id'
 type: bugfix
 ticket: '48'
 created: '2026-12-06'
-status: built
+status: done
 baseline_revision: '9a2009fb224d5cae66bab82a1f54a930668719cb'
 route: full
 route_source: auto
