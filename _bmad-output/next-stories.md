@@ -80,8 +80,8 @@ Stories und in den Notes des Epics.
 - [x] **14.6** Zs-Controls und Fensterrahmen: Tastatur, Fokus, Hover; ein deaktiviertes Control behält seinen
   Fokus (aus dem Refine von 14.19).
 - [x] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline. Braucht 14.6.
-- [ ] **14.47** Breiten von Panel und Inspector, wenn beide offen sind (aus 14.19 abgetrennt; offene Frage
-  zu D11).
+- [ ] **14.47** Breiten von Panel und Inspector, wenn beide offen sind (aus 14.19 abgetrennt). Neues
+  Breitenmodell: beide Seiten machen Platz und merken sich ihre Breite; Fenstergröße ändert beide anteilig.
 - [ ] **14.48** Ein nicht gezeigter Eltern-Commit wird über seine Commit-ID gefunden (`Change` bekommt die
   Commit-IDs der Eltern).
 - [ ] **14.49** Das Verstecken der Toolbar eines Fensters lässt die anderen Fenster in Ruhe. Erst

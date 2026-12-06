@@ -625,13 +625,13 @@ title = "Panel and inspector widths when both are open [fix] [UI]"
 description = '''
 *(Added 2026-12-05, Ralph — split from Story 14.19 in its refine: D10 and D11 change Story 11.3's width model and wait on a decision.)*
 
-D10: a closing inspector keeps its effective width during its exit while a panel is pinned. D11: the panel's maximum is computed with the inspector at its minimum, and the inspector's with the panel at its minimum (report §10.3; T26). The story file holds the draft criteria and the open question on how the panel gives way.
+D10: a closing inspector keeps its effective width during its exit while a panel is pinned. D11: each edge's limit counts the other side at its minimum (report §10.3; T26). Rewritten 2026-12-06 (Ralph): a dragged side takes room from the graph, then from the other side, which keeps its remembered width and grows back; a window resize changes both sides in proportion. The story file holds the criteria.
 '''
-verify = "`ShellLayout.resolve` at 1150 px and 1100 px; a closing inspector stays 418 wide in every frame of its exit."
+verify = "At 1122 px with 300 / 460 remembered: the window resize gives 270 / 420; the inspector's edge drags to 450 with the panel at 240, and the panel grows back as the inspector narrows; a closing inspector stays 420 in every frame of its exit."
 covers = ["R19"]
 after = []
 hitl = false
-risk = "low"
+risk = "medium"
 refine = true
 
 [[entry]]
