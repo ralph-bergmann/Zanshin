@@ -116,6 +116,15 @@ Stories und in den Notes des Epics.
   erledigt: Die vier Testregeln stehen in project-context.md, und der story-loop verlangt zu jeder
   Verhaltensänderung einen Test, der ohne sie rot war.
 
+### Epic 15: jj-0.48-Funktionen (nach Epic 14)
+
+- [ ] **15.1** Ein Push ohne Push-Sheet beachtet `git.confirm-before-push`; Settings zeigt und ändert die
+  Einstellung.
+- [ ] **15.2** Interdiff nimmt je Seite ein Revset wie jj 0.48 (nur Backend, Oberfläche später).
+- [ ] **15.3** Graph-Linien bekommen je Lane eine Farbe aus `graph line0`..`line11`. Braucht zuerst eine
+  Design-Runde mit Ralph.
+- [ ] **15.4** Settings ändert die Farben der Graph-Linien (`[colors]`). Braucht 15.3.
+
 ## Irgendwann, ohne Termin
 
 - [ ] **14.31** Der volle Mutationslauf von zanshin-jj (etwa 5 Tage). Ralph startet ihn; vorher den

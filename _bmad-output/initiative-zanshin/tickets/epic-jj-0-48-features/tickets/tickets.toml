@@ -1,0 +1,57 @@
+# Epic 15's stories, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "A push honours git.confirm-before-push [UI]"
+description = "A push that does not go through the Push sheet asks first when `git.confirm-before-push` is `always`, or `on-multiple` and it pushes more than one ref; the Settings window shows and edits the setting."
+verify = "With `always`, \"Delete and push the deletion\" asks before it pushes and pushes nothing on Cancel; with `never` it pushes at once; Push… still opens the sheet."
+covers = []
+after = []
+hitl = false
+risk = "low"
+references = ["jj — ../jj at v0.48.0: cli/src/commands/git/push.rs:583-596, CHANGELOG.md (0.48.0)", "code — app/lib/src/features/bookmarks/ref_delete_flow.dart:52", "code — app/lib/src/features/sync/push_sheet.dart"]
+notes = ["Decided (Ralph, 2026-12-06): the Push sheet counts as the confirmation; gate the pushes without it; Settings shows and edits the setting."]
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Interdiff takes a revset per side, as jj 0.48 does"
+description = "`zanshin-jj`'s interdiff, the FFI and the Dart bridge take a revset per side and give what `jj interdiff --from/--to` gives at the pinned tag when a side names several revisions."
+verify = "Parity-oracle scenarios with several revisions on one and on both sides match the stock CLI; the Undo Timeline's operation changes read as before."
+covers = []
+after = []
+hitl = false
+risk = "medium"
+references = ["jj — ../jj at v0.48.0: cli/src/commands/interdiff.rs, CHANGELOG.md (0.48.0)", "code — crates/zanshin-jj/src/repo.rs:2805 (interdiff)", "code — app/lib/src/features/undo_timeline/operation_changes_model.dart"]
+notes = ["Decided (Ralph, 2026-12-06): backend now, a screen that picks several revisions later."]
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Graph lines take a colour per lane, from jj's graph line colours [UI]"
+description = "After a design round with Ralph, the graph paints each lane in the colour jj's `graph line0`..`line11` names in `[colors]`, with the design's defaults when the config names none."
+verify = "With `colors.\"graph line1\" = \"red\"` in the user config, the second lane's lines are the design's red; without it, the design's default; hover and `@`'s lineage still read."
+covers = []
+after = []
+hitl = true
+risk = "medium"
+references = ["jj — ../jj at v0.48.0: CHANGELOG.md (0.48.0), graph line labels", "code — app/lib/src/features/graph/graph_edge_painter.dart:638 (GraphEdgeTone)", "design system — _bmad-output/implementation-artifacts/design_system/components/graph/"]
+notes = ["Ralph (2026-12-06): a design round settles how the coloured lines look first.", "Open question for the design round: how jj's terminal colour values (names, #rrggbb, ansi-color-N) map onto the GUI palette, and how a lane colour combines with the hovered and lineage tones."]
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "The Settings window edits the graph line colours [UI]"
+description = "The Settings window shows and edits `graph line0`..`line11` under `[colors]` at the user and the repo level, and the graph follows a change at once."
+verify = "Picking a colour for line 1 in Settings writes `colors.\"graph line1\"` to the chosen config file, the graph repaints, and `jj config get` reads the value back."
+covers = []
+after = [3]
+hitl = false
+risk = "low"
+references = ["code — app/lib/src/features/settings/settings_config_file_page.dart", "code — app/lib/src/features/settings/settings_view_model.dart"]
+notes = ["Ralph (2026-12-06): the colours must be configurable in Settings."]
+refine = true
