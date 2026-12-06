@@ -631,6 +631,7 @@ void main() {
     );
     expect(leaves(tester).first.style?.fontFamily, ZsType.monoFamily);
     expect(leaves(tester).last.style?.fontFamily, isNot(ZsType.monoFamily));
+    expect(shown(tester)!.maxLines, 12);
   });
 
   toastTest('Story 10.44: forget, tag delete, tag track and untrack say what they did, with Undo', (tester) async {
@@ -670,6 +671,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(shown(tester)!.tone, ZsToastTone.warn);
     expect(text(tester), 'Commit 1234 is immutable');
+    expect(shown(tester)!.maxLines, 1);
     expect(buttons(tester), isEmpty);
     await tester.pump(const Duration(milliseconds: 6400));
     expect(toasts.current, isNull);
@@ -856,8 +858,8 @@ void main() {
     expect(buttons(tester), <String>['Undo']);
   });
 
-  toastTest('the toast of a written op restore has a line per line of a custom op_summary, at most four; without an '
-      'operation it keeps one', (tester) async {
+  toastTest('an op restore with a custom op_summary of several lines shows up to twelve, written or not; an Undo of a '
+      'command with a message of several lines shows one', (tester) async {
     Future<int> maxLines(String summary) async {
       actions
         ..opSummary = summary
@@ -869,10 +871,21 @@ void main() {
     }
 
     expect(await maxLines('one'), 1);
-    expect(await maxLines('one\ntwo\nthree'), 3);
-    expect(await maxLines('one\ntwo\nthree\nfour\nfive'), 4);
+    expect(await maxLines('one\ntwo'), 12);
     actions.noOp = true;
-    expect(await maxLines('one\ntwo'), 1);
+    expect(await maxLines('one'), 12, reason: '"Nothing changed." is a line of its own');
+
+    actions.noOp = false;
+    await tester.runAsync(
+      () => model.undoOperation(
+        actions.head,
+        GraphLoggedOperation(actions.head, 'commit', args: 'jj commit -m "one\ntwo"'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(text(tester), contains('\n'));
+    expect(shown(tester)!.maxLines, 1);
   });
 }
 

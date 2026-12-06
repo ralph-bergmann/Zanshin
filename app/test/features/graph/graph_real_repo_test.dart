@@ -278,33 +278,101 @@ void main() {
   });
 
   testWidgets(
-    "an abandon of a hidden commit and a visible change says the CLI's Skipping line, then what it abandoned",
+    "an abandon of a hidden commit and a visible change says the CLI's Skipping line, then names only the visible one",
     (
       tester,
     ) async {
       final r = _ToastRepo(tester);
-      await r.open();
-      final (String hidden, String second) = (await tester.runAsync(() async {
-        final String first = (await r.handle.status()).workingCopyChangeId!;
-        await r.handle.describe(changeId: first, description: 'first');
-        final String hidden = (await r.handle.show(revset: first)).single.change.commitId;
-        await r.handle.describe(changeId: first, description: 'first, described again');
-        final String second = (await r.handle.newChange(<String>[first])).newChangeIds.single;
-        await r.handle.newChange(<String>[second]);
-        return (hidden, second);
-      }))!;
-      await r.show();
+      final (:String hidden, first: _, :String second) = await r.chain();
 
       await tester.runAsync(() => r.model.run(GraphAbandon(<String>[hidden, second])));
       await r.ran();
 
-      final List<String> lines = r.message.toPlainText().split('\n');
-      expect(lines, hasLength(2));
-      expect(lines.first, 'Skipping 1 revisions that are already hidden.');
-      expect(lines.last, startsWith('Abandoned '));
+      expect(
+        r.message.toPlainText(),
+        'Skipping 1 revisions that are already hidden.\nAbandoned ${second.substring(0, 8)}',
+      );
       r.expectLinesPainted();
       await r.close();
     },
+  );
+
+  testWidgets("an abandon of a hidden commit only paints both of the CLI's lines", (tester) async {
+    final r = _ToastRepo(tester);
+    final (:String hidden, first: _, second: _) = await r.chain();
+
+    await tester.runAsync(() => r.model.run(GraphAbandon(<String>[hidden])));
+    await r.ran();
+
+    expect(r.message.toPlainText(), 'Skipping 1 revisions that are already hidden.\nNo revisions to abandon.');
+    r.expectLinesPainted();
+    await r.close();
+  });
+
+  testWidgets("a rebase of changes already in place paints both of the CLI's lines", (tester) async {
+    final r = _ToastRepo(tester);
+    final (hidden: _, :String first, :String second) = await r.chain();
+
+    await tester.runAsync(() => r.model.run(GraphRebase(source: <String>[second], onto: <String>[first])));
+    await r.ran();
+
+    expect(
+      r.message.toPlainText(),
+      'Skipped rebase of 2 commits that were already in place.\nNothing changed.',
+      reason: 'second and @ on it',
+    );
+    r.expectLinesPainted();
+    await r.close();
+  });
+
+  testWidgets(
+    "a rebase that moves a sibling and leaves its own change in place says the CLI's Skipped line, then what it did",
+    (tester) async {
+      final r = _ToastRepo(tester);
+      final (hidden: _, :String first, :String second) = await r.chain(sibling: true);
+
+      await tester.runAsync(() => r.model.run(GraphRebase(revisions: <String>[second], insertAfter: <String>[first])));
+      await r.ran();
+
+      expect(
+        r.message.toPlainText(),
+        'Skipped rebase of 1 commits that were already in place.\n'
+        'Inserted ${second.substring(0, 8)} after ${first.substring(0, 8)}',
+      );
+      r.expectLinesPainted();
+      await r.close();
+    },
+  );
+
+  testWidgets("jj's refusal to abandon an immutable change paints its text and every line of its hints", (
+    tester,
+  ) async {
+    final r = _ToastRepo(tester);
+    final (hidden: _, first: _, :String second) = await r.chain();
+    await tester.runAsync(() => r.handle.tagSet(<String>['v1'], revision: second));
+
+    await tester.runAsync(() => r.model.run(GraphAbandon(<String>[second])));
+    await r.ran();
+
+    final List<String> lines = r.message.toPlainText().split('\n');
+    expect(lines, hasLength(7));
+    expect(lines[1], startsWith('Could not modify commit: '));
+    expect(lines.last, 'This operation would rewrite 1 immutable commits.');
+    r.expectLinesPainted();
+    await r.close();
+  }, skip: unpinnedJjConfigSkip != null);
+
+  testWidgets(
+    'an op restore to the current operation paints every line of a four-line op_summary, then "Nothing changed."',
+    (tester) async {
+      final r = _ToastRepo(tester);
+      await r.restore(opSummary: r"""'"one\ntwo\nthree\nfour"'""", current: true);
+
+      expect(r.message.toPlainText(), 'Restored to operation: one\ntwo\nthree\nfour\nNothing changed.');
+      r.expectLinesPainted();
+      await r.close();
+    },
+    skip: unpinnedJjConfigSkip != null,
   );
 
   testWidgets(
@@ -558,9 +626,28 @@ class _ToastRepo {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
+  /// Opens and shows a repository of `first`, `second` on it and @ on `second` — with [sibling], @ on `first` beside
+  /// `second` — where `hidden` is an earlier commit of `first`.
+  Future<({String hidden, String first, String second})> chain({bool sibling = false}) async {
+    await open();
+    final ({String hidden, String first, String second}) ids = (await tester.runAsync(() async {
+      final String first = (await handle.status()).workingCopyChangeId!;
+      await handle.describe(changeId: first, description: 'first');
+      final String hidden = (await handle.show(revset: first)).single.change.commitId;
+      await handle.describe(changeId: first, description: 'first, described again');
+      final String second = (await handle.newChange(<String>[first])).newChangeIds.single;
+      // jj drops an empty change without a description when @ leaves it for a sibling.
+      await handle.describe(changeId: second, description: 'second');
+      await handle.newChange(<String>[if (sibling) first else second]);
+      return (hidden: hidden, first: first, second: second);
+    }))!;
+    await show();
+    return ids;
+  }
+
   /// Opens a repository with [opSummary] and [formatTimestamp] in its repo config (null: jj's own), shows it and
-  /// restores the operation before the last, which it returns.
-  Future<Operation> restore({String? opSummary, String? formatTimestamp}) async {
+  /// restores the operation before the last, or the [current] one; it returns that operation.
+  Future<Operation> restore({String? opSummary, String? formatTimestamp, bool current = false}) async {
     await open();
     final Operation target = (await tester.runAsync(() async {
       final String at = (await handle.status()).workingCopyChangeId!;
@@ -574,7 +661,7 @@ class _ToastRepo {
           await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), name, value, workspaceRoot: path);
         }
       }
-      return (await handle.opLog())[1];
+      return (await handle.opLog())[current ? 0 : 1];
     }))!;
     await show();
     await tester.runAsync(() => model.restoreOperation(target));

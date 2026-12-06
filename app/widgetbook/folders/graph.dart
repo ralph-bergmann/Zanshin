@@ -2050,9 +2050,9 @@ class _CardStatesModel extends ChangeNotifier {
   }
 }
 
-/// "Toast / Tones": a success with Undo, one with a warning clause, a refusal (warn), a failure with Retry and a success
-/// of two lines, then the live host — Replay shows the next of them through a `ShellToastView`, with its motion and
-/// hold; the warning clause and the failure stay and stack.
+/// "Toast / Tones": a success with Undo, one with a warning clause, a refusal with jj's hints (warn), a failure with
+/// Retry and a success of two lines, then the live host — Replay shows the next of them through a `ShellToastView`, with
+/// its motion and hold; the warning clause and the failure stay and stack.
 class _Toasts extends StatelessWidget {
   const _Toasts({required this.viewModelFactory});
 
@@ -2145,7 +2145,8 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
     ),
     2 => ZsToast(
       tone: ZsToastTone.warn,
-      message: const TextSpan(text: 'Commit 1234abcd is immutable'),
+      message: _immutable,
+      maxLines: 12,
       onDismiss: dismiss,
     ),
     3 => ZsToast(
@@ -2206,6 +2207,18 @@ InlineSpan _abandonedWithWarning(ZsColors colors) => toastWithWarnings(
   const <ZanshinWarning>[
     ZanshinWarning(code: 'jj.identity_missing', message: 'Name and email not configured.'),
   ],
+);
+
+/// The message of the sample refusal, with jj's hints.
+const _immutable = TextSpan(
+  text:
+      'Commit 1234abcd is immutable\n'
+      'Could not modify commit: vruxwmqv 1234abcd main | Release 1.0\n'
+      'Immutable commits are used to protect shared history.\n'
+      'For more information, see:\n'
+      '      - https://docs.jj-vcs.dev/latest/config/#set-of-immutable-commits\n'
+      '      - `jj help -k config`, "Set of immutable commits"\n'
+      'This operation would rewrite 1 immutable commits.',
 );
 
 /// The message of the sample toast with two lines.

@@ -262,6 +262,30 @@ void main() {
     expect(tester.getSize(toast).height, 36);
   });
 
+  testWidgets('every line of a toast of twelve lines lies inside its rounded corners', (tester) async {
+    await tester.pumpWidget(
+      zsHost(
+        Center(
+          child: ZsToast(
+            message: TextSpan(text: List<String>.filled(12, 'one of twelve equally wide lines').join('\n')),
+            maxLines: 12,
+          ),
+        ),
+        overlay: true,
+        icons: true,
+      ),
+    );
+    final Finder text = find.byType(RichText).first;
+    final RenderParagraph paragraph = tester.renderObject(text);
+    expect(paragraph.didExceedMaxLines, isFalse);
+    final ZsGlass glass = tester.widget(find.byType(ZsGlass));
+    final shape = RRect.fromRectAndRadius(tester.getRect(find.byType(ZsToast)), Radius.circular(glass.radius));
+    final Rect painted = tester.getRect(text);
+    for (final corner in <Offset>[painted.topLeft, painted.topRight, painted.bottomLeft, painted.bottomRight]) {
+      expect(shape.contains(corner), isTrue, reason: '$corner');
+    }
+  });
+
   testWidgets('a tooltip sits over the text', (tester) async {
     await tester.pumpWidget(toast(tooltip: 'line one\nline two'));
     expect(

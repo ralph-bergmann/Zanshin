@@ -20,10 +20,10 @@ import 'zs_tooltip.dart';
 /// `--warn-bg` and edged in `--warn` at 62 %, error the same with `--rem-bg` / `--rem` — padding 0 5 0 15, gap 8;
 /// the warn or error glyph (md, margin-left −3), [message] in `--type-control` `--text` on one line, ellipsized (with
 /// [maxLines] above 1 on up to that many lines, line height 1.35, 8 above and below: at least 36 px high, the toast
-/// grows with them); the [actions] as 26 px (`--control-sm`) quiet pills, padding 0 13, margin-left 4, 500 `--text` on
-/// `--fl-hover` → hover `--fl-on` → pressed `--fl-press`, each with its command as tooltip; × a 26 px circle, `ZI.close`
-/// xs in `--text-dim`, hover `--fl-hover` / `--text`, pressed `--fl-on`, labelled "Dismiss". Focus rings are
-/// `--focus-ring`.
+/// grows with them and keeps the corners of the 36 px pill); the [actions] as 26 px (`--control-sm`) quiet pills,
+/// padding 0 13, margin-left 4, 500 `--text` on `--fl-hover` → hover `--fl-on` → pressed `--fl-press`, each with its
+/// command as tooltip; × a 26 px circle, `ZI.close` xs in `--text-dim`, hover `--fl-hover` / `--text`, pressed
+/// `--fl-on`, labelled "Dismiss". Focus rings are `--focus-ring`.
 ///
 /// Look only: the host places, times and animates it. [tooltip] shows over the text (a report with several lines).
 /// [actionFocusSkip] keeps the buttons out of Tab (the toast is not in the Tab order while you work; DS
@@ -158,7 +158,9 @@ class _ZsToastState extends State<ZsToast> {
     };
     final glass = ZsGlass(
       fill: ZsGlassFill.strong,
-      radius: metrics.radiusPill,
+      // Half-circle ends as high as several lines would cut their corners: the one-line pill's stay (`border-radius`,
+      // DS components/overlays/overlays.css `.zs-toast.is-multiline`).
+      radius: widget.maxLines > 1 ? metrics.controlLg / 2 : metrics.radiusPill,
       // Warn and error are tinted and edged in their tone, so they are noticed; success stays neutral (DS
       // components/overlays/overlays.css `.zs-toast.is-warn`, `.is-error`).
       tint: switch (tone) {

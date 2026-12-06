@@ -241,12 +241,16 @@ ShellToastEntry? _refusalEntry(GraphOutcome outcome, ZanshinFfiException error, 
   }
   return ShellToastEntry(
     tone: ZsToastTone.warn,
-    build: (context, dismiss) => ZsToast(
-      tone: ZsToastTone.warn,
-      message: _refusal(context, error),
-      onDismiss: dismiss,
-      identifier: 'graph-toast',
-    ),
+    build: (context, dismiss) {
+      final InlineSpan message = _refusal(context, error);
+      return ZsToast(
+        tone: ZsToastTone.warn,
+        message: message,
+        maxLines: _maxLines(message),
+        onDismiss: dismiss,
+        identifier: 'graph-toast',
+      );
+    },
   );
 }
 
@@ -289,7 +293,8 @@ ShellToastEntry _successEntry(
     final bool redo = identical(model.redoable, outcome);
     return ZsToast(
       message: toastWithWarnings(colors, text, warnings),
-      maxLines: _maxLines(outcome, text),
+      // Only these put the CLI's lines in their text; another verb's may hold a command whose message has several.
+      maxLines: action is GraphAbandon || action is GraphRebase || action is GraphOpRestore ? _maxLines(text) : 1,
       actions: <ZsToastAction>[
         if (undo)
           ZsToastAction(
@@ -320,12 +325,9 @@ ShellToastEntry _successEntry(
   },
 );
 
-/// The lines [outcome]'s toast shows of its [text], at most four: abandon's Skipping line and a user's `op_summary` put
-/// what was done on several; every other toast has one.
-int _maxLines(GraphOutcome outcome, InlineSpan text) =>
-    outcome.undoable && (outcome.action is GraphAbandon || outcome.action is GraphOpRestore)
-    ? math.min('\n'.allMatches(text.toPlainText()).length + 1, 4)
-    : 1;
+/// The most lines a toast shows of [text]: one without a line break, else 12 — room for a refusal's caret diagram, its
+/// hints and lines that wrap, while a long `op_summary` cannot fill the window.
+int _maxLines(InlineSpan text) => text.toPlainText().contains('\n') ? 12 : 1;
 
 /// jj's refusal [error] as the warn toast shows it: its text — a multi-line one (a caret diagram) in mono, so its
 /// columns line up — then its hints, one per line.
@@ -384,31 +386,32 @@ const _noOpWords = <Type, String>{
   GraphTagDelete: 'No tags to delete.', // l10n-ignore: jj's own words (tag/delete.rs:55)
 };
 
-/// What [outcome]'s verb says when it wrote no operation: rebase's skipped count (`print_move_commits_stats`,
-/// rebase.rs:633 @ v0.48.0), abandon's skipped hidden count (abandon.rs:99-105) and op restore's target line
-/// (operation/restore.rs:62) come before the verb's words.
+/// What [outcome]'s verb says when it wrote no operation: its [_skipped] line or op restore's target line
+/// (operation/restore.rs:62 @ v0.48.0) comes before the verb's words.
 InlineSpan _noOpText(AppLocalizations strings, ZsColors colors, GraphOutcome outcome, GraphLayout? layout) {
   final GraphAction action = outcome.action;
-  final MutationResult? result = outcome.result;
-  final int skipped = result?.skippedRebases ?? 0;
-  final int hidden = result?.skippedHidden ?? 0;
-  final InlineSpan? first = switch (action) {
-    GraphRebase() when skipped > 0 => TextSpan(
-      text: 'Skipped rebase of $skipped commits that were already in place.', // l10n-ignore: jj's own words
-    ),
-    GraphAbandon() when hidden > 0 => _skippingHidden(hidden),
-    GraphOpRestore() => _text(strings, colors, outcome, layout),
-    _ => null,
-  };
+  final InlineSpan? first = action is GraphOpRestore ? _text(strings, colors, outcome, layout) : _skipped(outcome);
   final String words = _noOpWords[action.runtimeType] ?? _nothingChanged;
   return _lines(first, TextSpan(text: words));
 }
 
-/// Abandon's line for the [hidden] targets it left alone because they were already hidden (abandon.rs:99-105
-/// @ v0.48.0), printed before the abandon itself.
-InlineSpan _skippingHidden(int hidden) => TextSpan(
-  text: 'Skipping $hidden revisions that are already hidden.', // l10n-ignore: jj's own words
-);
+/// The CLI's line for the commits [outcome]'s verb left alone, printed before what it did: a rebase's already in place
+/// (`print_move_commits_stats`, rebase.rs:630-635 @ v0.48.0), an abandon's already hidden (abandon.rs:99-105). Null
+/// for none.
+InlineSpan? _skipped(GraphOutcome outcome) {
+  final MutationResult? result = outcome.result;
+  final int inPlace = result?.skippedRebases ?? 0;
+  final int hidden = result?.skippedHidden ?? 0;
+  return switch (outcome.action) {
+    GraphRebase() when inPlace > 0 => TextSpan(
+      text: 'Skipped rebase of $inPlace commits that were already in place.', // l10n-ignore: jj's own words
+    ),
+    GraphAbandon() when hidden > 0 => TextSpan(
+      text: 'Skipping $hidden revisions that are already hidden.', // l10n-ignore: jj's own words
+    ),
+    _ => null,
+  };
+}
 
 /// [first] on a line before [rest], or [rest] alone.
 InlineSpan _lines(InlineSpan? first, InlineSpan rest) => TextSpan(
@@ -445,9 +448,7 @@ InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome
     // Never an outcome's own action, only what a GraphUndo undid.
     GraphEdit() || GraphDescribe() || GraphLoggedOperation() => null,
   };
-  final InlineSpan done = said == null ? const TextSpan() : toastSpan(said.message, said.parts);
-  final int hidden = outcome.result?.skippedHidden ?? 0;
-  return outcome.action is GraphAbandon && hidden > 0 ? _lines(_skippingHidden(hidden), done) : done;
+  return _lines(_skipped(outcome), said == null ? const TextSpan() : toastSpan(said.message, said.parts));
 }
 
 /// A toast's message with its slots, and the spans that fill them.
@@ -489,9 +490,11 @@ class _OutcomeText {
     final List<InlineSpan> parts;
     final String message;
     switch (outcome.action) {
-      case GraphAbandon(ids: final List<String> abandoned):
+      case GraphAbandon(ids: final List<String> targets):
+        // Which of the targets were hidden only jj knows: both a hidden and a divergent one are named by commit id.
+        final bool skipped = (result?.skippedHidden ?? 0) > 0;
         message = strings.toastAbandoned(s0);
-        parts = <InlineSpan>[ids(abandoned)];
+        parts = <InlineSpan>[ids(skipped ? result!.abandonedChangeIds : targets)];
       case GraphRevert(id: final String reverted):
         final String? inverse = born.firstOrNull;
         message = inverse == null ? strings.toastRevertedAlone(s0) : strings.toastReverted(s0, s1);

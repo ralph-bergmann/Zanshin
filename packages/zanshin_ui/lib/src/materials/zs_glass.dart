@@ -21,9 +21,10 @@ import 'zs_surface.dart';
 /// or a `FadeTransition` above it: the engine then drops the blur for the whole fade; fade it through `ZsFade`.
 ///
 /// Besides the islands (`ZsIsland`), two surfaces are plain glass (Claude's proposal for their build):
-/// - the toast (10.23): `ZsGlass(fill: ZsGlassFill.strong, blur: ZsGlassBlur.regular, radius: radiusPill)` (DS
-///   components/overlays/overlays.css:4); a warn or error toast adds its tone as [tint] and [border], and the
-///   toast stack's header pills are the same glass (overlays.css:13-14, :18);
+/// - the toast: `ZsGlass(fill: ZsGlassFill.strong, blur: ZsGlassBlur.regular, radius: radiusPill)` (DS
+///   components/overlays/overlays.css:4), of several lines at half of `controlLg`, the one-line pill's corners; a warn
+///   or error toast adds its tone as [tint] and [border], and the toast stack's header pills are the same glass
+///   (overlays.css:13-14, :18);
 /// - the minimap (10.16): `ZsGlass(fill: ZsGlassFill.strong, blur: ZsGlassBlur.strong, radius: radiusIsland)` (DS
 ///   ui_kits/desktop/kit.css:147).
 class ZsGlass extends StatelessWidget {
@@ -40,7 +41,7 @@ class ZsGlass extends StatelessWidget {
     super.key,
   });
 
-  /// The corner radius, a `ZsMetrics` radius token.
+  /// The corner radius, from `ZsMetrics`.
   final double radius;
 
   /// The fill.
