@@ -27,26 +27,34 @@ code{font:11px var(--font-mono);color:var(--text)}
 <script type="text/babel">
 (() => {
   const { Island, ResizeEdge } = window.ZanshinDesignSystem_a33847;
-  const W = 1192, RAIL_R = 76, EDGE = 12, GRAPH_MIN = 320;
+  const W = 1192, RAIL_R = 76, EDGE = 12, GRAPH_MIN = 320, PAN_MIN = 240, INS_MIN = 380;
+  // The room both islands share beside 320 of graph: 760 in this 1192 window.
+  const ROOM = W - RAIL_R - EDGE * 3 - GRAPH_MIN;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   function Demo() {
-    const [pan, setPan] = React.useState(300), [ins, setIns] = React.useState(400);
+    // The remembered widths and the island whose edge moved last: it keeps its width, the other takes what is left,
+    // between its minimum and its remembered width.
+    const [rem, setRem] = React.useState({ pan: 300, ins: 400, kept: "ins" });
+    const pan = rem.kept === "pan" ? clamp(rem.pan, PAN_MIN, ROOM - INS_MIN) : clamp(ROOM - clamp(rem.ins, INS_MIN, ROOM - PAN_MIN), PAN_MIN, rem.pan);
+    const ins = clamp(ROOM - pan, INS_MIN, rem.ins);
     const gl = RAIL_R + pan + EDGE, gr = ins + EDGE * 2;
+    const shown = (w, r) => w === r ? w + " pt" : w + " pt · remembered " + r;
     return (
       <div>
         <div className="stage" style={{ width: W }}>
           <Island shape="panel" className="rail" aria-hidden="true"></Island>
-          <Island shape="panel" className="panel" style={{ width: pan }}><div className="hd">Bookmarks <span className="num">{pan} pt</span></div></Island>
-          <ResizeEdge className="st-hover" side="right" at={RAIL_R + pan} top={60} bottom={12} value={pan} min={240} defaultValue={300}
-            limit={W - RAIL_R - EDGE - GRAPH_MIN - gr} label="Panel width" onChange={setPan}/>
+          <Island shape="panel" className="panel" style={{ width: pan }}><div className="hd">Bookmarks <span className="num">{shown(pan, rem.pan)}</span></div></Island>
+          <ResizeEdge className="st-hover" side="right" at={RAIL_R + pan} top={60} bottom={12} value={pan} min={PAN_MIN} defaultValue={300}
+            limit={ROOM - INS_MIN} label="Panel width" onChange={(v) => setRem((r) => ({ ...r, pan: v, kept: "pan" }))}/>
           <div className="graph" style={{ left: gl, right: gr }}>graph · {W - gl - gr} pt (≥ 320)</div>
-          <Island shape="panel" className="ins" style={{ width: ins }}><div className="hd">Change details <span className="num">{ins} pt</span></div></Island>
-          <ResizeEdge side="left" at={EDGE + ins} top={60} bottom={12} value={ins} min={380} defaultValue={460}
-            limit={W - gl - EDGE * 2 - GRAPH_MIN} label="Inspector width" onChange={setIns}/>
+          <Island shape="panel" className="ins" style={{ width: ins }}><div className="hd">Change details <span className="num">{shown(ins, rem.ins)}</span></div></Island>
+          <ResizeEdge side="left" at={EDGE + ins} top={60} bottom={12} value={ins} min={INS_MIN} defaultValue={460}
+            limit={ROOM - PAN_MIN} label="Inspector width" onChange={(v) => setRem((r) => ({ ...r, ins: v, kept: "ins" }))}/>
         </div>
         <div className="notes">
           <p className="p"><b>Grab zone</b> — 10pt on the edge toward the graph, 7 of it in the 12pt gap, the 16pt corners left out. The panel’s edge shows its <b>hover line</b> (2pt <code>--edge-hov</code>, after <code>--delay-resize</code> 150); the inspector’s is at rest — hover or drag it.</p>
           <p className="p"><b>Widths</b> — inspector <code>--inspector-w</code> 460 (at least 380), panels <code>--panel-w</code> 300 (at least 240), no maximum, one width each, remembered app-wide. Double-click resets. At a limit the cursor shows the one way left.</p>
-          <p className="p"><b>The window</b> — at least <code>--graph-min-w</code> 320 of graph. A narrower or wider window changes a pinned panel and the inspector in proportion. Only once both are at their minimum does the panel detach. With the inspector closed, it detaches once the panel is at its minimum. A drag that widens one island takes the room from the graph, down to 320, then from the other island, down to its minimum; that island grows back toward its remembered width when the dragged one narrows again, so while both show, each edge’s limit counts the other island at its minimum. Keys: ← → 10 (⇧ 50), Home / End, ↩ default.</p>
+          <p className="p"><b>The window</b> — at least <code>--graph-min-w</code> 320 of graph. A narrower or wider window changes a pinned panel and the inspector in proportion. Only once both are at their minimum does the panel detach. With the inspector closed, it detaches once the panel is at its minimum. A drag that widens one island takes the room from the graph, down to 320, then from the other island, down to its minimum; that island grows back toward its remembered width when the dragged one narrows again, so while both show, each edge’s limit counts the other island at its minimum. The island whose edge moved last keeps its width; a header reads “· remembered N” while its island shows less than its remembered width. Keys: ← → 10 (⇧ 50), Home / End, ↩ default.</p>
         </div>
       </div>
     );
