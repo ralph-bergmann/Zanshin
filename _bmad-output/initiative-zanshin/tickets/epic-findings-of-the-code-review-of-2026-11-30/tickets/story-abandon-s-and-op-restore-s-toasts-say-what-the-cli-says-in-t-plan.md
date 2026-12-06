@@ -27,6 +27,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_toasts.dart (changeVerb, GraphAbandon)
     severity: medium
+    resolved: >-
+      2026-12-06 — fixed (plan-14-50-closing-run, commit 4fb6e303): an abandon that skipped hidden revisions names only the changes jj abandoned, as the CLI does.
   - summary: >-
       The no-op toasts of abandon, rebase and op restore, and refusals with several lines, show only their first line.
     evidence: |-
@@ -36,6 +38,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_toasts.dart (_noOpText, _refusal)
     severity: medium
+    resolved: >-
+      2026-12-06 — fixed (plan-14-50-closing-run, commit 4fb6e303): the no-op toasts and refusals of several lines show every line, up to 12; their text is unchanged.
   - summary: >-
       A rebase that moved some commits and skipped others does not say the CLI's "Skipped rebase of {n} commits that
       were already in place."
@@ -45,6 +49,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_toasts.dart (_text, GraphRebase)
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (plan-14-50-closing-run, commit 4fb6e303): a rebase that skipped commits starts with the CLI's "Skipped rebase of {n} commits that were already in place.", also when it moved others.
   - summary: >-
       The CLI parses `templates.op_summary` and `templates.commit_summary` at the start of every workspace command,
       refuses a broken one and prints the parse diagnostics; Zanshin checks `op_summary` only for op restore and drops
