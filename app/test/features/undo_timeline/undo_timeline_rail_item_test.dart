@@ -269,6 +269,48 @@ void main() {
     });
   });
 
+  testWidgets(
+    'a CLI redo whose chain lies beyond the 50 loaded rows: Redo is enabled and names its target, read by id',
+    (
+      tester,
+    ) async {
+      // The head redoes the undo 60 (jj redo follows a redo to the undo it restored to); 60's parent 61 is restored, or,
+      // when 61 is itself a redo, the operation 61 restored (65).
+      for (final redoParent in <bool>[false, true]) {
+        final source = FakeTimelineSource(<Operation>[
+          testOperation(0, now: _now, description: 'redo: restore to operation ${opId(60)}', args: 'jj redo'),
+          for (var i = 1; i < 70; i++)
+            testOperation(
+              i,
+              now: _now,
+              description: switch (i) {
+                60 => 'undo: restore to operation ${opId(69)}',
+                61 when redoParent => 'redo: restore to operation ${opId(65)}',
+                _ => null,
+              },
+              args: switch (i) {
+                61 when !redoParent => 'jj new far',
+                65 => 'jj describe -m farther',
+                _ => null,
+              },
+            ),
+        ]);
+        final FakeTimelineActions actions = timelineActions(source);
+        await withTimeline(tester, source, actions: actions, (model) async {
+          expect(_buttonOf(tester, 'undo-timeline-redo').onPressed, isNotNull, reason: 'jj has something to redo');
+          await tester.tap(_button('undo-timeline-redo'));
+          await tester.pump();
+          expect(actions.redone.single.$1, opId(0));
+          expect(
+            actions.redone.single.$2.command,
+            redoParent ? 'jj describe -m farther' : 'jj new far',
+            reason: redoParent ? "the redo parent's original operation" : "redo restores the undo's parent",
+          );
+        });
+      }
+    },
+  );
+
   testWidgets('the focus stays on Undo while it runs disabled and after the new head landed; the same for Redo', (
     tester,
   ) async {

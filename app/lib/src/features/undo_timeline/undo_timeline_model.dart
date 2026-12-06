@@ -51,7 +51,7 @@ class UndoTimelineModel extends ChangeNotifier {
   var _queued = false;
   var _disposed = false;
 
-  /// The head whose undo target beyond the page was read, and what that read found.
+  /// The head whose undo and redo targets beyond the page were read, and what that read found.
   String? _beyondHead;
   var _beyond = const <String, Operation>{};
 
@@ -88,8 +88,9 @@ class UndoTimelineModel extends ChangeNotifier {
 
   /// The operation `jj redo` brings back while [head] is current (`cli/src/commands/redo.rs:108-129` @ v0.46.0), or
   /// null when jj has nothing to redo: a redo-operation is followed to its target, which must be an undo-operation;
-  /// its parent is restored — or, when that parent is a redo-operation, the operation it restored. A target or parent
-  /// not among [operations] falls back to [head].
+  /// its parent is restored — or, when that parent is a redo-operation, the operation it restored. One of them beyond
+  /// [operations] is read once by id; until that read lands, and when it fails, Redo falls back to [head], or to
+  /// nothing to redo when the redo target is the one missing.
   Operation? redoTarget(Operation head) {
     final Operation target = head.description.startsWith(_redoPrefix) ? _restoredBy(head, _redoPrefix) ?? head : head;
     if (!target.description.startsWith(_undoPrefix)) {
@@ -118,10 +119,7 @@ class UndoTimelineModel extends ChangeNotifier {
   }
 
   /// The operation [operation]'s description after [prefix] names.
-  Operation? _restoredBy(Operation operation, String prefix) {
-    final String description = operation.description;
-    return description.startsWith(prefix) ? _byId(description.substring(prefix.length).trim()) : null;
-  }
+  Operation? _restoredBy(Operation operation, String prefix) => _byId(_restoredId(operation, prefix));
 
   Operation? _byId(String? id) {
     for (final Operation operation in _operations) {
@@ -132,7 +130,8 @@ class UndoTimelineModel extends ChangeNotifier {
     return _beyond[id];
   }
 
-  /// Reads the undo target of the head [head] and its parent when [operations] lacks them, once per head; a failed read
+  /// Reads what [undoTarget] and [redoTarget] follow from the head [head] when [operations] lacks it, once per head: the
+  /// undo target and its parent; the redo target, its parent and the operation a redo parent restored. A failed read
   /// keeps nothing (the head stays the fallback) and is tried again at the next read of the log.
   Future<void> _readBeyondPage(Operation head) async {
     if (head.id == _beyondHead) {
@@ -140,17 +139,10 @@ class UndoTimelineModel extends ChangeNotifier {
     }
     _beyondHead = head.id;
     _beyond = const <String, Operation>{};
-    final String description = head.description;
-    if (!description.startsWith(_undoPrefix)) {
-      return;
-    }
     final read = <String, Operation>{};
+    Future<Operation> look(String id) async => _byId(id) ?? read[id] ?? (read[id] = await _source.operation(id));
     try {
-      final String targetId = description.substring(_undoPrefix.length).trim();
-      final Operation target = _byId(targetId) ?? (read[targetId] = await _source.operation(targetId));
-      if (target.parentIds.firstOrNull case final String parent when _byId(parent) == null) {
-        read[parent] = await _source.operation(parent);
-      }
+      await _followTargets(head, look);
     } on Object catch (error) {
       // A partial read would hide a root parent from the guard.
       read.clear();
@@ -253,6 +245,37 @@ class RepoUndoTimelineSource implements UndoTimelineSource {
   Future<Operation> operation(String id) async =>
       // `none()` keeps the operation's commit diff empty: only the operation is wanted.
       (await _repo.handle.opShow(operation: id, showChangesIn: 'none()')).operation; // l10n-ignore: jj revset
+}
+
+/// The id [operation]'s description names after [prefix], or null.
+String? _restoredId(Operation operation, String prefix) {
+  final String description = operation.description;
+  return description.startsWith(prefix) ? description.substring(prefix.length).trim() : null;
+}
+
+/// The operation with an id, from the page or read by id.
+typedef _Look = Future<Operation> Function(String id);
+
+/// Looks up, through [look], each operation `jj undo` and `jj redo` follow from [head]: the undo target and its
+/// parent; the redo target and, when it is an undo-operation, its parent and the operation a redo parent restored.
+Future<void> _followTargets(Operation head, _Look look) async {
+  if (_restoredId(head, _undoPrefix) case final String id) {
+    if ((await look(id)).parentIds.firstOrNull case final String parent) {
+      await look(parent);
+    }
+  }
+  final Operation redo = switch (_restoredId(head, _redoPrefix)) {
+    final String id => await look(id),
+    null => head,
+  };
+  if (!redo.description.startsWith(_undoPrefix)) {
+    return;
+  }
+  if (redo.parentIds.firstOrNull case final String parent) {
+    if (_restoredId(await look(parent), _redoPrefix) case final String id) {
+      await look(id);
+    }
+  }
 }
 
 // `UNDO_OP_DESC_PREFIX` / `REDO_OP_DESC_PREFIX`, `../jj` v0.46.0 cli/src/commands/{undo,redo}.rs.

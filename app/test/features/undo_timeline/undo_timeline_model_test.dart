@@ -216,7 +216,13 @@ void main() {
         ..emit(const OpHeadsChangedEvent(0, <String>[]));
       async.flushMicrotasks();
       expect(model.headOnRoot, isFalse, reason: 'the same head is not read again');
-      final Operation undoAgain = testOperation(100, now: now, description: 'undo: restore to operation ${opId(60)}');
+      // Its parent is the operation below it, as in jj's log.
+      final Operation undoAgain = testOperation(
+        100,
+        now: now,
+        parent: opId(1),
+        description: 'undo: restore to operation ${opId(60)}',
+      );
       source
         ..operations = <Operation>[undoAgain, ...source.operations.skip(1)]
         ..emit(const OpHeadsChangedEvent(0, <String>[]));
