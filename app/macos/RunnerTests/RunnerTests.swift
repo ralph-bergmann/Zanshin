@@ -286,7 +286,7 @@ class RunnerTests: XCTestCase {
     XCTAssertFalse(toolbar.isVisible, "still hidden past the failure check")
     XCTAssertEqual(buttons(window).map(\.alphaValue), [1, 1, 1], "the overlay still suppressed")
 
-    // Toolbars with one identifier share their visibility: leave it shown for the next test.
+    // Leave full screen, so the window ends as the other tests' windows do.
     NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: window)
     withExtendedLifetime(chrome) { window.close() }
   }
@@ -311,7 +311,99 @@ class RunnerTests: XCTestCase {
     XCTAssertFalse(toolbar.isVisible, "hidden again once the late entry arrives")
     XCTAssertEqual(buttons(window).map(\.alphaValue), [1, 1, 1], "the overlay suppressed again")
 
-    // Toolbars with one identifier share their visibility: leave it shown for the next test.
+    // Leave full screen, so the window ends as the other tests' windows do.
+    NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: window)
+    withExtendedLifetime(chrome) { window.close() }
+  }
+
+  /// Two shown windows with the chrome, the first of `kind`, the second of `otherKind`.
+  private func twoShownWindows(
+    _ kind: WindowChromeKind, _ otherKind: WindowChromeKind
+  ) -> (NSWindow, MainWindowChrome, NSWindow, MainWindowChrome) {
+    let window = plainWindow()
+    let chrome = MainWindowChrome(window: window, kind: kind, buttonMidY: kind == .main ? 34 : nil)
+    chrome.fullScreenEntryTimeout = .milliseconds(100)
+    let other = plainWindow()
+    let otherChrome = MainWindowChrome(window: other, kind: otherKind, buttonMidY: otherKind == .main ? 34 : nil)
+    for shown in [window, other] {
+      shown.orderFront(nil)
+      settle(shown)
+    }
+    return (window, chrome, other, otherChrome)
+  }
+
+  /// Full screen in one project window leaves the other project window's toolbar shown while the entry starts, after
+  /// it fails, in full screen and after it. A guard: with one shared identifier this passed too, because AppKit
+  /// hands the visibility on only to a toolbar created later.
+  func testFullScreenInOneWindowLeavesTheOtherWindowsToolbarShown() throws {
+    let (window, chrome, other, otherChrome) = twoShownWindows(.main, .main)
+    let toolbar = try XCTUnwrap(window.toolbar, "the chrome attaches a toolbar")
+    let otherToolbar = try XCTUnwrap(other.toolbar, "the chrome attaches a toolbar")
+
+    NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
+    XCTAssertFalse(toolbar.isVisible, "the full-screen window hides its own toolbar")
+    XCTAssertTrue(otherToolbar.isVisible, "the other toolbar stays shown as the entry starts")
+
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    settle(window)
+    XCTAssertTrue(toolbar.isVisible, "restored by the failure check")
+    XCTAssertTrue(otherToolbar.isVisible, "the other toolbar stays shown after a failed entry")
+
+    NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
+    NotificationCenter.default.post(name: NSWindow.didEnterFullScreenNotification, object: window)
+    XCTAssertFalse(toolbar.isVisible, "hidden in full screen")
+    XCTAssertTrue(otherToolbar.isVisible, "the other toolbar stays shown in full screen")
+
+    NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: window)
+    settle(window)
+    XCTAssertTrue(toolbar.isVisible, "shown again after leaving full screen")
+    XCTAssertTrue(otherToolbar.isVisible, "the other toolbar stays shown after leaving full screen")
+
+    withExtendedLifetime((chrome, otherChrome)) {
+      window.close()
+      other.close()
+    }
+  }
+
+  func testFullScreenInTheProjectWindowLeavesTheDialogsToolbarShown() throws {
+    let (window, chrome, dialog, dialogChrome) = twoShownWindows(.main, .secondary)
+    let toolbar = try XCTUnwrap(window.toolbar, "the chrome attaches a toolbar")
+    let dialogToolbar = try XCTUnwrap(dialog.toolbar, "the chrome attaches a toolbar")
+
+    NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
+    NotificationCenter.default.post(name: NSWindow.didEnterFullScreenNotification, object: window)
+    XCTAssertFalse(toolbar.isVisible, "the project window hides its own toolbar")
+    XCTAssertTrue(dialogToolbar.isVisible, "the dialog's toolbar stays shown")
+
+    NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: window)
+    withExtendedLifetime((chrome, dialogChrome)) {
+      window.close()
+      dialog.close()
+    }
+  }
+
+  /// A window opened while a project window is in full screen (Settings from the full-screen window, a second
+  /// project) shows its own toolbar: a new toolbar takes over the visibility of toolbars that share its identifier.
+  func testAWindowOpenedWhileAnotherIsInFullScreenShowsItsToolbar() throws {
+    let window = plainWindow()
+    let chrome = MainWindowChrome(window: window, kind: .main, buttonMidY: 34)
+    window.orderFront(nil)
+    settle(window)
+    let toolbar = try XCTUnwrap(window.toolbar, "the chrome attaches a toolbar")
+    NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
+    NotificationCenter.default.post(name: NSWindow.didEnterFullScreenNotification, object: window)
+
+    for kind in [WindowChromeKind.secondary, .main] {
+      let opened = plainWindow()
+      let openedChrome = MainWindowChrome(window: opened, kind: kind, buttonMidY: kind == .main ? 34 : nil)
+      opened.orderFront(nil)
+      settle(opened)
+      let openedToolbar = try XCTUnwrap(opened.toolbar, "the chrome attaches a toolbar")
+      XCTAssertTrue(openedToolbar.isVisible, "a \(kind) window opened during full screen")
+      withExtendedLifetime(openedChrome) { opened.close() }
+    }
+    XCTAssertFalse(toolbar.isVisible, "the full-screen window keeps its toolbar hidden")
+
     NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: window)
     withExtendedLifetime(chrome) { window.close() }
   }

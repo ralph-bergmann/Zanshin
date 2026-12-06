@@ -147,8 +147,10 @@ final class MainWindowChrome {
         // See-through, so the window's base shows until the first Flutter frame.
         (window.contentViewController as? FlutterViewController)?.backgroundColor = .clear
 
-        // Add toolbar with custom invisible item to prevent window dragging
-        let toolbar = NSToolbar(identifier: "Toolbar")
+        // An empty toolbar moves the window buttons down; the accessory view blocks the native window drag.
+        // An identifier of its own: AppKit gives a new toolbar the visibility of toolbars that share its
+        // identifier, so a window opened while another hides its toolbar in full screen would open without one.
+        let toolbar = NSToolbar(identifier: "Toolbar-\(UUID().uuidString)")
         let accessoryController = TitlebarAccessoryController()
         accessoryController.layoutAttribute = .top
         window.addTitlebarAccessoryViewController(accessoryController)
