@@ -13764,7 +13764,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     SearchAvatar,
     AtBadge,
     ChangeId,
-    RevsetDialog
+    RevsetDialog,
+    Icon
   } = window.ZanshinDesignSystem_a33847;
 
   // ---------- revsets ----------
@@ -13897,9 +13898,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         const seg = path.split("/");
         for (let i = 1; i < seg.length; i++) dirs.add(seg.slice(0, i).join("/") + "/");
       });
+      // the tag of a bookmark's name, which jj reads the name as
       (c.bookmarks || []).forEach(b => bms.push({
         name: b.name,
-        c
+        c,
+        tag: all.find(t => (t.tags || []).includes(b.name))
       }));
     });
     return {
@@ -13959,7 +13962,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     if (want("bookmark")) {
       ix.bms.forEach(({
         name,
-        c
+        c,
+        tag
       }) => {
         const r = at(name, q);
         if (r) G.bookmark.push({
@@ -13967,6 +13971,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           kind: "bookmark",
           name,
           c,
+          tag,
           r,
           go: c.id,
           score: r[0] === 0 ? 86 : wordAt(name, r[0]) ? 74 : 60
@@ -14385,6 +14390,20 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       revert();
     };
     const notInView = c => c && !visible.has(c.id) && /*#__PURE__*/React.createElement(SearchTag, null, "not in view");
+    // as the ref tree's bookmark row: jj new <name> starts on the tag's commit
+    const tagTwin = r => {
+      if (!r.tag) return null;
+      const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + r.tag.id + ".";
+      return /*#__PURE__*/React.createElement("span", {
+        className: "zk-rt-warn",
+        role: "img",
+        title: w,
+        "aria-label": w
+      }, /*#__PURE__*/React.createElement(Icon, {
+        name: "tag",
+        size: "sm"
+      }));
+    };
     const row = (r, i) => {
       const p = {
         key: r.key,
@@ -14419,7 +14438,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           text: r.name,
           match: r.r
         }),
-        meta: /*#__PURE__*/React.createElement(React.Fragment, null, notInView(r.c), /*#__PURE__*/React.createElement(ChangeId, {
+        meta: /*#__PURE__*/React.createElement(React.Fragment, null, notInView(r.c), tagTwin(r), /*#__PURE__*/React.createElement(ChangeId, {
           id: r.c.id,
           length: 8
         }))

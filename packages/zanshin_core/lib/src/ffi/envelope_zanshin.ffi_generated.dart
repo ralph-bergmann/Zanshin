@@ -17610,9 +17610,13 @@ class MutationResult {
   ///  CLI's "Skipped rebase of {n} commits that were already in place."; 0 for every other verb.
   int get skippedRebases => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 16, 0);
 
+  ///  The targets `zanshin_abandon` left alone because they were already hidden — the CLI's
+  ///  "Skipping {n} revisions that are already hidden."; 0 for every other verb.
+  int get skippedHidden => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 18, 0);
+
   @override
   String toString() {
-    return 'MutationResult{newOpId: ${newOpId}, newChangeIds: ${newChangeIds}, abandonedChangeIds: ${abandonedChangeIds}, workingCopyChangeId: ${workingCopyChangeId}, finish: ${finish}, committed: ${committed}, skippedRebases: ${skippedRebases}}';
+    return 'MutationResult{newOpId: ${newOpId}, newChangeIds: ${newChangeIds}, abandonedChangeIds: ${abandonedChangeIds}, workingCopyChangeId: ${workingCopyChangeId}, finish: ${finish}, committed: ${committed}, skippedRebases: ${skippedRebases}, skippedHidden: ${skippedHidden}}';
   }
 }
 
@@ -17629,7 +17633,7 @@ class MutationResultBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(7);
+    fbBuilder.startTable(8);
   }
 
   int addNewOpIdOffset(int? offset) {
@@ -17667,6 +17671,11 @@ class MutationResultBuilder {
     return fbBuilder.offset;
   }
 
+  int addSkippedHidden(int? skippedHidden) {
+    fbBuilder.addUint32(7, skippedHidden);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -17680,6 +17689,7 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
   final FinishFactsObjectBuilder? _finish;
   final bool? _committed;
   final int? _skippedRebases;
+  final int? _skippedHidden;
 
   MutationResultObjectBuilder({
     String? newOpId,
@@ -17689,13 +17699,15 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
     FinishFactsObjectBuilder? finish,
     bool? committed,
     int? skippedRebases,
+    int? skippedHidden,
   }) : _newOpId = newOpId,
        _newChangeIds = newChangeIds,
        _abandonedChangeIds = abandonedChangeIds,
        _workingCopyChangeId = workingCopyChangeId,
        _finish = finish,
        _committed = committed,
-       _skippedRebases = skippedRebases;
+       _skippedRebases = skippedRebases,
+       _skippedHidden = skippedHidden;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -17711,7 +17723,7 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
         ? null
         : fbBuilder.writeString(_workingCopyChangeId!);
     final int? finishOffset = _finish?.getOrCreateOffset(fbBuilder);
-    fbBuilder.startTable(7);
+    fbBuilder.startTable(8);
     fbBuilder.addOffset(0, newOpIdOffset);
     fbBuilder.addOffset(1, newChangeIdsOffset);
     fbBuilder.addOffset(2, abandonedChangeIdsOffset);
@@ -17719,6 +17731,7 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addOffset(4, finishOffset);
     fbBuilder.addBool(5, _committed);
     fbBuilder.addUint32(6, _skippedRebases);
+    fbBuilder.addUint32(7, _skippedHidden);
     return fbBuilder.endTable();
   }
 

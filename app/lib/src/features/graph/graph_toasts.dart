@@ -351,8 +351,6 @@ const _nothingChanged = 'Nothing changed.'; // l10n-ignore: jj's own words
 /// The CLI's words when a verb writes no operation, by action type, read from `../jj` at v0.48.0; a verb not listed
 /// says [_nothingChanged] (squash, absorb, restore, diffedit, bookmark track and untrack, tag set, track and untrack).
 /// The pin-bump steps of project-context.md check this table at each new tag.
-// shortcut: abandon's "Skipping {n} revisions that are already hidden." line before its words is left out (no count
-// in the result); add it when the result carries the count.
 const _noOpWords = <Type, String>{
   GraphAbandon: 'No revisions to abandon.', // l10n-ignore: jj's own words (abandon.rs:109)
   GraphRevert: 'No revisions to revert.', // l10n-ignore: jj's own words (revert.rs:112)
@@ -364,13 +362,19 @@ const _noOpWords = <Type, String>{
 };
 
 /// What [outcome]'s verb says when it wrote no operation: rebase's skipped count (`print_move_commits_stats`,
-/// rebase.rs:633 @ v0.48.0) and op restore's target line (operation/restore.rs:62) come before [_nothingChanged].
+/// rebase.rs:633 @ v0.48.0), abandon's skipped hidden count (abandon.rs:99-105) and op restore's target line
+/// (operation/restore.rs:62) come before the verb's words.
 InlineSpan _noOpText(AppLocalizations strings, ZsColors colors, GraphOutcome outcome, GraphLayout? layout) {
   final GraphAction action = outcome.action;
-  final int skipped = outcome.result?.skippedRebases ?? 0;
+  final MutationResult? result = outcome.result;
+  final int skipped = result?.skippedRebases ?? 0;
+  final int hidden = result?.skippedHidden ?? 0;
   final InlineSpan? first = switch (action) {
     GraphRebase() when skipped > 0 => TextSpan(
       text: 'Skipped rebase of $skipped commits that were already in place.', // l10n-ignore: jj's own words
+    ),
+    GraphAbandon() when hidden > 0 => TextSpan(
+      text: 'Skipping $hidden revisions that are already hidden.', // l10n-ignore: jj's own words
     ),
     GraphOpRestore() => _text(strings, colors, outcome, layout),
     _ => null,
@@ -614,14 +618,31 @@ class _OutcomeText {
       case GraphRedo(:final GraphAction of):
         message = strings.toastRedid(s0);
         parts = <InlineSpan>[toastMono(colors, _shortIds(of.command, layout))];
-      case GraphOpRestore(:final String operation):
-        message = 'Restored to operation: $s0'; // l10n-ignore: jj's own words (`jj op restore`)
-        parts = <InlineSpan>[toastMono(colors, operation)];
+      case GraphOpRestore(:final Operation op, :final String operation):
+        message = 'Restored to operation: $s0$s1'; // l10n-ignore: jj's own words (`jj op restore`)
+        parts = <InlineSpan>[toastMono(colors, operation), TextSpan(text: _opSummaryAfterId(op))];
       default:
         return null;
     }
     return (message: message, parts: parts);
   }
+}
+
+/// What jj's default `op_summary` (cli/src/config/templates.toml @ v0.48.0) prints after [op]'s short id: `root()`
+/// for the root operation, else its end time as `format_timestamp` writes it in local time, then the first line of
+/// its description; each part after a space, an empty one left out (`separate(" ", …)`).
+// shortcut: the user's `templates.op_summary` and `format_timestamp` overrides are not honoured, render the summary
+// through zanshin-jj's template engine when a user asks for them.
+String _opSummaryAfterId(Operation op) {
+  final end = DateTime.fromMillisecondsSinceEpoch(op.timestampMillis);
+  String pad(int value, [int width = 2]) => value.toString().padLeft(width, '0');
+  final when = op.rootOp
+      ? 'root()' // l10n-ignore: jj's own words
+      : '(${pad(end.year, 4)}-${pad(end.month)}-${pad(end.day)} ${pad(end.hour)}:${pad(end.minute)}:${pad(end.second)})';
+  return <String>[
+    when,
+    op.description.split(RegExp(r'\r?\n')).first,
+  ].where((part) => part.isNotEmpty).map((p) => ' $p').join();
 }
 
 /// A full change id: jj's 32 letters k–z.

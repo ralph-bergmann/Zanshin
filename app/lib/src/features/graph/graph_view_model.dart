@@ -631,7 +631,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
 
   /// `jj op restore <operation>` (Story 11.9's Restore to here).
   @override
-  Future<GraphActionResult> restoreOperation(String operation) => _execute(GraphOpRestore(operation));
+  Future<GraphActionResult> restoreOperation(Operation operation) => _execute(GraphOpRestore(operation));
 
   @override
   void dispose() {
@@ -1491,7 +1491,7 @@ abstract interface class UndoTimelineActions implements Listenable {
   Future<GraphActionResult> redoOperation(String head, GraphLoggedOperation of);
 
   /// `jj op restore <operation>`.
-  Future<GraphActionResult> restoreOperation(String operation);
+  Future<GraphActionResult> restoreOperation(Operation operation);
 }
 
 /// How a menu names [id]: "@" for the working copy, else max(prefix, 8) characters (decision 16.35).

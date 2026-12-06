@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/file_mask_matcher.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart' show shortOperationId;
 import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart';
 import 'package:zanshin/src/features/graph/inspector_file_row.dart';

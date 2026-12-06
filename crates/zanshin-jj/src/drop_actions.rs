@@ -707,8 +707,11 @@ pub(crate) fn change_actions(
                 },
             )?,
             abandon: rows.row(cli_command::ABANDON, ctx, |tx, ctx| {
-                plan_abandon(tx, &ctx.templates(rows.workspace), one)?;
-                Ok(Planned::AVAILABLE)
+                let (commits, _, _) = plan_abandon(tx, &ctx.templates(rows.workspace), one)?;
+                Ok(Planned {
+                    no_op: commits.is_empty(),
+                    ..Planned::AVAILABLE
+                })
             })?,
             absorb: rows.row(cli_command::ABSORB, ctx, |tx, ctx| {
                 // `Repo::absorb`'s `--into` default, parsed and resolved as the verb does.

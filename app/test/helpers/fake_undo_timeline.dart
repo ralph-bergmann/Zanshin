@@ -360,7 +360,7 @@ class FakeTimelineActions extends ChangeNotifier implements UndoTimelineActions 
   /// Each redoOperation's expected head and named operation.
   final redone = <(String, GraphLoggedOperation)>[];
 
-  /// The restored operations.
+  /// The restored operations, by their short ids.
   final restored = <String>[];
 
   /// How often redoLast ran.
@@ -394,8 +394,8 @@ class FakeTimelineActions extends ChangeNotifier implements UndoTimelineActions 
   }
 
   @override
-  Future<GraphActionResult> restoreOperation(String operation) async {
-    restored.add(operation);
+  Future<GraphActionResult> restoreOperation(Operation operation) async {
+    restored.add(shortOperationId(operation.id));
     return const GraphActionDisabled(GraphDisabledReason.busy);
   }
 }

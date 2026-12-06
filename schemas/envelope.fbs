@@ -2309,6 +2309,9 @@ table MutationResult {
   /// The commits `zanshin_rebase` left in place because their parents did not change — the
   /// CLI's "Skipped rebase of {n} commits that were already in place."; 0 for every other verb.
   skipped_rebases: uint;
+  /// The targets `zanshin_abandon` left alone because they were already hidden — the CLI's
+  /// "Skipping {n} revisions that are already hidden."; 0 for every other verb.
+  skipped_hidden: uint;
 }
 
 /// The refs the colocated Git export could not write while the CLI finished a transaction

@@ -310,6 +310,12 @@ left in place because their parents did not change, behind the CLI's "Skipped re
 that were already in place." (`cli/src/commands/rebase.rs:630-635` @ v0.48.0), on both paths. It is
 0 for every other verb.
 
+`MutationResult.skipped_hidden` is the number of `zanshin_abandon` targets left alone because they
+are already hidden, behind the CLI's "Skipping {n} revisions that are already hidden."
+(`cli/src/commands/abandon.rs:99-105` @ v0.48.0). It is 0 for every other verb. When every target
+is hidden, abandon writes nothing ("No revisions to abandon.", `abandon.rs:108-111`): `committed`
+is `false` and `new_op_id` is the head from before the call.
+
 `Payload` has **53** members (Story 9.21 appends `OpShow`, `OpDiffResult` and `OpAbandonResult`; Story 9.12 `OpIntegrateResult`). Two of them — `WatcherEvent` and `Progress` — are
 returned by no exported symbol: they arrive asynchronously through the
 `zanshin_events_register` callback (see *Async events* below). Union member order

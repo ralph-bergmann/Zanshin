@@ -137,6 +137,10 @@ pub struct MutationResult {
     /// already in place." (`cli/src/commands/rebase.rs:630-635` @ v0.48.0). 0 for every other
     /// verb.
     pub skipped_rebases: u32,
+    /// The targets [`crate::Repo::abandon`] left alone because they were already hidden, behind
+    /// the CLI's "Skipping {n} revisions that are already hidden."
+    /// (`cli/src/commands/abandon.rs:99-105` @ v0.48.0). 0 for every other verb.
+    pub skipped_hidden: u32,
 }
 
 /// Errors returned by [`crate::Repo::describe`], [`crate::Repo::new_change`],
@@ -1092,6 +1096,7 @@ pub(crate) fn mutation_result(
             .map(|commit| ChangeId(commit.change_id().reverse_hex())),
         finish: finish.facts.clone().into_option(),
         skipped_rebases: 0,
+        skipped_hidden: 0,
     }
 }
 
@@ -1525,10 +1530,11 @@ pub(crate) fn edit(
 }
 
 /// The read-only part of [`abandon`] (Story 9.31): each target resolved with its root guard, then
-/// the targets in the evaluated revset's order — descendants before ancestors, each once, as `jj abandon` lists
-/// them (`cli/src/commands/abandon.rs:75-104` @ v0.47.1) — then the rewritability guard over all
-/// of them. Returns the targets and the immutable set resolved against `tx.base_repo()`. Writes
-/// nothing; [`abandon`] runs it first and `drop_actions`' `abandon` row calls the same fn.
+/// the visible targets in the evaluated revset's order — descendants before ancestors, each once,
+/// as `jj abandon` lists them (`cli/src/commands/abandon.rs:75-107` @ v0.48.0) — then the
+/// rewritability guard over those. Returns the visible targets, the immutable set resolved
+/// against `tx.base_repo()` and the number of targets skipped because they are already hidden.
+/// Writes nothing; [`abandon`] runs it first and `drop_actions`' `abandon` row calls the same fn.
 ///
 /// # Errors
 ///
@@ -1543,7 +1549,7 @@ pub(crate) fn plan_abandon(
     tx: &Transaction,
     templates: &Templates<'_>,
     change_ids: &[ChangeId],
-) -> Result<(Vec<Commit>, Arc<ResolvedRevsetExpression>), MutateError> {
+) -> Result<(Vec<Commit>, Arc<ResolvedRevsetExpression>, u32), MutateError> {
     let mut ids = Vec::with_capacity(change_ids.len());
     for change_id in change_ids {
         let commit = resolve_commit(tx.repo(), templates.workspace_name(), templates.prefixes(), change_id)?;
@@ -1555,18 +1561,21 @@ pub(crate) fn plan_abandon(
         }
         ids.push(commit.id().clone());
     }
+    let named = ids.iter().collect::<std::collections::HashSet<_>>().len();
     let set = RevsetExpression::commits(ids)
+        .intersection(&RevsetExpression::visible_heads().ancestors())
         .evaluate(tx.base_repo().as_ref())
         .map_err(be)?;
     let target_ids: Vec<jj_lib::backend::CommitId> = pollster::block_on(set.stream().try_collect()).map_err(be)?;
-    // CLI parity (`abandon.rs:85` @ v0.47.1): every target must be rewritable. Runs AFTER the
-    // per-commit root guards above, so the root commit keeps its `InvalidInput` refusal.
+    let skipped_hidden = u32::try_from(named - target_ids.len()).unwrap_or(u32::MAX);
+    // CLI parity (`abandon.rs:84-87` @ v0.48.0): every visible target must be rewritable. Runs AFTER
+    // the per-commit root guards above, so the root commit keeps its `InvalidInput` refusal.
     let resolved = guard_rewritable(tx, templates, &target_ids)?;
     let commits = target_ids
         .iter()
         .map(|id| tx.base_repo().store().get_commit(id).map_err(be))
         .collect::<Result<_, _>>()?;
-    Ok((commits, resolved))
+    Ok((commits, resolved, skipped_hidden))
 }
 
 /// Abandons `change_ids`, rebasing descendants onto their parents and deleting any
@@ -1575,9 +1584,12 @@ pub(crate) fn plan_abandon(
 /// `ctx.immutable` is the repo's effective immutable-set expression, parsed by the pre-verb
 /// snapshot ([`crate::snapshot::CommandEnv`]); a target inside it is refused,
 /// mirroring the CLI's `check_rewritable_expr` in `jj abandon`
-/// (`cli/src/commands/abandon.rs:85` @ v0.47.1). The description and the reported
+/// (`cli/src/commands/abandon.rs:85-87` @ v0.48.0). The description and the reported
 /// `abandoned_change_ids` list the targets in [`plan_abandon`]'s order (`abandon.rs:182-190`).
 /// An empty `change_ids` was refused before the pre-verb snapshot ([`check_abandon_args`]).
+/// A target that is already hidden (named by its commit id) is skipped and counted in
+/// `skipped_hidden` (`abandon.rs:99-105`); when every target is hidden, nothing is written
+/// (`abandon.rs:108-111` @ v0.48.0).
 ///
 /// # Errors
 ///
@@ -1602,7 +1614,14 @@ pub(crate) fn abandon(
     let mut tx = start_repo_transaction(&readonly, &workspace_name);
     // `resolved_immutable` is the set resolved against `tx.base_repo()`, which the
     // `rebase_descendants_with_options` call below depends on.
-    let (commits, resolved_immutable) = plan_abandon(&tx, &ctx.templates(workspace), change_ids)?;
+    let (commits, resolved_immutable, skipped_hidden) = plan_abandon(&tx, &ctx.templates(workspace), change_ids)?;
+    // "No revisions to abandon." (`abandon.rs:108-111` @ v0.48.0): every target was hidden.
+    if commits.is_empty() {
+        drop(tx);
+        let mut result = no_op_result(&workspace_name, &readonly)?;
+        result.skipped_hidden = skipped_hidden;
+        return Ok(result);
+    }
     // Whether `@` itself is among the abandoned commits determines whether jj-lib's
     // own update_wc_commits() mints a genuinely NEW change to replace it (vs. `@`
     // merely being rebased because it descends from an abandoned ancestor, which
@@ -1648,7 +1667,10 @@ pub(crate) fn abandon(
         _ => Vec::new(),
     };
     let abandoned = commits.iter().map(|c| ChangeId(c.change_id().reverse_hex())).collect();
-    Ok(mutation_result(&finish, new_change_ids, abandoned))
+    Ok(MutationResult {
+        skipped_hidden,
+        ..mutation_result(&finish, new_change_ids, abandoned)
+    })
 }
 
 /// Refuses an empty `change_ids` of [`abandon`] before the pre-verb snapshot
@@ -1702,6 +1724,7 @@ pub(crate) fn no_op_result(
         working_copy_change_id: wc.map(|commit| ChangeId(commit.change_id().reverse_hex())),
         finish: None,
         skipped_rebases: 0,
+        skipped_hidden: 0,
     })
 }
 
@@ -1926,6 +1949,7 @@ where
             // "Name and email not configured" living there (`cli/src/cli_util.rs:2442-2470`).
             finish: None,
             skipped_rebases: 0,
+            skipped_hidden: 0,
         },
     ))
 }

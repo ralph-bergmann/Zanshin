@@ -3,7 +3,7 @@
 // searches while empty. Go-to scopes select a change and leave the graph alone; filter scopes redraw it — a typed search runs in all().
 // Also the kit's revset evaluation: built-ins, rule-based configurations and typed searches ("q:{…}").
 (() => {
-const { GraphSearch, SearchMenu, SearchPopover, SearchGroup, SearchRow, SearchMatch, SearchTag, SearchAvatar, AtBadge, ChangeId, RevsetDialog } = window.ZanshinDesignSystem_a33847;
+const { GraphSearch, SearchMenu, SearchPopover, SearchGroup, SearchRow, SearchMatch, SearchTag, SearchAvatar, AtBadge, ChangeId, RevsetDialog, Icon } = window.ZanshinDesignSystem_a33847;
 
 // ---------- revsets ----------
 const zkGlob = (p, path) => new RegExp("^" + String(p).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\u0000").replace(/\*/g, path ? "[^/]*" : ".*").replace(/\u0000/g, ".*").replace(/\?/g, ".") + "$");
@@ -61,7 +61,8 @@ function buildIndex(all) {
   all.forEach((c) => {
     if (c.author) authors.add(c.author);
     (c.files || []).forEach(({ path }) => { paths.add(path); const seg = path.split("/"); for (let i = 1; i < seg.length; i++) dirs.add(seg.slice(0, i).join("/") + "/"); });
-    (c.bookmarks || []).forEach((b) => bms.push({ name: b.name, c }));
+    // the tag of a bookmark's name, which jj reads the name as
+    (c.bookmarks || []).forEach((b) => bms.push({ name: b.name, c, tag: all.find((t) => (t.tags || []).includes(b.name)) }));
   });
   return { commits: all, authors, paths, dirs, bms };
 }
@@ -83,7 +84,7 @@ function suggest(ix, scope, raw, me) {
     G.change.sort((a, b) => b.score - a.score || a.c.t - b.c.t);
   }
   if (want("bookmark")) {
-    ix.bms.forEach(({ name, c }) => { const r = at(name, q); if (r) G.bookmark.push({ key: "b:" + name, kind: "bookmark", name, c, r, go: c.id, score: r[0] === 0 ? 86 : wordAt(name, r[0]) ? 74 : 60 }); });
+    ix.bms.forEach(({ name, c, tag }) => { const r = at(name, q); if (r) G.bookmark.push({ key: "b:" + name, kind: "bookmark", name, c, tag, r, go: c.id, score: r[0] === 0 ? 86 : wordAt(name, r[0]) ? 74 : 60 }); });
     G.bookmark.sort((a, b) => b.score - a.score || a.name.length - b.name.length);
   }
   if (want("author")) {
@@ -227,6 +228,12 @@ function ZKSearch({ D, revset, setRevset, home, configs, changes, visible, size,
   };
 
   const notInView = (c) => c && !visible.has(c.id) && <SearchTag>not in view</SearchTag>;
+  // as the ref tree's bookmark row: jj new <name> starts on the tag's commit
+  const tagTwin = (r) => {
+    if (!r.tag) return null;
+    const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + r.tag.id + ".";
+    return <span className="zk-rt-warn" role="img" title={w} aria-label={w}><Icon name="tag" size="sm"/></span>;
+  };
   const row = (r, i) => {
     const p = { key: r.key, id: "zs-gs-pop-" + i, "data-i": i, active: i === hiN, onClick: () => pick(r) };
     if (r.kind === "change") {
@@ -236,7 +243,7 @@ function ZKSearch({ D, revset, setRevset, home, configs, changes, visible, size,
         label={r.how === "subject" ? <SearchMatch text={c.subject} match={r.r}/> : c.subject || "(no description set)"}
         meta={<>{notInView(c)}<span>{(c.author || "").split(" ")[0]}{c.date ? " · " + c.date : ""}</span></>}/>;
     }
-    if (r.kind === "bookmark") return <SearchRow {...p} icon="bookmark" label={<SearchMatch text={r.name} match={r.r}/>} meta={<>{notInView(r.c)}<ChangeId id={r.c.id} length={8}/></>}/>;
+    if (r.kind === "bookmark") return <SearchRow {...p} icon="bookmark" label={<SearchMatch text={r.name} match={r.r}/>} meta={<>{notInView(r.c)}{tagTwin(r)}<ChangeId id={r.c.id} length={8}/></>}/>;
     if (r.kind === "author") return <SearchRow {...p} icon={<SearchAvatar name={r.name}/>} label={<SearchMatch text={r.name} match={r.r}/>} after={r.me && <SearchTag>you · mine()</SearchTag>} meta={nLabel(r.n)}/>;
     if (r.kind === "contains") return <SearchRow {...p} icon="user" label="Authors containing" quote={r.v} meta={nLabel(r.n)}/>;
     if (r.kind === "dir" || r.kind === "path") return <SearchRow {...p} icon={r.kind === "dir" ? "folder" : "file"} mono label={<SearchMatch text={r.p} match={r.r} split={r.split}/>} meta={nLabel(r.n)}/>;

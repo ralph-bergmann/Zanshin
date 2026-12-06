@@ -14,6 +14,7 @@ import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_remote_sync.dart';
+import '../../helpers/fake_undo_timeline.dart' show testOperation, testRoot;
 import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
@@ -696,11 +697,25 @@ void main() {
     actions.skippedRebases = 0;
     await run(tester, const GraphRebase(source: <String>[_a], onto: <String>[_c]));
     expect(text(tester), 'Nothing changed.', reason: 'jj prints the count only when it is not 0');
-    await tester.runAsync(() => model.restoreOperation('1a2b3c4d5e6f'));
+    await tester.runAsync(() => model.restoreOperation(_restoreTarget('describe commit x\nmore')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(text(tester), 'Restored to operation: 1a2b3c4d5e6f\nNothing changed.');
+    expect(
+      text(tester),
+      'Restored to operation: 1a2b3c4d5e6f (2026-01-02 03:04:05) describe commit x\nNothing changed.',
+    );
     expect(buttons(tester), isEmpty);
+  });
+
+  toastTest('an abandon of hidden commits only shows both lines of the CLI', (tester) async {
+    actions
+      ..noOp = true
+      ..skippedHidden = 2;
+    await run(tester, const GraphAbandon(<String>[_a]));
+    expect(text(tester), 'Skipping 2 revisions that are already hidden.\nNo revisions to abandon.');
+    actions.skippedHidden = 0;
+    await run(tester, const GraphAbandon(<String>[_a]));
+    expect(text(tester), 'No revisions to abandon.', reason: 'jj prints the count only when it is not 0');
   });
 
   toastTest('a late Redo after a foreign operation says nothing was redone', (tester) async {
@@ -784,7 +799,7 @@ void main() {
   });
 
   toastTest('the Undo Timeline: an undo of a logged operation reads "Undid ‹args› · Redo"; a restore "Restored to '
-      'operation: ‹id›" with Undo', (tester) async {
+      'operation: ‹op summary›" with Undo', (tester) async {
     await tester.runAsync(
       () => model.undoOperation(
         'op0',
@@ -818,13 +833,31 @@ void main() {
       reason: "the op log's full change id, cut as the graph shows it",
     );
 
-    await tester.runAsync(() => model.restoreOperation('1a2b3c4d5e6f'));
+    await tester.runAsync(() => model.restoreOperation(_restoreTarget('')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(text(tester), 'Restored to operation: 1a2b3c4d5e6f');
+    expect(text(tester), 'Restored to operation: 1a2b3c4d5e6f (2026-01-02 03:04:05)', reason: 'no description');
     expect(buttons(tester), <String>['Undo']);
+
+    await tester.runAsync(() => model.restoreOperation(_restoreTarget('describe commit y\r\nmore')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      text(tester),
+      'Restored to operation: 1a2b3c4d5e6f (2026-01-02 03:04:05) describe commit y',
+      reason: "jj's first_line() ends a line at CRLF too",
+    );
+
+    await tester.runAsync(() => model.restoreOperation(testRoot()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(text(tester), 'Restored to operation: 000000000000 root()');
   });
 }
+
+/// An operation to restore to that ended at 2026-01-02 03:04:05 local time, described [description].
+Operation _restoreTarget(String description) =>
+    testOperation(0, now: DateTime(2026, 1, 2, 3, 4, 5), description: description);
 
 /// A fake port: each run writes operation `op<n>` (the head follows) with [born], [abandoned], [warnings] and [at],
 /// or nothing ([noOp]), or throws [refuse].
@@ -843,6 +876,9 @@ class _Actions implements GraphActions {
 
   /// The commits a rebase left in place; as `zanshin-jj`, only a rebase counts them.
   var skippedRebases = 0;
+
+  /// The hidden commits an abandon skipped; as `zanshin-jj`, only an abandon counts them.
+  var skippedHidden = 0;
 
   @override
   Future<String> headOpId() async => head;
@@ -865,6 +901,7 @@ class _Actions implements GraphActions {
       finish: null,
       warnings: warnings,
       skippedRebases: action is GraphRebase ? skippedRebases : 0,
+      skippedHidden: action is GraphAbandon ? skippedHidden : 0,
     );
   }
 

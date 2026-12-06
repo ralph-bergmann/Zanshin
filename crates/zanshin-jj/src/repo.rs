@@ -1704,7 +1704,9 @@ impl Repo {
     /// bookmarks that pointed only at the abandoned commits (FR-JJ-10a). If `@` itself
     /// is among `change_ids`, jj-lib creates a fresh empty commit at the (merged)
     /// parent(s) and repoints the working copy at it automatically — its change id is
-    /// reported in the result's `new_change_ids`.
+    /// reported in the result's `new_change_ids`. A target that is already hidden (named by its
+    /// commit id) is skipped and counted in `skipped_hidden`, as `jj abandon` skips it; when
+    /// every target is hidden, no operation is written.
     ///
     /// # Errors
     ///

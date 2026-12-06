@@ -1749,7 +1749,7 @@ class _ChangeRowMain extends StatelessWidget {
 }
 
 /// A bookmark or tag row's content: its name ("untracked" on an untracked remote ref); "not in view", its buttons
-/// on the button row, and its target's change id.
+/// on the button row, the warn tag glyph when a tag shares a bookmark's name, and its target's change id.
 class _BookmarkRowContent extends StatelessWidget {
   const _BookmarkRowContent({required this.field, required this.row, required this.index, required this.base});
 
@@ -1785,6 +1785,22 @@ class _BookmarkRowContent extends StatelessWidget {
         if (change == null || !change.inView) _Tag(s.graphSearchNotInView),
         if (i == field._buttonRow && (row.trackAction != null || row.newAction != null))
           _RefButtons(field: field, row: row, index: i),
+        if (ref?.tagTwin case final GraphSearchTagTwin twin)
+          ZsTooltip(
+            message: s.bookmarksTagTwin(name, twin.shortId),
+            // The row's VoiceOver label reads the sentence, not the glyph.
+            child: Semantics(
+              label: s.bookmarksTagTwin(name, twin.shortId),
+              child: ExcludeSemantics(
+                child: ZanshinIcon(
+                  ZI.tag,
+                  size: ZsIconSize.sm,
+                  color: colors.warn,
+                  key: ValueKey<String>('graph-search-tag-$i'),
+                ),
+              ),
+            ),
+          ),
         _ChangeId(key, change?.prefixLength ?? 2, small: true),
       ],
     );

@@ -188,6 +188,7 @@ fn sample_mutation_result() -> zanshin_jj::MutationResult {
         working_copy_change_id: Some(zanshin_jj::ChangeId(String::new())),
         finish: Some(sample_finish_facts()),
         skipped_rebases: 1,
+        skipped_hidden: 1,
     }
 }
 
@@ -1274,6 +1275,7 @@ fn workspace_add_update_stale_surface_resolves() {
             working_copy_change_id: Some(zanshin_jj::ChangeId("w".to_owned())),
             finish: None,
             skipped_rebases: 0,
+            skipped_hidden: 0,
         },
         workspace_name: "ws2".to_owned(),
         workspace_root: std::path::PathBuf::from("/ws2"),
@@ -1444,6 +1446,7 @@ fn squash_split_surface_resolves() {
             working_copy_change_id: Some(id("w")),
             finish: None,
             skipped_rebases: 0,
+            skipped_hidden: 0,
         },
         selected_change_id: id("s"),
         remaining_change_id: id("n"),
@@ -1546,6 +1549,7 @@ fn simplify_parents_surface_resolves() {
             working_copy_change_id: None,
             finish: None,
             skipped_rebases: 0,
+            skipped_hidden: 0,
         },
         num_target_commits: 3,
         num_simplified_commits: 1,
@@ -1622,6 +1626,7 @@ fn metaedit_duplicate_fix_surface_resolves() {
             working_copy_change_id: Some(id("w")),
             finish: None,
             skipped_rebases: 0,
+            skipped_hidden: 0,
         },
         num_fixed_commits: 1,
         num_checked_commits: 2,

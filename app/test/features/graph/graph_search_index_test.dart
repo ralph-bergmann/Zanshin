@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart' show GraphNew;
 import 'package:zanshin/src/features/graph/graph_search_index.dart';
 import 'package:zanshin/src/features/graph/graph_shown_view.dart';
+import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../../helpers/fake_graph_search_source.dart';
+import '../../helpers/recorded_fixture_layout.dart';
 
 void main() {
   group('prefixes', () {
@@ -106,6 +109,89 @@ void main() {
     );
     expect(index.bookmarks.map((r) => r.display), <String>['main', 'dev', 'dev@origin', 'rel@origin']);
     expect(index.tags.map((r) => r.display), <String>['v1']);
+  });
+
+  group('a ref on a card of the real-shapes layout', () {
+    final RecordedGraphLayout shapes = recordedFixtureLayout('real-shapes');
+    final nodes = <int>[for (var node = 0; node < shapes.nodeCount; node++) node];
+    // The divergent change's second card: its change id alone names no card.
+    final int divergent = nodes.where(shapes.isDivergent).elementAt(1);
+    // c3 holds the bookmark v1, c1 the tag v1.
+    final int bookmarkV1 = nodes.singleWhere((n) => shapes.refsOf(n).any((r) => r.name == 'v1' && r.remote == null));
+    final int tagV1 = nodes.singleWhere((n) => shapes.tagsOf(n).any((r) => r.name == 'v1'));
+    Bookmark bookmarkOn(String name, int node, {BookmarkKind kind = const LocalBookmark()}) => Bookmark(
+      name: name,
+      target: shapes.changeIdOf(node),
+      targetCommitId: shapes.commitIdOf(node),
+      kind: kind,
+      conflicted: false,
+      synced: kind is LocalBookmark,
+    );
+    Tag tagOn(String name, int node, {bool conflicted = false, TagKind kind = const LocalTag()}) => Tag(
+      name: name,
+      target: shapes.changeIdOf(node),
+      targetCommitId: shapes.commitIdOf(node),
+      kind: kind,
+      conflicted: conflicted,
+      synced: kind is LocalTag,
+    );
+    GraphBookmarkRow row(GraphSearchIndex index, String name, [GraphSearchScope scope = GraphSearchScope.bookmark]) =>
+        suggestGraphSearch(index, scope, name).rows.whereType<GraphBookmarkRow>().first;
+
+    test('a bookmark on the second card of a divergent change keys that card; New starts there', () {
+      final index = GraphSearchIndex.build(layout: shapes, bookmarks: <Bookmark>[bookmarkOn('again', divergent)]);
+      expect(index.bookmarks.single.key, shapes.keyOf(divergent));
+      expect(row(index, 'again').newAction!.pendingKeys, <String>{shapes.keyOf(divergent)});
+    });
+
+    test("a bookmark whose name a tag shares knows the tag's card; New starts on the tag's commit", () {
+      final index = GraphSearchIndex.build(
+        layout: shapes,
+        bookmarks: <Bookmark>[bookmarkOn('v1', bookmarkV1)],
+        tags: <Tag>[tagOn('v1', tagV1)],
+      );
+      expect(index.bookmarks.single.tagTwin, (key: shapes.keyOf(tagV1), shortId: 'pxnqtknr'));
+      expect(index.tags.single.tagTwin, isNull, reason: 'a tag ref has no twin');
+      final GraphNew add = row(index, 'v1').newAction!;
+      expect(add.command, 'jj new v1');
+      expect(add.pendingKeys, <String>{shapes.keyOf(tagV1)});
+    });
+
+    test('a conflicted tag gives no twin: jj refuses it as a revision', () {
+      final index = GraphSearchIndex.build(
+        layout: shapes,
+        bookmarks: <Bookmark>[bookmarkOn('v1', bookmarkV1)],
+        tags: <Tag>[tagOn('v1', tagV1, conflicted: true)],
+      );
+      expect(index.bookmarks.single.tagTwin, isNull);
+      expect(row(index, 'v1').newAction!.pendingKeys, <String>{shapes.keyOf(bookmarkV1)});
+    });
+
+    test('a remote bookmark has no twin in a local tag of its name; New starts on its own card', () {
+      final index = GraphSearchIndex.build(
+        layout: shapes,
+        bookmarks: <Bookmark>[bookmarkOn('v1', bookmarkV1, kind: const RemoteBookmark('origin', tracked: true))],
+        tags: <Tag>[tagOn('v1', tagV1)],
+      );
+      expect(index.bookmarks.single.tagTwin, isNull);
+      expect(row(index, 'v1@origin').newAction!.pendingKeys, <String>{shapes.keyOf(bookmarkV1)});
+    });
+
+    test("a remote bookmark knows the tag of its name on its remote; New starts on the tag's card", () {
+      final index = GraphSearchIndex.build(
+        layout: shapes,
+        bookmarks: <Bookmark>[bookmarkOn('v1', bookmarkV1, kind: const RemoteBookmark('origin', tracked: true))],
+        tags: <Tag>[tagOn('v1', tagV1, kind: const RemoteTag('origin', tracked: true))],
+      );
+      expect(index.bookmarks.single.tagTwin, (key: shapes.keyOf(tagV1), shortId: 'pxnqtknr'));
+      expect(row(index, 'v1@origin').newAction!.pendingKeys, <String>{shapes.keyOf(tagV1)});
+    });
+
+    test('a tag on the second card of a divergent change keys that card; New starts there', () {
+      final index = GraphSearchIndex.build(layout: shapes, tags: <Tag>[tagOn('again', divergent)]);
+      expect(index.tags.single.key, shapes.keyOf(divergent));
+      expect(row(index, 'again', GraphSearchScope.tag).newAction!.pendingKeys, <String>{shapes.keyOf(divergent)});
+    });
   });
 
   group('Story 10.47: tags and the actions of a ref row', () {

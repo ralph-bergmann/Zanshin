@@ -256,8 +256,7 @@ class _UndoTimelinePanelController extends ChangeNotifier {
   }
 
   /// Restore to here: `jj op restore` of [operation] through [actions].
-  void restore(Operation operation, UndoTimelineActions actions) =>
-      unawaited(actions.restoreOperation(shortOperationId(operation.id)));
+  void restore(Operation operation, UndoTimelineActions actions) => unawaited(actions.restoreOperation(operation));
 
   @override
   void dispose() {
@@ -558,7 +557,7 @@ class _OperationButtons extends StatelessWidget {
           _Action(
             label: strings.undoTimelineRestore,
             sentence: strings.tipRestoreOperation,
-            command: GraphOpRestore(short).command,
+            command: GraphOpRestore(operation).command,
             identifier: 'undo-timeline-restore-$n',
             reason: runner,
             onPressed: () => panel.restore(operation, actions!),

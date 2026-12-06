@@ -75,6 +75,48 @@ const UNRESOLVABLE_TRUNK: &[Step] = &[Step::Jj(&[
 /// How both repos are created; the CLI's default is colocated.
 pub const GIT_INIT: &[&str] = &["git", "init"];
 
+/// A commit described "H" on C, then abandoned: hidden, and `@` a new empty commit on C.
+const HIDDEN_H: &[Step] = &[Step::Jj(&["new", "-m", "H"]), Step::Jj(&["abandon"])];
+
+/// The hidden H of [`HIDDEN_H`], named through the operation before its abandon.
+const AT_OPERATION_H: &str = r#"at_operation(@-, subject(exact:"H"))"#;
+
+/// The commit id of [`AT_OPERATION_H`], as a target id for `zanshin-jj`.
+fn hidden_h(repo: &mut zanshin_jj::Repo) -> zanshin_jj::ChangeId {
+    let mut found = None;
+    let _ = repo
+        .eval_revset(AT_OPERATION_H, |change| {
+            found = Some(change.commit_id.0);
+            std::ops::ControlFlow::Break(())
+        })
+        .expect("H resolves at the operation before its abandon");
+    let _ = repo.take_warnings();
+    zanshin_jj::ChangeId(found.expect("H exists there"))
+}
+
+/// `Repo::abandon`'s outcome, its value the number of hidden targets it skipped.
+fn abandon_skipped_outcome(
+    repo: &mut zanshin_jj::Repo,
+    result: &Result<zanshin_jj::MutationResult, zanshin_jj::MutateError>,
+) -> Outcome {
+    Outcome {
+        value: result.as_ref().ok().map(|r| r.skipped_hidden.to_string()),
+        ..zanshin_outcome(repo, result)
+    }
+}
+
+/// The n of the CLI's "Skipping {n} revisions that are already hidden." line, 0 without it.
+fn cli_skipped_hidden(run: &CliRun) -> String {
+    run.stderr
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("Skipping ")?
+                .strip_suffix(" revisions that are already hidden.")
+        })
+        .unwrap_or("0")
+        .to_owned()
+}
+
 /// The revset `abandon_relative_date_pinned_timestamp` abandons.
 const PINNED_RELATIVE_DATE: &str = r#"author_date(before:"1 day ago") ~ root()"#;
 
@@ -1003,6 +1045,34 @@ pub fn scenarios() -> Vec<Scenario> {
                 ]
             },
         ),
+        // A target that is already hidden is skipped, as `jj abandon` skips it
+        // (`cli/src/commands/abandon.rs:84-111` @ v0.48.0); with nothing left, no operation.
+        Scenario {
+            setup: HIDDEN_H,
+            cli_value: Some(cli_skipped_hidden),
+            ..simple(
+                "abandon_hidden_only",
+                |repo, _, _| {
+                    let h = hidden_h(repo);
+                    let result = repo.abandon(&[h]);
+                    abandon_skipped_outcome(repo, &result)
+                },
+                |_| args(&["abandon", AT_OPERATION_H]),
+            )
+        },
+        Scenario {
+            setup: HIDDEN_H,
+            cli_value: Some(cli_skipped_hidden),
+            ..simple(
+                "abandon_hidden_with_visible",
+                |repo, _, s| {
+                    let h = hidden_h(repo);
+                    let result = repo.abandon(&[h, s.change("B")]);
+                    abandon_skipped_outcome(repo, &result)
+                },
+                |s| vec!["abandon".to_owned(), AT_OPERATION_H.to_owned(), s.change_arg("B")],
+            )
+        },
         // A relative date revset resolves against `debug.commit-timestamp` when it is set, as the
         // CLI's `revset_parse_context` does: "1 day ago" is a day before the pinned E, so only D
         // (pinned a month earlier) matches, not E or the BASE commits authored today.

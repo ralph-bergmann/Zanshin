@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
@@ -788,11 +790,14 @@ final class GraphLoggedOperation extends GraphAction {
 
 /// `jj op restore <operation>` (Story 9.12), with the CLI's defaults.
 final class GraphOpRestore extends GraphAction {
-  /// Restores the repository to [operation].
-  const GraphOpRestore(this.operation);
+  /// Restores the repository to [op].
+  const GraphOpRestore(this.op);
+
+  /// The operation, as the op log lists it: its toast shows the CLI's summary of it.
+  final Operation op;
 
   /// The operation id, as jj's 12-hex short id.
-  final String operation;
+  String get operation => shortOperationId(op.id);
 
   @override
   String get command => _jj(<String>['op', 'restore', operation]); // l10n-ignore: jj command
@@ -800,6 +805,9 @@ final class GraphOpRestore extends GraphAction {
   @override
   Set<String> get pendingKeys => const <String>{};
 }
+
+/// [id] as jj shows and takes an operation id: its first 12 hex digits (`format_short_operation_id`).
+String shortOperationId(String id) => id.substring(0, math.min(12, id.length));
 
 /// `jj op show <operation>`, as the Undo Timeline's disabled Show changes names it (Story 11.9).
 String jjOpShowCommand(String operation) => _jj(<String>['op', 'show', operation]); // l10n-ignore: jj command

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import 'graph_actions.dart';
+import 'graph_card.dart' show graphShortIdOf;
 import 'graph_content.dart';
 import 'graph_layout.dart';
 import 'graph_shown_view.dart';
@@ -40,10 +41,11 @@ class GraphSearchIndex {
   }) {
     final Map<String, GraphSearchChange> changes = _shownChanges(layout, content);
     _mergeFound(changes, found);
+    final cards = _RefCards(layout);
     return GraphSearchIndex(
       changes: changes.values.toList(),
-      bookmarks: _bookmarkRefs(bookmarks),
-      tags: _tagRefs(tags),
+      bookmarks: _bookmarkRefs(bookmarks, tags, cards),
+      tags: _tagRefs(tags, cards),
       authors: _authors(changes.values),
       paths: paths,
       userEmail: userEmail,
@@ -108,29 +110,40 @@ class GraphSearchIndex {
     return authors;
   }
 
-  /// The rows of [bookmarks].
-  static List<GraphSearchRef> _bookmarkRefs(List<Bookmark> bookmarks) => _refs(<GraphSearchRef?>[
-    for (final Bookmark b in bookmarks)
-      if (b.target case final String target)
-        switch (b.kind) {
-          RemoteBookmark(:final String remoteName, :final bool tracked) =>
-            remoteName == _gitRemote || b.synced
-                ? null
-                : GraphSearchRef(b.name, target, remote: remoteName, tracked: tracked),
-          LocalBookmark() => GraphSearchRef(b.name, target),
-        },
-  ]);
+  /// The rows of [bookmarks], each with the tag of [tags] that shares its name.
+  static List<GraphSearchRef> _bookmarkRefs(List<Bookmark> bookmarks, List<Tag> tags, _RefCards cards) =>
+      _refs(<GraphSearchRef?>[
+        for (final Bookmark b in bookmarks)
+          if (b.target case final String target)
+            switch (b.kind) {
+              RemoteBookmark(:final String remoteName, :final bool tracked) =>
+                remoteName == _gitRemote || b.synced
+                    ? null
+                    : GraphSearchRef(
+                        b.name,
+                        cards.key(target, b.targetCommitId),
+                        remote: remoteName,
+                        tracked: tracked,
+                        tagTwin: cards.tagTwin(tags, b.name, remoteName),
+                      ),
+              LocalBookmark() => GraphSearchRef(
+                b.name,
+                cards.key(target, b.targetCommitId),
+                tagTwin: cards.tagTwin(tags, b.name, null),
+              ),
+            },
+      ]);
 
   /// The rows of [tags].
-  static List<GraphSearchRef> _tagRefs(List<Tag> tags) => _refs(<GraphSearchRef?>[
+  static List<GraphSearchRef> _tagRefs(List<Tag> tags, _RefCards cards) => _refs(<GraphSearchRef?>[
     for (final Tag t in tags)
       if (t.target case final String target)
         switch (t.kind) {
           RemoteTag(:final String remoteName, :final bool tracked) =>
             remoteName == _gitRemote || t.synced
                 ? null
-                : GraphSearchRef(t.name, target, remote: remoteName, tracked: tracked),
-          LocalTag() => GraphSearchRef(t.name, target),
+                : GraphSearchRef(t.name, cards.key(target, t.targetCommitId), remote: remoteName, tracked: tracked),
+          LocalTag() => GraphSearchRef(t.name, cards.key(target, t.targetCommitId)),
         },
   ]);
 
@@ -221,17 +234,65 @@ class GraphSearchChange {
 /// its rows are left out, as the Bookmarks view leaves them out.
 const _gitRemote = 'git'; // l10n-ignore: jj's remote name
 
+/// The cards of [layout] that refs sit on, found by commit id: a divergent change has a card per commit, so only the
+/// commit id finds the one a ref names.
+class _RefCards {
+  _RefCards(this.layout)
+    : _nodes = <String, int>{
+        if (layout != null)
+          for (var node = 0; node < layout.nodeCount; node++)
+            if (!layout.isStackNode(node)) layout.commitIdOf(node): node,
+      };
+
+  final GraphLayout? layout;
+  final Map<String, int> _nodes;
+
+  /// The layout key of the card of [commitId]; [changeId] when the layout lacks it.
+  String key(String changeId, String? commitId) => switch (_nodes[commitId]) {
+    final int node => layout!.keyOf(node),
+    null => changeId,
+  };
+
+  /// The tag of [tags] named [name] on [remote] (null: a local tag), as the Bookmarks view finds it; null without one,
+  /// or when it has no target or a conflicted one (jj refuses a conflicted tag as a revision, v0.48.0
+  /// `lib/src/revset.rs` `to_resolved_ref`).
+  GraphSearchTagTwin? tagTwin(List<Tag> tags, String name, String? remote) {
+    for (final tag in tags) {
+      final String? tagRemote = switch (tag.kind) {
+        RemoteTag(:final String remoteName) => remoteName,
+        LocalTag() => null,
+      };
+      if (tag.name != name || tagRemote != remote) {
+        continue;
+      }
+      final String? changeId = tag.target;
+      if (changeId == null || tag.conflicted) {
+        return null;
+      }
+      final int? node = _nodes[tag.targetCommitId];
+      final String key = this.key(changeId, tag.targetCommitId);
+      final int prefix = node == null ? 2 : layout!.changeIdPrefixLengthOf(node);
+      return (key: key, shortId: graphShortIdOf(key: key, changeId: changeId, prefix: prefix));
+    }
+    return null;
+  }
+}
+
+/// The tag that shares a bookmark's name, which jj reads the name as: the layout `key` of the tag's commit and its id
+/// as the graph shows it ([graphShortIdOf]).
+typedef GraphSearchTagTwin = ({String key, String shortId});
+
 /// A bookmark or tag the search can go to (Story 10.47): its bare [name], its target's [key], its [remote] (null for
-/// the local ref) and whether a remote ref is [tracked].
+/// the local ref), whether a remote ref is [tracked] and, for a bookmark, its [tagTwin].
 @immutable
 class GraphSearchRef {
   /// A ref.
-  const GraphSearchRef(this.name, this.key, {this.remote, this.tracked = true});
+  const GraphSearchRef(this.name, this.key, {this.remote, this.tracked = true, this.tagTwin});
 
   /// The ref's name, without the remote.
   final String name;
 
-  /// Its target's key.
+  /// The layout key of its target commit's card; the target's change id when the layout lacks that commit.
   final String key;
 
   /// The remote, or null for the local ref.
@@ -240,6 +301,10 @@ class GraphSearchRef {
   /// Whether a remote ref is tracked; true for a local one.
   final bool tracked;
 
+  /// The tag of a bookmark's name and remote, where `jj new <name>` starts; null without one, for a conflicted one and
+  /// for a tag ref.
+  final GraphSearchTagTwin? tagTwin;
+
   /// How the search shows it: `name`, or `name@remote`.
   String get display => switch (remote) {
     final String remote => '$name@$remote', // l10n-ignore: jj's symbol
@@ -247,7 +312,7 @@ class GraphSearchRef {
   };
 
   @override
-  int get hashCode => Object.hash(name, key, remote, tracked);
+  int get hashCode => Object.hash(name, key, remote, tracked, tagTwin);
 
   @override
   bool operator ==(Object other) =>
@@ -255,10 +320,12 @@ class GraphSearchRef {
       other.name == name &&
       other.key == key &&
       other.remote == remote &&
-      other.tracked == tracked;
+      other.tracked == tracked &&
+      other.tagTwin == tagTwin;
 
   @override
-  String toString() => 'GraphSearchRef($display → $key${tracked ? '' : ', untracked'})';
+  String toString() =>
+      'GraphSearchRef($display → $key${tracked ? '' : ', untracked'}${tagTwin == null ? '' : ', tag $tagTwin'})';
 }
 
 /// How a change row matched.
@@ -370,9 +437,8 @@ final class GraphBookmarkRow extends GraphSearchRow {
           null => revsetSymbol(ref.name),
         },
       ],
-      // shortcut: the target's change id; a divergent target's nodes are keyed by commit id, so its pending card and
-      // selection follow miss — resolve the layout key as the Bookmarks view does if that case matters.
-      revsetTarget: key,
+      // jj reads a name a tag shares as the tag.
+      revsetTarget: ref.tagTwin?.key ?? key,
     ),
     null => null,
   };

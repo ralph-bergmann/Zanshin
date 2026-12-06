@@ -16,6 +16,7 @@ import 'package:zanshin/src/features/graph/graph_viewport.dart' show GraphReveal
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+import '../../helpers/fake_undo_timeline.dart' show testOperation;
 import '../../helpers/recorded_fixture_layout.dart';
 import '../../helpers/scripted_graph_source.dart';
 import 'graph_harness.dart';
@@ -1479,7 +1480,7 @@ void main() {
     test('restoreOperation runs jj op restore of the id, undoable', () {
       fakeAsync((async) {
         final GraphViewModel model = start(async, actions: actions);
-        unawaited(model.restoreOperation('1a2b3c4d5e6f'));
+        unawaited(model.restoreOperation(testOperation(0, now: DateTime(2026))));
         async.flushMicrotasks();
         expect(
           actions.ran.single,

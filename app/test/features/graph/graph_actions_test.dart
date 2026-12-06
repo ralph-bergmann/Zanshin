@@ -34,6 +34,7 @@ import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsMenuItem, ZsTooltip;
 
 import '../../helpers/fake_projects_environment.dart';
+import '../../helpers/fake_undo_timeline.dart' show testOperation;
 import '../../helpers/icon_registry.dart';
 import '../../helpers/pinned_jj_config.dart';
 import '../../helpers/shell_host.dart';
@@ -1515,7 +1516,7 @@ void main() {
     }
 
     test(
-      'the Undo Timeline: undoOperation undoes the logged head, restoreOperation restores by the short id',
+      'the Undo Timeline: undoOperation undoes the logged head, restoreOperation restores a logged operation',
       () async {
         final (ProjectRepo repo, GraphViewModel model, String first, _) = await setUpRepo('timeline');
         final source = RepoUndoTimelineSource(repo);
@@ -1527,7 +1528,7 @@ void main() {
         expect(await descriptionOf(repo, first), isEmpty);
 
         expect(await model.run(GraphDescribe(first, 'again')), done);
-        expect(await model.restoreOperation(shortOperationId(before.id)), done);
+        expect(await model.restoreOperation(before), done);
         expect(await descriptionOf(repo, first), isEmpty);
         expect(
           () => RepoGraphActions(repo).run(const GraphLoggedOperation('ff', 'x')),
@@ -1979,7 +1980,7 @@ void main() {
       expect(const GraphTagSet(<String>['v1']).pendingKeys, isEmpty);
       expect(const GraphUndo(GraphEdit('k')).command, 'jj undo');
       expect(const GraphRedo(GraphEdit('k')).command, 'jj redo');
-      expect(const GraphOpRestore('1a2b3c4d5e6f').command, 'jj op restore 1a2b3c4d5e6f');
+      expect(GraphOpRestore(testOperation(0, now: DateTime(2026))).command, 'jj op restore 1a2b3c4d5e6f');
       expect(jjOpShowCommand('1a2b3c4d5e6f'), 'jj op show 1a2b3c4d5e6f');
       expect(const GraphLoggedOperation('ff', 'new empty commit', args: 'jj new main').command, 'jj new main');
       expect(const GraphLoggedOperation('ff', 'new empty commit').command, 'new empty commit');

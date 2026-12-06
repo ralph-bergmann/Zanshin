@@ -895,6 +895,7 @@ pub(crate) fn build_mutation_result<'a>(
             finish: finish_off,
             committed: r.committed,
             skipped_rebases: r.skipped_rebases,
+            skipped_hidden: r.skipped_hidden,
         },
     )
 }
@@ -1765,6 +1766,7 @@ mod tests {
             ],
             working_copy_change_id: Some(zanshin_jj::ChangeId("qpvuntsm".to_owned())),
             skipped_rebases: 3,
+            skipped_hidden: 2,
         };
         let buf = ok_mutation_result(&r, &CallReport::default());
         let env = verified_envelope(&buf);
@@ -1777,6 +1779,7 @@ mod tests {
         assert_eq!(mr.new_op_id(), Some("abc123"));
         assert!(mr.committed());
         assert_eq!(mr.skipped_rebases(), 3);
+        assert_eq!(mr.skipped_hidden(), 2);
         assert_eq!(
             mr.new_change_ids().map(|v| v.iter().collect::<Vec<_>>()),
             Some(vec!["qpvuntsm"])
@@ -2084,6 +2087,7 @@ mod tests {
             abandoned_change_ids: Vec::new(),
             working_copy_change_id: Some(zanshin_jj::ChangeId("qpvuntsm".to_owned())),
             skipped_rebases: 0,
+            skipped_hidden: 0,
         }
     }
 

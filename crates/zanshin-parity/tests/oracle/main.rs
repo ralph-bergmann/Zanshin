@@ -77,6 +77,8 @@ parity!(
     abandon_wc => Done,
     abandon_several_ancestor_first => Done,
     abandon_several_named_twice => Done,
+    abandon_hidden_only => NoOp,
+    abandon_hidden_with_visible => Done,
     abandon_relative_date_pinned_timestamp => Done,
     edit_parent => Done,
     edit_wc => NoOp,
@@ -637,7 +639,7 @@ fn assert_one_test_per_scenario(tests: &[&str], defined: &[&str]) {
 fn every_scenario_has_a_test() {
     let tests: Vec<&str> = SCENARIO_IDS.iter().map(|(id, _)| *id).collect();
     assert_one_test_per_scenario(&tests, &defined_id_list());
-    assert_eq!(SCENARIO_IDS.len(), 543);
+    assert_eq!(SCENARIO_IDS.len(), 545);
 }
 
 #[test]

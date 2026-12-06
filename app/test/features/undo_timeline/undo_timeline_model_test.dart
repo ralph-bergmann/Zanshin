@@ -4,7 +4,8 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/features/graph/graph_actions.dart' show GraphLoggedOperation, operationArgs;
+import 'package:zanshin/src/features/graph/graph_actions.dart'
+    show GraphLoggedOperation, operationArgs, shortOperationId;
 import 'package:zanshin/src/features/undo_timeline/undo_timeline_model.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 

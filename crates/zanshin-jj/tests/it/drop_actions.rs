@@ -1513,3 +1513,17 @@ fn a_broken_commit_summary_refuses_the_immutable_rewrite_as_config() {
     );
     assert_eq!(head_op(&fx.root), before, "no operation");
 }
+
+/// A commit id a describe made hidden: `jj abandon` skips it and writes nothing, so the card's
+/// abandon row is a no-op, as the verb is.
+#[test]
+fn the_abandon_row_of_a_hidden_commit_id_is_a_no_op() {
+    let mut fx = base(None);
+    let hidden = ChangeId(hex(&fx.root, &fx.d));
+    fx.repo.describe(fx.d.clone(), "D again\n").expect("describe");
+    let actions = fx.repo.change_actions(&hidden).expect("change_actions");
+    assert_eq!(row(&actions.abandon), no_op());
+    let result = fx.repo.abandon(&[hidden]).expect("abandon");
+    assert!(!result.committed);
+    assert_eq!(result.skipped_hidden, 1);
+}

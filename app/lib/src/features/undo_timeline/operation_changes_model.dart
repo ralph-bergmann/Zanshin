@@ -18,13 +18,12 @@ import '../../l10n/strings.dart';
 import '../graph/file_mask_matcher.dart';
 import '../graph/file_masks_anchor.dart';
 import '../graph/file_masks_hint.dart';
-import '../graph/graph_actions.dart' show jjOpShowCommand;
+import '../graph/graph_actions.dart' show jjOpShowCommand, shortOperationId;
 import '../graph/inspector_check_reveal.dart';
 import '../graph/inspector_diff_view.dart';
 import '../graph/inspector_file_row.dart';
 import '../projects/project_repos.dart';
 import '../projects/projects_environment.dart';
-import 'undo_timeline_model.dart' show shortOperationId;
 
 part 'operation_changes_model.factory.dart';
 

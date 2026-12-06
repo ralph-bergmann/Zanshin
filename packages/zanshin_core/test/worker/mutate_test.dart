@@ -228,6 +228,22 @@ void main() {
       await handle.close();
     });
 
+    test('abandon_of_a_hidden_commit_id_skips_it_and_writes_nothing', () async {
+      final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
+      final String wc = (await handle.status()).workingCopyChangeId!;
+      final String hiddenCommitId = (await handle.getChange(wc)).commitId;
+      final MutationResult described = await handle.describe(changeId: wc, description: 'hides the old commit');
+
+      final MutationResult result = await handle.abandon([hiddenCommitId]);
+
+      expect(result.skippedHidden, 1);
+      expect(result.committed, isFalse, reason: 'jj abandon: "No revisions to abandon."');
+      expect(result.newOpId, described.newOpId);
+      expect(result.abandonedChangeIds, isEmpty);
+
+      await handle.close();
+    });
+
     test('undo_restores_the_previous_operation', () async {
       final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
       final WorkingCopyStatus status = await handle.status();

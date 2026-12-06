@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
@@ -207,9 +206,6 @@ class RepoUndoTimelineSource implements UndoTimelineSource {
   @override
   Future<List<Operation>> opLog({required int limit}) => _repo.handle.opLog(limit: limit);
 }
-
-/// [id] as jj shows and takes an operation id: its first 12 hex digits (`format_short_operation_id`).
-String shortOperationId(String id) => id.substring(0, math.min(12, id.length));
 
 // `UNDO_OP_DESC_PREFIX` / `REDO_OP_DESC_PREFIX`, `../jj` v0.46.0 cli/src/commands/{undo,redo}.rs.
 const _undoPrefix = 'undo: restore to operation '; // l10n-ignore: jj's description

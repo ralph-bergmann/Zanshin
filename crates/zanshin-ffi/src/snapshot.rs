@@ -227,6 +227,7 @@ mod tests {
                     abandoned_change_ids: Vec::new(),
                     working_copy_change_id: Some(ChangeId("qpvuntsm".to_owned())),
                     skipped_rebases: 0,
+                    skipped_hidden: 0,
                 },
                 changed_bookmarks: vec![GitRefUpdate {
                     name: "main".to_owned(),

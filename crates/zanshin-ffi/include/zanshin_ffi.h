@@ -3618,7 +3618,9 @@ ZanshinBuf *zanshin_edit(uint64_t handle,
  * Returns a `FlatBuffers` `Envelope` carrying a `MutationResult` payload on success.
  * If `@` itself is among `change_ids`, jj-lib creates a fresh empty commit at the
  * (merged) parent(s) and repoints the working copy at it automatically — its change
- * id is reported in `MutationResult.new_change_ids`.
+ * id is reported in `MutationResult.new_change_ids`. A target that is already hidden is
+ * skipped and counted in `MutationResult.skipped_hidden`; when every target is hidden, no
+ * operation is written (`committed` is `false`).
  *
  * # Errors
  * - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.

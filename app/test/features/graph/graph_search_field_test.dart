@@ -19,6 +19,7 @@ import 'package:zanshin/src/features/graph/graph_shown_view.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/shell/calm_controller.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
@@ -29,6 +30,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/fake_bookmark_list.dart' show RecordingGraphActions;
 import '../../helpers/fake_graph_search_source.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/recorded_fixture_layout.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import 'graph_harness.dart';
@@ -896,6 +898,65 @@ void main() {
       expect(find.byType(ZsFieldListRow), findsNothing);
       expect(tester.widget<TextField>(field).focusNode!.hasFocus, isFalse);
       expect(rig.model.selected, isNull, reason: 'not a pick');
+    });
+
+    _testWidgets('New on a bookmark row hangs on the card jj new starts from: a divergent change\'s second card, or '
+        'the card of the tag of its name, which the row hints at; the height stays', (tester) async {
+      final RecordedGraphLayout shapes = recordedFixtureLayout('real-shapes');
+      final rig = _Rig()..source.respond = (_) => shapes;
+      _rigs.add(rig);
+      useShellWindow(tester);
+      await tester.pumpWidget(rig.host());
+      await tester.pump();
+      final nodes = <int>[for (var node = 0; node < shapes.nodeCount; node++) node];
+      final int divergent = nodes.where(shapes.isDivergent).elementAt(1);
+      final int bookmarkV1 = nodes.singleWhere((n) => shapes.refsOf(n).any((r) => r.name == 'v1' && r.remote == null));
+      final int tagV1 = nodes.singleWhere((n) => shapes.tagsOf(n).any((r) => r.name == 'v1'));
+      Bookmark bookmarkOn(String name, int node) => Bookmark(
+        name: name,
+        target: shapes.changeIdOf(node),
+        targetCommitId: shapes.commitIdOf(node),
+        kind: const LocalBookmark(),
+        conflicted: false,
+        synced: true,
+      );
+      rig.searchSource
+        ..bookmarkList = <Bookmark>[bookmarkOn('again', divergent), bookmarkOn('v1', bookmarkV1)]
+        ..tagList = <Tag>[
+          Tag(
+            name: 'v1',
+            target: shapes.changeIdOf(tagV1),
+            targetCommitId: shapes.commitIdOf(tagV1),
+            kind: const LocalTag(),
+            conflicted: false,
+            synced: true,
+          ),
+        ];
+      final Finder glyph = find.byKey(const ValueKey<String>('graph-search-tag-0'));
+
+      await tester.tap(_field());
+      await tester.pump();
+      await _type(tester, 'b:again');
+      expect(glyph, findsNothing, reason: 'no tag is named again');
+      final double height = tester.getSize(id('graph-search-row-0')).height;
+      await tester.tap(id('graph-search-new-0'));
+      await tester.pump();
+      expect((rig.actions.ran.last as GraphNew).pendingKeys, <String>{shapes.keyOf(divergent)});
+
+      await tester.tap(_field());
+      await tester.pump();
+      await _type(tester, 'b:v1');
+      const hint =
+          "A tag is named v1 too. jj reads the name as the tag, so New change here starts on the tag's commit, pxnqtknr.";
+      expect(tester.widget<ZanshinIcon>(glyph).color, ZsColors.of(tester.element(glyph)).warn);
+      expect(tester.widget<ZsTooltip>(find.ancestor(of: glyph, matching: find.byType(ZsTooltip)).first).message, hint);
+      expect(tester.getSemantics(id('graph-search-row-0')).label, contains(hint));
+      expect(tester.getSize(id('graph-search-row-0')).height, height);
+      await tester.tap(id('graph-search-new-0'));
+      await tester.pump();
+      final action = rig.actions.ran.last as GraphNew;
+      expect(action.command, 'jj new v1');
+      expect(action.pendingKeys, <String>{shapes.keyOf(tagV1)});
     });
 
     _testWidgets('⌘↩ on a row without New does nothing; plain ↩ still picks', (tester) async {

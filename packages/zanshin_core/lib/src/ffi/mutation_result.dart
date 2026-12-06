@@ -190,6 +190,7 @@ final class MutationResult {
     required this.finish,
     this.warnings = const [],
     this.skippedRebases = 0,
+    this.skippedHidden = 0,
   });
 
   /// The op-log head after this mutation: the operation it committed, or the
@@ -250,6 +251,12 @@ final class MutationResult {
   /// the CLI's "Skipped rebase of {n} commits that were already in place."; 0
   /// for every other verb.
   final int skippedRebases;
+
+  /// The targets `abandon` left alone because they were already hidden — the
+  /// CLI's "Skipping {n} revisions that are already hidden."; 0 for every other
+  /// verb. When every target was hidden, nothing was written ([committed] is
+  /// `false`).
+  final int skippedHidden;
 }
 
 /// Rebuild a [MutationResult] from its table — the ONE spelling every payload
@@ -268,6 +275,7 @@ MutationResult decodeMutationResultInternal(
   finish: decodeFinishFactsInternal(m?.finish),
   warnings: warnings,
   skippedRebases: m?.skippedRebases ?? 0,
+  skippedHidden: m?.skippedHidden ?? 0,
 );
 
 /// One path `absorb` could not split, with jj-lib's verbatim reason

@@ -30764,6 +30764,7 @@ pub mod zanshin {
             pub const VT_FINISH: ::flatbuffers::VOffsetT = 12;
             pub const VT_COMMITTED: ::flatbuffers::VOffsetT = 14;
             pub const VT_SKIPPED_REBASES: ::flatbuffers::VOffsetT = 16;
+            pub const VT_SKIPPED_HIDDEN: ::flatbuffers::VOffsetT = 18;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -30775,6 +30776,7 @@ pub mod zanshin {
                 args: &'args MutationResultArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<MutationResult<'bldr>> {
                 let mut builder = MutationResultBuilder::new(_fbb);
+                builder.add_skipped_hidden(args.skipped_hidden);
                 builder.add_skipped_rebases(args.skipped_rebases);
                 if let Some(x) = args.finish {
                     builder.add_finish(x);
@@ -30887,6 +30889,19 @@ pub mod zanshin {
                         .unwrap()
                 }
             }
+            /// The targets `zanshin_abandon` left alone because they were already hidden — the CLI's
+            /// "Skipping {n} revisions that are already hidden."; 0 for every other verb.
+            #[inline]
+            pub fn skipped_hidden(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(MutationResult::VT_SKIPPED_HIDDEN, Some(0))
+                        .unwrap()
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for MutationResult<'_> {
@@ -30903,6 +30918,7 @@ pub mod zanshin {
      .visit_field::<::flatbuffers::ForwardsUOffset<FinishFacts>>("finish", Self::VT_FINISH, false)?
      .visit_field::<bool>("committed", Self::VT_COMMITTED, false)?
      .visit_field::<u32>("skipped_rebases", Self::VT_SKIPPED_REBASES, false)?
+     .visit_field::<u32>("skipped_hidden", Self::VT_SKIPPED_HIDDEN, false)?
      .finish();
                 Ok(())
             }
@@ -30917,6 +30933,7 @@ pub mod zanshin {
             pub finish: Option<::flatbuffers::WIPOffset<FinishFacts<'a>>>,
             pub committed: bool,
             pub skipped_rebases: u32,
+            pub skipped_hidden: u32,
         }
         impl<'a> Default for MutationResultArgs<'a> {
             #[inline]
@@ -30929,6 +30946,7 @@ pub mod zanshin {
                     finish: None,
                     committed: false,
                     skipped_rebases: 0,
+                    skipped_hidden: 0,
                 }
             }
         }
@@ -30988,6 +31006,11 @@ pub mod zanshin {
                     .push_slot::<u32>(MutationResult::VT_SKIPPED_REBASES, skipped_rebases, 0);
             }
             #[inline]
+            pub fn add_skipped_hidden(&mut self, skipped_hidden: u32) {
+                self.fbb_
+                    .push_slot::<u32>(MutationResult::VT_SKIPPED_HIDDEN, skipped_hidden, 0);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> MutationResultBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 MutationResultBuilder {
@@ -31012,6 +31035,7 @@ pub mod zanshin {
                 ds.field("finish", &self.finish());
                 ds.field("committed", &self.committed());
                 ds.field("skipped_rebases", &self.skipped_rebases());
+                ds.field("skipped_hidden", &self.skipped_hidden());
                 ds.finish()
             }
         }

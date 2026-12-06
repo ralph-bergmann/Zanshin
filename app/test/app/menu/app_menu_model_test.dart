@@ -38,6 +38,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../features/graph/graph_harness.dart';
 import '../../helpers/fake_projects.dart';
 import '../../helpers/fake_remote_sync.dart';
+import '../../helpers/fake_undo_timeline.dart' show testOperation;
 import '../../helpers/fake_windows.dart';
 import '../../helpers/recording_shell.dart';
 import '../../helpers/scripted_graph_source.dart';
@@ -709,7 +710,7 @@ void main() {
     );
     await tester.pump();
     expect(rig.enabled('Redo jj new main'), isTrue);
-    unawaited(rig.model!.restoreOperation('1a2b3c4d5e6f'));
+    unawaited(rig.model!.restoreOperation(testOperation(0, now: DateTime(2026))));
     await tester.pump();
     expect(rig.enabled('Undo Restore to 1a2b3c4d5e6f'), isTrue);
     rig.unbindGraph();

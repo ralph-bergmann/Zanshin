@@ -422,6 +422,6 @@ class _DemoActions extends ChangeNotifier implements UndoTimelineActions {
       const GraphActionDisabled(GraphDisabledReason.busy);
 
   @override
-  Future<GraphActionResult> restoreOperation(String operation) async =>
+  Future<GraphActionResult> restoreOperation(Operation operation) async =>
       const GraphActionDisabled(GraphDisabledReason.busy);
 }
