@@ -1670,3 +1670,62 @@ hitl = false
 risk = "low"
 refine = true
 notes = ["Decided (Ralph, 2026-10-23): behave like the CLI. Ticket made at Ralph's request, 2026-12-06."]
+
+[[entry]]
+id = 51
+type = "story"
+title = "Graph toasts show the CLI's immutable refusal and cut no text [fix] [UI]"
+description = '''
+*(Added 2026-12-06, Ralph — deferred by Story 14.50's closing run.)*
+
+**Motivation.** Three gaps in the graph's toasts:
+- The refusal of an immutable commit starts with the bare, full commit id. The CLI says "Commit {12 digits} is immutable", or "The root commit {12 digits} is immutable" (`cli/src/cli_util.rs:2739-2741` @ v0.48.0). `map_mutate_err` (`crates/zanshin-ffi/src/repo.rs`) sends only the commit id as `context`, and `_refusal` (`graph_toasts.dart`) shows it as it is. The app's test stand-ins and the catalogue sample say "Commit 1234 is immutable", which the worker never sends.
+- A warning of several lines shows only its first line when the toast's own text has one line (`_successEntry`, `_warningsEntry`).
+- A refusal without a line break that is wider than the toast is cut, and nothing shows the rest (`_maxLines`, `_refusalEntry`).
+
+**Scope.**
+1. The refusal of an immutable commit starts with the CLI's sentence, for the root commit too. The stand-ins and the catalogue sample send what the worker sends.
+2. A warning of several lines shows every line.
+3. The whole text of a wide refusal can be read.
+
+**Witnesses.**
+- A real-worker test: an edit of an immutable commit and one of the root commit; the toast's first line is the CLI's. Seen failing before the change.
+- Widget tests that read the painted lines of a warning of several lines and of a wide refusal. Seen failing before the change.
+
+**Non-goals.** When a toast hides by itself: Ralph wants one rule for all toasts, after a design round (Notes).
+
+**Related:** 14.50.
+'''
+verify = "An immutable refusal's toast starts with the CLI's sentence; warnings of several lines and wide refusals can be read in full."
+covers = ["R17"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+notes = ["Decided (Ralph, 2026-12-06): make a ticket. The CLI's wording is decided (Ralph, 2026-10-23).", "Ralph, 2026-12-06, on whether a refusal of several lines stays until it is closed: not decided. He doubts that a user understands when a toast goes by itself and when it must be closed, and wants something uniform; he is also considering a list of all notifications behind a bell on the left. Not part of this story."]
+
+[[entry]]
+id = 52
+type = "story"
+title = "A broken summary template is refused before every workspace command, as in the CLI [fix]"
+description = '''
+*(Added 2026-12-06, Ralph — deferred by Story 14.50.)*
+
+**Motivation.** The CLI parses `templates.op_summary` and `templates.commit_summary` at the start of every workspace command, before it changes anything, and refuses the command when one is broken (`WorkspaceCommandHelper::new`, `cli/src/cli_util.rs:2129-2147` @ v0.48.0). It also prints the parse diagnostics. Zanshin checks only `op_summary`, only for `op restore` (Story 14.50), and drops the diagnostics.
+
+**Scope.**
+1. Every verb that is a workspace command in the CLI refuses a broken `templates.op_summary` or `templates.commit_summary` with the CLI's error, before it writes anything.
+2. The refine settles with Ralph what reads do (opening a project, the graph's log), where the CLI refuses too, and where the parse diagnostics show. `docs/rust-error-codes.md` lists template diagnostics as a known gap.
+
+**Witnesses.**
+- Parity-oracle scenarios with a broken `op_summary` and a broken `commit_summary` in the user config: the CLI and Zanshin both refuse, and no operation is written. Seen failing before the change.
+
+**Related:** 14.50.
+'''
+verify = "With a broken templates.op_summary or templates.commit_summary, a verb is refused as in the CLI and writes no operation."
+covers = ["R2"]
+after = []
+hitl = false
+risk = "low"
+refine = true
+notes = ["Decided (Ralph, 2026-12-06): make a ticket. Behaving like the CLI is decided (Ralph, 2026-10-23)."]

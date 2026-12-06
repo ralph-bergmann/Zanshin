@@ -28,6 +28,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_toasts.dart (_refusal)
     severity: medium
+    resolved: >-
+      2026-12-06 — handed on (Ralph): Story 14.51.
   - summary: >-
       A warning of several lines in a graph toast whose own text has one line shows only its first line.
     evidence: |-
@@ -36,6 +38,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_toasts.dart (_successEntry, _warningsEntry)
     severity: low
+    resolved: >-
+      2026-12-06 — handed on (Ralph): Story 14.51.
   - summary: >-
       A refusal without a line break that is wider than the toast is ellipsized, and nothing shows the rest.
     evidence: |-
@@ -44,6 +48,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_toasts.dart (_maxLines, _refusalEntry)
     severity: low
+    resolved: >-
+      2026-12-06 — handed on (Ralph): Story 14.51.
   - summary: >-
       A refusal of several lines hides after 6.5 s like every refusal; Ralph must decide whether it stays until ×.
     evidence: |-

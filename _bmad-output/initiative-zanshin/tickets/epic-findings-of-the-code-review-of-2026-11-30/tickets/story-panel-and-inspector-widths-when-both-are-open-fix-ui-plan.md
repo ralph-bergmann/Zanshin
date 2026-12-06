@@ -36,6 +36,8 @@ deferred:
     evidence: |-
       Follows the proportional rule and criterion 9; the criteria do not name the inspector opening. Review pass 1, edge-case lens.
     severity: low
+    resolved: >-
+      2026-12-06 — decided (Ralph): it stays as built, panel 270 and inspector 420.
   - summary: >-
       A drag on a squeezed edge that ends where it started leaves the remembered width at the width on screen in memory, without a commit, so memory and the saved width differ until the next commit or relaunch.
     evidence: |-

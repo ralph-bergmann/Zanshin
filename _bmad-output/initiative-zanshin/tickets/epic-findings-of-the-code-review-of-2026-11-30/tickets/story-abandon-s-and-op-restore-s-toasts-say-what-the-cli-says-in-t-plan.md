@@ -61,6 +61,8 @@ deferred:
     location: >-
       crates/zanshin-jj/src/repo.rs (start_call, precondition)
     severity: low
+    resolved: >-
+      2026-12-06 — handed on (Ralph): Story 14.52.
   - summary: >-
       Pin-bump step 9 in project-context.md does not name `_skippingHidden`, where abandon's Skipping line now lives,
       nor that the line also shows on success.

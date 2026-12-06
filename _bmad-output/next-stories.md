@@ -87,6 +87,10 @@ Stories und in den Notes des Epics.
 - [x] **14.49** Das Verstecken der Toolbar eines Fensters lässt die anderen Fenster in Ruhe. Erst
   reproduzieren.
 - [x] **14.50** Die Toasts von Abandon und op restore sagen auch in den restlichen Fällen, was die CLI sagt.
+- [ ] **14.51** Graph-Toasts: Die Ablehnung eines unveränderlichen Commits beginnt mit dem Satz der CLI; mehrzeilige
+  Warnungen und breite Ablehnungen sind ganz lesbar.
+- [ ] **14.52** Ein kaputtes `templates.op_summary` oder `templates.commit_summary` wird vor jedem Befehl abgelehnt, wie
+  in der CLI.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
