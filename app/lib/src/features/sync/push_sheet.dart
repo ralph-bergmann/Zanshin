@@ -522,7 +522,7 @@ class _SectionHeader extends StatelessWidget {
         children: <Widget>[
           Expanded(
             child: Text(
-              (hasTags ? strings.pushSheetBookmarksAndTags : strings.pushSheetBookmarks).toUpperCase(),
+              hasTags ? strings.pushSheetBookmarksAndTags : strings.pushSheetBookmarks,
               style: ZsType.body.copyWith(
                 fontSize: ZsType.fsSm,
                 fontWeight: FontWeight.w600,

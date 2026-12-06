@@ -3822,10 +3822,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushSheetTo => 'to';
 
   @override
-  String get pushSheetBookmarks => 'Bookmarks';
+  String get pushSheetBookmarks => 'BOOKMARKS';
 
   @override
-  String get pushSheetBookmarksAndTags => 'Bookmarks and tags';
+  String get pushSheetBookmarksAndTags => 'BOOKMARKS AND TAGS';
 
   @override
   String get pushSheetBare => 'As jj git push';

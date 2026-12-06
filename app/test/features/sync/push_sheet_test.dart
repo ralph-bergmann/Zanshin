@@ -921,6 +921,20 @@ void main() {
       );
     }
 
+    testWidgets('the list section reads BOOKMARKS without a tag', (tester) async {
+      final _Rig rig = await open(tester);
+      expect(find.text('BOOKMARKS'), findsOneWidget);
+      expect(find.text('BOOKMARKS AND TAGS'), findsNothing);
+      rig.dispose();
+    });
+
+    testWidgets('the list section reads BOOKMARKS AND TAGS once a tag is listed', (tester) async {
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = plan);
+      expect(find.text('BOOKMARKS AND TAGS'), findsOneWidget);
+      expect(find.text('BOOKMARKS'), findsNothing);
+      rig.dispose();
+    });
+
     testWidgets('as jj git push ticks only the bare plan\'s pushed rows and stays bare', (tester) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
       final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = plan);

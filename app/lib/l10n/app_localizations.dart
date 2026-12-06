@@ -5704,16 +5704,16 @@ abstract class AppLocalizations {
   /// **'to'**
   String get pushSheetTo;
 
-  /// The Push sheet's list heading without tags.
+  /// The Push sheet's list heading without tags; shown as written, in capitals.
   ///
   /// In en, this message translates to:
-  /// **'Bookmarks'**
+  /// **'BOOKMARKS'**
   String get pushSheetBookmarks;
 
-  /// The Push sheet's list heading when it lists tags.
+  /// The Push sheet's list heading when it lists tags; shown as written, in capitals.
   ///
   /// In en, this message translates to:
-  /// **'Bookmarks and tags'**
+  /// **'BOOKMARKS AND TAGS'**
   String get pushSheetBookmarksAndTags;
 
   /// Bulk choice: what jj git push alone sends.
