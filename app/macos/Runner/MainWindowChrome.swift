@@ -368,10 +368,13 @@ final class MainWindowChrome {
         DispatchQueue.main.asyncAfter(deadline: .now() + fullScreenEntryTimeout, execute: check)
     }
 
-    /// The entry arrived: no failure check.
+    /// The entry arrived: no failure check. Hides the toolbar and the overlay again, because a slow entry can arrive
+    /// after the failure check has restored them.
     @objc private func handleWindowDidEnterFullScreen(_ notification: Notification) {
         failedEntryCheck?.cancel()
         failedEntryCheck = nil
+        trafficLightOverlay?.setSuppressed(true)
+        window?.toolbar?.isVisible = false
     }
 
     /// Ends the entry's failure check and restores the window after leaving full screen.

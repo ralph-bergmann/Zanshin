@@ -291,6 +291,31 @@ class RunnerTests: XCTestCase {
     withExtendedLifetime(chrome) { window.close() }
   }
 
+  /// A slow entry arrives after the failure check has restored the window: the entry hides the toolbar and the
+  /// overlay again, so no bar stays over the full-screen content.
+  func testAFullScreenEntryAfterTheFailureCheckHidesTheToolbarAndTheOverlayAgain() throws {
+    let window = plainWindow()
+    let chrome = MainWindowChrome(window: window, kind: .main, buttonMidY: 34)
+    chrome.fullScreenEntryTimeout = .milliseconds(100)
+    settle(window)
+    let toolbar = try XCTUnwrap(window.toolbar, "the chrome attaches a toolbar")
+
+    NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    settle(window)
+    XCTAssertTrue(toolbar.isVisible, "restored by the failure check")
+    XCTAssertEqual(buttons(window).map(\.alphaValue), [0, 0, 0], "the overlay back after the failure check")
+
+    NotificationCenter.default.post(name: NSWindow.didEnterFullScreenNotification, object: window)
+    settle(window)
+    XCTAssertFalse(toolbar.isVisible, "hidden again once the late entry arrives")
+    XCTAssertEqual(buttons(window).map(\.alphaValue), [1, 1, 1], "the overlay suppressed again")
+
+    // Toolbars with one identifier share their visibility: leave it shown for the next test.
+    NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: window)
+    withExtendedLifetime(chrome) { window.close() }
+  }
+
   func testADialogWindowKeepsTheSystemPosition() {
     let reference = plainWindow()
     reference.titlebarAppearsTransparent = true
