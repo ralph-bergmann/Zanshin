@@ -125,3 +125,4 @@ The look and the motion are those of variant A with the bell bottom left in `des
 
 - Decided (Ralph, 2026-12-06): variant A of the Notifications Study with the bell bottom left, because repository things and notifications are better kept apart; make a ticket.
 - Decision: 2026-12-06 (Ralph) — each project has its own list; a repeated failure replaces its earlier entry and counts how often it happened. Messages of a project that was closed and opened again have no Undo, Redo or Retry. Criteria 1–11 approved.
+- Three toasts of many lines can be higher than half the window; the stack then paints them unclipped over the row below, and the × of the topmost takes no click. If the three toasts of this story can still be that high, it needs a rule for it. — deferred by Story 14.51: `_ToastColumn` (shell_toasts.dart) limits the stack to half the height, but a stack that is not expanded has `Clip.none`; read in the code, not reproduced.

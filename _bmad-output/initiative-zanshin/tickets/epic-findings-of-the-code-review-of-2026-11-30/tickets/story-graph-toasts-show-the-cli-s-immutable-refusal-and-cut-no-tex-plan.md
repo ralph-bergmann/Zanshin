@@ -52,6 +52,8 @@ deferred:
     location: >-
       app/lib/src/features/shell/shell_toasts.dart, _ToastColumn
     severity: medium
+    resolved: >-
+      2026-12-06 — handed on: noted on Story 14.54, which replaces the stack and its "Dismiss all" row.
   - summary: >-
       Several docs still say that the Git backend refuses a merge with the root commit among its parents.
     evidence: |-
