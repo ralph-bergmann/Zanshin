@@ -1583,7 +1583,7 @@ class _SuggestionSlot extends StatelessWidget {
       _Slot.fallback => Padding(
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
         child: Text(
-          s.graphSearchFallback(s.graphSearchScope(scope.name).toLowerCase(), q),
+          s.graphSearchFallback(scope.name, q),
           style: ZsType.body.copyWith(fontSize: ZsType.fsMd, height: 1.3, color: colors.textDim),
         ),
       ),

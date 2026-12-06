@@ -8,7 +8,7 @@ import 'dart:ui' show FlutterView;
 import 'package:flutter/foundation.dart' show ValueListenable, clampDouble, listEquals, setEquals;
 import 'package:flutter/rendering.dart' show SemanticsProperties;
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
-import 'package:flutter/semantics.dart' show SemanticsService;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction, SemanticsService;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
@@ -3866,8 +3866,9 @@ List<({String short, String full, int prefix, String? key})> _metaParents(
   ];
 }
 
-/// A parent outside the shown graph (Story 10.54): its short id as plain text in `--text-muted` with "Parent ‹id› is
-/// not in the shown graph" as tooltip, no peek; a right-click offers only Copy change id, which copies [full].
+/// A parent outside the shown graph: its short id as plain text in `--text-muted` with "Parent ‹id› is not in the
+/// shown graph" as tooltip, no peek; a right-click, the keyboard's right-click or VoiceOver's "Show menu" offers only
+/// Copy change id, which copies [full].
 class _AbsentParent extends StatelessWidget {
   const _AbsentParent({required this.model, required this.full, required this.short, required this.identifier});
 
@@ -3891,16 +3892,20 @@ class _AbsentParent extends StatelessWidget {
       ],
       semanticLabel: short,
       identifier: '$identifier-menu',
-      builder: (context, menu) => GestureDetector(
-        onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
-        child: ZsTooltip(
-          message: strings.inspectorParentAbsent(short),
-          child: Text(
-            short,
-            key: ValueKey<String>(identifier),
-            maxLines: 1,
-            softWrap: false,
-            style: ZsType.id.copyWith(color: colors.textMuted),
+      builder: (context, menu) => _MenuTabStop(
+        menu: menu,
+        ringRadius: 3,
+        child: GestureDetector(
+          onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
+          child: ZsTooltip(
+            message: strings.inspectorParentAbsent(short),
+            child: Text(
+              short,
+              key: ValueKey<String>(identifier),
+              maxLines: 1,
+              softWrap: false,
+              style: ZsType.id.copyWith(color: colors.textMuted),
+            ),
           ),
         ),
       ),
@@ -4686,7 +4691,8 @@ class _BookmarkState extends StatelessWidget {
   }
 }
 
-/// A chip of [ref] around [child], whose right-click menu copies the name as the chip shows it (Story 10.39).
+/// A chip of [ref] around [child], whose menu (a right-click, the keyboard's right-click or VoiceOver's "Show menu")
+/// copies the name as the chip shows it.
 class _Chip extends StatelessWidget {
   const _Chip({required this.model, required this.kind, required this.ref, required this.child});
 
@@ -4719,11 +4725,50 @@ class _Chip extends StatelessWidget {
     ],
     semanticLabel: ref.name,
     identifier: 'inspector-chip-menu',
-    builder: (context, menu) => GestureDetector(
-      onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
-      child: child,
+    builder: (context, menu) => _MenuTabStop(
+      menu: menu,
+      ringRadius: ZsMetrics.of(context).radiusChip,
+      child: GestureDetector(
+        onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
+        child: child,
+      ),
     ),
   );
+}
+
+/// [child] as a Tab stop whose [menu] opens from the keyboard's right-click (the context-menu key or ⇧F10) and from
+/// VoiceOver's "Show menu", as a card's does; the ring sits outside at [ringRadius]. The child's own semantics stay
+/// what VoiceOver reads.
+class _MenuTabStop extends StatelessWidget {
+  const _MenuTabStop({required this.menu, required this.ringRadius, required this.child});
+
+  final ZsMenuController menu;
+  final double ringRadius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final intent = VoidCallbackIntent(menu.open);
+    return ZsControlCore(
+      activateOnKeys: false,
+      activateOnTap: false,
+      ring: ZsRingPlacement.outside,
+      ringRadius: ringRadius,
+      shortcuts: <ShortcutActivator, Intent>{
+        const SingleActivator(LogicalKeyboardKey.contextMenu): intent,
+        const SingleActivator(LogicalKeyboardKey.f10, shift: true): intent,
+      },
+      actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
+      semantics: const SemanticsProperties(),
+      excludeChildSemantics: false,
+      builder: (context, status) => Semantics(
+        customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+          CustomSemanticsAction(label: context.l10n.cardShowMenu): menu.open,
+        },
+        child: child,
+      ),
+    );
+  }
 }
 
 /// A chip's face: [glyph], [ref]'s name and an optional [state] word.

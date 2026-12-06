@@ -369,6 +369,15 @@ void main() {
       expect(decoration.border, isNull);
     });
 
+    _testWidgets('no match in the picked scope: the note names the scope and the text, then the other scopes', (
+      tester,
+    ) async {
+      await _start(tester);
+      await tester.tap(_field());
+      await _type(tester, 'b: lena');
+      expect(find.text('No bookmark matches “lena” — found elsewhere:'), findsOneWidget);
+    });
+
     _testWidgets('a change row reads the first name and the relative date', (tester) async {
       await _start(tester);
       await tester.tap(_field());

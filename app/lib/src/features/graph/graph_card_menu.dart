@@ -852,7 +852,7 @@ class _TagMenu {
     final String? why = blocked ?? reason;
     return ZsMenuItem(
       label: label,
-      cmd: cmd,
+      cmd: cmd ?? action?.command,
       shortcut: state,
       mono: mono,
       danger: danger,

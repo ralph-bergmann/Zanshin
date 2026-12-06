@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
@@ -1603,6 +1604,7 @@ class _CountStatus extends StatelessWidget {
     final AppLocalizations s = context.l10n;
     final ZanshinFfiException? error = count?.error;
     final int? total = this.total;
+    final number = NumberFormat.decimalPattern(s.localeName);
     return switch (count) {
       _ when error != null => Text(
         error.revsetError?.message ?? error.context ?? error.code,
@@ -1614,10 +1616,10 @@ class _CountStatus extends StatelessWidget {
         TextSpan(
           children: <InlineSpan>[
             TextSpan(
-              text: capped ? '$n+' : '$n',
+              text: capped ? '${number.format(n)}+' : number.format(n),
               style: TextStyle(color: colors.text, fontWeight: FontWeight.w500),
             ),
-            TextSpan(text: s.revsetConfigsMatchesOf('$total')),
+            TextSpan(text: s.revsetConfigsMatchesOf(number.format(total))),
           ],
         ),
       ),
@@ -1690,7 +1692,7 @@ class _Section extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-      child: Text(label.toUpperCase(), style: ZsType.capsLabel.copyWith(color: colors.textDim)),
+      child: Text(label, style: ZsType.capsLabel.copyWith(color: colors.textDim)),
     );
   }
 }

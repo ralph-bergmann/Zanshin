@@ -24,6 +24,9 @@ import 'graph_harness.dart';
 const _a = 'ovknlmrozzkkkkkkkkkkkkkkkkkkkkkk';
 const _b = 'vruxwmqvzzkkkkkkkkkkkkkkkkkkkkkk';
 const _c = 'kxqpsytnzzkkkkkkkkkkkkkkkkkkkkkk';
+// A divergent change's card and a hidden commit's card, keyed by their commit ids.
+const _d = 'd0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0';
+const _h = 'e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0';
 
 void main() {
   setUpIconRegistry();
@@ -175,6 +178,19 @@ void main() {
     await tester.pump();
     await run(tester, const GraphSquash(revision: _b));
     expect(text(tester), 'Squashed vruxwmqvz into its parent');
+    expect(buttons(tester), <String>['Undo']);
+  });
+
+  toastTest('the divergent and the hidden card (keyed by commit id) read as 12 hex; a squash -r of the hidden one, '
+      'whose parent sits behind an indirect edge, goes "into its parent"', (tester) async {
+    await tester.runAsync(model.reloaded);
+    expect(model.layout?.indexOfKey(_h), isNotNull);
+    await run(tester, const GraphSquash(revision: _d));
+    expect(text(tester), 'Squashed d0d0d0d0d0d0 into kxqpsytn', reason: "the divergent card's parent edge is direct");
+    await run(tester, const GraphSquash(revision: _h));
+    expect(text(tester), 'Squashed e0e0e0e0e0e0 into its parent');
+    await run(tester, const GraphRebase(source: <String>[_h], onto: <String>[_d]));
+    expect(text(tester), 'Moved e0e0e0e0e0e0 onto d0d0d0d0d0d0');
     expect(buttons(tester), <String>['Undo']);
   });
 
@@ -929,13 +945,17 @@ class _Actions implements GraphActions {
 
 const _warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.');
 
-/// [_a] → [_b] → [_c] (newest first, each the parent of the one before), @ = [_a], prefix lengths 3, 9 and 2, at
-/// [operationId]; [indirect] edge positions as `handLayout`'s.
+/// [_a] → [_b] → [_c] (newest first, each the parent of the one before), @ = [_a], prefix lengths 3, 9 and 2; beside
+/// them [_d] (divergent) on [_c] and [_h] (hidden) on [_d] over an indirect edge, both keyed by their commit ids, as
+/// jj's layout keys them; at [operationId]; [indirect] more edge positions as `handLayout`'s.
 RecordedGraphLayout _layout({String? operationId, Set<int> indirect = const <int>{}}) => handLayout(
-  <(String, int, int)>[(_a, 2, 0), (_b, 1, 0), (_c, 0, 0)],
-  edges: <(int, int)>[(0, 1), (1, 2)],
-  indirect: indirect,
+  <(String, int, int)>[(_a, 2, 0), (_b, 1, 0), (_c, 0, 0), (_d, 1, 1), (_h, 2, 1)],
+  edges: <(int, int)>[(0, 1), (1, 2), (3, 2), (4, 3)],
+  indirect: <int>{3, ...indirect},
   workingCopy: 0,
-  prefixLengths: <int>[3, 9, 2],
+  flags: const <int>[0, 0, 0, RecordedGraphLayout.flagDivergent, RecordedGraphLayout.flagHidden],
+  prefixLengths: <int>[3, 9, 2, 2, 2],
+  commitIds: const <String>['c$_a', 'c$_b', 'c$_c', _d, _h],
+  changeIds: const <String>[_a, _b, _c, 'nnnnnnnnzzkkkkkkkkkkkkkkkkkkkkkk', 'qqqqqqqqzzkkkkkkkkkkkkkkkkkkkkkk'],
   operationId: operationId,
 );

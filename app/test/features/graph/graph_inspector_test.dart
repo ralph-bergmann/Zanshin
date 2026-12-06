@@ -7,7 +7,7 @@ import 'dart:ui' show CheckedState;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:flutter/semantics.dart' show SemanticsAction, SemanticsData, SemanticsNode;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction, SemanticsAction, SemanticsData, SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,6 +62,16 @@ const _right = 'qqqqqqqqqqqq';
 const _root = 'zzzzzzzzzzzz';
 
 const _keys = <String>[_at, _mutable, _merge, _left, _right, _root];
+
+// A divergent change's card and a hidden commit's card: jj's layout keys each by its commit id.
+const _div = 'd0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0';
+const _hid = 'e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0';
+
+/// The change id of each card keyed by its commit id.
+const _commitKeyed = <String, String>{_div: 'vvvvvvvvvvvv', _hid: 'hhhhhhhhhhhh'};
+
+/// The hidden card's parent: a commit the shown graph leaves out.
+const _elided = 'xxxxxxxxxxxx';
 
 /// The flag [_layout] gives p, q and the root.
 const int _imm = RecordedGraphLayout.flagImmutable;
@@ -121,12 +131,14 @@ class _Details implements GraphDetails {
     _left: <String>[_root],
     _right: <String>[_root],
     _root: <String>[],
+    _div: <String>[_merge],
+    _hid: <String>[_elided],
   };
 
   final shows = <String>[];
   final previews = <String>[];
   final descriptions = <String, String>{
-    for (final String key in _keys) key: key == _root ? '' : 'about $key\n',
+    for (final String key in <String>[..._keys, ..._commitKeyed.keys]) key: key == _root ? '' : 'about $key\n',
   };
   final files = <String, List<FileChange>>{
     _mutable: const <FileChange>[
@@ -262,9 +274,10 @@ class _Details implements GraphDetails {
   ShowEntry entryOf(String key) {
     const author = Signature(name: 'Ada Lovelace', email: 'ada@example.com', timestampMillis: 0, tzOffsetMinutes: 0);
     return ShowEntry(
+      // A card keyed by its commit id names its change by the change id, as jj's show does.
       change: Change(
-        id: key,
-        commitId: 'c$key',
+        id: _commitKeyed[key] ?? key,
+        commitId: _commitKeyed.containsKey(key) ? key : 'c$key',
         parents: parents[key] ?? _parents[key]!,
         description: descriptions[key]!,
         author: author,
@@ -273,7 +286,7 @@ class _Details implements GraphDetails {
         conflict: conflicted.contains(key) ? ConflictState.conflicted : ConflictState.clean,
         conflictedPaths: conflictedPaths[key] ?? const <String>[],
         isAnonymous: false,
-        divergent: false,
+        divergent: key == _div,
       ),
       fileChanges: files[key] ?? const <FileChange>[],
       parentTreeIds: <String>['t$key-'],
@@ -1632,6 +1645,37 @@ void main() {
       expect(find.text('Select parent'), findsNothing);
       await choose(tester, 'Copy change id');
       expect(copiedTexts, <String>[outside]);
+      await unmount(tester);
+    });
+
+    testWidgets("a hidden card (keyed by its commit id) above an indirect edge: no parent until jj's show answers, "
+        'then its own parent, not in the shown graph', (tester) async {
+      details.hold = true;
+      await pump(tester, select: _hid);
+      final Finder parent = find.byKey(const ValueKey<String>('inspector-parent-0'));
+      expect(parent, findsNothing, reason: 'the card across the indirect edge is no parent');
+      expect(link, findsNothing);
+      details.held.single.$2.complete(details.entryOf(_hid));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<Text>(parent).data, 'xxxxxxxx');
+      expect(link, findsNothing, reason: 'the divergent card behind the edge is not its parent');
+      expect(
+        tester.widget<ZsTooltip>(find.ancestor(of: parent, matching: find.byType(ZsTooltip)).first).message,
+        'Parent xxxxxxxx is not in the shown graph',
+      );
+      await unmount(tester);
+    });
+
+    testWidgets('a parent outside the layout is a Tab stop whose menu opens from the context-menu key, ⇧F10 and '
+        'VoiceOver', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      details.parents[_mutable] = <String>['zzzzzzzzzzzzzzzz'];
+      await pump(tester);
+      final Finder plain = find.byKey(const ValueKey<String>('inspector-parent-0'));
+      await _tabTo(tester, plain);
+      await _menuFromKeyboardAndVoiceOver(tester, plain, 'Copy change id');
+      semantics.dispose();
       await unmount(tester);
     });
 
@@ -7606,6 +7650,23 @@ void main() {
       expect(copied, <String>['v1.0@origin']);
       await unmount(tester);
     });
+
+    testWidgets('a bookmark chip and a tag chip are Tab stops whose menu opens from the context-menu key, ⇧F10 and '
+        'VoiceOver', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      recordClipboard(tester);
+      await pump(tester);
+      await settle(tester);
+      for (final name in <String>['main@origin', 'v1.0@origin']) {
+        await _tabTo(tester, find.text(name));
+        await _menuFromKeyboardAndVoiceOver(tester, find.text(name), 'Copy name');
+      }
+      await rightClick(tester, find.text('main@origin'));
+      await choose(tester, 'Copy name');
+      expect(copied, <String>['main@origin'], reason: 'the right-click still opens it');
+      semantics.dispose();
+      await unmount(tester);
+    });
   });
 
   group('file masks', () {
@@ -8462,7 +8523,9 @@ class _Actions implements GraphActions {
   );
 }
 
-/// @ → m → the merge of p and q (both immutable) → the root, at operation [op]; the [unloaded] keys carry no inline
+/// @ → m → the merge of p and q (both immutable) → the root, at operation [op]; beside them [_div] (divergent) on the
+/// merge and [_hid] (hidden) on [_div] over an indirect edge (its parent [_elided] is not shown), both keyed by their
+/// commit ids; [changeIds] (one per key of [_keys]) replace those keys' change ids. The [unloaded] keys carry no inline
 /// content. Once a commit or a split of @ started [_newAt], it is @ on top of [_at]. [mutablePrefix] is m's unique
 /// change-id prefix length.
 RecordedGraphLayout _layout(
@@ -8472,50 +8535,56 @@ RecordedGraphLayout _layout(
   Map<String, String> descriptions = const <String, String>{},
   int mutablePrefix = 3,
 }) {
-  final keys = <String>[?_newAt, ..._keys];
+  final keys = <String>[?_newAt, ..._keys, ..._commitKeyed.keys];
   // The new working copy goes on top: every other node moves one down.
-  final int s = keys.length - _keys.length;
+  final s = _newAt == null ? 0 : 1;
   return handLayout(
     _onTop(
       (_bornAt, 6, 0),
-      <(String, int, int)>[
+      const <(String, int, int)>[
         (_at, 5, 0),
         (_mutable, 4, 0),
         (_merge, 3, 0),
         (_left, 2, 0),
         (_right, 1, 1),
         (_root, 0, 0),
+        (_div, 4, 1),
+        (_hid, 5, 1),
       ],
     ),
-    edges: _onTop(
-      (0, 1),
-      <(int, int)>[
-        for (final (int from, int to) in const <(int, int)>[(0, 1), (1, 2), (2, 3), (2, 4), (3, 5), (4, 5)])
-          (from + s, to + s),
-      ],
-    ),
+    edges: _onTop((0, 1), <(int, int)>[for (final (int from, int to) in _edges) (from + s, to + s)]),
+    // The hidden card's edge: the commit between it and the divergent card is not shown.
+    indirect: <int>{7 + s},
     workingCopy: 0,
     root: 5 + s,
-    parentCounts: _onTop(1, const <int>[1, 1, 2, 1, 1, 0]),
-    flags: _onTop(0, const <int>[0, 0, 0, _imm, _imm, _imm]),
-    prefixLengths: _onTop(1, <int>[1, mutablePrefix, 2, 2, 2, 1]),
-    commitIds: <String>[for (final String key in keys) '$_commit$key'],
-    changeIds: changeIds == null ? null : _onTop(_bornAt, changeIds),
+    parentCounts: _onTop(1, const <int>[1, 1, 2, 1, 1, 0, 1, 1]),
+    flags: _onTop(0, const <int>[0, 0, 0, _imm, _imm, _imm, RecordedGraphLayout.flagDivergent, _hidden]),
+    prefixLengths: _onTop(1, <int>[1, mutablePrefix, 2, 2, 2, 1, 1, 1]),
+    commitIds: <String>[
+      for (final key in keys)
+        if (_commitKeyed.containsKey(key)) key else '$_commit$key',
+    ],
+    changeIds: _onTop(_bornAt, <String>[...changeIds ?? _keys, ..._commitKeyed.values]),
     timestamps: <int?>[for (final _ in keys) DateTime.utc(2026, 10, 30, 11).millisecondsSinceEpoch],
     refs: _onTop(const <GraphRef>[], <List<GraphRef>>[
       _atRefs,
       const <GraphRef>[GraphRef('main'), GraphRef('dev', synced: false), GraphRef('main', remote: 'origin')],
-      for (var i = 0; i < 4; i++) const <GraphRef>[],
+      for (var i = 0; i < 6; i++) const <GraphRef>[],
     ]),
     tags: _onTop(const <GraphRef>[], <List<GraphRef>>[
       const <GraphRef>[],
       const <GraphRef>[GraphRef('v1.0'), GraphRef('v1.0', remote: 'origin')],
-      for (var i = 0; i < 4; i++) const <GraphRef>[],
+      for (var i = 0; i < 6; i++) const <GraphRef>[],
     ]),
     contents: _contentsOf(keys, unloaded, descriptions),
     operationId: op,
   );
 }
+
+/// The edges of [_layout] without the working copy a commit or a split starts.
+const _edges = <(int, int)>[(0, 1), (1, 2), (2, 3), (2, 4), (3, 5), (4, 5), (6, 2), (7, 6)];
+
+const int _hidden = RecordedGraphLayout.flagHidden;
 
 /// The inline content of [keys], @ first and empty; none for the [unloaded] keys.
 List<GraphCommitContent?> _contentsOf(List<String> keys, Set<String> unloaded, Map<String, String> descriptions) =>
@@ -8542,6 +8611,59 @@ Finder _id(String identifier) => find.byWidgetPredicate(
     _ => false,
   },
 );
+
+/// Presses Tab until keyboard focus is on the control around [target]; fails when no Tab stop holds it.
+Future<void> _tabTo(WidgetTester tester, Finder target) async {
+  bool focused() {
+    final BuildContext? context = FocusManager.instance.primaryFocus?.context;
+    return context != null &&
+        find.descendant(of: find.byElementPredicate((e) => e == context), matching: target).evaluate().isNotEmpty;
+  }
+
+  // Tab moves on from a focused node: start at the first Tab stop of the tree.
+  if (FocusManager.instance.primaryFocus == null) {
+    tester
+        .widgetList<Focus>(find.byType(Focus))
+        .map((f) => f.focusNode)
+        .firstWhere((node) => node != null && node.canRequestFocus && !node.skipTraversal)!
+        .requestFocus();
+    await tester.pump();
+  }
+  for (var i = 0; i < 100 && !focused(); i++) {
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+  }
+  expect(focused(), isTrue, reason: 'a Tab stop holds it');
+}
+
+/// Opens the menu of the focused control with the context-menu key, then with ⇧F10, and through VoiceOver's action
+/// "Show menu" on [target]'s node; each time the menu shows [row], and Esc closes it.
+Future<void> _menuFromKeyboardAndVoiceOver(WidgetTester tester, Finder target, String row) async {
+  Future<void> shown() async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(row), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(row), findsNothing);
+  }
+
+  expect(find.text(row), findsNothing);
+  await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+  await shown();
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  await shown();
+  final SemanticsNode node = tester.getSemantics(target);
+  final int showMenu = (node.getSemanticsData().customSemanticsActionIds ?? const <int>[]).firstWhere(
+    (id) => CustomSemanticsAction.getAction(id)!.label == 'Show menu',
+    orElse: () => fail('VoiceOver offers no "Show menu"'),
+  );
+  node.owner!.performAction(node.id, SemanticsAction.customAction, showMenu);
+  await shown();
+}
 
 /// The inspector's row of the file at [path] (Story 10.39: the row shows the name first, not the path).
 Finder _fileRow(String path) => find.byKey(ValueKey<String>('inspector-file $path'));

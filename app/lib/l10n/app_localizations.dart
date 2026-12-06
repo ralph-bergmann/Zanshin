@@ -898,7 +898,7 @@ abstract class AppLocalizations {
   /// **'Bookmarks: {names}'**
   String cardBookmarks(String names);
 
-  /// VoiceOver custom action that opens a card's menu (as a right-click does).
+  /// VoiceOver custom action that opens the menu (as a right-click does) of a graph card, of an inspector bookmark or tag chip, and of an inspector parent not in the shown graph.
   ///
   /// In en, this message translates to:
   /// **'Show menu'**
@@ -1378,10 +1378,10 @@ abstract class AppLocalizations {
   /// **'{count} more in {scope}'**
   String graphSearchMore(int count, String scope);
 
-  /// Note over matches found in other scopes; scope is lower-case singular.
+  /// Note over matches found in other scopes; scope is the picked search scope, named in the lower-case singular.
   ///
   /// In en, this message translates to:
-  /// **'No {scope} matches “{query}” — found elsewhere:'**
+  /// **'No {scope, select, change{change} bookmark{bookmark} tag{tag} author{author} file{file} description{description} other{any}} matches “{query}” — found elsewhere:'**
   String graphSearchFallback(String scope, String query);
 
   /// The suggestions' empty text in Any.
@@ -2170,35 +2170,11 @@ abstract class AppLocalizations {
   /// **'* and ? match inside a name, ** across folders. A mask with “/” matches the path. Separate several with commas.'**
   String get fileMasksFooter;
 
-  /// The hint row below the file list while ticked masks hide files.
+  /// The hint row below the file list while ticked masks hide files. showing is true while the hidden files are listed anyway, else false; picked is how many hidden files are picked (all, some or none), or off when the change takes no picks.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 file hidden} other{{count} files hidden}}'**
-  String fileMasksHidden(int count);
-
-  /// The hint row while the hidden files are shown.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 file matches your masks} other{{count} files match your masks}}'**
-  String fileMasksMatching(int count);
-
-  /// Appended to the hint row when every hidden file is picked.
-  ///
-  /// In en, this message translates to:
-  /// **' · all picked'**
-  String get fileMasksAllPicked;
-
-  /// Appended to the hint row when some hidden files are picked.
-  ///
-  /// In en, this message translates to:
-  /// **' · some picked'**
-  String get fileMasksSomePicked;
-
-  /// Appended to the hint row when no hidden file is picked.
-  ///
-  /// In en, this message translates to:
-  /// **' · none picked'**
-  String get fileMasksNonePicked;
+  /// **'{showing, select, true{{count, plural, =1{1 file matches your masks} other{{count} files match your masks}}} other{{count, plural, =1{1 file hidden} other{{count} files hidden}}}}{picked, select, all{ · all picked} some{ · some picked} none{ · none picked} other{}}'**
+  String fileMasksHint(int count, String showing, String picked);
 
   /// Accessible name of the hint row's checkbox; it picks or unpicks every hidden file.
   ///
@@ -4246,16 +4222,16 @@ abstract class AppLocalizations {
   /// **'Move down'**
   String get revsetConfigsMoveDown;
 
-  /// The list's section over jj log and all().
+  /// The list's section over jj log and all(); shown as written, in the caps label style.
   ///
   /// In en, this message translates to:
-  /// **'Built-in'**
+  /// **'BUILT-IN'**
   String get revsetConfigsBuiltIn;
 
-  /// The list's section over the user's configurations.
+  /// The list's section over the user's configurations; shown as written, in the caps label style.
   ///
   /// In en, this message translates to:
-  /// **'Custom'**
+  /// **'CUSTOM'**
   String get revsetConfigsCustom;
 
   /// A built-in entry's read-only description in the editor.

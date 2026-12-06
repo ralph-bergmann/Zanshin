@@ -910,7 +910,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String graphSearchFallback(String scope, String query) {
-    return 'No $scope matches “$query” — found elsewhere:';
+    String _temp0 = intl.Intl.selectLogic(
+      scope,
+      {
+        'change': 'change',
+        'bookmark': 'bookmark',
+        'tag': 'tag',
+        'author': 'author',
+        'file': 'file',
+        'description': 'description',
+        'other': 'any',
+      },
+    );
+    return 'No $_temp0 matches “$query” — found elsewhere:';
   }
 
   @override
@@ -1455,35 +1467,37 @@ class AppLocalizationsEn extends AppLocalizations {
       '* and ? match inside a name, ** across folders. A mask with “/” matches the path. Separate several with commas.';
 
   @override
-  String fileMasksHidden(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count files hidden',
-      one: '1 file hidden',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String fileMasksMatching(int count) {
+  String fileMasksHint(int count, String showing, String picked) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
       other: '$count files match your masks',
       one: '1 file matches your masks',
     );
-    return '$_temp0';
+    String _temp1 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files hidden',
+      one: '1 file hidden',
+    );
+    String _temp2 = intl.Intl.selectLogic(
+      showing,
+      {
+        'true': '$_temp0',
+        'other': '$_temp1',
+      },
+    );
+    String _temp3 = intl.Intl.selectLogic(
+      picked,
+      {
+        'all': ' · all picked',
+        'some': ' · some picked',
+        'none': ' · none picked',
+        'other': '',
+      },
+    );
+    return '$_temp2$_temp3';
   }
-
-  @override
-  String get fileMasksAllPicked => ' · all picked';
-
-  @override
-  String get fileMasksSomePicked => ' · some picked';
-
-  @override
-  String get fileMasksNonePicked => ' · none picked';
 
   @override
   String fileMasksPickHidden(int count) {
@@ -2913,10 +2927,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get revsetConfigsMoveDown => 'Move down';
 
   @override
-  String get revsetConfigsBuiltIn => 'Built-in';
+  String get revsetConfigsBuiltIn => 'BUILT-IN';
 
   @override
-  String get revsetConfigsCustom => 'Custom';
+  String get revsetConfigsCustom => 'CUSTOM';
 
   @override
   String revsetConfigsBuiltInDetail(String detail) {

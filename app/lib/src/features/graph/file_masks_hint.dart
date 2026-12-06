@@ -51,12 +51,12 @@ class FileMasksHint extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final String pickPart = !pickable
-        ? ''
+    final String pickState = !pickable
+        ? 'off'
         : switch (picked) {
-            true => strings.fileMasksAllPicked,
-            false => strings.fileMasksNonePicked,
-            null => strings.fileMasksSomePicked,
+            true => 'all',
+            false => 'none',
+            null => 'some',
           };
     return Semantics(
       identifier: 'inspector-masked-hint',
@@ -72,7 +72,7 @@ class FileMasksHint extends StatelessWidget {
             if (pickable) _HiddenPick(picked: picked, label: strings.fileMasksPickHidden(count), onPick: onPick),
             Expanded(
               child: _HintText(
-                text: (showing ? strings.fileMasksMatching(count) : strings.fileMasksHidden(count)) + pickPart,
+                text: strings.fileMasksHint(count, '$showing', pickState),
                 color: colors.textDim,
               ),
             ),

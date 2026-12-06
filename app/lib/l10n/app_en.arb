@@ -362,7 +362,7 @@
     "placeholders": {"names": {"type": "String", "example": "main, feat/x"}}
   },
   "cardShowMenu": "Show menu",
-  "@cardShowMenu": {"description": "VoiceOver custom action that opens a card's menu (as a right-click does)."},
+  "@cardShowMenu": {"description": "VoiceOver custom action that opens the menu (as a right-click does) of a graph card, of an inspector bookmark or tag chip, and of an inspector parent not in the shown graph."},
   "cardTags": "Tags: {names}",
   "@cardTags": {
     "description": "Tooltip over a card's tag pill and the VoiceOver custom action that opens its tag popover; names comma-separated.",
@@ -542,8 +542,8 @@
   "@graphSearchRecentIn": {"description": "Heading of the recent searches in a scope; scope is graphSearchScopePlural.", "placeholders": {"scope": {"type": "String"}}},
   "graphSearchMore": "{count} more in {scope}",
   "@graphSearchMore": {"description": "A suggestion row that narrows the search to one scope.", "placeholders": {"count": {"type": "int"}, "scope": {"type": "String"}}},
-  "graphSearchFallback": "No {scope} matches “{query}” — found elsewhere:",
-  "@graphSearchFallback": {"description": "Note over matches found in other scopes; scope is lower-case singular.", "placeholders": {"scope": {"type": "String"}, "query": {"type": "String"}}},
+  "graphSearchFallback": "No {scope, select, change{change} bookmark{bookmark} tag{tag} author{author} file{file} description{description} other{any}} matches “{query}” — found elsewhere:",
+  "@graphSearchFallback": {"description": "Note over matches found in other scopes; scope is the picked search scope, named in the lower-case singular.", "placeholders": {"scope": {"type": "String"}, "query": {"type": "String"}}},
   "graphSearchNothing": "Nothing matches “{query}”.",
   "@graphSearchNothing": {"description": "The suggestions' empty text in Any.", "placeholders": {"query": {"type": "String"}}},
   "graphSearchNothingAnywhere": "Nothing matches “{query}” — in any scope.",
@@ -897,22 +897,11 @@
   "@fileMasksRemoveTooltip": {"description": "Tooltip of a file mask's remove button."},
   "fileMasksFooter": "* and ? match inside a name, ** across folders. A mask with “/” matches the path. Separate several with commas.",
   "@fileMasksFooter": {"description": "The file masks popover's footer: the mask syntax."},
-  "fileMasksHidden": "{count, plural, =1{1 file hidden} other{{count} files hidden}}",
-  "@fileMasksHidden": {
-    "description": "The hint row below the file list while ticked masks hide files.",
-    "placeholders": {"count": {"type": "int"}}
+  "fileMasksHint": "{showing, select, true{{count, plural, =1{1 file matches your masks} other{{count} files match your masks}}} other{{count, plural, =1{1 file hidden} other{{count} files hidden}}}}{picked, select, all{ · all picked} some{ · some picked} none{ · none picked} other{}}",
+  "@fileMasksHint": {
+    "description": "The hint row below the file list while ticked masks hide files. showing is true while the hidden files are listed anyway, else false; picked is how many hidden files are picked (all, some or none), or off when the change takes no picks.",
+    "placeholders": {"count": {"type": "int"}, "showing": {"type": "String"}, "picked": {"type": "String"}}
   },
-  "fileMasksMatching": "{count, plural, =1{1 file matches your masks} other{{count} files match your masks}}",
-  "@fileMasksMatching": {
-    "description": "The hint row while the hidden files are shown.",
-    "placeholders": {"count": {"type": "int"}}
-  },
-  "fileMasksAllPicked": " · all picked",
-  "@fileMasksAllPicked": {"description": "Appended to the hint row when every hidden file is picked."},
-  "fileMasksSomePicked": " · some picked",
-  "@fileMasksSomePicked": {"description": "Appended to the hint row when some hidden files are picked."},
-  "fileMasksNonePicked": " · none picked",
-  "@fileMasksNonePicked": {"description": "Appended to the hint row when no hidden file is picked."},
   "fileMasksPickHidden": "{count, plural, =1{Pick the hidden file} other{Pick the {count} hidden files}}",
   "@fileMasksPickHidden": {
     "description": "Accessible name of the hint row's checkbox; it picks or unpicks every hidden file.",
@@ -2031,10 +2020,10 @@
   "@revsetConfigsMoveUp": {"description": "The list toolbar's move-up button."},
   "revsetConfigsMoveDown": "Move down",
   "@revsetConfigsMoveDown": {"description": "The list toolbar's move-down button."},
-  "revsetConfigsBuiltIn": "Built-in",
-  "@revsetConfigsBuiltIn": {"description": "The list's section over jj log and all()."},
-  "revsetConfigsCustom": "Custom",
-  "@revsetConfigsCustom": {"description": "The list's section over the user's configurations."},
+  "revsetConfigsBuiltIn": "BUILT-IN",
+  "@revsetConfigsBuiltIn": {"description": "The list's section over jj log and all(); shown as written, in the caps label style."},
+  "revsetConfigsCustom": "CUSTOM",
+  "@revsetConfigsCustom": {"description": "The list's section over the user's configurations; shown as written, in the caps label style."},
   "revsetConfigsBuiltInDetail": "Built-in · {detail}",
   "@revsetConfigsBuiltInDetail": {"description": "A built-in entry's read-only description in the editor.", "placeholders": {"detail": {"type": "String"}}},
   "revsetConfigsEmpty": "No custom configurations yet.",

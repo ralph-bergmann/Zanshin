@@ -14,7 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/bookmarks/list_model.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_card_menu.dart' show graphCardMenuEntries;
-import 'package:zanshin/src/features/graph/graph_layout.dart' show GraphCommitContent, GraphLayout;
+import 'package:zanshin/src/features/graph/graph_layout.dart' show GraphCommitContent, GraphEdgeKind, GraphLayout;
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart'
@@ -1660,8 +1660,10 @@ void main() {
 
   group('a divergent @ (real-shapes, real repo)', () {
     /// real-shapes with @ moved onto the divergent commit "Refactor the parser again", a file then written on disk
-    /// with no reload, and a model whose layout shows it: the repo, the model and @'s card key (its commit id).
-    Future<(ProjectRepo, GraphViewModel, String)> divergentAt() async {
+    /// with no reload, and a model whose layout shows it: the repo, the model, @'s card key (its commit id) and the
+    /// key of the hidden "Draft notes" commit (its commit id). The view shows @, that hidden commit and trunk(), so
+    /// the edge from @ to trunk() skips @'s parent and is indirect.
+    Future<(ProjectRepo, GraphViewModel, String, String)> divergentAt() async {
       final String path = pathOf('shapes');
       await Directory(path).create();
       final ProcessResult tar = await Process.run('tar', <String>[
@@ -1677,18 +1679,47 @@ void main() {
         (e) => e.change.description.startsWith('Refactor the parser again'),
       );
       await repo.handle.edit(again.change.commitId);
-      final model = GraphViewModel()..init(RepoGraphSource(repo), actions: RepoGraphActions(repo));
+      final String hidden = (await repo.handle.evolog(
+        revset: 'description(exact:"Write notes")',
+      )).first.predecessorCommitIds.single;
+      final model = GraphViewModel()
+        ..init(RepoGraphSource(repo), actions: RepoGraphActions(repo), revset: '@ | $hidden | trunk()');
       addTearDown(model.dispose);
       await until(() => model.layout?.workingCopyIndex != null);
       final GraphLayout layout = model.layout!;
-      final String key = layout.keyOf(layout.workingCopyIndex!);
+      final int at = layout.workingCopyIndex!;
+      final String key = layout.keyOf(at);
       expect(key, again.change.commitId, reason: "a divergent @'s card is keyed by its commit id");
+      expect(layout.isHidden(layout.indexOfKey(hidden)!), isTrue, reason: 'a hidden card is keyed by its commit id');
+      final ({int start, int end}) up = layout.parentEdges(at);
+      expect(
+        <GraphEdgeKind>[for (var e = up.start; e < up.end; e++) layout.kindOf(e)],
+        <GraphEdgeKind>[GraphEdgeKind.indirect],
+      );
       File('$path/notes.txt').writeAsStringSync('changed on disk\n');
-      return (repo, model, key);
+      return (repo, model, key, hidden);
     }
 
+    test("New change on top from the hidden card's menu hangs the change on that commit", () async {
+      final (ProjectRepo repo, GraphViewModel model, _, String hidden) = await divergentAt();
+      final GraphLayout layout = model.layout!;
+      final ZsMenuItem newOnTop = graphCardMenuEntries(
+        platformStrings(),
+        layout,
+        layout.indexOfKey(hidden)!,
+        blocked: null,
+        run: (action) => unawaited(model.run(action)),
+      ).whereType<ZsMenuItem>().singleWhere((item) => item.identifier == 'card-menu-new');
+      expect(newOnTop.cmd, 'jj new ${hidden.substring(0, 12)}');
+      newOnTop.onSelected!();
+      await until(() => model.actionsEnabled);
+      final ShowEntry parent = (await repo.handle.show(revset: '@-')).single;
+      expect(parent.change.commitId, hidden);
+      expect(parent.change.description.trim(), 'Draft notes');
+    });
+
     test("New change on top from @'s card hangs the change on the snapshot commit", () async {
-      final (ProjectRepo repo, GraphViewModel model, String before) = await divergentAt();
+      final (ProjectRepo repo, GraphViewModel model, String before, _) = await divergentAt();
       final GraphLayout layout = model.layout!;
       final ZsMenuItem newOnTop = graphCardMenuEntries(
         platformStrings(),
@@ -1708,7 +1739,7 @@ void main() {
     });
 
     testWidgets('the toolbar New button hangs the change on the snapshot commit', (tester) async {
-      final (ProjectRepo repo, GraphViewModel model, String before) = (await tester.runAsync(divergentAt))!;
+      final (ProjectRepo repo, GraphViewModel model, String before, _) = (await tester.runAsync(divergentAt))!;
       await tester.pumpWidget(shellHost(NewChangeButton(model: model)));
       final String? shown = tester.widget<ZsTooltip>(find.byType(ZsTooltip).first).cmd;
       await tester.tap(find.bySemanticsIdentifier('graph-new-change'));
@@ -1725,7 +1756,7 @@ void main() {
     });
 
     test('Revert lands before @ and New without a target is a child of @, neither refused', () async {
-      final (ProjectRepo repo, GraphViewModel model, _) = await divergentAt();
+      final (ProjectRepo repo, GraphViewModel model, _, _) = await divergentAt();
       final String c2 = (await repo.handle.show(
         revset: 'description(substring:"Add parser")',
       )).singleWhere((e) => e.change.description.trim() == 'Add parser').change.id;

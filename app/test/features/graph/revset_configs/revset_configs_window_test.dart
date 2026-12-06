@@ -898,6 +898,33 @@ void main() {
     otherModel.dispose();
   });
 
+  _testWindow('the list sections read BUILT-IN and CUSTOM', (tester, rig) async {
+    await rig.setUp(tester);
+    expect(find.text('BUILT-IN'), findsOneWidget);
+    expect(find.text('CUSTOM'), findsOneWidget);
+  });
+
+  for (final (bool capped, String shown) in <(bool, String)>[
+    (false, '12,345 of 67,890 changes match'),
+    (true, '12,345+ of 67,890 changes match'),
+  ]) {
+    _testWindow('the count and the total read as the search field formats a count (capped: $capped)', (
+      tester,
+      rig,
+    ) async {
+      rig.source.respond = (_) => handLayout(
+        const <(String, int, int)>[('a', 1, 0), ('b', 0, 0)],
+        edges: const <(int, int)>[(0, 1)],
+        workingCopy: 0,
+        operationId: 'op1',
+        totalCount: 67890,
+      );
+      rig.searchSource.count = (_) => RevsetCount(n: 12345, capped: capped, error: null);
+      await rig.setUp(tester, view: const GraphConfigView('c2'));
+      expect(find.textContaining(shown), findsOneWidget);
+    });
+  }
+
   _testWindow('an unnamed configuration duplicates as "Unnamed copy"', (tester, rig) async {
     await rig.setUp(tester, view: const GraphConfigView('c1'));
     final RevsetConfigsDraft draft = rig.state.draft..edit((c) => c.copyWith(name: ''));

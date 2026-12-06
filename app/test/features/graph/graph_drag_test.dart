@@ -963,6 +963,43 @@ void main() {
       model.dispose();
     });
 
+    for (final (String key, String short) in <(String, String)>[(_div, 'd0d0d0d0d0d0'), (_hid, 'e0e0e0e0e0e0')]) {
+      // b descends from the commit-keyed card, so jj accepts moving it there.
+      testWidgets('a card dropped on a card keyed by its commit id ($short) runs on its full key; the command shows '
+          '12 hex', (tester) async {
+        useShellWindow(tester);
+        final source = ScriptedGraphSource(respond: (_) => _opLayout(<String>['a', 'b', 'c'], 'op1'));
+        final actions = _Actions();
+        final model = GraphViewModel()..init(source, actions: actions, drops: _Drops());
+        await tester.pumpWidget(shellHost(GraphView(model: model)));
+        await tester.pumpAndSettle();
+        final Offset from = _centre(tester, 'b');
+        final Offset to = _centre(tester, key);
+        final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+        await mouse.moveTo(Offset.lerp(from, to, .5)!);
+        await tester.pump();
+        await mouse.moveTo(to);
+        await tester.pump(graphDropDebounce);
+        await tester.pump(graphDropMenuDelay);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(model.drag.menuOpen, isTrue);
+        expect(find.text('jj rebase -s b -o $short'), findsWidgets, reason: 'the default row shows the short id');
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(
+          actions.ran.single,
+          isA<GraphRebase>()
+              .having((r) => r.source, 'source', <String>['b'])
+              .having((r) => r.revisions, 'revisions', isEmpty)
+              .having((r) => r.onto, 'onto', <String>[key])
+              .having((r) => r.insertAfter, 'insertAfter', isEmpty)
+              .having((r) => r.insertBefore, 'insertBefore', isEmpty),
+        );
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      });
+    }
+
     testWidgets("a card drag holds the shell's item drag until the drag is over", (tester) async {
       useShellWindow(tester);
       final source = ScriptedGraphSource(respond: (_) => _opLayout(<String>['a', 'b', 'c'], 'op1'));
@@ -1858,13 +1895,25 @@ String? _dropTarget(WidgetTester tester) => _cards(tester).dropTarget.value;
 
 GraphCardController _cards(WidgetTester tester) => tester.widget<GraphCanvas>(find.byType(GraphCanvas)).cards;
 
-/// [keys] one per row, newest first, at operation [op]; @ is `a`.
-RecordedGraphLayout _opLayout(List<String> keys, String op) => handLayout(
-  <(String, int, int)>[for (var i = 0; i < keys.length; i++) (keys[i], keys.length - 1 - i, 0)],
-  edges: <(int, int)>[for (var i = 0; i + 1 < keys.length; i++) (i, i + 1)],
-  workingCopy: keys.indexOf('a'),
-  operationId: op,
-);
+/// A divergent card and a hidden one, each keyed by its commit id as the backend keys them.
+const _div = 'd0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0';
+const _hid = 'e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0';
+
+/// [keys] one per row, newest first, at operation [op]; @ is `a`. Below them sit [_div], reached from the last key
+/// by an indirect edge, and its hidden parent [_hid].
+RecordedGraphLayout _opLayout(List<String> keys, String op) {
+  final int n = keys.length;
+  return handLayout(
+    <(String, int, int)>[for (var i = 0; i < n; i++) (keys[i], n + 1 - i, 0), (_div, 1, 0), (_hid, 0, 0)],
+    edges: <(int, int)>[for (var i = 0; i + 1 < n; i++) (i, i + 1), (n - 1, n), (n, n + 1)],
+    indirect: <int>{n - 1},
+    workingCopy: keys.indexOf('a'),
+    flags: <int>[for (final _ in keys) 0, RecordedGraphLayout.flagDivergent, RecordedGraphLayout.flagHidden],
+    commitIds: <String>[...keys, _div, _hid],
+    changeIds: <String>[...keys, 'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv', 'hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh'],
+    operationId: op,
+  );
+}
 
 RenderGraphCard _card(WidgetTester tester, String key) =>
     tester.allRenderObjects.whereType<RenderGraphCard>().firstWhere((c) => c.data.key == key);

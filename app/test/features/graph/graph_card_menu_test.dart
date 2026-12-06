@@ -20,6 +20,7 @@ import 'package:zanshin/src/features/graph/graph_move_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_name_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_ref_popover.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
+import 'package:zanshin/src/features/graph/graph_toasts.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/immutable_reasons.dart';
@@ -27,6 +28,7 @@ import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/render_graph_card.dart';
 import 'package:zanshin/src/features/projects/projects_environment.dart' show DiffContext;
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
@@ -52,8 +54,14 @@ const _immChild = 'jjjjjjjjjjjj';
 const _root = 'zzzzzzzzzzzz';
 const _immParent = 'kkkkkkkkkkkk';
 const _onImm = 'pppppppppppp';
+// A divergent change's card and a hidden commit's card: jj's layout keys each by its commit id, not its change id.
+const _div = 'd0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0';
+const _hid = 'e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0';
 
-const _keys = <String>[_at, _b, _side, _empty, _merge, _imm, _immChild, _root, _immParent, _onImm];
+const _keys = <String>[_at, _b, _side, _empty, _merge, _imm, _immChild, _root, _immParent, _onImm, _div, _hid];
+
+/// The change id of each card keyed by its commit id.
+const _changeOf = <String, String>{_div: 'vvvvvvvvvvvv', _hid: 'hhhhhhhhhhhh'};
 
 void main() {
   setUpIconRegistry();
@@ -87,27 +95,43 @@ void main() {
       expect(_row(entries, 'Copy').cmd, isNull);
     });
 
-    test('every enabled row runs its action with the full key', () {
-      final ran = <GraphAction>[];
-      final described = <String>[];
-      final List<ZsMenuEntry> entries = _menu(_b, run: ran.add, onDescribe: described.add);
-      for (final ZsMenuItem item in _items(entries)) {
-        if (item.submenu == null) {
-          item.onSelected!();
+    // A divergent card and a hidden one are keyed by their commit id: their rows run on it.
+    for (final key in <String>[_b, _div, _hid]) {
+      test('every enabled row runs its action with the full key, field by field ($key)', () {
+        final ran = <GraphAction>[];
+        final described = <String>[];
+        final List<ZsMenuEntry> entries = _menu(key, run: ran.add, onDescribe: described.add);
+        for (final ZsMenuItem item in _items(entries)) {
+          if (item.submenu == null && item.enabled) {
+            item.onSelected!();
+          }
         }
+        expect(described, <String>[key]);
+        // Revert lands below @: only B is in @'s history.
+        // `jj new <id>` prints the same with `parents` and with `revsets`: only the fields tell them apart.
+        expect(ran, <Matcher>[
+          _isNew(parents: <String>[key]),
+          _isNew(insertAfter: <String>[key]),
+          _isNew(insertBefore: <String>[key]),
+          isA<GraphEdit>().having((a) => a.id, 'id', key),
+          isA<GraphSquash>()
+              .having((a) => a.revision, 'revision', key)
+              .having((a) => a.from, 'from', isEmpty)
+              .having((a) => a.into, 'into', isNull),
+          isA<GraphAbsorb>().having((a) => a.id, 'id', key),
+          if (key == _b) isA<GraphRevert>().having((a) => a.id, 'id', key),
+          isA<GraphAbandon>().having((a) => a.ids, 'ids', <String>[key]),
+        ]);
+      });
+    }
+
+    test('a card keyed by its commit id shows its 12 hex digits in each command', () {
+      for (final key in <String>[_div, _hid]) {
+        final List<ZsMenuEntry> entries = _menu(key);
+        final String short = key.substring(0, 12);
+        expect(_row(entries, 'New change on top').cmd, 'jj new $short', reason: key);
+        expect(_row(entries, 'Abandon').cmd, 'jj abandon $short', reason: key);
       }
-      expect(described, <String>[_b]);
-      expect(ran.map((a) => a.command), <String>[
-        'jj new $_b',
-        'jj new -A $_b',
-        'jj new -B $_b',
-        'jj edit $_b',
-        'jj squash -r $_b',
-        'jj absorb --from $_b',
-        'jj revert -r $_b -B @',
-        'jj abandon $_b',
-      ]);
-      expect(ran.last, isA<GraphAbandon>().having((a) => a.ids, 'ids', <String>[_b]));
     });
 
     test('with onSquash, Squash into parent calls it with the key instead of running (Story 10.25)', () {
@@ -377,10 +401,10 @@ void main() {
       ],
     );
     final tagRows = <Bookmark>[
-      localRow('v1', 'c$_b'),
-      remoteRow('v1', 'origin', 'c$_b'),
-      remoteRow('v1', 'git', 'c$_b'),
-      localRow('v2', 'c$_b'),
+      localRow('v1', _b),
+      remoteRow('v1', 'origin', _b),
+      remoteRow('v1', 'git', _b),
+      localRow('v2', _b),
       remoteRow('v2', 'upstream', null, tracked: false),
     ];
 
@@ -440,7 +464,7 @@ void main() {
       _row(_row(tags(rows: tagRows, run: ran.add), 'v1@origin').submenu!, 'Untrack').onSelected!();
       final GraphAction untrack = ran.last;
       expect(untrack.command, 'jj tag untrack v1@origin');
-      final untracked = <Bookmark>[localRow('v1', 'c$_b'), remoteRow('v1', 'origin', 'c$_b', tracked: false)];
+      final untracked = <Bookmark>[localRow('v1', _b), remoteRow('v1', 'origin', _b, tracked: false)];
       _row(_row(tags(rows: untracked, run: ran.add), 'v1@origin').submenu!, 'Track').onSelected!();
       final GraphAction track = ran.last;
       expect(track.command, 'jj tag track v1@origin');
@@ -495,6 +519,7 @@ void main() {
     late GraphViewModel model;
     late _Actions actions;
     InspectorViewModel? inspector;
+    GraphToasts? graphToasts;
     late Widget view;
     const ZsMotion m = ZsMotion.full;
 
@@ -510,11 +535,13 @@ void main() {
       GraphDrops? drops,
       ImmutableReasons? reasons,
       List<String>? changeIds,
+      ShellToasts? toasts,
     }) async {
       source = ScriptedGraphSource(respond: (_) => _layout(changeIds: changeIds));
       actions = _Actions();
       model = GraphViewModel()
         ..init(source, actions: actions, drops: drops, clock: () => DateTime.utc(2026, 10, 30, 12));
+      graphToasts = toasts == null ? null : GraphToasts(model, toasts);
       final Directory dir = Directory.systemTemp.createTempSync('zanshin_card_menu');
       addTearDown(() => dir.deleteSync(recursive: true));
       final SettingsStore settings = await SettingsStore.load(File('${dir.path}/settings.json'));
@@ -537,8 +564,24 @@ void main() {
         deleteTag: deleteTag,
         tagUnsigned: tagUnsigned,
       );
-      // Unwrapped without reasons: some tests pump `shellHost(view)` again and must find the same tree.
-      final Widget scoped = reasons == null ? view : ImmutableReasonScope(reasons: reasons, child: view);
+      // Unwrapped without reasons or toasts: some tests pump `shellHost(view)` again and must find the same tree.
+      Widget scoped = reasons == null ? view : ImmutableReasonScope(reasons: reasons, child: view);
+      if (toasts != null) {
+        // The project window shows the graph's toasts over it, as here.
+        scoped = BackdropGroup(
+          child: Stack(
+            children: <Widget>[
+              scoped,
+              Center(
+                child: ListenableBuilder(
+                  listenable: toasts,
+                  builder: (context, _) => toasts.occupied ? ShellToastView(toasts: toasts) : const SizedBox.shrink(),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
       final Widget host = shellHost(
         windowActions == null ? scoped : AppWindowActionsScope(actions: windowActions, child: scoped),
       );
@@ -550,6 +593,7 @@ void main() {
 
     Future<void> finish(WidgetTester tester) async {
       await tester.pumpWidget(const SizedBox());
+      graphToasts?.dispose();
       inspector?.dispose();
       model.dispose();
     }
@@ -708,6 +752,69 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets(
+      "jj's refusal of Abandon shows in the warn toast; Abandon of a hidden card writes nothing and says so in "
+      "the CLI's words",
+      (tester) async {
+        final toasts = ShellToasts();
+        addTearDown(toasts.dispose);
+        await pump(tester, toasts: toasts);
+        actions.refuse['jj abandon $_b'] = const ZanshinFfiException.withReport(
+          'jj.immutable',
+          'Commit ckmnvxoqpzzz is immutable',
+          precondition: null,
+          warnings: <ZanshinWarning>[],
+          hints: <String>['Immutable commits are used to protect shared history.'],
+        );
+        actions.noOp['jj abandon $_hid'] = 1;
+        Future<void> abandon(String key) async {
+          cards(tester).openMenu(key, Rect.fromCenter(center: tester.getCenter(card(key)), width: 18, height: 18));
+          await settle(tester);
+          await tester.tap(find.text('Abandon'));
+          await tester.pump(m.durBlink);
+          await tester.pump(m.durBlink);
+          await settle(tester);
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+
+        await abandon(_b);
+        expect(actions.ran.single, isA<GraphAbandon>().having((a) => a.ids, 'ids', <String>[_b]));
+        expect(
+          find.text(
+            'Commit ckmnvxoqpzzz is immutable\nImmutable commits are used to protect shared history.',
+            findRichText: true,
+          ),
+          findsOneWidget,
+        );
+        expect(toasts.current!.tone, ZsToastTone.warn);
+        expect(await actions.headOpId(), 'op0', reason: 'a refusal writes nothing');
+
+        await abandon(_hid);
+        expect(actions.ran.last, isA<GraphAbandon>().having((a) => a.ids, 'ids', <String>[_hid]));
+        expect(
+          find.text('Skipping 1 revisions that are already hidden.\nNo revisions to abandon.', findRichText: true),
+          findsOneWidget,
+        );
+        expect(find.text('Undo'), findsNothing, reason: 'nothing to undo');
+        expect(await actions.headOpId(), 'op0', reason: 'a no-op writes nothing');
+        await finish(tester);
+      },
+    );
+
+    testWidgets('a tap on New change on top runs `jj new` with the card as its parent, not as a revset', (
+      tester,
+    ) async {
+      await pump(tester);
+      cards(tester).openMenu(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 18, height: 18));
+      await settle(tester);
+      await tester.tap(find.text('New change on top'));
+      await tester.pump(m.durBlink);
+      await tester.pump(m.durBlink);
+      await settle(tester);
+      expect(actions.ran.last, _isNew(parents: <String>[_b]));
+      await finish(tester);
+    });
+
     testWidgets('Squash into parent goes through the inspector: it selects the change, asks the plan, squashes', (
       tester,
     ) async {
@@ -840,7 +947,11 @@ void main() {
       await tester.pump(m.durBlink);
       await settle(tester);
       expect(deleted.single.$1, 'b-mark');
-      expect(deleted.single.$2.map((b) => b.kind is RemoteBookmark), <bool>[false, true]);
+      expect(deleted.single.$2.map((b) => (b.name, b.kind is RemoteBookmark)), <(String, bool)>[
+        ('b-mark', false),
+        ('b-mark', true),
+        ('at-mark', false),
+      ]);
       expect(actions.ran, isEmpty, reason: 'the flow decides what runs');
       await finish(tester);
     });
@@ -958,7 +1069,7 @@ void main() {
       await pump(
         tester,
         bookmarks: () async => const <Bookmark>[],
-        changeIds: <String>['dddddddddddd', for (final String key in _keys.skip(1)) key],
+        changeIds: _changeIds(at: 'dddddddddddd'),
       );
       cards(tester).openBookmarks(_at, Rect.fromCenter(center: tester.getCenter(card(_at)), width: 40, height: 16));
       await settle(tester);
@@ -1297,7 +1408,13 @@ void main() {
     testWidgets('Story 10.45: the tag popover lists the tags with their state; Delete… goes to the delete flow; '
         'Move existing here… runs jj tag set --allow-move', (tester) async {
       final deleted = <(String, List<Bookmark>)>[];
-      final rows = <Bookmark>[localRow('v1', 'c$_b'), remoteRow('v1', 'origin', 'c$_b'), localRow('v2', 'c$_b')];
+      final rows = <Bookmark>[
+        localRow('v1', _b),
+        remoteRow('v1', 'origin', _b),
+        localRow('v2', _b),
+        localRow('v3', _side),
+        remoteRow('v3', 'origin', _side),
+      ];
       await pump(tester, tags: () async => rows, deleteTag: (name, rows) => deleted.add((name, rows)));
       final GraphCardController c = cards(tester);
       final Finder bCard = card(_b);
@@ -1322,7 +1439,7 @@ void main() {
       c.openTags(_b, chip);
       await settle(tester);
       await tapRow(tester, 'Move existing here…');
-      // Story 10.46: the tag picker; v1 is on origin, so it warns before it moves.
+      // The tag picker offers the tags of other changes; v3 is on origin, so it warns before it moves.
       final Finder moveSheet = find.byType(GraphMoveSheet);
       expect(moveSheet, findsOneWidget);
       // Story 11.31: a 360-wide popover beside the card at the chip it came from.
@@ -1331,13 +1448,49 @@ void main() {
       expect(picker.topLeft, placed(tester, picker.size, c.cardRect!(_b)!, chip));
       await tester.enterText(find.byType(EditableText), 'v1');
       await tester.pump();
+      expect(find.bySemanticsIdentifier('move-sheet-row-v1'), findsNothing, reason: 'v1 is on this change already');
+      await tester.enterText(find.byType(EditableText), 'v3');
+      await tester.pump();
       expect(find.byKey(const ValueKey<String>('move-sheet-published')), findsOneWidget);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
       await tester.pump(m.durExitLg);
       await tester.pump();
-      expect(actions.ran.last.command, 'jj tag set v1 -r $_b --allow-move');
+      expect(
+        actions.ran.last,
+        isA<GraphTagSet>()
+            .having((a) => a.names, 'names', <String>['v3'])
+            .having((a) => a.revision, 'revision', _b)
+            .having((a) => a.allowMove, 'allowMove', isTrue),
+      );
+      expect(actions.ran.last.command, 'jj tag set v3 -r $_b --allow-move');
       expect(moveSheet, findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets("the tag popover's Track and Untrack show their jj command, as the bookmark popover's rows do", (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        tags: () async => <Bookmark>[
+          localRow('v1', _b),
+          remoteRow('v1', 'origin', _b, tracked: false),
+          localRow('v2', _b),
+          remoteRow('v2', 'origin', _b),
+        ],
+      );
+      final chip = Rect.fromCenter(center: tester.getCenter(card(_b)), width: 40, height: 16);
+      cards(tester).openTags(_b, chip);
+      await settle(tester);
+      await tester.tap(find.text('v1@origin'));
+      await settle(tester);
+      expect(find.text('Track'), findsOneWidget);
+      expect(find.text('jj tag track v1@origin'), findsOneWidget);
+      await tester.tap(find.text('v2@origin'));
+      await settle(tester);
+      expect(find.text('Untrack'), findsOneWidget);
+      expect(find.text('jj tag untrack v2@origin'), findsOneWidget);
       await finish(tester);
     });
 
@@ -1346,7 +1499,7 @@ void main() {
       final reads = <(String, String)>[];
       await pump(
         tester,
-        tags: () async => <Bookmark>[localRow('v1', 'c$_b'), localRow('v2', 'c$_b')],
+        tags: () async => <Bookmark>[localRow('v1', _b), localRow('v2', _b), localRow('v3', _side)],
         tagUnsigned: (name, revision) async {
           reads.add((name, revision));
           return <UnsignedCommit>[UnsignedCommit(commitId: 'a' * 40, changeId: 'k' * 12, changePrefixLen: 2)];
@@ -1355,11 +1508,11 @@ void main() {
       cards(tester).openTags(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 40, height: 16));
       await settle(tester);
       await tapRow(tester, 'Move existing here…');
-      await tester.enterText(find.byType(EditableText), 'v1');
+      await tester.enterText(find.byType(EditableText), 'v3');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump();
-      expect(reads.last, ('v1', _b), reason: 'the picked tag, on this card');
+      expect(reads.last, ('v3', _b), reason: 'the picked tag, on this card');
       final Finder notice = find.byKey(const ValueKey<String>('move-sheet-unsigned'));
       expect(tester.widget<Text>(notice).data, startsWith('Moving the tag here makes 1 commit immutable'));
       expect(tester.widget<Text>(notice).data, endsWith('Push first, then move the tag.'));
@@ -1367,7 +1520,7 @@ void main() {
       await tester.pump();
       await tester.pump(m.durExitLg);
       await tester.pump();
-      expect(actions.ran.last.command, 'jj tag set v1 -r $_b --allow-move', reason: 'a notice, never a refusal');
+      expect(actions.ran.last.command, 'jj tag set v3 -r $_b --allow-move', reason: 'a notice, never a refusal');
       await finish(tester);
     });
 
@@ -1379,6 +1532,8 @@ void main() {
       await tapRow(tester, 'Move existing here…');
       expect(find.byType(GraphMoveSheet), findsOneWidget);
       await tester.pump();
+      expect(find.bySemanticsIdentifier('move-sheet-row-b-mark'), findsNothing, reason: 'on this change already');
+      // at-mark sits on @, a child of B: the move goes backwards.
       expect(find.text('backwards'), findsOneWidget);
       ZsButton move() => tester.widget<ZsButton>(
         find.byWidgetPredicate((w) => w is ZsButton && w.identifier == 'move-sheet-confirm'),
@@ -1389,7 +1544,14 @@ void main() {
       await tester.pump();
       await tester.pump(m.durExitLg);
       await tester.pump();
-      expect(actions.ran.last.command, 'jj bookmark move b-mark --to $_b');
+      expect(
+        actions.ran.last,
+        isA<GraphBookmarkMove>()
+            .having((a) => a.names, 'names', <String>['at-mark'])
+            .having((a) => a.from, 'from', isEmpty)
+            .having((a) => a.to, 'to', _b),
+      );
+      expect(actions.ran.last.command, 'jj bookmark move at-mark --to $_b');
       await finish(tester);
     });
 
@@ -1568,51 +1730,83 @@ void main() {
 final GraphLayout _l = _layout();
 
 /// @ → B → A (empty) → the merge of I and J (both immutable); S beside B on A; I → root; J → K (immutable) → root;
-/// P on I; at [operationId].
-RecordedGraphLayout _layout({String operationId = 'op0', List<String>? changeIds}) {
-  const int imm = RecordedGraphLayout.flagImmutable;
-  return handLayout(
-    <(String, int, int)>[
-      (_at, 6, 0),
-      (_b, 5, 0),
-      (_side, 5, 1),
-      (_empty, 4, 0),
-      (_merge, 3, 0),
-      (_imm, 2, 0),
-      (_immChild, 2, 1),
-      (_root, 0, 0),
-      (_immParent, 1, 1),
-      (_onImm, 3, 2),
-    ],
-    edges: <(int, int)>[(0, 1), (1, 3), (2, 3), (3, 4), (4, 5), (4, 6), (5, 7), (6, 8), (8, 7), (9, 5)],
-    workingCopy: 0,
-    root: 7,
-    parentCounts: const <int>[1, 1, 1, 1, 2, 1, 1, 0, 1, 1],
-    flags: const <int>[0, 0, 0, 0, 0, imm, imm, imm, imm, 0],
-    prefixLengths: const <int>[1, 2, 1, 1, 1, 1, 1, 1, 1, 1],
-    commitIds: <String>[for (final String key in _keys) 'c$key'],
-    refs: <List<GraphRef>>[
-      for (final String key in _keys)
-        if (key == _b)
-          const <GraphRef>[GraphRef('b-mark'), GraphRef('b-mark', remote: 'origin'), GraphRef('b-mark', remote: 'git')]
-        else
-          const <GraphRef>[],
-    ],
-    tags: <List<GraphRef>>[
-      for (final String key in _keys)
-        if (key == _b) const <GraphRef>[GraphRef('v1'), GraphRef('v2')] else const <GraphRef>[],
-    ],
-    contents: <GraphCommitContent?>[
-      for (final String key in _keys)
-        if (key == _root)
-          null
-        else
-          GraphCommitContent(subject: 'about $key', description: 'about $key\n', empty: key == _empty),
-    ],
-    operationId: operationId,
-    changeIds: changeIds,
-  );
-}
+/// P on I; D (divergent) and H (hidden) on A, each keyed by its commit id; at [operationId]. A card keyed by its
+/// change id has the commit `c<key>`. @ holds `at-mark`, S the tag `v3`, so a ref can move from them onto B.
+RecordedGraphLayout _layout({String operationId = 'op0', List<String>? changeIds}) => handLayout(
+  <(String, int, int)>[
+    (_at, 6, 0),
+    (_b, 5, 0),
+    (_side, 5, 1),
+    (_empty, 4, 0),
+    (_merge, 3, 0),
+    (_imm, 2, 0),
+    (_immChild, 2, 1),
+    (_root, 0, 0),
+    (_immParent, 1, 1),
+    (_onImm, 3, 2),
+    (_div, 5, 2),
+    (_hid, 5, 3),
+  ],
+  edges: _edges,
+  workingCopy: 0,
+  root: 7,
+  parentCounts: const <int>[1, 1, 1, 1, 2, 1, 1, 0, 1, 1, 1, 1],
+  flags: const <int>[0, 0, 0, 0, 0, _immFlag, _immFlag, _immFlag, _immFlag, 0, _divergentFlag, _hiddenFlag],
+  prefixLengths: const <int>[1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  commitIds: <String>[
+    for (final key in _keys)
+      if (_changeOf.containsKey(key)) key else 'c$key',
+  ],
+  refs: <List<GraphRef>>[for (final key in _keys) _refsOf[key] ?? const <GraphRef>[]],
+  tags: <List<GraphRef>>[for (final key in _keys) _tagsOf[key] ?? const <GraphRef>[]],
+  contents: <GraphCommitContent?>[
+    for (final key in _keys)
+      if (key == _root)
+        null
+      else
+        GraphCommitContent(subject: 'about $key', description: 'about $key\n', empty: key == _empty),
+  ],
+  operationId: operationId,
+  changeIds: changeIds ?? _changeIds(),
+);
+
+/// The edges of [_layout], by node index.
+const _edges = <(int, int)>[
+  (0, 1),
+  (1, 3),
+  (2, 3),
+  (3, 4),
+  (4, 5),
+  (4, 6),
+  (5, 7),
+  (6, 8),
+  (8, 7),
+  (9, 5),
+  (10, 3),
+  (11, 3),
+];
+
+const int _immFlag = RecordedGraphLayout.flagImmutable;
+const int _divergentFlag = RecordedGraphLayout.flagDivergent;
+const int _hiddenFlag = RecordedGraphLayout.flagHidden;
+
+/// The bookmarks of the cards that hold any.
+const _refsOf = <String, List<GraphRef>>{
+  _b: <GraphRef>[GraphRef('b-mark'), GraphRef('b-mark', remote: 'origin'), GraphRef('b-mark', remote: 'git')],
+  _at: <GraphRef>[GraphRef('at-mark')],
+};
+
+/// The tags of the cards that hold any.
+const _tagsOf = <String, List<GraphRef>>{
+  _b: <GraphRef>[GraphRef('v1'), GraphRef('v2'), GraphRef('v1', remote: 'origin'), GraphRef('v2', remote: 'origin')],
+  _side: <GraphRef>[GraphRef('v3'), GraphRef('v3', remote: 'origin')],
+};
+
+/// The change id of each card of [_keys]; [at] gives @ another one, which keys its card by its commit id.
+List<String> _changeIds({String? at}) => <String>[
+  for (final key in _keys)
+    if (key == _at && at != null) at else _changeOf[key] ?? key,
+];
 
 int _node(String key) => _l.indexOfKey(key)!;
 
@@ -1637,6 +1831,18 @@ List<ZsMenuEntry> _menu(
   immutableReason: immutableReason,
   ask: ask ?? (_) {},
 );
+
+/// A [GraphNew] with exactly these fields; the others empty.
+Matcher _isNew({
+  List<String> parents = const <String>[],
+  List<String> insertAfter = const <String>[],
+  List<String> insertBefore = const <String>[],
+  List<String> revsets = const <String>[],
+}) => isA<GraphNew>()
+    .having((a) => a.parents, 'parents', parents)
+    .having((a) => a.insertAfter, 'insertAfter', insertAfter)
+    .having((a) => a.insertBefore, 'insertBefore', insertBefore)
+    .having((a) => a.revsets, 'revsets', revsets);
 
 List<ZsMenuItem> _items(List<ZsMenuEntry> entries) => entries.whereType<ZsMenuItem>().toList();
 
@@ -1668,9 +1874,12 @@ List<ZsMenuEntry> _popover({
   ask: ask ?? (_) {},
 );
 
+/// jj's bookmark read: `b-mark` on B, its origin row [tracked] or not; `at-mark` on @. Each row targets a change id
+/// and fills its commit `c<id>`, as the layout's.
 List<Bookmark> _rows({required bool tracked}) => <Bookmark>[
-  localRow('b-mark', 'c$_b'),
-  remoteRow('b-mark', 'origin', 'c$_b', tracked: tracked),
+  localRow('b-mark', _b),
+  remoteRow('b-mark', 'origin', _b, tracked: tracked),
+  localRow('at-mark', _at),
 ];
 
 /// The requests Create…, Move existing here… and the bookmark's Rename… and Move to… ask for, by label.
@@ -1713,23 +1922,41 @@ class _BackwardsDrops implements GraphDrops {
   );
 }
 
-/// Runs every action and writes one operation each.
+/// Runs every action as the worker does: each writes one operation `op<n>` (the head follows), except a command jj
+/// refuses ([refuse]: it throws jj's refusal, writing nothing) and one that writes no operation ([noOp]: it answers
+/// `committed: false` at the old head, with the hidden revisions an abandon skipped).
 class _Actions implements GraphActions {
   final ran = <GraphAction>[];
 
+  /// The commands jj refuses, with jj's refusal.
+  final refuse = <String, ZanshinFfiException>{};
+
+  /// The commands that write no operation, with the count of already hidden revisions each skips (an abandon's).
+  final noOp = <String, int>{};
+
+  var _ops = 0;
+
   @override
-  Future<String> headOpId() async => 'op${ran.length}';
+  Future<String> headOpId() async => 'op$_ops';
 
   @override
   Future<MutationResult> run(GraphAction action) async {
     ran.add(action);
+    if (refuse[action.command] case final ZanshinFfiException refusal) {
+      throw refusal;
+    }
+    final int? skipped = noOp[action.command];
+    if (skipped == null) {
+      _ops++;
+    }
     return MutationResult(
-      newOpId: 'op${ran.length}',
-      committed: true,
+      newOpId: 'op$_ops',
+      committed: skipped == null,
       newChangeIds: const <String>[],
       abandonedChangeIds: const <String>[],
       workingCopyChangeId: null,
       finish: null,
+      skippedHidden: action is GraphAbandon ? skipped ?? 0 : 0,
     );
   }
 
