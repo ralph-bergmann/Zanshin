@@ -1,0 +1,92 @@
+/* NOTIFICATIONS STUDY (2026-12-06). Builds on float.css (glass, rail, panel, callout), inspector-study.css (segments)
+   and feedback-study.css (the toast pill). */
+html,body{overflow:auto}
+.ns-page{min-height:100%;max-width:1160px;margin:0 auto;padding:20px}
+.ns-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.ns-head h1{font-size:16px;font-weight:600;color:var(--text)}
+.ns-head p{flex:1;font-size:13px;color:var(--text-dim)}
+.ns-bar{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0 8px}
+.ns-seg button{width:auto;padding:0 12px;font-size:12px;white-space:nowrap}
+.ns-note{max-width:860px;min-height:40px;font-size:12.5px;line-height:1.55;color:var(--text-muted)}
+.ns-fire{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 12px;font-size:12px;color:var(--text-dim)}
+.ns-fire button{height:30px;padding:0 12px;border-radius:9px;border:1px solid var(--fl-border);background:var(--fl-hover);font-size:12.5px;font-weight:500;color:var(--text)}
+.ns-fire button:hover{background:var(--fl-on)}
+.ns-page button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* the window */
+.ns-stage{position:relative;height:600px;border:1px solid var(--fl-border);border-radius:12px;overflow:hidden;background:var(--canvas)}
+.ns-lights{position:absolute;left:14px;top:27px;display:flex;gap:8px}
+.ns-lights i{width:12px;height:12px;border-radius:50%;background:var(--fl-on)}
+.ns-proj{position:absolute;left:76px;top:12px;height:44px;padding:0 16px;display:flex;align-items:center;border-radius:14px;font-size:13px;font-weight:600;color:var(--text)}
+.ns-graph{position:absolute;inset:0;transition:transform 200ms cubic-bezier(.32,.72,0,1)}
+.ns-graph.is-aside{transform:translateX(90px)}
+.ns-edges{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--fl-on);stroke-width:2}
+.ns-card{position:absolute;width:240px;height:62px;padding:10px 12px;border-radius:10px;background:var(--fl-bg-solid);border:1px solid var(--fl-border);display:flex;flex-direction:column;gap:5px}
+.ns-card.is-at{border-color:var(--fl-gold)}
+.ns-card span{display:flex;align-items:center;gap:8px}
+.ns-card em{font-style:normal;font-size:11px;color:var(--text-dim)}
+.ns-card.is-at em{color:var(--fl-gold);font-weight:700}
+.ns-card>b{font-size:12.5px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ns-id{font:11.5px var(--font-mono);color:var(--text-dim)}
+.ns-id b{font-weight:700;color:var(--text)}
+
+/* the bell: a rail button with a count in its tone; never gold (gold is @ and the primary action) */
+.ns-badge{position:absolute;top:3px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;display:grid;place-items:center;font-size:10px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;animation:ns-pop 160ms cubic-bezier(.32,.72,0,1)}
+.ns-badge.is-warn{background:var(--fs-warn);color:var(--fl-bg-solid)}
+.ns-badge.is-error{background:var(--fs-err);color:var(--fl-bg-solid)}
+@keyframes ns-pop{from{opacity:0;transform:scale(.6)}}
+.fl-rail.ns-corner{top:auto;bottom:12px}
+.ns-callout{left:78px;top:224px;width:320px}
+.ns-callout.is-corner{top:auto;bottom:12px;transform:none;animation:none}
+.ns-callout.is-corner::before{top:auto;bottom:22px}
+
+/* the list */
+.ns-phd{display:flex;align-items:center;gap:8px;padding:12px 8px 8px 16px;color:var(--text-muted)}
+.ns-phd h3{flex:1;font-size:13px;font-weight:600;color:var(--text)}
+.ns-clear{height:26px;padding:0 10px;border-radius:9px;font-size:12px;font-weight:500;color:var(--text-dim)}
+.ns-clear:hover{background:var(--fl-hover);color:var(--text)}
+.ns-list{list-style:none;padding:0 6px 6px}
+.ns-list.is-full{flex:1;min-height:0;overflow-y:auto}
+.ns-row{position:relative;display:flex;gap:10px;padding:9px 10px;border-radius:8px;font-size:12.5px;line-height:1.4;color:var(--text)}
+.ns-row:hover{background:var(--fl-hover)}
+.ns-row-ic{flex-shrink:0;height:18px;display:grid;place-items:center;color:var(--text-dim)}
+.ns-row.is-warn .ns-row-ic{color:var(--fs-warn)}
+.ns-row.is-error .ns-row-ic{color:var(--fs-err)}
+.ns-row-b{min-width:0;flex:1}
+.ns-row-t{overflow-wrap:anywhere}
+.ns-row.is-new .ns-row-t{font-weight:600}
+.ns-row-f{display:flex;align-items:center;gap:4px;min-height:22px;margin-top:2px;font-size:11.5px;color:var(--text-dim)}
+.ns-row-f span{flex:1}
+.ns-row-f button{height:22px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:500;color:var(--text)}
+.ns-row-f button:hover{background:var(--fl-on)}
+.ns-empty{padding:6px 16px;font-size:12.5px;line-height:1.5;color:var(--text-dim)}
+.ns-line{display:block;white-space:pre-wrap}
+
+/* toasts: the DS pill; several lines keep the one-line pill's corners (half of 36) */
+.ns-toasts{position:absolute;bottom:20px;transform:translateX(-50%);z-index:4;display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:640px;transition:left 200ms cubic-bezier(.32,.72,0,1)}
+.ns-toast{animation:ns-in 260ms cubic-bezier(.32,.72,0,1)}
+.ns-toast.is-closing{opacity:0;transform:translateY(8px);transition:opacity 180ms cubic-bezier(.4,0,1,1),transform 180ms cubic-bezier(.4,0,1,1)}
+.ns-toast.is-multi{height:auto;padding-top:8px;padding-bottom:8px;border-radius:18px;line-height:1.35;white-space:normal}
+@keyframes ns-in{from{opacity:0;transform:translateY(10px)}}
+.ns-x{position:relative}
+.ns-ring{position:absolute;inset:0;transform:rotate(-90deg);opacity:0}
+.ns-ring.is-shown{opacity:1}
+.ns-ring circle{fill:none;stroke:var(--text-dim);stroke-width:1.5;stroke-dasharray:1;animation:ns-drain linear forwards}
+.ns-toast:hover .ns-ring circle,.ns-toast:focus-within .ns-ring circle{animation-play-state:paused}
+@keyframes ns-drain{from{stroke-dashoffset:0}to{stroke-dashoffset:1}}
+
+/* below the window */
+.ns-below{display:flex;gap:40px;flex-wrap:wrap;margin:24px 0 8px}
+.ns-below h2{margin-bottom:12px;font-size:13px;font-weight:600;color:var(--text)}
+.ns-bells{display:flex;gap:16px}
+.ns-bells figure{width:76px;text-align:center}
+.ns-bellbox{display:inline-grid;padding:5px;border-radius:16px;pointer-events:none}
+.ns-bells figcaption{margin-top:8px;font-size:11.5px;line-height:1.35;color:var(--text-dim)}
+.ns-tablebox{flex:1 1 640px;min-width:0;overflow-x:auto}
+.ns-table{width:100%;border-collapse:collapse;font-size:12px;text-align:left;color:var(--text-muted)}
+.ns-table th,.ns-table td{padding:8px 10px;border-bottom:1px solid var(--fl-border);font-weight:400;vertical-align:top}
+.ns-table thead th{font-weight:600;color:var(--text-dim)}
+.ns-table tbody th{color:var(--text);white-space:nowrap}
+.ns-table .on{background:var(--fl-hover);color:var(--text)}
+@media (prefers-reduced-motion:reduce){.ns-toasts{transition:none}.ns-badge{animation:none}.ns-toast{animation-name:ns-fade}.ns-toast.is-closing{transform:none}}
+@keyframes ns-fade{from{opacity:0}}

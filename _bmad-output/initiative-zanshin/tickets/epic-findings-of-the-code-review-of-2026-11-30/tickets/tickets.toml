@@ -1702,7 +1702,7 @@ after = []
 hitl = false
 risk = "medium"
 refine = true
-notes = ["Decided (Ralph, 2026-12-06): make a ticket. The CLI's wording is decided (Ralph, 2026-10-23).", "Ralph, 2026-12-06, on whether a refusal of several lines stays until it is closed: not decided. He doubts that a user understands when a toast goes by itself and when it must be closed, and wants something uniform; he is also considering a list of all notifications behind a bell on the left. Not part of this story."]
+notes = ["Decided (Ralph, 2026-12-06): make a ticket. The CLI's wording is decided (Ralph, 2026-10-23).", "Ralph, 2026-12-06, on whether a refusal of several lines stays until it is closed: not decided. He doubts that a user understands when a toast goes by itself and when it must be closed, and wants something uniform; he is also considering a list of all notifications behind a bell on the left. Not part of this story.", "Decided since (Ralph, 2026-12-06): every toast goes by itself and a bell bottom left keeps every message; that is Story 14.54."]
 
 [[entry]]
 id = 52
@@ -1729,3 +1729,79 @@ hitl = false
 risk = "low"
 refine = true
 notes = ["Decided (Ralph, 2026-12-06): make a ticket. Behaving like the CLI is decided (Ralph, 2026-10-23)."]
+
+[[entry]]
+id = 53
+type = "story"
+title = "A change id looks the same everywhere: bold unique prefix, and /n when divergent or hidden [fix] [UI]"
+description = '''
+*(Added 2026-12-06, Ralph. Design: sync #44 in `design/DESIGN-SYSTEM-SYNC.md`.)*
+
+**Motivation.** jj prints every short change id through one template, `format_short_change_id_with_change_offset` (`cli/src/config/templates.toml` @ v0.48.0): the unique prefix bold, and `/n` after the id of a divergent or hidden commit. Zanshin has about a dozen renderers of its own, and they differ:
+- Bold prefix and `/n`: the graph card, the stack card, the peek, the stack popover.
+- Bold prefix, no `/n`: the inspector header (`_HeaderIds`, `_CopyIdText`), the card menu's head (`GraphMenuId`), the search (`_ChangeId` in `graph_search_field.dart`), the bookmark and tag rows (`_sub` in `bookmark_row_tile.dart`), toasts (`_changeId` in `graph_toasts.dart`), the Push window (`_idSpans`), the drag ghost (`_ChangeId` in `zs_drag_ghost.dart`), the gap callout (`_NodeRow`).
+- Neither: the Undo Timeline's operation view (`summaryOf`), the rows of "Move to…" (`graph_move_sheet.dart`), a parent outside the shown graph (`_AbsentParent`), the gap callout's hidden parent, the same-name tag hint (`RefTagTwin.shortId`).
+- The commit id in the change id's place, for a divergent or hidden commit: the inspector's parent link, toasts and shown commands (`graphShortIdOf`, `_OutcomeText.id`).
+
+The bold weight is 600 in some places and 700 in others. Where the unique prefix is unknown, the search, the lists and the toasts make two characters bold, which can be wrong.
+
+**Scope.**
+1. One renderer in `zanshin_ui` for a short change id, as a text span and as a widget. It takes the id, its unique prefix length and its offset together. Every place above uses it, VoiceOver labels included.
+2. The worker sends the prefix length and the offset wherever it sends a change id that the app shows. Today only the graph topology carries the offset; the search hits (`FoundChange`), the push rows (`PushRef`, `UnsignedCommit`), the bookmark and tag rows and `Change` with its parents do not.
+3. An unknown prefix makes nothing bold.
+4. A shown command names a divergent or hidden commit as `<change id>/<n>`. Zanshin still runs the verb with the commit id: `/n` moves when the change is edited (`jj describe x/1` makes that commit `x/0`).
+5. A check fails when code outside the shared renderer cuts a change id for display.
+6. The design system's `ChangeId` gets the offset, and the readme's "Ids." rule says where `/n` shows (sync #44).
+
+**For the refine.** Whether `/n` is bold like the prefix, as jj prints it (proposed: yes). What "Copy change id" copies for a divergent or hidden commit. Which offset a toast names after a verb that moved it. The form of the check in item 5 (a lint of the repo's analyzer plugin or a test). The text of the rule for `project-context.md`.
+
+**Witnesses.**
+- A real-worker test on a repository with a divergent change and a hidden commit: each reply of item 2 carries the prefix length and the offset that `jj log` prints. Seen failing before the change.
+- Widget tests, one per place, that read the painted id of a divergent change: bold prefix, rest, `/n`. Seen failing before the change for every place that lacks `/n` today.
+- A test that a command shown with `/n` runs with the commit id.
+
+**Non-goals.** jj's own messages stay as jj wrote them. The lengths stay: 5 characters on cards, 8 elsewhere, more when the prefix is longer.
+
+**Related:** 14.17, 14.24 (the fixture with a divergent change), 14.48.
+'''
+verify = "For a divergent and a hidden change, every place that shows a change id shows the bold unique prefix and /n, as jj log prints them."
+covers = ["R1"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+notes = ["Decided (Ralph, 2026-12-06): a change id is shown the same way everywhere, with the bold prefix and, where jj has one, /n; make a ticket."]
+
+[[entry]]
+id = 54
+type = "story"
+title = "Every toast goes by itself, and a bell bottom left keeps every message [feature] [UI]"
+description = '''
+*(Added 2026-12-06, Ralph. Design: `design/Notifications Study.html`, variant A with the bell bottom left; sync #43 in `design/DESIGN-SYSTEM-SYNC.md`.)*
+
+**Motivation.** Successes and refusals hide after 6.5 s, while toasts with jj's warnings and failures stay until they are closed. Nothing on a toast tells the two apart, and a toast that went is gone.
+
+**Scope.**
+1. Every toast goes by itself: after `--dur-toast-hold` (6.5 s) plus 1.5 s for each further line, at most 15 s. Hover or focus pauses the time. The newest three show, each with its own time. × sends a toast away sooner and counts as seen. "N more" and "Dismiss all" go.
+2. A bell in an island of its own, bottom left, apart from the rail: the rail is for the repository, the bell for what the app reported. Hover opens a callout with the newest three messages; a click pins the list in the place of the rail's panels.
+3. A badge counts the unseen jj warnings and failures whose toast is gone, in the warning colour, or in the error colour when a failure is among them. Opening the list clears it.
+4. The list holds every message, newest first, until Zanshin quits. Unseen ones are semibold; more than two lines fold behind "Show all". Retry works from the list, and Undo while its operation is the current one. "Clear" empties the list.
+5. The design system follows: the `bell` glyph, the bell with its badge and list, `Toast.prompt.md`, the tokens for the hold (sync #43).
+
+**For the refine.** What happens to the list when another project opens: its Undo and Retry belong to the project that reported them. Keyboard and VoiceOver: how the bell is reached, and that a failure is still announced. Whether a repeated failure (a second failed fetch) adds an entry or replaces its earlier one.
+
+**Witnesses.**
+- Widget tests: a toast with a jj warning and one with a failure go by themselves; a long one holds longer; hover pauses it. Seen failing before the change.
+- Widget tests: the badge counts a failure only once its toast is gone; a pinned list clears it; Undo shows only for the current operation; Retry in the list runs the verb again.
+
+**Non-goals.** macOS notifications. Messages of earlier sessions.
+
+**Related:** 14.51 (what a toast says), 14.53 (ids in messages).
+'''
+verify = "Every toast goes by itself, and the bell bottom left lists every message since the app started, with a badge for unseen warnings and failures."
+covers = ["R19"]
+after = [51, 53]
+hitl = false
+risk = "medium"
+refine = true
+notes = ["Decided (Ralph, 2026-12-06): variant A of the Notifications Study with the bell bottom left, because repository things and notifications are better kept apart; make a ticket."]

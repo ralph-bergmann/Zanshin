@@ -414,3 +414,18 @@ Ralph's case from the TWMS-Controller change `qrxplumm` (`parse_test.go`): under
 - **Context line numbers** in their side's hue, dimmed: left `--rem`, right `--add`, at 60 % in Paper and 45 % in Night. Added, removed and changed rows keep theirs; the fills stay.
 The floating client is unchanged.
 → Design system: waits for Story 10.55 — a context-number token per theme in `tokens/`, `components/content/content.css` (`.zs-diff-line .ln` on context rows, `.zs-diff-side` likewise), `DiffHunk.prompt.md` (the two pick rules), the DiffHunk card, the readme's Sync section ("Synced through #42").
+
+### #43 · 2026-12-06 · One rule for toasts, and a bell bottom left that keeps every message
+Ralph doubted that a user understands when a toast goes by itself and when it must be closed, and thought of a bell on the left. The study `Notifications Study.html` + `notifications-study.jsx` + `notifications-study.css` (styles from `float.css`, `inspector-study.css`, `feedback-study.css`) compared today's two rules with A the bell keeps everything, B the bell keeps only problems and C no bell but a visible timer. Ralph chose **A with the bell bottom left** the same day. The floating client is unchanged.
+- **Every toast goes by itself.** It holds for 6.5 s (`--dur-toast-hold`) plus 1.5 s for each further line, at most 15 s; hover or focus pauses it. The newest three show, each with its own time. × only sends a toast away sooner and counts as seen. "N more" and "Dismiss all" go: nothing piles up any more.
+- **The bell** — an island of its own bottom left, 12 from the window's edges, with one rail button. The rail above holds what belongs to the repository (Bookmarks, Tags, Undo Timeline); the bell holds what the app reported. Hover opens a callout with the newest three, a click pins the list in the rail panels' place.
+- **The badge** counts unseen jj warnings and failures, once their toast is gone; `--warn`, or the error colour as soon as one failure is among them, never gold. Opening the list clears it.
+- **The list** — every message, newest first, unseen ones in semibold; more than two lines fold behind "Show all". Retry works from the list too, and Undo while its operation is still the current one. "Clear" empties it. It is kept until Zanshin quits.
+→ Design system: waits for Story 14.54 — the `bell` glyph (`Icon`), the bell with its badge and the list, `Toast.prompt.md` (Timing, The stack), the comment at `--dur-toast-hold` and tokens for the added time per line and the longest hold, the UI kit's chrome, the readme.
+
+### #44 · 2026-12-06 · A change id looks the same everywhere, with `/n` when it is divergent or hidden
+Ralph asked whether the app shows jj's `/0`, `/1` and was surprised that it depends on the place. jj has one template for all of its output, `format_short_change_id_with_change_offset` (`cli/src/config/templates.toml` @ v0.48.0). Ralph's rule: **wherever a change id shows, its unique prefix is bold, and a divergent or hidden change has its `/n`.** Until now `/n` showed only on cards, in the peek and in the stack popover.
+- **`/n` is bold like the prefix** (Claude's proposal, as jj prints it): prefix and offset are what you type, `k/2`.
+- **`/n` moves.** 0 is the newest commit of the change, so editing `usomuyyl/1` makes it `usomuyyl/0`. `/n` is therefore for reading; the app keeps running its verbs with the commit id.
+- The lengths stay: 5 characters on cards, 8 elsewhere, more when the prefix is longer.
+→ Design system: waits for Story 14.53 — `ChangeId` (`offset`; `.jsx`, `.d.ts`, `.prompt.md`, `graph.css`, its `_ds_bundle.js` block) and the readme's "Ids." rule.
