@@ -37,6 +37,8 @@ deferred:
       `_Flyout`'s `ZsOverlayTapGroup` (app/lib/src/features/shell/shell_panels.dart). The new `ZsOverlayTapRegion` finds
       no group there, so a tap in the sheet is outside the rail group and `closeFlyout` runs. A fix could give the host
       the rail group, or put the sheet's host inside the shell.
+    resolved: >-
+      2026-12-06 — fixed (plan-14-19-closing-run, commit 44cc423b): the graph slot gets the rail group; the delete sheet is a tap region of it.
   - summary: >-
       Question for Ralph: keep Undo's root-parent guard? Undo is disabled with "Undoing it would restore the root
       operation" when the undo target's parent is the root operation, but jj allows restoring to the root. This run kept the
@@ -64,6 +66,8 @@ deferred:
     location: >-
       app/lib/src/features/undo_timeline/undo_timeline_model.dart (redoTarget, _readBeyondPage)
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (plan-14-19-closing-run, commit e33ca3e1): redo targets beyond the page are read by id along jj redo's chain.
 ---
 
 <intent-contract>
