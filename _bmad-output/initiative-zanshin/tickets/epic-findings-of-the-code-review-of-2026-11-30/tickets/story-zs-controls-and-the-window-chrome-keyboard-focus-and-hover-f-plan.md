@@ -34,6 +34,8 @@ deferred:
     location: >-
       app/macos/Runner/MainWindowChrome.swift (handleWindowDidEnterFullScreen)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-06 — fixed (plan-14-6-closing-run, commit 1333cd47): a late didEnterFullScreen hides the toolbar and suppresses the overlay again; XCTest.
   - summary: >-
       If the failure check fires while `styleMask` already holds `.fullScreen` mid-transition and the entry then
       fails, the failure goes undetected and the toolbar and overlay stay hidden.
