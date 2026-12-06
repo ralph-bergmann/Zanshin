@@ -52,6 +52,8 @@ deferred:
     evidence: |-
       Witness "a CLI undo whose target lies beyond the 50 loaded rows: Undo names that target, read by id" in
       app/test/features/undo_timeline/undo_timeline_rail_item_test.dart reads `FakeTimelineActions.undone`.
+    resolved: >-
+      2026-12-06 — record: how criterion 19 is checked; nothing to do.
   - summary: >-
       Redo's target beyond the loaded page still falls back to the head: a head `redo: restore to operation X` with X
       (or the undo it follows) beyond the 50 loaded rows names the wrong operation in Redo, or leaves Redo disabled.
