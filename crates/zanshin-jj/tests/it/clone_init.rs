@@ -945,6 +945,67 @@ fn a_bad_fetch_tags_preset_refuses_with_the_cli_text_and_hint() {
     );
 }
 
+/// A `remotes.origin.fetch-bookmarks` preset that does not parse refuses the clone like a bad
+/// `fetch-tags` one, naming its own key; the clean-up removes the destination the clone created.
+#[test]
+fn a_bad_fetch_bookmarks_preset_refuses_the_clone() {
+    with_user_config(
+        "clone_init::a_bad_fetch_bookmarks_preset_refuses_the_clone",
+        "[remotes.origin]\nfetch-bookmarks = \"bogus:x\"\n",
+        || {
+            let src = TempDir::new().unwrap();
+            source_repo(src.path());
+            let parent = TempDir::new().unwrap();
+            let dst = parent.path().join("dst");
+            let outcome = clone(&CloneOptions {
+                source: file_url(src.path()),
+                destination: dst.clone(),
+                ..Default::default()
+            });
+            let err = outcome.result.expect_err("the preset does not parse");
+            assert!(
+                matches!(&err, RepoError::Config { reason, .. }
+                    if reason.starts_with("Invalid `remotes.origin.fetch-bookmarks`: Invalid string pattern")),
+                "{err:?}"
+            );
+            assert_eq!(
+                err.hints(),
+                [
+                    "Try prefixing with one of `exact:`, `glob:`, `regex:`, `substring:`, or one of these with `-i` \
+                     suffix added (e.g. `glob-i:`) for case-insensitive matching"
+                ]
+            );
+            assert!(!dst.exists(), "the destination the clone created is removed");
+        },
+    );
+}
+
+/// jj 0.48 clones with the remote's object format the other way round too: with
+/// `git.object-hash = "sha256"` and no object hash given, the SHA-256 attempt on a SHA-1 remote
+/// fails on the format and the clone retries with SHA-1 (`clone.rs:277-299` @ v0.48.0).
+#[test]
+fn a_sha256_config_clone_of_a_sha1_remote_uses_sha1() {
+    with_user_config(
+        "clone_init::a_sha256_config_clone_of_a_sha1_remote_uses_sha1",
+        "[git]\nobject-hash = \"sha256\"\n",
+        || {
+            let src = TempDir::new().unwrap();
+            source_repo(src.path());
+            let parent = TempDir::new().unwrap();
+            let dst = parent.path().join("dst");
+            let mut repo = clone(&CloneOptions {
+                source: file_url(src.path()),
+                destination: dst.clone(),
+                ..Default::default()
+            })
+            .result
+            .expect("clone succeeds");
+            assert_eq!(git(&["rev-parse", "--show-object-format"], &dst), "sha1");
+            assert_eq!(descriptions(&mut repo, "trunk()"), ["second\n"]);
+        },
+    );
+}
+
 /// The native backend is unchanged and refuses the Git-only flags.
 #[test]
 fn the_native_backend_refuses_git_flags() {

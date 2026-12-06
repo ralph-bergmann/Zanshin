@@ -1156,6 +1156,28 @@ mod tests {
         ));
     }
 
+    /// A colocated repo whose Git import/export lock file cannot be created refuses with the
+    /// lock's backend error.
+    #[test]
+    fn an_unlockable_git_import_export_lock_is_a_backend_error() {
+        test_helpers::pin_test_env();
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let repo = crate::Repo::init(&crate::InitOptions {
+            path: std::path::PathBuf::from(tmp.path()),
+            ..Default::default()
+        })
+        .result
+        .expect("init");
+        std::fs::create_dir(repo.workspace().repo_path().join("git_import_export.lock")).expect("lock dir");
+        let result = super::lock_git_import_export(repo.workspace(), true);
+        assert!(
+            matches!(&result, Err(MutateError::Backend(reason))
+                if reason.starts_with("Failed to take lock for Git import/export:")),
+            "{:?}",
+            result.err()
+        );
+    }
+
     /// A snapshot step that fails while the operation heads are divergent writes no reconcile
     /// operation of its own — the CLI returns the step's error and leaves the heads for its next
     /// command (`cli_util.rs:494-514` @ v0.47.0) — and the partial report still says the head moved.

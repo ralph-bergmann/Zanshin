@@ -307,3 +307,34 @@ fn finish<T, R>(
         }),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{call_level, RevsetSearchError};
+    use crate::config::ConfigError;
+    use crate::{PreconditionError, RevsetError};
+
+    /// A config fault stays one; an opaque jj-lib failure and a precondition fault, which no
+    /// search can raise, become backend errors with their text.
+    #[test]
+    fn call_level_keeps_config_faults_and_makes_the_rest_backend_errors() {
+        let config = ConfigError::Load {
+            reason: "bad".to_owned(),
+            hints: vec!["h".to_owned()],
+        };
+        assert!(matches!(
+            call_level(RevsetError::Config(config)),
+            RevsetSearchError::Config(ConfigError::Load { reason, hints }) if reason == "bad" && hints == ["h"]
+        ));
+        assert!(matches!(
+            call_level(RevsetError::JjLibError("boom".to_owned())),
+            RevsetSearchError::Backend(reason) if reason == "boom"
+        ));
+        let precondition = RevsetError::Precondition(PreconditionError::Config {
+            reason: "c".to_owned(),
+            hints: Vec::new(),
+        });
+        let text = precondition.to_string();
+        assert!(matches!(call_level(precondition), RevsetSearchError::Backend(reason) if reason == text));
+    }
+}
