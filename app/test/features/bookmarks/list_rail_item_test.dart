@@ -762,8 +762,12 @@ void main() {
             builder: (context, _) => FloatingShell(
               controller: shell,
               railItems: <ShellRailItem>[ListRailItem(strings, rig.model)],
-              // The delete sheet's host sits in the graph slot, as in the project window.
-              graph: RefDeleteHost(flow: rig.deletes, child: const SizedBox.expand()),
+              // The delete sheet's host sits in the graph slot, as in the project window; the graph takes hits as
+              // GraphView does.
+              graph: RefDeleteHost(
+                flow: rig.deletes,
+                child: const ColoredBox(color: Color(0x00000000)),
+              ),
               inspector: const SizedBox.expand(),
             ),
           ),
@@ -819,7 +823,8 @@ void main() {
       expect(rig.actions.ran.single.command, 'jj bookmark rename main trunk');
       expect(shell.flyoutOpen, isTrue, reason: 'a tap in the rename sheet is inside the flyout');
 
-      await tester.tapAt(const Offset(600, 500));
+      // Beside the flyout, left of the inspector (at 528): the graph's own column.
+      await tester.tapAt(Offset(tester.getRect(find.byType(PinnedPanel)).right + 20, 500));
       await tester.pumpAndSettle();
       expect(shell.flyoutOpen, isFalse, reason: 'a tap on the graph still closes it');
       await tester.pumpWidget(const SizedBox.shrink());

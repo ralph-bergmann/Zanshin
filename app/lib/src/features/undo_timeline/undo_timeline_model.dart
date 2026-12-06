@@ -89,8 +89,8 @@ class UndoTimelineModel extends ChangeNotifier {
   /// The operation `jj redo` brings back while [head] is current (`cli/src/commands/redo.rs:108-129` @ v0.46.0), or
   /// null when jj has nothing to redo: a redo-operation is followed to its target, which must be an undo-operation;
   /// its parent is restored — or, when that parent is a redo-operation, the operation it restored. One of them beyond
-  /// [operations] is read once by id; until that read lands, and when it fails, Redo falls back to [head], or to
-  /// nothing to redo when the redo target is the one missing.
+  /// [operations] is read once by id; until that read lands, and when it fails, the missing one's stand-in is taken:
+  /// nothing to redo for the redo target, [head] for its parent, the redo parent itself for the operation it restored.
   Operation? redoTarget(Operation head) {
     final Operation target = head.description.startsWith(_redoPrefix) ? _restoredBy(head, _redoPrefix) ?? head : head;
     if (!target.description.startsWith(_undoPrefix)) {
@@ -150,7 +150,9 @@ class UndoTimelineModel extends ChangeNotifier {
         _beyondHead = null;
       }
       // The read is unawaited, so it is logged here: jj's refusal by its code, anything else (a closed handle) by type.
-      _log.warning('reading the undo target failed: ${error is ZanshinFfiException ? error.code : error.runtimeType}');
+      _log.warning(
+        'reading the undo or redo target failed:${error is ZanshinFfiException ? error.code : error.runtimeType}',
+      );
     }
     if (_disposed || read.isEmpty || _beyondHead != head.id) {
       return;

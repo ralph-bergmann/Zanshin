@@ -236,7 +236,8 @@ class _RefDeleteHostState extends State<RefDeleteHost> {
         if (shown == null || choice == null) {
           return const SizedBox.shrink();
         }
-        // The sheet covers the window: a tap in it is inside the surface that opened it (the rail's flyout).
+        // The sheet covers the window: a tap in it is inside the tap group above the host (the shell's rail group), so
+        // it keeps the rail's flyout open when the flyout opened it.
         return Positioned.fill(
           child: ZsOverlayTapRegion(
             child: RefDeleteSheet(
