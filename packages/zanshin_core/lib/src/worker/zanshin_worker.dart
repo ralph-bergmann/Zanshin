@@ -3052,8 +3052,8 @@ class ZanshinWorker {
   ///
   /// Throws [ArgumentError] if a name, a [from] revset or [to] contains an
   /// interior NUL (U+0000). Throws [ZanshinFfiException] on FFI errors (e.g.
-  /// `ffi.invalid_handle`, `jj.invalid_input`, `jj.change_not_found`,
-  /// `jj.revset_parse_error`). Completes with a [StateError] after [close].
+  /// `ffi.invalid_handle`, `jj.invalid_input`, `jj.revset_parse_error`,
+  /// `jj.revset_resolution_error`). Completes with a [StateError] after [close].
   Future<repo_ffi_mutate.MutationResult> bookmarkMove(
     int handleId,
     List<String> names, {

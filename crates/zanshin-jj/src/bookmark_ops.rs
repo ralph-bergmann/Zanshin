@@ -441,8 +441,9 @@ pub struct BookmarkMoveOptions {
     /// The CLI's `--from`: revset TEXTS, unioned; only bookmarks with a target in them move.
     /// At least one of `names` and `from` must be given.
     pub from: Vec<String>,
-    /// The CLI's `--to`; `None` is its default `@`.
-    pub to: Option<ChangeId>,
+    /// The CLI's `--to`: revset TEXT that must resolve to exactly one commit (`move.rs:62-65,80`
+    /// @ v0.48.0); `None` is its default `@`.
+    pub to: Option<String>,
 }
 
 /// The local bookmarks a verb matched, in view order, with the target they would move to.
@@ -614,10 +615,10 @@ pub(crate) fn check_move_args(options: &BookmarkMoveOptions) -> Result<(), Mutat
 /// # Errors
 ///
 /// - [`MutateError::InvalidInput`] — neither `names` nor `from` is given.
-/// - [`MutateError::ChangeNotFound`] / [`MutateError::RevsetResolutionError`] — `to` does not
-///   resolve (as [`create`]'s `revision`), or there is no `@` for its default.
-/// - [`MutateError::RevsetParseError`] / [`MutateError::RevsetResolutionError`] — a `from` text.
-/// - [`MutateError::Config`] — the revset aliases do not load.
+/// - [`MutateError::RevsetParseError`] / [`MutateError::RevsetResolutionError`] — a `to` or
+///   `from` text; `to` resolving to no commit or several is refused as the CLI's
+///   `resolve_single_rev` refuses it ([`crate::push::single_commit`]).
+/// - [`MutateError::Config`] — the revset aliases or `templates.commit_summary` do not load.
 /// - [`MutateError::Backend`] — an underlying jj-lib failure.
 #[must_use = "the Result must be used; drop it explicitly if intentional"]
 pub(crate) fn r#move(
@@ -626,15 +627,23 @@ pub(crate) fn r#move(
     options: &BookmarkMoveOptions,
 ) -> Result<MutationResult, MutateError> {
     let readonly = crate::snapshot::reload_head(workspace).map_err(mutate::be)?;
-    let workspace_name = workspace.workspace_name().to_owned();
-    let to = options.to.as_ref();
     let prefixes = ctx.template_startup.id_prefix_context();
-    let target = crate::op_support::resolve_or_wc(readonly.as_ref(), &workspace_name, &prefixes, to)
-        .map_err(|e| mutate::res(e, to))?;
+    let parse_config = crate::revset::revset_config(&ctx.config, &mut ctx.warnings).map_err(mutate::cfg)?;
+    let to = options.to.as_deref().unwrap_or("@");
+    let to_expression = crate::revset::parse_diagnosed(
+        workspace,
+        &parse_config,
+        (to, crate::revset::IN_REVSET_EXPRESSION),
+        &mut ctx.warnings,
+    )
+    .map_err(mutate::rev)?;
+    // Built from the fields, not `ctx.templates`, so `ctx.warnings` stays borrowable meanwhile.
+    let templates = crate::template::Templates::new(&ctx.config, &ctx.immutable, &ctx.template_startup, workspace);
+    let target = crate::push::single_commit(readonly.as_ref(), &to_expression, to, &templates)?;
+    drop(templates);
     let source = if options.from.is_empty() {
         None
     } else {
-        let parse_config = crate::revset::revset_config(&ctx.config, &mut ctx.warnings).map_err(mutate::cfg)?;
         let expression =
             crate::revset::parse_union_diagnosed(workspace, &parse_config, &options.from, &mut ctx.warnings)
                 .map_err(mutate::rev)?;

@@ -9016,9 +9016,10 @@ class BookmarkListRequestObjectBuilder extends fb.ObjectBuilder {
 ///
 ///  `names` are EXACT, DECODED bookmark names (the CLI's `exact:"…"`, never its default glob);
 ///  `from` are revset TEXTS (`--from`, unioned). At least one of the two must be non-empty, else
-///  `jj.invalid_input`. `to` ABSENT is the CLI's `--to` default `@`; present it is a jj reverse-hex
-///  CHANGE ID. A backwards or sideways move moves and warns `jj.bookmark_moved_backwards`. Nothing
-///  to move is a SUCCESS that writes no operation (`MutationResult.new_op_id` is the pre-call head).
+///  `jj.invalid_input`. `to` is the CLI's `--to` revset TEXT, resolved to exactly one commit;
+///  ABSENT is its default `@`. A backwards or sideways move moves and warns
+///  `jj.bookmark_moved_backwards`. Nothing to move is a SUCCESS that writes no operation
+///  (`MutationResult.new_op_id` is the pre-call head).
 class BookmarkMoveRequest {
   BookmarkMoveRequest._(this._bc, this._bcOffset);
   factory BookmarkMoveRequest(List<int> bytes) {
@@ -15435,9 +15436,13 @@ class Bookmark {
   RefDistance? get ahead => RefDistance.reader.vTableGetNullable(_bc, _bcOffset, 18);
   RefDistance? get behind => RefDistance.reader.vTableGetNullable(_bc, _bcOffset, 20);
 
+  ///  The full hex id of the commit `target` names (the same first added commit); ABSENT exactly
+  ///  when `target` is. One commit of a divergent change, where `target` names them all.
+  String? get targetCommitId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 22);
+
   @override
   String toString() {
-    return 'Bookmark{name: ${name}, target: ${target}, kind: ${kind}, remoteName: ${remoteName}, conflicted: ${conflicted}, synced: ${synced}, tracked: ${tracked}, ahead: ${ahead}, behind: ${behind}}';
+    return 'Bookmark{name: ${name}, target: ${target}, kind: ${kind}, remoteName: ${remoteName}, conflicted: ${conflicted}, synced: ${synced}, tracked: ${tracked}, ahead: ${ahead}, behind: ${behind}, targetCommitId: ${targetCommitId}}';
   }
 }
 
@@ -15454,7 +15459,7 @@ class BookmarkBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(9);
+    fbBuilder.startTable(10);
   }
 
   int addNameOffset(int? offset) {
@@ -15502,6 +15507,11 @@ class BookmarkBuilder {
     return fbBuilder.offset;
   }
 
+  int addTargetCommitIdOffset(int? offset) {
+    fbBuilder.addOffset(9, offset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -15517,6 +15527,7 @@ class BookmarkObjectBuilder extends fb.ObjectBuilder {
   final bool? _tracked;
   final RefDistanceObjectBuilder? _ahead;
   final RefDistanceObjectBuilder? _behind;
+  final String? _targetCommitId;
 
   BookmarkObjectBuilder({
     String? name,
@@ -15528,6 +15539,7 @@ class BookmarkObjectBuilder extends fb.ObjectBuilder {
     bool? tracked,
     RefDistanceObjectBuilder? ahead,
     RefDistanceObjectBuilder? behind,
+    String? targetCommitId,
   }) : _name = name,
        _target = target,
        _kind = kind,
@@ -15536,7 +15548,8 @@ class BookmarkObjectBuilder extends fb.ObjectBuilder {
        _synced = synced,
        _tracked = tracked,
        _ahead = ahead,
-       _behind = behind;
+       _behind = behind,
+       _targetCommitId = targetCommitId;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -15546,7 +15559,8 @@ class BookmarkObjectBuilder extends fb.ObjectBuilder {
     final int? remoteNameOffset = _remoteName == null ? null : fbBuilder.writeString(_remoteName!);
     final int? aheadOffset = _ahead?.getOrCreateOffset(fbBuilder);
     final int? behindOffset = _behind?.getOrCreateOffset(fbBuilder);
-    fbBuilder.startTable(9);
+    final int? targetCommitIdOffset = _targetCommitId == null ? null : fbBuilder.writeString(_targetCommitId!);
+    fbBuilder.startTable(10);
     fbBuilder.addOffset(0, nameOffset);
     fbBuilder.addOffset(1, targetOffset);
     fbBuilder.addInt8(2, _kind?.value);
@@ -15556,6 +15570,7 @@ class BookmarkObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addBool(6, _tracked);
     fbBuilder.addOffset(7, aheadOffset);
     fbBuilder.addOffset(8, behindOffset);
+    fbBuilder.addOffset(9, targetCommitIdOffset);
     return fbBuilder.endTable();
   }
 
@@ -15672,9 +15687,13 @@ class Tag {
   bool get synced => const fb.BoolReader().vTableGet(_bc, _bcOffset, 14, false);
   bool get tracked => const fb.BoolReader().vTableGet(_bc, _bcOffset, 16, false);
 
+  ///  The full hex id of the commit `target` names; ABSENT exactly when `target` is (as
+  ///  `Bookmark.target_commit_id`).
+  String? get targetCommitId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 18);
+
   @override
   String toString() {
-    return 'Tag{name: ${name}, target: ${target}, kind: ${kind}, remoteName: ${remoteName}, conflicted: ${conflicted}, synced: ${synced}, tracked: ${tracked}}';
+    return 'Tag{name: ${name}, target: ${target}, kind: ${kind}, remoteName: ${remoteName}, conflicted: ${conflicted}, synced: ${synced}, tracked: ${tracked}, targetCommitId: ${targetCommitId}}';
   }
 }
 
@@ -15691,7 +15710,7 @@ class TagBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(7);
+    fbBuilder.startTable(8);
   }
 
   int addNameOffset(int? offset) {
@@ -15729,6 +15748,11 @@ class TagBuilder {
     return fbBuilder.offset;
   }
 
+  int addTargetCommitIdOffset(int? offset) {
+    fbBuilder.addOffset(7, offset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -15742,6 +15766,7 @@ class TagObjectBuilder extends fb.ObjectBuilder {
   final bool? _conflicted;
   final bool? _synced;
   final bool? _tracked;
+  final String? _targetCommitId;
 
   TagObjectBuilder({
     String? name,
@@ -15751,13 +15776,15 @@ class TagObjectBuilder extends fb.ObjectBuilder {
     bool? conflicted,
     bool? synced,
     bool? tracked,
+    String? targetCommitId,
   }) : _name = name,
        _target = target,
        _kind = kind,
        _remoteName = remoteName,
        _conflicted = conflicted,
        _synced = synced,
-       _tracked = tracked;
+       _tracked = tracked,
+       _targetCommitId = targetCommitId;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -15765,7 +15792,8 @@ class TagObjectBuilder extends fb.ObjectBuilder {
     final int? nameOffset = _name == null ? null : fbBuilder.writeString(_name!);
     final int? targetOffset = _target == null ? null : fbBuilder.writeString(_target!);
     final int? remoteNameOffset = _remoteName == null ? null : fbBuilder.writeString(_remoteName!);
-    fbBuilder.startTable(7);
+    final int? targetCommitIdOffset = _targetCommitId == null ? null : fbBuilder.writeString(_targetCommitId!);
+    fbBuilder.startTable(8);
     fbBuilder.addOffset(0, nameOffset);
     fbBuilder.addOffset(1, targetOffset);
     fbBuilder.addInt8(2, _kind?.value);
@@ -15773,6 +15801,7 @@ class TagObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addBool(4, _conflicted);
     fbBuilder.addBool(5, _synced);
     fbBuilder.addBool(6, _tracked);
+    fbBuilder.addOffset(7, targetCommitIdOffset);
     return fbBuilder.endTable();
   }
 
@@ -17577,9 +17606,13 @@ class MutationResult {
   ///  result reports its own import or export operation.
   bool get committed => const fb.BoolReader().vTableGet(_bc, _bcOffset, 14, false);
 
+  ///  The commits `zanshin_rebase` left in place because their parents did not change — the
+  ///  CLI's "Skipped rebase of {n} commits that were already in place."; 0 for every other verb.
+  int get skippedRebases => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 16, 0);
+
   @override
   String toString() {
-    return 'MutationResult{newOpId: ${newOpId}, newChangeIds: ${newChangeIds}, abandonedChangeIds: ${abandonedChangeIds}, workingCopyChangeId: ${workingCopyChangeId}, finish: ${finish}, committed: ${committed}}';
+    return 'MutationResult{newOpId: ${newOpId}, newChangeIds: ${newChangeIds}, abandonedChangeIds: ${abandonedChangeIds}, workingCopyChangeId: ${workingCopyChangeId}, finish: ${finish}, committed: ${committed}, skippedRebases: ${skippedRebases}}';
   }
 }
 
@@ -17596,7 +17629,7 @@ class MutationResultBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(6);
+    fbBuilder.startTable(7);
   }
 
   int addNewOpIdOffset(int? offset) {
@@ -17629,6 +17662,11 @@ class MutationResultBuilder {
     return fbBuilder.offset;
   }
 
+  int addSkippedRebases(int? skippedRebases) {
+    fbBuilder.addUint32(6, skippedRebases);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -17641,6 +17679,7 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
   final String? _workingCopyChangeId;
   final FinishFactsObjectBuilder? _finish;
   final bool? _committed;
+  final int? _skippedRebases;
 
   MutationResultObjectBuilder({
     String? newOpId,
@@ -17649,12 +17688,14 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
     String? workingCopyChangeId,
     FinishFactsObjectBuilder? finish,
     bool? committed,
+    int? skippedRebases,
   }) : _newOpId = newOpId,
        _newChangeIds = newChangeIds,
        _abandonedChangeIds = abandonedChangeIds,
        _workingCopyChangeId = workingCopyChangeId,
        _finish = finish,
-       _committed = committed;
+       _committed = committed,
+       _skippedRebases = skippedRebases;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -17670,13 +17711,14 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
         ? null
         : fbBuilder.writeString(_workingCopyChangeId!);
     final int? finishOffset = _finish?.getOrCreateOffset(fbBuilder);
-    fbBuilder.startTable(6);
+    fbBuilder.startTable(7);
     fbBuilder.addOffset(0, newOpIdOffset);
     fbBuilder.addOffset(1, newChangeIdsOffset);
     fbBuilder.addOffset(2, abandonedChangeIdsOffset);
     fbBuilder.addOffset(3, workingCopyChangeIdOffset);
     fbBuilder.addOffset(4, finishOffset);
     fbBuilder.addBool(5, _committed);
+    fbBuilder.addUint32(6, _skippedRebases);
     return fbBuilder.endTable();
   }
 

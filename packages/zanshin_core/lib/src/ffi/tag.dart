@@ -101,6 +101,7 @@ final class Tag {
     required this.kind,
     required this.conflicted,
     required this.synced,
+    this.targetCommitId,
   });
 
   /// Tag name (UTF-8).
@@ -110,6 +111,10 @@ final class Tag {
   /// added commit's. Null when the row's target is absent: a local tag deleted
   /// while still tracking a remote, or a tracked remote tag not pushed yet.
   final String? target;
+
+  /// The hex id of the commit [target] names, read from the same ref target;
+  /// null when [target] is null.
+  final String? targetCommitId;
 
   /// The target is an unresolved conflict.
   final bool conflicted;
@@ -192,6 +197,7 @@ Tag _mapTag(fbs.Tag t) => Tag(
   // The name is the row's identity: an absent field is corruption, never ''.
   name: t.name ?? (throw const ZanshinFfiException('ffi.unknown', 'Tag missing name')),
   target: t.target,
+  targetCommitId: t.targetCommitId,
   conflicted: t.conflicted,
   synced: t.synced,
   kind: switch (t.kind) {

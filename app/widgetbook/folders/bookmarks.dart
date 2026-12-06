@@ -100,12 +100,19 @@ GraphLayout _layout({required bool all, String op = 'op1'}) {
 }
 
 List<Bookmark> _bookmarks() {
-  Bookmark local(String name, String? target, {bool synced = true, bool conflicted = false}) =>
-      Bookmark(name: name, target: target, kind: const LocalBookmark(), conflicted: conflicted, synced: synced);
+  Bookmark local(String name, String? target, {bool synced = true, bool conflicted = false}) => Bookmark(
+    name: name,
+    target: target,
+    targetCommitId: target == null ? null : 'c$target',
+    kind: const LocalBookmark(),
+    conflicted: conflicted,
+    synced: synced,
+  );
   Bookmark remote(String name, String? target, {bool tracked = true, bool synced = true, int? ahead, int? behind}) =>
       Bookmark(
         name: name,
         target: target,
+        targetCommitId: target == null ? null : 'c$target',
         kind: RemoteBookmark(
           'origin',
           tracked: tracked,
@@ -135,6 +142,7 @@ List<Bookmark> _tags() {
     Tag(
       name: name,
       target: target,
+      targetCommitId: 'c$target',
       kind: remote == null ? const LocalTag() : RemoteTag(remote, tracked: tracked),
       conflicted: false,
       synced: synced,
@@ -151,6 +159,20 @@ List<Bookmark> _tags() {
     tag('nightly/2026-11-16', 'wkmxrlpq'),
   ];
 }
+
+/// The bookmark demos' tags: a tag `main` on another change, so the bookmark row `main` shows its tag hint.
+List<Bookmark> _twinTags() => <Bookmark>[
+  tagRow(
+    const Tag(
+      name: 'main',
+      target: 'ovknlmro',
+      targetCommitId: 'covknlmro',
+      kind: LocalTag(),
+      conflicted: false,
+      synced: true,
+    ),
+  ),
+];
 
 class _DemoHost extends StatelessWidget {
   const _DemoHost({required this.demo, required this.viewModelFactory, super.key});
@@ -225,9 +247,13 @@ class _DemoModel extends ChangeNotifier {
       },
       stale: demo == _Demo.stale,
     );
+    // As the app wires it: the bookmark list reads the tag list for its tag hints.
+    _tagList = demo.tags || demo == _Demo.empty
+        ? null
+        : ListModel.tag(_DemoSource(_twinTags(), stale: false), search: _search, deletes: deletes);
     list = demo.tags
         ? ListModel.tag(source, search: _search, deletes: deletes)
-        : ListModel.bookmark(source, search: _search, deletes: deletes);
+        : ListModel.bookmark(source, search: _search, deletes: deletes, tags: _tagList);
     if (demo == _Demo.filtered) {
       list.filter = 'fe';
     }
@@ -240,6 +266,7 @@ class _DemoModel extends ChangeNotifier {
   late final FakeGraphSource _source;
   late final GraphSearchController _search;
   late final ListModel list;
+  late final ListModel? _tagList;
 
   late final RefDeleteFlow deletes;
 
@@ -252,6 +279,8 @@ class _DemoModel extends ChangeNotifier {
     list
       ..removeListener(_goStale)
       ..dispose();
+    // After the bookmark list, which listens to it.
+    _tagList?.dispose();
     deletes.dispose();
     choice.dispose();
     _search.dispose();

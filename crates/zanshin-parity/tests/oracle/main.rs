@@ -323,6 +323,9 @@ parity!(
     bookmark_advance_from_config => Done,
     bookmark_move_noop => NoOp,
     bookmark_move_unknown_name => NoOp,
+    bookmark_move_to_revset => Done,
+    bookmark_move_to_bookmark => Done,
+    bookmark_move_to_two_commits_refused => Refused,
     bookmark_move_empty_target => Done,
     bookmark_advance_default => Done,
     bookmark_advance_named => Done,
@@ -525,6 +528,7 @@ parity!(
     revert_insert_after_merge_child => Done,
     revert_merge_commit => Done,
     revert_root_merge_succeeds => Done,
+    revert_before_divergent_at => Done,
     squash_conflict => Done,
     split_conflict => Done,
     split_parallel_tool_conflict => Done,
@@ -633,7 +637,7 @@ fn assert_one_test_per_scenario(tests: &[&str], defined: &[&str]) {
 fn every_scenario_has_a_test() {
     let tests: Vec<&str> = SCENARIO_IDS.iter().map(|(id, _)| *id).collect();
     assert_one_test_per_scenario(&tests, &defined_id_list());
-    assert_eq!(SCENARIO_IDS.len(), 539);
+    assert_eq!(SCENARIO_IDS.len(), 543);
 }
 
 #[test]

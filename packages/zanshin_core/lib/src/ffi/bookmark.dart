@@ -24,6 +24,7 @@ final class Bookmark {
     required this.kind,
     required this.conflicted,
     required this.synced,
+    this.targetCommitId,
   });
 
   /// Bookmark name (UTF-8).
@@ -35,6 +36,11 @@ final class Bookmark {
   /// `(deleted)`), or a tracked remote bookmark not pushed yet (`(not created
   /// yet)`).
   final String? target;
+
+  /// The hex id of the commit [target] names, read from the same ref target;
+  /// null when [target] is null. A divergent change has several commits, so
+  /// only this id finds the card the bookmark points at.
+  final String? targetCommitId;
 
   /// The target is an unresolved conflict (`!RefTarget::is_resolved`).
   final bool conflicted;
@@ -217,6 +223,7 @@ WarnedList<Bookmark> _decodeBookmarksEnvelope(Uint8List bytes) {
 Bookmark _mapBookmark(fbs.Bookmark b) => Bookmark(
   name: b.name ?? '',
   target: b.target,
+  targetCommitId: b.targetCommitId,
   conflicted: b.conflicted,
   synced: b.synced,
   kind: _mapKind(b),

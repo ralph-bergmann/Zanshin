@@ -2608,6 +2608,12 @@ abstract class AppLocalizations {
   /// **'Reverted {change}'**
   String toastRevertedAlone(String change);
 
+  /// Operation toast after jj squash -r when the change's parent is not shown in the graph; source is a change id.
+  ///
+  /// In en, this message translates to:
+  /// **'Squashed {source} into its parent'**
+  String toastSquashedIntoParent(String source);
+
   /// Operation toast after jj squash; both are change ids.
   ///
   /// In en, this message translates to:
@@ -3520,6 +3526,12 @@ abstract class AppLocalizations {
   /// **'{name} — {state}'**
   String bookmarksRow(String name, String state);
 
+  /// Tooltip of the warning tag glyph at the end of a bookmark row whose name (or name@remote) a tag also has, and part of the row's VoiceOver label: jj resolves the name to the tag, so New change here starts on the tag's commit.
+  ///
+  /// In en, this message translates to:
+  /// **'A tag is named {name} too. jj reads the name as the tag, so New change here starts on the tag\'s commit, {id}.'**
+  String bookmarksTagTwin(String name, String id);
+
   /// Bookmark row state, short: jj's (deleted) — a local bookmark deleted while it still tracks a remote.
   ///
   /// In en, this message translates to:
@@ -3898,11 +3910,17 @@ abstract class AppLocalizations {
   /// **'Abandon'**
   String get cardMenuAbandon;
 
-  /// Card menu note on an immutable change.
+  /// Card menu note on an immutable change, while its reason is loading or unknown.
   ///
   /// In en, this message translates to:
   /// **'Immutable'**
   String get cardMenuImmutable;
+
+  /// Card menu note on an immutable change once the reason is known; the reason is jj's revset term, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Immutable · {reason}'**
+  String cardMenuImmutableReason(String reason);
 
   /// Card menu row on an immutable change: opens the immutable-commits settings.
   ///

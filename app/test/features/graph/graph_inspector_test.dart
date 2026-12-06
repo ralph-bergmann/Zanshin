@@ -229,6 +229,10 @@ class _Details implements GraphDetails {
 
   /// The refusal of `changeActions`.
   Object? refusePreviews;
+
+  /// Change ids the worker refuses as divergent, as jj refuses a divergent
+  /// change id as a revision argument.
+  var divergent = <String>{};
   ActionOutcome squash = _available;
   ActionOutcome absorb = _available;
   VoidCallback? onShow;
@@ -299,6 +303,10 @@ class _Details implements GraphDetails {
     previews.add(changeId);
     if (refusePreviews case final error?) {
       throw error;
+    }
+    // As the worker: a divergent change id names more than one commit, so every row refuses it.
+    if (divergent.contains(changeId)) {
+      throw ZanshinFfiException('jj.revset_resolution_error', 'Change ID `$changeId` is divergent');
     }
     return ChangeActions(
       newOnto: _available,
@@ -896,6 +904,27 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets("a divergent card: Squash refused with the preview of the card's own commit", (tester) async {
+    // The card is keyed by its commit id; its change id names both commits, which the worker refuses.
+    const divergent = 'dddddddddddd';
+    details
+      ..divergent = <String>{divergent}
+      ..squash = const ActionOutcome(
+        status: ActionStatus.refused,
+        refusal: ActionRefusal('jj.immutable', 'Commit gggggggg is immutable'),
+        combinedDescriptionNeeded: false,
+        movesBackwards: false,
+      );
+    source.respond = (_) => _layout(
+      'op${details.ops}',
+      changeIds: const <String>[_at, divergent, _merge, _left, _right, _root],
+    );
+    await pump(tester);
+    final ZsMenuItem squash = _squashRow(tester, 'inspector-squash');
+    expect((squash.enabled, squash.tooltip), (false, 'Commit gggggggg is immutable'));
+    await unmount(tester);
+  });
+
   group('the Squash split button', () {
     testWidgets('a click on the label squashes into the parent; nothing opens', (tester) async {
       await pump(tester);
@@ -1036,6 +1065,27 @@ void main() {
     await tester.tap(newButton);
     await tester.pump();
     expect(actions.ran.single, isA<GraphNew>().having((a) => a.parents, 'parents', <String>[_at]));
+    await tester.pump();
+    await unmount(tester);
+  });
+
+  testWidgets('a divergent @ (its card keyed by its commit id): New change and Abandon run and show `@`', (
+    tester,
+  ) async {
+    source.respond = (_) => _layout(
+      'op${details.ops}',
+      changeIds: const <String>['dddddddddddd', _mutable, _merge, _left, _right, _root],
+    );
+    await pump(tester, select: _at);
+    expect(_tooltipOf(tester, 'inspector-new').$2, 'jj new @');
+    expect(_tooltipOf(tester, 'inspector-abandon').$2, 'jj abandon @');
+    await tester.tap(_button('inspector-new'));
+    await tester.pump();
+    expect(actions.ran.single, isA<GraphNew>().having((a) => a.parents, 'parents', <String>['@']));
+    await tester.pump();
+    await tester.tap(_button('inspector-abandon'));
+    await tester.pump();
+    expect(actions.ran.last, isA<GraphAbandon>().having((a) => a.ids, 'ids', <String>['@']));
     await tester.pump();
     await unmount(tester);
   });
@@ -1571,6 +1621,26 @@ void main() {
       expect(find.text('Select parent'), findsNothing);
       await choose(tester, 'Copy change id');
       expect(copiedTexts, <String>[outside]);
+      await unmount(tester);
+    });
+
+    testWidgets('a parent shown under its commit id (a divergent one) links its card with its shown id', (
+      tester,
+    ) async {
+      // g's card is keyed by its commit id; `jj show` names the parent by its change id.
+      const divergent = 'dddddddddddd';
+      details.parents[_mutable] = <String>[divergent];
+      source.respond = (_) => _layout(
+        'op${details.ops}',
+        changeIds: const <String>[_at, _mutable, divergent, _left, _right, _root],
+      );
+      await pump(tester);
+      expect(link, findsOneWidget);
+      // The id its card shows: 12 hex of the key, as a commit-id key is shown.
+      expect(
+        tester.getSemantics(link),
+        isSemantics(label: 'Parent gggggggggggg, about gggggggggggg. Press to select it.', isButton: true),
+      );
       await unmount(tester);
     });
 

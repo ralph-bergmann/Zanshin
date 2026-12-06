@@ -267,6 +267,32 @@ void main() {
       await handle.close();
     });
 
+    test('move_to_is_revset_text_and_rows_carry_the_target_commit_id', () async {
+      final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
+      final String a = (await handle.status()).workingCopyChangeId!;
+      await handle.describe(changeId: a, description: 'A');
+      await handle.bookmarkCreate(['base']);
+      await handle.newChange([a]);
+      await handle.bookmarkCreate(['feature']);
+
+      // `@-` is text jj resolves, as `jj bookmark move feature --to @-`.
+      await handle.bookmarkMove(['feature'], to: '@-');
+      expect(await target(handle, 'feature'), a);
+      final List<Bookmark> rows = await handle.bookmarks();
+      final String? commit = rows.singleWhere((b) => b.name == 'base').targetCommitId;
+      // The full hex commit id (the simple backend's ids are longer than Git's 40 digits).
+      expect(commit, matches(RegExp(r'^[0-9a-f]{40,}$')));
+      expect(rows.singleWhere((b) => b.name == 'feature').targetCommitId, commit);
+
+      // Text naming two commits is refused, as the CLI refuses it.
+      await expectLater(
+        handle.bookmarkMove(['feature'], to: '@ | @-'),
+        throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.revset_resolution_error')),
+      );
+
+      await handle.close();
+    });
+
     test('from_advance_to_and_overwrite_cross_through_the_real_cdylib', () async {
       final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
       final String a = (await handle.status()).workingCopyChangeId!;

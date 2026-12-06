@@ -197,6 +197,23 @@ void main() {
       return _withMissing(base, <int>[1, 0]);
     }
 
+    test('a stub\'s hidden parents leave out a divergent parent shown under its commit id', () async {
+      // C's parents: the divergent change dv, shown as the card keyed `cdv1`, and a hidden one.
+      final GraphLayout layout = handLayout(
+        const <(String, int, int)>[('kc', 1, 0), ('cdv1', 0, 0)],
+        edges: const <(int, int)>[(0, 1)],
+        changeIds: const <String>['kc', 'dv'],
+        commitIds: const <String>['ckc', 'cdv1'],
+        parentCounts: const <int>[2, 0],
+      );
+      final List<String> hidden = await graphGapHiddenParents(
+        layout,
+        const GraphGap(kind: GraphGapKind.missing, node: 0, edges: <int>[], x: 0, y: 0),
+        (commitId) async => showEntryOf(commitId, <String>['dv', 'hidden0123456789']),
+      );
+      expect(hidden, <String>['hidden0123456789']);
+    });
+
     test('a node without a parent edge gets its stub centred, the glyph 16 px under the card, the label right', () {
       final _Placed p = _place(stubbed(parentEdge: false));
       final GraphGap stub = p.gaps.gaps.single;

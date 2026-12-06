@@ -19,10 +19,10 @@ import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import 'graph_harness.dart';
 
-// Ten-character change ids, as jj prints them in the CLI's default length; their shortest prefixes come from the layout.
-const _a = 'ovknlmrozz';
-const _b = 'vruxwmqvzz';
-const _c = 'kxqpsytnzz';
+// Full 32-letter change ids, as the layout keys cards; their shortest prefixes come from the layout.
+const _a = 'ovknlmrozzkkkkkkkkkkkkkkkkkkkkkk';
+const _b = 'vruxwmqvzzkkkkkkkkkkkkkkkkkkkkkk';
+const _c = 'kxqpsytnzzkkkkkkkkkkkkkkkkkkkkkk';
 
 void main() {
   setUpIconRegistry();
@@ -164,6 +164,48 @@ void main() {
     expect(text(tester), 'Squashed ovknlmro into vruxwmqvz');
   });
 
+  toastTest('squash -r whose parent is not shown: "Squashed ‹x› into its parent", not the first shown ancestor', (
+    tester,
+  ) async {
+    // kxqpsytn is reached from vruxwmqvz over an indirect edge: the parent in between is hidden.
+    source.respond = (_) => _layout(operationId: 'op1', indirect: const <int>{1});
+    await run(tester, const GraphAbandon(<String>[_a]));
+    await tester.runAsync(model.reloaded);
+    await tester.pump();
+    await run(tester, const GraphSquash(revision: _b));
+    expect(text(tester), 'Squashed vruxwmqvz into its parent');
+    expect(buttons(tester), <String>['Undo']);
+  });
+
+  toastTest(
+    'a commit-id key shows 12 hex digits, in the verb and in its Undo and Redo; a full change id its graph id',
+    (
+      tester,
+    ) async {
+      const commit = '0123456789abcdef0123456789abcdef01234567';
+      await run(tester, const GraphAbandon(<String>[commit]));
+      expect(text(tester), 'Abandoned 0123456789ab');
+      await tester.tap(find.text('Undo'));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(text(tester), 'Undid jj abandon 0123456789ab');
+      await tester.tap(find.text('Redo'));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(text(tester), 'Redid jj abandon 0123456789ab');
+
+      const full = 'vruxwmqvzyxwvutsrqponmlkzyxwvuts';
+      await run(tester, const GraphAbandon(<String>[full]));
+      await tester.tap(find.text('Undo'));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(text(tester), 'Undid jj abandon vruxwmqv');
+    },
+  );
+
   toastTest('Story 10.36 absorb: "Absorbed ‹x› into N change(s)" with Undo; nothing absorbable is "Nothing changed."', (
     tester,
   ) async {
@@ -209,9 +251,29 @@ void main() {
     expect(text(tester), 'Moved main to kxqpsytn');
     await run(tester, const GraphBookmarkMove(<String>['main']));
     expect(text(tester), 'Moved main to ovknlmro');
+    await run(tester, const GraphBookmarkMove(<String>['main'], to: 'trunk() | @-'));
+    expect(text(tester), 'Moved main to trunk() | @-', reason: 'a typed revision shows as typed, not cut');
     await run(tester, const GraphBookmarkRename('main', 'trunk'));
     expect(text(tester), 'Renamed main to trunk');
     expect(buttons(tester), <String>['Undo']);
+  });
+
+  toastTest('a verb run as `@` from a divergent @ (keyed by its commit id) names that card by its short commit id', (
+    tester,
+  ) async {
+    const wcKey = '0123456789abcdef0123456789abcdef01234567';
+    source.respond = (_) => handLayout(
+      <(String, int, int)>[(wcKey, 2, 0), (_b, 1, 0), (_c, 0, 0)],
+      edges: <(int, int)>[(0, 1), (1, 2)],
+      workingCopy: 0,
+      changeIds: const <String>[_a, _b, _c],
+      operationId: 'op1',
+    );
+    await run(tester, const GraphAbandon(<String>[_c]));
+    await tester.runAsync(model.reloaded);
+    await tester.pump();
+    await run(tester, const GraphAbandon(<String>['@']));
+    expect(text(tester), 'Abandoned 0123456789ab');
   });
 
   toastTest('track / untrack: "Started tracking ‹name@remote›", "Stopped tracking ‹…›", with Undo', (tester) async {
@@ -355,7 +417,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     final Matcher once = hasLength(1);
     expect(actions.ran.whereType<GraphUndo>(), once);
-    expect(text(tester), 'Undid jj abandon ovknlmrozz');
+    expect(text(tester), 'Undid jj abandon ovknlmro');
     expect(buttons(tester), <String>['Redo']);
     expect(shown(tester)!.actions.single.tooltip, 'Brings back what the last undo took back.');
     expect(shown(tester)!.actions.single.cmd, 'jj redo');
@@ -365,7 +427,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(actions.ran.whereType<GraphRedo>(), once);
-    expect(text(tester), 'Redid jj abandon ovknlmrozz');
+    expect(text(tester), 'Redid jj abandon ovknlmro');
     expect(buttons(tester), <String>['Undo']);
   });
 
@@ -409,7 +471,7 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(text(tester), 'Undid jj split -r $_b -m Part root-file:a.txt');
+    expect(text(tester), 'Undid jj split -r vruxwmqvz -m Part root-file:a.txt');
   });
 
   toastTest('Story 10.53: discard: "Discarded ‹what› from @" or "from ‹x›" with Undo; Undo runs jj undo of it', (
@@ -441,7 +503,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(actions.ran.last, isA<GraphUndo>());
-    expect(text(tester), 'Undid jj restore -c $_b -i');
+    expect(text(tester), 'Undid jj restore -c vruxwmqvz -i');
   });
 
   toastTest('Story 10.53: a refused discard of the selection is toasted with jj\'s message', (tester) async {
@@ -601,12 +663,41 @@ void main() {
     expect(toasts.current, isNull);
   });
 
-  toastTest('a verb that wrote no operation says "Nothing changed.", keeping its warnings', (tester) async {
+  toastTest("a verb that wrote no operation says so in the CLI's words for it, keeping its warnings", (tester) async {
     actions
       ..noOp = true
       ..warnings = const <ZanshinWarning>[_warning];
     await run(tester, const GraphBookmarkMove(<String>['main'], to: _c));
-    expect(text(tester), 'Nothing changed. · Name and email not configured.');
+    expect(text(tester), 'No bookmarks to update. · Name and email not configured.');
+    expect(buttons(tester), isEmpty);
+    actions.warnings = const <ZanshinWarning>[];
+    await run(tester, const GraphAbandon(<String>[_a]));
+    expect(text(tester), 'No revisions to abandon.');
+    await run(tester, const GraphBookmarkDelete(<String>['main']));
+    expect(text(tester), 'No bookmarks to delete.');
+    await run(tester, const GraphBookmarkForget('feat'));
+    expect(text(tester), 'No bookmarks to forget.');
+    await run(tester, const GraphTagDelete(<String>['v1']));
+    expect(text(tester), 'No tags to delete.');
+    await run(tester, const GraphSquash(revision: _b));
+    expect(text(tester), 'Nothing changed.', reason: 'squash has no words of its own');
+  });
+
+  toastTest('a rebase already in place and an op restore to the shown operation show both lines of the CLI', (
+    tester,
+  ) async {
+    actions
+      ..noOp = true
+      ..skippedRebases = 2;
+    await run(tester, const GraphRebase(source: <String>[_a], onto: <String>[_c]));
+    expect(text(tester), 'Skipped rebase of 2 commits that were already in place.\nNothing changed.');
+    actions.skippedRebases = 0;
+    await run(tester, const GraphRebase(source: <String>[_a], onto: <String>[_c]));
+    expect(text(tester), 'Nothing changed.', reason: 'jj prints the count only when it is not 0');
+    await tester.runAsync(() => model.restoreOperation('1a2b3c4d5e6f'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(text(tester), 'Restored to operation: 1a2b3c4d5e6f\nNothing changed.');
     expect(buttons(tester), isEmpty);
   });
 
@@ -748,6 +839,9 @@ class _Actions implements GraphActions {
   /// The changes an absorb's hunks went into (none when [noOp]).
   var absorbedInto = const <String>[];
 
+  /// The commits a rebase left in place; as `zanshin-jj`, only a rebase counts them.
+  var skippedRebases = 0;
+
   @override
   Future<String> headOpId() async => head;
 
@@ -768,6 +862,7 @@ class _Actions implements GraphActions {
       workingCopyChangeId: at,
       finish: null,
       warnings: warnings,
+      skippedRebases: action is GraphRebase ? skippedRebases : 0,
     );
   }
 
@@ -796,10 +891,11 @@ class _Actions implements GraphActions {
 const _warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.');
 
 /// [_a] → [_b] → [_c] (newest first, each the parent of the one before), @ = [_a], prefix lengths 3, 9 and 2, at
-/// [operationId].
-RecordedGraphLayout _layout({String? operationId}) => handLayout(
+/// [operationId]; [indirect] edge positions as `handLayout`'s.
+RecordedGraphLayout _layout({String? operationId, Set<int> indirect = const <int>{}}) => handLayout(
   <(String, int, int)>[(_a, 2, 0), (_b, 1, 0), (_c, 0, 0)],
   edges: <(int, int)>[(0, 1), (1, 2)],
+  indirect: indirect,
   workingCopy: 0,
   prefixLengths: <int>[3, 9, 2],
   operationId: operationId,

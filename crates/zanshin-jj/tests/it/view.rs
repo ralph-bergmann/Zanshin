@@ -91,6 +91,7 @@ fn tags_local_resolves_to_the_targets_change_id() {
         [Tag {
             name: "v1".to_owned(),
             target: Some(ChangeId(expected)),
+            target_commit_id: Some(zanshin_jj::CommitId(commit.clone())),
             conflicted: false,
             synced: true,
             kind: TagKind::Local,
@@ -220,6 +221,7 @@ fn tags_list_an_untracked_remote_as_an_untracked_row() {
         [Tag {
             name: "loose".to_owned(),
             target: Some(ChangeId(expected)),
+            target_commit_id: Some(zanshin_jj::CommitId(commit.clone())),
             conflicted: false,
             synced: false,
             kind: remote("origin", false),

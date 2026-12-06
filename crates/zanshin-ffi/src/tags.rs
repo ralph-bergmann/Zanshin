@@ -139,6 +139,7 @@ fn tags_to_envelope(tags: &[Tag], report: &crate::envelope::CallReport) -> Vec<u
     for tag in tags {
         let name = b.create_string(&tag.name);
         let target = tag.target.as_ref().map(|target| b.create_string(&target.0));
+        let target_commit_id = tag.target_commit_id.as_ref().map(|id| b.create_string(&id.0));
         let mut args = fbs::TagArgs {
             name: Some(name),
             target,
@@ -147,6 +148,7 @@ fn tags_to_envelope(tags: &[Tag], report: &crate::envelope::CallReport) -> Vec<u
             conflicted: tag.conflicted,
             synced: tag.synced,
             tracked: false,
+            target_commit_id,
         };
         if let TagKind::Remote { remote_name, tracked } = &tag.kind {
             args.kind = fbs::TagKind::Remote;
@@ -441,6 +443,7 @@ mod tests {
         let local = Tag {
             name: "v1".to_owned(),
             target: None,
+            target_commit_id: None,
             conflicted: false,
             synced: true,
             kind: TagKind::Local,
@@ -448,6 +451,7 @@ mod tests {
         let remote = Tag {
             name: "v2".to_owned(),
             target: Some(ChangeId("qpmxrolk".to_owned())),
+            target_commit_id: Some(zanshin_jj::CommitId("0a1b".to_owned())),
             conflicted: true,
             synced: false,
             kind: TagKind::Remote {
@@ -466,6 +470,7 @@ mod tests {
             (first.name(), first.target(), first.kind(), first.remote_name()),
             (Some("v1"), None, fbs::TagKind::Local, None)
         );
+        assert_eq!(first.target_commit_id(), None);
         assert!(first.synced() && !first.conflicted() && !first.tracked());
         let second = tags.get(1);
         assert_eq!(
@@ -473,6 +478,7 @@ mod tests {
             (Some("v2"), Some("qpmxrolk"), fbs::TagKind::Remote, Some("origin"))
         );
         assert!(!second.synced() && second.conflicted() && second.tracked());
+        assert_eq!(second.target_commit_id(), Some("0a1b"));
     }
 
     #[test]

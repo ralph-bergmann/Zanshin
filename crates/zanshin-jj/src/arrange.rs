@@ -290,7 +290,7 @@ pub(crate) fn target_expression(
     key: &'static str,
 ) -> Result<Arc<ResolvedRevsetExpression>, MutateError> {
     if !revisions.is_empty() {
-        let ids = resolve_ordered(tx, prefixes, Some(revisions))?.unwrap_or_default();
+        let ids = resolve_ordered(tx, workspace.workspace_name(), prefixes, Some(revisions))?.unwrap_or_default();
         return Ok(RevsetExpression::commits(ids));
     }
     let text: String = ctx.config.get(key).map_err(|e| cfg(crate::config::value_error(&e)))?;
@@ -319,11 +319,13 @@ pub(crate) fn commits_of(
 /// can reach only the targets.
 fn target_of(
     tx: &Transaction,
-    prefixes: &IdPrefixContext,
+    (workspace_name, prefixes): (&jj_lib::ref_name::WorkspaceName, &IdPrefixContext),
     state: &State,
     change: &ChangeId,
 ) -> Result<CommitId, MutateError> {
-    let id = resolve_commit(tx.repo(), prefixes, change)?.id().clone();
+    let id = resolve_commit(tx.repo(), workspace_name, prefixes, change)?
+        .id()
+        .clone();
     let is_target = state.commits.contains_key(&id)
         && !state.external_children.contains(&id)
         && !state.external_parents.contains(&id);
@@ -381,7 +383,7 @@ pub(crate) fn arrange(
         | ArrangeAction::SwapUp(change)
         | ArrangeAction::Abandon(change)
         | ArrangeAction::Keep(change)) = action;
-        let id = target_of(&tx, &prefixes, &state, change)?;
+        let id = target_of(&tx, (&workspace_name, &prefixes), &state, change)?;
         match action {
             ArrangeAction::SwapDown(_) => state.swap_down(&id),
             ArrangeAction::SwapUp(_) => state.swap_up(&id),

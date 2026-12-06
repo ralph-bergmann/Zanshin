@@ -13,6 +13,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../features/graph/active_graph.dart';
 import '../../features/graph/graph_actions.dart';
+import '../../features/graph/graph_card.dart' show graphRunKey;
 import '../../features/graph/graph_card_menu.dart' show GraphActionFor;
 import '../../features/graph/graph_layout.dart';
 import '../../features/graph/graph_preferences.dart';
@@ -905,7 +906,11 @@ class _MenuState {
     final GraphViewModel? model = this.model;
     return !projectKey || target == null || (notOnAt && targetIsAt)
         ? null
-        : AppMenuModel._run(() => model!.run(action(target)));
+        : AppMenuModel._run(() {
+            final GraphLayout? layout = model!.layout;
+            // A divergent @ runs as `@`: jj resolves it after the pre-verb snapshot.
+            return model.run(action(layout == null ? target : graphRunKey(layout, target)));
+          });
   }
 
   /// Selects and reveals [key]; grey without one, and without [projectKey].

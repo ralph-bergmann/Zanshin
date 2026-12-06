@@ -131,6 +131,17 @@ abstract class GraphLayout {
   /// The full commit id of [node] (jj's `commit_id()`): the key content is cached and loaded by (Story 10.11).
   String commitIdOf(int node);
 
+  /// The node of the commit [commitId], or null. A divergent change has a node per commit, so only the commit id finds
+  /// the one a ref or a parent names.
+  int? indexOfCommitId(String commitId) {
+    for (var node = 0; node < nodeCount; node++) {
+      if (!isStackNode(node) && commitIdOf(node) == commitId) {
+        return node;
+      }
+    }
+    return null;
+  }
+
   /// The length of [node]'s shortest unique change-id prefix (jj's `shortest()`, commit_templater.rs:2295-2302 @
   /// v0.46.0, which honours `revsets.short-prefixes`).
   int changeIdPrefixLengthOf(int node);
@@ -389,6 +400,21 @@ class GraphEdgeIndex {
 
   /// The [childEdges] slots of the edges whose parent is [node].
   ({int start, int end}) childEdgeRange(int node) => (start: childStart[node], end: childStart[node + 1]);
+}
+
+/// The node that shows [node]'s parent with the change id [parentChangeId], or null: a direct edge's parent of that
+/// change, else the node keyed by it. A divergent or hidden parent is keyed by its commit id, which `jj show`'s parent
+/// change ids cannot name.
+// shortcut: two parents from one divergent change, one hidden, may both match the shown one; upgrade with parent
+// commit ids on `Change`.
+int? graphShownParentOf(GraphLayout layout, int node, String parentChangeId) {
+  final ({int start, int end}) edges = layout.parentEdges(node);
+  for (int e = edges.start; e < edges.end; e++) {
+    if (layout.kindOf(e) == GraphEdgeKind.direct && layout.changeIdOf(layout.parentOf(e)) == parentChangeId) {
+      return layout.parentOf(e);
+    }
+  }
+  return layout.indexOfKey(parentChangeId);
 }
 
 /// A stack node's key (Story 10.17): `stack:` and its run's oldest member key, never a jj id.

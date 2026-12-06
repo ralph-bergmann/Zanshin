@@ -2674,7 +2674,9 @@ final class RepoHandle {
   /// (the CLI's `--from`, unioned). At least one of the two is required. A
   /// bookmark moves when it is named (any, without names) and, with [from], one
   /// of its targets is in [from]. A `null` [to] is the CLI's `--to` default `@`;
-  /// otherwise a jj reverse-hex change id. Fast-forward is decided exactly as
+  /// otherwise revset text that must resolve to exactly one commit, as the CLI's
+  /// `--to` (a change id, a commit id, a bookmark name, `@-`, `trunk()`).
+  /// Fast-forward is decided exactly as
   /// [dropActions]' bookmark row decides it: a backwards or sideways move moves
   /// and warns `jj.bookmark_moved_backwards`.
   ///
@@ -2687,9 +2689,9 @@ final class RepoHandle {
   /// Throws [StateError] synchronously if the handle is already [_closed];
   /// throws [ArgumentError] on an interior NUL (U+0000); throws
   /// [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
-  /// `jj.invalid_input` — no names and no [from] — `jj.change_not_found`,
-  /// `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.config_error`,
-  /// `jj.jj_lib_error`).
+  /// `jj.invalid_input` — no names and no [from] — `jj.revset_parse_error`,
+  /// `jj.revset_resolution_error` — also when [to] names no commit or more than
+  /// one — `jj.config_error`, `jj.jj_lib_error`).
   Future<MutationResult> bookmarkMove(List<String> names, {List<String> from = const [], String? to}) {
     if (_closed) {
       throw RepoHandleClosedError();

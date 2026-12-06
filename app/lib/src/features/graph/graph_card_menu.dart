@@ -24,6 +24,7 @@ import 'graph_ref_popover.dart';
 import 'graph_unsigned_notice.dart';
 import 'graph_view_model.dart';
 import 'hatch_swatch.dart';
+import 'immutable_reasons.dart';
 
 final _log = Logger('zanshin.graph.menu');
 
@@ -211,8 +212,9 @@ typedef GraphActionFor = GraphAction Function(String id);
 /// The card menu's rows for [node] (Story 10.15), a pure function of the layout: on a mutable change New change on
 /// top, Insert after, Insert before · Edit, Describe…, Squash into parent, Absorb into ancestors, Copy › · Revert,
 /// Abandon; on an immutable
-/// one New change on top, Insert after (not when a child is immutable), Revert · the "Immutable" note, Immutable
-/// commits… (Settings' page, [onImmutableCommits]; disabled without it); on the root New change on top. Every non-root
+/// one New change on top, Insert after (not when a child is immutable), Revert · the "Immutable" note (with
+/// [immutableReason] once known), Immutable commits… (Settings' page, [onImmutableCommits]; disabled without it); on the
+/// root New change on top. Every non-root
 /// menu ends with Create bookmark here… and Create tag here… (Story 10.45), which [ask] for a name (disabled without
 /// it). Each row's command is its action's with the short id; [run] gets the action with the node key. While
 /// [blocked] names a reason every jj row is disabled with it as its tooltip.
@@ -226,6 +228,7 @@ List<ZsMenuEntry> graphCardMenuEntries(
   ValueChanged<String>? onDescribe,
   ValueChanged<String>? onSquash,
   VoidCallback? onImmutableCommits,
+  String? immutableReason,
   ValueChanged<GraphSheetRequest>? ask,
 }) {
   final menu = _CardMenu(strings, layout, node, blocked: blocked, run: run, content: content);
@@ -242,7 +245,7 @@ List<ZsMenuEntry> graphCardMenuEntries(
       newOnTop,
       if (!_childImmutable(layout, node)) insertAfter,
       revert,
-      ...menu.immutableGroup(onImmutableCommits),
+      ...menu.immutableGroup(onImmutableCommits, immutableReason),
       ...createGroup,
     ];
   }
@@ -464,15 +467,16 @@ class _CardMenu {
     ValueChanged<String>? select,
   }) {
     final String? why = blocked ?? reason;
+    final String id = graphRunKey(layout, key);
     return ZsMenuItem(
       label: label,
       icon: icon,
-      cmd: action(short).command,
+      cmd: action(id == key ? short : id).command,
       danger: danger,
       enabled: why == null,
       tooltip: why,
       identifier: identifier,
-      onSelected: select == null ? () => run(action(key)) : () => select(key),
+      onSelected: select == null ? () => run(action(id)) : () => select(key),
     );
   }
 
@@ -545,10 +549,14 @@ class _CardMenu {
     );
   }
 
-  /// An immutable change's "Immutable" note and Immutable commits…, which opens [onImmutableCommits].
-  List<ZsMenuEntry> immutableGroup(VoidCallback? onImmutableCommits) => <ZsMenuEntry>[
+  /// An immutable change's "Immutable" note, naming [reason] when known, and Immutable commits…, which opens
+  /// [onImmutableCommits].
+  List<ZsMenuEntry> immutableGroup(VoidCallback? onImmutableCommits, String? reason) => <ZsMenuEntry>[
     const ZsMenuSeparator(),
-    ZsMenuNote(strings.cardMenuImmutable, leading: const HatchSwatch()),
+    ZsMenuNote(
+      reason == null ? strings.cardMenuImmutable : strings.cardMenuImmutableReason(reason),
+      leading: const HatchSwatch(),
+    ),
     ZsMenuItem(
       label: strings.cardMenuImmutableCommits,
       icon: ZI.settings,
@@ -950,8 +958,14 @@ class _TagMenu {
   }
 }
 
-/// Builds the menu entries of [node] in [layout].
-typedef _MenuEntries = List<ZsMenuEntry> Function(BuildContext context, GraphLayout layout, int node);
+/// Builds the menu entries of [node] in [layout]; `immutableReason` is why an immutable [node] is immutable, null while
+/// unknown.
+typedef _MenuEntries = List<ZsMenuEntry> Function(
+  BuildContext context,
+  GraphLayout layout,
+  int node,
+  String? immutableReason,
+);
 
 /// The menu's subject line for [node] in [layout]; null shows none.
 typedef _MenuSubject = String? Function(BuildContext context, GraphLayout layout, int node);
@@ -1041,23 +1055,35 @@ class _MenuAnchor extends StatelessWidget {
     final GraphLayout? layout = this.layout;
     final int? node = this.node;
     final _PopoverController popover = host.popover;
-    return ZsMenuAnchor(
-      controller: popover.menu,
-      entries: node == null ? const <ZsMenuEntry>[] : host.entries(context, layout!, node),
-      subject: node == null ? null : host.subject?.call(context, layout!, node),
-      headLeading: node == null
-          ? null
-          : GraphMenuId(
-              changeId: layout!.changeIdOf(node),
-              prefix: layout.changeIdPrefixLengthOf(node),
-            ),
-      semanticLabel: host.semanticLabel,
-      identifier: host.identifier,
-      // A long id or bookmark name ends in an ellipsis rather than pushing the label out.
-      cmdMaxWidth: _cmdMaxWidth,
-      maxWidth: _menuMaxWidth,
-      onClose: () => popover.menuClosed(host.open),
-      builder: (context, controller) => const SizedBox.expand(),
+    // Always a FutureBuilder, so the anchor keeps its place in the tree when the change turns immutable while open.
+    return FutureBuilder<String?>(
+      future: switch ((ImmutableReasonScope.maybeOf(context), layout?.operationId, node)) {
+        (final ImmutableReasons reasons, final String operation, final int node)
+            when node != layout!.rootIndex && layout.isImmutable(node) =>
+          reasons.reasonOf(operation, layout.commitIdOf(node)),
+        _ => null,
+      },
+      builder: (context, reason) => ZsMenuAnchor(
+        controller: popover.menu,
+        entries: node == null
+            ? const <ZsMenuEntry>[]
+            // While a new future waits, the snapshot still holds the previous card's or operation's reason.
+            : host.entries(context, layout!, node, reason.connectionState == ConnectionState.done ? reason.data : null),
+        subject: node == null ? null : host.subject?.call(context, layout!, node),
+        headLeading: node == null
+            ? null
+            : GraphMenuId(
+                changeId: layout!.changeIdOf(node),
+                prefix: layout.changeIdPrefixLengthOf(node),
+              ),
+        semanticLabel: host.semanticLabel,
+        identifier: host.identifier,
+        // A long id or bookmark name ends in an ellipsis rather than pushing the label out.
+        cmdMaxWidth: _cmdMaxWidth,
+        maxWidth: _menuMaxWidth,
+        onClose: () => popover.menuClosed(host.open),
+        builder: (context, controller) => const SizedBox.expand(),
+      ),
     );
   }
 }
@@ -1101,25 +1127,28 @@ class _NameSheetHost extends StatelessWidget {
         if (ask == null) {
           return const SizedBox.shrink();
         }
+        // A divergent @ runs as `@`, and the command shows it, as the card menu's rows do.
+        final String run = _runKeyIn(model.layout, ask.key);
+        final String shown = run == ask.key ? ask.short : run;
         // Each confirm is bound to this request rather than the one showing when it runs.
         return Positioned.fill(
           child: switch (ask.request) {
             final GraphNameRequest request => GraphNameSheet(
               request: request,
               anchor: ask.anchor,
-              id: ask.short,
+              id: shown,
               subject: ask.subject,
               unsigned: _unsignedOn(tagUnsigned, ask.key, tag: request.tag),
               closing: popover.closing,
               onClosed: popover.closed,
               onCancel: popover.close,
-              onConfirm: (text) => popover.confirm(model, request.action(text, ask.key)),
+              onConfirm: (text) => popover.confirm(model, request.action(text, run)),
             ),
             GraphMoveRequest(:final bool tag) => GraphMoveSheet(
               tag: tag,
               anchor: ask.anchor,
               targetKey: ask.key,
-              short: ask.short,
+              short: shown,
               subject: ask.subject,
               layout: model.layout,
               content: model.layout == null ? null : model.content,
@@ -1139,6 +1168,9 @@ class _NameSheetHost extends StatelessWidget {
     child: child,
   );
 }
+
+/// The id a verb on the card [key] runs with in [layout] ([graphRunKey]); [key] without a layout.
+String _runKeyIn(GraphLayout? layout, String key) => layout == null ? key : graphRunKey(layout, key);
 
 /// One card popover's state, for the card menu and for the bookmark and tag popovers: the menu, the open card and its
 /// anchor box while the menu shows, the name sheet or move picker it asked for and, for a ref popover, the read's rows.
@@ -1524,11 +1556,12 @@ class _CardMenuHostState extends State<_CardMenuHost> {
         identifier: 'card-menu',
         semanticLabel: strings.cardActions,
         subject: (context, layout, node) => _cardMenuSubject(strings, model, layout, node),
-        entries: (context, layout, node) => graphCardMenuEntries(
+        entries: (context, layout, node, immutableReason) => graphCardMenuEntries(
           strings,
           layout,
           node,
           blocked: graphBlockedReason(strings, model),
+          immutableReason: immutableReason,
           run: (action) => unawaited(model.run(action)),
           content: model.content,
           onDescribe: inspector?.describe,
@@ -1782,7 +1815,7 @@ class _RefMenuHostState extends State<_RefMenuHost> {
       model: widget.model,
       identifier: widget.identifier,
       semanticLabel: widget.semanticLabel,
-      entries: (context, layout, node) => widget.entries(layout, node, (
+      entries: (context, layout, node, _) => widget.entries(layout, node, (
         rows: _popover.rows,
         readFailed: _popover.readFailed,
         ask: (request) {

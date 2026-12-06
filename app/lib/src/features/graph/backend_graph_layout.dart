@@ -206,6 +206,9 @@ class BackendGraphLayout extends GraphLayout {
   String commitIdOf(int node) => _isStack(node) ? keyOf(node) : topology.commitId(node);
 
   @override
+  int? indexOfCommitId(String commitId) => topology.indexOfCommitId(commitId);
+
+  @override
   int changeIdPrefixLengthOf(int node) => _isStack(node) ? 0 : topology.changeIdPrefixLength(node);
 
   @override

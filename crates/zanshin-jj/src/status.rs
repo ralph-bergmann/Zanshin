@@ -56,6 +56,9 @@ pub enum ChangeKind {
 /// A jj change identifier in jj's canonical reverse-hex (`z-k`) display form —
 /// the `qpvuntsm`-style id shown by `jj log`. `jj_lib`-type-free (FR-JJ-16).
 /// Reused by Story 2.6 (`change.rs`), 2.7 (`op_log.rs`), and 2.8 (`bookmarks.rs`).
+///
+/// As a verb's revision argument it may also be the literal `@`: the calling workspace's
+/// working-copy commit, read after the pre-verb snapshot, as in the CLI's revision arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangeId(pub String);
 

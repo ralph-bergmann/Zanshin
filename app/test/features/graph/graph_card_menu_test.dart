@@ -22,6 +22,7 @@ import 'package:zanshin/src/features/graph/graph_ref_popover.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/graph/immutable_reasons.dart';
 import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/render_graph_card.dart';
@@ -146,13 +147,13 @@ void main() {
     });
 
     test('an immutable change: the locked menu; Insert after only without an immutable child', () {
-      final List<ZsMenuEntry> entries = _menu(_imm);
+      final List<ZsMenuEntry> entries = _menu(_imm, immutableReason: 'trunk()');
       expect(_shape(entries), <String>[
         'New change on top',
         'Insert after',
         'Revert',
         '—',
-        'note: Immutable',
+        'note: Immutable · trunk()',
         'Immutable commits…',
         '—',
         'Create bookmark here…',
@@ -167,16 +168,17 @@ void main() {
       expect(open.enabled, isTrue);
       open.onSelected!();
       expect(opened, 1, reason: "Story 11.7: Settings' Immutable commits page");
-      expect(_shape(_menu(_immParent)), <String>[
+      expect(_shape(_menu(_immParent, immutableReason: 'tags()')), <String>[
         'New change on top',
         'Revert',
         '—',
-        'note: Immutable',
+        'note: Immutable · tags()',
         'Immutable commits…',
         '—',
         'Create bookmark here…',
         'Create tag here…',
       ]);
+      expect(_shape(_menu(_imm)), contains('note: Immutable'), reason: 'no reason known: the bare word');
     });
 
     test('Story 10.45: the last group creates a bookmark or a tag through the name sheet; disabled without one', () {
@@ -506,6 +508,7 @@ void main() {
       GraphTagUnsigned? tagUnsigned,
       bool textShortcuts = false,
       GraphDrops? drops,
+      ImmutableReasons? reasons,
     }) async {
       source = ScriptedGraphSource(respond: (_) => _layout());
       actions = _Actions();
@@ -533,8 +536,10 @@ void main() {
         deleteTag: deleteTag,
         tagUnsigned: tagUnsigned,
       );
+      // Unwrapped without reasons: some tests pump `shellHost(view)` again and must find the same tree.
+      final Widget scoped = reasons == null ? view : ImmutableReasonScope(reasons: reasons, child: view);
       final Widget host = shellHost(
-        windowActions == null ? view : AppWindowActionsScope(actions: windowActions, child: view),
+        windowActions == null ? scoped : AppWindowActionsScope(actions: windowActions, child: scoped),
       );
       // The app's WidgetsApp brings the text shortcuts (⌘V); the shell host does not.
       await tester.pumpWidget(textShortcuts ? DefaultTextEditingShortcuts(child: host) : host);
@@ -624,6 +629,55 @@ void main() {
       await tester.pump(m.durBlink);
       await settle(tester);
       expect(windows.settings, <SettingsTarget?>[SettingsTarget.immutableCommits]);
+      await finish(tester);
+    });
+
+    testWidgets("an immutable card's menu note names the reason once it is read; the bare word before", (tester) async {
+      final answer = Completer<RevsetCounts>();
+      final reasons = ImmutableReasons(
+        readAlias: () async => 'trunk()', // l10n-ignore: jj revset
+        counts: (operation, expressions, {required cap}) => answer.future,
+      );
+      await pump(tester, reasons: reasons);
+      cards(tester).openMenu(_imm, Rect.fromCenter(center: tester.getCenter(card(_imm)), width: 18, height: 18));
+      await settle(tester);
+      expect(find.text('Immutable'), findsOneWidget, reason: 'before the reason has loaded');
+      answer.complete(
+        RevsetCounts(const <RevsetCount>[RevsetCount(n: 1, capped: false, error: null)], const <ZanshinWarning>[]),
+      );
+      await settle(tester);
+      expect(find.text('Immutable · trunk()'), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets("after a new operation the open menu shows the bare word until that operation's reason is read", (
+      tester,
+    ) async {
+      final answers = <Completer<RevsetCounts>>[];
+      final reasons = ImmutableReasons(
+        readAlias: () async => 'trunk()', // l10n-ignore: jj revset
+        counts: (operation, expressions, {required cap}) => (answers..add(Completer<RevsetCounts>())).last.future,
+      );
+      final RevsetCounts found = RevsetCounts(const <RevsetCount>[
+        RevsetCount(n: 1, capped: false, error: null),
+      ], const <ZanshinWarning>[]);
+      await pump(tester, reasons: reasons);
+      final GraphCardController c = cards(tester)
+        ..openMenu(_imm, Rect.fromCenter(center: tester.getCenter(card(_imm)), width: 18, height: 18));
+      await settle(tester);
+      answers.last.complete(found);
+      await settle(tester);
+      expect(find.text('Immutable · trunk()'), findsOneWidget);
+      source
+        ..respond = ((_) => _layout(operationId: 'op2'))
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      await settle(tester);
+      expect(model.layout?.operationId, 'op2');
+      expect(c.menuOpen.value, _imm);
+      expect(find.text('Immutable'), findsOneWidget, reason: "not the previous operation's reason");
+      answers.last.complete(found);
+      await settle(tester);
+      expect(find.text('Immutable · trunk()'), findsOneWidget);
       await finish(tester);
     });
 
@@ -1484,8 +1538,8 @@ void main() {
 final GraphLayout _l = _layout();
 
 /// @ → B → A (empty) → the merge of I and J (both immutable); S beside B on A; I → root; J → K (immutable) → root;
-/// P on I.
-RecordedGraphLayout _layout() {
+/// P on I; at [operationId].
+RecordedGraphLayout _layout({String operationId = 'op0'}) {
   const int imm = RecordedGraphLayout.flagImmutable;
   return handLayout(
     <(String, int, int)>[
@@ -1525,7 +1579,7 @@ RecordedGraphLayout _layout() {
         else
           GraphCommitContent(subject: 'about $key', description: 'about $key\n', empty: key == _empty),
     ],
-    operationId: 'op0',
+    operationId: operationId,
   );
 }
 
@@ -1538,6 +1592,7 @@ List<ZsMenuEntry> _menu(
   ValueChanged<String>? onDescribe,
   ValueChanged<String>? onSquash,
   VoidCallback? onImmutableCommits,
+  String? immutableReason,
   ValueChanged<GraphSheetRequest>? ask,
 }) => graphCardMenuEntries(
   _en,
@@ -1548,6 +1603,7 @@ List<ZsMenuEntry> _menu(
   onDescribe: onDescribe ?? (_) {},
   onSquash: onSquash,
   onImmutableCommits: onImmutableCommits,
+  immutableReason: immutableReason,
   ask: ask ?? (_) {},
 );
 

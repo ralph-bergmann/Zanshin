@@ -132,6 +132,11 @@ pub struct MutationResult {
     /// reset, an empty identity, skipped checkout files — are warnings only (Story 9.32): see
     /// [`crate::Repo::take_warnings`].
     pub finish: Option<FinishFacts>,
+    /// The commits [`crate::Repo::rebase`] left in place because their parents did not change —
+    /// jj-lib's `num_skipped_rebases`, behind the CLI's "Skipped rebase of {n} commits that were
+    /// already in place." (`cli/src/commands/rebase.rs:630-635` @ v0.48.0). 0 for every other
+    /// verb.
+    pub skipped_rebases: u32,
 }
 
 /// Errors returned by [`crate::Repo::describe`], [`crate::Repo::new_change`],
@@ -755,10 +760,11 @@ pub(crate) fn resolve_or_wc(
 /// change is the CLI's `RevsetResolutionError` — never a guess.
 pub(crate) fn resolve_commit(
     repo: &MutableRepo,
+    workspace_name: &WorkspaceName,
     prefixes: &IdPrefixContext,
     id: &ChangeId,
 ) -> Result<Commit, MutateError> {
-    crate::op_support::resolve_commit(repo, prefixes, id).map_err(|e| res(e, Some(id)))
+    crate::op_support::resolve_commit(repo, workspace_name, prefixes, id).map_err(|e| res(e, Some(id)))
 }
 
 /// Resolves the immutable set and refuses the rewrite if any of `commit_ids` is inside it
@@ -1085,6 +1091,7 @@ pub(crate) fn mutation_result(
             .as_ref()
             .map(|commit| ChangeId(commit.change_id().reverse_hex())),
         finish: finish.facts.clone().into_option(),
+        skipped_rebases: 0,
     }
 }
 
@@ -1106,7 +1113,7 @@ pub(crate) fn plan_describe(
     templates: &Templates<'_>,
     change_id: &ChangeId,
 ) -> Result<Commit, MutateError> {
-    let commit = resolve_commit(tx.repo(), templates.prefixes(), change_id)?;
+    let commit = resolve_commit(tx.repo(), templates.workspace_name(), templates.prefixes(), change_id)?;
     // jj-lib's `rewrite_commit` internally asserts the target isn't the root commit
     // (`assert_ne!`) rather than returning an error — guard explicitly so a caller gets
     // a normal `MutateError` instead of a process-crashing panic. Keep this BEFORE the
@@ -1267,10 +1274,10 @@ pub(crate) fn plan_new(
     insert_after: &[ChangeId],
     insert_before: &[ChangeId],
 ) -> Result<NewLocation, MutateError> {
-    let prefixes = templates.prefixes();
-    let destination = resolve_ordered(tx, prefixes, given(parents))?;
-    let after = resolve_ordered(tx, prefixes, given(insert_after))?;
-    let before = resolve_ordered(tx, prefixes, given(insert_before))?;
+    let (workspace_name, prefixes) = (templates.workspace_name(), templates.prefixes());
+    let destination = resolve_ordered(tx, workspace_name, prefixes, given(parents))?;
+    let after = resolve_ordered(tx, workspace_name, prefixes, given(insert_after))?;
+    let before = resolve_ordered(tx, workspace_name, prefixes, given(insert_before))?;
     if let Some(parents) = destination {
         return Ok(NewLocation {
             parents,
@@ -1467,7 +1474,7 @@ pub(crate) fn plan_edit(
     workspace_name: &WorkspaceName,
     change_id: &ChangeId,
 ) -> Result<(Commit, bool), MutateError> {
-    let commit = resolve_commit(tx.repo(), templates.prefixes(), change_id)?;
+    let commit = resolve_commit(tx.repo(), templates.workspace_name(), templates.prefixes(), change_id)?;
     guard_rewritable(tx, templates, std::slice::from_ref(commit.id()))?;
     let is_wc = tx.base_repo().view().get_wc_commit_id(workspace_name) == Some(commit.id());
     Ok((commit, is_wc))
@@ -1539,7 +1546,7 @@ pub(crate) fn plan_abandon(
 ) -> Result<(Vec<Commit>, Arc<ResolvedRevsetExpression>), MutateError> {
     let mut ids = Vec::with_capacity(change_ids.len());
     for change_id in change_ids {
-        let commit = resolve_commit(tx.repo(), templates.prefixes(), change_id)?;
+        let commit = resolve_commit(tx.repo(), templates.workspace_name(), templates.prefixes(), change_id)?;
         // jj-lib's `record_abandoned_commit` internally asserts the target isn't the
         // root commit rather than returning an error — guard explicitly so a caller
         // gets a normal `MutateError` instead of a process-crashing panic.
@@ -1694,6 +1701,7 @@ pub(crate) fn no_op_result(
         abandoned_change_ids: Vec::new(),
         working_copy_change_id: wc.map(|commit| ChangeId(commit.change_id().reverse_hex())),
         finish: None,
+        skipped_rebases: 0,
     })
 }
 
@@ -1917,6 +1925,7 @@ where
             // `finish_transaction` — so they never warn about the identity either, the CLI's
             // "Name and email not configured" living there (`cli/src/cli_util.rs:2442-2470`).
             finish: None,
+            skipped_rebases: 0,
         },
     ))
 }

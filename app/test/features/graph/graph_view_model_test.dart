@@ -943,6 +943,26 @@ void main() {
       });
     });
 
+    test('squash -r whose parent is hidden: no card is the destination, nothing flashes, the selection stays', () {
+      fakeAsync((async) {
+        // c is reached from b over an indirect edge: b's parent is hidden, so c is not where jj squashes into.
+        source.respond = (_) => handLayout(
+          <(String, int, int)>[('a', 2, 0), ('b', 1, 0), ('c', 0, 0)],
+          edges: <(int, int)>[(0, 1), (1, 2)],
+          indirect: const <int>{1},
+          workingCopy: 0,
+        );
+        final GraphViewModel model = start(async, actions: actions)..select('b');
+        actions.abandoned = <String>['b'];
+        run(async, model, const GraphSquash(revision: 'b'));
+        expect(model.selected, 'b');
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.flash, isEmpty);
+        expect(outcome?.anchor, isNull);
+        model.dispose();
+      });
+    });
+
     test('squash --from --into: the selection moves to the destination when the source vanished', () {
       fakeAsync((async) {
         final GraphViewModel model = start(async, actions: actions)..select('b');
@@ -1227,6 +1247,33 @@ void main() {
         async.flushMicrotasks();
         expect(model.pendingKeys, isEmpty);
         expect(model.actionsEnabled, isTrue);
+        model.dispose();
+      });
+    });
+
+    test('a divergent @ (its card keyed by its commit id): `@` names that card for pending, selection and abandon', () {
+      fakeAsync((async) {
+        const wcKey = 'ab12ab12ab12';
+        source.respond = (_) => handLayout(
+          // n stands in for the change New is about to bear, so the reload keeps it.
+          <(String, int, int)>[('n', 3, 0), (wcKey, 2, 0), ('b', 1, 0), ('c', 0, 0)],
+          edges: <(int, int)>[(0, 1), (1, 2), (2, 3)],
+          workingCopy: 1,
+          changeIds: <String>['n', 'dddddddddddd', 'b', 'c'],
+        );
+        final GraphViewModel model = start(async, actions: actions)..select(wcKey);
+        final Completer<MutationResult> gate = actions.gate = Completer<MutationResult>();
+        unawaited(model.run(const GraphNew(parents: <String>['@'])));
+        async.flushMicrotasks();
+        expect(model.pendingKeys, <String>{wcKey});
+        gate.complete(_result('op1', born: <String>['n']));
+        async.flushMicrotasks();
+        expect(model.selected, 'n', reason: 'the selection follows New on the selected @ to the born change');
+
+        model.select(wcKey);
+        actions.gate = null;
+        run(async, model, const GraphAbandon(<String>['@']));
+        expect(model.selected, isNull);
         model.dispose();
       });
     });

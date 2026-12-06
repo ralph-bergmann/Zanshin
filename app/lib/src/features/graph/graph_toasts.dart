@@ -266,10 +266,10 @@ ShellToastEntry _successEntry(
   build: (context, dismiss) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    // A verb that wrote no operation changed nothing; jj says so (`cli_util.rs:2852` @ v0.46.0).
+    // A verb that wrote no operation says so in the CLI's words for that verb.
     final InlineSpan text = outcome.undoable || action is GraphUndo || action is GraphRedo
         ? _text(strings, colors, outcome, model.layout)
-        : const TextSpan(text: 'Nothing changed.'); // l10n-ignore: jj's text
+        : _noOpText(strings, colors, outcome, model.layout);
     final bool undo = identical(model.undoable, outcome);
     final bool redo = identical(model.redoable, outcome);
     return ZsToast(
@@ -345,6 +345,45 @@ Future<void> _guarded(
   }
 }
 
+/// The CLI's status line when `tx.finish` writes no operation (v0.48.0 `cli/src/cli_util.rs:1283`).
+const _nothingChanged = 'Nothing changed.'; // l10n-ignore: jj's own words
+
+/// The CLI's words when a verb writes no operation, by action type, read from `../jj` at v0.48.0; a verb not listed
+/// says [_nothingChanged] (squash, absorb, restore, diffedit, bookmark track and untrack, tag set, track and untrack).
+/// The pin-bump steps of project-context.md check this table at each new tag.
+// shortcut: abandon's "Skipping {n} revisions that are already hidden." line before its words is left out (no count
+// in the result); add it when the result carries the count.
+const _noOpWords = <Type, String>{
+  GraphAbandon: 'No revisions to abandon.', // l10n-ignore: jj's own words (abandon.rs:109)
+  GraphRevert: 'No revisions to revert.', // l10n-ignore: jj's own words (revert.rs:112)
+  GraphDuplicate: 'No revisions to duplicate.', // l10n-ignore: jj's own words (duplicate.rs:121)
+  GraphBookmarkDelete: 'No bookmarks to delete.', // l10n-ignore: jj's own words (bookmark/delete.rs:65)
+  GraphBookmarkMove: 'No bookmarks to update.', // l10n-ignore: jj's own words (bookmark/move.rs:120)
+  GraphBookmarkForget: 'No bookmarks to forget.', // l10n-ignore: jj's own words (bookmark/forget.rs:71)
+  GraphTagDelete: 'No tags to delete.', // l10n-ignore: jj's own words (tag/delete.rs:55)
+};
+
+/// What [outcome]'s verb says when it wrote no operation: rebase's skipped count (`print_move_commits_stats`,
+/// rebase.rs:633 @ v0.48.0) and op restore's target line (operation/restore.rs:62) come before [_nothingChanged].
+InlineSpan _noOpText(AppLocalizations strings, ZsColors colors, GraphOutcome outcome, GraphLayout? layout) {
+  final GraphAction action = outcome.action;
+  final int skipped = outcome.result?.skippedRebases ?? 0;
+  final InlineSpan? first = switch (action) {
+    GraphRebase() when skipped > 0 => TextSpan(
+      text: 'Skipped rebase of $skipped commits that were already in place.', // l10n-ignore: jj's own words
+    ),
+    GraphOpRestore() => _text(strings, colors, outcome, layout),
+    _ => null,
+  };
+  final String words = _noOpWords[action.runtimeType] ?? _nothingChanged;
+  return TextSpan(
+    children: <InlineSpan>[
+      if (first != null) ...<InlineSpan>[first, const TextSpan(text: '\n')], // l10n-ignore: the CLI's line break
+      TextSpan(text: words),
+    ],
+  );
+}
+
 /// What [outcome]'s verb did, from its action's fields and jj's result.
 // WHY: exhaustive switch over a sealed type: one case per subtype keeps the compile-time check.
 // ignore: extra_lints/avoid_high_cyclomatic_complexity
@@ -393,7 +432,13 @@ class _OutcomeText {
   List<String> get born => outcome.born;
   List<String> get flash => outcome.flash;
 
-  InlineSpan id(String changeId) => _changeId(colors, changeId, _prefix(layout, changeId));
+  InlineSpan id(String id) {
+    // A verb run as `@` from a divergent working-copy card names that card, as before it ran.
+    final String key = id == graphWorkingCopySymbol ? outcome.workingCopyKey ?? id : id;
+    return _commitIdKey.hasMatch(key)
+        ? _changeId(colors, key, _commitPrefix(layout, key), length: _commitShown)
+        : _changeId(colors, key, _prefix(layout, key));
+  }
 
   InlineSpan ids(List<String> changeIds) => toastList(strings, <InlineSpan>[for (final String c in changeIds) id(c)]);
 
@@ -467,17 +512,14 @@ class _OutcomeText {
           TextSpan(text: graphDiffLabel(strings, what)),
           ids(<String>[...insertAfter, ...insertBefore]),
         ];
+      case GraphSquash(:final String? revision, :final List<String> from, into: null)
+          when from.isEmpty && flash.isEmpty:
+        // `-r`'s parent is not shown: no card to name.
+        message = strings.toastSquashedIntoParent(s0);
+        parts = <InlineSpan>[squashSource(revision, from)];
       case GraphSquash(:final String? revision, :final List<String> from):
         message = strings.toastSquashed(s0, s1);
-        parts = <InlineSpan>[
-          if (revision != null)
-            id(revision)
-          else if (from.isNotEmpty)
-            ids(from)
-          else
-            target(result?.abandonedChangeIds.firstOrNull),
-          target(flash.firstOrNull),
-        ];
+        parts = <InlineSpan>[squashSource(revision, from), target(flash.firstOrNull)];
       case GraphNew(:final List<String> parents) when parents.length > 1:
         // `jj new T S`: the drop names the source second.
         message = strings.toastMerged(s0, s1);
@@ -492,6 +534,13 @@ class _OutcomeText {
     return (message: message, parts: parts);
   }
 
+  /// A squash's source: `-r`, else `--from`, else what jj abandoned.
+  InlineSpan squashSource(String? revision, List<String> from) => revision != null
+      ? id(revision)
+      : from.isNotEmpty
+      ? ids(from)
+      : target(result?.abandonedChangeIds.firstOrNull);
+
   /// The bookmark verbs; null for another action.
   _ToastText? bookmarkVerb() {
     final List<InlineSpan> parts;
@@ -505,7 +554,14 @@ class _OutcomeText {
         parts = <InlineSpan>[names(deleted)];
       case GraphBookmarkMove(names: final List<String> moved, :final String? to):
         message = strings.toastBookmarkMoved(s0, s1);
-        parts = <InlineSpan>[names(moved), target(to ?? result?.workingCopyChangeId)];
+        // Move to… sends typed revset text: a card key reads as an id, other text as typed.
+        parts = <InlineSpan>[
+          names(moved),
+          if (to != null && layout?.indexOfKey(to) == null)
+            toastMono(colors, to)
+          else
+            target(to ?? result?.workingCopyChangeId),
+        ];
       case GraphBookmarkRename(:final String oldName, :final String newName):
         message = strings.toastBookmarkRenamed(s0, s1);
         parts = <InlineSpan>[toastMono(colors, oldName), toastMono(colors, newName)];
@@ -571,12 +627,23 @@ class _OutcomeText {
 /// A full change id: jj's 32 letters k–z.
 final _fullChangeId = RegExp(r'\b[k-z]{32}\b');
 
-/// [command] (an op log entry's, which names full change ids) with each full change id cut to the id the graph shows,
-/// max(prefix, 8) characters.
-String _shortIds(String command, GraphLayout? layout) => command.replaceAllMapped(_fullChangeId, (match) {
-  final String id = match[0]!;
-  return id.substring(0, math.max(_prefix(layout, id), 8));
-});
+/// A full commit id: 40 hex digits, the key of a hidden or divergent card.
+final _fullCommitId = RegExp(r'\b[0-9a-f]{40}\b');
+
+/// A card key that is a commit id: hex digits, which a change id (letters k–z) never has.
+final _commitIdKey = RegExp(r'^[0-9a-f]+$');
+
+/// How many hex digits a commit id shows, as jj's `commit_id.short()` and a command show it (`graphShortIdOf`).
+const _commitShown = 12;
+
+/// [command] (an op log entry's, which names full ids) with each full change id cut to the id the graph shows,
+/// max(prefix, 8) characters, and each full commit id to its first 12 hex digits.
+String _shortIds(String command, GraphLayout? layout) => command
+    .replaceAllMapped(_fullChangeId, (match) {
+      final String id = match[0]!;
+      return id.substring(0, math.max(_prefix(layout, id), 8));
+    })
+    .replaceAllMapped(_fullCommitId, (match) => match[0]!.substring(0, _commitShown));
 
 /// jj's shortest unique prefix of [changeId] in [layout]; 2 when the layout lacks it (as the search does).
 int _prefix(GraphLayout? layout, String changeId) {
@@ -584,9 +651,15 @@ int _prefix(GraphLayout? layout, String changeId) {
   return node == null ? 2 : layout!.changeIdPrefixLengthOf(node);
 }
 
-/// A change id with jj's shortest unique prefix bold, max(prefix, 8) characters, one text (decision 16.35).
-InlineSpan _changeId(ZsColors colors, String id, int prefix) {
-  final int shown = math.min(id.length, math.max(prefix, 8));
+/// The shortest unique prefix of the commit-id key [key] in [layout]; 0 when unknown (nothing bold).
+int _commitPrefix(GraphLayout? layout, String key) {
+  final int? node = layout?.indexOfKey(key);
+  return node == null ? 0 : layout!.commitIdPrefixLengthOf(node);
+}
+
+/// An id with jj's shortest unique prefix bold, one text (decision 16.35): [length] characters, else max(prefix, 8).
+InlineSpan _changeId(ZsColors colors, String id, int prefix, {int? length}) {
+  final int shown = math.min(id.length, length ?? math.max(prefix, 8));
   final int bold = math.min(prefix, shown);
   final TextStyle style = ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted);
   return TextSpan(

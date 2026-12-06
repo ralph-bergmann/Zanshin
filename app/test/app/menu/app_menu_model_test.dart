@@ -17,6 +17,7 @@ import 'package:zanshin/src/app/menu/app_menu_model.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLayoutReply;
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
@@ -34,6 +35,7 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../features/graph/graph_harness.dart';
 import '../../helpers/fake_projects.dart';
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_windows.dart';
@@ -437,6 +439,25 @@ void main() {
     rig.select('Abandon @');
     await tester.pump();
     expect(rig.graphActions!.ran.single.command, 'jj abandon $_wc');
+    rig.unbindGraph();
+  });
+
+  testWidgets('a divergent @ (its card keyed by its commit id): Change › New Change runs `jj new @`', (tester) async {
+    const commit = '0123456789abcdef0123456789abcdef01234567';
+    final rig = _Rig();
+    await rig.setUp(tester);
+    await rig.bindGraph(
+      tester,
+      respond: (_) => handLayout(
+        <(String, int, int)>[(commit, 2, 0), (_mid, 1, 0), (_base, 0, 0)],
+        edges: <(int, int)>[(0, 1), (1, 2)],
+        workingCopy: 0,
+        changeIds: const <String>[_wc, _mid, _base],
+      ),
+    );
+    rig.select('New Change');
+    await tester.pump();
+    expect(rig.graphActions!.ran.single, isA<GraphNew>().having((a) => a.parents, 'parents', <String>['@']));
     rig.unbindGraph();
   });
 
@@ -1319,9 +1340,10 @@ class _Rig {
     WidgetTester tester, {
     ValueChanged<String>? squash,
     _SyncOf? sync,
+    GraphLayoutReply? respond,
   }) async {
     final ScriptedGraphSource source = this.source = ScriptedGraphSource(
-      respond: (_) => keysLayout(<String>[_wc, _mid, _base], at: _wc),
+      respond: respond ?? (_) => keysLayout(<String>[_wc, _mid, _base], at: _wc),
     );
     final GraphViewModel model = this.model = GraphViewModel();
     final GraphPreferences preferences = (this.preferences = GraphPreferences(store))

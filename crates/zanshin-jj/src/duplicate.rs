@@ -74,7 +74,8 @@ pub(crate) fn plan_duplicate(
     revisions: &[ChangeId],
     location: &LocationArgs<'_>,
 ) -> Result<DuplicatePlan, MutateError> {
-    let ids = resolve_ordered(tx, templates.prefixes(), Some(revisions))?.unwrap_or_default();
+    let ids =
+        resolve_ordered(tx, templates.workspace_name(), templates.prefixes(), Some(revisions))?.unwrap_or_default();
     plan_duplicate_ids(tx, templates, ids, location)
 }
 

@@ -224,10 +224,10 @@ pub(crate) fn resolve_commit_location(
     commit_type: &str,
 ) -> Result<(Vec<CommitId>, Vec<CommitId>), MutateError> {
     let given = crate::mutate::given;
-    let prefixes = templates.prefixes();
-    let onto = resolve_ordered(tx, prefixes, given(location.onto))?;
-    let after = resolve_ordered(tx, prefixes, given(location.insert_after))?;
-    let before = resolve_ordered(tx, prefixes, given(location.insert_before))?;
+    let (workspace_name, prefixes) = (templates.workspace_name(), templates.prefixes());
+    let onto = resolve_ordered(tx, workspace_name, prefixes, given(location.onto))?;
+    let after = resolve_ordered(tx, workspace_name, prefixes, given(location.insert_after))?;
+    let before = resolve_ordered(tx, workspace_name, prefixes, given(location.insert_before))?;
     compute_commit_location(
         tx.base_repo().as_ref(),
         templates,
@@ -652,17 +652,27 @@ pub(crate) enum ResolveError {
 /// prefix through [`resolve_commit_id_prefix`] — visible or not, as the CLI's `-r <commit id>`
 /// does. That is how the graph names a divergent or hidden commit, which has no unique change id.
 ///
+/// The literal [`WORKING_COPY`] (`@`) is `workspace_name`'s working-copy commit in `repo`, as in
+/// every revision argument of the CLI. In a verb that is the commit the pre-verb snapshot has just
+/// recorded, so the working-copy card of a divergent change names the commit that holds the
+/// files on disk, where its commit id would name the one the snapshot replaced.
+///
 /// # Errors
 ///
 /// - [`ResolveError::NotFound`] — see the variant's doc.
+/// - [`ResolveError::NoWorkingCopy`] — `id` is `@` and the workspace has no working-copy commit.
 /// - [`ResolveError::Resolution`] — an ambiguous prefix, a divergent change, or a failed
 ///   `revsets.short-prefixes` load.
 /// - [`ResolveError::Backend`] — an index or store read failed.
 pub(crate) fn resolve_commit(
     repo: &dyn jj_lib::repo::Repo,
+    workspace_name: &WorkspaceName,
     prefixes: &IdPrefixContext,
     id: &crate::ChangeId,
 ) -> Result<Commit, ResolveError> {
+    if id.0 == WORKING_COPY {
+        return working_copy_commit(repo, workspace_name);
+    }
     if !id.0.is_empty()
         && jj_lib::object_id::HexPrefix::try_from_reverse_hex(&id.0).is_none()
         && jj_lib::object_id::HexPrefix::try_from_hex(&id.0).is_some()
@@ -769,6 +779,7 @@ pub(crate) fn resolve_change(
 /// - [`MutateError::Backend`] — a store read failed.
 pub(crate) fn resolve_ordered(
     tx: &Transaction,
+    workspace_name: &WorkspaceName,
     prefixes: &IdPrefixContext,
     ids: Option<&[crate::ChangeId]>,
 ) -> Result<Option<Vec<CommitId>>, MutateError> {
@@ -777,7 +788,9 @@ pub(crate) fn resolve_ordered(
     };
     let mut resolved: Vec<CommitId> = Vec::with_capacity(ids.len());
     for id in ids {
-        let commit_id = crate::mutate::resolve_commit(tx.repo(), prefixes, id)?.id().clone();
+        let commit_id = crate::mutate::resolve_commit(tx.repo(), workspace_name, prefixes, id)?
+            .id()
+            .clone();
         if !resolved.contains(&commit_id) {
             resolved.push(commit_id);
         }
@@ -863,9 +876,17 @@ pub(crate) fn resolve_or_wc(
     prefixes: &IdPrefixContext,
     id: Option<&crate::ChangeId>,
 ) -> Result<Commit, ResolveError> {
-    if let Some(id) = id {
-        return resolve_commit(repo, prefixes, id);
+    match id {
+        Some(id) => resolve_commit(repo, workspace_name, prefixes, id),
+        None => working_copy_commit(repo, workspace_name),
     }
+}
+
+/// The revision argument that names the calling workspace's working-copy commit, as in the CLI.
+pub(crate) const WORKING_COPY: &str = "@";
+
+/// `workspace_name`'s working-copy commit in `repo`.
+fn working_copy_commit(repo: &dyn jj_lib::repo::Repo, workspace_name: &WorkspaceName) -> Result<Commit, ResolveError> {
     let wc_id = repo
         .view()
         .get_wc_commit_id(workspace_name)

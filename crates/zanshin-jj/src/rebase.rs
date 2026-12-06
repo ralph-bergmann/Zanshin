@@ -104,7 +104,8 @@ pub(crate) fn plan_rebase_revisions(
     revisions: &[ChangeId],
     location: &LocationArgs<'_>,
 ) -> Result<MoveCommitsLocation, MutateError> {
-    let ids = resolve_ordered(tx, templates.prefixes(), Some(revisions))?.unwrap_or_default();
+    let ids =
+        resolve_ordered(tx, templates.workspace_name(), templates.prefixes(), Some(revisions))?.unwrap_or_default();
     guard_rewritable(tx, templates, &ids)?;
     // "in reverse topological order" (`rebase.rs:446`): the revset's own order.
     let set = RevsetExpression::commits(ids)
@@ -138,7 +139,8 @@ pub(crate) fn plan_rebase_source(
     sources: &[ChangeId],
     location: &LocationArgs<'_>,
 ) -> Result<MoveCommitsLocation, MutateError> {
-    let source_ids = resolve_ordered(tx, templates.prefixes(), Some(sources))?.unwrap_or_default();
+    let source_ids =
+        resolve_ordered(tx, templates.workspace_name(), templates.prefixes(), Some(sources))?.unwrap_or_default();
     guard_rewritable(tx, templates, &source_ids)?;
     let (new_parent_ids, new_child_ids) = resolve_commit_location(tx, templates, location, REBASED_COMMITS)?;
     if !location.onto.is_empty() {
@@ -172,7 +174,8 @@ pub(crate) fn plan_rebase_branch(
     branch: &[ChangeId],
     location: &LocationArgs<'_>,
 ) -> Result<MoveCommitsLocation, MutateError> {
-    let branch_ids = resolve_ordered(tx, templates.prefixes(), Some(branch))?.unwrap_or_default();
+    let branch_ids =
+        resolve_ordered(tx, templates.workspace_name(), templates.prefixes(), Some(branch))?.unwrap_or_default();
     plan_rebase_branch_ids(tx, templates, branch_ids, location)
 }
 
@@ -616,8 +619,9 @@ fn jj_rebase_options(options: &RebaseOptions) -> JjRebaseOptions {
 /// destination recorded to abandon; then `apply` with `options`. Shared by the verb and
 /// [`rebase_is_no_op`], so preview and execution apply the same move.
 ///
-/// Returns the commits the move abandoned: the divergent duplicates (in jj-lib's order), then the
-/// newly emptied ones (`--skip-emptied`), ordered by commit id.
+/// Returns the commits the move abandoned — the divergent duplicates (in jj-lib's order), then the
+/// newly emptied ones (`--skip-emptied`), ordered by commit id — and the number of commits it
+/// skipped because they were already in place (jj-lib's `num_skipped_rebases`).
 ///
 /// # Errors
 ///
@@ -630,7 +634,7 @@ pub(crate) fn apply_move(
     loc: &MoveCommitsLocation,
     options: &JjRebaseOptions,
     keep_divergent: bool,
-) -> Result<Vec<Commit>, MutateError> {
+) -> Result<(Vec<Commit>, u32), MutateError> {
     let mut computed = pollster::block_on(compute_move_commits(tx.repo(), loc)).map_err(unsupported)?;
     let mut abandoned = Vec::new();
     if !keep_divergent {
@@ -653,7 +657,7 @@ pub(crate) fn apply_move(
     for id in emptied {
         abandoned.push(tx.repo().store().get_commit(id).map_err(be)?);
     }
-    Ok(abandoned)
+    Ok((abandoned, stats.num_skipped_rebases))
 }
 
 /// The operation description — `tx_description` (`rebase.rs:601-615` @ v0.46.0), full hex ids.
@@ -736,11 +740,13 @@ pub(crate) fn rebase(
         drop(tx);
         return no_op_result(&workspace_name, &readonly);
     }
-    let abandoned = apply_move(&mut tx, &loc, &jj_rebase_options(options), options.keep_divergent)?;
-    // `WorkspaceCommandTransaction::finish`'s "Nothing changed." guard (`cli_util.rs:2852`).
+    let (abandoned, skipped_rebases) = apply_move(&mut tx, &loc, &jj_rebase_options(options), options.keep_divergent)?;
+    // `WorkspaceCommandTransaction::finish`'s "Nothing changed." guard (`cli_util.rs:1283` @ v0.48.0).
     if !tx.repo().has_changes() {
         drop(tx);
-        return no_op_result(&workspace_name, &readonly);
+        let mut result = no_op_result(&workspace_name, &readonly)?;
+        result.skipped_rebases = skipped_rebases;
+        return Ok(result);
     }
     let finish = finish_verb(workspace, tx, &tx_description(&loc.target), ctx)?;
     let wc_abandoned = old_wc_id
@@ -754,7 +760,10 @@ pub(crate) fn rebase(
         .iter()
         .map(|c| ChangeId(c.change_id().reverse_hex()))
         .collect();
-    Ok(mutation_result(&finish, new_change_ids, abandoned_change_ids))
+    Ok(MutationResult {
+        skipped_rebases,
+        ..mutation_result(&finish, new_change_ids, abandoned_change_ids)
+    })
 }
 
 /// The repo's head operation loaded through `workspace`'s stores with [`dry_run_settings`],

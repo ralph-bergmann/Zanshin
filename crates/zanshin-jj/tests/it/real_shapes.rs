@@ -71,6 +71,24 @@ fn the_tag_and_the_bookmark_named_v1_point_at_different_commits() {
     assert_ne!(tag, bookmark);
 }
 
+/// The change id of a divergent change names two commits; the commit id names the one the
+/// bookmark or the tag points at.
+#[test]
+fn a_bookmark_and_a_tag_name_the_commit_they_point_at() {
+    let (_fixture, mut repo) = open();
+    let refactor = repo
+        .list_bookmarks(&zanshin_jj::BookmarkListOptions::default())
+        .unwrap()
+        .into_iter()
+        .find(|b| b.name == "refactor")
+        .unwrap();
+    let bookmarked = changes(&mut repo, "refactor").remove(0);
+    assert_eq!(refactor.target_commit_id, Some(bookmarked.commit_id));
+    let tag = repo.list_tags().unwrap().into_iter().find(|t| t.name == "v1").unwrap();
+    let c1 = changes(&mut repo, r#"description(exact:"Initial commit")"#).remove(0);
+    assert_eq!(tag.target_commit_id, Some(c1.commit_id));
+}
+
 #[test]
 fn it_holds_a_clean_merge_and_a_conflicted_merge() {
     let (_fixture, mut repo) = open();

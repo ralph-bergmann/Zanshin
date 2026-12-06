@@ -56,6 +56,7 @@ void main() {
       expect(rows, hasLength(1));
       expect((rows.single.name, rows.single.target, rows.single.synced), ('v1', at, true));
       expect(rows.single.kind, isA<LocalTag>());
+      expect(rows.single.targetCommitId, (await handle.getChange(at)).commitId, reason: 'the full commit id');
 
       // A second set without allowMove refuses with the CLI's hint and writes nothing.
       final String before = await head(handle);

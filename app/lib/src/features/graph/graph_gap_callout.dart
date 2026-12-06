@@ -43,10 +43,11 @@ Future<List<String>> graphGapHiddenParents(
   GraphGap gap,
   GraphShowChange show,
 ) {
-  final Future<List<String>> hidden = show(layout.commitIdOf(graphGapCommitNode(layout, gap.node))).then(
+  final int commit = graphGapCommitNode(layout, gap.node);
+  final Future<List<String>> hidden = show(layout.commitIdOf(commit)).then(
     (entry) => <String>[
       for (final String parent in entry.change.parents)
-        if (layout.indexOfKey(parent) == null) parent,
+        if (graphShownParentOf(layout, commit, parent) == null) parent,
     ],
   );
   // A failed read shows no rows; the future's error is consumed here.

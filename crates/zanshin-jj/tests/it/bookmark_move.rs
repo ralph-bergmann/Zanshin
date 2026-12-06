@@ -182,7 +182,7 @@ pub(crate) fn names(list: &[&str]) -> Vec<String> {
 fn move_to(list: &[&str], to: &ChangeId) -> BookmarkMoveOptions {
     BookmarkMoveOptions {
         names: names(list),
-        to: Some(to.clone()),
+        to: Some(to.0.clone()),
         ..Default::default()
     }
 }
@@ -220,6 +220,24 @@ fn move_forward_points_the_bookmark_and_writes_the_cli_description() {
     assert_eq!(description, format!("point bookmark b-mark to commit {c_hex}"));
     assert!(result.new_change_ids.is_empty() && result.abandoned_change_ids.is_empty());
     assert!(fx.kinds().is_empty());
+}
+
+/// A drag onto a hidden card sends its commit id; as revset text it still names the hidden
+/// commit (jj 0.48 resolves a commit-id symbol of a hidden commit), so the move lands there.
+#[test]
+fn move_to_a_hidden_commit_id_points_the_bookmark_at_it() {
+    let mut fx = base();
+    let (b, d) = (fx.b.clone(), fx.d.clone());
+    let d_hex = hex(&fx.root, &d);
+    fx.set("b-mark", &[&b]);
+    fx.repo.abandon(std::slice::from_ref(&d)).expect("abandon D");
+    let to_hidden = BookmarkMoveOptions {
+        names: names(&["b-mark"]),
+        to: Some(d_hex.clone()),
+        ..Default::default()
+    };
+    fx.repo.bookmark_move(&to_hidden).expect("move to the hidden commit");
+    assert_eq!(fx.normal("b-mark"), Some(d_hex));
 }
 
 /// jj 0.48 moves backwards and sideways with one warning naming the moved bookmarks in view
@@ -261,7 +279,7 @@ fn move_from_moves_the_bookmarks_on_its_revisions_in_view_order() {
     fx.set("elsewhere", &[&a]);
     let from_b = BookmarkMoveOptions {
         from: vec![hex(&fx.root, &b)],
-        to: Some(c.clone()),
+        to: Some(c.0.clone()),
         ..Default::default()
     };
     fx.repo.bookmark_move(&from_b).expect("move --from");
@@ -278,7 +296,7 @@ fn move_from_moves_the_bookmarks_on_its_revisions_in_view_order() {
     let both = BookmarkMoveOptions {
         names: names(&["elsewhere", "a-on-b"]),
         from: vec![hex(&fx.root, &a)],
-        to: Some(b.clone()),
+        to: Some(b.0.clone()),
     };
     fx.repo.bookmark_move(&both).expect("names and from");
     assert_eq!(fx.normal("elsewhere"), Some(hex(&fx.root, &b)));
@@ -335,7 +353,7 @@ fn move_without_names_or_from_is_refused_before_resolving() {
     let mut fx = base();
     let before = head_op(&fx.root);
     let options = BookmarkMoveOptions {
-        to: Some(ChangeId("not a change id".to_owned())),
+        to: Some("not a revset (".to_owned()),
         ..Default::default()
     };
     // A dirty working copy proves the refusal comes before the pre-verb snapshot.
@@ -368,7 +386,8 @@ fn move_to_an_empty_target_warns_and_moves() {
     );
 }
 
-/// A bad `--from` text is the revset taxonomy; a bad `to` is `ChangeNotFound`. Both write nothing.
+/// A bad `--from` or `to` text is the revset taxonomy, `to` as the CLI's `resolve_single_rev`
+/// refuses it. Each writes nothing.
 #[test]
 fn move_refuses_a_bad_from_or_to() {
     let mut fx = base();
@@ -377,7 +396,7 @@ fn move_refuses_a_bad_from_or_to() {
     let before = head_op(&fx.root);
     let parse = BookmarkMoveOptions {
         from: vec!["(".to_owned()],
-        to: Some(c.clone()),
+        to: Some(c.0.clone()),
         ..Default::default()
     };
     let err = fx.repo.bookmark_move(&parse).expect_err("parse");
@@ -395,7 +414,23 @@ fn move_refuses_a_bad_from_or_to() {
             &ChangeId("pqrstuvwxyzklmnopqrstuvwxyzklmno".to_owned()),
         ))
         .expect_err("unknown to");
-    assert!(matches!(err, MutateError::ChangeNotFound { .. }), "{err:?}");
+    assert!(
+        matches!(&err, MutateError::RevsetResolutionError { reason, .. }
+            if reason == "Revision `pqrstuvwxyzklmnopqrstuvwxyzklmno` doesn't exist"),
+        "{err:?}"
+    );
+    let two = BookmarkMoveOptions {
+        names: names(&["b-mark"]),
+        to: Some(format!("{}|{}", b.0, c.0)),
+        ..Default::default()
+    };
+    let err = fx.repo.bookmark_move(&two).expect_err("two commits");
+    assert!(
+        matches!(&err, MutateError::RevsetResolutionError { reason, hints }
+            if *reason == format!("Revset `{}|{}` resolved to more than one revision", b.0, c.0)
+                && hints.len() == 1),
+        "{err:?}"
+    );
     assert_refused(&fx, &before);
 }
 

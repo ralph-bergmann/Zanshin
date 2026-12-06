@@ -100,6 +100,7 @@ void main() {
       GraphDrops? drops,
       String target = _z,
       GraphUnsignedRead? unsigned,
+      GraphLayout? layout,
     }) async {
       confirmed = <GraphAction>[];
       cancelled = 0;
@@ -116,7 +117,7 @@ void main() {
                   anchor: (card: const Rect.fromLTWH(40, 100, 300, 80), chip: const Rect.fromLTWH(300, 90, 20, 20)),
                   targetKey: target,
                   short: target.substring(0, 8),
-                  layout: _layout,
+                  layout: layout ?? _layout,
                   drops: drops,
                   read: read,
                   unsigned: unsigned,
@@ -182,6 +183,31 @@ void main() {
       expect(text(tester, 'move-sheet-empty'), 'No bookmark matches “zzz”.');
       expect(text(tester, 'move-sheet-command'), ' ');
       expect(move(tester).onPressed, isNull);
+    });
+
+    testWidgets('a bookmark on the second commit of a divergent change shows that card\'s id and subject', (
+      tester,
+    ) async {
+      const first = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      const second = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      final GraphLayout divergent = handLayout(
+        <(String, int, int)>[(_t, 2, 0), (first, 1, 0), (second, 0, 1)],
+        changeIds: const <String>[_t, _y, _y],
+        commitIds: const <String>['c$_t', first, second],
+        prefixLengths: const <int>[2, 2, 2],
+        contents: const <GraphCommitContent?>[
+          GraphCommitContent(subject: 'about t'),
+          GraphCommitContent(subject: 'first'),
+          GraphCommitContent(subject: 'second'),
+        ],
+      );
+      await pump(
+        tester,
+        target: _t,
+        layout: divergent,
+        read: () async => <Bookmark>[localRow('refactor', _y, commit: second)],
+      );
+      expect(find.text('now on bbbbbbbbbbbb second'), findsOneWidget);
     });
 
     testWidgets('reading, failed and nothing to move', (tester) async {

@@ -1213,9 +1213,10 @@ table BookmarkListRequest {
 ///
 /// `names` are EXACT, DECODED bookmark names (the CLI's `exact:"…"`, never its default glob);
 /// `from` are revset TEXTS (`--from`, unioned). At least one of the two must be non-empty, else
-/// `jj.invalid_input`. `to` ABSENT is the CLI's `--to` default `@`; present it is a jj reverse-hex
-/// CHANGE ID. A backwards or sideways move moves and warns `jj.bookmark_moved_backwards`. Nothing
-/// to move is a SUCCESS that writes no operation (`MutationResult.new_op_id` is the pre-call head).
+/// `jj.invalid_input`. `to` is the CLI's `--to` revset TEXT, resolved to exactly one commit;
+/// ABSENT is its default `@`. A backwards or sideways move moves and warns
+/// `jj.bookmark_moved_backwards`. Nothing to move is a SUCCESS that writes no operation
+/// (`MutationResult.new_op_id` is the pre-call head).
 table BookmarkMoveRequest {
   kind: RequestKind;
   names: [string];
@@ -1980,6 +1981,9 @@ table Bookmark {
   tracked: bool;         // Remote rows only
   ahead: RefDistance;    // Remote rows only; ABSENT when not computed
   behind: RefDistance;   // Remote rows only; ABSENT when not computed
+  /// The full hex id of the commit `target` names (the same first added commit); ABSENT exactly
+  /// when `target` is. One commit of a divergent change, where `target` names them all.
+  target_commit_id: string;
 }
 
 /// The bookmark list: the rows the CLI prints for the request's arguments, in its order — each
@@ -2009,6 +2013,9 @@ table Tag {
   conflicted: bool;
   synced: bool;
   tracked: bool;         // Remote rows only
+  /// The full hex id of the commit `target` names; ABSENT exactly when `target` is (as
+  /// `Bookmark.target_commit_id`).
+  target_commit_id: string;
 }
 
 /// The tag list (Story 9.59), returned by `zanshin_tags`: the rows `jj tag list --all-remotes`
@@ -2299,6 +2306,9 @@ table MutationResult {
   /// describes the operation of the result it sits in, so a nested precondition `git_refs`
   /// result reports its own import or export operation.
   committed: bool;
+  /// The commits `zanshin_rebase` left in place because their parents did not change — the
+  /// CLI's "Skipped rebase of {n} commits that were already in place."; 0 for every other verb.
+  skipped_rebases: uint;
 }
 
 /// The refs the colocated Git export could not write while the CLI finished a transaction

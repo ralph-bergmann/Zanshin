@@ -339,7 +339,9 @@ fn resolve_side(
 ) -> Result<Commit, CommitViewError> {
     match side {
         None => resolve_or_wc(repo, workspace_name, prefixes, None).map_err(|e| res(e, None)),
-        Some(RevisionRef::ChangeId(id)) => resolve_commit(repo, prefixes, id).map_err(|e| res(e, Some(id))),
+        Some(RevisionRef::ChangeId(id)) => {
+            resolve_commit(repo, workspace_name, prefixes, id).map_err(|e| res(e, Some(id)))
+        }
         Some(RevisionRef::CommitId(id)) => {
             // The CLI's `CommitPrefixResolver` validates the hex before it loads the set.
             if id.0.is_empty() || jj_lib::object_id::HexPrefix::try_from_hex(&id.0).is_none() {

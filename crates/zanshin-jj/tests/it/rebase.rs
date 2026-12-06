@@ -342,6 +342,34 @@ fn a_branch_or_source_already_in_place_writes_no_operation() {
     });
 }
 
+/// The CLI's "Skipped rebase of {n} commits that were already in place." counts B and its
+/// descendant C (`rebase.rs:630-635` @ v0.48.0); a rebase that moves something skips none here.
+#[test]
+fn a_rebase_already_in_place_counts_the_commits_it_skipped() {
+    let mut fx = base();
+    let (a, b, c) = (fx.a.clone(), fx.b.clone(), fx.c.clone());
+    let in_place = fx
+        .repo
+        .rebase(&RebaseOptions {
+            source: vec![b.clone()],
+            onto: vec![a.clone()],
+            ..RebaseOptions::default()
+        })
+        .expect("no-op");
+    assert!(!in_place.committed);
+    assert_eq!(in_place.skipped_rebases, 2);
+    let moved = fx
+        .repo
+        .rebase(&RebaseOptions {
+            revisions: vec![c],
+            onto: vec![a],
+            ..RebaseOptions::default()
+        })
+        .expect("move");
+    assert!(moved.committed);
+    assert_eq!(moved.skipped_rebases, 0);
+}
+
 #[test]
 fn source_onto_its_descendant_or_itself_refuses() {
     let mut fx = base();

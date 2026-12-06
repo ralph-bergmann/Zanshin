@@ -313,7 +313,7 @@ pub(crate) fn plan_squash(
         SquashedDescription::Combine
     };
 
-    let trees = source_trees(tx, prefixes, &sources, &options.trees)?;
+    let trees = source_trees(tx, &templates, &sources, &options.trees)?;
     // `select_diff` (`squash.rs:485-533`): the left side is each source's PARENT tree.
     let mut selections: Vec<CommitWithSelection> = Vec::with_capacity(sources.len());
     for source in &sources {
@@ -360,13 +360,18 @@ pub(crate) fn plan_squash(
 /// unless it is one of `sources` and named once.
 fn source_trees<'a>(
     tx: &Transaction,
-    prefixes: &IdPrefixContext,
+    templates: &Templates<'_>,
     sources: &[Commit],
     entries: &'a [crate::SourceTree],
 ) -> Result<HashMap<JjCommitId, &'a crate::TreeSelection>, MutateError> {
     let mut trees = HashMap::with_capacity(entries.len());
     for entry in entries {
-        let commit = resolve_commit(tx.repo(), prefixes, &entry.source)?;
+        let commit = resolve_commit(
+            tx.repo(),
+            templates.workspace_name(),
+            templates.prefixes(),
+            &entry.source,
+        )?;
         if !sources.iter().any(|source| source.id() == commit.id()) {
             return Err(MutateError::invalid(format!(
                 "a selected tree names {}, which is not a source of the squash",
@@ -401,7 +406,7 @@ fn resolve_squash(
         } else {
             let mut ids = Vec::with_capacity(options.from.len());
             for id in &options.from {
-                ids.push(resolve_commit(tx.repo(), prefixes, id)?.id().clone());
+                ids.push(resolve_commit(tx.repo(), workspace_name, prefixes, id)?.id().clone());
             }
             commits_in_revset_order(tx, ids)?
         };
@@ -724,9 +729,10 @@ pub(crate) fn prepare_split(
     }
     .matcher()?;
     let location = if use_move_flags {
-        let onto = resolve_ordered(tx, prefixes, options.onto.as_deref())?;
-        let after = resolve_ordered(tx, prefixes, options.insert_after.as_deref())?;
-        let before = resolve_ordered(tx, prefixes, options.insert_before.as_deref())?;
+        let workspace_name = workspace.workspace_name();
+        let onto = resolve_ordered(tx, workspace_name, prefixes, options.onto.as_deref())?;
+        let after = resolve_ordered(tx, workspace_name, prefixes, options.insert_after.as_deref())?;
+        let before = resolve_ordered(tx, workspace_name, prefixes, options.insert_before.as_deref())?;
         Some(compute_commit_location(
             tx.base_repo().as_ref(),
             &templates,

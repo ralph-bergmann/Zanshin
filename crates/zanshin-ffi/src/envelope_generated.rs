@@ -16497,9 +16497,10 @@ pub mod zanshin {
         ///
         /// `names` are EXACT, DECODED bookmark names (the CLI's `exact:"…"`, never its default glob);
         /// `from` are revset TEXTS (`--from`, unioned). At least one of the two must be non-empty, else
-        /// `jj.invalid_input`. `to` ABSENT is the CLI's `--to` default `@`; present it is a jj reverse-hex
-        /// CHANGE ID. A backwards or sideways move moves and warns `jj.bookmark_moved_backwards`. Nothing
-        /// to move is a SUCCESS that writes no operation (`MutationResult.new_op_id` is the pre-call head).
+        /// `jj.invalid_input`. `to` is the CLI's `--to` revset TEXT, resolved to exactly one commit;
+        /// ABSENT is its default `@`. A backwards or sideways move moves and warns
+        /// `jj.bookmark_moved_backwards`. Nothing to move is a SUCCESS that writes no operation
+        /// (`MutationResult.new_op_id` is the pre-call head).
         pub struct BookmarkMoveRequest<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -27161,6 +27162,7 @@ pub mod zanshin {
             pub const VT_TRACKED: ::flatbuffers::VOffsetT = 16;
             pub const VT_AHEAD: ::flatbuffers::VOffsetT = 18;
             pub const VT_BEHIND: ::flatbuffers::VOffsetT = 20;
+            pub const VT_TARGET_COMMIT_ID: ::flatbuffers::VOffsetT = 22;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -27172,6 +27174,9 @@ pub mod zanshin {
                 args: &'args BookmarkArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<Bookmark<'bldr>> {
                 let mut builder = BookmarkBuilder::new(_fbb);
+                if let Some(x) = args.target_commit_id {
+                    builder.add_target_commit_id(x);
+                }
                 if let Some(x) = args.behind {
                     builder.add_behind(x);
                 }
@@ -27276,6 +27281,18 @@ pub mod zanshin {
                         .get::<::flatbuffers::ForwardsUOffset<RefDistance>>(Bookmark::VT_BEHIND, None)
                 }
             }
+            /// The full hex id of the commit `target` names (the same first added commit); ABSENT exactly
+            /// when `target` is. One commit of a divergent change, where `target` names them all.
+            #[inline]
+            pub fn target_commit_id(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(Bookmark::VT_TARGET_COMMIT_ID, None)
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for Bookmark<'_> {
@@ -27294,6 +27311,11 @@ pub mod zanshin {
                     .visit_field::<bool>("tracked", Self::VT_TRACKED, false)?
                     .visit_field::<::flatbuffers::ForwardsUOffset<RefDistance>>("ahead", Self::VT_AHEAD, false)?
                     .visit_field::<::flatbuffers::ForwardsUOffset<RefDistance>>("behind", Self::VT_BEHIND, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>(
+                        "target_commit_id",
+                        Self::VT_TARGET_COMMIT_ID,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -27308,6 +27330,7 @@ pub mod zanshin {
             pub tracked: bool,
             pub ahead: Option<::flatbuffers::WIPOffset<RefDistance<'a>>>,
             pub behind: Option<::flatbuffers::WIPOffset<RefDistance<'a>>>,
+            pub target_commit_id: Option<::flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for BookmarkArgs<'a> {
             #[inline]
@@ -27322,6 +27345,7 @@ pub mod zanshin {
                     tracked: false,
                     ahead: None,
                     behind: None,
+                    target_commit_id: None,
                 }
             }
         }
@@ -27374,6 +27398,11 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<RefDistance>>(Bookmark::VT_BEHIND, behind);
             }
             #[inline]
+            pub fn add_target_commit_id(&mut self, target_commit_id: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(Bookmark::VT_TARGET_COMMIT_ID, target_commit_id);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> BookmarkBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 BookmarkBuilder {
@@ -27400,6 +27429,7 @@ pub mod zanshin {
                 ds.field("tracked", &self.tracked());
                 ds.field("ahead", &self.ahead());
                 ds.field("behind", &self.behind());
+                ds.field("target_commit_id", &self.target_commit_id());
                 ds.finish()
             }
         }
@@ -27549,6 +27579,7 @@ pub mod zanshin {
             pub const VT_CONFLICTED: ::flatbuffers::VOffsetT = 12;
             pub const VT_SYNCED: ::flatbuffers::VOffsetT = 14;
             pub const VT_TRACKED: ::flatbuffers::VOffsetT = 16;
+            pub const VT_TARGET_COMMIT_ID: ::flatbuffers::VOffsetT = 18;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -27560,6 +27591,9 @@ pub mod zanshin {
                 args: &'args TagArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<Tag<'bldr>> {
                 let mut builder = TagBuilder::new(_fbb);
+                if let Some(x) = args.target_commit_id {
+                    builder.add_target_commit_id(x);
+                }
                 if let Some(x) = args.remote_name {
                     builder.add_remote_name(x);
                 }
@@ -27634,6 +27668,18 @@ pub mod zanshin {
                 // which contains a valid value in this slot
                 unsafe { self._tab.get::<bool>(Tag::VT_TRACKED, Some(false)).unwrap() }
             }
+            /// The full hex id of the commit `target` names; ABSENT exactly when `target` is (as
+            /// `Bookmark.target_commit_id`).
+            #[inline]
+            pub fn target_commit_id(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(Tag::VT_TARGET_COMMIT_ID, None)
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for Tag<'_> {
@@ -27650,6 +27696,11 @@ pub mod zanshin {
                     .visit_field::<bool>("conflicted", Self::VT_CONFLICTED, false)?
                     .visit_field::<bool>("synced", Self::VT_SYNCED, false)?
                     .visit_field::<bool>("tracked", Self::VT_TRACKED, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>(
+                        "target_commit_id",
+                        Self::VT_TARGET_COMMIT_ID,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -27662,6 +27713,7 @@ pub mod zanshin {
             pub conflicted: bool,
             pub synced: bool,
             pub tracked: bool,
+            pub target_commit_id: Option<::flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for TagArgs<'a> {
             #[inline]
@@ -27674,6 +27726,7 @@ pub mod zanshin {
                     conflicted: false,
                     synced: false,
                     tracked: false,
+                    target_commit_id: None,
                 }
             }
         }
@@ -27715,6 +27768,11 @@ pub mod zanshin {
                 self.fbb_.push_slot::<bool>(Tag::VT_TRACKED, tracked, false);
             }
             #[inline]
+            pub fn add_target_commit_id(&mut self, target_commit_id: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(Tag::VT_TARGET_COMMIT_ID, target_commit_id);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> TagBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 TagBuilder {
@@ -27739,6 +27797,7 @@ pub mod zanshin {
                 ds.field("conflicted", &self.conflicted());
                 ds.field("synced", &self.synced());
                 ds.field("tracked", &self.tracked());
+                ds.field("target_commit_id", &self.target_commit_id());
                 ds.finish()
             }
         }
@@ -30704,6 +30763,7 @@ pub mod zanshin {
             pub const VT_WORKING_COPY_CHANGE_ID: ::flatbuffers::VOffsetT = 10;
             pub const VT_FINISH: ::flatbuffers::VOffsetT = 12;
             pub const VT_COMMITTED: ::flatbuffers::VOffsetT = 14;
+            pub const VT_SKIPPED_REBASES: ::flatbuffers::VOffsetT = 16;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -30715,6 +30775,7 @@ pub mod zanshin {
                 args: &'args MutationResultArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<MutationResult<'bldr>> {
                 let mut builder = MutationResultBuilder::new(_fbb);
+                builder.add_skipped_rebases(args.skipped_rebases);
                 if let Some(x) = args.finish {
                     builder.add_finish(x);
                 }
@@ -30813,6 +30874,19 @@ pub mod zanshin {
                         .unwrap()
                 }
             }
+            /// The commits `zanshin_rebase` left in place because their parents did not change — the
+            /// CLI's "Skipped rebase of {n} commits that were already in place."; 0 for every other verb.
+            #[inline]
+            pub fn skipped_rebases(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(MutationResult::VT_SKIPPED_REBASES, Some(0))
+                        .unwrap()
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for MutationResult<'_> {
@@ -30828,6 +30902,7 @@ pub mod zanshin {
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("working_copy_change_id", Self::VT_WORKING_COPY_CHANGE_ID, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<FinishFacts>>("finish", Self::VT_FINISH, false)?
      .visit_field::<bool>("committed", Self::VT_COMMITTED, false)?
+     .visit_field::<u32>("skipped_rebases", Self::VT_SKIPPED_REBASES, false)?
      .finish();
                 Ok(())
             }
@@ -30841,6 +30916,7 @@ pub mod zanshin {
             pub working_copy_change_id: Option<::flatbuffers::WIPOffset<&'a str>>,
             pub finish: Option<::flatbuffers::WIPOffset<FinishFacts<'a>>>,
             pub committed: bool,
+            pub skipped_rebases: u32,
         }
         impl<'a> Default for MutationResultArgs<'a> {
             #[inline]
@@ -30852,6 +30928,7 @@ pub mod zanshin {
                     working_copy_change_id: None,
                     finish: None,
                     committed: false,
+                    skipped_rebases: 0,
                 }
             }
         }
@@ -30906,6 +30983,11 @@ pub mod zanshin {
                     .push_slot::<bool>(MutationResult::VT_COMMITTED, committed, false);
             }
             #[inline]
+            pub fn add_skipped_rebases(&mut self, skipped_rebases: u32) {
+                self.fbb_
+                    .push_slot::<u32>(MutationResult::VT_SKIPPED_REBASES, skipped_rebases, 0);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> MutationResultBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 MutationResultBuilder {
@@ -30929,6 +31011,7 @@ pub mod zanshin {
                 ds.field("working_copy_change_id", &self.working_copy_change_id());
                 ds.field("finish", &self.finish());
                 ds.field("committed", &self.committed());
+                ds.field("skipped_rebases", &self.skipped_rebases());
                 ds.finish()
             }
         }

@@ -1817,6 +1817,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String toastSquashedIntoParent(String source) {
+    return 'Squashed $source into its parent';
+  }
+
+  @override
   String toastSquashed(String source, String destination) {
     return 'Squashed $source into $destination';
   }
@@ -2441,6 +2446,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String bookmarksTagTwin(String name, String id) {
+    return 'A tag is named $name too. jj reads the name as the tag, so New change here starts on the tag\'s commit, $id.';
+  }
+
+  @override
   String get bookmarksStateDeletedShort => 'deleted';
 
   @override
@@ -2672,6 +2682,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cardMenuImmutable => 'Immutable';
+
+  @override
+  String cardMenuImmutableReason(String reason) {
+    return 'Immutable · $reason';
+  }
 
   @override
   String get cardMenuImmutableCommits => 'Immutable commits…';

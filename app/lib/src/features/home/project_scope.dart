@@ -164,8 +164,9 @@ class ProjectScope {
   void dispose() {
     _lifecycle.dispose();
     undoTimeline.dispose();
-    tags.dispose();
+    // The bookmark list listens to the tag list.
     bookmarks.dispose();
+    tags.dispose();
     refDelete.dispose();
     sync.dispose();
     _environment.configWrites
@@ -351,7 +352,8 @@ class ProjectModule {
     ProjectRepo repo,
     GraphSearchController search,
     RefDeleteFlow deletes,
-  ) => ListModel.bookmark(sourceOf(repo, RefKind.bookmark), search: search, deletes: deletes);
+    @tagListModel ListModel tags,
+  ) => ListModel.bookmark(sourceOf(repo, RefKind.bookmark), search: search, deletes: deletes, tags: tags);
 
   /// Provides the rail's tag list, its picks going through [search].
   @provides

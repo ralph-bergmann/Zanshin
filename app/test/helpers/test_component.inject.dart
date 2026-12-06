@@ -528,20 +528,21 @@ class ProjectComponent$Subcomponent implements _i13.ProjectComponent {
           projectComponent$syncModel$Provider,
           projectModule,
         );
-    final projectComponent$listModelBookmarkListModel$Provider =
-        _ProjectComponent$ListModelBookmarkListModel$Provider(
-          _parent._refListSourceOf$Provider,
-          _projectComponent$projectRepo$Provider,
-          projectComponent$graphSearchController$Provider,
-          projectComponent$refDeleteFlow$Provider,
-          projectModule,
-        );
     final projectComponent$listModelTagListModel$Provider =
         _ProjectComponent$ListModelTagListModel$Provider(
           _parent._refListSourceOf$Provider,
           _projectComponent$projectRepo$Provider,
           projectComponent$graphSearchController$Provider,
           projectComponent$refDeleteFlow$Provider,
+          projectModule,
+        );
+    final projectComponent$listModelBookmarkListModel$Provider =
+        _ProjectComponent$ListModelBookmarkListModel$Provider(
+          _parent._refListSourceOf$Provider,
+          _projectComponent$projectRepo$Provider,
+          projectComponent$graphSearchController$Provider,
+          projectComponent$refDeleteFlow$Provider,
+          projectComponent$listModelTagListModel$Provider,
           projectModule,
         );
     final projectComponent$operationChangesSource$Provider =
@@ -1280,6 +1281,7 @@ class _ProjectComponent$ListModelBookmarkListModel$Provider
     this._projectComponent$projectRepo$Provider,
     this._projectComponent$graphSearchController$Provider,
     this._projectComponent$refDeleteFlow$Provider,
+    this._projectComponent$listModelTagListModel$Provider,
     this._module,
   );
 
@@ -1294,6 +1296,9 @@ class _ProjectComponent$ListModelBookmarkListModel$Provider
   final _ProjectComponent$RefDeleteFlow$Provider
   _projectComponent$refDeleteFlow$Provider;
 
+  final _ProjectComponent$ListModelTagListModel$Provider
+  _projectComponent$listModelTagListModel$Provider;
+
   final _i13.ProjectModule _module;
 
   late final _i47.ListModel _singleton = _create();
@@ -1303,6 +1308,7 @@ class _ProjectComponent$ListModelBookmarkListModel$Provider
     _projectComponent$projectRepo$Provider.get(),
     _projectComponent$graphSearchController$Provider.get(),
     _projectComponent$refDeleteFlow$Provider.get(),
+    _projectComponent$listModelTagListModel$Provider.get(),
   );
 
   @override

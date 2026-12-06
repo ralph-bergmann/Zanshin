@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import 'graph_actions.dart' show graphWorkingCopySymbol;
 import 'graph_content.dart';
 import 'graph_day_axis.dart';
 import 'graph_drag.dart';
@@ -323,6 +324,15 @@ String graphShortIdOf({required String key, required String changeId, required i
     return key.substring(0, math.min(12, key.length));
   }
   return changeId.substring(0, math.min(changeId.length, math.max(prefix, 8)));
+}
+
+/// The id a verb on the card [key] runs with: `@` for the working-copy card of a divergent change, whose key is the
+/// commit id the pre-verb snapshot may replace (jj resolves `@` after it), else [key].
+String graphRunKey(GraphLayout layout, String key) {
+  final int? node = layout.indexOfKey(key);
+  return node != null && node == layout.workingCopyIndex && key != layout.changeIdOf(node)
+      ? graphWorkingCopySymbol
+      : key;
 }
 
 /// The facts one card shows (Story 10.3), read from its layout once per build.

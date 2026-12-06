@@ -189,6 +189,7 @@ final class MutationResult {
     required this.workingCopyChangeId,
     required this.finish,
     this.warnings = const [],
+    this.skippedRebases = 0,
   });
 
   /// The op-log head after this mutation: the operation it committed, or the
@@ -244,6 +245,11 @@ final class MutationResult {
   /// there were none, and always empty on a result nested in another payload
   /// (the enclosing result carries them).
   final List<ZanshinWarning> warnings;
+
+  /// The commits `rebase` left in place because their parents did not change —
+  /// the CLI's "Skipped rebase of {n} commits that were already in place."; 0
+  /// for every other verb.
+  final int skippedRebases;
 }
 
 /// Rebuild a [MutationResult] from its table — the ONE spelling every payload
@@ -261,6 +267,7 @@ MutationResult decodeMutationResultInternal(
   workingCopyChangeId: m?.workingCopyChangeId,
   finish: decodeFinishFactsInternal(m?.finish),
   warnings: warnings,
+  skippedRebases: m?.skippedRebases ?? 0,
 );
 
 /// One path `absorb` could not split, with jj-lib's verbatim reason

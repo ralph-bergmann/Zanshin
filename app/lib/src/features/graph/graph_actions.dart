@@ -925,6 +925,7 @@ class GraphOutcome {
     this.undoable = false,
     this.anchor,
     this.flash = const <String>[],
+    this.workingCopyKey,
   });
 
   /// The action; a [GraphUndo] or [GraphRedo] names the action it undid or redid.
@@ -945,6 +946,9 @@ class GraphOutcome {
   /// The cards to flash (a squash's destination, a bookmark move's target).
   final List<String> flash;
 
+  /// The working-copy card's key before it ran: the card an action argument `@` named.
+  final String? workingCopyKey;
+
   /// The changes it created, from [result].
   List<String> get born => result?.newChangeIds ?? const <String>[];
 
@@ -952,16 +956,17 @@ class GraphOutcome {
   List<ZanshinWarning> get warnings => result?.warnings ?? error?.warnings ?? const <ZanshinWarning>[];
 }
 
+/// jj's revision symbol of this workspace's working-copy commit.
+const graphWorkingCopySymbol = '@'; // l10n-ignore: jj revset
+
 /// [GraphActions] over an open [ProjectRepo]'s handle, one call per action.
 class RepoGraphActions implements GraphActions {
   /// The actions of [_repo].
   RepoGraphActions(this._repo);
 
-  /// `-B @`: the handle takes change ids only, so @ is read when the verb runs (none: jj refuses the empty location).
-  static Future<MutationResult> _revertBeforeAt(RepoHandle handle, String id) async {
-    final String? at = (await handle.status()).workingCopyChangeId;
-    return handle.revert(revisions: <String>[id], insertBefore: <String>[?at]);
-  }
+  /// `-B @`: jj resolves `@` after the pre-verb snapshot, so a divergent `@` names its own commit, not its change.
+  static Future<MutationResult> _revertBeforeAt(RepoHandle handle, String id) =>
+      handle.revert(revisions: <String>[id], insertBefore: const <String>[graphWorkingCopySymbol]);
 
   /// The tree [hunks] select in [revision] (`null`: @), for [verb]'s tree arm (Story 9.50's contract).
   static Future<TreeSelection> _tree(RepoHandle handle, String? revision, HunkChoice hunks, SelectTreeVerb verb) async {
@@ -1049,11 +1054,8 @@ class RepoGraphActions implements GraphActions {
     );
   }
 
-  /// `jj new` (the CLI's default parent @): the handle needs @ passed explicitly, so it is read when the verb runs.
-  static Future<MutationResult> _newOnAt(RepoHandle handle) async {
-    final String? at = (await handle.status()).workingCopyChangeId;
-    return handle.newChange(<String>[?at]);
-  }
+  /// `jj new` (the CLI's default parent `@`), which jj resolves after the pre-verb snapshot.
+  static Future<MutationResult> _newOnAt(RepoHandle handle) => handle.newChange(const <String>[graphWorkingCopySymbol]);
 
   final ProjectRepo _repo;
 

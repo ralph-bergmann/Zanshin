@@ -1133,6 +1133,11 @@
     "description": "Operation toast after jj revert when jj reported no new change.",
     "placeholders": {"change": {"type": "String", "example": "ovknlmro"}}
   },
+  "toastSquashedIntoParent": "Squashed {source} into its parent",
+  "@toastSquashedIntoParent": {
+    "description": "Operation toast after jj squash -r when the change's parent is not shown in the graph; source is a change id.",
+    "placeholders": {"source": {"type": "String", "example": "ovknlmro"}}
+  },
   "toastSquashed": "Squashed {source} into {destination}",
   "@toastSquashed": {
     "description": "Operation toast after jj squash; both are change ids.",
@@ -1666,6 +1671,11 @@
     "description": "A bookmark row's tooltip and VoiceOver label: the bookmark and its state's long form.",
     "placeholders": {"name": {"type": "String", "example": "main@origin"}, "state": {"type": "String", "example": "in sync with main"}}
   },
+  "bookmarksTagTwin": "A tag is named {name} too. jj reads the name as the tag, so New change here starts on the tag's commit, {id}.",
+  "@bookmarksTagTwin": {
+    "description": "Tooltip of the warning tag glyph at the end of a bookmark row whose name (or name@remote) a tag also has, and part of the row's VoiceOver label: jj resolves the name to the tag, so New change here starts on the tag's commit.",
+    "placeholders": {"name": {"type": "String", "example": "v1"}, "id": {"type": "String", "example": "qpvuntsm"}}
+  },
   "bookmarksStateDeletedShort": "deleted",
   "@bookmarksStateDeletedShort": {"description": "Bookmark row state, short: jj's (deleted) — a local bookmark deleted while it still tracks a remote."},
   "bookmarksStateNotCreatedShort": "not created yet",
@@ -1853,7 +1863,12 @@
   "cardMenuAbandon": "Abandon",
   "@cardMenuAbandon": {"description": "Card menu row: jj abandon."},
   "cardMenuImmutable": "Immutable",
-  "@cardMenuImmutable": {"description": "Card menu note on an immutable change."},
+  "@cardMenuImmutable": {"description": "Card menu note on an immutable change, while its reason is loading or unknown."},
+  "cardMenuImmutableReason": "Immutable · {reason}",
+  "@cardMenuImmutableReason": {
+    "description": "Card menu note on an immutable change once the reason is known; the reason is jj's revset term, verbatim.",
+    "placeholders": {"reason": {"type": "String", "example": "trunk()"}}
+  },
   "cardMenuImmutableCommits": "Immutable commits…",
   "@cardMenuImmutableCommits": {"description": "Card menu row on an immutable change: opens the immutable-commits settings."},
   "cardMenuNoDescription": "(no description set)",

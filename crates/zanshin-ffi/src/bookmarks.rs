@@ -132,6 +132,7 @@ fn bookmarks_to_envelope(bookmarks: &[Bookmark], report: &crate::envelope::CallR
     for bm in bookmarks {
         let name_off = b.create_string(&bm.name);
         let target_off = bm.target.as_ref().map(|target| b.create_string(&target.0));
+        let target_commit_id = bm.target_commit_id.as_ref().map(|id| b.create_string(&id.0));
         let mut args = fbs::BookmarkArgs {
             name: Some(name_off),
             target: target_off,
@@ -142,6 +143,7 @@ fn bookmarks_to_envelope(bookmarks: &[Bookmark], report: &crate::envelope::CallR
             tracked: false,
             ahead: None,
             behind: None,
+            target_commit_id,
         };
         if let BookmarkKind::Remote {
             remote_name,
@@ -235,6 +237,7 @@ mod tests {
         Bookmark {
             name: name.to_owned(),
             target: target.map(|t| zanshin_jj::ChangeId(t.to_owned())),
+            target_commit_id: target.map(|t| zanshin_jj::CommitId(format!("{t}-commit"))),
             conflicted: false,
             synced: false,
             kind,
@@ -280,6 +283,11 @@ mod tests {
         let fbs_local = fbs_bms.get(0);
         assert_eq!(fbs_local.name(), Some("main"), "local name");
         assert_eq!(fbs_local.target(), Some("zxqpvuts"), "local target");
+        assert_eq!(
+            fbs_local.target_commit_id(),
+            Some("zxqpvuts-commit"),
+            "local target commit"
+        );
         assert_eq!(fbs_local.kind(), fbs::BookmarkKind::Local, "local kind");
         assert_eq!(
             fbs_local.remote_name(),
@@ -293,6 +301,11 @@ mod tests {
         let fbs_remote = fbs_bms.get(1);
         assert_eq!(fbs_remote.name(), Some("feature"), "remote name");
         assert_eq!(fbs_remote.target(), Some("qpmxrolk"), "remote target");
+        assert_eq!(
+            fbs_remote.target_commit_id(),
+            Some("qpmxrolk-commit"),
+            "remote target commit"
+        );
         assert_eq!(fbs_remote.kind(), fbs::BookmarkKind::Remote, "remote kind");
         assert_eq!(fbs_remote.remote_name(), Some("origin"), "remote_name must be 'origin'");
         assert!(!fbs_remote.synced() && fbs_remote.conflicted() && fbs_remote.tracked());

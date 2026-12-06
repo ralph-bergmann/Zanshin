@@ -10,18 +10,22 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
+import 'package:zanshin/src/features/graph/graph_canvas.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
 import 'package:zanshin/src/features/graph/graph_edge_painter.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_metrics.dart';
+import 'package:zanshin/src/features/graph/graph_name_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
+import 'package:zanshin/src/features/graph/graph_toasts.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart';
 import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting, SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -201,6 +205,69 @@ void main() {
     }
 
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      await repo.close();
+      await worker.close();
+      dir.deleteSync(recursive: true);
+    });
+  });
+
+  testWidgets('Move to… a typed `@-` confirmed with ↩ moves the bookmark there and toasts what ran', (tester) async {
+    useShellWindow(tester);
+    final (ZanshinWorker worker, Directory dir, ProjectRepo repo) = (await tester.runAsync(() async {
+      final ZanshinWorker worker = await ZanshinWorker.start();
+      final Directory dir = Directory.systemTemp.createTempSync('zanshin_move_to_');
+      final String path = dir.resolveSymbolicLinksSync();
+      await (await worker.initRepo(path, backend: 0)).close();
+      return (worker, dir, await WorkerProjectRepos(worker).open(path));
+    }))!;
+    final RepoHandle handle = repo.handle;
+    // first ← second ← @, the bookmark on first: `@-` is second, a move forwards.
+    final (String first, String secondCommit) = (await tester.runAsync(() async {
+      final String first = (await handle.status()).workingCopyChangeId!;
+      await handle.describe(changeId: first, description: 'first');
+      final String second = (await handle.newChange(<String>[first])).newChangeIds.single;
+      await handle.describe(changeId: second, description: 'second');
+      await handle.newChange(<String>[second]);
+      await handle.bookmarkCreate(<String>['b-mark'], revision: first);
+      return (first, (await handle.show(revset: second)).single.change.commitId);
+    }))!;
+    final model = GraphViewModel();
+    await tester.runAsync(() async => model.init(RepoGraphSource(repo), actions: RepoGraphActions(repo)));
+    final toasts = ShellToasts();
+    final binding = GraphToasts(model, toasts);
+    await tester.pumpWidget(shellHost(GraphView(model: model, bookmarks: () => handle.bookmarks(allRemotes: true))));
+    await _settle(tester, () => _cardOf(first).evaluate().isNotEmpty);
+
+    tester
+        .widget<GraphCanvas>(find.byType(GraphCanvas))
+        .cards
+        .openBookmarks(first, Rect.fromCenter(center: tester.getCenter(_cardOf(first)), width: 40, height: 16));
+    await _settle(tester, () => find.text('b-mark').evaluate().isNotEmpty);
+    await tester.tap(find.text('b-mark'));
+    await _settle(tester, () => find.text('Move to…').evaluate().isNotEmpty);
+    await tester.tap(find.text('Move to…'));
+    await _settle(tester, () => find.byType(GraphNameSheet).evaluate().isNotEmpty);
+    await tester.enterText(find.byType(EditableText), '@-');
+    await tester.pump();
+    expect(find.text('jj bookmark move b-mark --to @-'), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await _settle(tester, () => model.outcome.value != null && !model.loading);
+
+    final Bookmark moved = (await tester.runAsync(handle.bookmarks))!.singleWhere((b) => b.name == 'b-mark');
+    expect(moved.targetCommitId, secondCommit);
+    final GraphOutcome outcome = model.outcome.value!;
+    expect(outcome.action.command, 'jj bookmark move b-mark --to @-');
+    final ShellToastEntry toast = toasts.current!;
+    expect(
+      toast.build(tester.element(find.byType(GraphView)), () {}).message.toPlainText(),
+      'Moved b-mark to @-',
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    binding.dispose();
+    model.dispose();
+    toasts.dispose();
     await tester.runAsync(() async {
       await repo.close();
       await worker.close();

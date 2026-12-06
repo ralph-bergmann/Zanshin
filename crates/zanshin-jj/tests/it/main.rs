@@ -120,6 +120,7 @@ mod templates;
 mod view;
 mod warnings;
 mod when_commands;
+mod working_copy_argument;
 mod workspace;
 mod workspace_add;
 mod workspace_ops;

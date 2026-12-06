@@ -3328,11 +3328,11 @@ pub fn scenarios() -> Vec<Scenario> {
 
 // ── Story 9.19: bookmark move / advance / rename ──────────────────────────────────
 
-/// `Repo::bookmark_move` of `names` (EXACT) to `to`.
-fn move_outcome(repo: &mut zanshin_jj::Repo, names: &[&str], to: Option<zanshin_jj::ChangeId>) -> Outcome {
+/// `Repo::bookmark_move` of `names` (EXACT) to the revset text `to`.
+fn move_outcome(repo: &mut zanshin_jj::Repo, names: &[&str], to: Option<&str>) -> Outcome {
     let options = BookmarkMoveOptions {
         names: args(names),
-        to,
+        to: to.map(ToOwned::to_owned),
         ..Default::default()
     };
     let result = repo.bookmark_move(&options);
@@ -3359,7 +3359,7 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
     vec![
         simple(
             "bookmark_move_forward",
-            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("C"))),
+            |repo, _, s| move_outcome(repo, &["b-mark"], Some(&s.change_arg("C"))),
             |s| {
                 vec![
                     "bookmark".into(),
@@ -3372,7 +3372,7 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
         ),
         simple(
             "bookmark_move_backwards_warns",
-            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("A"))),
+            |repo, _, s| move_outcome(repo, &["b-mark"], Some(&s.change_arg("A"))),
             |s| {
                 vec![
                     "bookmark".into(),
@@ -3385,7 +3385,7 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
         ),
         simple(
             "bookmark_move_backwards_allowed",
-            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("A"))),
+            |repo, _, s| move_outcome(repo, &["b-mark"], Some(&s.change_arg("A"))),
             |s| {
                 vec![
                     "bookmark".into(),
@@ -3407,7 +3407,7 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
                 |repo, _, s| {
                     let options = BookmarkMoveOptions {
                         from: vec![s.change_arg("B")],
-                        to: Some(s.change("C")),
+                        to: Some(s.change_arg("C")),
                         ..Default::default()
                     };
                     let result = repo.bookmark_move(&options);
@@ -3445,7 +3445,7 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
                     );
                     let options = BookmarkMoveOptions {
                         from: vec![prefix.to_owned()],
-                        to: Some(s.change("C")),
+                        to: Some(s.change_arg("C")),
                         ..Default::default()
                     };
                     let result = repo.bookmark_move(&options);
@@ -3617,7 +3617,7 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
                     let options = BookmarkMoveOptions {
                         names: args(&["a-mark", "b-mark"]),
                         from: vec![s.change_arg("B")],
-                        to: Some(s.change("C")),
+                        to: Some(s.change_arg("C")),
                     };
                     let result = repo.bookmark_move(&options);
                     zanshin_outcome(repo, &result)
@@ -3661,7 +3661,7 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
         },
         simple(
             "bookmark_move_noop",
-            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("B"))),
+            |repo, _, s| move_outcome(repo, &["b-mark"], Some(&s.change_arg("B"))),
             |s| {
                 vec![
                     "bookmark".into(),
@@ -3676,6 +3676,30 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
             "bookmark_move_unknown_name",
             |repo, _, _| move_outcome(repo, &["nope"], None),
             |_| args(&["bookmark", "move", "nope"]),
+        ),
+        // `--to` is revset text: `@-` is C once a new `@` sits on it, so `b-mark` moves forward.
+        Scenario {
+            setup: &[Step::Jj(&["new"])],
+            ..simple(
+                "bookmark_move_to_revset",
+                |repo, _, _| move_outcome(repo, &["b-mark"], Some("@-")),
+                |_| args(&["bookmark", "move", "b-mark", "--to", "@-"]),
+            )
+        },
+        // `--to` a bookmark name: `z-mark` on A, so `b-mark` moves backwards to A with a warning.
+        Scenario {
+            setup: &[Step::Jj(&["bookmark", "create", "z-mark", "-r", "@--"])],
+            ..simple(
+                "bookmark_move_to_bookmark",
+                |repo, _, _| move_outcome(repo, &["b-mark"], Some("z-mark")),
+                |_| args(&["bookmark", "move", "b-mark", "--to", "z-mark"]),
+            )
+        },
+        // `--to` a revset of two commits: refused as `resolve_single_rev` refuses it.
+        simple(
+            "bookmark_move_to_two_commits_refused",
+            |repo, _, _| move_outcome(repo, &["b-mark"], Some("@|@-")),
+            |_| args(&["bookmark", "move", "b-mark", "--to", "@|@-"]),
         ),
         Scenario {
             setup: &[Step::Jj(&["new"])],
@@ -6963,8 +6987,34 @@ fn revert_scenarios() -> Vec<Scenario> {
             |repo, _, s| revert_outcome(repo, s, &["B"], "-o", &["root", "A"]),
             |s| verb_argv(s, "revert", &[("-r", "B"), ("-o", "root"), ("-o", "A")], &[]),
         ),
+        // `-B @` with a divergent `@` and a file written since the last snapshot: `@` names the
+        // commit the pre-verb snapshot records, not a change id jj refuses as divergent.
+        Scenario {
+            setup: DIVERGENT_AT,
+            files: &[("x.txt", "x\n")],
+            ..simple(
+                "revert_before_divergent_at",
+                |repo, _, s| {
+                    let result = repo.revert(&RevertOptions {
+                        revisions: vec![s.change("A")],
+                        insert_before: vec![zanshin_jj::ChangeId("@".to_owned())],
+                        ..RevertOptions::default()
+                    });
+                    zanshin_outcome(repo, &result)
+                },
+                |s| vec!["revert".into(), "-r".into(), s.change_arg("A"), "-B".into(), "@".into()],
+            )
+        },
     ]
 }
+
+/// B divergent (described B1 and, at the operation before, B2), then `@` edited onto B1.
+const DIVERGENT_AT: &[Step] = &[
+    Step::Jj(&["describe", "b-mark", "-m", "B1"]),
+    Step::Jj(&["--at-op", "@-", "describe", "b-mark", "-m", "B2"]),
+    Step::Jj(&["log", "-r", "@"]),
+    Step::Jj(&["edit", "description(substring:\"B1\")"]),
+];
 
 /// F (`f.txt`: `a` → `f`, made executable) rebased from C onto its sibling E (`a` → `e`): F holds
 /// the conflict `e - a + f`, executable, over E's resolved `e`; `@` is a new commit on C. The diff

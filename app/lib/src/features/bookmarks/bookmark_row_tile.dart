@@ -30,7 +30,8 @@ typedef BookmarkRename = void Function(BookmarkRow row, Rect rect);
 /// name. A panel row (Story 10.44) is a tree leaf: no glyph, indent 8 + 14 × [depth] + 20, min height 40, its [label]
 /// (a remote row adds a dim `@remote`, its text at .6 while untracked) with [query] highlighted, the full name as
 /// its tooltip; on hover or keyboard focus its buttons ([BookmarkRow.actions]) replace the state, and a right-click
-/// opens its menu (the actions, Rename… for a local bookmark, Copy name).
+/// opens its menu (the actions, Rename… for a local bookmark, Copy name). A bookmark row whose name a tag shares
+/// ([BookmarkRow.tag]) ends in the `--warn` tag glyph, its hint as tooltip and in the VoiceOver label.
 // WHY: Flutter needs a State for the row's FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
 class BookmarkRowTile extends StatefulWidget {
@@ -163,6 +164,7 @@ class _RowContent extends StatelessWidget {
             opacity: row.visible ? 1 : .55,
             child: _RowState(row: row),
           );
+    final ZsColors colors = ZsColors.of(context);
     return Row(
       spacing: 8,
       children: <Widget>[
@@ -172,13 +174,26 @@ class _RowContent extends StatelessWidget {
             child: ZanshinIcon(
               model.kind == RefKind.tag ? ZI.tag : ZI.bookmarkFilled,
               size: ZsIconSize.sm,
-              color: ZsColors.of(context).textDim,
+              color: colors.textDim,
             ),
           ),
         Expanded(
           child: _RowBody(config: config, onPick: onPick),
         ),
         trailing,
+        if (row.tag case final RefTagTwin tag)
+          ZsTooltip(
+            message: _tagTwin(context.l10n, row, tag),
+            // The row's VoiceOver label reads the sentence.
+            child: ExcludeSemantics(
+              child: ZanshinIcon(
+                ZI.tag,
+                size: ZsIconSize.sm,
+                color: colors.warn,
+                key: ValueKey<String>('${model.kind.name}-row-tag-${config.index}'),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -198,7 +213,11 @@ class _RowBody extends StatelessWidget {
     final ListModel model = config.model;
     final bool pickable = _pickable(row, model);
     final bool blocked = row.pickable && !pickable;
-    final String label = strings.bookmarksRow(row.display, bookmarkStateLong(strings, row));
+    final String state = strings.bookmarksRow(row.display, bookmarkStateLong(strings, row));
+    final String label = switch (row.tag) {
+      final RefTagTwin tag => '$state ${_tagTwin(strings, row, tag)}',
+      null => state,
+    };
     final bool tree = !config.preview;
     final bool untracked = switch (row.bookmark.kind) {
       RemoteBookmark(:final bool tracked) => !tracked,
@@ -365,6 +384,10 @@ List<InlineSpan> rowHighlighted(String text, String query, Color accent) {
   }
   return spans;
 }
+
+/// The hint of a bookmark [row] whose name [tag] shares.
+String _tagTwin(AppLocalizations strings, BookmarkRow row, RefTagTwin tag) =>
+    strings.bookmarksTagTwin(row.display, tag.shortId);
 
 /// Whether a pick of [row] can go anywhere now.
 bool _pickable(BookmarkRow row, ListModel model) => row.pickable && !model.pickBlocked(row);

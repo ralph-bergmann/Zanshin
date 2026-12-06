@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../graph/graph_actions.dart';
+import '../graph/graph_card.dart' show graphShortIdOf;
 import '../graph/graph_layout.dart';
 import '../graph/graph_search_controller.dart';
 import '../graph/graph_source.dart';
@@ -34,17 +36,25 @@ const _findLimit = 1000;
 /// folders ([collapsed]) — both session-only — and the rows' verbs: [newHere], [track] and [delete] (through
 /// [deletes]).
 class ListModel extends ChangeNotifier {
-  ListModel._(BookmarkListSource source, {required this.kind, required this.search, this.deletes}) : _source = source {
+  ListModel._(BookmarkListSource source, {required this.kind, required this.search, this.deletes, ListModel? tags})
+    : _source = source,
+      _tags = tags {
     graph.addListener(_graphChanged);
+    if (tags != null) {
+      tags.addListener(_tagsChanged);
+      _tagRows = tags._bookmarks;
+    }
     _graphChanged();
   }
 
-  /// The bookmarks of [source], picking through [search]; Delete… goes through [deletes].
+  /// The bookmarks of [source], picking through [search]; Delete… goes through [deletes]. A row whose name one of
+  /// [tags] shares gets [BookmarkRow.tag], because jj reads the name as the tag.
   factory ListModel.bookmark(
     BookmarkListSource source, {
     required GraphSearchController search,
     RefDeleteFlow? deletes,
-  }) => ListModel._(source, kind: RefKind.bookmark, search: search, deletes: deletes);
+    ListModel? tags,
+  }) => ListModel._(source, kind: RefKind.bookmark, search: search, deletes: deletes, tags: tags);
 
   /// The tags of [source] (Story 10.44), picking through [search]; Delete… goes through [deletes].
   factory ListModel.tag(BookmarkListSource source, {required GraphSearchController search, RefDeleteFlow? deletes}) =>
@@ -56,6 +66,7 @@ class ListModel extends ChangeNotifier {
 
   static GraphNew _newAction(BookmarkRow row, String target) {
     final String name = row.bookmark.name;
+    final RefTagTwin? tag = row.tag;
     return GraphNew(
       revsets: <String>[
         switch (row.remote) {
@@ -63,12 +74,16 @@ class ListModel extends ChangeNotifier {
           null => revsetSymbol(name),
         },
       ],
-      // The layout key: a divergent change's nodes are keyed by commit id, not by the change id.
-      revsetTarget: row.key ?? target,
+      // The layout key: a divergent change's nodes are keyed by commit id, not by the change id. jj reads a name a tag
+      // shares as the tag, so the new change lands on the tag's commit.
+      revsetTarget: tag != null ? tag.key ?? tag.changeId : row.key ?? target,
     );
   }
 
   final BookmarkListSource _source;
+
+  /// The tag list whose names the rows check, on a bookmark list.
+  final ListModel? _tags;
 
   /// Bookmarks or tags.
   final RefKind kind;
@@ -84,6 +99,7 @@ class ListModel extends ChangeNotifier {
   List<RefTreeRow>? _tree;
 
   var _bookmarks = const <Bookmark>[];
+  var _tagRows = const <Bookmark>[];
   var _found = const <String, List<FoundChange>>{};
   var _subjects = const <String, String>{};
   var _loaded = false;
@@ -182,7 +198,17 @@ class ListModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     graph.removeListener(_graphChanged);
+    _tags?.removeListener(_tagsChanged);
     super.dispose();
+  }
+
+  void _tagsChanged() {
+    if (!identical(_tagRows, _tags!._bookmarks)) {
+      _tagRows = _tags._bookmarks;
+      _rows = null;
+      _tree = null;
+      notifyListeners();
+    }
   }
 
   void _graphChanged() {
@@ -271,9 +297,15 @@ class ListModel extends ChangeNotifier {
       for (final FoundChange change in changes.entries) {
         found.putIfAbsent(change.changeId, () => <FoundChange>[]).add(change);
       }
-      final Map<String, GraphCommitContent> content = await _source.content(op, <String>[
-        for (final List<FoundChange> commits in found.values) commits.first.commitId,
-      ]);
+      // A row's subject is its target commit's; a divergent change's first commit stands in only when the row
+      // carries no commit id.
+      final Map<String, GraphCommitContent> content = await _source.content(
+        op,
+        <String>{
+          for (final Bookmark b in bookmarks)
+            if (b.targetCommitId ?? found[b.target]?.first.commitId case final String commit) commit,
+        }.toList(),
+      );
       return (found, <String, String>{for (final MapEntry(:key, :value) in content.entries) key: value.subject});
     } on ZanshinFfiException catch (error) {
       _log.warning('looking up the bookmark targets failed: ${error.code}');
@@ -295,19 +327,27 @@ class ListModel extends ChangeNotifier {
         }
       }
     }
+    // The ref's own commit first: a divergent change has a card per commit. Without a shown commit id, the change's
+    // first card.
+    int? nodeOf(Bookmark ref) =>
+        switch ((ref.targetCommitId, layout)) {
+          (final String commit, final GraphLayout layout) => layout.indexOfCommitId(commit),
+          _ => null,
+        } ??
+        (ref.target == null ? null : firstNode[ref.target]);
     return <BookmarkRow>[
-      for (final Bookmark bookmark in _bookmarks) _row(bookmark, layout, firstNode),
+      for (final Bookmark bookmark in _bookmarks) _row(bookmark, layout, nodeOf),
     ];
   }
 
-  BookmarkRow _row(Bookmark bookmark, GraphLayout? layout, Map<String, int> firstNode) {
+  BookmarkRow _row(Bookmark bookmark, GraphLayout? layout, _RefNode nodeOf) {
     final String? target = bookmark.target;
-    final int? node = target == null ? null : firstNode[target];
+    final int? node = nodeOf(bookmark);
     final List<FoundChange>? found = target == null ? null : _found[target];
     final FoundChange? first = found?.first;
+    final String? commitId = bookmark.targetCommitId ?? first?.commitId;
     final bool divergent = (found?.length ?? 0) > 1 || (node != null && layout!.isDivergent(node));
-    final String? subject =
-        _subjects[first?.commitId] ?? (node == null ? null : graph.content.of(layout!, node)?.subject);
+    final String? subject = _subjects[commitId] ?? (node == null ? null : graph.content.of(layout!, node)?.subject);
     final (BookmarkRowState state, String? count, String? other) = bookmarkRowState(
       bookmark,
       _bookmarks,
@@ -317,13 +357,50 @@ class ListModel extends ChangeNotifier {
       bookmark: bookmark,
       kind: kind,
       key: node == null ? null : layout!.keyOf(node),
-      commitId: first?.commitId,
+      commitId: commitId,
       prefix: node != null ? layout!.changeIdPrefixLengthOf(node) : first?.changePrefixLen ?? 2,
       subject: subject,
       state: state,
       count: count,
       other: other,
+      tag: _tagTwin(bookmark, layout, nodeOf),
     );
+  }
+
+  /// The tag sharing [bookmark]'s name (a remote tag on its remote for a remote row), when it has a target.
+  RefTagTwin? _tagTwin(Bookmark bookmark, GraphLayout? layout, _RefNode nodeOf) {
+    final String? remote = switch (bookmark.kind) {
+      RemoteBookmark(:final String remoteName) => remoteName,
+      LocalBookmark() => null,
+    };
+    for (final Bookmark tag in _tagRows) {
+      final String? tagRemote = switch (tag.kind) {
+        RemoteBookmark(:final String remoteName) => remoteName,
+        LocalBookmark() => null,
+      };
+      if (tag.name != bookmark.name || tagRemote != remote) {
+        continue;
+      }
+      final String? changeId = tag.target;
+      // jj refuses a conflicted tag as a revision (v0.48.0 `lib/src/revset.rs`, `to_resolved_ref`): no commit to name.
+      if (changeId == null || tag.conflicted) {
+        return null;
+      }
+      final int? node = nodeOf(tag);
+      return RefTagTwin(
+        changeId: changeId,
+        key: node == null ? null : layout!.keyOf(node),
+        // shortcut: a tag outside the layout shows 8 letters of its change id, not jj's unique prefix.
+        shortId: node == null
+            ? changeId.substring(0, math.min(8, changeId.length))
+            : graphShortIdOf(
+                key: layout!.keyOf(node),
+                changeId: changeId,
+                prefix: layout.changeIdPrefixLengthOf(node),
+              ),
+      );
+    }
+    return null;
   }
 }
 
@@ -393,6 +470,7 @@ class RepoTagListSource extends RepoBookmarkListSource {
 Bookmark tagRow(Tag tag) => Bookmark(
   name: tag.name,
   target: tag.target,
+  targetCommitId: tag.targetCommitId,
   conflicted: tag.conflicted,
   synced: tag.synced,
   kind: switch (tag.kind) {
@@ -451,6 +529,7 @@ class BookmarkRow {
     this.subject,
     this.count,
     this.other,
+    this.tag,
   });
 
   /// jj's row (a tag's too, as [tagRow] maps it).
@@ -479,6 +558,10 @@ class BookmarkRow {
 
   /// What the state compares with: the remote of a local row, the local bookmark of a remote row.
   final String? other;
+
+  /// The tag of the same name (on the same remote for a remote row), on a bookmark row: jj reads the name as the tag
+  /// (`DEFAULT_RESOLVERS`, lib/src/revset.rs @ v0.48.0), so New change here starts on the tag's commit.
+  final RefTagTwin? tag;
 
   /// The remote of a remote row.
   String? get remote => switch (bookmark.kind) {
@@ -527,6 +610,25 @@ class BookmarkRow {
     if (bookmark.target != null) RefRowAction.newHere,
     if (deletable) RefRowAction.delete,
   ];
+}
+
+/// The layout node a ref's target is shown at, or null.
+typedef _RefNode = int? Function(Bookmark ref);
+
+/// A tag that shares a bookmark row's name: where jj's reading of the name lands.
+@immutable
+class RefTagTwin {
+  /// The tag on [changeId], shown as [key] (null when the layout lacks it) under [shortId].
+  const RefTagTwin({required this.changeId, required this.shortId, this.key});
+
+  /// The tag's target change id.
+  final String changeId;
+
+  /// The layout key of the tag's commit, or null when the layout lacks it.
+  final String? key;
+
+  /// The id of the tag's card as the graph shows it ([graphShortIdOf]).
+  final String shortId;
 }
 
 /// A row's verb (Story 10.44).

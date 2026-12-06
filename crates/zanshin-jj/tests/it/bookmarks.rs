@@ -90,10 +90,10 @@ fn bookmarks_on_medium_equals_local_oracle() {
 /// - "ghost/origin" absent-tracked ref without a local bookmark (jj-lib never stores it)
 /// - "untracked/origin" present-New ref (an untracked remote row, Story 9.29)
 ///
-/// Returns `(FixtureHandle, expected_change_id)` where `expected_change_id` is
+/// Returns `(FixtureHandle, expected_change_id, commit_hex)` where `expected_change_id` is
 /// the reverse-hex change id that both the Local and Remote "feature" entries
-/// should target.
-fn setup_with_remote_bookmarks() -> (FixtureHandle, String) {
+/// should target, and `commit_hex` the commit they point at.
+fn setup_with_remote_bookmarks() -> (FixtureHandle, String, String) {
     let fx = extract_fixture("medium-1k-commits").unwrap();
     let (oracle_ws, _) = oracle_workspace(&fx.path);
     let base = pollster::block_on(oracle_ws.load_at_head()).unwrap();
@@ -150,7 +150,7 @@ fn setup_with_remote_bookmarks() -> (FixtureHandle, String) {
 
     pollster::block_on(tx.commit("test: add local + remote-tracking bookmarks")).unwrap();
 
-    (fx, change_id)
+    (fx, change_id, jj_lib::object_id::ObjectId::hex(&commit_id))
 }
 
 // ── AC-3 #7: local + tracked-remote pair yields exactly two entries ───────────
@@ -158,7 +158,7 @@ fn setup_with_remote_bookmarks() -> (FixtureHandle, String) {
 #[test]
 fn bookmarks_local_and_remote_tracking_yields_two_entries() {
     test_helpers::pin_test_env();
-    let (fx, expected_change) = setup_with_remote_bookmarks();
+    let (fx, expected_change, _) = setup_with_remote_bookmarks();
 
     // Re-resolves to head (ADR-0002): the Repo opened after the transaction sees
     // the new operation.
@@ -203,7 +203,7 @@ fn bookmarks_local_and_remote_tracking_yields_two_entries() {
 #[test]
 fn bookmarks_list_untracked_remotes_and_never_an_unstored_ghost() {
     test_helpers::pin_test_env();
-    let (fx, expected_change) = setup_with_remote_bookmarks();
+    let (fx, expected_change, commit_hex) = setup_with_remote_bookmarks();
 
     let mut repo = Repo::open(&fx.path).unwrap();
     let bms = repo.list_bookmarks(&crate::all_remotes()).unwrap();
@@ -218,6 +218,7 @@ fn bookmarks_list_untracked_remotes_and_never_an_unstored_ghost() {
         vec![&Bookmark {
             name: "untracked".to_owned(),
             target: Some(zanshin_jj::ChangeId(expected_change)),
+            target_commit_id: Some(zanshin_jj::CommitId(commit_hex)),
             conflicted: false,
             synced: false,
             kind: remote("origin", false, None, None),
@@ -422,11 +423,21 @@ fn rows(root: &Path, name: &str) -> Vec<Bookmark> {
         .collect()
 }
 
+/// A row's target: the change id and the commit id of one commit.
+type Target = Option<(zanshin_jj::ChangeId, zanshin_jj::CommitId)>;
+
+/// The target naming the commit `commit_hex`.
+fn target(root: &Path, commit_hex: &str) -> (zanshin_jj::ChangeId, zanshin_jj::CommitId) {
+    (change_of(root, commit_hex), zanshin_jj::CommitId(commit_hex.to_owned()))
+}
+
 /// A local row.
-fn local_row(name: &str, target: Option<zanshin_jj::ChangeId>, synced: bool) -> Bookmark {
+fn local_row(name: &str, target: impl Into<Target>, synced: bool) -> Bookmark {
+    let (target, target_commit_id) = target.into().unzip();
     Bookmark {
         name: name.to_owned(),
         target,
+        target_commit_id,
         conflicted: false,
         synced,
         kind: BookmarkKind::Local,
@@ -436,14 +447,16 @@ fn local_row(name: &str, target: Option<zanshin_jj::ChangeId>, synced: bool) -> 
 /// A remote row on `origin`.
 fn origin_row(
     name: &str,
-    target: Option<zanshin_jj::ChangeId>,
+    target: impl Into<Target>,
     synced: bool,
     ahead: Option<RefDistance>,
     behind: Option<RefDistance>,
 ) -> Bookmark {
+    let (target, target_commit_id) = target.into().unzip();
     Bookmark {
         name: name.to_owned(),
         target,
+        target_commit_id,
         conflicted: false,
         synced,
         kind: remote("origin", true, ahead, behind),
@@ -464,7 +477,7 @@ fn synced_pair_is_synced_on_both_rows_with_zero_distances() {
     let commit = add_commit_off_root(&fx.path, "c");
     set_local_bookmark(&fx.path, "f", &[&commit]);
     set_remote_bookmark(&fx.path, "f", "origin", &commit, true);
-    let c = Some(change_of(&fx.path, &commit));
+    let c = target(&fx.path, &commit);
 
     assert_eq!(
         rows(&fx.path, "f"),
@@ -486,14 +499,8 @@ fn remote_ahead_counts_on_the_remote_rows_ahead() {
     assert_eq!(
         rows(&fx.path, "f"),
         vec![
-            local_row("f", Some(change_of(&fx.path, &parent)), false),
-            origin_row(
-                "f",
-                Some(change_of(&fx.path, &child)),
-                false,
-                Some(exact(1)),
-                Some(exact(0))
-            ),
+            local_row("f", target(&fx.path, &parent), false),
+            origin_row("f", target(&fx.path, &child), false, Some(exact(1)), Some(exact(0))),
         ]
     );
 }
@@ -509,14 +516,8 @@ fn local_ahead_counts_on_the_remote_rows_behind() {
     assert_eq!(
         rows(&fx.path, "f"),
         vec![
-            local_row("f", Some(change_of(&fx.path, &child)), false),
-            origin_row(
-                "f",
-                Some(change_of(&fx.path, &parent)),
-                false,
-                Some(exact(0)),
-                Some(exact(1))
-            ),
+            local_row("f", target(&fx.path, &child), false),
+            origin_row("f", target(&fx.path, &parent), false, Some(exact(0)), Some(exact(1))),
         ]
     );
 }
@@ -530,14 +531,13 @@ fn a_local_rewrite_is_ahead_one_and_behind_one_under_the_same_change_id() {
     let commit = add_commit_off_root(&fx.path, "before");
     set_local_bookmark(&fx.path, "f", &[&commit]);
     set_remote_bookmark(&fx.path, "f", "origin", &commit, true);
-    let change = Some(change_of(&fx.path, &commit));
-    let _rewritten = describe_commit(&fx.path, &commit, "after");
+    let rewritten = describe_commit(&fx.path, &commit, "after");
 
     assert_eq!(
         rows(&fx.path, "f"),
         vec![
-            local_row("f", change.clone(), false),
-            origin_row("f", change, false, Some(exact(1)), Some(exact(1))),
+            local_row("f", target(&fx.path, &rewritten), false),
+            origin_row("f", target(&fx.path, &commit), false, Some(exact(1)), Some(exact(1))),
         ]
     );
 }
@@ -580,6 +580,7 @@ fn an_untracked_remote_without_a_local_is_one_remote_row_without_distances() {
         vec![Bookmark {
             name: "r".to_owned(),
             target: Some(change_of(&fx.path, &commit)),
+            target_commit_id: Some(zanshin_jj::CommitId(commit.clone())),
             conflicted: false,
             synced: false,
             kind: remote("origin", false, None, None),
@@ -600,10 +601,11 @@ fn an_untracked_remote_next_to_a_local_leaves_the_local_synced() {
     assert_eq!(
         rows(&fx.path, "u"),
         vec![
-            local_row("u", Some(change_of(&fx.path, &parent)), true),
+            local_row("u", target(&fx.path, &parent), true),
             Bookmark {
                 name: "u".to_owned(),
                 target: Some(change_of(&fx.path, &child)),
+                target_commit_id: Some(zanshin_jj::CommitId(child.clone())),
                 conflicted: false,
                 synced: false,
                 kind: remote("origin", false, None, None),
@@ -622,7 +624,7 @@ fn a_local_with_one_synced_and_one_unsynced_tracked_remote_is_unsynced() {
     set_local_bookmark(&fx.path, "m", &[&parent]);
     set_remote_bookmark(&fx.path, "m", "origin", &parent, true);
     set_remote_bookmark(&fx.path, "m", "upstream", &child, true);
-    let p = Some(change_of(&fx.path, &parent));
+    let p = target(&fx.path, &parent);
 
     assert_eq!(
         rows(&fx.path, "m"),
@@ -632,6 +634,7 @@ fn a_local_with_one_synced_and_one_unsynced_tracked_remote_is_unsynced() {
             Bookmark {
                 name: "m".to_owned(),
                 target: Some(change_of(&fx.path, &child)),
+                target_commit_id: Some(zanshin_jj::CommitId(child.clone())),
                 conflicted: false,
                 synced: false,
                 kind: remote("upstream", true, Some(exact(1)), Some(exact(0))),
@@ -653,7 +656,7 @@ fn a_deleted_local_with_a_tracked_remote_is_the_cli_deleted_row() {
         rows(&fx.path, "d"),
         vec![
             local_row("d", None, false),
-            origin_row("d", Some(change_of(&fx.path, &commit)), false, None, None),
+            origin_row("d", target(&fx.path, &commit), false, None, None),
         ]
     );
 }
@@ -685,7 +688,7 @@ fn a_tracked_remote_not_created_yet_has_no_target_and_no_distances() {
     assert_eq!(
         rows(&fx.path, "n"),
         vec![
-            local_row("n", Some(change_of(&fx.path, &commit)), false),
+            local_row("n", target(&fx.path, &commit), false),
             origin_row("n", None, false, None, None),
         ]
     );
@@ -704,6 +707,7 @@ fn a_conflicted_local_reports_its_first_add_and_conflicted() {
         vec![Bookmark {
             name: "c".to_owned(),
             target: Some(change_of(&fx.path, &a)),
+            target_commit_id: Some(zanshin_jj::CommitId(a.clone())),
             conflicted: true,
             synced: true,
             kind: BookmarkKind::Local,
@@ -740,6 +744,7 @@ fn a_conflicted_tracked_remote_is_conflicted_and_unsynced() {
     let listed = rows(&fx.path, "x");
     assert!(!listed[0].synced && !listed[0].conflicted, "{listed:?}");
     assert_eq!(listed[1].target, Some(change_of(&fx.path, &child)));
+    assert_eq!(listed[1].target_commit_id, Some(zanshin_jj::CommitId(child.clone())));
     assert!(listed[1].conflicted && !listed[1].synced, "{listed:?}");
     assert_eq!(listed[1].kind, remote("origin", true, Some(exact(2)), Some(exact(0))));
 }
@@ -764,15 +769,17 @@ fn a_colocated_bookmark_has_a_synced_git_row() {
         .into_iter()
         .filter(|b| b.name == "feature")
         .collect();
-    let target = listed[0].target.clone();
+    let target = listed[0].target.clone().zip(listed[0].target_commit_id.clone());
     assert!(target.is_some(), "{listed:?}");
+    let (change, commit) = target.clone().unzip();
     assert_eq!(
         listed,
         vec![
-            local_row("feature", target.clone(), true),
+            local_row("feature", target, true),
             Bookmark {
                 name: "feature".to_owned(),
-                target,
+                target: change,
+                target_commit_id: commit,
                 conflicted: false,
                 synced: true,
                 kind: remote("git", true, Some(exact(0)), Some(exact(0))),

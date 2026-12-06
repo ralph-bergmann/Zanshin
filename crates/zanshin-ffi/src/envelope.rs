@@ -894,6 +894,7 @@ pub(crate) fn build_mutation_result<'a>(
             working_copy_change_id: working_copy_change_id_off,
             finish: finish_off,
             committed: r.committed,
+            skipped_rebases: r.skipped_rebases,
         },
     )
 }
@@ -1763,6 +1764,7 @@ mod tests {
                 zanshin_jj::ChangeId("zsuskuln".to_owned()),
             ],
             working_copy_change_id: Some(zanshin_jj::ChangeId("qpvuntsm".to_owned())),
+            skipped_rebases: 3,
         };
         let buf = ok_mutation_result(&r, &CallReport::default());
         let env = verified_envelope(&buf);
@@ -1774,6 +1776,7 @@ mod tests {
             .expect("MutationResult payload must be present");
         assert_eq!(mr.new_op_id(), Some("abc123"));
         assert!(mr.committed());
+        assert_eq!(mr.skipped_rebases(), 3);
         assert_eq!(
             mr.new_change_ids().map(|v| v.iter().collect::<Vec<_>>()),
             Some(vec!["qpvuntsm"])
@@ -2080,6 +2083,7 @@ mod tests {
             new_change_ids: Vec::new(),
             abandoned_change_ids: Vec::new(),
             working_copy_change_id: Some(zanshin_jj::ChangeId("qpvuntsm".to_owned())),
+            skipped_rebases: 0,
         }
     }
 

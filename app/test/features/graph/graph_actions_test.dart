@@ -9,15 +9,18 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/bookmarks/list_model.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
+import 'package:zanshin/src/features/graph/graph_card_menu.dart' show graphCardMenuEntries;
 import 'package:zanshin/src/features/graph/graph_layout.dart' show GraphCommitContent, GraphLayout;
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart'
     show DiffBlock, DiffGapRow, DiffLineRow, DiffRow, diffBlockRows, diffBlocks, exactRows, ignoringOf;
 import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
+import 'package:zanshin/src/features/graph/new_change_button.dart';
 import 'package:zanshin/src/features/graph/project_stack_store.dart';
 import 'package:zanshin/src/features/graph/view_state_cleanup.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
@@ -25,11 +28,15 @@ import 'package:zanshin/src/features/projects/projects_environment.dart' show di
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart' show RepoOperationChangesSource;
 import 'package:zanshin/src/features/undo_timeline/undo_timeline_model.dart';
+import 'package:zanshin/src/l10n/strings.dart' show platformStrings;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsMenuItem, ZsTooltip;
 
 import '../../helpers/fake_projects_environment.dart';
+import '../../helpers/icon_registry.dart';
 import '../../helpers/pinned_jj_config.dart';
+import '../../helpers/shell_host.dart';
 
 /// [RepoGraphSource] recording every layout request.
 class _Counting implements GraphSource {
@@ -115,6 +122,7 @@ const _textFieldOld =
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 600));
 
 void main() {
+  setUpIconRegistry();
   late ZanshinWorker worker;
   late WorkerProjectRepos repos;
   late Directory temp;
@@ -360,6 +368,22 @@ void main() {
       await repo.handle.bookmarkCreate(<String>['f*', 'foo'], revision: first);
       expect(await model.run(const GraphBookmarkDelete(<String>['f*'])), isA<GraphActionDone>());
       expect((await repo.handle.bookmarks()).map((b) => b.name), <String>['foo']);
+    });
+
+    test('bookmark move --to takes revset text: @-, a bookmark name, trunk()', () async {
+      final (ProjectRepo repo, GraphViewModel model, String first, String second) = await setUpRepo('move-to');
+      await repo.handle.bookmarkCreate(<String>['b'], revision: second);
+      Future<String?> targetOf(String name) async =>
+          (await repo.handle.bookmarks()).singleWhere((b) => b.name == name).target;
+      final Matcher done = isA<GraphActionDone>();
+      expect(await model.run(const GraphBookmarkMove(<String>['b'], to: '@-')), done);
+      expect(await targetOf('b'), first);
+      await repo.handle.bookmarkCreate(<String>['main'], revision: second);
+      expect(await model.run(const GraphBookmarkMove(<String>['b'], to: 'main')), done);
+      expect(await targetOf('b'), second);
+      // No remote: trunk() is root().
+      expect(await model.run(const GraphBookmarkMove(<String>['b'], to: 'trunk()')), done);
+      expect(await targetOf('b'), 'z' * 32);
     });
 
     test("revert lands the new change as @'s parent", () async {
@@ -1631,6 +1655,88 @@ void main() {
     expect(await v9Tracked(), isFalse);
     await actions.run(const GraphTagTrack('v9', 'upstream'));
     expect(await v9Tracked(), isTrue);
+  });
+
+  group('a divergent @ (real-shapes, real repo)', () {
+    /// real-shapes with @ moved onto the divergent commit "Refactor the parser again", a file then written on disk
+    /// with no reload, and a model whose layout shows it: the repo, the model and @'s card key (its commit id).
+    Future<(ProjectRepo, GraphViewModel, String)> divergentAt() async {
+      final String path = pathOf('shapes');
+      await Directory(path).create();
+      final ProcessResult tar = await Process.run('tar', <String>[
+        '-xf',
+        '../test-fixtures/repos/real-shapes.tar',
+        '-C',
+        path,
+      ]);
+      expect(tar.exitCode, 0, reason: '${tar.stderr}');
+      final ProjectRepo repo = await repos.open(path);
+      addTearDown(repo.close);
+      final ShowEntry again = (await repo.handle.show(revset: 'divergent()')).singleWhere(
+        (e) => e.change.description.startsWith('Refactor the parser again'),
+      );
+      await repo.handle.edit(again.change.commitId);
+      final model = GraphViewModel()..init(RepoGraphSource(repo), actions: RepoGraphActions(repo));
+      addTearDown(model.dispose);
+      await until(() => model.layout?.workingCopyIndex != null);
+      final GraphLayout layout = model.layout!;
+      final String key = layout.keyOf(layout.workingCopyIndex!);
+      expect(key, again.change.commitId, reason: "a divergent @'s card is keyed by its commit id");
+      File('$path/notes.txt').writeAsStringSync('changed on disk\n');
+      return (repo, model, key);
+    }
+
+    test("New change on top from @'s card hangs the change on the snapshot commit", () async {
+      final (ProjectRepo repo, GraphViewModel model, String before) = await divergentAt();
+      final GraphLayout layout = model.layout!;
+      final ZsMenuItem newOnTop = graphCardMenuEntries(
+        platformStrings(),
+        layout,
+        layout.workingCopyIndex!,
+        blocked: null,
+        run: (action) => unawaited(model.run(action)),
+      ).whereType<ZsMenuItem>().singleWhere((item) => item.identifier == 'card-menu-new');
+      newOnTop.onSelected!();
+      await until(() => model.actionsEnabled);
+      final ShowEntry parent = (await repo.handle.show(revset: '@-')).single;
+      expect(parent.change.commitId, isNot(before), reason: 'the commit @ was before the snapshot');
+      expect(parent.fileChanges.map((f) => f.path), contains('notes.txt'));
+      expect(await repo.handle.show(revset: 'children($before)'), isEmpty);
+      // The shown command is the one that ran.
+      expect(newOnTop.cmd, 'jj new @');
+    });
+
+    testWidgets('the toolbar New button hangs the change on the snapshot commit', (tester) async {
+      final (ProjectRepo repo, GraphViewModel model, String before) = (await tester.runAsync(divergentAt))!;
+      await tester.pumpWidget(shellHost(NewChangeButton(model: model)));
+      final String? shown = tester.widget<ZsTooltip>(find.byType(ZsTooltip).first).cmd;
+      await tester.tap(find.bySemanticsIdentifier('graph-new-change'));
+      final watch = Stopwatch()..start();
+      while (!model.actionsEnabled && watch.elapsed < const Duration(seconds: 15)) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      final ShowEntry parent = (await tester.runAsync(() => repo.handle.show(revset: '@-')))!.single;
+      expect(parent.change.commitId, isNot(before), reason: 'the commit @ was before the snapshot');
+      expect(await tester.runAsync(() => repo.handle.show(revset: 'children($before)')), isEmpty);
+      expect(shown, 'jj new @', reason: 'the shown command is the one that ran');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('Revert lands before @ and New without a target is a child of @, neither refused', () async {
+      final (ProjectRepo repo, GraphViewModel model, _) = await divergentAt();
+      final String c2 = (await repo.handle.show(
+        revset: 'description(substring:"Add parser")',
+      )).singleWhere((e) => e.change.description.trim() == 'Add parser').change.id;
+      final GraphActionResult reverted = await model.run(GraphRevert(c2));
+      expect(reverted, isA<GraphActionDone>(), reason: reverted is GraphActionRefused ? '${reverted.error}' : null);
+      final String born = (reverted as GraphActionDone).outcome.born.single;
+      expect((await repo.handle.show(revset: '@-')).single.change.id, born);
+      final String at = (await repo.handle.show(revset: '@')).single.change.commitId;
+      final GraphActionResult created = await model.run(const GraphNew());
+      expect(created, isA<GraphActionDone>(), reason: created is GraphActionRefused ? '${created.error}' : null);
+      expect((await repo.handle.show(revset: '@-')).single.change.commitId, at);
+    });
   });
 
   group('Story 10.37: the view state cleanup (real repo)', () {

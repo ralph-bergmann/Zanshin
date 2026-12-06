@@ -7,6 +7,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import 'graph_actions.dart';
+import 'graph_card.dart' show graphRunKey;
 import 'graph_inspector.dart' show graphShortId;
 import 'graph_layout.dart';
 import 'graph_view_model.dart';
@@ -33,14 +34,17 @@ class NewChangeButton extends StatelessWidget {
       builder: (context, _) {
         final GraphLayout? layout = model.layout;
         final int? at = layout?.workingCopyIndex;
-        final String? parent = at == null ? null : layout!.keyOf(at);
+        // A divergent @ runs as `@`: jj resolves it after the pre-verb snapshot.
+        final String? parent = at == null ? null : graphRunKey(layout!, layout.keyOf(at));
         final bool enabled = parent != null && model.hasActions && model.actionsEnabled;
         final AppLocalizations strings = context.l10n;
         return ZsTooltip(
           message: strings.newChangeTooltip,
           cmd: at == null
               ? 'jj new' // l10n-ignore: jj command
-              : GraphNew(parents: <String>[graphShortId(layout!, at)]).command,
+              : GraphNew(
+                  parents: <String>[if (parent == layout!.keyOf(at)) graphShortId(layout, at) else parent!],
+                ).command,
           child: ZsButton(
             label: strings.newChange,
             variant: ZsButtonVariant.primary,

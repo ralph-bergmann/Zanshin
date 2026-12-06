@@ -144,7 +144,7 @@ void main() {
       flags: const <int>[0, RecordedGraphLayout.flagDivergent, RecordedGraphLayout.flagDivergent],
       operationId: 'op1',
     );
-    final rig = BookmarkRig(FakeBookmarkListSource(<Bookmark>[localRow('dv', 'dv')]), respond: layout);
+    final rig = BookmarkRig(FakeBookmarkListSource(<Bookmark>[localRow('dv', 'dv', commit: 'cdv1')]), respond: layout);
     addTearDown(rig.dispose);
     rig.source.commits = <String, List<String>>{
       'dv': <String>['cdv1', 'cdv2'],
@@ -161,6 +161,91 @@ void main() {
     expect(action.command, 'jj new dv');
     expect(action.revsetTarget, 'cdv1');
     expect(action.pendingKeys, <String>{'cdv1'});
+  });
+
+  test('a bookmark on the commit a divergent change draws second picks and hangs New on that card', () async {
+    GraphLayout layout(GraphRequest request) => handLayout(
+      const <(String, int, int)>[('k0', 2, 0), ('cdv1', 1, 0), ('cdv2', 0, 1)],
+      workingCopy: 0,
+      changeIds: const <String>['k0', 'dv', 'dv'],
+      commitIds: const <String>['ck0', 'cdv1', 'cdv2'],
+      flags: const <int>[0, RecordedGraphLayout.flagDivergent, RecordedGraphLayout.flagDivergent],
+      operationId: 'op1',
+    );
+    final rig = BookmarkRig(FakeBookmarkListSource(<Bookmark>[localRow('dv', 'dv', commit: 'cdv2')]), respond: layout);
+    addTearDown(rig.dispose);
+    rig.source.commits = <String, List<String>>{
+      'dv': <String>['cdv1', 'cdv2'],
+    };
+    await pumpEventQueue();
+    final BookmarkRow row = rig.model.rows.single;
+    expect((row.key, row.commitId, row.subject), ('cdv2', 'cdv2', 'about cdv2'));
+    rig.model.pick(row);
+    expect(rig.graph.selected, 'cdv2');
+    await rig.model.newHere(row);
+    final action = rig.actions.ran.single as GraphNew;
+    expect(action.command, 'jj new dv');
+    expect(action.pendingKeys, <String>{'cdv2'});
+  });
+
+  test('a bookmark whose name a tag shares hints at the tag, and New hangs on the tag\'s card', () async {
+    final rig = BookmarkRig(
+      FakeBookmarkListSource(<Bookmark>[
+        localRow('v1', 'k2'),
+        localRow('main', 'k1'),
+        remoteRow('name', 'origin', 'k1'),
+        remoteRow('solo', 'origin', 'k1'),
+      ]),
+      tags: FakeBookmarkListSource(<Bookmark>[
+        localRow('v1', 'k0'),
+        remoteRow('name', 'origin', 'k2'),
+        // A local tag does not shadow `solo@origin`: jj reads that symbol as a remote ref only.
+        localRow('solo', 'k2'),
+      ]),
+    );
+    addTearDown(rig.dispose);
+    await pumpEventQueue();
+    final RefTagTwin? v1 = _row(rig, 'v1').tag;
+    expect((v1?.key, v1?.changeId, v1?.shortId), ('k0', 'k0', 'k0'));
+    expect(_row(rig, 'main').tag, isNull);
+    expect(_row(rig, 'name@origin').tag?.key, 'k2');
+    expect(_row(rig, 'solo@origin').tag, isNull);
+    await rig.model.newHere(_row(rig, 'v1'));
+    final action = rig.actions.ran.single as GraphNew;
+    expect(action.command, 'jj new v1');
+    expect(action.pendingKeys, <String>{'k0'});
+  });
+
+  test('a conflicted tag gives no hint: jj refuses it as a revision, so the name means no tag commit', () async {
+    final rig = BookmarkRig(
+      FakeBookmarkListSource(<Bookmark>[localRow('v1', 'k2')]),
+      tags: FakeBookmarkListSource(<Bookmark>[localRow('v1', 'k0', conflicted: true)]),
+    );
+    addTearDown(rig.dispose);
+    await pumpEventQueue();
+    expect(_row(rig, 'v1').tag, isNull);
+  });
+
+  test('the hint follows the tag list when only it reloads: it comes with the tag and goes with it', () async {
+    final tags = FakeBookmarkListSource(<Bookmark>[localRow('v1', 'k0')])..gate = Completer<void>();
+    final rig = BookmarkRig(FakeBookmarkListSource(<Bookmark>[localRow('v1', 'k2')]), tags: tags);
+    addTearDown(rig.dispose);
+    await pumpEventQueue();
+    expect(_row(rig, 'v1').tag, isNull, reason: 'the bookmarks are read, the tags not yet');
+    tags.gate!.complete();
+    await pumpEventQueue();
+    expect(_row(rig, 'v1').tag?.key, 'k0');
+
+    tags
+      ..list = const <Bookmark>[]
+      ..gate = Completer<void>();
+    rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op2');
+    rig.graphSource.emit(const OpHeadsChangedEvent(0, <String>[]));
+    await pumpEventQueue();
+    expect(_row(rig, 'v1').tag?.key, 'k0', reason: 'the bookmarks reread, the tags still on the old list');
+    tags.gate!.complete();
+    await pumpEventQueue();
+    expect(_row(rig, 'v1').tag, isNull);
   });
 
   test('a row without a target is not pickable and is dimmed', () async {

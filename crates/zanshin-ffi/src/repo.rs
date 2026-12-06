@@ -2018,6 +2018,7 @@ mod tests {
                 abandoned_change_ids: vec![ChangeId("zz".to_owned())],
                 working_copy_change_id: Some(ChangeId("wc".to_owned())),
                 finish: None,
+                skipped_rebases: 0,
             },
             remotes: vec!["origin".to_owned(), "up".to_owned()],
             hints: vec!["Fetching from the only existing remote: up".to_owned()],

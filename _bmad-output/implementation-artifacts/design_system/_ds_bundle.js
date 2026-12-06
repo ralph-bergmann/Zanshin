@@ -9733,7 +9733,8 @@ try { (() => {
       onClick: onNew
     }, "New change"))));
   }
-  // the refs of a view (Story 10.44): bookmarks with their state (a "remote" one is the untracked origin copy), or tags (no state mark)
+  // the refs of a view (Story 10.44): bookmarks with their state (a "remote" one is the untracked origin copy), or tags (no state mark).
+  // A bookmark row also carries the change of a tag with the same name: jj reads the bare name as the tag, so the row warns.
   const zkRefs = (changes, kind) => kind === "tags" ? changes.flatMap(c => (c.tags || []).map(name => ({
     name,
     b: {
@@ -9745,7 +9746,8 @@ try { (() => {
     name: b.name,
     remote: b.state === "remote" ? "origin" : null,
     b,
-    c
+    c,
+    tag: changes.find(t => (t.tags || []).includes(b.name))
   })));
   const zkRefShort = b => b.state === "tag" ? "" : zkBmShort(b);
 
@@ -9883,6 +9885,20 @@ try { (() => {
         onClick: stop
       })];
     };
+    // jj reads name@origin as a remote tag on origin first; the kit has no remote tags, so only local rows warn
+    const twin = r => {
+      if (r.remote || !r.tag) return null;
+      const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + r.tag.id + ".";
+      return /*#__PURE__*/React.createElement("span", {
+        className: "zk-rt-warn",
+        role: "img",
+        title: w,
+        "aria-label": w
+      }, /*#__PURE__*/React.createElement(Icon, {
+        name: "tag",
+        size: "sm"
+      }));
+    };
     return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(window.ZanshinDesignSystem_a33847.SearchField, {
       className: "zk-rt-filter",
       value: q,
@@ -9933,7 +9949,7 @@ try { (() => {
       className: "zk-bl-sub"
     }, /*#__PURE__*/React.createElement("b", null, r.c.id.slice(0, 2)), r.c.id.slice(2, 8), " \xB7 ", r.c.subject || "(no description set)")), /*#__PURE__*/React.createElement("span", {
       className: "zs-bm-state s-" + r.b.state
-    }, zkRefShort(r.b)), /*#__PURE__*/React.createElement("span", {
+    }, zkRefShort(r.b)), twin(r), /*#__PURE__*/React.createElement("span", {
       className: "zk-rt-acts"
     }, buttons(r)))), !rows.length && /*#__PURE__*/React.createElement("div", {
       className: "zk-co-more"
@@ -10123,7 +10139,7 @@ try { (() => {
     date: "Sep 19",
     t: 8640,
     lane: 0,
-    tags: ["v1.0.0"],
+    tags: ["v1.0.0", "v1"],
     bookmarks: [{
       name: "main",
       state: "synced"
@@ -10274,6 +10290,10 @@ try { (() => {
     date: "5h",
     t: 300,
     lane: 2,
+    bookmarks: [{
+      name: "v1",
+      state: "local"
+    }],
     stat: [["M", "lib/widgets/keyboard_inset.dart", 26, 9], ["M", "ios/Runner/Info.plist", 2, 0]]
   }), C({
     id: "vtxnbqrs",

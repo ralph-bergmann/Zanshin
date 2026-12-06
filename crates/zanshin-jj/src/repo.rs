@@ -3284,13 +3284,11 @@ impl Repo {
     ///
     /// - [`crate::MutateError::InvalidInput`] — neither `names` nor `from` is given (clap's
     ///   refusal, before the pre-verb snapshot).
-    /// - [`crate::MutateError::ChangeNotFound`] — `to` is malformed, unknown or hidden;
-    ///   [`crate::MutateError::RevsetResolutionError`] — no `@` for its default, an ambiguous change-id
-    ///   prefix or a divergent change (the CLI's hints in `hints`), or a `revsets.short-prefixes` that fails
-    ///   to resolve.
     /// - [`crate::MutateError::RevsetParseError`] / [`crate::MutateError::RevsetResolutionError`]
-    ///   — a `from` text.
-    /// - [`crate::MutateError::Config`] — the revset aliases do not load.
+    ///   — a `to` or `from` text; `to` (default `@`) must resolve to exactly one commit, as the
+    ///   CLI's `resolve_single_rev` refuses it (the CLI's hint listing the commits in `hints`).
+    /// - [`crate::MutateError::Config`] — the revset aliases or `templates.commit_summary` do not
+    ///   load.
     /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed (Story 9.26).
     /// - [`crate::MutateError::Backend`] — an underlying jj-lib failure.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]

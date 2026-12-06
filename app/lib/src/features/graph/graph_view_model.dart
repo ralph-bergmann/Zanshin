@@ -323,7 +323,9 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   bool get actionsEnabled => _running == null && _stale == null;
 
   /// The cards of the running action.
-  Set<String> get pendingKeys => _running?.pendingKeys ?? const <String>{};
+  Set<String> get pendingKeys => <String>{
+    for (final String key in _running?.pendingKeys ?? const <String>{}) ?_cardKey(key),
+  };
 
   /// The card the running action's reload is anchored on; cleared when that layout lands.
   String? get anchorHint => _anchorHint;
@@ -745,7 +747,11 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     if (_disabled case final reason?) {
       return GraphActionDisabled(reason);
     }
-    final ({String? anchor, String? destination}) plan = _plan(action);
+    final ({String? anchor, String? destination}) planned = _plan(action);
+    final ({String? anchor, String? destination}) plan = (
+      anchor: _cardKey(planned.anchor),
+      destination: _cardKey(planned.destination),
+    );
     _running = action;
     _anchorHint = plan.anchor;
     _notify();
@@ -852,17 +858,40 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       case GraphSquash(:final String? revision, :final List<String> from, :final String? into):
         final GraphLayout? layout = _layout;
         final String? at = layout == null ? null : _workingCopyKey(layout);
-        // jj's defaults: `--from` without `--into` goes into @, `-r` (default @) into its parent.
-        final String? destination = into ?? (from.isNotEmpty ? at : _firstParent(revision ?? at));
+        // jj's defaults: `--from` without `--into` goes into @, `-r` (default @) into its parent — a card only when it
+        // is the one parent over a direct edge; the first shown ancestor of a hidden parent is not it.
+        final String? destination = into ?? (from.isNotEmpty ? at : _onlyDirectParent(revision ?? at));
         return (anchor: destination, destination: destination);
       default:
         return (anchor: null, destination: null);
     }
   }
 
-  /// [key]'s first shown parent.
-  String? _firstParent(String? key) {
+  /// The card of [id]'s parent when [id] has exactly one parent and it is shown over a direct edge, else null.
+  String? _onlyDirectParent(String? id) {
     final GraphLayout? layout = _layout;
+    final String? key = _cardKey(id);
+    final int? node = key == null ? null : layout?.indexOfKey(key);
+    if (node == null || layout!.parentCountOf(node) > 1) {
+      return null;
+    }
+    final ({int start, int end}) edges = layout.parentEdges(node);
+    return edges.start < edges.end && layout.kindOf(edges.start) == GraphEdgeKind.direct
+        ? layout.keyOf(layout.parentOf(edges.start))
+        : null;
+  }
+
+  /// The card [id] names: `@` (what a verb on a divergent working copy runs with) is the working-copy card.
+  String? _cardKey(String? id) => switch ((id, _layout)) {
+    (graphWorkingCopySymbol, final GraphLayout layout) => _workingCopyKey(layout),
+    (graphWorkingCopySymbol, null) => null,
+    _ => id,
+  };
+
+  /// [id]'s first shown parent.
+  String? _firstParent(String? id) {
+    final GraphLayout? layout = _layout;
+    final String? key = _cardKey(id);
     final int? node = key == null ? null : layout?.indexOfKey(key);
     if (node == null) {
       return null;
@@ -894,7 +923,8 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       result: result,
       undoable: wrote,
       anchor: plan.anchor,
-      flash: _flashOf(action, plan, absorbed),
+      flash: <String>[for (final String key in _flashOf(action, plan, absorbed)) ?_cardKey(key)],
+      workingCopyKey: _cardKey(graphWorkingCopySymbol),
     );
     _recordUndo(action, outcome, wrote: wrote);
     return outcome;
@@ -906,7 +936,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       case GraphNew(:final List<String> parents, :final String? revsetTarget, :final List<String> insertAfter):
         if (born != null &&
             selected != null &&
-            (parents.contains(selected) || selected == revsetTarget || insertAfter.contains(selected))) {
+            <String?>[...parents, revsetTarget, ...insertAfter].map(_cardKey).contains(selected)) {
           _selected = born;
         }
       case GraphRevert():
@@ -916,7 +946,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
         }
       case GraphCommit(:final String id):
         // The new @ is the working change now: the inspector follows it.
-        if (born != null && selected == id) {
+        if (born != null && selected == _cardKey(id)) {
           _selected = born;
         }
       default:
@@ -934,7 +964,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   }) {
     switch (action) {
       case GraphAbandon(:final List<String> ids):
-        if (ids.contains(selected)) {
+        if (ids.map(_cardKey).contains(selected)) {
           _selected = null;
         }
       case GraphSquash():
@@ -944,7 +974,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       case GraphAbsorb(:final String id):
         // jj abandoned the emptied source: as after Abandon.
         if (absorbed != null &&
-            selected == id &&
+            selected == _cardKey(id) &&
             absorbed.rewrittenChangeIds.isNotEmpty &&
             absorbed.sourceChangeId == null) {
           _selected = null;

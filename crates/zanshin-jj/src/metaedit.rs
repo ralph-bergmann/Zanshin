@@ -169,7 +169,7 @@ pub(crate) fn metaedit(
             .id()
             .clone()]
     } else {
-        resolve_ordered(&tx, templates.prefixes(), Some(&options.revisions))?.unwrap_or_default()
+        resolve_ordered(&tx, &workspace_name, templates.prefixes(), Some(&options.revisions))?.unwrap_or_default()
     };
     guard_rewritable(&tx, &templates, &ids)?;
     // The revset's own order — reverse topological (`metaedit.rs:144-149`).

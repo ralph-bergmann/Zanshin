@@ -211,7 +211,7 @@ fn the_topology_resolves_revset_and_anchors_within_its_short_prefixes() {
 fn bookmark_move_from_resolves_within_the_short_prefixes() {
     let options = |prefix: &str, to: &ChangeId| BookmarkMoveOptions {
         from: vec![prefix.to_owned()],
-        to: Some(to.clone()),
+        to: Some(to.0.clone()),
         ..Default::default()
     };
 

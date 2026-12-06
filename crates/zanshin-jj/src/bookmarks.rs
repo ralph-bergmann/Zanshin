@@ -90,6 +90,10 @@ pub struct Bookmark {
     /// deleted while still tracking a remote (the CLI's `(deleted)`), or a tracked remote
     /// bookmark not pushed yet (the CLI's `(not created yet)`).
     pub target: Option<ChangeId>,
+    /// The full hex id of the commit [`Self::target`] names — the same first added commit, `None`
+    /// exactly when `target` is. A divergent change has several commits, so only this names the
+    /// one the bookmark points at.
+    pub target_commit_id: Option<crate::CommitId>,
     /// The target is an unresolved conflict (`!RefTarget::is_resolved`).
     pub conflicted: bool,
     /// Local row: every tracked remote bookmark of this name points where the local one does
@@ -572,6 +576,15 @@ pub(crate) fn list_bookmarks(
     Ok(out)
 }
 
+/// The full hex id of `target`'s first present add, `None` when absent — the commit a bookmark or
+/// tag row's `target` change id is read from. Shared with the tag list.
+pub(crate) fn target_commit_of(target: &RefTarget) -> Option<crate::CommitId> {
+    target
+        .present_adds()
+        .next()
+        .map(|commit_id| crate::CommitId(jj_lib::object_id::ObjectId::hex(commit_id)))
+}
+
 /// The head repo one listing reads.
 struct Lister<'a> {
     repo: &'a jj_lib::repo::ReadonlyRepo,
@@ -585,6 +598,7 @@ impl Lister<'_> {
             Primary::Local { remote_refs } => out.push(Bookmark {
                 name: name.to_owned(),
                 target: self.change_of(item.local_target)?,
+                target_commit_id: target_commit_of(item.local_target),
                 conflicted: !item.local_target.is_resolved(),
                 synced: remote_refs
                     .iter()
@@ -629,6 +643,7 @@ impl Lister<'_> {
         Ok(Bookmark {
             name: name.to_owned(),
             target: self.change_of(&remote_ref.target)?,
+            target_commit_id: target_commit_of(&remote_ref.target),
             conflicted: !remote_ref.target.is_resolved(),
             synced,
             kind: BookmarkKind::Remote {
@@ -640,7 +655,8 @@ impl Lister<'_> {
         })
     }
 
-    /// The change id of `target`'s first present add, `None` when absent.
+    /// The change id of `target`'s first present add, `None` when absent ([`target_commit_of`]
+    /// names the same commit).
     fn change_of(&self, target: &RefTarget) -> Result<Option<ChangeId>, BookmarkError> {
         target
             .present_adds()

@@ -359,9 +359,9 @@ external ffi.Pointer<ZanshinBuf> zanshin_bookmark_forget(
 /// The arguments cross as a `BookmarkMoveRequest` `FlatBuffers` request buffer. `names` are EXACT
 /// bookmark names (the CLI's `exact:"…"`), `from` revset TEXTS (`--from`, unioned) — at least one
 /// is required; a bookmark moves when its name is named (any, without names) AND, with `from`, a
-/// target of it is in `from`. `to` ABSENT is the CLI's default `@` (snapshotted first, Story
-/// 9.26), present a change id. A bookmark already at the target is skipped; nothing left is a
-/// SUCCESS writing no operation (`MutationResult.new_op_id` is the pre-call head). Every moved
+/// target of it is in `from`. `to` is the CLI's `--to` revset text, ABSENT its default `@`
+/// (snapshotted first); it must resolve to exactly one commit. A bookmark already at the target
+/// is skipped; nothing left is a SUCCESS writing no operation (`MutationResult.new_op_id` is the pre-call head). Every moved
 /// bookmark gets a NORMAL target, so a conflicted one is resolved. Warnings:
 /// `jj.bookmark_names_unmatched`, `jj.bookmark_moved_backwards` (a move that is not a
 /// fast-forward), `jj.bookmark_target_empty`. Op-log description `point bookmark
@@ -374,13 +374,10 @@ external ffi.Pointer<ZanshinBuf> zanshin_bookmark_forget(
 /// `kind` is not `BookmarkMove`.
 /// - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
 /// - `jj.invalid_input` — neither `names` nor `from`.
-/// - `jj.change_not_found` — `to` is malformed, unknown or hidden; the id in `context`.
-/// - `jj.revset_parse_error` / `jj.revset_resolution_error` — a `from` text, or no `@` for `to`'s
-/// default.
-/// - `jj.revset_resolution_error` — `to` is an ambiguous change-id prefix or a divergent change (the CLI's hints
-/// in `hints`), or `revsets.short-prefixes` fails to resolve.
+/// - `jj.revset_parse_error` / `jj.revset_resolution_error` — a `to` or `from` text; `to`
+/// resolving to no commit or to several (the CLI's hint listing them in `hints`).
 /// - `jj.config_error` — the effective config changed and no longer reads, the pre-verb snapshot
-/// found a wrongly typed knob, or the revset aliases do not load.
+/// found a wrongly typed knob, or the revset aliases or `templates.commit_summary` do not load.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale; nothing is
 /// written.
 /// - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.

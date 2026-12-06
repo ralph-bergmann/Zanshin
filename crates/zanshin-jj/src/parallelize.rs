@@ -42,7 +42,7 @@ pub(crate) fn parallelize(
     // The targets, "ordered here with children before parents" (`parallelize.rs:77-82`): the
     // revset's own order.
     let templates = ctx.templates(workspace);
-    let ids = resolve_ordered(&tx, templates.prefixes(), Some(change_ids))?.unwrap_or_default();
+    let ids = resolve_ordered(&tx, &workspace_name, templates.prefixes(), Some(change_ids))?.unwrap_or_default();
     let set = RevsetExpression::commits(ids)
         .evaluate(tx.base_repo().as_ref())
         .map_err(be)?;

@@ -110,10 +110,11 @@ function ZKTopBar({ D, project, recent, activeId, onPickProject, onAllProjects, 
   );
 }
 
-// the refs of a view (Story 10.44): bookmarks with their state (a "remote" one is the untracked origin copy), or tags (no state mark)
+// the refs of a view (Story 10.44): bookmarks with their state (a "remote" one is the untracked origin copy), or tags (no state mark).
+// A bookmark row also carries the change of a tag with the same name: jj reads the bare name as the tag, so the row warns.
 const zkRefs = (changes, kind) => kind === "tags"
   ? changes.flatMap((c) => (c.tags || []).map((name) => ({ name, b: { name, state: "tag" }, c })))
-  : changes.flatMap((c) => c.bookmarks.map((b) => ({ name: b.name, remote: b.state === "remote" ? "origin" : null, b, c })));
+  : changes.flatMap((c) => c.bookmarks.map((b) => ({ name: b.name, remote: b.state === "remote" ? "origin" : null, b, c, tag: changes.find((t) => (t.tags || []).includes(b.name)) })));
 const zkRefShort = (b) => b.state === "tag" ? "" : zkBmShort(b);
 
 // the hover preview: the first rows, flat, with the bookmark (or tag) glyph
@@ -174,6 +175,12 @@ function ZKRefTree({ kind, items, visible, onPick }) {
     if (r.remote) return [<Button key="tr" size="sm" variant="ghost" title={"jj " + ref + " track " + full} onClick={stop}>Track</Button>, nw];
     return [nw, <IconButton key="del" size="sm" icon="abandon" iconSize="md" label="Delete…" title={"Delete… — jj " + ref + " delete " + r.name} onClick={stop}/>];
   };
+  // jj reads name@origin as a remote tag on origin first; the kit has no remote tags, so only local rows warn
+  const twin = (r) => {
+    if (r.remote || !r.tag) return null;
+    const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + r.tag.id + ".";
+    return <span className="zk-rt-warn" role="img" title={w} aria-label={w}><Icon name="tag" size="sm"/></span>;
+  };
   return (
     <>
       <window.ZanshinDesignSystem_a33847.SearchField className="zk-rt-filter" value={q} onChange={setQ} onClear={() => setQ("")} placeholder={"Filter " + kind} label={"Filter " + kind}/>
@@ -192,6 +199,7 @@ function ZKRefTree({ kind, items, visible, onPick }) {
               <span className="zk-bl-sub"><b>{r.c.id.slice(0, 2)}</b>{r.c.id.slice(2, 8)} · {r.c.subject || "(no description set)"}</span>
             </span>
             <span className={"zs-bm-state s-" + r.b.state}>{zkRefShort(r.b)}</span>
+            {twin(r)}
             <span className="zk-rt-acts">{buttons(r)}</span>
           </div>
         ))}

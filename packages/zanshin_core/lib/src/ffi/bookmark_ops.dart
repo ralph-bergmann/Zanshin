@@ -74,7 +74,8 @@ Uint8List zanshinBookmarkDelete(int rawHandle, List<String> names) {
 ///
 /// [names] are EXACT bookmark names (the CLI's `exact:"…"`), [from] revset
 /// texts (`--from`); at least one must be non-empty, else `jj.invalid_input`. A
-/// `null` [to] applies the CLI's `--to` default `@`.
+/// `null` [to] applies the CLI's `--to` default `@`; otherwise [to] is revset
+/// text that must resolve to exactly one commit, as the CLI's `--to`.
 Uint8List zanshinBookmarkMove(
   int rawHandle,
   List<String> names, {

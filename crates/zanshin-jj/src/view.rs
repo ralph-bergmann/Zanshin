@@ -46,6 +46,9 @@ pub struct Tag {
     /// absent: a local tag deleted while still tracking a remote, or a tracked remote tag not
     /// pushed yet.
     pub target: Option<ChangeId>,
+    /// The full hex id of the commit [`Self::target`] names — the same first added commit, `None`
+    /// exactly when `target` is ([`crate::Bookmark::target_commit_id`]).
+    pub target_commit_id: Option<crate::CommitId>,
     /// The target is an unresolved conflict (`!RefTarget::is_resolved`).
     pub conflicted: bool,
     /// Local row: every tracked remote tag of this name points where the local one does (true when
@@ -147,6 +150,7 @@ pub(crate) fn list_tags(workspace: &Workspace, config: &StackedConfig) -> Result
             Ok(Tag {
                 name: name.as_str().to_owned(),
                 target: change_of(target)?,
+                target_commit_id: crate::bookmarks::target_commit_of(target),
                 conflicted: !target.is_resolved(),
                 synced: is_tracked && target == *local_target,
                 kind: TagKind::Remote {
@@ -159,6 +163,7 @@ pub(crate) fn list_tags(workspace: &Workspace, config: &StackedConfig) -> Result
             Primary::Local { remote_refs } => out.push(Tag {
                 name: name.as_str().to_owned(),
                 target: change_of(local_target)?,
+                target_commit_id: crate::bookmarks::target_commit_of(local_target),
                 conflicted: !local_target.is_resolved(),
                 synced: remote_refs
                     .iter()

@@ -42,9 +42,14 @@ void main() {
     AsyncValueSetter<BookmarkRig> body, {
     ZsAppearance appearance = const ZsAppearance(),
     RefKind kind = RefKind.bookmark,
+    List<Bookmark>? tags,
   }) async {
     useShellWindow(tester);
-    final rig = BookmarkRig(FakeBookmarkListSource(rows), kind: kind);
+    final rig = BookmarkRig(
+      FakeBookmarkListSource(rows),
+      kind: kind,
+      tags: tags == null ? null : FakeBookmarkListSource(tags),
+    );
     await tester.pumpWidget(
       shellHost(
         appearance: appearance,
@@ -396,6 +401,32 @@ void main() {
       await hover(tester, main);
       expect(tester.widget<ZsIconButton>(_iconButton('bookmark-row-new-2')).disabledReason, strings.staleTitle);
     });
+  });
+
+  testWidgets('a bookmark whose name a tag shares ends in the warn tag glyph with the hint; the height stays', (
+    tester,
+  ) async {
+    await withPanel(
+      tester,
+      <Bookmark>[localRow('main', 'k1'), localRow('v1', 'k2'), remoteRow('v1', 'origin', 'k2')],
+      tags: <Bookmark>[localRow('v1', 'k0'), remoteRow('v1', 'origin', 'k1')],
+      (rig) async {
+        const hint =
+            'A tag is named v1 too. jj reads the name as the tag, so New change here starts on the tag\'s commit, k0.';
+        final Finder glyph = find.byKey(const ValueKey<String>('bookmark-row-tag-1'));
+        expect(tester.widget<ZanshinIcon>(glyph).color, ZsColors.night.warn);
+        expect(_tooltipOf(tester, glyph).message, hint);
+        expect(tester.getSemantics(_row(1)).label, 'v1 — in sync with origin $hint');
+        // The remote row's hint names the remote tag's commit.
+        expect(
+          _tooltipOf(tester, find.byKey(const ValueKey<String>('bookmark-row-tag-2'))).message,
+          'A tag is named v1@origin too. jj reads the name as the tag, so New change here starts on the tag\'s commit, '
+          'k1.',
+        );
+        expect(find.byKey(const ValueKey<String>('bookmark-row-tag-0')), findsNothing, reason: 'no tag is named main');
+        expect(tester.getSize(_tileOf('v1')).height, tester.getSize(_tileOf('main')).height);
+      },
+    );
   });
 
   testWidgets('hover: the buttons replace the state, the height stays; local New + Delete, tracked Untrack + New, '

@@ -176,6 +176,11 @@ impl<'c> Templates<'c> {
         &self.prefixes
     }
 
+    /// The workspace of the call — whose working-copy commit a revision argument `@` names.
+    pub(crate) fn workspace_name(&self) -> &WorkspaceName {
+        &self.workspace_name
+    }
+
     /// The immutable set the start-up environment parsed (`::(immutable_heads() | root())`) —
     /// what the rewritability guard resolves.
     pub(crate) fn immutable(&self) -> &Arc<UserRevsetExpression> {

@@ -9,6 +9,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import 'graph_actions.dart';
+import 'graph_card.dart' show graphRunKey;
 import 'graph_card_menu.dart';
 import 'graph_content.dart';
 import 'graph_inspector.dart' show graphShortId;
@@ -428,7 +429,9 @@ class _MoveSheetController extends ChangeNotifier {
     if (row == null || closing() || blocked(row) != null) {
       return;
     }
-    final GraphAction move = action(row, _targetKey);
+    final GraphLayout? layout = _layout;
+    // A divergent @ runs as `@`: jj resolves it after the pre-verb snapshot.
+    final GraphAction move = action(row, layout == null ? _targetKey : graphRunKey(layout, _targetKey));
     final bool done = unsigned.confirm(row.name, _tag ? read : null, () {
       // A held confirm drops when another row was picked while the read was out.
       if (!closing() && picked()?.name == row.name) {
@@ -615,7 +618,7 @@ class _MoveRow extends StatelessWidget {
     final GraphMoveCheck? check = sheet.checkOf(row)?.check;
     final GraphLayout? layout = this.layout;
     final String target = row.target!;
-    final int? node = layout?.indexOfKey(target);
+    final int? node = layout == null ? null : _nodeOf(layout, row);
     final String id = layout != null && node != null
         ? graphShortId(layout, node)
         : target.substring(0, target.length < 8 ? target.length : 8);
@@ -652,6 +655,15 @@ class _MoveRow extends StatelessWidget {
     );
   }
 }
+
+/// The card of [row]'s own commit in [layout] (a divergent change has a card per commit, keyed by commit id), else
+/// its change's card.
+int? _nodeOf(GraphLayout layout, Bookmark row) =>
+    switch (row.targetCommitId) {
+      final String commit => layout.indexOfCommitId(commit),
+      null => null,
+    } ??
+    layout.indexOfKey(row.target!);
 
 /// The change a row's ref is on now, at most 200 wide, one line.
 class _NowOn extends StatelessWidget {

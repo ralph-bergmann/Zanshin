@@ -28,6 +28,7 @@ import 'package:zanshin_core/zanshin_core.dart'
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsButton, ZsIconButton, ZsTooltip;
 
+import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/fake_projects.dart';
 import '../../helpers/fake_projects_environment.dart';
 import '../../helpers/fake_remote_sync.dart';
@@ -413,6 +414,31 @@ void main() {
     changes.dispose();
     one.dispose();
     other.dispose();
+  });
+
+  testWidgets("the bookmark list checks the scope's tag list: a bookmark and a tag of one name hint at the tag", (
+    tester,
+  ) async {
+    final source = ScriptedGraphSource(respond: bookmarkLayout);
+    final TestComponent component = await testComponent(
+      tester,
+      testModule: TestModule(
+        graphSources: (_) => source,
+        refListSources: (_, kind) => FakeBookmarkListSource(<Bookmark>[
+          localRow('v1', kind == RefKind.bookmark ? 'k2' : 'k0'),
+        ]),
+      ),
+    );
+    final toasts = ShellToasts();
+    addTearDown(toasts.dispose);
+    final ProjectScope one = component.projectScopes
+        .create((await tester.runAsync(() => FakeProjectRepos().open('/r/one')))!, '/r/one', toasts)
+        .scope;
+    addTearDown(one.dispose);
+    // The two lists read once the graph has an operation.
+    await tester.runAsync(pumpEventQueue);
+    await tester.pump();
+    expect(one.bookmarks.rows.singleWhere((row) => row.display == 'v1').tag?.changeId, 'k0');
   });
 
   testWidgets('a jj config write reaches the inspector once, until the scope is disposed (Story 5.12)', (tester) async {

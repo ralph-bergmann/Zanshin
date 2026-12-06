@@ -111,6 +111,7 @@ fn set_creates_a_tag_on_at_with_the_cli_description() {
         [Tag {
             name: "v1".to_owned(),
             target: Some(c),
+            target_commit_id: Some(zanshin_jj::CommitId(c_hex)),
             conflicted: false,
             synced: true,
             kind: TagKind::Local,
@@ -525,12 +526,14 @@ fn delete_of_a_pushed_tag_keeps_the_tracked_remote_row() {
             Tag {
                 name: "v1".to_owned(),
                 target: None,
+                target_commit_id: None,
                 conflicted: false,
                 synced: false,
                 kind: TagKind::Local,
             },
             Tag {
                 name: "v1".to_owned(),
+                target_commit_id: Some(zanshin_jj::CommitId(hex(&fx.root, &c))),
                 target: Some(c),
                 conflicted: false,
                 synced: false,

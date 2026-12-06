@@ -838,7 +838,7 @@ class InspectorViewModel extends ChangeNotifier {
       closeForm(key);
       return null;
     }
-    final describe = GraphDescribe.fromParagraphs(key, paragraphs);
+    final describe = GraphDescribe.fromParagraphs(_runKey(graph, key), paragraphs);
     if (!describedMeanwhile(key)) {
       final String seen = _drafts[key]?.base ?? (key == _key ? description ?? '' : '');
       final String fresh;
@@ -1158,8 +1158,9 @@ class InspectorViewModel extends ChangeNotifier {
   Future<void> squash(String key) async {
     final GraphLayout? layout = graph.layout;
     final int? node = layout?.indexOfKey(key);
-    final String short = node == null ? key : graphShortId(layout!, node);
-    await _planSquash(key, GraphSquash(revision: key), GraphSquash(revision: short).command);
+    final String run = _runKey(graph, key);
+    final String shown = run != key || node == null ? run : graphShortId(layout!, node);
+    await _planSquash(key, GraphSquash(revision: run), GraphSquash(revision: shown).command);
   }
 
   /// A drop of whole files whose squash jj would ask a combined description for (Story 10.27, [GraphDrag.combine]):
@@ -1190,7 +1191,9 @@ class InspectorViewModel extends ChangeNotifier {
   /// Saves the squash form: its squash (`jj squash -r`, or a drop's) with [draft] as the edited description; the form
   /// closes once it ran.
   Future<GraphActionResult> saveSquash(String key, InspectorDraft draft) async {
-    final GraphSquash squash = _squashForm?.key == key ? _squashForm!.squash : GraphSquash(revision: key);
+    final GraphSquash squash = _squashForm?.key == key
+        ? _squashForm!.squash
+        : GraphSquash(revision: _runKey(graph, key));
     final GraphActionResult result = await graph.run(
       squash.withEditedDescription(joinMessageParagraphs(paragraphsOf(draft))),
     );
@@ -1900,7 +1903,10 @@ class InspectorViewModel extends ChangeNotifier {
     final bool mutable = node != layout.rootIndex && !layout.isImmutable(node);
     final String changeId = layout.changeIdOf(node);
     final String commitId = layout.commitIdOf(node);
-    final Future<ChangeActions?> previews = mutable ? _previews(changeId) : Future<ChangeActions?>.value();
+    // The verbs run with the card's run key; a divergent change id would make jj refuse every preview.
+    final Future<ChangeActions?> previews = mutable
+        ? _previews(graphRunKey(layout, layout.keyOf(node)))
+        : Future<ChangeActions?>.value();
     final Future<Diff?> summary = _summaryRead(commitId);
     try {
       final ShowEntry entry = await details.show(commitId);
@@ -1988,9 +1994,9 @@ class InspectorViewModel extends ChangeNotifier {
   }
 
   /// The previews, or null when they fail (only Squash's reason reads them).
-  Future<ChangeActions?> _previews(String changeId) async {
+  Future<ChangeActions?> _previews(String revision) async {
     try {
-      return await details.changeActions(changeId);
+      return await details.changeActions(revision);
     } on ZanshinFfiException catch (error) {
       _log.warning('changeActions refused: ${error.code}');
       return null;
@@ -3846,7 +3852,7 @@ List<({String short, String full, int prefix, String? key})> _metaParents(
   if (shown != null) {
     return <({String short, String full, int prefix, String? key})>[
       for (final String id in shown)
-        switch (layout.indexOfKey(id)) {
+        switch (graphShownParentOf(layout, node, id)) {
           final int parent => _parentInLayout(layout, parent),
           null => (short: id.substring(0, math.min(8, id.length)), full: id, prefix: 0, key: null),
         },
@@ -4771,6 +4777,8 @@ class _Actions extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final String short = graphShortId(layout, node);
+    // A divergent @ runs as `@`, and the command shows what runs.
+    final String run = _runKey(model.graph, data.key);
     return Container(
       margin: const EdgeInsets.only(top: 16),
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -4787,8 +4795,8 @@ class _Actions extends StatelessWidget {
           if (!data.immutable)
             _ActionButton(
               strings.inspectorAbandon,
-              GraphAbandon(<String>[data.key]),
-              GraphAbandon(<String>[short]).command,
+              GraphAbandon(<String>[run]),
+              GraphAbandon(<String>[if (run == data.key) short else run]).command,
               graph: model.graph,
               sentence: strings.tipAbandon,
               variant: ZsButtonVariant.danger,
@@ -4813,8 +4821,10 @@ class _ActionVerbs extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final GraphViewModel graph = model.graph;
-    final String key = data.key;
-    final String newCommand = GraphNew(parents: <String>[short]).command;
+    // A divergent @ runs as `@`: jj resolves it after the pre-verb snapshot.
+    final String key = _runKey(graph, data.key);
+    final String shown = key == data.key ? short : key;
+    final String newCommand = GraphNew(parents: <String>[shown]).command;
     // The verbs wrap (`flex-wrap:wrap`, DS kit.css:112); Abandon stays right-aligned beside them.
     final verbs = data.immutable
         ? <Widget>[
@@ -4851,7 +4861,7 @@ class _ActionVerbs extends StatelessWidget {
                 icon: ZI.workingCopyAt,
                 identifier: 'inspector-edit',
               ),
-            _SquashButton(model: model, changeKey: key, short: short),
+            _SquashButton(model: model, changeKey: data.key, short: shown),
           ];
     return Wrap(spacing: 6, runSpacing: 6, children: verbs);
   }
@@ -4931,12 +4941,18 @@ class _SquashButton extends StatelessWidget {
           sentence: strings.tipAbsorb,
           identifier: 'inspector-absorb',
           disabled: absorbDisabled,
-          run: () => unawaited(graph.run(GraphAbsorb(changeKey))),
+          run: () => unawaited(graph.run(GraphAbsorb(_runKey(graph, changeKey)))),
         ),
       ],
     );
   }
 }
+
+/// The id a verb on the card [key] runs with in [graph]'s layout ([graphRunKey]).
+String _runKey(GraphViewModel graph, String key) => switch (graph.layout) {
+  final GraphLayout layout => graphRunKey(layout, key),
+  null => key,
+};
 
 /// An action row button: [label] runs [action] on [graph]; its tooltip is [command] with what it does ([sentence]),
 /// or the reason it is off.

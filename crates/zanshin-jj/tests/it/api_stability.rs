@@ -187,6 +187,7 @@ fn sample_mutation_result() -> zanshin_jj::MutationResult {
         abandoned_change_ids: vec![zanshin_jj::ChangeId(String::new())],
         working_copy_change_id: Some(zanshin_jj::ChangeId(String::new())),
         finish: Some(sample_finish_facts()),
+        skipped_rebases: 1,
     }
 }
 
@@ -400,6 +401,7 @@ fn sample_tag() -> zanshin_jj::Tag {
     zanshin_jj::Tag {
         name: String::new(),
         target: Some(zanshin_jj::ChangeId(String::new())),
+        target_commit_id: Some(zanshin_jj::CommitId(String::new())),
         conflicted: false,
         synced: false,
         kind: zanshin_jj::TagKind::Remote {
@@ -1072,7 +1074,7 @@ fn bookmark_move_and_list_surface_resolves() {
     let move_options = zanshin_jj::BookmarkMoveOptions {
         names: vec!["a".to_owned()],
         from: vec!["@-".to_owned()],
-        to: Some(zanshin_jj::ChangeId(String::new())),
+        to: Some("@-".to_owned()),
     };
     assert_eq!(move_options, move_options.clone());
     _ = zanshin_jj::Repo::bookmark_move
@@ -1271,6 +1273,7 @@ fn workspace_add_update_stale_surface_resolves() {
             abandoned_change_ids: Vec::new(),
             working_copy_change_id: Some(zanshin_jj::ChangeId("w".to_owned())),
             finish: None,
+            skipped_rebases: 0,
         },
         workspace_name: "ws2".to_owned(),
         workspace_root: std::path::PathBuf::from("/ws2"),
@@ -1440,6 +1443,7 @@ fn squash_split_surface_resolves() {
             abandoned_change_ids: Vec::new(),
             working_copy_change_id: Some(id("w")),
             finish: None,
+            skipped_rebases: 0,
         },
         selected_change_id: id("s"),
         remaining_change_id: id("n"),
@@ -1541,6 +1545,7 @@ fn simplify_parents_surface_resolves() {
             abandoned_change_ids: Vec::new(),
             working_copy_change_id: None,
             finish: None,
+            skipped_rebases: 0,
         },
         num_target_commits: 3,
         num_simplified_commits: 1,
@@ -1616,6 +1621,7 @@ fn metaedit_duplicate_fix_surface_resolves() {
             abandoned_change_ids: Vec::new(),
             working_copy_change_id: Some(id("w")),
             finish: None,
+            skipped_rebases: 0,
         },
         num_fixed_commits: 1,
         num_checked_commits: 2,
@@ -2737,6 +2743,12 @@ fn story_9_32_warning_surface_resolves() {
         }
     }
     assert_eq!(EVERY_WARNING_KIND.len(), 84);
+}
+
+/// `Repo::take_warnings`, pinned apart from the warning kinds because their exhaustive match fills
+/// clippy's `too_many_lines` ceiling.
+#[test]
+fn take_warnings_resolves() {
     _ = zanshin_jj::Repo::take_warnings as fn(&mut zanshin_jj::Repo) -> Vec<zanshin_jj::Warning>;
 }
 

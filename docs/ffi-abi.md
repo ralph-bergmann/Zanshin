@@ -305,6 +305,11 @@ operation. A caller must read this flag, not
 compare `new_op_id` against a head it read in an earlier call: a foreign operation may land
 between the two, and a no-op verb then returns that foreign head.
 
+`MutationResult.skipped_rebases` is jj-lib's `num_skipped_rebases` of `zanshin_rebase`: the commits
+left in place because their parents did not change, behind the CLI's "Skipped rebase of {n} commits
+that were already in place." (`cli/src/commands/rebase.rs:630-635` @ v0.48.0), on both paths. It is
+0 for every other verb.
+
 `Payload` has **53** members (Story 9.21 appends `OpShow`, `OpDiffResult` and `OpAbandonResult`; Story 9.12 `OpIntegrateResult`). Two of them — `WatcherEvent` and `Progress` — are
 returned by no exported symbol: they arrive asynchronously through the
 `zanshin_events_register` callback (see *Async events* below). Union member order
@@ -537,6 +542,12 @@ remote name and a cancel token before; Story 9.31 adds `DropActionsRequest`; Sto
 9.50 adds `SelectTreeRequest`; Story 9.21 adds `OpShowRequest` and `OpDiffRequest`; Story 9.12
 adds `OpRestoreRequest` and `OpRevertRequest`; Story 9.10 adds `MovementRequest`).
 
+Wherever a verb takes a change id as a revision argument (resolved by `zanshin-jj`'s
+`op_support::resolve_commit`), the literal `@` is accepted too: the calling workspace's
+working-copy commit, read after the pre-verb snapshot, as in the CLI's revision arguments
+(v0.48.0). A divergent `@`'s card sends it, since its commit id may name the commit the snapshot
+just replaced.
+
 `ChangeIdRef` and `CommitIdRef` are **not** in that count. They are the two
 members of the `RevisionRef` union carried by `InterdiffRequest`'s `from`/`to`,
 so they are nested values, never a buffer root: nothing verifies them
@@ -704,7 +715,7 @@ or no `# Errors` block.
 | `zanshin_op_integrate` | `(uint64_t handle, const char *operation)` | — | `OpIntegrateResult` (see § Operation edits) | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.utf8_error`, `jj.operation_not_found`, `jj.invalid_input`, `jj.config_error`, `jj.jj_lib_error` | 9.12 |
 | `zanshin_bookmark_create` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `BookmarkCreateRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.bookmark_exists`, `jj.bookmark_tracked_remote_exists`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.8 |
 | `zanshin_bookmark_delete` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `BookmarkDeleteRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.8 |
-| `zanshin_bookmark_move` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `BookmarkMoveRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.19 |
+| `zanshin_bookmark_move` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `BookmarkMoveRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.19 |
 | `zanshin_bookmark_advance` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `BookmarkAdvanceRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.19 |
 | `zanshin_bookmark_rename` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `BookmarkRenameRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.bookmark_exists`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.19 |
 | `zanshin_bookmark_set` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `BookmarkSetRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.11 |
@@ -1797,6 +1808,7 @@ An exact name with neither a local nor a remote bookmark warns `jj.bookmark_name
 | Field | Rows | Meaning |
 |-------|------|---------|
 | `target` | all | Change id (reverse-hex) of the target's first present add; ABSENT (null-for-absence) when the target is absent. |
+| `target_commit_id` | all | Full commit hex of the same first present add; ABSENT exactly when `target` is. For a divergent change it names the one commit the ref points at, where `target` names them all. |
 | `conflicted` | all | The target is an unresolved conflict (`!RefTarget::is_resolved`). |
 | `synced` | all | `Local`: every TRACKED remote ref points where the local does (true with none). `Remote`: tracked AND pointing where the local does; untracked → false. |
 | `remote_name` | `Remote` | The remote, never fabricated (absent on a `Remote` row is corruption → `ffi.unknown` in Dart). |
@@ -1844,8 +1856,8 @@ payload above — a `Local` row when the local target is present or the name has
 (`target` ABSENT for the CLI's deleted row), a `Remote` row for every tracked and every untracked
 remote ref — in the same order, sorted by `ui.tag-list-sort-keys` (default `["name"]`; malformed →
 `jj.config_error`). The `git` rows are dropped after collecting, so a local row's `synced` still sees
-the `git` ref. Each `Tag` table carries `name`, `target`, `kind`, `conflicted` and `synced` as a
-`Bookmark` row does, and on a `Remote` row `remote_name` and `tracked`; there are no ahead/behind
+the `git` ref. Each `Tag` table carries `name`, `target`, `target_commit_id`, `kind`, `conflicted`
+and `synced` as a `Bookmark` row does, and on a `Remote` row `remote_name` and `tracked`; there are no ahead/behind
 distances. Dart: `Tag.target` is `String?`, `tracked` sits on `RemoteTag`
 (`packages/zanshin_core/lib/src/ffi/tag.dart`).
 

@@ -1696,7 +1696,7 @@ final class BookmarkMoveCommand extends BookmarkOpsCommand implements HandleScop
   /// Revset texts (`--from`).
   final List<String> from;
 
-  /// jj reverse-hex change id of the target; `null` = `@`.
+  /// Revset text of the target (`--to`), resolving to one commit; `null` = `@`.
   final String? to;
 }
 

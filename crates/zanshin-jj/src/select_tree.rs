@@ -323,7 +323,7 @@ pub(crate) fn select_tree(
         crate::op_support::resolve_or_wc(repo, workspace.workspace_name(), prefixes, options.revision.as_ref())
             .map_err(|e| res(e, options.revision.as_ref()))?;
     let parent_tree = match &options.from {
-        Some(from) => crate::op_support::resolve_commit(repo, prefixes, from)
+        Some(from) => crate::op_support::resolve_commit(repo, workspace.workspace_name(), prefixes, from)
             .map_err(|e| res(e, Some(from)))?
             .tree(),
         None => pollster::block_on(revision.parent_tree(repo.index())).map_err(be)?,

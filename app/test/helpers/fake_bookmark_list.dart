@@ -81,11 +81,19 @@ class FakeBookmarkListSource implements BookmarkListSource {
   }
 }
 
-/// A local row [name] on [target].
-Bookmark localRow(String name, String? target, {bool synced = true, bool conflicted = false}) =>
-    Bookmark(name: name, target: target, kind: const LocalBookmark(), conflicted: conflicted, synced: synced);
+/// A local row [name] on [target]; its commit is [commit], else `c<target>` (the fake's and [bookmarkLayout]'s rule),
+/// as the worker fills it from the same ref target.
+Bookmark localRow(String name, String? target, {bool synced = true, bool conflicted = false, String? commit}) =>
+    Bookmark(
+      name: name,
+      target: target,
+      targetCommitId: target == null ? null : commit ?? 'c$target',
+      kind: const LocalBookmark(),
+      conflicted: conflicted,
+      synced: synced,
+    );
 
-/// A remote row [name]@[remote] on [target].
+/// A remote row [name]@[remote] on [target]; its commit as [localRow]'s.
 Bookmark remoteRow(
   String name,
   String remote,
@@ -94,9 +102,11 @@ Bookmark remoteRow(
   bool synced = true,
   RefDistance? ahead,
   RefDistance? behind,
+  String? commit,
 }) => Bookmark(
   name: name,
   target: target,
+  targetCommitId: target == null ? null : commit ?? 'c$target',
   kind: RemoteBookmark(remote, tracked: tracked, ahead: ahead, behind: behind),
   conflicted: false,
   synced: synced,
@@ -125,7 +135,7 @@ GraphLayout bookmarkLayout(GraphRequest request, {List<String> extra = const <St
 /// The graph, its search, the delete flow and the list over [source] (a [ListModel.tag] for [RefKind.tag]), wired as
 /// the project window wires them; the flow's pushes land in [pushes].
 class BookmarkRig {
-  BookmarkRig(this.source, {GraphLayoutReply? respond, RefKind kind = RefKind.bookmark}) {
+  BookmarkRig(this.source, {GraphLayoutReply? respond, RefKind kind = RefKind.bookmark, FakeBookmarkListSource? tags}) {
     graphSource.respond = respond ?? bookmarkLayout;
     search = GraphSearchController(model: graph, source: FakeGraphSearchSource(), store: store);
     graph.init(graphSource, actions: actions, clock: () => DateTime.utc(2026, 11), revset: search.revset);
@@ -136,8 +146,10 @@ class BookmarkRig {
         return true;
       },
     );
+    // The project wires the bookmark list to the tag list, whose names it checks.
+    tagModel = tags == null ? null : ListModel.tag(tags, search: search, deletes: deletes);
     model = switch (kind) {
-      RefKind.bookmark => ListModel.bookmark(source, search: search, deletes: deletes),
+      RefKind.bookmark => ListModel.bookmark(source, search: search, deletes: deletes, tags: tagModel),
       RefKind.tag => ListModel.tag(source, search: search, deletes: deletes),
     };
   }
@@ -152,8 +164,12 @@ class BookmarkRig {
   late final RefDeleteFlow deletes;
   late final ListModel model;
 
+  /// The tag list a bookmark rig was given tags for.
+  late final ListModel? tagModel;
+
   void dispose() {
     model.dispose();
+    tagModel?.dispose();
     deletes.dispose();
     search.dispose();
     graph.dispose();
