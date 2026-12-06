@@ -141,6 +141,20 @@ pub struct MutationResult {
     /// the CLI's "Skipping {n} revisions that are already hidden."
     /// (`cli/src/commands/abandon.rs:99-105` @ v0.48.0). 0 for every other verb.
     pub skipped_hidden: u32,
+    /// The summary of the operation [`crate::Repo::op_restore`] restored to, as the CLI's
+    /// "Restored to operation: {summary}" line prints it
+    /// (`cli/src/commands/operation/restore.rs:60-66` @ v0.48.0). `None` for every other verb.
+    pub op_summary: Option<OpSummary>,
+}
+
+/// An operation's one-line summary: `templates.op_summary` rendered on it as plain text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpSummary {
+    /// The rendering, without colours or labels.
+    pub text: String,
+    /// Whether the template is jj's default one — no config layer but jj's own defaults sets
+    /// `templates.op_summary`. Its rendering then starts with the 12-character short op id.
+    pub default_template: bool,
 }
 
 /// Errors returned by [`crate::Repo::describe`], [`crate::Repo::new_change`],
@@ -1097,6 +1111,7 @@ pub(crate) fn mutation_result(
         finish: finish.facts.clone().into_option(),
         skipped_rebases: 0,
         skipped_hidden: 0,
+        op_summary: None,
     }
 }
 
@@ -1725,6 +1740,7 @@ pub(crate) fn no_op_result(
         finish: None,
         skipped_rebases: 0,
         skipped_hidden: 0,
+        op_summary: None,
     })
 }
 
@@ -1950,6 +1966,7 @@ where
             finish: None,
             skipped_rebases: 0,
             skipped_hidden: 0,
+            op_summary: None,
         },
     ))
 }

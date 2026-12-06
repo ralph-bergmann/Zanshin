@@ -18,10 +18,12 @@ import 'zs_tooltip.dart';
 /// The operation toast's look (DS components/overlays/Toast.{jsx,prompt.md}; overlays.css:4-22): a 36 px
 /// (`--control-lg`) glass pill — `ZsGlass(fill: strong, blur: regular, radius: radiusPill)`, warn tinted with
 /// `--warn-bg` and edged in `--warn` at 62 %, error the same with `--rem-bg` / `--rem` — padding 0 5 0 15, gap 8;
-/// the warn or error glyph (md, margin-left −3), [message] in `--type-control` `--text` on one line, ellipsized; the
-/// [actions] as 26 px (`--control-sm`) quiet pills, padding 0 13, margin-left 4, 500 `--text` on `--fl-hover` → hover
-/// `--fl-on` → pressed `--fl-press`, each with its command as tooltip; × a 26 px circle, `ZI.close` xs in `--text-dim`,
-/// hover `--fl-hover` / `--text`, pressed `--fl-on`, labelled "Dismiss". Focus rings are `--focus-ring`.
+/// the warn or error glyph (md, margin-left −3), [message] in `--type-control` `--text` on one line, ellipsized (with
+/// [maxLines] above 1 on up to that many lines, line height 1.35, 8 above and below: at least 36 px high, the toast
+/// grows with them); the [actions] as 26 px (`--control-sm`) quiet pills, padding 0 13, margin-left 4, 500 `--text` on
+/// `--fl-hover` → hover `--fl-on` → pressed `--fl-press`, each with its command as tooltip; × a 26 px circle, `ZI.close`
+/// xs in `--text-dim`, hover `--fl-hover` / `--text`, pressed `--fl-on`, labelled "Dismiss". Focus rings are
+/// `--focus-ring`.
 ///
 /// Look only: the host places, times and animates it. [tooltip] shows over the text (a report with several lines).
 /// [actionFocusSkip] keeps the buttons out of Tab (the toast is not in the Tab order while you work; DS
@@ -39,12 +41,16 @@ class ZsToast extends StatefulWidget {
     this.tooltip,
     this.tooltipMono = false,
     this.actionFocusSkip = false,
+    this.maxLines = 1,
     this.identifier,
     super.key,
   });
 
   /// The text, its ids in mono.
   final InlineSpan message;
+
+  /// How many lines of [message] show at most, the rest ellipsized. Above 1 the toast grows with them.
+  final int maxLines;
 
   /// The tone.
   final ZsToastTone tone;
@@ -124,6 +130,7 @@ extension ZsToastActionFocusSkip on ZsToast {
     tooltip: tooltip,
     tooltipMono: tooltipMono,
     actionFocusSkip: skip,
+    maxLines: maxLines,
     identifier: identifier,
     key: key,
   );
@@ -149,34 +156,38 @@ class _ZsToastState extends State<ZsToast> {
       ZsToastTone.warn => ZI.conflict,
       ZsToastTone.error => ZI.alert,
     };
+    final glass = ZsGlass(
+      fill: ZsGlassFill.strong,
+      radius: metrics.radiusPill,
+      // Warn and error are tinted and edged in their tone, so they are noticed; success stays neutral (DS
+      // components/overlays/overlays.css `.zs-toast.is-warn`, `.is-error`).
+      tint: switch (tone) {
+        ZsToastTone.success => null,
+        ZsToastTone.warn => colors.warnBg,
+        ZsToastTone.error => colors.remBg,
+      },
+      border: switch (tone) {
+        ZsToastTone.success => null,
+        ZsToastTone.warn => colors.warn.withValues(alpha: .62),
+        ZsToastTone.error => colors.rem.withValues(alpha: .62),
+      },
+      // `padding:0 5px 0 15px`; the glyph's `margin-left:-3px` (DS components/overlays/overlays.css `.zs-toast`,
+      // `.zs-toast-ic`).
+      padding: EdgeInsets.only(left: glyph == null ? 15 : 12, right: 5),
+      child: _ToastRow(toast: widget, nodes: _nodes, glyph: glyph),
+    );
     return Semantics(
       container: true,
       identifier: widget.identifier,
       liveRegion: tone != ZsToastTone.error,
       role: tone == ZsToastTone.error ? SemanticsRole.alert : null,
       label: message.toPlainText(),
-      child: SizedBox(
-        height: metrics.controlLg,
-        child: ZsGlass(
-          fill: ZsGlassFill.strong,
-          radius: metrics.radiusPill,
-          // Warn and error are tinted and edged in their tone, so they are noticed; success stays neutral (DS
-          // components/overlays/overlays.css:13-14).
-          tint: switch (tone) {
-            ZsToastTone.success => null,
-            ZsToastTone.warn => colors.warnBg,
-            ZsToastTone.error => colors.remBg,
-          },
-          border: switch (tone) {
-            ZsToastTone.success => null,
-            ZsToastTone.warn => colors.warn.withValues(alpha: .62),
-            ZsToastTone.error => colors.rem.withValues(alpha: .62),
-          },
-          // `padding:0 5px 0 15px`; the glyph's `margin-left:-3px` (DS components/overlays/overlays.css:4, :9).
-          padding: EdgeInsets.only(left: glyph == null ? 15 : 12, right: 5),
-          child: _ToastRow(toast: widget, nodes: _nodes, glyph: glyph),
-        ),
-      ),
+      child: widget.maxLines > 1
+          ? ConstrainedBox(
+              constraints: BoxConstraints(minHeight: metrics.controlLg),
+              child: glass,
+            )
+          : SizedBox(height: metrics.controlLg, child: glass),
     );
   }
 }
@@ -195,15 +206,21 @@ class _ToastRow extends StatelessWidget {
     final List<ZsToastAction> actions = toast.actions;
     final String? glyph = this.glyph;
     final String? hover = toast.tooltip;
+    final bool multiline = toast.maxLines > 1;
     Widget text = Text.rich(
       toast.message,
-      style: ZsType.control.copyWith(color: colors.text),
-      maxLines: 1,
+      // `line-height:1.35` (DS components/overlays/overlays.css `.zs-toast.is-multiline`).
+      style: ZsType.control.copyWith(color: colors.text, height: multiline ? 1.35 : null),
+      maxLines: toast.maxLines,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
     );
     if (hover != null) {
       text = ZsTooltip(message: hover, placement: ZsTooltipPlacement.above, mono: toast.tooltipMono, child: text);
+    }
+    if (multiline) {
+      // `margin-block:8px` (DS components/overlays/overlays.css `.zs-toast.is-multiline .zs-toast-t`).
+      text = Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: text);
     }
     return Row(
       mainAxisSize: MainAxisSize.min,

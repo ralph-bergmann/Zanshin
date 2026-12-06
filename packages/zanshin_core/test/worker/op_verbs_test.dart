@@ -157,6 +157,7 @@ void main() {
       final MutationResult result = await handle.opRestore('000000000000');
 
       expect(result.workingCopyChangeId, isNull);
+      expect((result.opSummary, result.opSummaryDefault), ('000000000000 root()', true));
       expect(result.warnings.map((w) => w.code), [ZanshinWarningCode.workspaceNoLongerExists]);
       expect((await handle.opLog(limit: 1)).single.id, result.newOpId);
 

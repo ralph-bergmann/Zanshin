@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import 'package:flutter/rendering.dart' show SemanticsRole;
+import 'package:flutter/rendering.dart' show RenderParagraph, SemanticsRole;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_control_core.dart';
@@ -218,6 +218,48 @@ void main() {
     await tester.pumpWidget(skipping(false));
     final Iterable<bool> afterLift = nodes.map((node) => node.skipTraversal);
     expect(afterLift, <bool>[false, false]);
+  });
+
+  testWidgets('maxLines 2 paints both lines of the message inside a higher toast, its buttons centred; without it the '
+      'toast stays 36 high', (tester) async {
+    const first = 'Skipping 1 revisions that are already hidden.';
+    Future<void> pump({required int maxLines}) => tester.pumpWidget(
+      zsHost(
+        Center(
+          child: ZsToast(
+            message: const TextSpan(text: '$first\nAbandoned ovknlmro'),
+            onDismiss: () {},
+            maxLines: maxLines,
+          ).withActionFocusSkip(true),
+        ),
+        overlay: true,
+        icons: true,
+      ),
+    );
+    final Finder toast = find.byType(ZsToast);
+
+    await pump(maxLines: 2);
+    final Finder text = find.descendant(of: toast, matching: find.byType(RichText)).first;
+    final RenderParagraph paragraph = tester.renderObject(text);
+    expect(paragraph.didExceedMaxLines, isFalse);
+    final List<TextBox> second = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: first.length + 1, extentOffset: paragraph.text.toPlainText().length),
+    );
+    expect(second, isNotEmpty);
+    final Rect pill = tester.getRect(toast);
+    final Offset origin = tester.getTopLeft(text);
+    for (final box in second) {
+      final Rect line = box.toRect().shift(origin);
+      expect(pill.expandToInclude(line), pill, reason: 'the second line lies inside the toast');
+    }
+    expect(pill.height, greaterThan(36));
+    const double space = ZsSurface.borderWidth + 8;
+    expect(origin.dy - pill.top, space);
+    expect(pill.bottom - tester.getBottomLeft(text).dy, space);
+    expect(tester.getCenter(find.byType(ZanshinIcon)).dy, pill.center.dy);
+
+    await pump(maxLines: 1);
+    expect(tester.getSize(toast).height, 36);
   });
 
   testWidgets('a tooltip sits over the text', (tester) async {

@@ -316,6 +316,15 @@ are already hidden, behind the CLI's "Skipping {n} revisions that are already hi
 is hidden, abandon writes nothing ("No revisions to abandon.", `abandon.rs:108-111`): `committed`
 is `false` and `new_op_id` is the head from before the call.
 
+`MutationResult.op_summary` is the summary of the operation `zanshin_op_restore` restored to, on
+both paths: `templates.op_summary` rendered on it as plain text with jj-cli's operation template
+language and the call's `[template-aliases]`, as the CLI prints it after "Restored to operation: "
+(`cli/src/commands/operation/restore.rs:60-66` @ v0.48.0). It is absent for every other verb. A
+`templates.op_summary` that does not parse refuses the restore before anything is written, the
+pre-verb snapshot included (`jj.config_error`, "Failed to parse template: …"). `MutationResult.op_summary_default` is `true`
+when no config layer but jj's own defaults sets `templates.op_summary`; the text then starts with
+the 12-character short op id. It is `false` when `op_summary` is absent.
+
 `Payload` has **53** members (Story 9.21 appends `OpShow`, `OpDiffResult` and `OpAbandonResult`; Story 9.12 `OpIntegrateResult`). Two of them — `WatcherEvent` and `Progress` — are
 returned by no exported symbol: they arrive asynchronously through the
 `zanshin_events_register` callback (see *Async events* below). Union member order
@@ -2566,7 +2575,9 @@ resolve at the head as in § Operation verbs (`jj.operation_not_found` / `jj.inv
   `git_heads` always stay current. `zanshin_undo` / `zanshin_redo` restore with both.
 - **`zanshin_op_restore`** (`OpRestoreRequest { operation, what }`, `operation` REQUIRED — absent
   is `jj.invalid_input` "operation is required", row 4 of the refusal ladder) → `MutationResult`,
-  recorded as `restore to operation <hex>`.
+  recorded as `restore to operation <hex>`. Its `op_summary` is the text of the CLI's "Restored to
+  operation: …" line; a `templates.op_summary` that does not parse is `jj.config_error`, before the
+  pre-verb snapshot.
   **`zanshin_op_revert`** (`OpRevertRequest { operation, what }`, absent `operation` = `@`) →
   `MutationResult`, recorded as `revert operation <hex>`: the operation's parent state is merged
   in three-way against its own, so later work stays and descendants of rewritten commits are
@@ -2589,8 +2600,8 @@ resolve at the head as in § Operation verbs (`jj.operation_not_found` / `jj.inv
   `trunk()` fallback — their warnings and `jj.config_error` refusals) but no pre-verb snapshot and
   no Git import, so its envelope never carries a `precondition`.
 
-Not ported: the status lines "Restored to operation: …" / "Reverted operation: …" (the written
-operation's description names the target). Dart: `RepoHandle.opRestore(operation, {what})`,
+Not ported: the status line "Reverted operation: …" (the written operation's description names the
+target). Dart: `RepoHandle.opRestore(operation, {what})`,
 `opRevert({operation, what})`, `opIntegrate(operation)`; `RestoreWhat`, `OpIntegrateResult`.
 
 ---

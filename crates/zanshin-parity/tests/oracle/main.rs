@@ -612,6 +612,8 @@ parity!(
     init_when_commands_no_colocate => Done,
     init_when_commands_other_command => Done,
     describe_when_commands_trailers => Done,
+    op_restore_custom_summary => Done,
+    op_restore_broken_summary => Refused,
     convert_colocated_when_commands_refs_fault => Refused,
     convert_import_when_commands_refs_fault => Refused,
 );
@@ -639,7 +641,7 @@ fn assert_one_test_per_scenario(tests: &[&str], defined: &[&str]) {
 fn every_scenario_has_a_test() {
     let tests: Vec<&str> = SCENARIO_IDS.iter().map(|(id, _)| *id).collect();
     assert_one_test_per_scenario(&tests, &defined_id_list());
-    assert_eq!(SCENARIO_IDS.len(), 545);
+    assert_eq!(SCENARIO_IDS.len(), 547);
 }
 
 #[test]

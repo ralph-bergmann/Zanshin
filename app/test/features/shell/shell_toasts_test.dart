@@ -413,6 +413,23 @@ void main() {
     expect(toasts.current, isNotNull, reason: 'the hold restarted with the new toast');
   });
 
+  testWidgets('a one-line toast that replaces a two-line one sits at its final place from the start', (tester) async {
+    await pumpShell(tester, reduceMotion: true);
+    toasts.show(_entry('Skipping 1\nAbandoned a', maxLines: 2));
+    await tester.pump();
+    await ms(tester, 400);
+    toasts.show(_entry('Abandoned b'));
+    await tester.pump();
+    await ms(tester, 60);
+    expect(find.byType(ZsToast), findsNWidgets(2), reason: 'the old one still fades');
+    final Finder shown = find.ancestor(of: find.text('Abandoned b'), matching: find.byType(ZsToast));
+    final double during = tester.getRect(shown).bottom;
+
+    await ms(tester, 400);
+    expect(find.byType(ZsToast), findsOneWidget);
+    expect(during, tester.getRect(shown).bottom);
+  });
+
   testWidgets('it enters with a 10 px rise; under reduce motion it only fades', (tester) async {
     await pumpShell(tester);
     toasts.show(_entry('Abandoned a'));
@@ -694,12 +711,14 @@ ShellToastEntry _entry(
   List<String>? undos,
   bool stays = false,
   ShellToastKind? kind,
+  int maxLines = 1,
 }) => ShellToastEntry(
   tone: tone,
   stays: stays,
   kind: kind,
   build: (context, dismiss) => ZsToast(
     tone: tone,
+    maxLines: maxLines,
     message: TextSpan(text: text),
     actions: <ZsToastAction>[
       ZsToastAction(

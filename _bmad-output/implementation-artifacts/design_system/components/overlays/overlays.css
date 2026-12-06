@@ -28,7 +28,7 @@
 .zs-toast-x{flex-shrink:0;width:var(--control-sm);height:var(--control-sm);padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:none;color:var(--text-dim);cursor:default}
 .zs-toast-x:hover{background:var(--fl-hover);color:var(--text)}
 .zs-toast-x:active{background:var(--fl-on);color:var(--text)}
-
+.zs-toast.is-multiline{height:auto;min-height:var(--control-lg);line-height:1.35;white-space:pre-line}.zs-toast.is-multiline .zs-toast-t{margin-block:8px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4}
 /* PeekCard — the one menu material: 13px, --fl-sheen over --fl-bg-solid, --fl-border, --shadow-menu. Opens after --delay-peek (450ms). */
 .zs-peek{width:340px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px 14px 10px;background:var(--fl-sheen),var(--fl-bg-solid);border:1px solid var(--fl-border);border-radius:var(--radius-popover);box-shadow:var(--shadow-menu);color:var(--text);text-align:left;cursor:default}
 .zs-peek-subj{font-size:var(--fs-base);font-weight:600;line-height:1.35;color:var(--text);text-wrap:pretty;white-space:normal}

@@ -228,6 +228,7 @@ mod tests {
                     working_copy_change_id: Some(ChangeId("qpvuntsm".to_owned())),
                     skipped_rebases: 0,
                     skipped_hidden: 0,
+                    op_summary: None,
                 },
                 changed_bookmarks: vec![GitRefUpdate {
                     name: "main".to_owned(),

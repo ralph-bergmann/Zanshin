@@ -90,10 +90,88 @@ fn op_restore_to_an_earlier_operation_restores_its_view() {
     assert_eq!(restored.wc_commit_ids, target.wc_commit_ids);
     assert_eq!(restored.git_refs, before.git_refs, "git refs stay current");
     assert_eq!(restored.git_heads, before.git_heads, "git heads stay current");
+    let summary = result.op_summary.expect("the restored operation's summary");
+    assert!(summary.default_template, "{summary:?}");
+    assert!(summary.text.starts_with(&format!("{} (", &a[..12])), "{summary:?}");
+    assert!(summary.text.contains(") describe commit "), "{summary:?}");
 }
 
-/// `op restore @`: the view is the current one, so — Story 9.40 — no operation and the pre-call
-/// head.
+fn write_repo_config(workspace_root: &Path, toml: &str) {
+    fs::write(workspace_root.join(".jj").join("repo").join("config.toml"), toml).expect("repo config must be writable");
+}
+
+/// A repo `templates.op_summary` renders the summary, with the configured `format_timestamp`;
+/// it is no longer jj's default template.
+#[test]
+fn op_restore_renders_the_configured_op_summary() {
+    test_helpers::pin_test_env();
+    let fx = extract_fixture("tiny-3-commits").unwrap();
+    let mut repo = Repo::open(&fx.path).unwrap();
+    three_describes(&mut repo);
+    write_repo_config(
+        &fx.path,
+        r#"
+[templates]
+op_summary = 'separate(" ", "custom", format_timestamp(self.time().end()), self.description())'
+[template-aliases]
+'format_timestamp(timestamp)' = 'timestamp.format("stamp")'
+"#,
+    );
+
+    let result = repo.op_restore("@--", &[]).unwrap();
+
+    let summary = result.op_summary.expect("the restored operation's summary");
+    assert!(!summary.default_template, "{summary:?}");
+    assert!(summary.text.starts_with("custom stamp describe commit "), "{summary:?}");
+}
+
+/// Only `format_timestamp` overridden: jj's default template, with the overridden time.
+#[test]
+fn op_restore_renders_the_default_op_summary_with_the_configured_format_timestamp() {
+    test_helpers::pin_test_env();
+    let fx = extract_fixture("tiny-3-commits").unwrap();
+    let mut repo = Repo::open(&fx.path).unwrap();
+    let [a, ..] = three_describes(&mut repo);
+    write_repo_config(
+        &fx.path,
+        "[template-aliases]\n'format_timestamp(timestamp)' = 'timestamp.format(\"stamp\")'\n",
+    );
+
+    let result = repo.op_restore("@--", &[]).unwrap();
+
+    let summary = result.op_summary.expect("the restored operation's summary");
+    assert!(summary.default_template, "{summary:?}");
+    let expected = format!("{} (stamp) describe commit ", &a[..12]);
+    assert!(summary.text.starts_with(&expected), "{summary:?}");
+}
+
+/// A `templates.op_summary` that does not parse, or is no string, refuses the restore with the
+/// CLI's text before the pre-verb snapshot: a changed file in the working copy is not recorded.
+#[test]
+fn op_restore_with_a_broken_op_summary_refuses_before_the_snapshot() {
+    test_helpers::pin_test_env();
+    let fx = extract_fixture("tiny-3-commits").unwrap();
+    let mut repo = Repo::open(&fx.path).unwrap();
+    three_describes(&mut repo);
+    fs::write(fx.path.join("unsnapshotted.txt"), "x\n").unwrap();
+    let heads = op_heads(&fx.path);
+
+    for (value, text) in [
+        ("'self.id('", "Failed to parse template: "),
+        ("1", "Invalid type or value for templates.op_summary"),
+    ] {
+        write_repo_config(&fx.path, &format!("templates.op_summary = {value}\n"));
+        let err = repo.op_restore("@--", &[]).expect_err("the template is refused");
+        assert!(
+            matches!(&err, MutateError::Config { reason, .. } if reason.starts_with(text)),
+            "{err:?}"
+        );
+        assert_eq!(op_heads(&fx.path), heads, "nothing written");
+    }
+}
+
+/// `op restore @`: the view is the current one, so no operation and the pre-call head, with the
+/// summary the CLI prints before "Nothing changed.".
 #[test]
 fn op_restore_of_the_current_operation_writes_nothing() {
     test_helpers::pin_test_env();
@@ -106,6 +184,9 @@ fn op_restore_of_the_current_operation_writes_nothing() {
 
     assert_eq!(result.new_op_id.0, c);
     assert_eq!(repo.op_log(None).unwrap().len(), before, "nothing written");
+    let summary = result.op_summary.expect("the operation's summary");
+    assert!(summary.default_template, "{summary:?}");
+    assert!(summary.text.starts_with(&format!("{} (", &c[..12])), "{summary:?}");
 }
 
 /// Every file of the working copy at `root` (`.jj` / `.git` left out), with its content.
@@ -154,6 +235,11 @@ fn op_restore_to_the_root_operation_writes_its_view() {
     assert_eq!(
         result.working_copy_change_id, None,
         "the root view records no working copy"
+    );
+    let summary = result.op_summary.expect("the root operation's summary");
+    assert_eq!(
+        (summary.text.as_str(), summary.default_template),
+        ("000000000000 root()", true)
     );
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert_eq!(warnings[0].kind, WarningKind::WorkspaceNoLongerExists);

@@ -2591,7 +2591,9 @@ ZanshinBuf *zanshin_op_abandon(uint64_t handle, const char *operation);
  * described `restore to operation <hex>`. A restored view equal to the current one writes no
  * operation and `new_op_id` is the head the verb started from (Story 9.40). A view without this
  * workspace's working-copy commit (the root operation's) leaves `working_copy_change_id` ABSENT
- * and warns `jj.workspace_no_longer_exists`.
+ * and warns `jj.workspace_no_longer_exists`. `op_summary` is the summary of the operation
+ * restored to, what the CLI prints after "Restored to operation: ", also when nothing is written;
+ * `op_summary_default` says whether jj's default `templates.op_summary` rendered it.
  *
  * # Errors
  * - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
@@ -2602,8 +2604,10 @@ ZanshinBuf *zanshin_op_abandon(uint64_t handle, const char *operation);
  * - `jj.operation_not_found` — no operation matches the id prefix; jj-lib's text in `context`.
  * - `jj.invalid_input` — the expression is no valid prefix, ambiguous, or resolves to no or
  *   several operations (with the CLI's hint naming them); jj-lib's text in `context`.
- * - `jj.config_error` — the effective config no longer reads, the pre-verb snapshot found a
- *   value wrongly typed, or the finish's immutable set does not resolve.
+ * - `jj.config_error` — the effective config no longer reads; the `op_summary` template is not a
+ *   string or does not parse ("Failed to parse template: …"), refused before the pre-verb
+ *   snapshot; the snapshot found a value wrongly typed; or the finish's immutable set does not
+ *   resolve.
  * - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
  * - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
  *

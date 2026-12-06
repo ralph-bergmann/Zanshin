@@ -2050,9 +2050,9 @@ class _CardStatesModel extends ChangeNotifier {
   }
 }
 
-/// "Toast / Tones" (Story 10.23): a success with Undo, one with a warning clause, a refusal (warn) and a failure with
-/// Retry, then the live host — Replay shows the next of them through a `ShellToastView`, with its motion and hold; the
-/// warning clause and the failure stay and stack.
+/// "Toast / Tones": a success with Undo, one with a warning clause, a refusal (warn), a failure with Retry and a success
+/// of two lines, then the live host — Replay shows the next of them through a `ShellToastView`, with its motion and
+/// hold; the warning clause and the failure stay and stack.
 class _Toasts extends StatelessWidget {
   const _Toasts({required this.viewModelFactory});
 
@@ -2070,7 +2070,7 @@ class _Toasts extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 16,
             children: <Widget>[
-              for (var i = 0; i < 4; i++) Builder(builder: (context) => _toastSample(context, i, () {})),
+              for (var i = 0; i < 5; i++) Builder(builder: (context) => _toastSample(context, i, () {})),
               ZsButton(label: 'Replay', identifier: 'toast-replay', onPressed: model.replay),
               // Room for the stack: the header, three stacked toasts and the slot.
               SizedBox(
@@ -2108,9 +2108,13 @@ class _ToastsModel extends ChangeNotifier {
     final int i = _next++;
     toasts.show(
       ShellToastEntry(
-        tone: const <ZsToastTone>[ZsToastTone.success, ZsToastTone.success, ZsToastTone.warn, ZsToastTone.error][i % 4],
+        tone: switch (i % 5) {
+          2 => ZsToastTone.warn,
+          3 => ZsToastTone.error,
+          _ => ZsToastTone.success,
+        },
         // The warning clause stays, as the error does: they stack above the slot.
-        stays: i % 4 == 1,
+        stays: i % 5 == 1,
         build: (context, dismiss) => _toastSample(context, i, dismiss),
       ),
     );
@@ -2128,16 +2132,9 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
     cmd: 'jj undo',
     onPressed: dismiss,
   );
-  return switch (i % 4) {
+  return switch (i % 5) {
     0 => ZsToast(
-      message: TextSpan(
-        children: <InlineSpan>[
-          const TextSpan(text: 'Squashed '),
-          _toastId(colors, bold: 'ov', rest: 'knlmro'),
-          const TextSpan(text: ' into '),
-          _toastId(colors, bold: 'vr', rest: 'uxwmqv'),
-        ],
-      ),
+      message: _squashed(colors),
       actions: <ZsToastAction>[undo],
       onDismiss: dismiss,
     ),
@@ -2151,7 +2148,7 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
       message: const TextSpan(text: 'Commit 1234abcd is immutable'),
       onDismiss: dismiss,
     ),
-    _ => ZsToast(
+    3 => ZsToast(
       tone: ZsToastTone.error,
       message: const TextSpan(text: 'Updating the working copy failed — jj.io_error'),
       actions: <ZsToastAction>[
@@ -2162,6 +2159,12 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
           onPressed: dismiss,
         ),
       ],
+      onDismiss: dismiss,
+    ),
+    _ => ZsToast(
+      message: _abandonedAfterSkipping(colors),
+      maxLines: 2,
+      actions: <ZsToastAction>[undo],
       onDismiss: dismiss,
     ),
   };
@@ -2181,6 +2184,16 @@ InlineSpan _toastId(ZsColors colors, {required String bold, required String rest
   ],
 );
 
+/// The message of the plain success sample toast.
+InlineSpan _squashed(ZsColors colors) => TextSpan(
+  children: <InlineSpan>[
+    const TextSpan(text: 'Squashed '),
+    _toastId(colors, bold: 'ov', rest: 'knlmro'),
+    const TextSpan(text: ' into '),
+    _toastId(colors, bold: 'vr', rest: 'uxwmqv'),
+  ],
+);
+
 /// The message of the sample toast with a warning clause.
 InlineSpan _abandonedWithWarning(ZsColors colors) => toastWithWarnings(
   colors,
@@ -2192,6 +2205,14 @@ InlineSpan _abandonedWithWarning(ZsColors colors) => toastWithWarnings(
   ),
   const <ZanshinWarning>[
     ZanshinWarning(code: 'jj.identity_missing', message: 'Name and email not configured.'),
+  ],
+);
+
+/// The message of the sample toast with two lines.
+InlineSpan _abandonedAfterSkipping(ZsColors colors) => TextSpan(
+  children: <InlineSpan>[
+    const TextSpan(text: 'Skipping 1 revisions that are already hidden.\nAbandoned '),
+    _toastId(colors, bold: 'ov', rest: 'knlmro'),
   ],
 );
 

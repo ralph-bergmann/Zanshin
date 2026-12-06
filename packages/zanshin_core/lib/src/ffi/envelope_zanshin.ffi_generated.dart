@@ -17628,9 +17628,19 @@ class MutationResult {
   ///  "Skipping {n} revisions that are already hidden."; 0 for every other verb.
   int get skippedHidden => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 18, 0);
 
+  ///  The summary of the operation `zanshin_op_restore` restored to — `templates.op_summary`
+  ///  rendered on it as plain text, what the CLI prints after "Restored to operation: ". ABSENT
+  ///  for every other verb.
+  String? get opSummary => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 20);
+
+  ///  Whether `op_summary` comes from jj's default template (no config layer but jj's defaults
+  ///  sets `templates.op_summary`); its text then starts with the 12-character short op id.
+  ///  false when `op_summary` is ABSENT.
+  bool get opSummaryDefault => const fb.BoolReader().vTableGet(_bc, _bcOffset, 22, false);
+
   @override
   String toString() {
-    return 'MutationResult{newOpId: ${newOpId}, newChangeIds: ${newChangeIds}, abandonedChangeIds: ${abandonedChangeIds}, workingCopyChangeId: ${workingCopyChangeId}, finish: ${finish}, committed: ${committed}, skippedRebases: ${skippedRebases}, skippedHidden: ${skippedHidden}}';
+    return 'MutationResult{newOpId: ${newOpId}, newChangeIds: ${newChangeIds}, abandonedChangeIds: ${abandonedChangeIds}, workingCopyChangeId: ${workingCopyChangeId}, finish: ${finish}, committed: ${committed}, skippedRebases: ${skippedRebases}, skippedHidden: ${skippedHidden}, opSummary: ${opSummary}, opSummaryDefault: ${opSummaryDefault}}';
   }
 }
 
@@ -17647,7 +17657,7 @@ class MutationResultBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(8);
+    fbBuilder.startTable(10);
   }
 
   int addNewOpIdOffset(int? offset) {
@@ -17690,6 +17700,16 @@ class MutationResultBuilder {
     return fbBuilder.offset;
   }
 
+  int addOpSummaryOffset(int? offset) {
+    fbBuilder.addOffset(8, offset);
+    return fbBuilder.offset;
+  }
+
+  int addOpSummaryDefault(bool? opSummaryDefault) {
+    fbBuilder.addBool(9, opSummaryDefault);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -17704,6 +17724,8 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
   final bool? _committed;
   final int? _skippedRebases;
   final int? _skippedHidden;
+  final String? _opSummary;
+  final bool? _opSummaryDefault;
 
   MutationResultObjectBuilder({
     String? newOpId,
@@ -17714,6 +17736,8 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
     bool? committed,
     int? skippedRebases,
     int? skippedHidden,
+    String? opSummary,
+    bool? opSummaryDefault,
   }) : _newOpId = newOpId,
        _newChangeIds = newChangeIds,
        _abandonedChangeIds = abandonedChangeIds,
@@ -17721,7 +17745,9 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
        _finish = finish,
        _committed = committed,
        _skippedRebases = skippedRebases,
-       _skippedHidden = skippedHidden;
+       _skippedHidden = skippedHidden,
+       _opSummary = opSummary,
+       _opSummaryDefault = opSummaryDefault;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -17737,7 +17763,8 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
         ? null
         : fbBuilder.writeString(_workingCopyChangeId!);
     final int? finishOffset = _finish?.getOrCreateOffset(fbBuilder);
-    fbBuilder.startTable(8);
+    final int? opSummaryOffset = _opSummary == null ? null : fbBuilder.writeString(_opSummary!);
+    fbBuilder.startTable(10);
     fbBuilder.addOffset(0, newOpIdOffset);
     fbBuilder.addOffset(1, newChangeIdsOffset);
     fbBuilder.addOffset(2, abandonedChangeIdsOffset);
@@ -17746,6 +17773,8 @@ class MutationResultObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addBool(5, _committed);
     fbBuilder.addUint32(6, _skippedRebases);
     fbBuilder.addUint32(7, _skippedHidden);
+    fbBuilder.addOffset(8, opSummaryOffset);
+    fbBuilder.addBool(9, _opSummaryDefault);
     return fbBuilder.endTable();
   }
 

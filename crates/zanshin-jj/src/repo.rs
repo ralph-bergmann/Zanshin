@@ -439,7 +439,9 @@ impl Repo {
     /// 2. The CLI's start-up environment ([`crate::snapshot::CommandEnv`]: the fileset and
     ///    revset alias tables, the `immutable_heads()` parse) is built — BEFORE the lock, as
     ///    `workspace_helper_with_stats` builds it (`cli_util.rs:478`), so a bad
-    ///    `immutable_heads()` alias refuses without waiting and writes nothing.
+    ///    `immutable_heads()` alias refuses without waiting and writes nothing. For `op restore`,
+    ///    the one verb that renders `templates.op_summary`, that template is parsed here too: the
+    ///    CLI refuses a broken one before its snapshot (`cli_util.rs:2146` @ v0.48.0).
     /// 3. Colocated workspaces take jj's `git_import_export.lock` (blocking), then the head is
     ///    loaded, the snapshot config is read — the snapshot knobs (`snapshot.auto-track`, the
     ///    ignore files, `snapshot.max-new-file-size`) and, colocated, the Git import options, so
@@ -472,6 +474,10 @@ impl Repo {
         warn_stats: bool,
     ) -> Result<crate::snapshot::VerbContext, crate::PreconditionError> {
         let (config, colocated, env) = self.start_call(command)?;
+        if command == cli_command::OPERATION_RESTORE {
+            crate::template::Templates::new(&config, &env.immutable, &env.template_startup, &self.workspace)
+                .parse_op_summary(self.workspace.repo_loader(), None)?;
+        }
         let mut report = crate::Precondition::default();
         let result = crate::snapshot::run(
             &mut self.workspace,
@@ -1902,14 +1908,18 @@ impl Repo {
     /// flag absent — both. `git_refs` / `git_heads` stay current. Committed as
     /// `restore to operation <hex>` — or, when the restored view equals the current one, no
     /// operation and the pre-call head op id (Story 9.40). See `op_log::op_restore` for the step.
+    /// The result carries the target's summary ([`crate::MutationResult::op_summary`]).
     ///
     /// # Errors
     ///
     /// - [`crate::MutateError::OperationNotFound`] — no operation matches the id prefix.
     /// - [`crate::MutateError::InvalidInput`] — the expression is no valid prefix, is ambiguous,
     ///   or resolves to no or several operations (with the CLI's hint naming them).
-    /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed (Story 9.26).
-    /// - [`crate::MutateError::Config`] — the finish's immutable set does not resolve.
+    /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed, other than on a
+    ///   config fault.
+    /// - [`crate::MutateError::Config`] — `templates.op_summary` is not a string or does not
+    ///   parse, before anything is written; any other config fault of the start-up or the pre-verb
+    ///   snapshot; or the finish's immutable set does not resolve.
     /// - [`crate::MutateError::Backend`] — an underlying jj-lib failure.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn op_restore(
@@ -1919,6 +1929,12 @@ impl Repo {
     ) -> Result<crate::MutationResult, crate::MutateError> {
         self.with_verb(cli_command::OPERATION_RESTORE, |repo, ctx| {
             crate::op_log::op_restore(repo.workspace_mut(), ctx, operation, what)
+        })
+        .map_err(|e| match e {
+            crate::MutateError::Precondition(crate::PreconditionError::Config { reason, hints }) => {
+                crate::MutateError::Config { reason, hints }
+            }
+            other => other,
         })
     }
 
@@ -1940,7 +1956,8 @@ impl Repo {
     /// - [`crate::MutateError::InvalidInput`] — "Cannot revert root operation", "Cannot revert a
     ///   merge operation" (nothing written by the verb), or an operation expression as in
     ///   [`Repo::op_restore`].
-    /// - Every other error of [`Repo::op_restore`].
+    /// - Every other error of [`Repo::op_restore`], but `templates.op_summary` is not read and a
+    ///   config fault of the pre-verb snapshot is a [`crate::MutateError::Precondition`].
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn op_revert(
         &mut self,

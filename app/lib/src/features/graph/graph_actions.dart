@@ -793,7 +793,7 @@ final class GraphOpRestore extends GraphAction {
   /// Restores the repository to [op].
   const GraphOpRestore(this.op);
 
-  /// The operation, as the op log lists it: its toast shows the CLI's summary of it.
+  /// The operation, as the op log lists it. Its toast shows the summary in the result ([MutationResult.opSummary]).
   final Operation op;
 
   /// The operation id, as jj's 12-hex short id.

@@ -2313,6 +2313,14 @@ table MutationResult {
   /// The targets `zanshin_abandon` left alone because they were already hidden — the CLI's
   /// "Skipping {n} revisions that are already hidden."; 0 for every other verb.
   skipped_hidden: uint;
+  /// The summary of the operation `zanshin_op_restore` restored to — `templates.op_summary`
+  /// rendered on it as plain text, what the CLI prints after "Restored to operation: ". ABSENT
+  /// for every other verb.
+  op_summary: string;
+  /// Whether `op_summary` comes from jj's default template (no config layer but jj's defaults
+  /// sets `templates.op_summary`); its text then starts with the 12-character short op id.
+  /// false when `op_summary` is ABSENT.
+  op_summary_default: bool;
 }
 
 /// The refs the colocated Git export could not write while the CLI finished a transaction

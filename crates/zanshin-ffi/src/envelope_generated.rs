@@ -30797,6 +30797,8 @@ pub mod zanshin {
             pub const VT_COMMITTED: ::flatbuffers::VOffsetT = 14;
             pub const VT_SKIPPED_REBASES: ::flatbuffers::VOffsetT = 16;
             pub const VT_SKIPPED_HIDDEN: ::flatbuffers::VOffsetT = 18;
+            pub const VT_OP_SUMMARY: ::flatbuffers::VOffsetT = 20;
+            pub const VT_OP_SUMMARY_DEFAULT: ::flatbuffers::VOffsetT = 22;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -30808,6 +30810,9 @@ pub mod zanshin {
                 args: &'args MutationResultArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<MutationResult<'bldr>> {
                 let mut builder = MutationResultBuilder::new(_fbb);
+                if let Some(x) = args.op_summary {
+                    builder.add_op_summary(x);
+                }
                 builder.add_skipped_hidden(args.skipped_hidden);
                 builder.add_skipped_rebases(args.skipped_rebases);
                 if let Some(x) = args.finish {
@@ -30825,6 +30830,7 @@ pub mod zanshin {
                 if let Some(x) = args.new_op_id {
                     builder.add_new_op_id(x);
                 }
+                builder.add_op_summary_default(args.op_summary_default);
                 builder.add_committed(args.committed);
                 builder.finish()
             }
@@ -30934,6 +30940,33 @@ pub mod zanshin {
                         .unwrap()
                 }
             }
+            /// The summary of the operation `zanshin_op_restore` restored to — `templates.op_summary`
+            /// rendered on it as plain text, what the CLI prints after "Restored to operation: ". ABSENT
+            /// for every other verb.
+            #[inline]
+            pub fn op_summary(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(MutationResult::VT_OP_SUMMARY, None)
+                }
+            }
+            /// Whether `op_summary` comes from jj's default template (no config layer but jj's defaults
+            /// sets `templates.op_summary`); its text then starts with the 12-character short op id.
+            /// false when `op_summary` is ABSENT.
+            #[inline]
+            pub fn op_summary_default(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(MutationResult::VT_OP_SUMMARY_DEFAULT, Some(false))
+                        .unwrap()
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for MutationResult<'_> {
@@ -30951,6 +30984,8 @@ pub mod zanshin {
      .visit_field::<bool>("committed", Self::VT_COMMITTED, false)?
      .visit_field::<u32>("skipped_rebases", Self::VT_SKIPPED_REBASES, false)?
      .visit_field::<u32>("skipped_hidden", Self::VT_SKIPPED_HIDDEN, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("op_summary", Self::VT_OP_SUMMARY, false)?
+     .visit_field::<bool>("op_summary_default", Self::VT_OP_SUMMARY_DEFAULT, false)?
      .finish();
                 Ok(())
             }
@@ -30966,6 +31001,8 @@ pub mod zanshin {
             pub committed: bool,
             pub skipped_rebases: u32,
             pub skipped_hidden: u32,
+            pub op_summary: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub op_summary_default: bool,
         }
         impl<'a> Default for MutationResultArgs<'a> {
             #[inline]
@@ -30979,6 +31016,8 @@ pub mod zanshin {
                     committed: false,
                     skipped_rebases: 0,
                     skipped_hidden: 0,
+                    op_summary: None,
+                    op_summary_default: false,
                 }
             }
         }
@@ -31043,6 +31082,16 @@ pub mod zanshin {
                     .push_slot::<u32>(MutationResult::VT_SKIPPED_HIDDEN, skipped_hidden, 0);
             }
             #[inline]
+            pub fn add_op_summary(&mut self, op_summary: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(MutationResult::VT_OP_SUMMARY, op_summary);
+            }
+            #[inline]
+            pub fn add_op_summary_default(&mut self, op_summary_default: bool) {
+                self.fbb_
+                    .push_slot::<bool>(MutationResult::VT_OP_SUMMARY_DEFAULT, op_summary_default, false);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> MutationResultBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 MutationResultBuilder {
@@ -31068,6 +31117,8 @@ pub mod zanshin {
                 ds.field("committed", &self.committed());
                 ds.field("skipped_rebases", &self.skipped_rebases());
                 ds.field("skipped_hidden", &self.skipped_hidden());
+                ds.field("op_summary", &self.op_summary());
+                ds.field("op_summary_default", &self.op_summary_default());
                 ds.finish()
             }
         }

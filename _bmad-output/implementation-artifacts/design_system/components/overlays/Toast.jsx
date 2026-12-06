@@ -5,9 +5,10 @@ import { Icon } from "../brand/Icon.jsx";
 // tone: success (default — past tense + Undo, 6.5s, neutral) · warn (refused, 6.5s; or done with jj warnings, stays) · error (failed — action
 // Retry, stays). warn and error take their colour as a tint and an edge (sync #35). Toasts that stay pile up in .zs-toasts, the newest
 // lowest; success and refusals keep one slot below it (replaced → the old fades in place, the new rises in). closing → slides down and fades.
-export function Toast({ children, tone = "success", onUndo, undoLabel = "Undo", action, onClose, closing = false, replaced = false, className = "", style }) {
+// multiline → a report of several lines: the pill grows with them.
+export function Toast({ children, tone = "success", multiline = false, onUndo, undoLabel = "Undo", action, onClose, closing = false, replaced = false, className = "", style }) {
   const icon = tone === "warn" ? "conflict" : tone === "error" ? "alert" : null;
-  const cls = ["zs-toast", tone !== "success" && "is-" + tone, closing && "is-closing", replaced && "is-replaced", className].filter(Boolean).join(" ");
+  const cls = ["zs-toast", tone !== "success" && "is-" + tone, multiline && "is-multiline", closing && "is-closing", replaced && "is-replaced", className].filter(Boolean).join(" ");
   return (
     <div role={tone === "error" ? "alert" : "status"} className={cls} style={style}>
       {icon && <span className="zs-toast-ic"><Icon name={icon} size="md" /></span>}

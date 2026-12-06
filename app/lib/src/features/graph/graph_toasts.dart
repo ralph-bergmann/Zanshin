@@ -289,6 +289,7 @@ ShellToastEntry _successEntry(
     final bool redo = identical(model.redoable, outcome);
     return ZsToast(
       message: toastWithWarnings(colors, text, warnings),
+      maxLines: _maxLines(outcome, text),
       actions: <ZsToastAction>[
         if (undo)
           ZsToastAction(
@@ -318,6 +319,13 @@ ShellToastEntry _successEntry(
     );
   },
 );
+
+/// The lines [outcome]'s toast shows of its [text], at most four: abandon's Skipping line and a user's `op_summary` put
+/// what was done on several; every other toast has one.
+int _maxLines(GraphOutcome outcome, InlineSpan text) =>
+    outcome.undoable && (outcome.action is GraphAbandon || outcome.action is GraphOpRestore)
+    ? math.min('\n'.allMatches(text.toPlainText()).length + 1, 4)
+    : 1;
 
 /// jj's refusal [error] as the warn toast shows it: its text — a multi-line one (a caret diagram) in mono, so its
 /// columns line up — then its hints, one per line.
@@ -388,20 +396,27 @@ InlineSpan _noOpText(AppLocalizations strings, ZsColors colors, GraphOutcome out
     GraphRebase() when skipped > 0 => TextSpan(
       text: 'Skipped rebase of $skipped commits that were already in place.', // l10n-ignore: jj's own words
     ),
-    GraphAbandon() when hidden > 0 => TextSpan(
-      text: 'Skipping $hidden revisions that are already hidden.', // l10n-ignore: jj's own words
-    ),
+    GraphAbandon() when hidden > 0 => _skippingHidden(hidden),
     GraphOpRestore() => _text(strings, colors, outcome, layout),
     _ => null,
   };
   final String words = _noOpWords[action.runtimeType] ?? _nothingChanged;
-  return TextSpan(
-    children: <InlineSpan>[
-      if (first != null) ...<InlineSpan>[first, const TextSpan(text: '\n')], // l10n-ignore: the CLI's line break
-      TextSpan(text: words),
-    ],
-  );
+  return _lines(first, TextSpan(text: words));
 }
+
+/// Abandon's line for the [hidden] targets it left alone because they were already hidden (abandon.rs:99-105
+/// @ v0.48.0), printed before the abandon itself.
+InlineSpan _skippingHidden(int hidden) => TextSpan(
+  text: 'Skipping $hidden revisions that are already hidden.', // l10n-ignore: jj's own words
+);
+
+/// [first] on a line before [rest], or [rest] alone.
+InlineSpan _lines(InlineSpan? first, InlineSpan rest) => TextSpan(
+  children: <InlineSpan>[
+    if (first != null) ...<InlineSpan>[first, const TextSpan(text: '\n')], // l10n-ignore: the CLI's line break
+    rest,
+  ],
+);
 
 /// What [outcome]'s verb did, from its action's fields and jj's result.
 // WHY: exhaustive switch over a sealed type: one case per subtype keeps the compile-time check.
@@ -430,7 +445,9 @@ InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome
     // Never an outcome's own action, only what a GraphUndo undid.
     GraphEdit() || GraphDescribe() || GraphLoggedOperation() => null,
   };
-  return said == null ? const TextSpan() : toastSpan(said.message, said.parts);
+  final InlineSpan done = said == null ? const TextSpan() : toastSpan(said.message, said.parts);
+  final int hidden = outcome.result?.skippedHidden ?? 0;
+  return outcome.action is GraphAbandon && hidden > 0 ? _lines(_skippingHidden(hidden), done) : done;
 }
 
 /// A toast's message with its slots, and the spans that fill them.
@@ -633,31 +650,20 @@ class _OutcomeText {
       case GraphRedo(:final GraphAction of):
         message = strings.toastRedid(s0);
         parts = <InlineSpan>[toastMono(colors, _shortIds(of.command, layout))];
-      case GraphOpRestore(:final Operation op, :final String operation):
-        message = 'Restored to operation: $s0$s1'; // l10n-ignore: jj's own words (`jj op restore`)
-        parts = <InlineSpan>[toastMono(colors, operation), TextSpan(text: _opSummaryAfterId(op))];
+      case GraphOpRestore(:final String operation):
+        // jj's own template starts with the short id, which keeps the id style; a user's template is plain text.
+        final String? summary = result?.opSummary;
+        final bool idFirst = summary == null || (result!.opSummaryDefault && summary.startsWith(operation));
+        message = 'Restored to operation: ${idFirst ? '$s0$s1' : s0}'; // l10n-ignore: jj's own words (`jj op restore`)
+        parts = idFirst
+            ? <InlineSpan>[toastMono(colors, operation), TextSpan(text: summary?.substring(operation.length))]
+            // A template may end its line itself, as jj's `builtin_op_log_oneline` does; the toast has no line after it.
+            : <InlineSpan>[TextSpan(text: summary.replaceFirst(RegExp(r'[\r\n]+$'), ''))];
       default:
         return null;
     }
     return (message: message, parts: parts);
   }
-}
-
-/// What jj's default `op_summary` (cli/src/config/templates.toml @ v0.48.0) prints after [op]'s short id: `root()`
-/// for the root operation, else its end time as `format_timestamp` writes it in local time, then the first line of
-/// its description; each part after a space, an empty one left out (`separate(" ", …)`).
-// shortcut: the user's `templates.op_summary` and `format_timestamp` overrides are not honoured, render the summary
-// through zanshin-jj's template engine when a user asks for them.
-String _opSummaryAfterId(Operation op) {
-  final end = DateTime.fromMillisecondsSinceEpoch(op.timestampMillis);
-  String pad(int value, [int width = 2]) => value.toString().padLeft(width, '0');
-  final when = op.rootOp
-      ? 'root()' // l10n-ignore: jj's own words
-      : '(${pad(end.year, 4)}-${pad(end.month)}-${pad(end.day)} ${pad(end.hour)}:${pad(end.minute)}:${pad(end.second)})';
-  return <String>[
-    when,
-    op.description.split(RegExp(r'\r?\n')).first,
-  ].where((part) => part.isNotEmpty).map((p) => ' $p').join();
 }
 
 /// A full change id: jj's 32 letters k–z.

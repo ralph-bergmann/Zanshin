@@ -125,7 +125,7 @@ pub use hunks::{
 };
 pub use metaedit::MetaeditOptions;
 pub use movement::{Direction, MovementOptions, MovementTarget, MovementTargets};
-pub use mutate::{AbsorbResult, MutateError, MutationResult, SkippedPath};
+pub use mutate::{AbsorbResult, MutateError, MutationResult, OpSummary, SkippedPath};
 pub use op_diff::{
     OpChangedCommit, OpCommitsDiff, OpDiff, OpRefChange, OpRefTarget, OpRemoteRefChange, OpWorkingCopyChange,
 };

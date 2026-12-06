@@ -40,6 +40,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use jj_cli::commit_templater::CommitTemplateLanguage;
+use jj_cli::operation_templater::{OperationTemplateLanguage, OperationTemplateLanguageExtension};
 use jj_cli::template_builder;
 use jj_cli::templater::TemplateRenderer;
 use jj_lib::commit::Commit;
@@ -47,15 +48,17 @@ use jj_lib::commit_builder::DetachedCommitBuilder;
 use jj_lib::config::StackedConfig;
 use jj_lib::conflicts::ConflictMarkerStyle;
 use jj_lib::id_prefix::IdPrefixContext;
+use jj_lib::op_store::OperationId;
+use jj_lib::operation::Operation;
 use jj_lib::ref_name::{WorkspaceName, WorkspaceNameBuf};
-use jj_lib::repo::Repo as JjRepo;
+use jj_lib::repo::{ReadonlyRepo, Repo as JjRepo, RepoLoader};
 use jj_lib::revset::{RevsetExtensions, RevsetWorkspaceContext, UserRevsetExpression};
-use jj_lib::template_parser::{TemplateAliasParser, TemplateAliasesMap, TemplateDiagnostics};
+use jj_lib::template_parser::{TemplateAliasParser, TemplateAliasesMap, TemplateDiagnostics, TemplateParseError};
 use jj_lib::trailer::{parse_description_trailers, parse_trailers, Trailer};
 use jj_lib::ui_path::RepoPathUiConverter;
 use jj_lib::workspace::Workspace;
 
-use crate::mutate::{be, cfg, cfg_text, MutateError};
+use crate::mutate::{be, cfg, cfg_text, MutateError, OpSummary};
 use crate::op_support::{apply_trailers, cleanup_description_lines, complete_newline};
 use crate::revset::RevsetConfig;
 use crate::warning::{self, Load, WarningKind, Warnings};
@@ -248,16 +251,8 @@ impl<'c> Templates<'c> {
             &[] as &[Box<dyn jj_cli::commit_templater::CommitTemplateLanguageExtension>],
         );
         let mut diagnostics = TemplateDiagnostics::new();
-        let renderer = template_builder::parse(&language, &mut diagnostics, text, self.aliases).map_err(|e| {
-            // The CLI's headline, then its `Caused by:` chain — the error (with its position) and
-            // every source below it, so the fault inside an alias expansion is named.
-            let mut lines = vec![format!("Failed to parse template: {}", e.kind())];
-            lines.extend(warning::error_chain_lines(&e));
-            MutateError::Config {
-                reason: lines.join("\n"),
-                hints: Vec::new(),
-            }
-        })?;
+        let renderer = template_builder::parse(&language, &mut diagnostics, text, self.aliases)
+            .map_err(|e| cfg(parse_error(&e)))?;
         sink.extend(warning::parse_diagnostics(
             WarningKind::TemplateDiagnostic,
             IN_TEMPLATE_EXPRESSION,
@@ -435,6 +430,46 @@ impl<'c> Templates<'c> {
         Ok(String::from_utf8_lossy(&renderer.format_plain_text(commit)).into_owned())
     }
 
+    /// The CLI's `operation_summary_template` (`cli_util.rs:2657-2680` @ v0.48.0) as plain text:
+    /// `templates.op_summary` rendered on `op` in the operation template language over `repo` —
+    /// `repo`'s op id the current operation, the workspace root the current directory, no
+    /// extensions. Its diagnostics are dropped, as the CLI's `reparse_valid_template` drops them.
+    ///
+    /// # Errors
+    ///
+    /// - [`MutateError::Config`] — see [`Templates::parse_op_summary`].
+    pub(crate) fn op_summary(&self, repo: &ReadonlyRepo, op: &Operation) -> Result<OpSummary, MutateError> {
+        let renderer = self.parse_op_summary(repo.loader(), Some(repo.op_id())).map_err(cfg)?;
+        Ok(OpSummary {
+            text: String::from_utf8_lossy(&renderer.format_plain_text(op)).into_owned(),
+            default_template: !crate::config::op_summary_redefined(self.config),
+        })
+    }
+
+    /// `templates.op_summary` parsed over `loader`, `current` the current operation. The parse
+    /// reads no operation, so the check the CLI makes before its snapshot
+    /// (`WorkspaceCommandHelper::new`, `cli_util.rs:2146` @ v0.48.0) runs without one.
+    ///
+    /// # Errors
+    ///
+    /// - [`ConfigError::Load`] — the key is not a string, or the template does not parse: the text
+    ///   of [`Templates::parse_commit`]'s parse error.
+    pub(crate) fn parse_op_summary(
+        &self,
+        loader: &RepoLoader,
+        current: Option<&OperationId>,
+    ) -> Result<TemplateRenderer<'static, Operation>, ConfigError> {
+        let text = crate::config::templates_op_summary(self.config)?;
+        let language = OperationTemplateLanguage::new(
+            loader,
+            current,
+            &self.workspace_root,
+            &[] as &[Box<dyn OperationTemplateLanguageExtension>],
+        );
+        template_builder::parse(&language, &mut TemplateDiagnostics::new(), &text, self.aliases)
+            .map_err(|e| parse_error(&e))
+    }
+
     /// `jj git push --change`'s bookmark names (`push.rs:1322-1337`): `templates.git_push_bookmark`
     /// parsed once and rendered on each of `commits`, in order.
     ///
@@ -455,6 +490,18 @@ impl<'c> Templates<'c> {
             .iter()
             .map(|commit| push_bookmark_name(&renderer, commit))
             .collect()
+    }
+}
+
+/// A template that does not parse as the CLI reports it: its headline, then its `Caused by:`
+/// chain — the error (with its position) and every source below it, so the fault inside an alias
+/// expansion is named.
+fn parse_error(e: &TemplateParseError) -> ConfigError {
+    let mut lines = vec![format!("Failed to parse template: {}", e.kind())];
+    lines.extend(warning::error_chain_lines(e));
+    ConfigError::Load {
+        reason: lines.join("\n"),
+        hints: Vec::new(),
     }
 }
 

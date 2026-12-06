@@ -14,7 +14,7 @@ import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_remote_sync.dart';
-import '../../helpers/fake_undo_timeline.dart' show testOperation, testRoot;
+import '../../helpers/fake_undo_timeline.dart' show testOperation;
 import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
@@ -713,7 +713,7 @@ void main() {
     actions.skippedRebases = 0;
     await run(tester, const GraphRebase(source: <String>[_a], onto: <String>[_c]));
     expect(text(tester), 'Nothing changed.', reason: 'jj prints the count only when it is not 0');
-    await tester.runAsync(() => model.restoreOperation(_restoreTarget('describe commit x\nmore')));
+    await tester.runAsync(() => model.restoreOperation(_restoreTarget));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(
@@ -849,31 +849,39 @@ void main() {
       reason: "the op log's full change id, cut as the graph shows it",
     );
 
-    await tester.runAsync(() => model.restoreOperation(_restoreTarget('')));
+    await tester.runAsync(() => model.restoreOperation(_restoreTarget));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(text(tester), 'Restored to operation: 1a2b3c4d5e6f (2026-01-02 03:04:05)', reason: 'no description');
+    expect(text(tester), 'Restored to operation: 1a2b3c4d5e6f (2026-01-02 03:04:05) describe commit x');
     expect(buttons(tester), <String>['Undo']);
+  });
 
-    await tester.runAsync(() => model.restoreOperation(_restoreTarget('describe commit y\r\nmore')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(
-      text(tester),
-      'Restored to operation: 1a2b3c4d5e6f (2026-01-02 03:04:05) describe commit y',
-      reason: "jj's first_line() ends a line at CRLF too",
-    );
+  toastTest('the toast of a written op restore has a line per line of a custom op_summary, at most four; without an '
+      'operation it keeps one', (tester) async {
+    Future<int> maxLines(String summary) async {
+      actions
+        ..opSummary = summary
+        ..opSummaryDefault = false;
+      await tester.runAsync(() => model.restoreOperation(_restoreTarget));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      return shown(tester)!.maxLines;
+    }
 
-    await tester.runAsync(() => model.restoreOperation(testRoot()));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(text(tester), 'Restored to operation: 000000000000 root()');
+    expect(await maxLines('one'), 1);
+    expect(await maxLines('one\ntwo\nthree'), 3);
+    expect(await maxLines('one\ntwo\nthree\nfour\nfive'), 4);
+    actions.noOp = true;
+    expect(await maxLines('one\ntwo'), 1);
   });
 }
 
-/// An operation to restore to that ended at 2026-01-02 03:04:05 local time, described [description].
-Operation _restoreTarget(String description) =>
-    testOperation(0, now: DateTime(2026, 1, 2, 3, 4, 5), description: description);
+/// The operation the restore tests go back to; [_Actions.opSummary] is its rendering.
+final Operation _restoreTarget = testOperation(
+  0,
+  now: DateTime(2026, 1, 2, 3, 4, 5),
+  description: 'describe commit x\nmore',
+);
 
 /// A fake port: each run writes operation `op<n>` (the head follows) with [born], [abandoned], [warnings] and [at],
 /// or nothing ([noOp]), or throws [refuse].
@@ -895,6 +903,12 @@ class _Actions implements GraphActions {
 
   /// The hidden commits an abandon skipped; as `zanshin-jj`, only an abandon counts them.
   var skippedHidden = 0;
+
+  /// An op restore's summary, as `zanshin-jj` renders [_restoreTarget] with jj's default template.
+  var opSummary = '1a2b3c4d5e6f (2026-01-02 03:04:05) describe commit x';
+
+  /// Whether [opSummary] comes from jj's default template.
+  var opSummaryDefault = true;
 
   @override
   Future<String> headOpId() async => head;
@@ -918,6 +932,8 @@ class _Actions implements GraphActions {
       warnings: warnings,
       skippedRebases: action is GraphRebase ? skippedRebases : 0,
       skippedHidden: action is GraphAbandon ? skippedHidden : 0,
+      opSummary: action is GraphOpRestore ? opSummary : null,
+      opSummaryDefault: action is GraphOpRestore && opSummaryDefault,
     );
   }
 

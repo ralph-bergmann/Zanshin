@@ -673,7 +673,8 @@ class _ToastStack extends StatelessWidget {
     final AnimationController replace = view.replace;
     final ZsMotion motion = ZsMotion.of(context);
     return Stack(
-      alignment: Alignment.center,
+      // Toasts differ in height; the slot keeps its bottom edge.
+      alignment: Alignment.bottomCenter,
       children: <Widget>[
         if (replaced != null)
           IgnorePointer(

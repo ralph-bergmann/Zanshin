@@ -7,6 +7,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
@@ -32,6 +33,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_projects_environment.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/pinned_jj_config.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/word_marks.dart';
@@ -275,6 +277,100 @@ void main() {
     });
   });
 
+  testWidgets(
+    "an abandon of a hidden commit and a visible change says the CLI's Skipping line, then what it abandoned",
+    (
+      tester,
+    ) async {
+      final r = _ToastRepo(tester);
+      await r.open();
+      final (String hidden, String second) = (await tester.runAsync(() async {
+        final String first = (await r.handle.status()).workingCopyChangeId!;
+        await r.handle.describe(changeId: first, description: 'first');
+        final String hidden = (await r.handle.show(revset: first)).single.change.commitId;
+        await r.handle.describe(changeId: first, description: 'first, described again');
+        final String second = (await r.handle.newChange(<String>[first])).newChangeIds.single;
+        await r.handle.newChange(<String>[second]);
+        return (hidden, second);
+      }))!;
+      await r.show();
+
+      await tester.runAsync(() => r.model.run(GraphAbandon(<String>[hidden, second])));
+      await r.ran();
+
+      final List<String> lines = r.message.toPlainText().split('\n');
+      expect(lines, hasLength(2));
+      expect(lines.first, 'Skipping 1 revisions that are already hidden.');
+      expect(lines.last, startsWith('Abandoned '));
+      r.expectLinesPainted();
+      await r.close();
+    },
+  );
+
+  testWidgets(
+    'an op restore under a repo templates.op_summary and format_timestamp toasts their rendering as plain text',
+    (tester) async {
+      final r = _ToastRepo(tester);
+      final Operation target = await r.restore(
+        opSummary: 'separate(" ", "custom", format_timestamp(self.time().end()), self.description().first_line().substr(0, 15))',
+        formatTimestamp: 'timestamp.format("stamp")',
+      );
+
+      expect(r.message.toPlainText(), 'Restored to operation: custom stamp ${target.description.substring(0, 15)}');
+      expect(r.monoLeaves, isEmpty);
+      await r.close();
+    },
+    skip: unpinnedJjConfigSkip != null,
+  );
+
+  testWidgets(
+    "an op restore under jj's default op_summary toasts the id in mono, the local end time and first line",
+    (tester) async {
+      final r = _ToastRepo(tester);
+      final Operation target = await r.restore();
+
+      final String id = target.id.substring(0, 12);
+      final end = DateTime.fromMillisecondsSinceEpoch(target.timestampMillis);
+      String pad(int value, [int width = 2]) => value.toString().padLeft(width, '0');
+      final when =
+          '${pad(end.year, 4)}-${pad(end.month)}-${pad(end.day)} ${pad(end.hour)}:${pad(end.minute)}:${pad(end.second)}';
+      expect(r.message.toPlainText(), 'Restored to operation: $id ($when) ${target.description.split('\n').first}');
+      expect(r.monoLeaves, <String>[id]);
+      await r.close();
+    },
+    skip: unpinnedJjConfigSkip != null,
+  );
+
+  testWidgets(
+    "an op restore under jj's default op_summary and a repo format_timestamp toasts that time, the id still in mono",
+    (tester) async {
+      final r = _ToastRepo(tester);
+      final Operation target = await r.restore(formatTimestamp: 'timestamp.format("stamp")');
+
+      final String id = target.id.substring(0, 12);
+      expect(r.message.toPlainText(), 'Restored to operation: $id (stamp) ${target.description.split('\n').first}');
+      expect(r.monoLeaves, <String>[id]);
+      await r.close();
+    },
+    skip: unpinnedJjConfigSkip != null,
+  );
+
+  testWidgets(
+    'an op restore under a two-line op_summary that starts with the id and ends with a line break paints two lines, '
+    'none of it in mono',
+    (tester) async {
+      final r = _ToastRepo(tester);
+      // A TOML literal string: jj takes no bare value that ends with a quote.
+      final Operation target = await r.restore(opSummary: r"""'self.id().short() ++ "\nsecond line\n"'""");
+
+      expect(r.monoLeaves, isEmpty);
+      expect(r.message.toPlainText(), 'Restored to operation: ${target.id.substring(0, 12)}\nsecond line');
+      r.expectLinesPainted();
+      await r.close();
+    },
+    skip: unpinnedJjConfigSkip != null,
+  );
+
   testWidgets('an untouched composer whose description changed unseen commits nothing and shows the hint; a second '
       'Commit writes the text it shows', (tester) async {
     useShellWindow(tester);
@@ -371,6 +467,133 @@ Finder _part(String identifier) =>
 
 Finder _cardOf(String key) =>
     find.byWidgetPredicate((w) => w is GraphCard && w.layout.keyOf(w.node) == key, skipOffstage: false);
+
+/// A fresh native-backend repository on the real worker; [show] puts the graph and its toasts over it.
+class _ToastRepo {
+  _ToastRepo(this.tester);
+
+  final WidgetTester tester;
+  final model = GraphViewModel();
+  final toasts = ShellToasts();
+  late final ZanshinWorker worker;
+  late final Directory dir;
+  late final ProjectRepo repo;
+  late final String path;
+  late final GraphToasts _binding;
+
+  RepoHandle get handle => repo.handle;
+
+  /// The message of the toast on screen.
+  InlineSpan get message => tester.widget<ZsToast>(find.byType(ZsToast)).message;
+
+  /// The parts of [message] in the id font, in order.
+  List<String> get monoLeaves {
+    final leaves = <String>[];
+    message.visitChildren((span) {
+      if (span case TextSpan(:final String text, style: TextStyle(fontFamily: ZsType.monoFamily))) {
+        leaves.add(text);
+      }
+      return true;
+    });
+    return leaves;
+  }
+
+  /// Every line of [message] is painted inside the toast; the span's plain text alone does not show that.
+  void expectLinesPainted() {
+    final Finder toast = find.byType(ZsToast);
+    final Finder text = find.descendant(of: toast, matching: find.byType(RichText)).first;
+    final RenderParagraph paragraph = tester.renderObject(text);
+    expect(paragraph.didExceedMaxLines, isFalse);
+    final Rect pill = tester.getRect(toast);
+    var start = 0;
+    for (final String line in message.toPlainText().split('\n')) {
+      final List<TextBox> boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: start, extentOffset: start + line.length),
+      );
+      expect(boxes, isNotEmpty, reason: line);
+      for (final box in boxes) {
+        final Rect painted = box.toRect().shift(tester.getTopLeft(text));
+        expect(pill.expandToInclude(painted), pill, reason: line);
+      }
+      start += line.length + 1;
+    }
+  }
+
+  Future<void> open() async {
+    useShellWindow(tester);
+    await tester.runAsync(() async {
+      worker = await ZanshinWorker.start();
+      dir = Directory.systemTemp.createTempSync('zanshin_graph_toasts_');
+      path = dir.resolveSymbolicLinksSync();
+      await (await worker.initRepo(path, backend: 0)).close();
+      repo = await WorkerProjectRepos(worker).open(path);
+    });
+  }
+
+  Future<void> show() async {
+    await tester.runAsync(() async => model.init(RepoGraphSource(repo), actions: RepoGraphActions(repo)));
+    _binding = GraphToasts(model, toasts);
+    await tester.pumpWidget(
+      shellHost(
+        BackdropGroup(
+          child: Stack(
+            alignment: Alignment.bottomCenter,
+            children: <Widget>[
+              GraphView(model: model),
+              ListenableBuilder(
+                listenable: toasts,
+                builder: (context, _) => toasts.occupied ? ShellToastView(toasts: toasts) : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await _settle(tester, () => model.layout != null);
+  }
+
+  /// Waits until the action the test started has an outcome and its toast is in.
+  Future<void> ran() async {
+    await _settle(tester, () => model.outcome.value != null && !model.loading);
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  /// Opens a repository with [opSummary] and [formatTimestamp] in its repo config (null: jj's own), shows it and
+  /// restores the operation before the last, which it returns.
+  Future<Operation> restore({String? opSummary, String? formatTimestamp}) async {
+    await open();
+    final Operation target = (await tester.runAsync(() async {
+      final String at = (await handle.status()).workingCopyChangeId!;
+      await handle.describe(changeId: at, description: 'one');
+      await handle.describe(changeId: at, description: 'two');
+      for (final (String name, String? value) in <(String, String?)>[
+        ('templates.op_summary', opSummary),
+        ("template-aliases.'format_timestamp(timestamp)'", formatTimestamp),
+      ]) {
+        if (value != null) {
+          await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), name, value, workspaceRoot: path);
+        }
+      }
+      return (await handle.opLog())[1];
+    }))!;
+    await show();
+    await tester.runAsync(() => model.restoreOperation(target));
+    await ran();
+    return target;
+  }
+
+  Future<void> close() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    _binding.dispose();
+    model.dispose();
+    toasts.dispose();
+    await tester.runAsync(() async {
+      await repo.close();
+      await worker.close();
+      dir.deleteSync(recursive: true);
+    });
+  }
+}
 
 /// Alternates real time and pumps until [done] holds, at most 15 s of real time.
 Future<void> _settle(WidgetTester tester, ValueGetter<bool> done) async {

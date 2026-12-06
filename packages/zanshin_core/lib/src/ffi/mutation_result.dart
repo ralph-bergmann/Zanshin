@@ -191,6 +191,8 @@ final class MutationResult {
     this.warnings = const [],
     this.skippedRebases = 0,
     this.skippedHidden = 0,
+    this.opSummary,
+    this.opSummaryDefault = false,
   });
 
   /// The op-log head after this mutation: the operation it committed, or the
@@ -257,6 +259,16 @@ final class MutationResult {
   /// verb. When every target was hidden, nothing was written ([committed] is
   /// `false`).
   final int skippedHidden;
+
+  /// The summary of the operation `opRestore` restored to — the user's
+  /// `templates.op_summary` rendered on it as plain text, what the CLI prints
+  /// after "Restored to operation: ". `null` for every other verb.
+  final String? opSummary;
+
+  /// Whether [opSummary] comes from jj's default template; its text then
+  /// starts with the 12-character short op id. `false` when [opSummary] is
+  /// `null`.
+  final bool opSummaryDefault;
 }
 
 /// Rebuild a [MutationResult] from its table — the ONE spelling every payload
@@ -276,6 +288,8 @@ MutationResult decodeMutationResultInternal(
   warnings: warnings,
   skippedRebases: m?.skippedRebases ?? 0,
   skippedHidden: m?.skippedHidden ?? 0,
+  opSummary: m?.opSummary,
+  opSummaryDefault: m?.opSummaryDefault ?? false,
 );
 
 /// One path `absorb` could not split, with jj-lib's verbatim reason

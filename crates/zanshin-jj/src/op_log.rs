@@ -755,6 +755,10 @@ pub(crate) fn op_abandon(
 /// 3. It is committed as `restore to operation <hex>` — or, equal to the current view, no
 ///    operation at all and the pre-call head op id (the CLI's "Nothing changed.", Story 9.40).
 ///
+/// The result's [`MutationResult::op_summary`] is the target operation's summary as the CLI's
+/// "Restored to operation: " line prints it (`restore.rs:60-66` @ v0.48.0), rendered over the
+/// head before the transaction.
+///
 /// A raw `set_view` records no rewrites, so the finish rebases nothing, as in the CLI.
 ///
 /// The head is loaded the CLI's way ([`crate::snapshot::load_head`]), so divergent op heads are
@@ -764,7 +768,8 @@ pub(crate) fn op_abandon(
 ///
 /// - [`MutateError::OperationNotFound`] / [`MutateError::InvalidInput`] — `operation_str` does
 ///   not resolve to one operation (see [`opset`]).
-/// - [`MutateError::Config`] — the finish's immutable set does not resolve.
+/// - [`MutateError::Config`] — the finish's immutable set does not resolve. (A broken
+///   `templates.op_summary` is refused before this step, ahead of the pre-verb snapshot.)
 /// - [`MutateError::Precondition`] — the head could not be loaded.
 /// - [`MutateError::Backend`] — an underlying jj-lib failure.
 #[must_use = "the Result must be used; drop it explicitly if intentional"]
@@ -777,6 +782,7 @@ pub(crate) fn op_restore(
     let readonly = crate::snapshot::load_head(workspace)?;
     let target_op = pollster::block_on(op_walk::resolve_op_with_repo(&readonly, operation_str)).map_err(opset)?;
     let target_view = pollster::block_on(target_op.view()).map_err(mutate::be)?;
+    let op_summary = ctx.templates(workspace).op_summary(&readonly, &target_op)?;
     let mut tx = start_repo_transaction(&readonly, workspace.workspace_name());
     tx.repo_mut().set_view(view_with_desired_portions_restored(
         target_view.store_view(),
@@ -785,7 +791,10 @@ pub(crate) fn op_restore(
     ));
     let description = format!("restore to operation {}", target_op.id().hex());
     let finish = mutate::finish_verb(workspace, tx, &description, ctx)?;
-    Ok(mutate::mutation_result(&finish, Vec::new(), Vec::new()))
+    Ok(MutationResult {
+        op_summary: Some(op_summary),
+        ..mutate::mutation_result(&finish, Vec::new(), Vec::new())
+    })
 }
 
 /// Reverts one operation by applying its inverse — the port of the CLI's `cmd_op_revert`

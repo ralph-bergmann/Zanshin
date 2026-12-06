@@ -2022,6 +2022,7 @@ mod tests {
                 finish: None,
                 skipped_rebases: 0,
                 skipped_hidden: 0,
+                op_summary: None,
             },
             remotes: vec!["origin".to_owned(), "up".to_owned()],
             hints: vec!["Fetching from the only existing remote: up".to_owned()],

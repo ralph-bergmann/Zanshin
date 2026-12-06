@@ -117,6 +117,39 @@ fn cli_skipped_hidden(run: &CliRun) -> String {
         .to_owned()
 }
 
+/// A user config whose `templates.op_summary` and `format_timestamp` alias both differ from jj's
+/// defaults.
+const CUSTOM_OP_SUMMARY: &str = r#"
+[templates]
+op_summary = 'separate(" ", "custom", format_timestamp(self.time().end()), self.description().first_line().substr(0, 15))'
+[template-aliases]
+'format_timestamp(timestamp)' = 'timestamp.format("stamp")'
+"#;
+
+/// `Repo::op_restore`'s outcome, its value the summary of the operation it restored to.
+fn op_restore_summary_outcome(
+    repo: &mut zanshin_jj::Repo,
+    result: &Result<zanshin_jj::MutationResult, zanshin_jj::MutateError>,
+) -> Outcome {
+    Outcome {
+        value: result
+            .as_ref()
+            .ok()
+            .and_then(|r| r.op_summary.as_ref())
+            .map(|s| s.text.clone()),
+        ..zanshin_outcome(repo, result)
+    }
+}
+
+/// What the CLI prints after "Restored to operation: ".
+fn cli_op_summary(run: &CliRun) -> String {
+    run.stderr
+        .lines()
+        .find_map(|line| line.strip_prefix("Restored to operation: "))
+        .unwrap_or("<none>")
+        .to_owned()
+}
+
 /// The revset `abandon_relative_date_pinned_timestamp` abandons.
 const PINNED_RELATIVE_DATE: &str = r#"author_date(before:"1 day ago") ~ root()"#;
 
@@ -1758,6 +1791,38 @@ pub fn scenarios() -> Vec<Scenario> {
             )
         },
         Scenario {
+            // The summary line renders the configured `templates.op_summary` with the configured
+            // `format_timestamp` alias (`cli/src/commands/operation/restore.rs:60-66` @ v0.48.0).
+            setup: SOME_DESCRIBES,
+            user_config: Some(CUSTOM_OP_SUMMARY),
+            extra: Some(op_chain_read_back),
+            cli_value: Some(cli_op_summary),
+            ..simple(
+                "op_restore_custom_summary",
+                |repo, _, _| {
+                    let result = repo.op_restore("@--", &[]);
+                    op_restore_summary_outcome(repo, &result)
+                },
+                |_| args(&["op", "restore", "@--"]),
+            )
+        },
+        Scenario {
+            // The CLI parses the summary template before its snapshot (`cli_util.rs:2146`
+            // @ v0.48.0), so the changed file is not recorded.
+            setup: SOME_DESCRIBES,
+            files: &[("c.txt", "unsnapshotted\n")],
+            user_config: Some("templates.op_summary = 'self.id('\n"),
+            extra: Some(op_chain_read_back),
+            ..simple(
+                "op_restore_broken_summary",
+                |repo, _, _| {
+                    let result = repo.op_restore("@--", &[]);
+                    zanshin_outcome(repo, &result)
+                },
+                |_| args(&["op", "restore", "@--"]),
+            )
+        },
+        Scenario {
             // The restored view is the current one: "Nothing changed." (Story 9.40).
             setup: SOME_DESCRIBES,
             extra: Some(op_chain_read_back),
@@ -1773,11 +1838,12 @@ pub fn scenarios() -> Vec<Scenario> {
         Scenario {
             // The root operation's view has no working-copy commit.
             extra: Some(op_chain_read_back),
+            cli_value: Some(cli_op_summary),
             ..simple(
                 "op_restore_root",
                 |repo, _, _| {
                     let result = repo.op_restore(ROOT_OPERATION_PREFIX, &[]);
-                    zanshin_outcome(repo, &result)
+                    op_restore_summary_outcome(repo, &result)
                 },
                 |_| args(&["op", "restore", ROOT_OPERATION_PREFIX]),
             )

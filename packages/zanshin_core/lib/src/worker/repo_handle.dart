@@ -757,10 +757,13 @@ final class RepoHandle {
   /// and `newOpId` is the head the verb started from (Story 9.40). A view
   /// without this workspace's working copy (the root operation's) warns
   /// `jj.workspace_no_longer_exists` and leaves `workingCopyChangeId` `null`.
+  /// `opSummary` is the summary of the operation, as the CLI prints it after
+  /// "Restored to operation: ".
   ///
   /// Throws [StateError] synchronously if the handle is already [_closed].
   /// Throws [ZanshinFfiException] on FFI errors (`jj.operation_not_found`,
-  /// `jj.invalid_input`, `jj.config_error`, …).
+  /// `jj.invalid_input`, `jj.config_error` — a `templates.op_summary` that does
+  /// not parse, before anything is written —, …).
   Future<MutationResult> opRestore(String operation, {List<RestoreWhat> what = const []}) {
     if (_closed) {
       throw RepoHandleClosedError();

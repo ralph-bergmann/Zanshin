@@ -885,6 +885,7 @@ pub(crate) fn build_mutation_result<'a>(
     // Both written iff `Some`: null for absence (Stories 9.26, 9.12).
     let working_copy_change_id_off = r.working_copy_change_id.as_ref().map(|id| b.create_string(&id.0));
     let finish_off = r.finish.as_ref().map(|f| crate::snapshot::build_finish_facts(b, f));
+    let op_summary_off = r.op_summary.as_ref().map(|s| b.create_string(&s.text));
     fbs::MutationResult::create(
         b,
         &fbs::MutationResultArgs {
@@ -896,6 +897,8 @@ pub(crate) fn build_mutation_result<'a>(
             committed: r.committed,
             skipped_rebases: r.skipped_rebases,
             skipped_hidden: r.skipped_hidden,
+            op_summary: op_summary_off,
+            op_summary_default: r.op_summary.as_ref().is_some_and(|s| s.default_template),
         },
     )
 }
@@ -1767,6 +1770,10 @@ mod tests {
             working_copy_change_id: Some(zanshin_jj::ChangeId("qpvuntsm".to_owned())),
             skipped_rebases: 3,
             skipped_hidden: 2,
+            op_summary: Some(zanshin_jj::OpSummary {
+                text: "custom stamp describe".to_owned(),
+                default_template: true,
+            }),
         };
         let buf = ok_mutation_result(&r, &CallReport::default());
         let env = verified_envelope(&buf);
@@ -1780,6 +1787,8 @@ mod tests {
         assert!(mr.committed());
         assert_eq!(mr.skipped_rebases(), 3);
         assert_eq!(mr.skipped_hidden(), 2);
+        assert_eq!(mr.op_summary(), Some("custom stamp describe"));
+        assert!(mr.op_summary_default());
         assert_eq!(
             mr.new_change_ids().map(|v| v.iter().collect::<Vec<_>>()),
             Some(vec!["qpvuntsm"])
@@ -1797,6 +1806,7 @@ mod tests {
         let r = zanshin_jj::MutationResult {
             working_copy_change_id: None,
             committed: false,
+            op_summary: None,
             ..r
         };
         let buf = ok_mutation_result(&r, &CallReport::default());
@@ -1805,6 +1815,8 @@ mod tests {
             .expect("MutationResult");
         assert_eq!(mr.working_copy_change_id(), None, "None must be ABSENT on the wire");
         assert!(!mr.committed());
+        assert_eq!(mr.op_summary(), None, "None must be ABSENT on the wire");
+        assert!(!mr.op_summary_default());
     }
 
     fn warning(kind: zanshin_jj::WarningKind, message: &str) -> zanshin_jj::Warning {
@@ -2088,6 +2100,7 @@ mod tests {
             working_copy_change_id: Some(zanshin_jj::ChangeId("qpvuntsm".to_owned())),
             skipped_rebases: 0,
             skipped_hidden: 0,
+            op_summary: None,
         }
     }
 

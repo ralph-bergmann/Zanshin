@@ -189,6 +189,10 @@ fn sample_mutation_result() -> zanshin_jj::MutationResult {
         finish: Some(sample_finish_facts()),
         skipped_rebases: 1,
         skipped_hidden: 1,
+        op_summary: Some(zanshin_jj::OpSummary {
+            text: String::new(),
+            default_template: true,
+        }),
     }
 }
 
@@ -1277,6 +1281,7 @@ fn workspace_add_update_stale_surface_resolves() {
             finish: None,
             skipped_rebases: 0,
             skipped_hidden: 0,
+            op_summary: None,
         },
         workspace_name: "ws2".to_owned(),
         workspace_root: std::path::PathBuf::from("/ws2"),
@@ -1448,6 +1453,7 @@ fn squash_split_surface_resolves() {
             finish: None,
             skipped_rebases: 0,
             skipped_hidden: 0,
+            op_summary: None,
         },
         selected_change_id: id("s"),
         remaining_change_id: id("n"),
@@ -1551,6 +1557,7 @@ fn simplify_parents_surface_resolves() {
             finish: None,
             skipped_rebases: 0,
             skipped_hidden: 0,
+            op_summary: None,
         },
         num_target_commits: 3,
         num_simplified_commits: 1,
@@ -1628,6 +1635,7 @@ fn metaedit_duplicate_fix_surface_resolves() {
             finish: None,
             skipped_rebases: 0,
             skipped_hidden: 0,
+            op_summary: None,
         },
         num_fixed_commits: 1,
         num_checked_commits: 2,

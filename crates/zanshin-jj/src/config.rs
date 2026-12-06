@@ -2066,6 +2066,27 @@ pub(crate) fn templates_commit_summary(config: &StackedConfig) -> Result<String,
     config.get("templates.commit_summary").map_err(|e| value_error(&e))
 }
 
+/// Reads the effective `templates.op_summary` TEXT — the CLI's `get_string` in
+/// `WorkspaceCommandHelper::new` (`cli_util.rs:2130` @ v0.48.0), the template the
+/// "Restored to operation:" line renders. Its default is jj-cli's own ([`CLI_DEFAULTS`]).
+///
+/// # Errors
+///
+/// - [`ConfigError::Load`] — the value is not a string (the key is named).
+pub(crate) fn templates_op_summary(config: &StackedConfig) -> Result<String, ConfigError> {
+    config.get("templates.op_summary").map_err(|e| value_error(&e))
+}
+
+/// Whether a non-default layer of `config` defines `templates.op_summary` — otherwise the
+/// template is jj's default one.
+pub(crate) fn op_summary_redefined(config: &StackedConfig) -> bool {
+    config
+        .layers()
+        .iter()
+        .filter(|layer| layer.source != ConfigSource::Default)
+        .any(|layer| layer.look_up_item("templates.op_summary").ok().flatten().is_some())
+}
+
 /// Reads the effective `templates.commit_trailers` TEXT (Story 9.51) — the CLI's `get_string` in
 /// `parse_trailers_template` (`description_util.rs:437` @ v0.46.0). Its default `''` (no trailers)
 /// is jj-cli's own ([`CLI_DEFAULTS`]).
