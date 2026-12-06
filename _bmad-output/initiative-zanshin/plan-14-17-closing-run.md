@@ -218,9 +218,9 @@ Status: built
 All three deferred items of Story 14.17 are fixed, test-first. The targeted checks are green; the full gate runs at the end of the story loop.
 
 **Items:**
-1. The op restore toast shows the CLI's `op_summary`: **fixed** (COMMIT_HASH). `GraphOpRestore` and `restoreOperation` carry the `Operation`. The toast renders the short id, `root()` or the local end time, and the first description line.
-2. Abandon skips hidden targets as the CLI does: **fixed** (COMMIT_HASH). The new field `skipped_hidden` / `skippedHidden` runs through the schema, the FFI and the bridge. The no-op toast shows "Skipping {n} revisions that are already hidden." before "No revisions to abandon.". The drop-actions abandon row of a hidden commit id is a no-op.
-3. The palette's New change here on a bookmark hangs on the right card: **fixed** (COMMIT_HASH). This is the bookmark's own commit on a divergent change, or the tag twin's commit when a tag shares the name. The row shows the `--warn` tag glyph with its tooltip and semantics label. The DS kit got the same change.
+1. The op restore toast shows the CLI's `op_summary`: **fixed** (df6104a5). `GraphOpRestore` and `restoreOperation` carry the `Operation`. The toast renders the short id, `root()` or the local end time, and the first description line.
+2. Abandon skips hidden targets as the CLI does: **fixed** (df6104a5). The new field `skipped_hidden` / `skippedHidden` runs through the schema, the FFI and the bridge. The no-op toast shows "Skipping {n} revisions that are already hidden." before "No revisions to abandon.". The drop-actions abandon row of a hidden commit id is a no-op.
+3. The palette's New change here on a bookmark hangs on the right card: **fixed** (df6104a5). This is the bookmark's own commit on a divergent change, or the tag twin's commit when a tag shares the name. The row shows the `--warn` tag glyph with its tooltip and semantics label. The DS kit got the same change.
 
 **Files changed:** `schemas/envelope.fbs`; `crates/zanshin-jj/src/{mutate,drop_actions,repo}.rs` and its tests; `crates/zanshin-ffi/src/{envelope,git,repo,snapshot}.rs` and the generated files; the parity oracle (`scenarios.rs`, `main.rs`); `docs/ffi-abi.md`; `packages/zanshin_core` (`mutation_result.dart`, the generated files, `mutate_test.dart`); `app/lib/src/features/graph/{graph_actions,graph_view_model,graph_toasts,graph_search_index,graph_search_field}.dart`; `app/lib/src/features/undo_timeline/*`; their tests and stand-ins; the widgetbook folder; the DS kit (`search.jsx`, `_ds_bundle.js`, `readme.md`).
 
