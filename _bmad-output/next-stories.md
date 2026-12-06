@@ -82,6 +82,11 @@ Stories und in den Notes des Epics.
 - [x] **14.19** Rail-Panels: Flyout, Bookmark-Zeilen, Undo-Timeline. Braucht 14.6.
 - [ ] **14.47** Breiten von Panel und Inspector, wenn beide offen sind (aus 14.19 abgetrennt; offene Frage
   zu D11).
+- [ ] **14.48** Ein nicht gezeigter Eltern-Commit wird über seine Commit-ID gefunden (`Change` bekommt die
+  Commit-IDs der Eltern).
+- [ ] **14.49** Das Verstecken der Toolbar eines Fensters lässt die anderen Fenster in Ruhe. Erst
+  reproduzieren.
+- [ ] **14.50** Die Toasts von Abandon und op restore sagen auch in den restlichen Fällen, was die CLI sagt.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im

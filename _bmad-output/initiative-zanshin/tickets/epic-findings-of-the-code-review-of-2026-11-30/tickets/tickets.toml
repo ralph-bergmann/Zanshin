@@ -1589,3 +1589,84 @@ hitl = false
 risk = "low"
 refine = false
 notes = ["Decided (Ralph, 2026-12-05): gap bands do not scroll sideways in any layout; the text gives way before the buttons; a wheel over a band scrolls the code under it. Reverses scope 1 of 14.43."]
+
+[[entry]]
+id = 48
+type = "story"
+title = "A parent that is not shown is found by its commit id [fix] [UI]"
+description = '''
+*(Added 2026-12-06, Ralph — deferred by Story 14.17's follow-up review.)*
+
+**Motivation.** `graphShownParentOf` (`app/lib/src/features/graph/graph_layout.dart:417`) falls back to the parent's change id when no direct edge matches. A hidden parent whose change has a shown successor (keyed by its change id) then links that successor in the inspector's meta line, and the gap callout leaves it out. The parent's commit id is not on `Change`, so the exact lookup needs it.
+
+**Scope.**
+1. `Change` carries its parents' commit ids, from `zanshin-jj` through the FFI and the Dart bridge, read fresh with every read as `Bookmark.target_commit_id` is (Story 14.17).
+2. `graphShownParentOf`, the inspector's meta line and the gap callout find a parent by its commit id; a parent whose commit is not shown is hidden, even when another commit of its change is shown.
+
+**Witnesses.**
+- A widget test with a hidden parent whose change has a shown successor: the meta line does not link the successor, and the gap callout lists the parent as hidden. Seen failing before the change.
+
+**Related:** 14.17.
+'''
+verify = "A hidden parent whose change has a shown successor is not linked in the inspector's meta line and is listed as hidden in the gap callout."
+covers = ["R17"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+notes = ["Decided (Ralph, 2026-12-06): make a ticket; the fix adds the parents' commit ids to `Change`."]
+
+[[entry]]
+id = 49
+type = "story"
+title = "Hiding one window's toolbar leaves the other windows' toolbars alone [fix] [UI]"
+description = '''
+*(Added 2026-12-06, Ralph — deferred by the closing run of Story 14.6; unverified.)*
+
+**Motivation.** Every chrome window builds `NSToolbar(identifier: "Toolbar")`. AppKit shares the visibility of toolbars with one identifier, so hiding the toolbar of the window that enters full screen (`MainWindowChrome.swift`) may hide the toolbars of other project windows and dialogs too. Nobody has seen it in the running app; the evidence is a comment in the runner's tests.
+
+**Scope.**
+1. Reproduce first (C1): two project windows, one enters full screen; read the other's toolbar. A finding that does not reproduce gets no fix: `## Auto Run Result` names it with the reason.
+2. If it reproduces: each window's toolbar gets its own identifier, and full screen hides only its own window's toolbar.
+
+**Witnesses.**
+- An XCTest in `app/macos/RunnerTests/` with two windows: the other window's toolbar stays visible while one enters full screen. Seen failing before the change.
+
+**Related:** 14.6.
+'''
+verify = "With two project windows, one entering full screen hides only its own toolbar."
+covers = ["R6"]
+after = []
+hitl = false
+risk = "low"
+refine = true
+notes = ["Decided (Ralph, 2026-12-06): make a ticket; reproduce first."]
+
+[[entry]]
+id = 50
+type = "story"
+title = "Abandon's and op restore's toasts say what the CLI says in the remaining cases [fix] [UI]"
+description = '''
+*(Added 2026-12-06, Ralph — residual risks of Story 14.17's closing run.)*
+
+**Motivation.** Two gaps left after 14.17's closing run, both against the jj CLI at the pinned tag:
+- An abandon with hidden and visible targets succeeds, and its toast has no "Skipping {n} revisions that are already hidden." line. The CLI prints it before the abandon (`cli/src/commands/abandon.rs`). The closing run covered only the no-op toast.
+- The `op restore` toast renders the operation summary with the built-in template; a user's own `templates.op_summary` is ignored (a `shortcut:` comment in `graph_toasts.dart`). The CLI renders the configured template.
+
+**Scope.**
+1. The success toast of an abandon that skipped hidden revisions shows the CLI's Skipping line, from `skipped_hidden` (Story 14.17's closing run).
+2. The `op restore` toast renders `templates.op_summary` as the CLI does, the user's setting included.
+
+**Witnesses.**
+- A real-worker test: abandon of one hidden and one visible revision; the toast holds the Skipping line. Seen failing before the change.
+- A real-worker test with a custom `templates.op_summary` in the user config: the toast shows its rendering. Seen failing before the change.
+
+**Related:** 14.17.
+'''
+verify = "A mixed abandon's toast holds the Skipping line; op restore's toast follows a custom templates.op_summary."
+covers = ["R17"]
+after = []
+hitl = false
+risk = "low"
+refine = true
+notes = ["Decided (Ralph, 2026-10-23): behave like the CLI. Ticket made at Ralph's request, 2026-12-06."]

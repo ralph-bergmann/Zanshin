@@ -80,6 +80,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_layout.dart:417
     severity: low
+    resolved: >-
+      2026-12-06 — ticketed (Ralph): Story 14.48.
 ---
 
 <intent-contract>

@@ -30,6 +30,8 @@ deferred:
     location: >-
       app/macos/Runner/MainWindowChrome.swift:151
     severity: medium
+    resolved: >-
+      2026-12-06 — ticketed (Ralph): Story 14.49, reproduce first.
 ---
 
 <intent-contract>
