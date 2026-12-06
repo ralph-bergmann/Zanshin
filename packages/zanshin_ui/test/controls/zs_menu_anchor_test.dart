@@ -286,6 +286,18 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a menu opened in a window that is not key stays open', (tester) async {
+    handle = tester.ensureSemantics();
+    const inactive = ZsAppearance(inactive: true);
+    await tester.pumpWidget(_host(button: button, controller: menu, appearance: inactive));
+    await _openByKey(tester, button);
+    await tester.pumpWidget(_host(button: button, controller: menu, appearance: inactive));
+    await tester.pump(_m.durExit + const Duration(milliseconds: 1));
+    await tester.pump();
+    expect(find.text('New change'), findsOneWidget, reason: 'only the window turning inactive closes it');
+    handle.dispose();
+  });
+
   testWidgets('→ opens a submenu with its first row highlighted; ← and Esc close only the submenu', (tester) async {
     handle = tester.ensureSemantics();
     await tester.pumpWidget(_host(button: button, controller: menu));

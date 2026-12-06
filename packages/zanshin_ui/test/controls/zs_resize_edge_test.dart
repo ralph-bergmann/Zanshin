@@ -447,7 +447,7 @@ PaintPattern _fullLine(ZsColors colors) => paints
       return false;
     }
     final Color color = (arguments[1] as Paint).color;
-    return (color.a - colors.edgeHov.a).abs() < 1e-3 && (color.r - colors.edgeHov.r).abs() < 1e-3;
+    return sameColor(color, colors.edgeHov);
   });
 
 Future<void> _pumpMs(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));

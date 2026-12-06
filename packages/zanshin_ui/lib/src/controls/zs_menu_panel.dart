@@ -203,7 +203,7 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
         if (controller._takeReveal()) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
-              _reveal(_scroll, _rowKeys, controller._hi);
+              _revealRow(_scroll, _rowKeys, controller._hi);
             }
           });
         }
@@ -248,7 +248,7 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
 }
 
 /// Scrolls [scroll] just enough to show the row of [keys] at [index] whole; a row in view stays where it is.
-void _reveal(ScrollController scroll, List<GlobalKey> keys, int index) {
+void _revealRow(ScrollController scroll, List<GlobalKey> keys, int index) {
   final RenderObject? row = index >= 0 && index < keys.length ? keys[index].currentContext?.findRenderObject() : null;
   if (row == null || !scroll.hasClients) {
     return;

@@ -8,6 +8,7 @@ import 'package:zanshin_ui/src/controls/zs_radio_group.dart';
 import 'package:zanshin_ui/src/controls/zs_tooltip.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
+import 'package:zanshin_ui/src/design/zs_metrics.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
 
 import '../helpers/controls.dart';
@@ -117,6 +118,39 @@ void main() {
     });
   }
 
+  testWidgets('a focused bare radio disabled in a live group takes no click', (tester) async {
+    var value = 'a';
+    Widget radios({bool enabled = true}) => zsHost(
+      RadioGroup<String>(
+        groupValue: value,
+        onChanged: (v) => value = v!,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 20,
+          children: <Widget>[
+            const ZsRadio<String>(value: 'a'),
+            ZsRadio<String>(value: 'b', enabled: enabled),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(radios());
+    final Finder b = find.byType(ZsRadio<String>).last;
+    tester
+        .widget<Focus>(find.descendant(of: find.byType(RawRadio<String>).last, matching: find.byType(Focus)).first)
+        .focusNode!
+        .requestFocus();
+    await tester.pump();
+    final FocusNode? focused = FocusManager.instance.primaryFocus;
+    expect(focused?.debugLabel, 'ZsRadio');
+    await tester.pumpWidget(radios(enabled: false));
+    await tester.pump();
+    expect(focused?.hasPrimaryFocus, isTrue, reason: 'it keeps the focus');
+    await tester.tap(b, warnIfMissed: false);
+    await tester.pump();
+    expect(value, 'a', reason: 'a click on the disabled radio chooses nothing');
+  });
+
   for (final withReason in <bool>[false, true]) {
     testWidgets('a focused radio disabled ${withReason ? 'with' : 'without'} a reason keeps its focus and ring and '
         'takes no key, pointer or activation', (tester) async {
@@ -156,7 +190,14 @@ void main() {
       await tester.pump();
       expect(
         tester.getSemantics(find.bySemanticsLabel('Squash into @')),
-        isSemantics(hasEnabledState: true, isEnabled: false, hasTapAction: false, isInMutuallyExclusiveGroup: true),
+        isSemantics(
+          hasEnabledState: true,
+          isEnabled: false,
+          hasTapAction: false,
+          isInMutuallyExclusiveGroup: true,
+          hasCheckedState: true,
+          isChecked: false,
+        ),
         reason: 'VoiceOver reads it dimmed and cannot press it',
       );
       handle.dispose();
@@ -201,8 +242,11 @@ void main() {
   testWidgets('a focused radio disabled gets its focus back when the app is active again', (tester) async {
     suspendFocusWhileInactive();
     final before = FocusNode();
+    final after = FocusNode();
     addTearDown(before.dispose);
-    Widget group({bool disabled = false}) => _group('squash', (_) {}, before: before, disabledAll: disabled);
+    addTearDown(after.dispose);
+    Widget group({bool disabled = false}) =>
+        _group('squash', (_) {}, before: before, after: after, disabledAll: disabled);
     await tester.pumpWidget(group());
     before.requestFocus();
     await tester.pump();
@@ -217,6 +261,22 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     expect(radio?.hasPrimaryFocus, isTrue);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    after.requestFocus();
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(
+      before.hasPrimaryFocus,
+      isTrue,
+      reason: 'the focus went elsewhere meanwhile: Shift-Tab skips the disabled radio',
+    );
   });
 
   testWidgets('a click on the label chooses', (tester) async {
@@ -250,6 +310,10 @@ void main() {
       tester.getSemantics(find.bySemanticsLabel('Ask every time')),
       isSemantics(hint: 'Needs Zanshin 0.25', hasEnabledState: true, isEnabled: false),
     );
+    double rowOpacity(String label) =>
+        tester.widget<Opacity>(find.ancestor(of: find.text(label), matching: find.byType(Opacity)).first).opacity;
+    expect(rowOpacity('Ask every time'), ZsMetrics.standard.disabledOpacity);
+    expect(rowOpacity('Squash into @'), 1, reason: 'an enabled row at full opacity');
     handle.dispose();
   });
 

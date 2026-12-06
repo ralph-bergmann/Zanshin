@@ -223,10 +223,10 @@ class _SegmentedController {
   /// Segment [index]'s focus node.
   FocusNode node(int index) => _nodes[index];
 
-  /// Whether segment [index] of [control] takes no focus: all but the Tab stop, save a disabled one that has the
-  /// focus (it keeps it; the core makes it no Tab stop once it is gone).
+  /// Whether segment [index] of [control] takes no focus: every enabled one but the Tab stop. A disabled one is left
+  /// to its core, which keeps a focus it has (also while the app is inactive) and is otherwise no Tab stop.
   bool excludes<T>(int index, ZsSegmented<T> control) =>
-      index != _tabStopOf(control) && (_segmentEnabled(control, index) || !_nodes[index].hasFocus);
+      index != _tabStopOf(control) && _segmentEnabled(control, index);
 
   /// Keeps one focus node per segment of [count].
   void syncNodes(int count) {

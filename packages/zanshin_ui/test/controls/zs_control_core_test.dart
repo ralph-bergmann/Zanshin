@@ -497,9 +497,14 @@ void main() {
     );
   });
 
-  testWidgets('a disabled control lies at --disabled-opacity', (tester) async {
+  testWidgets('a disabled control lies at --disabled-opacity; enabled, at full opacity', (tester) async {
+    double opacity() => tester.widget<Opacity>(find.byType(Opacity)).opacity;
+    await tester.pumpWidget(zsHost(_Probe(onStatus: record)));
+    expect(opacity(), 1, reason: 'enabled');
     await tester.pumpWidget(zsHost(_Probe(onStatus: record, enabled: false)));
-    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, ZsMetrics.standard.disabledOpacity);
+    expect(opacity(), ZsMetrics.standard.disabledOpacity);
+    await tester.pumpWidget(zsHost(_Probe(onStatus: record)));
+    expect(opacity(), 1, reason: 'enabled again');
   });
 
   testWidgets('busy: presses are ignored, the cursor is progress and the value reads busy', (tester) async {
@@ -623,7 +628,7 @@ void main() {
   });
 }
 
-/// A focusable neighbour, so Tab has somewhere to go.
 void _noop() {}
 
+/// A focusable neighbour, so Tab has somewhere to go.
 Widget _other(FocusNode node) => Focus(focusNode: node, child: const SizedBox(width: 20, height: 20));
