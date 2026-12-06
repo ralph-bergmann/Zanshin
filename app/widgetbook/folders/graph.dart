@@ -614,6 +614,13 @@ final _fixtures = <String, RecordedGraphLayout>{};
 /// The design sample's every commit with its real parents (design-all, ungrouped): the fakes' `show` (Story 10.19).
 GraphLayout _allParents() => recordedLayout('design-all', const GraphViewOptions(), inlineContent: false);
 
+/// The nodes of [all] (`_allParents`) that `jj show` of [commitId] names as its parents, also those the shown revset
+/// hides; none for a commit [all] lacks.
+List<int> _realParents(GraphLayout all, String commitId) {
+  final int? node = all.indexOfCommitId(commitId);
+  return node == null ? const <int>[] : fakeShowParents(all, node);
+}
+
 final _nowMs = <String, int>{};
 
 /// [child] with the gap clearance set to [clearance] (Story 10.19's knob, decision 16.30).
@@ -1250,8 +1257,8 @@ GraphLayout _designRecording(GraphRequest request) =>
     requestedLayout(request.revset == 'all()' ? 'design-all' : 'design-default', request);
 
 /// The demo's inspector reads (Story 10.8), derived from the shown layout: the fake content's subject and author, a
-/// body on every third change, the layout's direct parents, and up to four files whose kinds cycle (a rename among
-/// them); a merge and the root change no files. Every verb preview is available.
+/// body on every third change, `jj show`'s real parents (from design-all), and up to four files whose kinds cycle (a
+/// rename among them); a merge and the root change no files. Every verb preview is available.
 class _DemoDetails implements GraphDetails {
   _DemoDetails(this._model, this._descriptions, {bool longPaths = false, bool maskStudy = false})
     : _paths = maskStudy
@@ -1453,7 +1460,8 @@ class _DemoDetails implements GraphDetails {
     final int node = List<int>.generate(layout.nodeCount, (i) => i).firstWhere((i) => layout.commitIdOf(i) == commitId);
     final String key = layout.keyOf(node);
     final GraphCommitContent content = fakeContent(commitId.hashCode, commitId);
-    final List<int> parents = fakeShowParents(layout, node);
+    final GraphLayout all = _allParents();
+    final List<int> parents = _realParents(all, commitId);
     final bool merge = layout.parentCountOf(node) >= 2;
     final int files = merge || node == layout.rootIndex
         ? 0
@@ -1470,8 +1478,8 @@ class _DemoDetails implements GraphDetails {
       change: Change(
         id: layout.changeIdOf(node),
         commitId: commitId,
-        parents: parents.map(layout.changeIdOf).toList(),
-        parentCommitIds: parents.map(layout.commitIdOf).toList(),
+        parents: parents.map(all.changeIdOf).toList(),
+        parentCommitIds: parents.map(all.commitIdOf).toList(),
         description:
             _descriptions[key] ??
             (content.subject.isEmpty

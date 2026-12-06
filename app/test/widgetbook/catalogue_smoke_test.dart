@@ -313,6 +313,29 @@ void main() {
     },
   );
 
+  testWidgets("graph/floating-shell/controls: the inspector's meta line shows a Missing parent as not in the shown "
+      'graph, as jj show names it', (tester) async {
+    useCatalogueWindow(tester);
+    await tester.pumpWidget(catalogueAt('/?path=graph/floating-shell/controls&appearance={theme:night}'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    // design-default's oldest change: its parent ttnlkwrs (change id rtmswzvk) is only in design-all.
+    tester.widget<GraphView>(find.byType(GraphView)).model.select('wqnwkozp');
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final Finder parent = find.byKey(const ValueKey<String>('inspector-parent-0'));
+    expect(tester.widget<Text>(parent).data, 'rtmswzvk');
+    expect(
+      tester.widget<ZsTooltip>(find.ancestor(of: parent, matching: find.byType(ZsTooltip)).first).message,
+      'Parent rtmswzvk is not in the shown graph',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('graph/floating-shell/controls keeps its model across a window width change', (tester) async {
     useCatalogueWindow(tester);
     await tester.pumpWidget(catalogueAt('/?path=graph/floating-shell/controls&appearance={theme:night}'));

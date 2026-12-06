@@ -21,6 +21,9 @@ final _log = Logger('zanshin.graph');
 
 const _minuteMs = 60000;
 
+/// A gap child's real parent whose commit the shown layout lacks: its change id and its commit id.
+typedef _HiddenParent = ({String change, String commit});
+
 /// The graph's view model (Story 10.5): it requests layouts through a [GraphSource] and keeps the view coherent while
 /// jj re-derives the graph after every operation (ADR-0002).
 ///
@@ -179,8 +182,8 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   var _flashSerial = 0;
 
   // Story 10.19: a gap's "Show in all()" until its layout lands: the layout it was shown in, the gap, and the child's
-  // real parents that layout lacks.
-  ({GraphLayout old, GraphGapTarget gap, List<String> hidden})? _gap;
+  // real parents whose commit that layout lacks.
+  ({GraphLayout old, GraphGapTarget gap, List<_HiddenParent> hidden})? _gap;
   var _disposed = false;
 
   LogDefaults? _defaults;
@@ -407,10 +410,10 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   Future<ShowEntry> showChange(String commitId) => _source.show(commitId);
 
   /// "Show in `all()`" of [gap] (Story 10.19): one `show` of its child for the real parents, then one request for
-  /// `all()` carrying the parents the shown layout lacks in `keepOpenKeys`. When it lands, the real parent from which
-  /// the gap's targets are reached through commits the old layout lacked (for a Missing edge, the hidden parent) is
-  /// revealed centred (its stack card while folded), and every commit the gap hid flashes. A failed `show` issues no
-  /// request and answers false.
+  /// `all()` carrying the parents whose commit the shown layout lacks in `keepOpenKeys`. When it lands, the real parent
+  /// (found by its commit id) from which the gap's targets are reached through commits the old layout lacked (for a
+  /// Missing edge, the hidden parent) is revealed centred (its stack card while folded), and every commit the gap hid
+  /// flashes. A failed `show` issues no request and answers false.
   Future<bool> showGap(GraphGapTarget gap) async {
     final GraphLayout? old = _layout;
     if (old == null) {
@@ -429,14 +432,16 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     if (_disposed) {
       return false;
     }
-    final hidden = <String>[
-      for (final String parent in entry.change.parents)
-        if (old.indexOfKey(parent) == null) parent,
+    // By commit id, as the gap callout lists them: another commit of a parent's change may be shown.
+    final Change(:List<String> parents, :List<String> parentCommitIds) = entry.change;
+    final hidden = <_HiddenParent>[
+      for (var i = 0; i < parents.length; i++)
+        if (old.indexOfCommitId(parentCommitIds[i]) == null) (change: parents[i], commit: parentCommitIds[i]),
     ];
     _revset = 'all()'; // l10n-ignore: jj revset
     _recentre = false;
     _gap = (old: old, gap: gap, hidden: hidden);
-    _explicit = (key: hidden.firstOrNull ?? gap.child, alignment: GraphRevealAlignment.centre);
+    _explicit = (key: hidden.firstOrNull?.commit ?? gap.child, alignment: GraphRevealAlignment.centre);
     _requestLayout();
     return true;
   }
@@ -653,10 +658,10 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
 
   /// [gap]'s reveal key and flashed keys on [layout].
   (String?, Set<String>) _gapLanding(
-    ({GraphLayout old, GraphGapTarget gap, List<String> hidden}) gap,
+    ({GraphLayout old, GraphGapTarget gap, List<_HiddenParent> hidden}) gap,
     GraphLayout layout,
   ) {
-    final starts = <int>[for (final String key in gap.hidden) ?layout.indexOfKey(key)];
+    final starts = <int>[for (final _HiddenParent p in gap.hidden) ?layout.indexOfCommitId(p.commit)];
     final Set<int> reached = _gapReached(gap.old, layout, starts);
     final GraphGapTarget target = gap.gap;
     final Set<int> flashed = target.missing ? reached : _gapToTargets(layout, target, reached);
@@ -1196,7 +1201,17 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     shortPrefixes: defaults.shortPrefixes,
     anchors: defaultGraphAnchors,
     utcOffsetMin: _clock().timeZoneOffset.inMinutes,
-    keepOpenKeys: <String>{?_selected, ?_explicit?.key, ...?_gap?.hidden},
+    // A hidden parent's key is its change id, or its commit id when it is hidden or divergent. A change id the shown
+    // layout keys names another commit of that change.
+    keepOpenKeys: <String>{
+      ?_selected,
+      ?_explicit?.key,
+      if (_gap case final gap?)
+        for (final _HiddenParent p in gap.hidden) ...<String>[
+          p.commit,
+          if (gap.old.indexOfKey(p.change) == null) p.change,
+        ],
+    },
   );
 
   void _land(GraphLoad load) {

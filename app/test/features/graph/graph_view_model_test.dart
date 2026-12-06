@@ -1712,6 +1712,103 @@ void main() {
       });
     });
 
+    test('a hidden parent whose change has another, shown commit is kept open by its commit id, and that other '
+        'commit is not revealed', () {
+      fakeAsync((async) {
+        // A hidden card (keyed by its commit id) over an older commit of p's change; p's card shows its newer commit.
+        final RecordedGraphLayout shown = handLayout(
+          <(String, int, int)>[('ccommit', 1, 0), ('pchange', 0, 0)],
+          parentCounts: <int>[1, 0],
+          changeIds: <String>['cchange', 'pchange'],
+          commitIds: <String>['ccommit', 'pnew'],
+          workingCopy: 1,
+        );
+        // all() holds no hidden commit.
+        final RecordedGraphLayout all = handLayout(
+          <(String, int, int)>[('pchange', 0, 0)],
+          parentCounts: <int>[0],
+          changeIds: <String>['pchange'],
+          commitIds: <String>['pnew'],
+          workingCopy: 0,
+        );
+        source.parentsOf = <String, List<(String, String)>>{
+          'ccommit': <(String, String)>[('pchange', 'pold')],
+        };
+        final GraphViewModel model = gapModel(async, shown, all);
+        unawaited(model.showGap(const GraphGapTarget(child: 'ccommit', commitId: 'ccommit')));
+        async.flushMicrotasks();
+        expect(source.requests.last.keepOpenKeys, contains('pold'));
+        expect(source.requests.last.keepOpenKeys, isNot(contains('pchange')), reason: "p's card is another commit");
+        expect(model.reveal?.key, isNot('pchange'));
+        expect(model.flash.value, isNull);
+        model.dispose();
+      });
+    });
+
+    test(
+      'a Missing parent keyed by its change id is kept open by it, found by its commit id, revealed and flashed',
+      () {
+        fakeAsync((async) {
+          final RecordedGraphLayout shown = handLayout(
+            <(String, int, int)>[('c', 0, 0)],
+            parentCounts: <int>[1],
+            changeIds: <String>['c'],
+            commitIds: <String>['ccommit'],
+            workingCopy: 0,
+          );
+          final RecordedGraphLayout all = handLayout(
+            <(String, int, int)>[('c', 1, 0), ('pchange', 0, 0)],
+            edges: <(int, int)>[(0, 1)],
+            parentCounts: <int>[1, 0],
+            changeIds: <String>['c', 'pchange'],
+            commitIds: <String>['ccommit', 'pcommit'],
+            workingCopy: 0,
+          );
+          source.parentsOf = <String, List<(String, String)>>{
+            'ccommit': <(String, String)>[('pchange', 'pcommit')],
+          };
+          final GraphViewModel model = gapModel(async, shown, all);
+          unawaited(model.showGap(const GraphGapTarget(child: 'c', commitId: 'ccommit')));
+          async.flushMicrotasks();
+          expect(source.requests.last.keepOpenKeys, contains('pchange'));
+          expect(model.reveal?.key, 'pchange');
+          expect(model.flash.value?.keys, <String>{'pchange'});
+          model.dispose();
+        });
+      },
+    );
+
+    test('a hidden divergent parent is kept open, revealed and flashed by its commit id', () {
+      fakeAsync((async) {
+        // The divergent change p: its shown commit is the card keyed by its commit id p1; c's parent is p2.
+        final RecordedGraphLayout shown = handLayout(
+          <(String, int, int)>[('c', 1, 0), ('p1', 0, 1)],
+          parentCounts: <int>[1, 0],
+          changeIds: <String>['cchange', 'pchange'],
+          commitIds: <String>['ccommit', 'p1'],
+          workingCopy: 0,
+        );
+        final RecordedGraphLayout all = handLayout(
+          <(String, int, int)>[('c', 1, 0), ('p2', 0, 0), ('p1', 0, 1)],
+          edges: <(int, int)>[(0, 1)],
+          parentCounts: <int>[1, 0, 0],
+          changeIds: <String>['cchange', 'pchange', 'pchange'],
+          commitIds: <String>['ccommit', 'p2', 'p1'],
+          workingCopy: 0,
+        );
+        source.parentsOf = <String, List<(String, String)>>{
+          'ccommit': <(String, String)>[('pchange', 'p2')],
+        };
+        final GraphViewModel model = gapModel(async, shown, all);
+        unawaited(model.showGap(const GraphGapTarget(child: 'c', commitId: 'ccommit')));
+        async.flushMicrotasks();
+        expect(source.requests.last.keepOpenKeys, contains('p2'));
+        expect(model.reveal?.key, 'p2');
+        expect(model.flash.value?.keys, <String>{'p2'});
+        model.dispose();
+      });
+    });
+
     test('hidden commits folded into a stack in all(): the open parent is revealed and the stack flashes as one', () {
       fakeAsync((async) {
         final RecordedGraphLayout shown = handLayout(
