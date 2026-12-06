@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
 import 'package:zanshin_ui/src/controls/zs_menu_anchor.dart';
 import 'package:zanshin_ui/src/controls/zs_overlay_tap_group.dart';
+import 'package:zanshin_ui/src/controls/zs_select.dart';
 import 'package:zanshin_ui/src/controls/zs_text_field.dart';
 
 import '../helpers/icon_registry.dart';
@@ -71,6 +72,34 @@ void main() {
       await tester.pump();
       expect(outside[0] - beforeSubmenu, grouped ? 0 : 1, reason: 'the submenu');
       await tester.pump(const Duration(milliseconds: 300));
+    });
+
+    testWidgets('a tap in a select list opened inside a surface is $where', (tester) async {
+      final outside = <int>[0];
+      String? picked;
+      await tester.pumpWidget(
+        host(
+          ZsSelect<String>(
+            options: const <ZsSelectEntry<String>>[
+              ZsSelectOption<String>(value: 'origin', label: 'origin'),
+              ZsSelectOption<String>(value: 'upstream', label: 'upstream'),
+            ],
+            value: 'origin',
+            onChanged: (value) => picked = value,
+            label: 'Fetch from',
+          ),
+          grouped: grouped,
+          outside: outside,
+        ),
+      );
+      await tester.tap(find.byType(ZsSelect<String>));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('upstream').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(picked, 'upstream');
+      expect(outside[0], grouped ? 0 : 1);
     });
 
     testWidgets(

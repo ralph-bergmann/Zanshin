@@ -10,9 +10,9 @@ route_source: auto
 risk: medium
 review: thorough
 review_source: pinned
-lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
+lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment, witness-audit]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-rail-panels-flyout-bookmark-rows-undo-timeline-and-shell-wid.md
@@ -214,6 +214,54 @@ Paths under `app/` unless they start with `packages/`.
   - `[maybe-false]` `[reject]` (edge) a local bookmark with `synced` false but every tracked remote row synced reads synced — depends on whether jj's local `synced` counts the `git` mirror; would only be low. Settle by a colocated repo whose Git ref differs.
   - `[maybe-false]` `[patch]` (edge, claim) the plan's "a failed read keeps today's fallback" does not hold for a partial read — fixed with the partial-read row above.
 
+### 2026-12-06 — Review pass (follow-up; lenses plus a witness audit of `## Verification` → Witnesses)
+- verdicts: 44 findings — high 0, medium 1, low 30, false 7, maybe-false 6
+- findings:
+  - `[maybe-false]` `[defer]` (blind) the flyout's tap group misses the delete sheet and the push sheet — carried: the delete sheet is already in `deferred:`; the push sheet is opened by no rail-panel row (its verbs are New change here, Delete…, Track/Untrack, Rename…, Copy name), so that part does not reach the flyout.
+  - `[low]` `[reject]` (blind) rename's "nothing ran" toast goes through `model.deletes?.toasts` — carried: both are wired in `project_scope.dart`, asserted; no failing caller.
+  - `[false]` `[reject]` (blind) a rename that cannot run throws away the typed name — criterion 17 and Ralph's decision of 2026-12-05 say the sheet has already closed; the behaviour is the spec.
+  - `[low]` `[reject]` (blind) "Nothing ran — {reason}" joins two strings — the same pattern as the existing `toastStaleUpdateFailed` "… — {reason}"; the app is English-only; two messages would add strings for no seen harm.
+  - `[low]` `[defer]` (blind) redo's target beyond the page — carried: already in `deferred:`.
+  - `[low]` `[reject]` (blind) Undo is enabled and names the head while the read by id is pending — the window is one `opShow` call; before this story Undo always named the head; closing it needs a pending state, more than a direct correction.
+  - `[false]` `[reject]` (blind) only the first parent is read, but `headOnRoot` checks every parent — a target with two parents is a merge operation, which `jj undo` refuses ("Cannot undo a merge operation", `cli/src/commands/undo.rs`), so a root second parent never changes what Undo can do.
+  - `[maybe-false]` `[reject]` (blind) a local bookmark with `synced` false and every tracked remote synced reads ✓ — carried: low at most; settle with a colocated repo whose Git ref differs.
+  - `[low]` `[reject]` (blind) the 500 ms guard gives no feedback, and its `_clicking` flag relies on the tap firing in the same dispatch — "does nothing" is criterion 21's wording; `ZsButton` has no double-tap recognizer, so its tap fires on pointer up in that dispatch.
+  - `[low]` `[reject]` (blind) `panel.follow` runs in `build` — the list rebuilds on every model notify while mounted, and `show()` resets the guard when it unmounts; style only.
+  - `[false]` `[reject]` (blind) ⇧F10 or the context-menu key is swallowed on preview rows — carried: preview rows cannot take focus, and `key()` acts only with primary focus. The keys are the ones criterion 14 names.
+  - `[low]` `[reject]` (blind) `_GatedActions` waits on the gate twice — test helper; a second await on a completed future is a no-op; it keeps its own order (wait, then record) on purpose.
+  - `[low]` `[reject]` (blind) the target-id parsing repeats `_restoredBy`'s — two lines, style only.
+  - `[low]` `[reject]` (blind) `back()` clears `returning` without a notify — `requestFocus` on a mounted node takes, and the focus change rebuilds the row; a miss needs the node unmounted between two frames.
+  - `[low]` `[reject]` (blind) the DS kit's sample data has no `differs` row — sample data only; the state and glyph are in the kit and readme.
+  - `[low]` `[defer]` (edge) redo beyond the page — carried, in `deferred:`.
+  - `[false]` `[reject]` (edge) a merge target's root parent beyond the page — as the blind row: jj refuses a merge target.
+  - `[low]` `[reject]` (edge) a target that can never be read is read again at every log read — only after the target was abandoned; one cheap `opShow` per read; the previous pass chose retry on purpose.
+  - `[low]` `[reject]` (edge) rename toasts through the delete flow — carried.
+  - `[maybe-false]` `[defer]` (edge) the delete sheet closes the flyout — carried, in `deferred:`.
+  - `[maybe-false]` `[reject]` (edge) `synced` false with every remote synced — carried.
+  - `[medium]` `[patch]` (verification-gap) the parent read of a loaded target, whose parent is the root beyond the page, has no test — test added ("an undo head whose target is loaded but whose parent, the root, is not …"), seen red with the parent read limited to a read target.
+  - `[maybe-false]` `[defer]` (verification-gap, other) the delete sheet in the flyout — carried, in `deferred:`.
+  - `[low]` `[reject]` (intent) criterion 21's Restore part is witnessed by a touch press — Ralph's decision of 2026-12-05 makes the guard part of criterion 21; the mouse non-reproduction is named in `## Auto Run Result`.
+  - `[low]` `[defer]` (intent) criterion 19's tooltip and root-parent guard — carried, in `deferred:`.
+  - `[low]` `[reject]` (intent) criterion 17's toast is read from `rig.toasts.current`, not the rendered tree — the test builds the entry and reads its text; `ShellToasts` rendering is covered by the shell's own tests.
+  - `[low]` `[reject]` (intent) criterion 1's "beside the row" is not asserted — carried.
+  - `[low]` `[reject]` (intent) the flyout tests' graph is a placeholder — the flyout closes on any tap outside the rail group; the graph's own widgets add nothing to that region logic.
+  - `[false]` `[reject]` (intent) criteria 7/8 use the stand-in runner — carried: criterion 20 names it, and it follows the runner's order.
+  - `[low]` `[reject]` (intent) criterion 12 tests the offset, not the row — carried.
+  - `[low]` `[reject]` (intent) criterion 13 focuses by `requestFocus`, not Tab — carried.
+  - `[low]` `[reject]` (intent) criteria 14/15 on bookmark rows only — carried.
+  - `[low]` `[reject]` (intent) the bookmark and timeline tests use hand-built rows, not the 14.24 fixture — the Boundaries ask for the fixture where a test needs a graph layout; these tests need none; the real-worker test uses `real-shapes`.
+  - `[low]` `[reject]` (intent) some witnesses were seen red "by kind" — carried (plan text, no code defect).
+  - `[false]` `[reject]` (intent) the boundary "one tracked remote unchanged" has no new test — the existing one-remote state tests in `list_model_test.dart` are unchanged and pass.
+  - `[false]` `[reject]` (intent) the delete and rename CLI flow is unpinned — its code is unchanged (only a check in front of it), and the rename witness reads `jj bookmark rename main trunk`.
+  - `[low]` `[patch]` (witness audit) the P10 witness "a failed read of the target beyond the page keeps the head as the fallback" cannot fail on P10 — Witnesses entry corrected: it witnesses the read's `catch`, seen red with the catch rethrowing.
+  - `[low]` `[patch]` (witness audit) `ListModel`'s `_stale = false` in the generic catch is listed as "no behaviour change" — Witnesses entry moved; seen red with the line taken back.
+  - `[low]` `[patch]` (witness audit) `ZsSelect`'s list joining the tap group has no test — test added in `zs_overlay_tap_group_test.dart`, grouped and ungrouped, seen red with the wrap taken back.
+  - `[low]` `[reject]` (witness audit) `show()` clearing the pointer state has no test — on macOS a click needs the mouse in the list, whose enter and hover lift the guard first; only a touch press, which macOS has no source of, could observe it.
+  - `[low]` `[reject]` (witness audit) the guard lift on enter/exit has no test — re-entering also sends a hover, which lifts the guard, so removing it changes nothing observable.
+  - `[maybe-false]` `[reject]` (witness audit) `synced` false with every remote synced has no test — carried.
+  - `[low]` `[patch]` (witness audit) a read by id that lands for an old head or after dispose has no test — dispose test added, seen red (`used after being disposed`); the old-head part is false: operations read by id are immutable, so a late read stores correct entries.
+  - `[low]` `[patch]` (witness audit) Back after VoiceOver's Show changes is untested — test added (`withView(voiceOver: true)`), seen red with the action's offset set to null.
+
 ## Design Notes
 
 - **D7 through tap groups.** Flutter counts a tap as inside a group when it hits any `TapRegion` of that group, nested regions included. An overlay wrapped in an outer `TapRegion(groupId: railGroup)` keeps its own region's behaviour (a tap on the flyout still cancels the rename sheet) and no longer closes the flyout. Only overlays built from inside the flyout inherit the group. `RefDeleteSheet` is hosted above the graph (`project_graph_host.dart:92`), not inside the flyout: if a tap in it closes the flyout, record that in `deferred:` rather than widen this story.
@@ -239,11 +287,18 @@ Paths under `app/` unless they start with `packages/`.
 - `dart format --set-exit-if-changed app packages/zanshin_ui` -- 0 changed.
 - `cd app && flutter test` -- 3354 passed, 32 skipped (final tree, after the analyzer clean-up).
 - Not run (gate rule): `cargo make test`, `test-full`, `coverage`. No Rust, schema or FFI change.
+- Follow-up review pass (tests only; every production file back as committed, `git diff -- app/lib packages/zanshin_ui/lib` empty):
+  - `cd app && flutter test test/features/bookmarks test/features/undo_timeline test/features/shell test/features/graph` -- 1865 passed, 3 skipped.
+  - `cd packages/zanshin_ui && flutter test` -- 574 passed.
+  - `cargo make --allow-private test-dart-analyze` -- 1 finding (`prefer_single_quotes` in the new model test), fixed, then 0 findings.
+  - `cargo make --allow-private test-ui-analyze` -- 0 findings.
+  - `dart format --set-exit-if-changed app packages/zanshin_ui` -- 0 changed.
+  - `cd app && flutter test` -- 3360 passed, 32 skipped.
 
 **Witnesses** (each seen failing without its change; D8, P2, P10, D9 and D12 ran red in the first part of this run, before a context reset, so their failures are given by kind):
 - D8 -- `list_model_test.dart`: "a local bookmark compares with its first tracked remote that is out of sync, not with the first one" (the row compared with the synced `origin`: synced, not ahead of `upstream`); "unknown or zero distances on both sides differ, they never read diverged" (got `diverged`); T27's tag case now expects `differs` (got `diverged`). `list_rail_item_test.dart`: "two tracked remotes: the row compares with the one out of sync; unknown distances show *" (mark `↕`/`✓` instead of `↑2` and `*`).
 - P2 -- `list_model_test.dart` "a failure after a stale read replaces stale with its error"; `undo_timeline_model_test.dart` "a failure after a stale read replaces stale with its error, whatever kind it is"; the two panels' "a failed read after a stale one shows its error instead of "Working copy is stale"" (the stale note stayed).
-- P10 -- `undo_timeline_model_test.dart` "an undo head whose target lies beyond the page: the target and its parent are read once by id" and "a failed read of the target beyond the page keeps the head as the fallback" (no read by id; the target fell back to the head); `undo_timeline_rail_item_test.dart` "a CLI undo whose target lies beyond the 50 loaded rows: Undo names that target, read by id"; `repo_undo_timeline_source_test.dart` "an operation is read by its id at any depth, the root included; an unknown id is refused" (real worker, fixture repo; red until `RepoUndoTimelineSource.operation` existed).
+- P10 -- `undo_timeline_model_test.dart` "an undo head whose target lies beyond the page: the target and its parent are read once by id" (no read by id; the target fell back to the head); "a failed read of the target beyond the page keeps the head as the fallback" passes on the baseline (no read by id there) and witnesses only the new read's `catch` (follow-up pass below); `undo_timeline_rail_item_test.dart` "a CLI undo whose target lies beyond the 50 loaded rows: Undo names that target, read by id"; `repo_undo_timeline_source_test.dart` "an operation is read by its id at any depth, the root included; an unknown id is refused" (real worker, fixture repo; red until `RepoUndoTimelineSource.operation` existed).
 - D9 -- `undo_timeline_rail_item_test.dart` "the focus stays on Undo while it runs disabled and after the new head landed; the same for Redo" and "the focus stays on Restore to here of the restored row, one row lower once the restore landed" (the primary focus left the button once the operation landed).
 - D12 -- `operation_changes_model_test.dart` "Esc/Back returns to the scrolled list at its offset, focus on the row's Show changes" (T28 changed; offset 0 and focus on the list node).
 - D14 -- `undo_timeline_rail_item_test.dart` "an older row with the keyboard focus shows the hover fill and a 2 px focus ring (inactive: false)" (line 437: expected `flHover`, actual null); the `inactive: true` case passes before and after.
@@ -257,7 +312,14 @@ Paths under `app/` unless they start with `packages/`.
   - P10, partial read: `undo_timeline_model_test.dart` "a failed read of the parent keeps nothing of the target; the next read of the log tries again" (line 253: the partial target was kept; with only `read.clear()` back, line 258: no retry, the target stayed the head).
   - D13, exact modifiers: `list_rail_item_test.dart` "keyboard: the context-menu key or ⇧F10 …" (line 630: ⌘⇧F10 opened the menu).
   - D7, overlays: `zs_overlay_tap_group_test.dart` "a tap in a menu, and in its submenu, … is inside it" (line 72: expected 0 outside taps, actual 1, with the submenu's `ZsOverlayTapRegion` taken back) and "a tap in a text field's context menu inside a surface is inside it" (line 99: expected 0, actual 1, with `from: state.context` taken back; the region then finds no group). The ungrouped cases pass before and after.
-  - No behaviour change, no red run: `project_graph_host_test.dart` now pins `refDelete.toasts`; `list_model_test.dart` "a failure jj did not report after a stale read replaces stale with an unknown error" pins the existing `ffi.unknown` path; `list_rail_item_test.dart`'s `*` test reads the local `v1` row too; `FakeTimelineActions.redoLast` corrected as a stand-in.
+  - No behaviour change, no red run: `project_graph_host_test.dart` now pins `refDelete.toasts`; `list_rail_item_test.dart`'s `*` test reads the local `v1` row too; `FakeTimelineActions.redoLast` corrected as a stand-in. (`list_model_test.dart` "a failure jj did not report after a stale read …" was listed here; it witnesses `_stale = false` in `ListModel`'s generic catch, a behaviour change: see the follow-up pass.)
+- Follow-up review pass (2026-12-06), each seen red with its change taken back for one run:
+  - P2, `ListModel`'s generic catch: `list_model_test.dart` "a failure jj did not report after a stale read replaces stale with an unknown error" (line 382: expected `(false, ffi.unknown)`, actual `(true, ffi.unknown)`, with `_stale = false;` taken back).
+  - P10, the read's `catch`: `undo_timeline_model_test.dart` "a failed read of the target beyond the page keeps the head as the fallback" (`ZanshinFfiException(jj.io_error: disk full)` escaped, with the catch made to rethrow it).
+  - P10, a loaded target whose parent is beyond the page: `undo_timeline_model_test.dart` "an undo head whose target is loaded but whose parent, the root, is not: only the parent is read" (new; line 242: `source.reads` expected `[root]`, actual `[]`, with the parent read limited to a target that was itself read).
+  - P10, a read landing after dispose: `undo_timeline_model_test.dart` "a read beyond the page that lands after dispose notifies nobody" (new; `Bad state: A UndoTimelineModel was used after being disposed.`, with `_disposed ||` taken back).
+  - D7, the select list: `zs_overlay_tap_group_test.dart` "a tap in a select list opened inside a surface is inside it" (new; expected 0 outside taps, actual 1, with `ZsSelect`'s `ZsOverlayTapRegion` taken back). The ungrouped case passes before and after.
+  - P8 with D12, Back after VoiceOver's Show changes: `operation_changes_model_test.dart` "Back after VoiceOver's Show changes returns to the scrolled list at its offset" (new; `withView` gained `voiceOver:`; "operation 30" not found after Back, with the custom action's `offset:` set to null).
 - T40–T42 -- the stand-ins changed as the plan says: the flyout tests mount the real Bookmarks and Undo Timeline panels; `FakeTimelineActions` is busy while a verb runs and lands an operation with an op-heads event; `RecordingGraphActions` has a `gate`.
 
 ## Auto Run Result
@@ -276,8 +338,15 @@ The review pass also touched `zs_menu_panel.dart` (submenu overlay joins the gro
 
 **Review findings (2026-12-06, four lenses, 39 findings).** Patched (9 medium, 8 low/maybe-false entries): the 500 ms guard now blocks pointer clicks only (keyboard ↩/Space and VoiceOver run); `show()` clears the pointer-inside state the unmounted `MouseRegion` never reports; a failed read by id keeps no partial result and is retried on the next log read; ⇧F10 needs exactly Shift; a submenu's overlay joins the flyout's group; the text field context menu reads the group at the field (`ZsOverlayTapRegion(from:)`; the earlier `InheritedTheme` route never carried it, found by the new test); tests for the text field and submenu cases, the DI toasts wiring, the non-FFI error after stale, the local tag's "differs from origin"; `FakeTimelineActions.redoLast` names the restored operation; DS readme and bundle updated. Deferred: redo's target beyond the page (pre-existing, new `deferred:` entry); criterion 19's tooltip wording and root-parent guard, and the delete sheet in the flyout (already in `deferred:`). Rejected, with the reasons in the triage log: D15's pre-check vs the run's result (same tick), rename's toasts through the delete flow, pixel offset vs row on Back, O(n) index callback, Timer as stopwatch, tag-row and position test gaps, focus by `requestFocus`, focus on the newest row's Show changes after a landing (needs more than a direct fix), the `synced`/git-mirror question (low at most); false: preview rows and the context-menu key, two-remote order, jj tag references, criterion 7's stand-in.
 
-**Follow-up review recommended: true.** Two or more medium entries were patched (counts: high 0, medium 9 rows in 4 entries — guard on keyboard/VoiceOver, pointer-inside on unmount, text field context menu test and fix, DI toasts assertion — low 8). Unverified risk: the guard's pointer detection (a `Listener` flag cleared in a microtask after pointer up) and the text field context menu's group read through `from: state.context` are shown in widget tests only, not in the running app.
+**Follow-up review recommended after the first pass: true** (now false, see the follow-up pass below). Two or more medium entries were patched (counts: high 0, medium 9 rows in 4 entries — guard on keyboard/VoiceOver, pointer-inside on unmount, text field context menu test and fix, DI toasts assertion — low 8). Unverified risk: the guard's pointer detection (a `Listener` flag cleared in a microtask after pointer up) and the text field context menu's group read through `from: state.context` are shown in widget tests only, not in the running app.
 
 **Verification.** See `## Verification`. After the review patches: `packages/zanshin_ui` `flutter test` 572 passed; `test-ui-analyze` and `test-dart-analyze` 0 findings; `dart format --set-exit-if-changed app packages/zanshin_ui` 0 changed (one file reformatted on the first run, then clean); `cd app && flutter test` 3357 passed, 32 skipped; `cargo fmt --all --check` clean. Full gate not run (gate rule for this run).
+
+**Follow-up review pass (2026-12-06).** Four lenses plus a witness audit, which read each Witnesses entry against its test. 44 findings: high 0, medium 1, low 30, false 7, maybe-false 6. The pass changed tests and the plan only; no production line changed.
+- Patched (1 medium, 5 low): a test for a loaded undo target whose parent, the root, lies beyond the page; a test for a read by id that lands after dispose; a test for `ZsSelect`'s list in the flyout's tap group; a test for Back after VoiceOver's Show changes (`withView` gained `voiceOver:`); two Witnesses entries corrected: the P10 "failed read" test witnesses only the read's `catch`, and `ListModel`'s generic catch now clears stale, a behaviour change and not "no behaviour change" as listed. Each was seen red with its change taken back for one run (see Witnesses).
+- Deferred: nothing new; the delete sheet in the flyout, redo beyond the page and criterion 19's tooltip and guard stay in `deferred:`.
+- Rejected, with reasons in the triage log: the toast's joined string, the pending-read window, the guard's silence and `follow` in `build`, `_GatedActions`, the duplicate id parsing, `returning` without a notify, the kit's sample data, the retry of a target that cannot be read, the untested pointer-state resets (not observable with a mouse), and the surface notes of the intent audit. False: the rename sheet keeping its name (the spec closes it), merge targets (jj refuses them), the preview-row keys, the stand-in runner, the one-remote and CLI-flow boundaries.
+- Follow-up review recommended: false. This pass patched no high finding (patched: medium 1, low 5).
+- Verification: see `## Verification` → "Follow-up review pass": app suites 1865 passed, `zanshin_ui` 574 passed, full app 3360 passed, analyze 0 findings in both packages, format clean.
 
 **Residual risks.** Not checked in the running app (deferred to Ralph). The delete sheet opened from the flyout still closes it (deferred, by code reading). The guard's 500 ms and its arming by the list's build are checked in fake time only.

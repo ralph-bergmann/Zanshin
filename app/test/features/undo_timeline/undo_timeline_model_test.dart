@@ -227,6 +227,42 @@ void main() {
     });
   });
 
+  test('an undo head whose target is loaded but whose parent, the root, is not: only the parent is read', () {
+    fakeAsync((async) {
+      final Operation undo = testOperation(0, now: now, description: 'undo: restore to operation ${opId(49)}');
+      final source = FakeTimelineSource(<Operation>[
+        undo,
+        ...log(49).skip(1),
+        testOperation(49, now: now, parent: rootOpId),
+        testRoot(),
+      ]);
+      final model = UndoTimelineModel(source, clock: () => now);
+      async.flushMicrotasks();
+      expect(model.operations.last.id, opId(49), reason: 'the target is the last loaded row');
+      expect(source.reads, <String>[rootOpId]);
+      expect(model.headOnRoot, isTrue, reason: "the undo's target sits on the root");
+      model.dispose();
+    });
+  });
+
+  test('a read beyond the page that lands after dispose notifies nobody', () {
+    fakeAsync((async) {
+      final Operation undo = testOperation(0, now: now, description: 'undo: restore to operation ${opId(60)}');
+      final page = Completer<void>();
+      final source = FakeTimelineSource(<Operation>[undo, ...log(70).skip(1)])..gate = page;
+      final model = UndoTimelineModel(source, clock: () => now);
+      async.flushMicrotasks();
+      final read = Completer<void>();
+      source.gate = read;
+      page.complete();
+      async.flushMicrotasks();
+      expect(source.reads, <String>[opId(60)], reason: 'the read by id waits');
+      model.dispose();
+      read.complete();
+      async.flushMicrotasks();
+    });
+  });
+
   test('a failed read of the target beyond the page keeps the head as the fallback', () {
     fakeAsync((async) {
       final Operation undo = testOperation(0, now: now, description: 'undo: restore to operation ${opId(60)}');

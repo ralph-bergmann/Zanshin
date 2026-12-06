@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +54,7 @@ void main() {
     int row = 1,
     int operations = 3,
     VoidCallback? beforeShow,
+    bool voiceOver = false,
   }) async {
     useShellWindow(tester);
     final source = FakeTimelineSource(<Operation>[for (var i = 0; i < operations; i++) testOperation(i, now: _now)]);
@@ -88,7 +90,13 @@ void main() {
       await tester.pump();
     }
     beforeShow?.call();
-    await tester.tap(_button('undo-timeline-show-$row'));
+    if (voiceOver) {
+      final SemanticsNode node = tester.getSemantics(find.bySemanticsIdentifier('undo-timeline-row-$row'));
+      const show = CustomSemanticsAction(label: 'Show changes');
+      node.owner!.performAction(node.id, SemanticsAction.customAction, CustomSemanticsAction.getIdentifier(show));
+    } else {
+      await tester.tap(_button('undo-timeline-show-$row'));
+    }
     await tester.pump();
     await tester.pump();
     await tester.pump();
@@ -667,6 +675,30 @@ void main() {
       },
     );
   }
+
+  testWidgets("Back after VoiceOver's Show changes returns to the scrolled list at its offset", (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    ScrollController panel() => tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).controller;
+    late double offset;
+    await withView(
+      tester,
+      rewriteSource(),
+      row: 30,
+      operations: 60,
+      voiceOver: true,
+      beforeShow: () => offset = panel().offset,
+      () async {
+        expect(offset, greaterThan(0), reason: 'the list was scrolled');
+        expect(find.text('operation 31'), findsNothing, reason: 'the list is swapped out');
+        await tester.tap(_button('operation-changes-back'));
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('operation 30'), findsOneWidget);
+        expect(panel().offset, offset);
+      },
+    );
+    handle.dispose();
+  });
 
   testWidgets('a created commit: one + line; its files are diff(revision: X, interdiff: true), no from/to', (
     tester,
