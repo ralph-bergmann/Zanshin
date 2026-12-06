@@ -57,6 +57,8 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/zs_text_field.dart:641-647, :739
     severity: low
+    resolved: >-
+      2026-12-06 — decided (Ralph): no, a disabled text field drops the focus as now.
   - summary: >-
       If the macOS embedder does not map `SemanticsRole.tab` / `tabBar` to an accessibility tab role, VoiceOver reads
       the Settings tabs with no role at all, worse than the old "button".

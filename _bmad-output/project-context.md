@@ -253,8 +253,9 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   Revset reference) at the new tag's docs, and its two tests with it (Ralph, 2026-11-07).
   (9) Re-read the CLI's words for a verb that writes no operation at the new tag, and update the
   table and the path:line citations in `app/lib/src/features/graph/graph_toasts.dart`
-  (`_noOpWords`, `_nothingChanged`, `_noOpText`: rebase's skipped line, op restore's line)
-  (Ralph, 2026-12-05).
+  (`_noOpWords`, `_nothingChanged`, `_noOpText`: rebase's skipped line, op restore's line,
+  abandon's "Skipping {n} revisions that are already hidden." line)
+  (Ralph, 2026-12-05; abandon's line 2026-12-06).
 - When jj-lib's API changes (it will — pre-1.0), absorb the diff inside `zanshin-jj`'s
   module body. The crate's public surface stays stable. Mutations are visible in
   `jj op log` indistinguishably from CLI-initiated ones (NFR-R-2).

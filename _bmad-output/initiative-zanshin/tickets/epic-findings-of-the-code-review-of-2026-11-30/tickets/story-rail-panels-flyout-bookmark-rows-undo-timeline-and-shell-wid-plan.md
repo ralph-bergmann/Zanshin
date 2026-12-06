@@ -48,6 +48,8 @@ deferred:
       `UndoTimelineModel.headOnRoot` (app/lib/src/features/undo_timeline/undo_timeline_model.dart); witness "an undo head
       whose target lies beyond the page: the target and its parent are read once by id" in
       app/test/features/undo_timeline/undo_timeline_model_test.dart.
+    resolved: >-
+      2026-12-06 — decided (Ralph): keep the root-parent guard.
   - summary: >-
       Undo's tooltip shows only "jj undo", so "Undo's tooltip names X" (criterion 19) is checked through the operation
       Undo passes to the runner, not through the tooltip text; the tooltips must not change in this story.

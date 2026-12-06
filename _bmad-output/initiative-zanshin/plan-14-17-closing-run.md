@@ -28,6 +28,8 @@ deferred:
     location: >-
       _bmad-output/project-context.md:256
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (Ralph's yes, by the story loop): abandon's line added to the pin-bump checklist.
 ---
 
 <intent-contract>
