@@ -26,6 +26,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_toasts.dart, _warningsEntry, _staleResultEntry, _successLines
     severity: medium
+    resolved: >-
+      2026-12-06 — fixed (plan-14-51-closing-run, commit 86a37847): a toast with jj's warnings shows up to 12 lines; behind
+      a success text that is too wide, the tooltip says the whole message.
   - summary: >-
       The toast of a failed update-stale shows one line of jj's error and none of its hints.
     evidence: |-
@@ -34,6 +37,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_toasts.dart, _staleFailureEntry
     severity: medium
+    resolved: >-
+      2026-12-06 — fixed (plan-14-51-closing-run, commit 86a37847): the toast shows jj's error and its hints on up to 12
+      lines.
   - summary: >-
       The toasts of fetch, push and opening a project show only the first line of a jj warning of several lines.
     evidence: |-
@@ -42,6 +48,9 @@ deferred:
     location: >-
       app/lib/src/features/sync/sync_model.dart, app/lib/src/features/home/open_report_toast.dart
     severity: medium
+    resolved: >-
+      2026-12-06 — fixed (plan-14-51-closing-run, commit 86a37847): fetch, push and the open toast follow the graph's line
+      rule.
   - summary: >-
       Three staying toasts of many lines can be higher than half the window; the stack then paints them over its
       "Dismiss all" row, and the × of the topmost takes no click.
@@ -63,6 +72,9 @@ deferred:
     location: >-
       crates/zanshin-ffi/src/repo.rs, docs of zanshin_new_change
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (plan-14-51-closing-run, commit 86a37847): the docs no longer claim the refusal; no code for it was
+      left.
 ---
 
 <intent-contract>
