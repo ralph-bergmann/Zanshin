@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsOverlayTapRegion;
 
 import '../graph/graph_actions.dart';
 import '../graph/graph_toasts.dart' show nothingRanToast;
@@ -235,15 +236,18 @@ class _RefDeleteHostState extends State<RefDeleteHost> {
         if (shown == null || choice == null) {
           return const SizedBox.shrink();
         }
+        // The sheet covers the window: a tap in it is inside the surface that opened it (the rail's flyout).
         return Positioned.fill(
-          child: RefDeleteSheet(
-            key: ObjectKey(shown),
-            request: shown,
-            choice: choice,
-            closing: _host.closing,
-            onClosed: _host.closed,
-            onCancel: widget.flow.cancel,
-            onConfirm: widget.flow.confirm,
+          child: ZsOverlayTapRegion(
+            child: RefDeleteSheet(
+              key: ObjectKey(shown),
+              request: shown,
+              choice: choice,
+              closing: _host.closing,
+              onClosed: _host.closed,
+              onCancel: widget.flow.cancel,
+              onConfirm: widget.flow.confirm,
+            ),
           ),
         );
       },

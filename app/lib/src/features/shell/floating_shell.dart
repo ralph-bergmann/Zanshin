@@ -511,7 +511,9 @@ class _GraphLayer extends StatelessWidget {
         fit: StackFit.expand,
         children: <Widget>[
           shell.canvas ?? ColoredBox(color: ZsColors.of(context).canvasBase),
-          ?graph,
+          // The rail group reaches the overlays the graph slot hosts for the rail's flyout (the delete sheet); the
+          // graph itself stays outside it, so a tap on the graph still closes the flyout.
+          if (graph != null) ZsOverlayTapGroup(groupId: view.railGroup, child: graph),
         ],
       ),
     );

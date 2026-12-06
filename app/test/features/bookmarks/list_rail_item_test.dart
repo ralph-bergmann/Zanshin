@@ -747,7 +747,8 @@ void main() {
   });
 
   testWidgets(
-    'in the flyout (1000 px, inspector open) the row menu and the rename sheet keep it open; the graph closes it',
+    'in the flyout (1000 px, inspector open) the row menu, the delete and rename sheets keep it open; the graph '
+    'closes it',
     (
       tester,
     ) async {
@@ -761,7 +762,8 @@ void main() {
             builder: (context, _) => FloatingShell(
               controller: shell,
               railItems: <ShellRailItem>[ListRailItem(strings, rig.model)],
-              graph: const SizedBox.expand(),
+              // The delete sheet's host sits in the graph slot, as in the project window.
+              graph: RefDeleteHost(flow: rig.deletes, child: const SizedBox.expand()),
               inspector: const SizedBox.expand(),
             ),
           ),
@@ -771,15 +773,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(shell.flyoutOpen, isTrue, reason: 'a pin without room shows as the flyout');
 
-      final TestGesture right = await tester.startGesture(
-        tester.getCenter(_text('main')),
-        kind: PointerDeviceKind.mouse,
-        buttons: kSecondaryMouseButton,
-      );
-      await right.up();
+      Future<void> rowMenu(String entry) async {
+        final TestGesture right = await tester.startGesture(
+          tester.getCenter(_text('main')),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await right.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text(entry));
+      }
+
+      // main is tracked on origin: Delete… asks in the sheet.
+      await rowMenu('Delete…');
+      // The row menu's exit ends (until then it takes the taps outside it), then the sheet's entrance.
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Rename…'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Copy name'), findsNothing);
+      expect(find.text('Delete main?'), findsOneWidget);
+      await tester.tap(find.text('Only here — keep it on origin', findRichText: true));
+      await tester.pump();
+      expect(shell.flyoutOpen, isTrue, reason: 'a tap in the delete sheet is inside the flyout');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete main?'), findsNothing);
+      expect(rig.actions.ran, isEmpty);
+      expect(shell.flyoutOpen, isTrue, reason: 'Cancel in the delete sheet is inside the flyout');
+
+      await rowMenu('Rename…');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(shell.flyoutOpen, isTrue, reason: 'a tap in the row menu is inside the flyout');
