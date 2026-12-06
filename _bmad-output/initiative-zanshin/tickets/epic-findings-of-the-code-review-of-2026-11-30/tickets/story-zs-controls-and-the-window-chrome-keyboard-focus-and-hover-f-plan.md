@@ -10,9 +10,9 @@ route_source: auto
 risk: medium
 review: thorough
 review_source: pinned
-lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
+lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment, witness-audit]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-zs-controls-and-the-window-chrome-keyboard-focus-and-hover-f.md
@@ -55,6 +55,15 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/zs_text_field.dart:641-647, :739
     severity: low
+  - summary: >-
+      If the macOS embedder does not map `SemanticsRole.tab` / `tabBar` to an accessibility tab role, VoiceOver reads
+      the Settings tabs with no role at all, worse than the old "button".
+    evidence: |-
+      Follow-up review of 2026-12-06 (blind hunter). Unverified: the widget test reads only Flutter's semantics tree.
+      The VoiceOver listen already deferred above settles it (or Accessibility Inspector on the Settings window).
+    location: >-
+      packages/zanshin_ui/lib/src/controls/zs_segmented.dart (track and segment roles)
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -172,6 +181,10 @@ All `lib/` and `test/` paths below are under `packages/zanshin_ui/` unless they 
   - `MainWindowChrome.swift`: `handleWindowDidExitFullScreen` has its doc comment again.
   - Catalogue: "Large primary over glass" now shows two primary "New change" buttons, one enabled and one disabled with a reason.
   - Tests: new shared helper `suspendFocusWhileInactive()` in `test/helpers/controls.dart`. `zs_slider_test` gains a disabled-reason key test. `zs_select_test` checks the focus after ↓. `push_sheet_test` has a reworded reason and checks that ↩ during the check pushes nothing.
+- **Follow-up review fixes (2026-12-06):**
+  - `zs_segmented.dart`: `_SegmentedController.excludes` now excludes only enabled segments other than the Tab stop; a disabled segment is left to its core, which keeps a focus it has (also while the focus is parked on the root scope) and is otherwise no Tab stop. Before, a rebuild while the app was inactive put the kept segment under `ExcludeFocus`, so the focus manager could not give the focus back on resume.
+  - `zs_menu_panel.dart`: the top-level function `_reveal` is now `_revealRow`, apart from the controller's `_reveal` flag.
+  - Tests: enabled controls and radio rows pinned at full opacity; a bare held radio in a live group takes no click; the held radio's checked state; the radio's parked-focus listener (focus moved elsewhere while inactive); the disabled tab's parent is the tab bar; a menu opened in an inactive window stays open; `_fullLine` compares all four channels; `_noop` moved above `_other`'s doc comment.
 
 ## Plan Change Log
 
@@ -229,6 +242,69 @@ All `lib/` and `test/` paths below are under `packages/zanshin_ui/` unless they 
   - `[false]` `[reject]` U1's "a visible highlight does not scroll" is tested for the select only — the menu and the select run the same `_reveal` in `ZsMenuPanel`.
   - `[false]` `[reject]` forwarding `role` reaches every core-based control that sets one — only segments set a role; the change is the intended one.
 
+### 2026-12-06 — Review pass (follow-up; lenses plus a witness audit of the Witnesses entries)
+- verdicts: 54 findings — high 0, medium 3, low 37, false 9, maybe-false 5
+- findings:
+  - (blind-hunter)
+  - `[low]` `[reject]` a held radio still takes the arrow keys and a live group chooses the next option — carried: same claim as the first pass's row (criterion 14 lets the group's arrows act as from an enabled option).
+  - `[low]` `[reject]` `_suspended` reads "focus on the root scope" as "app inactive"; an `unfocus()` to the root scope while active leaves a disabled control a Tab stop — needs an `unfocus` whose nearest scope is the root (each route has its own scope) on a disabled focused control; the lifecycle check adds a second input and changes the tests' helper.
+  - `[low]` `[reject]` the kept-focus logic is written twice (core, radio) — developer-only; both copies are witnessed; merging them is a refactoring across two controls, not a direct correction.
+  - `[medium]` `[patch]` a disabled segment does not get its focus back on resume: a rebuild while the focus is parked puts it under `ExcludeFocus` — fixed: `excludes` leaves disabled segments to the core; witness `zs_segmented_test` "a focused segment disabled gets its focus back when the app is active again", red `Expected: true Actual: <false>`.
+  - `[low]` `[reject]` every enabled control is an `OpacityLayer` at full alpha — carried: comment corrected in the first pass, structural change rejected until measured.
+  - `[low]` `[reject]` the 2 s failure check is not marked as a known limit — the limit and what settles it stand in frontmatter `deferred:` (two medium unverified entries); `WindowChromeHost` uses the same heuristic.
+  - `[false]` `[reject]` the Swift success test leaves the toolbar hidden when an assertion fails — `continueAfterFailure` is not set in `RunnerTests`, so it stays true and the restoring post runs; the only throwing call (`XCTUnwrap`) comes before `willEnterFullScreen`.
+  - `[low]` `[reject]` ⌥ blocks typeahead of ⌥-composed characters — carried (criterion 3 asks for ⌥W ignored).
+  - `[low]` `[patch]` `_fullLine` compares only alpha and red — now `sameColor` on all four channels; resize-edge tests green.
+  - `[false]` `[reject]` `_Inert` stands in only for the control's own action types, so an ancestor-resolved intent still runs — every core user's shortcuts map to an intent its own `actions` covers (disclosure, chip, select, slider, split divider, resize edge, project capsule, graph inspector); a new map per build only re-notifies `Actions`.
+  - `[low]` `[patch]` `_reveal` names a function and a controller field — the function is now `_revealRow`.
+  - `[low]` `[reject]` `_reveal` gives up silently on too few row keys — only `ZsSelect` passes `rowKeys`, built from the same entries; an assert would guard no state shown to occur.
+  - `[low]` `[patch]` `_noop` sits between `_other` and its doc comment — moved above the comment.
+  - `[maybe-false]` `[defer]` the macOS embedder may not map `SemanticsRole.tab` to an accessibility tab role — settled by the deferred VoiceOver listen or Accessibility Inspector; deferred (medium unverified).
+  - (edge-case-hunter)
+  - `[low]` `[reject]` ↩/Space on a focused disabled control goes back ignored and reaches an ancestor's shortcut (push sheet ↩) — before the change the control dropped its focus to the scope, where ↩ reached the same ancestor shortcut; the push sheet guards with `canPush` (tested); which keys reach a default button is 14.27's.
+  - `[low]` `[reject]` focus parked on the root scope while the app is active keeps a disabled control a Tab stop — same as the blind hunter's `_suspended` row.
+  - `[low]` `[reject]` a focus node swapped while the control is disabled and keeps focus stays focusable — no caller swaps a control's focus node while disabled; the guard adds a branch.
+  - `[maybe-false]` `[defer]` a late `didEnterFullScreen` after the check restored leaves the toolbar shown — carried: already deferred (medium unverified).
+  - `[maybe-false]` `[defer]` a late failure after the check saw `.fullScreen` goes undetected — carried: already deferred (medium unverified).
+  - `[low]` `[reject]` ⌥-composed typeahead — carried.
+  - `[low]` `[patch]` `_noop` doc comment — same fix as the blind hunter's row.
+  - `[false]` `[reject]` shortcut-bearing controls rebuild their subtree when `FocusableActionDetector.enabled` flips — the detector keeps its `MouseRegion` under a `GlobalKey` (`_mouseRegionKey`, Flutter actions.dart), so `Actions`/`Shortcuts` coming and going reparents the subtree with its state.
+  - `[low]` `[reject]` ancestor shortcuts run from a disabled focused control on ↩ — same as the first row of this lens.
+  - `[low]` `[reject]` arrows on a held radio change the group's value — carried.
+  - (verification-gap)
+  - `[medium]` `[patch]` nothing pins an enabled control (core, radio row) at full opacity now that the dimming `Opacity` is always in the tree — the core test now checks 1 → `disabledOpacity` → 1, the radio test checks the disabled row at `disabledOpacity` and an enabled row at 1; red with `disabled &&` dropped from `dim` (`Expected: <1> Actual: <0.4>`) and with the row's opacity forced (`Expected: <1> Actual: <0.4>`).
+  - `[maybe-false]` `[defer]` `ZsTextField` still drops a focus it has when disabled with a reason — carried: already deferred as a question for Ralph.
+  - `[low]` `[reject]` Tab from a focused, chosen, disabled segment lands on the sibling that became the Tab stop — needs the chosen segment disabled while focused and others enabled; that sibling is the group's single Tab stop; changing traversal adds a branch.
+  - `[low]` `[reject]` ⌥-composed typeahead — carried.
+  - (witness-audit)
+  - `[medium]` `[patch]` the radio's `FocusManager` listener has no witness (the resume test passes without it) — the radio resume test gains the core's second half (focus moved elsewhere while inactive: Shift-Tab skips the disabled radio); red with `manager.addListener(_focusChanged)` taken out, `Expected: true Actual: <false>`.
+  - `[low]` `[patch]` the radio 14 test's "no pointer" cannot fail on the radio's own `IgnorePointer` — new "a focused bare radio disabled in a live group takes no click"; red with `ignoring: false`, `Expected: 'a' Actual: 'b'`.
+  - `[low]` `[patch]` the held radio's checked state is never asserted — the matcher now has `hasCheckedState: true, isChecked: false`; red with the `checked:` override taken out.
+  - `[low]` `[reject]` the segmented 14 test's "takes no key" cannot fail — the entry is listed for keeping the focus, which it witnesses; a disabled control's activation refusal is older (`_handleKey`), and the inert actions are witnessed in the core test.
+  - `[low]` `[reject]` the checkbox and button 14 tests' "takes no key" cannot fail — same reason.
+  - `[low]` `[patch]` U4's "with a reason" half passes without the change (the mouse tracker re-enters once the `IgnorePointer` goes) — the Witnesses entry now says only the half without a reason witnesses it.
+  - `[low]` `[patch]` moving `_CoreSemantics` outermost is witnessed only indirectly ("Free" has no reason) — added `expect(soon.parent, track)`; red with the move taken back (Flutter's tab-bar role assertion and the parent mismatch).
+  - `[false]` `[reject]` `_handleFocusChange`'s rebuild has no witness — the auditor's own reading: the core resume test's second half witnesses it.
+  - `[low]` `[reject]` the text field's context menu (inactive close, typeahead, reveal) has no witness — it runs the same `ZsMenuPanel` code as the menu and select witnesses.
+  - `[low]` `[patch]` the `was == false` guard (a panel built in an inactive window stays open) has no witness — new "a menu opened in a window that is not key stays open"; red with the guard taken out (`Found 0 widgets with text "New change"`).
+  - `[maybe-false]` `[reject]` a control with a reason inside an outer `ZsTooltip` now reads the outer text as its semantics tooltip — if true low: needs such a caller; settle by finding one.
+  - `[low]` `[reject]` the failure check's cancel on didExit and deinit is untested — carried.
+  - (intent-alignment)
+  - `[low]` `[reject]` U2 is shown through `ZsAppearance.inactive`, not the OS key state — carried.
+  - `[low]` `[reject]` U3's test supplies the character and ⌘, is untested — carried; the engine-source check is in `## Auto Run Result`.
+  - `[false]` `[reject]` U4b keeps two tree shapes through a `GlobalKey` — carried.
+  - `[low]` `[reject]` the U4 tests do not assert the reason's tooltip, Tab or a running fade — the tooltip and Tab are covered by the older reason test and the criterion 14 test; a running fade is `State`, which the stateful-child witness covers.
+  - `[low]` `[reject]` the always-present `Opacity` reaches app tests — carried; enabled controls are now pinned at 1 (verification-gap row).
+  - `[low]` `[patch]` the disabled tab's parent is not asserted — same fix as the witness audit's U5 row; inset not re-asserted carried.
+  - `[false]` `[reject]` U6 is shown with posted notifications — carried.
+  - `[low]` `[reject]` N6 checks structure, not pixels or the tint layers; the catalogue uses a reason, the test `onPressed: null` — `ZsSurface` fades tint and sheen through the one `ZsFade` input; both paths make the core disabled; pixels are the deferred screenshot.
+  - `[false]` `[reject]` criterion 9's run is only the catalogue use cases — the plan's Never list and R6-AC3 require that deferral.
+  - `[low]` `[reject]` N8 forces the highlight strategy with no teardown — carried for the forcing; `useMacFocus`'s tearDown resets the strategy.
+  - `[false]` `[reject]` the unchosen row's lift to `--text-muted` is not asserted — `zs_radio_test` "hovering an option's label lifts its radio's edge to --text-muted" asserts it.
+  - `[low]` `[reject]` criterion 14's "takes no key" read as consuming the control's own keys — chosen because a declined arrow moved the focus away, against "keeps the focus".
+  - `[false]` `[reject]` the push sheet test flips its expectation — that is criterion 14 / D9's behaviour.
+  - `[low]` `[reject]` per-control 14 tests check less than the core test — carried.
+
 ## Design Notes
 
 - **Disabled focus (14).** Flutter unfocuses a node whose `canRequestFocus` turns false, and `ExcludeFocus` does the same. So the core keeps `FocusableActionDetector` enabled while its node has focus (and rebuilds when that focus leaves, so a later Tab skips it), passes no `shortcuts`/`actions` while disabled, and the reason wrapper drops `ExcludeFocus`; `_handleKey` already refuses activation when not interactive. The radio needs the same idea around `RawRadio`: keep it enabled only while focused and disabled, and stop ↩/Space/tap from choosing it (a `Focus` with `onKeyEvent` above `RawRadio` sees the key before the app's `Shortcuts`).
@@ -256,7 +332,7 @@ Witnesses (test-first, seen red before the fix; paths under `packages/zanshin_ui
 - U1 — `zs_menu_anchor_test` "a key move scrolls the highlighted row of a tall menu fully into view; ↩ activates it": red at reason "End to Item 39" (row not fully visible). `zs_select_test` "a key move scrolls the highlighted row fully into view; a visible one leaves the list; ↩ picks it": red at reason "End to remote-39".
 - U2 — `zs_menu_anchor_test` "the menu and its submenu close when the window stops being key; focus is back on the opener": red, 'New change' still found after the inactive re-pump. `zs_select_test` "the list closes when its window stops being key; nothing is picked, focus is on the trigger": red, `ZsMenuPanel` still found.
 - U3 — `zs_menu_anchor_test` "typeahead ignores a letter held with ⌘, ⌃ or ⌥, which reaches the app; W and ⇧W still jump": red at reason "Meta LeftW moves nothing".
-- U4 — `zs_control_core_test` "hover comes back when the control is enabled again under a resting pointer, with or without a reason": red at reason "enabled again under the pointer".
+- U4 — `zs_control_core_test` "hover comes back when the control is enabled again under a resting pointer, with or without a reason": red at reason "enabled again under the pointer". Only that half (no reason) witnesses the change; the half with a reason passes without it (the mouse tracker re-enters once the reason's `IgnorePointer` goes) and is a guard.
 - U4b — `zs_control_core_test` "a disabled reason added and taken away keeps the painted child and its State": red, `Expected: <1> Actual: <3>` (reason "the child is not built anew").
 - 14 — `zs_control_core_test` "a focused control disabled without/with a reason keeps its focus and ring, takes no key, and Tab moves on; an unfocused disabled one takes no focus": red at reason "it keeps the focus". `zs_segmented_test` "a focused segment disabled keeps its focus and ring and takes no key": red at "it keeps the focus". `zs_radio_test` "a focused radio disabled without/with a reason keeps its focus and ring and takes no key, pointer or activation": red at "it keeps the focus".
 - 14, written after the core fix, run red with the fix taken back (`FocusableActionDetector(enabled: !disabled)` for one run), then put back: `zs_button_test` "a focused button disabled keeps its focus and ring and takes no key", `zs_split_button_test` "a focused label part disabled keeps its focus and takes no key", `zs_checkbox_test` "a focused box disabled keeps its focus and ring and takes no key", `zs_select_test` "a focused select disabled keeps its focus and opens on no key": all four red at `expect(…hasPrimaryFocus, isTrue)`, `Actual: <false>`.
@@ -269,6 +345,15 @@ Witnesses (test-first, seen red before the fix; paths under `packages/zanshin_ui
 - Review fix, inert key — `zs_control_core_test` "a focused control's own key, disabled, reaches neither the app's shortcut nor moves the focus": red, `Expected: (1, 0) Actual: (1, 1)` (the outer shortcut ran).
 - Review fix, focus on resume — `zs_control_core_test` "a focused control disabled gets its focus back when the app is active again": red, `Expected: true Actual: <false>` after resume. Its second half (the focus went elsewhere while inactive: the disabled control takes none) was red with the `FocusManager` listener taken out for one run. `zs_radio_test` "a focused radio disabled gets its focus back when the app is active again": red, `Expected: true Actual: <false>`.
 - Review fix, coverage of existing behaviour: `zs_radio_test` "a focused radio disabled is no Tab stop once the focus left it" was red at "Shift-Tab skips the disabled radio" with the radio's focus listener taken out for one run. `zs_slider_test` "a focused slider given a disabled reason keeps its focus and takes no key" was red, `Actual: [51.0, 100.0]`, with the inert-action mapping taken out for one run. The new ↓ focus assertion in `zs_select_test` passed against the declining `_Inert` too, because the test host binds no app arrow shortcut; the core test above is the witness for that fix.
+- Follow-up review fix, segment focus on resume — `zs_segmented_test` "a focused segment disabled gets its focus back when the app is active again" (rebuilt while the focus is parked): red, `Expected: true Actual: <false>`, before the `excludes` change.
+- Follow-up review, witnesses for existing changes (each red with that change taken back for one run, then put back):
+  - Radio parked-focus listener — `zs_radio_test` "a focused radio disabled gets its focus back when the app is active again", second half: red at "Shift-Tab skips the disabled radio", `Expected: true Actual: <false>`, with `manager.addListener(_focusChanged)` taken out.
+  - Radio's own `IgnorePointer` while held — `zs_radio_test` "a focused bare radio disabled in a live group takes no click": red, `Expected: 'a' Actual: 'b'`, with `ignoring: false`.
+  - Held radio's checked state — `zs_radio_test` "a focused radio disabled with/without a reason …": red at the semantics matcher (`hasCheckedState`) with the `checked:` override taken out.
+  - `_CoreSemantics` outermost — `zs_segmented_test` "VoiceOver: tabs are tabs …", `expect(soon.parent, track)`: red with the reason's tooltip put back outside the node (Flutter's tab-bar role assertion and the parent mismatch).
+  - Panel close only on a false → true change — `zs_menu_anchor_test` "a menu opened in a window that is not key stays open": red, `Found 0 widgets with text "New change"`, with `was == false` taken out.
+  - Dimming `Opacity` at 1 while enabled — `zs_control_core_test` "a disabled control lies at --disabled-opacity; enabled, at full opacity": red, `Expected: <1> Actual: <0.4>`, with `disabled &&` dropped from `dim`. `zs_radio_test` "a disabled option sits at .4 and carries its reason": red, `Expected: <1> Actual: <0.4>`, with the row's opacity forced to `disabledOpacity`.
+- Follow-up review, no behaviour change: `_reveal` → `_revealRow` (rename), `_noop` moved above a doc comment, `_fullLine` compares all four channels (stricter matcher, green).
 
 Checks run (all after the last code change unless noted):
 - `cd packages/zanshin_ui && flutter test` — 560 passed.
@@ -284,6 +369,12 @@ Checks run (all after the last code change unless noted):
   - `test-runner` was not run again: the Swift change is a doc comment only.
 - Orchestrator's re-run after the review fixes (2026-12-06): `flutter test` in `packages/zanshin_ui` — 565 passed; `flutter test` in `app` — 3331 passed, 32 skipped; `test-ui-analyze` and `test-dart-analyze` — 0 findings; `dart format --set-exit-if-changed .` in both — 0 changed; `cargo make --allow-private test-runner` — 17 XCTests passed.
 - Not run, by the gate rule: `cargo make test`, `test-full`, `coverage`. No Rust, schema or FFI change.
+- Follow-up review pass (2026-12-06), after its last code change:
+  - `cd packages/zanshin_ui && flutter test` — 568 passed.
+  - `cd app && flutter test` — 3331 passed, 32 skipped (app depends on `zanshin_ui`; no app file changed).
+  - `cargo make --allow-private test-ui-analyze` — 0 findings.
+  - `dart format --set-exit-if-changed packages/zanshin_ui` — 0 changed (one file formatted on the first run, then clean).
+  - Not run: `test-dart-analyze` (no `app` file changed), `test-runner` (no Swift change), and by the gate rule `cargo make test`, `test-full`, `coverage`.
 
 ## Auto Run Result
 
@@ -306,7 +397,14 @@ Status: built
 
 **Review findings.** 35 findings (high 0, medium 6, low 17, false 5, maybe-false 7). Patched: the inert action now consumes the key (medium), focus restored after app deactivation in the core and the radio (medium), slider and radio Tab-stop tests added (medium, low), catalogue use case now the primary variant (medium), push-sheet test reason and ↩ check, Swift doc comment, `_glass` getter, Opacity comment (low). Deferred: two unverified full-screen timing cases (medium, unverified) and the text field's disabled focus as a question for Ralph. Rejected with reasons in the Review Triage Log: ⌥-composed typeahead, arrows on a held radio/segment, Opacity at 1 in app tests, icon-button focus brightening, ring opacity assert, radio rebuilds, menu head on Home, extra N6 tests, and the intent auditor's descriptive divergences.
 
-**Follow-up review recommended: true.** Four medium entries were patched (counts: high 0, medium 4, low 4). Unverified risk: the focus kept by a disabled control across macOS app deactivation is shown only under `FocusLifecyclePolicy.suspendAndRestore` in tests; whether the running app restores it (and whether the inert key-consuming actions block nothing the app needs) is not yet seen in the app.
+**Follow-up review recommended (first pass): true.** Four medium entries were patched (counts: high 0, medium 4, low 4). Unverified risk: the focus kept by a disabled control across macOS app deactivation is shown only under `FocusLifecyclePolicy.suspendAndRestore` in tests; whether the running app restores it (and whether the inert key-consuming actions block nothing the app needs) is not yet seen in the app.
+
+**Follow-up review pass (2026-12-06).** Five reviewers: blind hunter, edge-case hunter, verification gap, intent alignment, and a witness audit that read each Witnesses entry against its test. 54 findings (high 0, medium 3, low 37, false 9, maybe-false 5).
+- Patched (medium 3, low 8): a disabled segment now gets its focus back on resume (`zs_segmented.dart` `excludes`; the one production behaviour change of this pass, witness seen red); enabled controls and radio rows pinned at full opacity; the radio's parked-focus listener, its own `IgnorePointer` and its held checked state now have witnesses that fail without them; the disabled tab's parent asserted; a menu opened in an inactive window stays open (witness for the `was == false` guard); the U4 Witnesses entry now says only its half without a reason witnesses the change; `_reveal` → `_revealRow`; `_noop` doc comment; `_fullLine` compares all channels.
+- Deferred: the macOS embedder's mapping of `SemanticsRole.tab` (medium unverified, settled by the deferred VoiceOver listen). Carried deferrals unchanged.
+- Rejected with reasons in the Review Triage Log: the root-scope parking heuristic, the duplicated kept-focus logic, ↩ reaching ancestor shortcuts from a disabled control, the focus-node swap, the vacuous "takes no key" halves of the segmented, checkbox and button tests (listed for the focus, which they witness), the Tab from a disabled chosen segment, the context menu's missing copy of the panel witnesses, and the carried rows.
+- Files changed in this pass: `packages/zanshin_ui/lib/src/controls/zs_segmented.dart` (disabled segments left to the core), `zs_menu_panel.dart` (rename); tests `zs_segmented_test`, `zs_radio_test`, `zs_control_core_test`, `zs_menu_anchor_test`, `zs_resize_edge_test`.
+- Follow-up review recommended: false (follow-up pass, no high patched). Patched counts: high 0, medium 3, low 8.
 
 **Residual risks.** The catalogue Marionette run and the VoiceOver listen are Ralph's (deferred). Every core-based control now carries an `Opacity` at 1 (a repaint boundary) while enabled; not measured.
 
