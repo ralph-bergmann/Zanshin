@@ -45,6 +45,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet.dart:525
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (plan-14-45-closing-run, commit 7c8268c1): the ARB entries hold the capitals; no toUpperCase.
 ---
 
 <intent-contract>
