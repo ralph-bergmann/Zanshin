@@ -24,12 +24,17 @@ import 'shell_layout.dart';
 /// pin. An open flyout holds calm. Unpinning clears the collapse.
 ///
 /// **Widths.** The remembered widths live here; a drag changes them live, and the `on…Committed` callbacks run once
-/// per release, reset and key step — the view model persists them. The widths on screen live here too: each
-/// [layoutFor] keeps its layout's widths and hands them, with the side whose setter ran since (every call marks it,
-/// also one with an unchanged value), to the next one, so a resize or a drag starts from what shows (see
-/// `ShellLayout`). It hands them on only after a layout that showed a pinned panel beside the open inspector, or while
-/// the inspector is closed (its exit keeps its width); a new controller, an inspector that opens beside a pinned panel
-/// and a panel pinned beside the open inspector start from the remembered widths.
+/// per release, reset and key step — the view model persists them.
+///
+/// Each [layoutFor] hands its widths on screen and the side whose setter ran to the next layout, so a resize or a drag
+/// starts from what shows (see `ShellLayout`). Every setter call marks its side, also one with an unchanged value. The
+/// widths on screen are handed on only after a layout that showed a pinned panel beside the open inspector, or while
+/// the inspector is closed, so its exit keeps its width. Four cases start from the remembered widths instead: a new
+/// controller, an inspector that opens beside a pinned panel, a panel pinned beside the open inspector, and a panel
+/// that returns from a collapse (it comes back at its remembered width, and the inspector takes the rest).
+///
+/// The setters store whole points, and the commits report the stored value: a key step from a fractional width on
+/// screen would otherwise remember and save a fraction.
 ///
 /// The waits are `ZsMotion.full`'s (reduce motion leaves them unchanged, DS tokens/motion.css:70-71).
 class ShellController extends ChangeNotifier {
@@ -102,7 +107,7 @@ class ShellController extends ChangeNotifier {
   double get panelWidth => _panelWidth;
   set panelWidth(double value) {
     // An unchanged value still marks and notifies: the width on screen may differ from it.
-    _panelWidth = value;
+    _panelWidth = value.roundToDouble();
     _resized = ShellSide.panel;
     notifyListeners();
   }
@@ -110,7 +115,7 @@ class ShellController extends ChangeNotifier {
   /// The remembered inspector width.
   double get inspectorWidth => _inspectorWidth;
   set inspectorWidth(double value) {
-    _inspectorWidth = value;
+    _inspectorWidth = value.roundToDouble();
     _resized = ShellSide.inspector;
     notifyListeners();
   }
@@ -295,16 +300,16 @@ class ShellController extends ChangeNotifier {
     }
   }
 
-  /// Sets the remembered panel width to [width] and reports it as committed.
+  /// Sets the remembered panel width to [width] and reports the stored, whole-point value as committed.
   void commitPanelWidth(double width) {
     panelWidth = width;
-    onPanelWidthCommitted?.call(width);
+    onPanelWidthCommitted?.call(_panelWidth);
   }
 
-  /// Sets the remembered inspector width to [width] and reports it as committed.
+  /// Sets the remembered inspector width to [width] and reports the stored, whole-point value as committed.
   void commitInspectorWidth(double width) {
     inspectorWidth = width;
-    onInspectorWidthCommitted?.call(width);
+    onInspectorWidthCommitted?.call(_inspectorWidth);
   }
 
   @override

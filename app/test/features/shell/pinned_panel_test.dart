@@ -144,6 +144,58 @@ void main() {
     expect(_graphWidth(rig, 1300), 1300 - 88 - 300 - 460 - 24, reason: 'the graph takes the rest');
   });
 
+  testWidgets('a window resized in 1 pt steps ends at 270 / 420 at 1122, narrowing from 1192 and widening from 1052', (
+    tester,
+  ) async {
+    final _Rig rig = await _pump(tester, window: const Size(1192, 900), inspector: true);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    for (var width = 1191; width >= 1122; width--) {
+      useShellWindow(tester, Size(width.toDouble(), 900));
+      await tester.pump();
+    }
+    expect(_panel(tester).width, closeTo(270, 1e-6), reason: 'narrowing');
+    expect(_inspectorWidth(tester), closeTo(420, 1e-6), reason: 'narrowing');
+    await _expectWidths(tester, rig, window: 1052, panel: 240, inspector: 380);
+    for (var width = 1053; width <= 1122; width++) {
+      useShellWindow(tester, Size(width.toDouble(), 900));
+      await tester.pump();
+    }
+    expect(_panel(tester).width, closeTo(270, 1e-6), reason: 'widening');
+    expect(_inspectorWidth(tester), closeTo(420, 1e-6), reason: 'widening');
+  });
+
+  testWidgets('at 1121 → on the panel edge remembers and commits 280', (tester) async {
+    final _Rig rig = await _pump(tester, window: const Size(1121, 900), inspector: true);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    final Element inner = tester.element(find.descendant(of: _edge, matching: find.byType(MouseRegion)).last);
+    Focus.of(inner).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(rig.controller.panelWidth, 280);
+    expect(rig.commits, <double>[280]);
+  });
+
+  testWidgets('at 1121 ← on the inspector edge remembers and commits 429', (tester) async {
+    final _Rig rig = await _pump(tester, window: const Size(1121, 900), inspector: true);
+    final inspectorCommits = <double>[];
+    rig.controller
+      ..onInspectorWidthCommitted = inspectorCommits.add
+      ..activate('bookmarks');
+    await tester.pumpAndSettle();
+    final Element inner = tester.element(
+      find.descendant(of: _inspectorEdge, matching: find.byType(MouseRegion)).last,
+    );
+    Focus.of(inner).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(rig.controller.inspectorWidth, 429);
+    expect(inspectorCommits, <double>[429]);
+  });
+
   testWidgets(
     'dragging the inspector edge wider takes the room from the panel, which grows back as the inspector narrows',
     (tester) async {

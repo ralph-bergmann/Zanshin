@@ -24,8 +24,9 @@ import 'graph_insets.dart';
 ///   the room from the graph down to 320, then from the other side down to its minimum; that side grows back toward
 ///   its remembered width when the dragged side narrows again.
 /// - A window resize changes both in proportion: narrowing, to the room each has above its minimum; widening, to the
-///   room each has below its remembered width. Both reach their minimums together where the panel collapses. While
-///   they share the room in part, the panel is rounded to whole points and the inspector takes the rest.
+///   room each has below its remembered width. Both reach their minimums together where the panel collapses. The
+///   widths are exact, not rounded, so a resize in one direction in small steps ends where one jump ends; the
+///   remembered widths are whole points (the controller's setters round them).
 ///
 /// **The collapse rule.** With r the right side (the effective inspector + 24 while the inspector is open, else the
 /// minimap column, its card + 24 (158 with the 134 px card), while a minimap shows, else 12) and
@@ -203,6 +204,10 @@ class ShellLayout {
         return (panel: (room - inspector).clamp(panelMin, rememberedPanel), inspector: inspector);
       case null:
     }
+    // The minimums exactly: chained proportional steps would miss them by a few ulps.
+    if (room <= panelMin + inspectorMin) {
+      return (panel: panelMin, inspector: inspectorMin);
+    }
     final double panel = (shown?.panel ?? rememberedPanel).clamp(panelMin, rememberedPanel);
     final double inspector = (shown?.inspector ?? rememberedInspector).clamp(inspectorMin, rememberedInspector);
     final double excess = panel + inspector - room;
@@ -215,12 +220,9 @@ class ShellLayout {
       return (panel: panel, inspector: inspector);
     }
     final double t = math.min(1, -excess / total);
-    if (t == 1) {
-      return (panel: rememberedPanel, inspector: rememberedInspector);
-    }
-    // Whole points, both filling the room: key steps add to the width on screen and would persist fractions.
-    final double split = (panel + panelRoom * t).roundToDouble();
-    return (panel: split, inspector: room - split);
+    // Not rounded: each layout starts from the last, and a rounded split would make a live resize end elsewhere
+    // than a jump.
+    return (panel: panel + panelRoom * t, inspector: inspector + inspectorRoom * t);
   }
 
   /// The pinned panel's effective width (its remembered width, clamped, while it is not pinned).

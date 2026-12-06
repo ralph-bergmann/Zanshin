@@ -109,10 +109,37 @@ void main() {
     expect(_layout(1440, inspector: false).panelMax, 1440 - 88 - 12 - 320, reason: 'the inspector closed: as before');
   });
 
-  test('without the shown widths at 1121 the panel is rounded to whole points and both fill the room, 689', () {
+  test('a resize in 1 pt steps from 1192 to 1122, each layout starting from the last, ends at 270 / 420', () {
+    ShellLayout layout = _layout(1192);
+    for (var width = 1191; width >= 1122; width--) {
+      layout = _layout(width.toDouble(), shown: (panel: layout.panelWidth, inspector: layout.inspectorWidth));
+    }
+    expect(layout.panelWidth, closeTo(270, 1e-6));
+    expect(layout.inspectorWidth, closeTo(420, 1e-6));
+  });
+
+  test('a resize in small steps gives exactly 240 / 380 at 1052 and exactly 300 / 460 back at 1192, for each step '
+      'size', () {
+    for (final step in const <double>[1, 0.5, 0.3, 3, 7, 13]) {
+      ShellLayout layout = _layout(1192);
+      ShellLayout next(double width) =>
+          _layout(width, shown: (panel: layout.panelWidth, inspector: layout.inspectorWidth));
+      for (double width = 1192 - step; width > 1052; width -= step) {
+        layout = next(width);
+      }
+      layout = next(1052);
+      expect((layout.panelWidth, layout.inspectorWidth), (240, 380), reason: 'narrowing, step $step');
+      for (double width = 1052 + step; width < 1192; width += step) {
+        layout = next(width);
+      }
+      layout = next(1192);
+      expect((layout.panelWidth, layout.inspectorWidth), (300, 460), reason: 'widening, step $step');
+    }
+  });
+
+  test('without the shown widths at 1121 both widths fill the room, 689', () {
     final ShellLayout layout = _layout(1121);
-    expect((layout.panelWidth, layout.inspectorWidth), (270, 419));
-    expect(layout.panelWidth + layout.inspectorWidth, 1121 - 88 - 24 - 320);
+    expect(layout.panelWidth + layout.inspectorWidth, closeTo(1121 - 88 - 24 - 320, 1e-6));
   });
 
   test('with the shown widths a layout starts from them: a used-up room keeps them, a wider or narrower window moves '
