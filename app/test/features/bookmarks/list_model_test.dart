@@ -513,9 +513,9 @@ void main() {
 
     test('a tag row maps jj tag list --all-remotes: a remote tag is a remote row without distances', () {
       final Bookmark local = tagRow(
-        const Tag(name: 'v1', target: 'k1', kind: LocalTag(), conflicted: false, synced: true),
+        const Tag(name: 'v1', target: 'k1', targetCommitId: 'c1', kind: LocalTag(), conflicted: false, synced: true),
       );
-      expect((local.name, local.target, local.synced), ('v1', 'k1', true));
+      expect((local.name, local.target, local.targetCommitId, local.synced), ('v1', 'k1', 'c1', true));
       expect(local.kind, isA<LocalBookmark>());
       final Bookmark remote = tagRow(
         const Tag(name: 'v1', target: 'k2', kind: RemoteTag('origin', tracked: true), conflicted: true, synced: false),

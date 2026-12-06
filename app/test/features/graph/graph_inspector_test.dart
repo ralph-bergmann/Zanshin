@@ -1087,6 +1087,17 @@ void main() {
     await tester.pump();
     expect(actions.ran.last, isA<GraphAbandon>().having((a) => a.ids, 'ids', <String>['@']));
     await tester.pump();
+    expect(details.previews, contains('@'), reason: 'the previews ask with the id the verbs run with');
+    await tester.tap(_part('inspector-squash-button'));
+    await tester.pump();
+    await tester.pump();
+    expect(actions.ran.last, isA<GraphSquash>().having((a) => a.revision, 'revision', '@'));
+    await _chooseFromSquashMenu(tester, 'Absorb into ancestors');
+    expect(actions.ran.last, isA<GraphAbsorb>().having((a) => a.id, 'id', '@'));
+    await inspector.save(_at, (summary: 'S', details: ''));
+    await tester.pump();
+    expect(actions.ran.last, isA<GraphDescribe>().having((a) => a.id, 'id', '@'));
+    await tester.pump();
     await unmount(tester);
   });
 
@@ -3784,6 +3795,20 @@ void main() {
       await tester.pump();
       await openForm(tester);
       expect(tester.widget<EditableText>(field('inspector-summary')).controller.text, 'Fix');
+      await unmount(tester);
+    });
+
+    testWidgets('a divergent @ (its card keyed by its commit id): the split runs and shows `@`', (tester) async {
+      source.respond = (_) => _layout(
+        'op${details.ops}',
+        changeIds: const <String>['dddddddddddd', _mutable, _merge, _left, _right, _root],
+      );
+      await pump(tester, select: _at, width: 1000);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tap(tester, box('a.txt'));
+      expect(shown(tester), contains(' @ '));
+      await runIt(tester);
+      expect(actions.ran.single, isA<GraphSplit>().having((a) => a.id, 'id', '@'));
       await unmount(tester);
     });
 

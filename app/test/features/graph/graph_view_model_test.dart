@@ -963,6 +963,24 @@ void main() {
       });
     });
 
+    test('squash -r of a merge: no card is the destination, nothing flashes, the selection stays', () {
+      fakeAsync((async) {
+        // jj squashes a merge into no single parent: its first shown parent is not the destination.
+        source.respond = (_) => handLayout(
+          <(String, int, int)>[('m', 2, 0), ('p', 1, 0), ('q', 0, 1)],
+          edges: <(int, int)>[(0, 1), (0, 2)],
+          workingCopy: 0,
+          parentCounts: const <int>[2, 0, 0],
+        );
+        final GraphViewModel model = start(async, actions: actions)..select('m');
+        actions.abandoned = <String>['m'];
+        run(async, model, const GraphSquash(revision: 'm'));
+        expect(model.selected, 'm');
+        expect(model.outcome.value?.flash, isEmpty);
+        model.dispose();
+      });
+    });
+
     test('squash --from --into: the selection moves to the destination when the source vanished', () {
       fakeAsync((async) {
         final GraphViewModel model = start(async, actions: actions)..select('b');
@@ -1274,6 +1292,19 @@ void main() {
         actions.gate = null;
         run(async, model, const GraphAbandon(<String>['@']));
         expect(model.selected, isNull);
+
+        model.select(wcKey);
+        actions.abandoned = <String>[wcKey];
+        run(async, model, const GraphSquash(revision: '@'));
+        expect(model.outcome.value?.flash, <String>['b'], reason: "the card's direct parent is the destination");
+        expect(model.selected, 'b');
+
+        model.select(wcKey);
+        actions
+          ..absorbedInto = <String>['b']
+          ..sourceAbandoned = true;
+        run(async, model, const GraphAbsorb('@'));
+        expect(model.selected, isNull, reason: 'jj abandoned the emptied source');
         model.dispose();
       });
     });

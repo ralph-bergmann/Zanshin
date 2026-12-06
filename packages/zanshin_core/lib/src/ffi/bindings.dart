@@ -361,8 +361,9 @@ external ffi.Pointer<ZanshinBuf> zanshin_bookmark_forget(
 /// is required; a bookmark moves when its name is named (any, without names) AND, with `from`, a
 /// target of it is in `from`. `to` is the CLI's `--to` revset text, ABSENT its default `@`
 /// (snapshotted first); it must resolve to exactly one commit. A bookmark already at the target
-/// is skipped; nothing left is a SUCCESS writing no operation (`MutationResult.new_op_id` is the pre-call head). Every moved
-/// bookmark gets a NORMAL target, so a conflicted one is resolved. Warnings:
+/// is skipped; nothing left is a SUCCESS writing no operation (`MutationResult.new_op_id` is
+/// the pre-call head). Every moved bookmark gets a NORMAL target, so a conflicted one is
+/// resolved. Warnings:
 /// `jj.bookmark_names_unmatched`, `jj.bookmark_moved_backwards` (a move that is not a
 /// fast-forward), `jj.bookmark_target_empty`. Op-log description `point bookmark
 /// {names} to commit {hex}`. Returns a `FlatBuffers` `Envelope` carrying a `MutationResult`

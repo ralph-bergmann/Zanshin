@@ -210,6 +210,20 @@ void main() {
       expect(find.text('now on bbbbbbbbbbbb second'), findsOneWidget);
     });
 
+    testWidgets('on a divergent @ (its card keyed by its commit id) Move runs `--to @`', (tester) async {
+      const wcKey = '0123456789abcdef0123456789abcdef01234567';
+      final GraphLayout divergentAt = handLayout(
+        <(String, int, int)>[(wcKey, 1, 0), (_y, 0, 0)],
+        edges: const <(int, int)>[(0, 1)],
+        workingCopy: 0,
+        changeIds: const <String>['dddddddddddd', _y],
+      );
+      await pump(tester, target: wcKey, layout: divergentAt, read: () async => <Bookmark>[localRow('main', _y)]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(confirmed.single, isA<GraphBookmarkMove>().having((a) => a.to, 'to', '@'));
+    });
+
     testWidgets('reading, failed and nothing to move', (tester) async {
       final read = Completer<List<Bookmark>>();
       await pump(tester, read: () => read.future);

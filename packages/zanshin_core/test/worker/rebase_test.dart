@@ -107,7 +107,7 @@ void main() {
     test('a_rebase_onto_the_parent_it_has_counts_the_skipped_commits', () async {
       // `-s B -o A`: B is already on A, so jj skips B and C.
       final MutationResult noOp = await repo.rebase(source: [ids[1]], onto: [ids[0]]);
-      expect(noOp.skippedRebases, greaterThan(0));
+      expect(noOp.skippedRebases, 2);
     });
 
     test('skip_emptied_crosses_the_buffer', () async {

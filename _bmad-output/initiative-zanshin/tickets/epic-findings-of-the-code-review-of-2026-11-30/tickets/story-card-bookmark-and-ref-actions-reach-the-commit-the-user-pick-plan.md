@@ -10,9 +10,9 @@ route_source: auto
 risk: medium
 review: thorough
 review_source: pinned
-lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
+lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment, witness-audit]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-card-bookmark-and-ref-actions-reach-the-commit-the-user-pick.md
@@ -51,6 +51,28 @@ deferred:
     evidence: |-
       v0.48.0 `cli/src/commands/abandon.rs:101,109`; shortcut comment above `_noOpWords` in
       `app/lib/src/features/graph/graph_toasts.dart`.
+    severity: low
+  - summary: >-
+      The search palette's New change here on a bookmark still hangs its pending card on the bookmark's change id: a
+      bookmark whose name a tag shares (jj builds on the tag's commit) or a bookmark on one commit of a divergent change
+      puts the pending card and the selection on the wrong card, and the palette shows no tag hint.
+    evidence: |-
+      `app/lib/src/features/graph/graph_search_index.dart` `newAction` runs `jj new <name>` with `revsetTarget: key`
+      (the bookmark's change); this story fixed the bookmarks panel only (criteria 10, 18). Found by the follow-up
+      review of 2026-12-06; not changed by this story.
+    location: >-
+      app/lib/src/features/graph/graph_search_index.dart
+    severity: low
+  - summary: >-
+      `graphShownParentOf` falls back to the parent's change id when no direct edge matches: a hidden parent whose
+      change has a shown successor (keyed by its change id) links that successor in the inspector meta line and is
+      left out of the gap callout.
+    evidence: |-
+      `app/lib/src/features/graph/graph_layout.dart` `graphShownParentOf`, last line `layout.indexOfKey(parentChangeId)`;
+      the baseline's `_metaParents` and `graphGapHiddenParents` used the same lookup. The parent's commit id is not
+      on `Change`, so the exact fix needs parent commit ids (the shortcut comment in Design Notes names it).
+    location: >-
+      app/lib/src/features/graph/graph_layout.dart:417
     severity: low
 ---
 
@@ -212,6 +234,7 @@ Status: built
 - Toasts show 12 hex digits of a commit-id key, also in Undo/Redo; a verb that writes nothing shows the CLI's words for it.
 - The inspector previews with the id its verbs run with; the immutable card menu names the reason.
 - Reproduce-first findings: N2, P3, P4 and P9 all reproduced (witnesses below), so all were fixed. None is recorded as not reproducing.
+- Follow-up review: the inspector composer's Split on a divergent `@` runs and shows `@` too; Move existing here… onto a divergent `@` toasts its 12-hex id, not `@`; the Witnesses list was audited and corrected, and the uncovered changes got witnesses.
 
 **Files changed:** see the commit's `--stat`. In short:
 - `schemas/envelope.fbs`, generated FFI/Dart code, `docs/ffi-abi.md`: `--to` is revset text; `Bookmark`/`Tag.target_commit_id`; `MutationResult.skipped_rebases`; `@` accepted as a change-id argument.
@@ -228,7 +251,11 @@ Status: built
 - false: criterion 5's mechanism (decision N2 rejects only successor mapping); criteria 6/7 and 8–10 without a worker (the app's send is unchanged); criterion 21 at v0.48.0 (Notes decision); changes outside the criteria (they follow from the mechanism); a drag onto a divergent `@` (Boundaries keep the drag); the remote-row tooltip wording (criterion 9 asks for it).
 - low, not worth the cost: criterion 13 on the function, not the widget; criterion 17's corrected stand-in; criterion 18's hand layout; hand layouts in app tests; the ref menus' discarded reason query; `@` moved by another process before reload (decision N2 sends `@`); `--to` shadowed by a ref named like a full id.
 
-**Follow-up review:** recommended (`true`). Patched at entry verdict: medium 9, low 9. The unverified risk: the second round spread the `@` run key to the toolbar New button, the app menu's Change verbs and the name and move sheets, and added `GraphOutcome.workingCopyKey`; no reviewer has read that code. The Move to… real-worker test was seen red only through an app-side mutation.
+**Follow-up review (2026-12-06):** done; 52 findings (high 0, medium 10, low 36, false 6), triaged in the Review Triage Log.
+- Patched entries at entry verdict: medium 6 (the Move toast showing `@`; the composer's Split running the card key on a divergent `@`; tests for the name sheet and move picker `@`; tests for the inspector's Describe/Squash/Absorb/preview and the view model's `@` follow-ups; a witness for the `--to` refusal text; a witness for `Bookmark.target_commit_id`), low 9 (exact skipped-rebase count, doc rewrap, `docs/ffi-abi.md` notes, the merge branch of the squash destination, the `tagRow` field, the two Witnesses entries that could not fail on this diff, wrong line citations, the no-op rows for revert and duplicate).
+- Deferred: the search palette's New change here (pre-existing), `graphShownParentOf`'s change-id fallback (pre-existing).
+- Rejected: see the triage log; each row names its reason.
+- Follow-up recommended: `false` (no high patched; a follow-up pass converges).
 
 **Verification (after the patch round):**
 - `cargo fmt --all --check`: clean. `cargo clippy -p zanshin-jj -p zanshin-ffi -p zanshin-parity --all-targets -- -D warnings`: clean.
@@ -239,11 +266,14 @@ Status: built
 - `cargo make --allow-private test-app`: 3324 passed; `test-dart-analyze`: 0 findings.
 - `dart format --set-exit-if-changed` on `app/{lib,test,widgetbook}` and `packages/zanshin_core/{lib,test}`: 0 changed.
 - The full gate was not run (gate rule); the story loop runs it.
+- Follow-up review: the checks under Verification Notes, "Follow-up review (2026-12-06) -- checks run".
 
 **Residual risks:**
 - Not checked in the running app or Widgetbook (deferred).
 - The DS ref-tree hint was edited by hand and not rendered.
 - The exact red output of the round-1 Rust and oracle witnesses was not kept.
+- Criterion 1 says the toast shows `jj bookmark move b-mark --to @-`; the verb toast reads "Moved b-mark to @-" (verb toasts are sentences; the command is in the sheet and the Undo toast). Ralph's deferred check of Move to… should judge that.
+- The follow-up pass ran no `zanshin-jj` or `zanshin-ffi` suite in full (only the mutated modules); their source is unchanged apart from a doc comment.
 
 ## Plan Change Log
 
@@ -300,6 +330,63 @@ Status: built
   - Docs: DS remote-row reason corrected (`chrome.jsx`, `_ds_bundle.js`, `readme.md`); `@` documented in `docs/ffi-abi.md` and the `ChangeId` rustdoc; `Repo::bookmark_move` names `templates.commit_summary`; "Story 9.26" dropped and lines wrapped (`bookmark_ops.rs`, `envelope.fbs`; codegen rerun).
   - Witnesses of this round: Verification Notes, "Review patch round -- witnesses".
 
+### 2026-12-06 — Review pass (follow-up; lenses plus a witness audit of the Witnesses entries)
+- verdicts: 52 findings — high 0, medium 10, low 36, false 6, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` (blind-hunter) Move existing here… on a divergent `@` card sends `to: '@'` and the toast reads "Moved main to @": the typed-text branch of `bookmarkVerb` runs before `id()` maps `@` — patch: the branch skips `@` (`graph_toasts.dart`); toast test `:278`.
+  - `[low]` `[reject]` (blind-hunter) `GraphOutcome.workingCopyKey` names the pre-snapshot commit, and is read after the run so a reload in between could name the new `@` — the toast names the card the user picked, which is the intended mapping; a reload landing inside the await is rare and the fix means capturing state before the run.
+  - `[low]` `[reject]` (blind-hunter) The list model falls back to `firstNode[change id]` when the target commit is not shown, which for a divergent change is the twin — jj keeps a bookmarked commit visible, so this needs a view revset that hides it while showing its twin; the fallback is what keeps a row on its card while the layout lags a rewrite (Design Notes chose it).
+  - `[low]` `[defer]` (blind-hunter) The search palette's New change here still hangs on the bookmark's change and shows no tag hint — pre-existing code this story did not touch; added to `deferred:`.
+  - `[false]` `[reject]` (blind-hunter) A drag from or onto a divergent `@` still sends its commit-id key, with no `deferred:` entry — carried: the earlier row "A drag onto a divergent `@` card sends the card's commit-id key" (the story's Boundaries keep what a drag sends).
+  - `[low]` `[reject]` (blind-hunter) Typed `--to` text enters `pendingKeys` and the flash set, against the Design Notes wording — no card has a key like `@-`, so nothing shows pending or flashes; the effect is the one the note asks for.
+  - `[low]` `[reject]` (blind-hunter) Whether `to` is typed is read from the post-run layout, so a drop onto a hidden card that becomes visible toasts the raw 40-hex id — needs a drop onto a hidden card; shortening every hex-only text would also cut a typed bookmark named like `cafe`.
+  - `[low]` `[reject]` (blind-hunter) `_tagTwin` scans every tag for every bookmark row — string compares per rebuild; no measured cost, an index adds state for a speed nobody reported.
+  - `[low]` `[reject]` (blind-hunter) `working_copy_argument::at_without_a_working_copy_commit_is_refused` asserts only "working-copy commit" in the text — the test is listed as not a witness (it confirmed round-1 behaviour); tightening it changes no behaviour.
+  - `[low]` `[patch]` (blind-hunter) `rebase_test.dart` asserts `skippedRebases > 0` where the CLI counts 2 — patch: expects 2.
+  - `[low]` `[patch]` (blind-hunter) The `zanshin_bookmark_move` doc keeps a 125-character line (and in the generated `zanshin_ffi.h`, `bindings.dart`) — patch: rewrapped, `cargo make codegen` rerun.
+  - `[low]` `[reject]` (blind-hunter) The plan's verification counts differ between rounds — plan-only; each count belongs to the round it is listed under, no code defect.
+  - `[low]` `[patch]` (blind-hunter) `docs/ffi-abi.md` Dart notes name only `Bookmark.target` / `Tag.target` — patch: `targetCommitId` added to both notes.
+  - `[low]` `[reject]` (edge-case-hunter) A conflicted same-name tag shows no hint while New change here fails with jj's `ConflictedRef` — jj's refusal reaches the user as an error; a hint for that case is a new string and row state for a rare repo shape.
+  - `[low]` `[reject]` (edge-case-hunter) List-model fallback to another commit of the change — grouped with the blind-hunter fallback row.
+  - `[false]` `[reject]` (edge-case-hunter) The move picker falls back to `indexOfKey(change id)` and shows another commit of the same change — a divergent change's cards are keyed by commit id, so that lookup finds none; a non-divergent change has one visible commit.
+  - `[medium]` `[patch]` (edge-case-hunter) Toast shows `@` for a Move to `@` — grouped with the blind-hunter toast row.
+  - `[low]` `[defer]` (edge-case-hunter) `graphShownParentOf` falls back to the parent's change id, so a hidden parent whose change has a shown successor links the successor — the fallback is the baseline lookup; added to `deferred:`.
+  - `[low]` `[reject]` (edge-case-hunter) `@` moves in another process between building the menu and confirming — carried: decision N2 of 2026-12-05 sends `@`.
+  - `[medium]` `[patch]` (edge-case-hunter, claim) The inspector composer's Split on a divergent `@` runs with the card's commit-id key (`_composer`), so it splits the commit the snapshot replaced — confirmed; patch: `_composer` runs and shows `graphRunKey` (`graph_inspector.dart`); composer test `:3811`.
+  - `[low]` `[reject]` (edge-case-hunter, claim) Criterion 15: a Move toast to a hidden card's key may show 40 hex — grouped with the blind-hunter post-run-layout row.
+  - `[medium]` `[patch]` (verification-gap) Create bookmark/tag here… and the move picker on a divergent `@` send `@`, untested — patch: `graph_card_menu_test.dart:981` and `graph_move_sheet_test.dart:224`, each seen red.
+  - `[medium]` `[patch]` (verification-gap) The inspector's Describe, Squash, Absorb on a divergent `@` and the view model's squash destination / absorb follow-up for `@` are untested — patch: `graph_inspector_test.dart:1090-1099`, `graph_view_model_test.dart:1299,1307`, each seen red.
+  - `[low]` `[reject]` (intent-alignment) Criterion 1's `main` / `trunk()` run through `model.run`, not the sheet — the sheet sends any text the same way and its path is witnessed with `@-`; jj's resolution of the names is on the real worker.
+  - `[low]` `[reject]` (intent-alignment) Criterion 1's toast reads "Moved b-mark to @-", not the command — verb toasts render a sentence for every verb; the command shows in the sheet and in the Undo toast; the typed text is shown as typed.
+  - `[low]` `[patch]` (intent-alignment) Criterion 4 has no drag/drop test — carried: the earlier row's patch (`working_copy_argument::a_bookmark_moved_to_a_divergent_commit_id_…`) stands; no new action.
+  - `[false]` `[reject]` (intent-alignment) Criterion 6 not shown against jj — carried false.
+  - `[low]` `[reject]` (intent-alignment) Criteria 8/9 on fake sources, not `real-shapes` — carried: hand layouts row.
+  - `[low]` `[reject]` (intent-alignment) Criterion 10: anchor and selection on c1 not asserted — they follow `revsetTarget`, the same value the asserted pending key comes from; a second assertion reads the same field.
+  - `[low]` `[reject]` (intent-alignment) Criterion 11: the DS kit never warns on remote rows — the kit's data has no remote tags; `deferred:` item 2 says so for Ralph's look.
+  - `[low]` `[reject]` (intent-alignment) Criterion 13 on the function — carried reject.
+  - `[low]` `[reject]` (intent-alignment) Criterion 14 on a hand layout — carried reject.
+  - `[low]` `[reject]` (intent-alignment) Criterion 16 runs `GraphRevert` through `model.run`, not the card — the card row builds the same action; the changed part is the action's `-B @`, run against a real worker and the oracle.
+  - `[low]` `[reject]` (intent-alignment) Criterion 17 by a stand-in — carried reject.
+  - `[low]` `[reject]` (intent-alignment) Criterion 18: reveal and parent not on a real worker — carried reject.
+  - `[false]` `[reject]` (intent-alignment) Criterion 20 leaves out abandon's "Skipping …" line — the plan's `deferred:` item 4 records it.
+  - `[false]` `[reject]` (intent-alignment) `RecordingGraphActions` was not shown to accept `@` — it records and refuses by command text with no id check, so it accepts `@` and revset text as the worker does.
+  - `[false]` `[reject]` (intent-alignment) Changes beyond the criteria (DI order, dispose order, `@` commands) — carried false.
+  - `[low]` `[patch]` (witness-audit) The Undo/Redo 32-letter witness (`graph_toasts_test.dart:420,430`) passes at the baseline: `_shortIds` already cut 32-letter ids; the red came from removing pre-existing code — patch: the entry is restated as the T35 fixture correction; the 40-hex cut is witnessed by `:192`.
+  - `[low]` `[patch]` (witness-audit) The real-repo Move to… witness cannot fail on this diff: the run path and the `@-` toast were the same at the baseline — patch: the entry is restated as a confirmation; the behaviour is witnessed by the oracle `bookmark_move_to_revset`.
+  - `[low]` `[patch]` (witness-audit) The oracle `bookmark_move_to_two_commits_refused` passes at the baseline (it compares only `refused`) — grouped with the refusal-text row below.
+  - `[low]` `[patch]` (witness-audit) Several cited lines are off (`graph_toasts_test` `:185/:190/:648/:668`, `graph_actions_test` `:1681/:1693`; `list_model_test :216` is the tag-hint test) — patch: corrected in the Verification Notes.
+  - `[medium]` `[patch]` (witness-audit) The `--to` refusal's new code and CLI text (`RevsetResolutionError`, was `ChangeNotFound`) has no witness — patch: `bookmark_move::move_refuses_a_bad_from_or_to` run against the old resolver: red at `bookmark_move.rs:417` (`ChangeNotFound { id: "pqrs…" }`).
+  - `[medium]` `[patch]` (witness-audit) `Bookmark.target_commit_id` has no witness at any layer — patch: seen red with each fill dropped: `real_shapes::a_bookmark_and_a_tag_name_the_commit_they_point_at` (`:86`, `None`), `bookmarks::an_untracked_remote_…` (`:578`, remote row), FFI `bookmarks_to_envelope_roundtrips_both_kinds` (`:286`), Dart `move_to_is_revset_text_…` (`null`).
+  - `[medium]` `[patch]` (witness-audit) The name sheet and the move picker `@` run key — grouped with the verification-gap sheets row.
+  - `[medium]` `[patch]` (witness-audit) The inspector's other `_runKey` sites and the preview `graphRunKey` wrapper — grouped with the verification-gap inspector row; the preview wrapper red at `graph_inspector_test.dart:1090`.
+  - `[medium]` `[patch]` (witness-audit) `_cardKey` sites other than New/Abandon — grouped with the verification-gap inspector row (squash destination `:1299`, absorb follow-up `:1307`).
+  - `[low]` `[patch]` (witness-audit) `_onlyDirectParent`'s merge branch is untested — patch: `graph_view_model_test.dart` "squash -r of a merge" red at `:978` (`p` selected).
+  - `[low]` `[patch]` (witness-audit) The `_noOpWords` rows for revert and duplicate have no test and no note — patch: a "Not seen red" line (the app always sends explicit ids, so jj never reports nothing to revert or duplicate).
+  - `[low]` `[patch]` (witness-audit) `tagRow` copying `targetCommitId` is untested — patch: `list_model_test.dart` tag-row test reads it; red without the line.
+  - `[low]` `[reject]` (witness-audit) `BackendGraphLayout.indexOfCommitId` override is never reached by a test — it returns what the linear default returns, faster; dropping it changes no result.
+  - `[low]` `[reject]` (witness-audit) `skipped_rebases` on a rebase that wrote is not pinned — nothing reads it on that path.
+- patch round (applied here, the step-03 subagent of the earlier run is gone): every patch row above. Code: `graph_toasts.dart` (`@` in the Move toast), `graph_inspector.dart` (`_composer` runs `graphRunKey`), `crates/zanshin-ffi/src/bookmark_ops.rs` doc rewrap (+ codegen), `docs/ffi-abi.md`. Tests: listed under Verification Notes, "Follow-up review -- witnesses".
+
 ## Design Notes
 
 - **`--to` is revset text** (Ralph's decision on N1 follows the CLI): resolve with `single_commit` exactly as `advance_target` does; `None` stays `@` (the CLI default). The drag keeps sending the card's key, which is a valid revset symbol (a change id, or a commit id — the commit-id symbol also names a hidden commit in jj 0.48; prove it with a test for a drag onto a hidden card, or record the result). In the app, pending keys, flash and selection use `to` only when it is a layout key; typed text that is not one gets no pending card and the toast names it as typed.
@@ -345,15 +432,15 @@ Status: built
 - Oracle `bookmark_move_to_revset`, `bookmark_move_to_bookmark`, `revert_before_divergent_at` -- red against the baseline (Zanshin's outcome differed from the CLI's; the exact assertion text was not kept).
 - `zanshin-jj` `working_copy_argument::new_on_at_hangs_on_the_snapshot_commit_and_leaves_the_replaced_one_hidden`, `::revert_before_at_lands_before_the_snapshot_commit` -- red against the baseline (`@` was not a revision argument; the exact assertion text was not kept).
 - `zanshin-jj` `rebase::a_rebase_already_in_place_counts_the_commits_it_skipped` -- `left: 0, right: 2`.
-- `list_model_test.dart` (the two divergent-target tests) -- `:182` `cdv1` instead of `cdv2`; `:216` `{'k2'}` instead of `{'k0'}`.
+- `list_model_test.dart` the divergent-target test -- `:182` `cdv1` instead of `cdv2`; the tag-hint test ("a bookmark whose name a tag shares …") -- `:216` `{'k2'}` instead of `{'k0'}`.
 - `list_rail_item_test.dart` tag glyph test -- `Bad state: No element` (no glyph).
 - `graph_move_sheet_test.dart` divergent target row -- 0 widgets with "now on bbbbbbbbbbbb second".
 - `graph_inspector_test.dart` "a parent shown under its commit id (a divergent one) links its card with its shown id" -- 0 matching (plain text, no link).
 - `graph_gaps_test.dart` hidden parents test -- `['dv', 'hidden…']` listed the shown divergent parent.
-- `graph_actions_test.dart` "a divergent @ (real-shapes, real repo)" -- N2 `:1681` the new change's parent was not the snapshot commit (`b997837f…`); P4 `:1693` `GraphActionRefused` for the divergent change id.
+- `graph_actions_test.dart` "a divergent @ (real-shapes, real repo)" -- N2 `:1702` the new change's parent was not the snapshot commit (`b997837f…`); P4 `:1732` `GraphActionRefused` for the divergent change id (lines corrected in the follow-up review; the pass first cited the helper lines `:1681`, `:1693`).
 - `graph_inspector_test.dart` "a divergent card: Squash refused with the preview of the card's own commit" (P9) -- `:924` `(true, 'Moves this change’s work into its parent …')` instead of `(false, 'Commit gggggggg is immutable')`.
 - `graph_card_menu_test.dart` (T2) -- `:156` shape `note: Immutable` instead of `note: Immutable · trunk()`; widget test `:649` 0 widgets with "Immutable · trunk()".
-- `graph_toasts_test.dart` -- squash into a hidden parent `:176` "Squashed vruxwmqvz into kxqpsytn"; commit-id key (P3) `:185` "Abandoned 01234567" and, with the verb fix kept, `:190` "Undid jj abandon 0123456789abcdef0123456789abcdef01234567"; no-op words `:648` "Nothing changed. · …" instead of "No bookmarks to update. · …"; rebase / op restore `:668` "Nothing changed." instead of the two lines.
+- `graph_toasts_test.dart` -- squash into a hidden parent `:176` "Squashed vruxwmqvz into kxqpsytn"; commit-id key (P3) `:187` "Abandoned 01234567" and, with the verb fix kept, `:192` "Undid jj abandon 0123456789abcdef0123456789abcdef01234567"; no-op words `:673` "Nothing changed. · …" instead of "No bookmarks to update. · …"; rebase / op restore `:695` "Nothing changed." instead of the two lines (lines as of the follow-up review; first cited as `:185`, `:190`, `:648`, `:668`).
 - `graph_view_model_test.dart` "squash -r whose parent is hidden …" (N4) -- `:958` selected `c` instead of `b`.
 - Not seen red at the app level: `graph_actions_test.dart` "bookmark move --to takes revset text: @-, a bookmark name, trunk()" and `packages/zanshin_core` `move_to_is_revset_text_and_rows_carry_the_target_commit_id` were written after the Rust change; the oracle and `zanshin-jj` witnesses above cover the behaviour. `bookmark_move::move_to_a_hidden_commit_id_points_the_bookmark_at_it` confirms unchanged behaviour (no witness needed).
 
@@ -371,13 +458,38 @@ Status: built
 - `graph_inspector_test.dart` "a divergent @ (its card keyed by its commit id): New change and Abandon run and show `@`" -- `:1080` `'jj new wwwwwwwwwwww'` instead of `'jj new @'` (`_runKey` returning the key).
 - `graph_view_model_test.dart` "a divergent @ (its card keyed by its commit id): `@` names that card for pending, selection and abandon" -- `:1268` `pendingKeys` `{'@'}` instead of `{'ab12ab12ab12'}` (`_cardKey` passing `@` through).
 - `graph_toasts_test.dart` "a verb run as `@` from a divergent @ …" -- `:276` "Abandoned @" instead of "Abandoned 0123456789ab" (`_OutcomeText.id` without the `workingCopyKey` mapping).
-- `graph_toasts_test.dart` Undo/Redo with 32-letter ids -- `:420` "Undid jj abandon ovknlmrozzkkkk…" (Undo without `_shortIds`); `:430` "Redid jj abandon ovknlmrozzkkkk…" (Redo without it). The split and discard Undo lines (`:474`, `:506`) now expect the shortened id too.
+- Not a witness (corrected in the follow-up review): `graph_toasts_test.dart` Undo/Redo with 32-letter ids (`:420`, `:430`, `:474`, `:506`) passes at the baseline, which already cut 32-letter ids with `_shortIds`; the red came from removing that older call. It is the T35 fixture correction. The new 40-hex cut in `_shortIds` is witnessed by `:192` above.
 - `graph_toasts_test.dart` typed Move to… text -- `:255` "Moved main to trunk() " instead of "Moved main to trunk() | @-" (typed text sent through the id branch).
 - `graph_toasts_test.dart` no-op words -- `:677` "Nothing changed." instead of "No bookmarks to delete." (the `GraphBookmarkDelete` entry removed).
-- `graph_real_repo_test.dart` "Move to… a typed `@-` confirmed with ↩ moves the bookmark there and toasts what ran" (real worker; types into the sheet, confirms with `TextInputAction.done`; checks the sheet's command, the repo, the outcome's command and the toast "Moved b-mark to @-") -- `:258` the bookmark stayed off `@-`'s commit when the run path dropped the typed `to`. Not seen red against the old Rust resolver: that needs a cdylib rebuilt with it; the oracle witnesses above cover it.
+- Not a witness (corrected in the follow-up review): `graph_real_repo_test.dart` "Move to… a typed `@-` confirmed with ↩ moves the bookmark there and toasts what ran" (real worker; types into the sheet, confirms with `TextInputAction.done`; checks the sheet's command, the repo, the outcome's command and the toast "Moved b-mark to @-"). The app's run path, the sheet command and the `@-` toast were the same at the baseline, and its red (`:258`) came from a made-up mutation. It confirms the path end to end; the behaviour it covers, the Rust resolver, is witnessed by the oracle `bookmark_move_to_revset`.
 - `list_model_test.dart` "a conflicted tag gives no hint …" -- `:226` a `RefTagTwin` instead of null (`_tagTwin` without `tag.conflicted`).
 - `list_model_test.dart` "the hint follows the tag list when only it reloads …" -- `:237` null instead of `'k0'` (`_tagsChanged` doing nothing).
 - `graph_card_menu_test.dart` "after a new operation the open menu shows the bare word until that operation's reason is read" -- `:677` 0 widgets with "Immutable" (the entries read `reason.data` without `connectionState == done`).
 - `project_graph_host_test.dart` "the bookmark list checks the scope's tag list …" -- `:441` null instead of `'k0'` (`bookmarkList` without `tags:`).
 - `packages/zanshin_core` `rebase_test.dart` `a_rebase_onto_the_parent_it_has_counts_the_skipped_commits` -- `:110` `0` (the `skippedRebases` decode line dropped). `tags_test.dart` `tagSet_on_at_…` -- `:59` null instead of the full commit id (the `targetCommitId` decode line dropped).
 - Not seen red: `zanshin-jj` `working_copy_argument::at_without_a_working_copy_commit_is_refused` and `::a_bookmark_moved_to_a_divergent_commit_id_lands_on_that_commit_not_its_twin` passed at once; they confirm behaviour the round-1 change already had. Docs and comments (DS `chrome.jsx` / `_ds_bundle.js` / `readme.md`, `docs/ffi-abi.md`, the rustdoc, `envelope.fbs`, `bookmark_ops.rs`) change no behaviour.
+
+**Follow-up review (2026-12-06) -- checks run:**
+- `cargo make test-app` on `graph_toasts_test`, `graph_inspector_test`, `graph_view_model_test`, `graph_card_menu_test`, `graph_move_sheet_test`, `list_model_test` -- 529 passed.
+- `packages/zanshin_core` (the `test-core` environment): `dart test test/worker/rebase_test.dart test/worker/bookmark_ops_test.dart` -- 38 passed.
+- `cargo test -p zanshin-jj --test it bookmarks::` and `bookmark_move::move_refuses_a_bad_from_or_to`, `real_shapes::a_bookmark_and_a_tag_name_the_commit_they_point_at` -- run under mutation only (below); the source is unchanged.
+- `cargo test -p zanshin-ffi --lib bookmarks` (under mutation, below); `cargo test -p zanshin-ffi --test it ffi_abi_doc_sync::` -- 17 passed.
+- `cargo make codegen` -- exit 0 (doc rewrap in `zanshin_ffi.h`, `bindings.dart`). `cargo clippy -p zanshin-ffi --all-targets -- -D warnings` -- clean. `cargo fmt --all --check` -- clean.
+- `cargo make --allow-private test-dart-analyze` -- 0 findings (after one `cascade_invocations` fix in the new card-menu test); `test-core-analyze` -- 0 findings. `dart format --set-exit-if-changed` on `app/{lib,test}` and `packages/zanshin_core/{lib,test}` -- 0 changed.
+- The full gate was not run (gate rule).
+
+**Follow-up review -- witnesses** (each seen red without its change; the change then put back):
+- `graph_toasts_test.dart` "a verb run as `@` from a divergent @ …" -- `:278` "Moved main to @" instead of "Moved main to 0123456789ab" (the Move toast's typed-text branch taking `@`).
+- `graph_inspector_test.dart` "a divergent @ … the split runs and shows `@`" (composer) -- `:3809` `'jj split -r wwwwwwwwwwww -m \'\' root-file:a.txt'` without `graphRunKey` in `_composer`.
+- `graph_inspector_test.dart` "a divergent @ … New change and Abandon run and show `@`", extended -- `:1090` previews `['wwwwwwwwwwww', 'wwwwwwwwwwww']` (no `graphRunKey` around `_previews`); `:1094` `GraphSquash` revision `wwwwwwwwwwww` (`squash` without `_runKey`); `:1096` `GraphAbsorb` id `wwwwwwwwwwww`; `:1099` `GraphDescribe` id `wwwwwwwwwwww` (`save` without `_runKey`).
+- `graph_view_model_test.dart` "a divergent @ … `@` names that card …", extended -- `:1299` flash `[]` instead of `['b']` (`_onlyDirectParent` without `_cardKey`); `:1307` selection `ab12ab12ab12` instead of null (absorb follow-up without `_cardKey`).
+- `graph_view_model_test.dart` "squash -r of a merge …" -- `:978` selected `p` instead of `m` (`_onlyDirectParent` without the `parentCountOf > 1` check).
+- `graph_card_menu_test.dart` "a divergent @ …: Create bookmark here… runs and shows `-r @`" -- `:981` `GraphBookmarkCreate` revision `wwwwwwwwwwww` (`_NameSheetHost` confirming with `ask.key`).
+- `graph_move_sheet_test.dart` "on a divergent @ … Move runs `--to @`" -- `:224` `to` `0123456789…` (confirm without `graphRunKey`).
+- `list_model_test.dart` "a tag row maps jj tag list --all-remotes …" -- `:518` `(v1, k1, null, true)` (`tagRow` without `targetCommitId`).
+- `zanshin-jj` `bookmark_move::move_refuses_a_bad_from_or_to` -- `bookmark_move.rs:417` `ChangeNotFound { id: "pqrstuvwxyzklmnopqrstuvwxyzklmno" }` with `r#move` resolving `to` as the baseline did (`resolve_or_wc` on a `ChangeId`).
+- `zanshin-jj` `real_shapes::a_bookmark_and_a_tag_name_the_commit_they_point_at` -- `:86` `left: None` (local row's `target_commit_id` not filled); `bookmarks::an_untracked_remote_without_a_local_is_one_remote_row_without_distances` -- `:578` remote row `target_commit_id: None` (remote row not filled).
+- `zanshin-ffi` `bookmarks::tests::bookmarks_to_envelope_roundtrips_both_kinds` -- `bookmarks.rs:286` "local target commit" `None` (encode dropped).
+- `packages/zanshin_core` `move_to_is_revset_text_and_rows_carry_the_target_commit_id` -- `null` against `^[0-9a-f]{40,}$` (`_mapBookmark` without `targetCommitId`).
+- `packages/zanshin_core` `rebase_test.dart` `a_rebase_onto_the_parent_it_has_counts_the_skipped_commits` now expects exactly 2 (green; the decode was seen red in the patch round).
+- Not seen red: the `_noOpWords` rows for `GraphRevert` ("No revisions to revert.") and `GraphDuplicate` ("No revisions to duplicate."): the app always sends explicit ids, so jj never reports nothing to revert or duplicate; the rows keep the table complete for the pin-bump check. The doc rewrap and `docs/ffi-abi.md` notes change no behaviour.

@@ -274,6 +274,8 @@ void main() {
     await tester.pump();
     await run(tester, const GraphAbandon(<String>['@']));
     expect(text(tester), 'Abandoned 0123456789ab');
+    await run(tester, const GraphBookmarkMove(<String>['main'], to: '@'));
+    expect(text(tester), 'Moved main to 0123456789ab', reason: 'Move existing here… on that card sends `@`');
   });
 
   toastTest('track / untrack: "Started tracking ‹name@remote›", "Stopped tracking ‹…›", with Undo', (tester) async {

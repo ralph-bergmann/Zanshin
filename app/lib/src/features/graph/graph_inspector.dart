@@ -1644,7 +1644,8 @@ class InspectorViewModel extends ChangeNotifier {
     }
     final List<String> paragraphs = _composerParagraphs(keep);
     final commit = verb == ComposerVerb.commit;
-    final String id = short ? graphShortId(at.layout, at.node) : key;
+    final String run = graphRunKey(at.layout, key);
+    final String id = short && run == key ? graphShortId(at.layout, at.node) : run;
     final List<FileChange> files = _entry?.fileChanges ?? const <FileChange>[];
     if (_partial.isEmpty) {
       final List<String> paths = _composerPaths(files);

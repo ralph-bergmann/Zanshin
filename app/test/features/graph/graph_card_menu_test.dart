@@ -509,8 +509,9 @@ void main() {
       bool textShortcuts = false,
       GraphDrops? drops,
       ImmutableReasons? reasons,
+      List<String>? changeIds,
     }) async {
-      source = ScriptedGraphSource(respond: (_) => _layout());
+      source = ScriptedGraphSource(respond: (_) => _layout(changeIds: changeIds));
       actions = _Actions();
       model = GraphViewModel()
         ..init(source, actions: actions, drops: drops, clock: () => DateTime.utc(2026, 10, 30, 12));
@@ -948,6 +949,35 @@ void main() {
             .having((a) => a.revision, 'revision', _b),
       );
       expect(nameSheet, findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('a divergent @ (its card keyed by its commit id): Create bookmark here… runs and shows `-r @`', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        bookmarks: () async => const <Bookmark>[],
+        changeIds: <String>['dddddddddddd', for (final String key in _keys.skip(1)) key],
+      );
+      cards(tester).openBookmarks(_at, Rect.fromCenter(center: tester.getCenter(card(_at)), width: 40, height: 16));
+      await settle(tester);
+      await tester.tap(find.text('Create bookmark here…'));
+      await tester.pump(m.durBlink);
+      await tester.pump(m.durBlink);
+      await tester.pump();
+      await tester.pump(m.durPop);
+      await tester.enterText(find.byType(EditableText), 'feature');
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey<String>('name-sheet-command'))).data,
+        'jj bookmark create feature -r @',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump(m.durExitLg);
+      await tester.pump();
+      expect(actions.ran.last, isA<GraphBookmarkCreate>().having((a) => a.revision, 'revision', '@'));
       await finish(tester);
     });
 
@@ -1539,7 +1569,7 @@ final GraphLayout _l = _layout();
 
 /// @ → B → A (empty) → the merge of I and J (both immutable); S beside B on A; I → root; J → K (immutable) → root;
 /// P on I; at [operationId].
-RecordedGraphLayout _layout({String operationId = 'op0'}) {
+RecordedGraphLayout _layout({String operationId = 'op0', List<String>? changeIds}) {
   const int imm = RecordedGraphLayout.flagImmutable;
   return handLayout(
     <(String, int, int)>[
@@ -1580,6 +1610,7 @@ RecordedGraphLayout _layout({String operationId = 'op0'}) {
           GraphCommitContent(subject: 'about $key', description: 'about $key\n', empty: key == _empty),
     ],
     operationId: operationId,
+    changeIds: changeIds,
   );
 }
 

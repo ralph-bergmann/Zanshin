@@ -1816,8 +1816,8 @@ An exact name with neither a local nor a remote bookmark warns `jj.bookmark_name
 | `ahead` / `behind` | `Remote` | `RefDistance { lower, upper, has_upper }`, present only on a tracked row whose own target AND the local target are present (the template's `ref.present()` + `tracking_present()`). Direction is the REMOTE row's: `ahead` = commits the remote has that the local lacks (`walk_revs(remote, local)`), `behind` = the reverse. A synced row is `(0, 0)` without evaluating a revset; otherwise `Revset::count_estimate`, carried as-is — `has_upper == false` is the CLI's "at least `lower` commits" (presence pair: flatc 25.12.19 rejects optional scalars for Dart). |
 
 The read is local (last-fetched remote targets, no network) and runs in the same `load_at_head` scope
-as the listing; a failing distance revset is `jj.jj_lib_error`. Dart: `Bookmark.target` is
-`String?`, `conflicted`/`synced` sit on `Bookmark`, `tracked`/`ahead`/`behind` on `RemoteBookmark`,
+as the listing; a failing distance revset is `jj.jj_lib_error`. Dart: `Bookmark.target` and
+`Bookmark.targetCommitId` are `String?`, `conflicted`/`synced` sit on `Bookmark`, `tracked`/`ahead`/`behind` on `RemoteBookmark`,
 and `RefDistance.upper` is null when `has_upper` is false
 (`packages/zanshin_core/lib/src/ffi/bookmark.dart`).
 
@@ -1858,7 +1858,7 @@ remote ref — in the same order, sorted by `ui.tag-list-sort-keys` (default `["
 `jj.config_error`). The `git` rows are dropped after collecting, so a local row's `synced` still sees
 the `git` ref. Each `Tag` table carries `name`, `target`, `target_commit_id`, `kind`, `conflicted`
 and `synced` as a `Bookmark` row does, and on a `Remote` row `remote_name` and `tracked`; there are no ahead/behind
-distances. Dart: `Tag.target` is `String?`, `tracked` sits on `RemoteTag`
+distances. Dart: `Tag.target` and `Tag.targetCommitId` are `String?`, `tracked` sits on `RemoteTag`
 (`packages/zanshin_core/lib/src/ffi/tag.dart`).
 
 The four verbs port `jj tag set` / `delete` / `track` / `untrack` at v0.47.0 and return the shipped

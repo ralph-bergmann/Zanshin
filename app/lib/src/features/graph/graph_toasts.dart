@@ -554,10 +554,10 @@ class _OutcomeText {
         parts = <InlineSpan>[names(deleted)];
       case GraphBookmarkMove(names: final List<String> moved, :final String? to):
         message = strings.toastBookmarkMoved(s0, s1);
-        // Move to… sends typed revset text: a card key reads as an id, other text as typed.
+        // Move to… sends typed revset text: a card key or `@` reads as an id, other text as typed.
         parts = <InlineSpan>[
           names(moved),
-          if (to != null && layout?.indexOfKey(to) == null)
+          if (to != null && to != graphWorkingCopySymbol && layout?.indexOfKey(to) == null)
             toastMono(colors, to)
           else
             target(to ?? result?.workingCopyChangeId),
