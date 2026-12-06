@@ -7,14 +7,13 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 void main() {
   test(
-    'the collapse rule: 1192 both, 1150 and 1112 the inspector shrinks, 1080 and 1052 the panel, 1051 collapsed',
+    'the collapse rule: 1192 both, 1122 and 1052 both shrink in proportion to their room above the minimums, 1051 '
+    'collapsed',
     () {
       for (final (double width, double panel, double inspector, bool collapsed, double left)
           in const <(double, double, double, bool, double)>[
             (1192, 300, 460, false, 388),
-            (1150, 300, 418, false, 388),
-            (1112, 300, 380, false, 388),
-            (1080, 268, 380, false, 356),
+            (1122, 270, 420, false, 358),
             (1052, 240, 380, false, 328),
             (1051, 300, 460, true, 76),
           ]) {
@@ -98,15 +97,64 @@ void main() {
     expect(_layout(1000, panel: 300).panelWidth, 300);
   });
 
-  test('the drag limits keep 320 of graph and stop only at the minimums', () {
+  test('the drag limits keep 320 of graph and count the other side at its minimum', () {
     final ShellLayout pinned1192 = _layout(1192);
-    expect(pinned1192.panelMax, 300);
-    expect(_layout(2000).panelMax, 2000 - 88 - 484 - 320);
+    expect(pinned1192.panelMax, 380);
+    expect(_layout(2000).panelMax, 2000 - 88 - 404 - 320);
     expect(_layout(1000, pinned: false).panelMax, 240);
     expect(_layout(1440, pinned: false).inspectorMax, 1440 - 76 - 24 - 320);
     expect(_layout(2000, pinned: false).inspectorMax, 2000 - 76 - 24 - 320, reason: 'beyond 720');
-    expect(pinned1192.inspectorMax, 1192 - 388 - 24 - 320);
+    expect(pinned1192.inspectorMax, 520);
     expect(_layout(800, pinned: false).inspectorMax, 380);
+    expect(_layout(1440, inspector: false).panelMax, 1440 - 88 - 12 - 320, reason: 'the inspector closed: as before');
+  });
+
+  test('without the shown widths at 1121 the panel is rounded to whole points and both fill the room, 689', () {
+    final ShellLayout layout = _layout(1121);
+    expect((layout.panelWidth, layout.inspectorWidth), (270, 419));
+    expect(layout.panelWidth + layout.inspectorWidth, 1121 - 88 - 24 - 320);
+  });
+
+  test('with the shown widths a layout starts from them: a used-up room keeps them, a wider or narrower window moves '
+      'them in proportion', () {
+    expect(_layout(1122, shown: (panel: 240, inspector: 450)).panelWidth, 240, reason: 'the room is used up');
+    final ShellLayout wider = _layout(1182, inspectorWidth: 450, shown: (panel: 240, inspector: 450));
+    expect((wider.panelWidth, wider.inspectorWidth), (300, 450), reason: 'only the panel has room to grow');
+    final ShellLayout narrower = _layout(1117, inspectorWidth: 450, shown: (panel: 300, inspector: 450));
+    expect((narrower.panelWidth, narrower.inspectorWidth), (270, 415));
+  });
+
+  test('the resized side keeps its remembered width; the other gives way down to its minimum or grows back', () {
+    for (final (ShellSide side, double panel, double inspector, double shownPanel, double shownInspector)
+        in const <(ShellSide, double, double, double, double)>[
+          (ShellSide.inspector, 300, 450, 240, 450),
+          (ShellSide.inspector, 300, 400, 290, 400),
+          (ShellSide.inspector, 300, 380, 300, 380),
+          (ShellSide.panel, 310, 460, 310, 380),
+          (ShellSide.panel, 270, 460, 270, 420),
+          (ShellSide.panel, 400, 460, 310, 380),
+        ]) {
+      final ShellLayout layout = _layout(
+        1122,
+        panel: panel,
+        inspectorWidth: inspector,
+        shown: (panel: 270, inspector: 420),
+        resized: side,
+      );
+      expect(
+        (layout.panelWidth, layout.inspectorWidth),
+        (shownPanel, shownInspector),
+        reason: '$side $panel/$inspector',
+      );
+    }
+  });
+
+  test('beside a pinned panel a closed inspector keeps the width it showed, else its remembered one; the panel is '
+      'at its remembered width', () {
+    final ShellLayout layout = _layout(1122, inspector: false, shown: (panel: 270, inspector: 420));
+    expect(layout.inspectorWidth, 420);
+    expect(layout.panelWidth, 300);
+    expect(_layout(1122, inspector: false).inspectorWidth, 460, reason: 'nothing shown yet');
   });
 
   test('equal layouts are equal; toString shows the widths', () {
@@ -126,6 +174,8 @@ ShellLayout _layout(
   double panel = 300,
   double inspectorWidth = 460,
   bool wasCollapsed = false,
+  ({double panel, double inspector})? shown,
+  ShellSide? resized,
   ZsMetrics metrics = ZsMetrics.standard,
 }) => ShellLayout.resolve(
   windowWidth: width,
@@ -136,4 +186,6 @@ ShellLayout _layout(
   rememberedPanel: panel,
   rememberedInspector: inspectorWidth,
   wasCollapsed: wasCollapsed,
+  shown: shown,
+  resized: resized,
 );

@@ -114,18 +114,271 @@ void main() {
     },
   );
 
-  testWidgets('with the inspector open the drag stops where 320 px of graph would remain', (tester) async {
+  testWidgets('with the inspector open the drag stops where 320 px of graph remain beside the inspector at 380', (
+    tester,
+  ) async {
     final _Rig rig = await _pump(tester, window: const Size(1250, 900), inspector: true);
     rig.controller.activate('bookmarks');
     await tester.pumpAndSettle();
     final TestGesture drag = await tester.startGesture(tester.getCenter(_edge), kind: PointerDeviceKind.mouse);
     await drag.moveBy(const Offset(300, 0));
     await tester.pump();
-    expect(_panel(tester).width, 1250 - 88 - 484 - 320);
+    expect(_panel(tester).width, 1250 - 88 - 404 - 320);
+    expect(_inspectorWidth(tester), 380);
     final GraphInsets insets = rig.insets.last;
     expect(1250 - insets.left - insets.right, 320);
     await drag.up();
     await tester.pump(const Duration(milliseconds: 500));
+  });
+
+  testWidgets('a widening window gives the width back in the same proportion, up to the remembered widths', (
+    tester,
+  ) async {
+    final _Rig rig = await _pump(tester, window: const Size(1192, 900), inspector: true);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    await _expectWidths(tester, rig, window: 1052, panel: 240, inspector: 380);
+    await _expectWidths(tester, rig, window: 1122, panel: 270, inspector: 420);
+    await _expectWidths(tester, rig, window: 1192, panel: 300, inspector: 460);
+    await _expectWidths(tester, rig, window: 1300, panel: 300, inspector: 460);
+    expect(_graphWidth(rig, 1300), 1300 - 88 - 300 - 460 - 24, reason: 'the graph takes the rest');
+  });
+
+  testWidgets(
+    'dragging the inspector edge wider takes the room from the panel, which grows back as the inspector narrows',
+    (tester) async {
+      final _Rig rig = await _pump(tester, window: const Size(1122, 900), inspector: true);
+      rig.controller.activate('bookmarks');
+      await tester.pumpAndSettle();
+      final TestGesture drag = await tester.startGesture(
+        tester.getCenter(_inspectorEdge),
+        kind: PointerDeviceKind.mouse,
+      );
+      for (final (double inspector, double panel) in const <(double, double)>[(430, 260), (440, 250), (450, 240)]) {
+        await drag.moveBy(const Offset(-10, 0));
+        await tester.pump();
+        expect(_inspectorWidth(tester), inspector, reason: 'it grows frame by frame');
+        expect(_panel(tester).width, panel);
+      }
+      await drag.moveBy(const Offset(-200, 0));
+      await tester.pump();
+      expect(_inspectorWidth(tester), 450, reason: 'past the limit');
+      expect(_panel(tester).width, 240);
+      expect(_graphWidth(rig, 1122), 320);
+      expect(rig.controller.inspectorWidth, 450);
+      expect(rig.controller.panelWidth, 300, reason: 'the panel keeps its remembered width');
+
+      await drag.moveBy(const Offset(250, 0));
+      await tester.pump();
+      expect(_inspectorWidth(tester), 400);
+      expect(_panel(tester).width, 290);
+      await drag.moveBy(const Offset(20, 0));
+      await tester.pump();
+      expect(_inspectorWidth(tester), 380);
+      expect(_panel(tester).width, 300);
+      expect(_graphWidth(rig, 1122), 330, reason: 'the graph takes the other 10');
+      await drag.up();
+      await tester.pump(const Duration(milliseconds: 500));
+    },
+  );
+
+  testWidgets('dragging the panel edge wider takes the room from the inspector, which comes back with the panel', (
+    tester,
+  ) async {
+    final _Rig rig = await _pump(tester, window: const Size(1122, 900), inspector: true);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    TestGesture drag = await tester.startGesture(tester.getCenter(_edge), kind: PointerDeviceKind.mouse);
+    await drag.moveBy(const Offset(20, 0));
+    await tester.pump();
+    expect(_panel(tester).width, 290);
+    expect(_inspectorWidth(tester), 400);
+    await drag.moveBy(const Offset(200, 0));
+    await tester.pump();
+    expect(_panel(tester).width, 310, reason: 'past the limit');
+    expect(_inspectorWidth(tester), 380);
+    expect(_graphWidth(rig, 1122), 320);
+    await drag.up();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(rig.commits, <double>[310]);
+    expect(rig.controller.inspectorWidth, 460, reason: 'the inspector keeps its remembered width');
+
+    drag = await tester.startGesture(tester.getCenter(_edge), kind: PointerDeviceKind.mouse);
+    await drag.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    expect(_panel(tester).width, 270);
+    expect(_inspectorWidth(tester), 420);
+    await drag.up();
+    await tester.pump(const Duration(milliseconds: 500));
+  });
+
+  testWidgets('with room a drag takes from the graph first, then from the other side', (tester) async {
+    final _Rig rig = await _pump(tester, window: const Size(1300, 900), inspector: true);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    expect(_graphWidth(rig, 1300), 428);
+    final TestGesture drag = await tester.startGesture(
+      tester.getCenter(_inspectorEdge),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(-108, 0));
+    await tester.pump();
+    expect(_inspectorWidth(tester), 568);
+    expect(_panel(tester).width, 300);
+    expect(_graphWidth(rig, 1300), 320);
+    await drag.moveBy(const Offset(-200, 0));
+    await tester.pump();
+    expect(_inspectorWidth(tester), 628, reason: 'past the limit');
+    expect(_panel(tester).width, 240);
+    await drag.up();
+    await tester.pump(const Duration(milliseconds: 500));
+  });
+
+  testWidgets('a window resize after a drag starts from the widths on screen', (tester) async {
+    final _Rig rig = await _pump(tester, window: const Size(1122, 900), inspector: true);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    final TestGesture drag = await tester.startGesture(
+      tester.getCenter(_inspectorEdge),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(-200, 0));
+    await tester.pump();
+    await drag.up();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(_inspectorWidth(tester), 450);
+    expect(_panel(tester).width, 240);
+    await _expectWidths(tester, rig, window: 1117, panel: 240, inspector: 445);
+    await _expectWidths(tester, rig, window: 1182, panel: 300, inspector: 450);
+    await _expectWidths(tester, rig, window: 1117, panel: 270, inspector: 415);
+  });
+
+  testWidgets('a closing inspector keeps its width in every frame of its exit', (tester) async {
+    final _Rig rig = await _pump(tester, window: const Size(1122, 900), inspector: true);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    expect(_inspectorWidth(tester), 420);
+    await tester.pumpWidget(rig.shell());
+    final Finder inspector = find.byKey(const Key('inspector'));
+    var frames = 0;
+    while (inspector.evaluate().isNotEmpty) {
+      expect(_inspectorWidth(tester), 420, reason: 'frame $frames');
+      frames++;
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(frames, greaterThan(1));
+    expect(_panel(tester).width, 300);
+  });
+
+  testWidgets('a new window starts from the remembered widths and shares the room in proportion', (tester) async {
+    useShellWindow(tester, const Size(1122, 900));
+    final rig = _Rig();
+    addTearDown(rig.controller.dispose);
+    rig.controller.activate('bookmarks');
+    await tester.pumpWidget(rig.shell(inspector: true));
+    await tester.pumpAndSettle();
+    expect(_panel(tester).width, 270);
+    expect(_inspectorWidth(tester), 420);
+  });
+
+  testWidgets('closing and reopening the inspector twice at 1122 gives 270 / 420 each time', (tester) async {
+    final _Rig rig = await _pump(tester, window: const Size(1122, 900), inspector: true);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    for (var round = 1; round <= 2; round++) {
+      await tester.pumpWidget(rig.shell());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(rig.shell(inspector: true));
+      await tester.pumpAndSettle();
+      expect(_panel(tester).width, 270, reason: 'round $round');
+      expect(_inspectorWidth(tester), 420, reason: 'round $round');
+    }
+  });
+
+  for (final reduceMotion in <bool>[false, true]) {
+    testWidgets('after a panel drag a double-click on the inspector edge widens it to 450 with the panel at 240 and '
+        'remembers 460 (reduce motion: $reduceMotion)', (tester) async {
+      final _Rig rig = await _pump(
+        tester,
+        window: const Size(1122, 900),
+        inspector: true,
+        appearance: ZsAppearance(reduceMotion: reduceMotion),
+      );
+      rig.controller.activate('bookmarks');
+      await tester.pumpAndSettle();
+      final TestGesture drag = await tester.startGesture(tester.getCenter(_edge), kind: PointerDeviceKind.mouse);
+      await drag.moveBy(const Offset(200, 0));
+      await tester.pump();
+      await drag.up();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(_panel(tester).width, 310);
+      expect(_inspectorWidth(tester), 380);
+
+      await tester.tap(_inspectorEdge);
+      await _ms(tester, 50);
+      await tester.tap(_inspectorEdge);
+      await tester.pumpAndSettle();
+      expect(_inspectorWidth(tester), 450);
+      expect(_panel(tester).width, 240);
+      expect(rig.controller.inspectorWidth, 460);
+      expect(rig.controller.panelWidth, 310);
+    });
+  }
+
+  testWidgets('under reduce motion a double-click on the squeezed panel edge shows the panel at 300 and the '
+      'inspector at 390', (tester) async {
+    final _Rig rig = await _pump(
+      tester,
+      window: const Size(1122, 900),
+      inspector: true,
+      appearance: const ZsAppearance(reduceMotion: true),
+    );
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    final TestGesture drag = await tester.startGesture(
+      tester.getCenter(_inspectorEdge),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(-200, 0));
+    await tester.pump();
+    await drag.up();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(_panel(tester).width, 240);
+    expect(rig.controller.panelWidth, 300);
+
+    await tester.tap(_edge);
+    await _ms(tester, 50);
+    await tester.tap(_edge);
+    await tester.pumpAndSettle();
+    expect(_panel(tester).width, 300);
+    expect(_inspectorWidth(tester), 390);
+  });
+
+  testWidgets('End on the inspector edge and VoiceOver reach the limit beside the panel at 240; a panel reset gives '
+      'way', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final _Rig rig = await _pump(tester, window: const Size(1122, 900), inspector: true);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    final Element inner = tester.element(
+      find.descendant(of: _inspectorEdge, matching: find.byType(MouseRegion)).last,
+    );
+    Focus.of(inner).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pump();
+    expect(_inspectorWidth(tester), 450);
+    expect(_panel(tester).width, 240);
+    expect(tester.widget<ZsResizeEdge>(_inspectorEdge).max, 450);
+    expect(tester.getSemantics(find.bySemanticsIdentifier('inspector-edge')).increasedValue, '450 points');
+
+    await tester.tap(_edge);
+    await _ms(tester, 50);
+    await tester.tap(_edge);
+    await tester.pumpAndSettle();
+    expect(_panel(tester).width, 300);
+    expect(_inspectorWidth(tester), 390);
+    handle.dispose();
   });
 
   testWidgets('a double-click resets to 300 over 200 ms; VoiceOver reads the edge as Panel width in points', (
@@ -156,22 +409,15 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the collapse rule in the window: 1192 · 1112 · 1052, collapsed at 1051 keeping the pin, back at 1112', (
+  testWidgets('the collapse rule in the window: 1192 · 1122 · 1052, collapsed at 1051 keeping the pin, back at 1112', (
     tester,
   ) async {
     final _Rig rig = await _pump(tester, window: const Size(1192, 900), inspector: true);
     rig.controller.activate('bookmarks');
     await tester.pumpAndSettle();
-    for (final (double width, double panel, double inspector) in const <(double, double, double)>[
-      (1192, 300, 460),
-      (1112, 300, 380),
-      (1052, 240, 380),
-    ]) {
-      useShellWindow(tester, Size(width, 900));
-      await tester.pumpAndSettle();
-      expect(_panel(tester).width, panel, reason: '$width');
-      expect(tester.getSize(find.byKey(const Key('inspector'))).width, inspector, reason: '$width');
-    }
+    await _expectWidths(tester, rig, window: 1192, panel: 300, inspector: 460);
+    await _expectWidths(tester, rig, window: 1122, panel: 270, inspector: 420);
+    await _expectWidths(tester, rig, window: 1052, panel: 240, inspector: 380);
     final Finder pinnedPanel = find.byType(PinnedPanel);
     useShellWindow(tester, const Size(1051, 900));
     await tester.pumpAndSettle();
@@ -186,7 +432,9 @@ void main() {
     useShellWindow(tester, const Size(1112, 900));
     await tester.pumpAndSettle();
     expect(_panel(tester).width, 300);
+    expect(_inspectorWidth(tester), 380);
     expect(rig.controller.panelWidth, 300, reason: 'a narrow window never changes the stored width');
+    expect(rig.controller.inspectorWidth, 460);
     expect(rig.commits, isEmpty);
   });
 
@@ -334,6 +582,29 @@ Finder _button(String id) =>
     find.byWidgetPredicate((widget) => widget is ZsIconButton && widget.identifier == 'rail-$id');
 
 Finder get _edge => find.byWidgetPredicate((widget) => widget is ZsResizeEdge && widget.identifier == 'panel-edge');
+
+Finder get _inspectorEdge =>
+    find.byWidgetPredicate((widget) => widget is ZsResizeEdge && widget.identifier == 'inspector-edge');
+
+double _inspectorWidth(WidgetTester tester) => tester.getSize(find.byKey(const Key('inspector'))).width;
+
+/// The graph's visible width in a [window] wide window, by the insets it read last.
+double _graphWidth(_Rig rig, double window) => window - rig.insets.last.left - rig.insets.last.right;
+
+/// Resizes the window to [window] and checks the panel's and the inspector's widths on screen.
+Future<void> _expectWidths(
+  WidgetTester tester,
+  _Rig rig, {
+  required double window,
+  required double panel,
+  required double inspector,
+}) async {
+  useShellWindow(tester, Size(window, 900));
+  await tester.pumpAndSettle();
+  expect(_panel(tester).width, panel, reason: '$window');
+  expect(_inspectorWidth(tester), inspector, reason: '$window');
+  expect(_graphWidth(rig, window), greaterThanOrEqualTo(320), reason: '$window');
+}
 
 Finder get _motion =>
     find.byWidgetPredicate((widget) => widget is ShellPanelMotion && widget.drift == ShellPanelMotion.panelDrift);

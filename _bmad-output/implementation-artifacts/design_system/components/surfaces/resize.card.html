@@ -46,7 +46,7 @@ code{font:11px var(--font-mono);color:var(--text)}
         <div className="notes">
           <p className="p"><b>Grab zone</b> — 10pt on the edge toward the graph, 7 of it in the 12pt gap, the 16pt corners left out. The panel’s edge shows its <b>hover line</b> (2pt <code>--edge-hov</code>, after <code>--delay-resize</code> 150); the inspector’s is at rest — hover or drag it.</p>
           <p className="p"><b>Widths</b> — inspector <code>--inspector-w</code> 460 (at least 380), panels <code>--panel-w</code> 300 (at least 240), no maximum, one width each, remembered app-wide. Double-click resets. At a limit the cursor shows the one way left.</p>
-          <p className="p"><b>The window</b> — at least <code>--graph-min-w</code> 320 of graph: a drag stops there; a narrower window shrinks the islands to their minimum first, then the panel detaches. Keys: ← → 10 (⇧ 50), Home / End, ↩ default.</p>
+          <p className="p"><b>The window</b> — at least <code>--graph-min-w</code> 320 of graph. A narrower or wider window changes a pinned panel and the inspector in proportion; only once both are at their minimum (with the inspector closed, once the panel is) the panel detaches. A drag that widens one island takes the room from the graph, down to 320, then from the other island, down to its minimum; that island grows back toward its remembered width when the dragged one narrows again, so while both show, each edge’s limit counts the other island at its minimum. Keys: ← → 10 (⇧ 50), Home / End, ↩ default.</p>
         </div>
       </div>
     );

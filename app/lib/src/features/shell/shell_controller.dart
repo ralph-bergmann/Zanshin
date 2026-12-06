@@ -24,7 +24,12 @@ import 'shell_layout.dart';
 /// pin. An open flyout holds calm. Unpinning clears the collapse.
 ///
 /// **Widths.** The remembered widths live here; a drag changes them live, and the `on…Committed` callbacks run once
-/// per release, reset and key step — the view model persists them.
+/// per release, reset and key step — the view model persists them. The widths on screen live here too: each
+/// [layoutFor] keeps its layout's widths and hands them, with the side whose setter ran since (every call marks it,
+/// also one with an unchanged value), to the next one, so a resize or a drag starts from what shows (see
+/// `ShellLayout`). It hands them on only after a layout that showed a pinned panel beside the open inspector, or while
+/// the inspector is closed (its exit keeps its width); a new controller, an inspector that opens beside a pinned panel
+/// and a panel pinned beside the open inspector start from the remembered widths.
 ///
 /// The waits are `ZsMotion.full`'s (reduce motion leaves them unchanged, DS tokens/motion.css:70-71).
 class ShellController extends ChangeNotifier {
@@ -56,6 +61,9 @@ class ShellController extends ChangeNotifier {
 
   double _panelWidth;
   double _inspectorWidth;
+  ({double panel, double inspector})? _shown;
+  var _bothShown = false;
+  ShellSide? _resized;
   String? _pinnedId;
   String? _previewId;
   var _flyoutOpen = false;
@@ -93,19 +101,18 @@ class ShellController extends ChangeNotifier {
   /// The remembered panel width.
   double get panelWidth => _panelWidth;
   set panelWidth(double value) {
-    if (value != _panelWidth) {
-      _panelWidth = value;
-      notifyListeners();
-    }
+    // An unchanged value still marks and notifies: the width on screen may differ from it.
+    _panelWidth = value;
+    _resized = ShellSide.panel;
+    notifyListeners();
   }
 
   /// The remembered inspector width.
   double get inspectorWidth => _inspectorWidth;
   set inspectorWidth(double value) {
-    if (value != _inspectorWidth) {
-      _inspectorWidth = value;
-      notifyListeners();
-    }
+    _inspectorWidth = value;
+    _resized = ShellSide.inspector;
+    notifyListeners();
   }
 
   /// The preference "Hide controls" (see [CalmController.hideControls]).
@@ -127,8 +134,8 @@ class ShellController extends ChangeNotifier {
     }
   }
 
-  /// The layout of a [windowWidth] wide window, with the collapse remembered for the next one; a flyout closes once
-  /// the panel has room again (it then shows pinned).
+  /// The layout of a [windowWidth] wide window, with the collapse and the widths on screen remembered for the next
+  /// one; a flyout closes once the panel has room again (it then shows pinned).
   ShellLayout layoutFor({
     required double windowWidth,
     required ZsMetrics metrics,
@@ -145,7 +152,14 @@ class ShellController extends ChangeNotifier {
       rememberedPanel: _panelWidth,
       rememberedInspector: _inspectorWidth,
       wasCollapsed: _collapsed,
+      // A reopened inspector would otherwise start from its exit width while the panel grew back: each toggle would
+      // move width to the panel.
+      shown: _bothShown || !inspectorOpen ? _shown : null,
+      resized: _resized,
     );
+    _shown = (panel: layout.panelWidth, inspector: layout.inspectorWidth);
+    _bothShown = _pinnedId != null && !layout.collapsed && inspectorOpen;
+    _resized = null;
     _collapsed = layout.collapsed;
     if (!_collapsed && _flyoutOpen) {
       _setFlyout(false);
