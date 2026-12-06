@@ -827,22 +827,34 @@ InlineSpan toastList(AppLocalizations strings, List<InlineSpan> items) {
 }
 
 /// [text] followed by one " · " clause per warning, its message verbatim in `--warn` (Story 10.23 item 6); only the
-/// messages, joined " · ", without [text].
-InlineSpan toastWithWarnings(ZsColors colors, InlineSpan? text, List<ZanshinWarning> warnings) {
-  final String messages = warnings.map((w) => w.message).join(' · '); // l10n-ignore: separator
-  if (text == null) {
-    return TextSpan(text: messages);
-  }
-  if (warnings.isEmpty) {
+/// messages, joined " · ", without [text]. With [monoLines] a message of several lines is in mono, so the columns of a
+/// conflict list and a caret diagram line up.
+InlineSpan toastWithWarnings(
+  ZsColors colors,
+  InlineSpan? text,
+  List<ZanshinWarning> warnings, {
+  bool monoLines = false,
+}) {
+  if (text != null && warnings.isEmpty) {
     return text;
   }
+  final Color? color = text == null ? null : colors.warn;
   return TextSpan(
     children: <InlineSpan>[
-      text,
-      TextSpan(
-        text: ' · $messages',
-        style: TextStyle(color: colors.warn),
-      ), // l10n-ignore: separator
+      ?text,
+      for (final (int i, ZanshinWarning warning) in warnings.indexed) ...<InlineSpan>[
+        if (text != null || i > 0)
+          TextSpan(
+            text: ' · ', // l10n-ignore: separator
+            style: TextStyle(color: color),
+          ),
+        TextSpan(
+          text: warning.message,
+          style: monoLines && warning.message.contains('\n')
+              ? ZsType.id.copyWith(color: color ?? colors.text)
+              : TextStyle(color: color),
+        ),
+      ],
     ],
   );
 }

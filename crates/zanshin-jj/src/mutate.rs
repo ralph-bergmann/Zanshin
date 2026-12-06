@@ -184,22 +184,18 @@ pub enum MutateError {
     /// as the repo's EFFECTIVE config defines it — so jj refuses to rewrite it (CLI
     /// parity, NFR-R-2). No operation is committed.
     ///
-    /// Names the FIRST offender only, like the CLI (`cli_util.rs:2044` takes `try_next`,
+    /// Names the FIRST offender only, like the CLI (`cli_util.rs:2733` @ v0.48.0 takes `try_next`,
     /// never a list); more targets may also be immutable. There is deliberately no
     /// `--ignore-immutable` escape hatch on any verb's signature.
     ///
-    /// The ROOT commit is a special case. [`crate::Repo::describe`] and
-    /// [`crate::Repo::abandon`] guard it explicitly BEFORE this check — those guards
-    /// pre-empt jj-lib's own internal `assert!` (a process crash, not an error) — so root
-    /// keeps refusing as [`MutateError::InvalidInput`] there. [`crate::Repo::edit`] needs
-    /// no such guard (jj-lib is graceful about it) and therefore reports root here, as the
-    /// CLI does. Either way the call refuses and no op-log entry is written, which is the
-    /// observable behaviour NFR-R-2 pins; only the code differs.
-    #[error("commit is immutable: {commit_id}")]
+    /// The ROOT commit is always in the set, so a verb whose rewritability check reaches it refuses
+    /// it here, as the CLI does. The text is the CLI's sentence: "Commit {12 digits} is immutable", or "The root
+    /// commit {12 digits} is immutable" (`cli_util.rs:2739-2742` @ v0.48.0).
+    #[error("{}", immutable_sentence(.commit_id))]
     Immutable {
         /// Hex commit id of the first target found inside the immutable set.
         commit_id: String,
-        /// The CLI's hints (Story 9.56, `cli_util.rs:2049-2083` @ v0.46.0): "Could not modify
+        /// The CLI's hints (`cli_util.rs:2742-2763` @ v0.48.0): "Could not modify
         /// commit: <summary>", why immutable commits exist, where to read more, and how many
         /// immutable commits the operation would rewrite. Empty for the root commit, as in the CLI.
         hints: Vec<String>,
@@ -627,6 +623,17 @@ impl MutateError {
             _ => Vec::new(),
         }
     }
+}
+
+/// The CLI's sentence for the immutable commit with the hex id `commit_id`. Every jj backend's root
+/// commit id is all zeros.
+fn immutable_sentence(commit_id: &str) -> String {
+    let subject = if commit_id.bytes().all(|digit| digit == b'0') {
+        "The root commit"
+    } else {
+        "Commit"
+    };
+    format!("{subject} {commit_id:.12} is immutable")
 }
 
 /// The hint `bookmark create` and `git push --named` both give for a deleted bookmark whose
@@ -1115,17 +1122,16 @@ pub(crate) fn mutation_result(
     }
 }
 
-/// The read-only part of [`describe`] (Story 9.31): the target resolved, the root guard and the
-/// rewritability guard, in the verb's order. Writes nothing; [`describe`] runs it first and
-/// `drop_actions`' `describe` row calls the same fn.
+/// The read-only part of [`describe`]: the target resolved, then the rewritability guard. Writes
+/// nothing; [`describe`] runs it first and `drop_actions`' `describe` row calls the same fn.
 ///
 /// # Errors
 ///
 /// - [`MutateError::ChangeNotFound`] — `change_id` is malformed, absent, or only-hidden.
 /// - [`MutateError::RevsetResolutionError`] — `change_id` is an ambiguous change-id prefix or a divergent change (the
 ///   CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - [`MutateError::InvalidInput`] — `change_id` resolves to the root commit.
-/// - [`MutateError::Immutable`] — `change_id` resolves to a non-root immutable commit.
+/// - [`MutateError::Immutable`] — `change_id` resolves to an immutable commit (the root
+///   included).
 /// - [`MutateError::Config`] — the `immutable_heads()` alias does not resolve.
 /// - [`MutateError::Backend`] — an underlying jj-lib failure.
 pub(crate) fn plan_describe(
@@ -1134,14 +1140,7 @@ pub(crate) fn plan_describe(
     change_id: &ChangeId,
 ) -> Result<Commit, MutateError> {
     let commit = resolve_commit(tx.repo(), templates.workspace_name(), templates.prefixes(), change_id)?;
-    // jj-lib's `rewrite_commit` internally asserts the target isn't the root commit
-    // (`assert_ne!`) rather than returning an error — guard explicitly so a caller gets
-    // a normal `MutateError` instead of a process-crashing panic. Keep this BEFORE the
-    // immutability guard: root would otherwise be reported as immutable (as the CLI does),
-    // changing a shipped error code and making these lines unreachable.
-    if commit.id() == tx.repo().store().root_commit_id() {
-        return Err(MutateError::invalid("cannot describe the root commit".to_owned()));
-    }
+    // Also keeps the root commit from jj-lib's `rewrite_commit`, which panics on it.
     guard_rewritable(tx, templates, std::slice::from_ref(commit.id()))?;
     Ok(commit)
 }
@@ -1161,8 +1160,8 @@ pub(crate) fn plan_describe(
 /// - [`MutateError::ChangeNotFound`] — `change_id` is malformed, absent, or only-hidden.
 /// - [`MutateError::RevsetResolutionError`] — `change_id` is an ambiguous change-id prefix or a divergent change (the
 ///   CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - [`MutateError::InvalidInput`] — `change_id` resolves to the root commit.
-/// - [`MutateError::Immutable`] — `change_id` resolves to a non-root immutable commit.
+/// - [`MutateError::Immutable`] — `change_id` resolves to an immutable commit (the root
+///   included).
 /// - [`MutateError::Config`] — the repo's jj config or its `immutable_heads()` alias could
 ///   not be read, parsed, or resolved.
 /// - [`MutateError::Backend`] — an underlying jj-lib failure.
@@ -1515,10 +1514,8 @@ pub(crate) fn plan_edit(
 /// - [`MutateError::ChangeNotFound`] — `change_id` is malformed, absent, or only-hidden.
 /// - [`MutateError::RevsetResolutionError`] — `change_id` is an ambiguous change-id prefix or a divergent change (the
 ///   CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - [`MutateError::Immutable`] — `change_id` resolves to an immutable commit. Unlike
-///   `describe`/`abandon`, `edit` has no explicit root-commit guard (jj-lib returns a
-///   graceful error rather than asserting), so the ROOT commit is now caught by the
-///   immutability guard too — which is exactly what the CLI reports for `jj edit root()`.
+/// - [`MutateError::Immutable`] — `change_id` resolves to an immutable commit (the root
+///   included).
 /// - [`MutateError::Config`] — the repo's jj config or its `immutable_heads()` alias could
 ///   not be read, parsed, or resolved.
 /// - [`MutateError::Backend`] — an underlying jj-lib failure.
@@ -1544,20 +1541,19 @@ pub(crate) fn edit(
     Ok(mutation_result(&finish, Vec::new(), Vec::new()))
 }
 
-/// The read-only part of [`abandon`] (Story 9.31): each target resolved with its root guard, then
-/// the visible targets in the evaluated revset's order — descendants before ancestors, each once,
-/// as `jj abandon` lists them (`cli/src/commands/abandon.rs:75-107` @ v0.48.0) — then the
-/// rewritability guard over those. Returns the visible targets, the immutable set resolved
-/// against `tx.base_repo()` and the number of targets skipped because they are already hidden.
-/// Writes nothing; [`abandon`] runs it first and `drop_actions`' `abandon` row calls the same fn.
+/// The read-only part of [`abandon`]: each target resolved, then the visible targets in the
+/// evaluated revset's order — descendants before ancestors, each once, as `jj abandon` lists them
+/// (`cli/src/commands/abandon.rs:75-107` @ v0.48.0) — then the rewritability guard over those.
+/// Returns the visible targets, the immutable set resolved against `tx.base_repo()` and the number
+/// of targets skipped because they are already hidden. Writes nothing; [`abandon`] runs it first
+/// and `drop_actions`' `abandon` row calls the same fn.
 ///
 /// # Errors
 ///
 /// - [`MutateError::ChangeNotFound`] — a target id is malformed, absent, or only-hidden.
 /// - [`MutateError::RevsetResolutionError`] — a target id is an ambiguous change-id prefix or a divergent change (the
 ///   CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - [`MutateError::InvalidInput`] — a target resolves to the root commit.
-/// - [`MutateError::Immutable`] — a target resolves to a non-root immutable commit.
+/// - [`MutateError::Immutable`] — a target resolves to an immutable commit (the root included).
 /// - [`MutateError::Config`] — the `immutable_heads()` alias does not resolve.
 /// - [`MutateError::Backend`] — an underlying jj-lib failure.
 pub(crate) fn plan_abandon(
@@ -1568,12 +1564,6 @@ pub(crate) fn plan_abandon(
     let mut ids = Vec::with_capacity(change_ids.len());
     for change_id in change_ids {
         let commit = resolve_commit(tx.repo(), templates.workspace_name(), templates.prefixes(), change_id)?;
-        // jj-lib's `record_abandoned_commit` internally asserts the target isn't the
-        // root commit rather than returning an error — guard explicitly so a caller
-        // gets a normal `MutateError` instead of a process-crashing panic.
-        if commit.id() == tx.repo().store().root_commit_id() {
-            return Err(MutateError::invalid("cannot abandon the root commit".to_owned()));
-        }
         ids.push(commit.id().clone());
     }
     let named = ids.iter().collect::<std::collections::HashSet<_>>().len();
@@ -1583,8 +1573,8 @@ pub(crate) fn plan_abandon(
         .map_err(be)?;
     let target_ids: Vec<jj_lib::backend::CommitId> = pollster::block_on(set.stream().try_collect()).map_err(be)?;
     let skipped_hidden = u32::try_from(named - target_ids.len()).unwrap_or(u32::MAX);
-    // CLI parity (`abandon.rs:84-87` @ v0.48.0): every visible target must be rewritable. Runs AFTER
-    // the per-commit root guards above, so the root commit keeps its `InvalidInput` refusal.
+    // CLI parity (`abandon.rs:84-87` @ v0.48.0): every visible target must be rewritable. Also keeps
+    // the root commit from jj-lib's `record_abandoned_commit`, which panics on it.
     let resolved = guard_rewritable(tx, templates, &target_ids)?;
     let commits = target_ids
         .iter()
@@ -1608,11 +1598,10 @@ pub(crate) fn plan_abandon(
 ///
 /// # Errors
 ///
-/// - [`MutateError::InvalidInput`] — a target resolves to the root commit.
 /// - [`MutateError::ChangeNotFound`] — a target id is malformed, absent, or only-hidden.
 /// - [`MutateError::RevsetResolutionError`] — a target id is an ambiguous change-id prefix or a divergent change (the
 ///   CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - [`MutateError::Immutable`] — a target resolves to a non-root immutable commit.
+/// - [`MutateError::Immutable`] — a target resolves to an immutable commit (the root included).
 /// - [`MutateError::Config`] — the repo's jj config or its `immutable_heads()` alias could
 ///   not be read, parsed, or resolved.
 /// - [`MutateError::Backend`] — an underlying jj-lib failure.

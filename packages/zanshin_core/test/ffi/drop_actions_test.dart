@@ -195,9 +195,9 @@ void main() {
             newInsertAfter: outcome(fbs.ActionStatus.Available),
             newInsertBefore: outcome(
               fbs.ActionStatus.Refused,
-              refusal: fbs.FfiErrorObjectBuilder(code: 'jj.immutable', context: 'abc'),
+              refusal: fbs.FfiErrorObjectBuilder(code: 'jj.immutable', context: 'Commit 1234567890ab is immutable'),
             ),
-            edit: outcome(fbs.ActionStatus.Refused, refusal: fbs.FfiErrorObjectBuilder(code: 'jj.immutable')),
+            edit: outcome(fbs.ActionStatus.Refused, refusal: fbs.FfiErrorObjectBuilder(code: 'jj.no_working_copy')),
             describe: outcome(fbs.ActionStatus.Available),
             squashIntoParent: outcome(fbs.ActionStatus.NoOp, combined: true),
             abandon: outcome(fbs.ActionStatus.Available),
@@ -228,7 +228,7 @@ void main() {
           ActionStatus.noOp,
         ],
       );
-      expect(card.newInsertBefore.refusal?.context, 'abc');
+      expect(card.newInsertBefore.refusal?.context, 'Commit 1234567890ab is immutable');
       expect(card.squashIntoParent.combinedDescriptionNeeded, isTrue);
       expect(card.warnings, isEmpty);
     });
@@ -242,12 +242,12 @@ void main() {
             newOnto: outcome(fbs.ActionStatus.Available),
             newInsertAfter: outcome(fbs.ActionStatus.Available),
             newInsertBefore: outcome(fbs.ActionStatus.Available),
-            edit: outcome(fbs.ActionStatus.Refused, refusal: fbs.FfiErrorObjectBuilder(code: 'jj.immutable')),
+            edit: outcome(fbs.ActionStatus.Refused, refusal: fbs.FfiErrorObjectBuilder(code: 'jj.no_working_copy')),
             describe: outcome(
               fbs.ActionStatus.Refused,
               refusal: fbs.FfiErrorObjectBuilder(
                 code: 'jj.immutable',
-                context: 'abc',
+                context: 'Commit 1234567890ab is immutable',
                 hints: ['Could not modify commit: x', 'For more information, see:\n      - y'],
               ),
             ),

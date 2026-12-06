@@ -69,7 +69,7 @@ void main() {
       // `describe` refuses to rewrite the root commit.
       final ZanshinFfiException e = await _thrown(handle.describe(changeId: 'z' * 32, description: 'x'));
 
-      expect(e.code, 'jj.invalid_input');
+      expect((e.code, e.context), ('jj.immutable', 'The root commit 000000000000 is immutable'));
       expect(_codes(e.warnings), [ZanshinWarningCode.configAliasInvalid]);
       expect(e.warnings.single.message, startsWith('Failed to load `revset-aliases.bad(`: '));
       expect(e.precondition, isNotNull, reason: 'the report rides the error arm');

@@ -2051,8 +2051,9 @@ class _CardStatesModel extends ChangeNotifier {
 }
 
 /// "Toast / Tones": a success with Undo, one with a warning clause, a refusal with jj's hints (warn), a failure with
-/// Retry and a success of two lines, then the live host — Replay shows the next of them through a `ShellToastView`, with
-/// its motion and hold; the warning clause and the failure stay and stack.
+/// Retry, a success of two lines, a refusal of one line wider than the toast (warn) and a success with a warning of two
+/// lines, then the live host — Replay shows the next of them through a `ShellToastView`, with its motion and hold; the
+/// warning clauses and the failure stay and stack.
 class _Toasts extends StatelessWidget {
   const _Toasts({required this.viewModelFactory});
 
@@ -2070,11 +2071,16 @@ class _Toasts extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 16,
             children: <Widget>[
-              for (var i = 0; i < 5; i++) Builder(builder: (context) => _toastSample(context, i, () {})),
+              // As narrow as beside the panels of a small window, so the wide refusal wraps.
+              for (var i = 0; i < _toastSamples; i++)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Builder(builder: (context) => _toastSample(context, i, () {})),
+                ),
               ZsButton(label: 'Replay', identifier: 'toast-replay', onPressed: model.replay),
               // Room for the stack: the header, three stacked toasts and the slot.
               SizedBox(
-                height: 260,
+                height: 360,
                 child: ListenableBuilder(
                   listenable: model.toasts,
                   builder: (context, _) => model.toasts.occupied
@@ -2105,21 +2111,24 @@ class _ToastsModel extends ChangeNotifier {
   }
 
   void replay() {
-    final int i = _next++;
+    final int i = _next++ % _toastSamples;
     toasts.show(
       ShellToastEntry(
-        tone: switch (i % 5) {
-          2 => ZsToastTone.warn,
+        tone: switch (i) {
+          2 || 5 => ZsToastTone.warn,
           3 => ZsToastTone.error,
           _ => ZsToastTone.success,
         },
-        // The warning clause stays, as the error does: they stack above the slot.
-        stays: i % 5 == 1,
+        // The warning clauses stay, as the error does: they stack above the slot.
+        stays: i == 1 || i == 6,
         build: (context, dismiss) => _toastSample(context, i, dismiss),
       ),
     );
   }
 }
+
+/// How many samples [_toastSample] has.
+const _toastSamples = 7;
 
 /// [_Toasts]' sample [i]; its actions and close call [dismiss].
 // WHY: a ShellToastEntry builds a ZsToast, which the toast view reads as data (`withActionFocusSkip`).
@@ -2132,7 +2141,7 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
     cmd: 'jj undo',
     onPressed: dismiss,
   );
-  return switch (i % 5) {
+  return switch (i) {
     0 => ZsToast(
       message: _squashed(colors),
       actions: <ZsToastAction>[undo],
@@ -2143,9 +2152,9 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
       actions: <ZsToastAction>[undo],
       onDismiss: dismiss,
     ),
-    2 => ZsToast(
+    2 || 5 => ZsToast(
       tone: ZsToastTone.warn,
-      message: _immutable,
+      message: i == 2 ? _immutable : _loop,
       maxLines: 12,
       onDismiss: dismiss,
     ),
@@ -2163,8 +2172,8 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
       onDismiss: dismiss,
     ),
     _ => ZsToast(
-      message: _abandonedAfterSkipping(colors),
-      maxLines: 2,
+      message: i == 4 ? _abandonedAfterSkipping(colors) : _squashedWithTrunkWarning(colors),
+      maxLines: 12,
       actions: <ZsToastAction>[undo],
       onDismiss: dismiss,
     ),
@@ -2209,16 +2218,36 @@ InlineSpan _abandonedWithWarning(ZsColors colors) => toastWithWarnings(
   ],
 );
 
-/// The message of the sample refusal, with jj's hints.
+/// The message of the sample toast with a warning of two lines.
+InlineSpan _squashedWithTrunkWarning(ZsColors colors) => toastWithWarnings(
+  colors,
+  _squashed(colors),
+  const <ZanshinWarning>[
+    ZanshinWarning(
+      code: 'jj.trunk_alias_unresolved',
+      message:
+          "Failed to resolve `revset-aliases.trunk()`: Revision `main@origin` doesn't exist\n"
+          'The `trunk()` alias is temporarily set to `root()`.',
+    ),
+  ],
+  monoLines: true,
+);
+
+/// The message of the sample refusal, as the worker sends it: the CLI's sentence, then its hints.
 const _immutable = TextSpan(
   text:
-      'Commit 1234abcd is immutable\n'
+      'Commit 1234abcd5678 is immutable\n'
       'Could not modify commit: vruxwmqv 1234abcd main | Release 1.0\n'
       'Immutable commits are used to protect shared history.\n'
       'For more information, see:\n'
       '      - https://docs.jj-vcs.dev/latest/config/#set-of-immutable-commits\n'
       '      - `jj help -k config`, "Set of immutable commits"\n'
       'This operation would rewrite 1 immutable commits.',
+);
+
+/// The message of the sample refusal without a line break that is wider than the toast.
+const _loop = TextSpan(
+  text: 'Refusing to create a loop: commit 1234abcd5678 would be both an ancestor and a descendant of the rebased commits',
 );
 
 /// The message of the sample toast with two lines.

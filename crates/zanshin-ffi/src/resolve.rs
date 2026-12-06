@@ -189,7 +189,7 @@ pub unsafe extern "C" fn zanshin_resolve_list(handle: u64, data: *const u8, len:
 /// - `jj.revset_resolution_error` — an omitted revision's `@` in a workspace with no working-copy
 ///   commit.
 /// - `jj.no_conflicts` — nothing matched; the CLI's text in `context`.
-/// - `jj.immutable` — the revision is inside the immutable set; its hex id in `context`.
+/// - `jj.immutable` — the revision is inside the immutable set; the CLI's sentence in `context`.
 /// - `jj.stale_selection` — a file is not a conflict at the revision (the CLI's text in
 ///   `context`), or its conflict's term ids are no longer the file's `term_ids`, or it is not a
 ///   file conflict (a non-file conflict cannot go through `Files`).

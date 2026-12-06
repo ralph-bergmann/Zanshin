@@ -143,7 +143,7 @@ fn read_fix_request(data: *const u8, len: usize) -> Result<(FixOptions, u64), Ff
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 ///   in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.revset_resolution_error` — the default `@` in a workspace with no working-copy commit.
-/// - `jj.immutable` — a revision is immutable (the root commit among them); its hex commit id in
+/// - `jj.immutable` — a revision is immutable (the root commit among them); the CLI's sentence in
 ///   `context`.
 /// - `jj.config_error` — the config or its `immutable_heads()` alias does not read or resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
@@ -198,7 +198,8 @@ pub unsafe extern "C" fn zanshin_metaedit(handle: u64, data: *const u8, len: usi
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 ///   in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.revset_resolution_error` — the default `@` in a workspace with no working-copy commit.
-/// - `jj.immutable` — a child `insert_after`/`insert_before` would rewrite is immutable.
+/// - `jj.immutable` — a child `insert_after`/`insert_before` would rewrite is immutable; the CLI's
+///   sentence in `context`.
 /// - `jj.config_error` — the duplicate-description template setting is not a string or does not
 ///   parse, or the config or its `immutable_heads()` alias does not read or resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
@@ -266,7 +267,7 @@ pub unsafe extern "C" fn zanshin_duplicate(handle: u64, data: *const u8, len: us
 ///   hints in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.revset_parse_error` / `jj.revset_resolution_error` — the fix revset setting (the default
 ///   sources) does not parse or resolve.
-/// - `jj.immutable` — a source is immutable; its hex commit id in `context`.
+/// - `jj.immutable` — a source is immutable; the CLI's sentence in `context`.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
 /// - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
 ///

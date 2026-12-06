@@ -73,8 +73,9 @@ pub const JJ_NOT_A_FILE: &str = "jj.not_a_file";
 /// structurally invalid for the mutation (e.g. an empty `parents`/`change_ids` list).
 pub const JJ_INVALID_INPUT: &str = "jj.invalid_input";
 /// AR-P-4: emitted by `repo.rs` (the rewriting mutation wrappers) when the target is inside
-/// the repo's effective immutable set `::(immutable_heads() | root())`; the offending hex
-/// commit id in `context`. No operation is committed.
+/// the repo's effective immutable set `::(immutable_heads() | root())`; the CLI's sentence
+/// ("Commit {12 digits} is immutable", "The root commit {12 digits} is immutable") in `context`.
+/// No operation is committed.
 pub const JJ_IMMUTABLE: &str = "jj.immutable";
 /// AR-P-4: emitted by `repo.rs::zanshin_undo` when the operation to undo is the op-store
 /// root — there is no parent operation to restore to.
@@ -2233,7 +2234,7 @@ mod tests {
         actions[3].outcome = outcome(
             S::Refused,
             Some(zanshin_jj::MutateError::Immutable {
-                commit_id: "abc".to_owned(),
+                commit_id: "abcd".repeat(10),
                 hints: vec!["first".to_owned(), "second\nline".to_owned()],
             }),
         );
@@ -2268,7 +2269,10 @@ mod tests {
         assert!(rows[6].outcome().expect("outcome").moves_backwards());
         assert!(rows[0].outcome().expect("outcome").refusal().is_none());
         let refusal = rows[3].outcome().expect("outcome").refusal().expect("refusal");
-        assert_eq!((refusal.code(), refusal.context()), (Some(JJ_IMMUTABLE), Some("abc")));
+        assert_eq!(
+            (refusal.code(), refusal.context()),
+            (Some(JJ_IMMUTABLE), Some("Commit abcdabcdabcd is immutable"))
+        );
         // Story 9.56: a refusal's hints ride its `FfiError`, in order, embedded newlines kept.
         let hints: Vec<&str> = refusal.hints().expect("hints").iter().collect();
         assert_eq!(hints, ["first", "second\nline"]);

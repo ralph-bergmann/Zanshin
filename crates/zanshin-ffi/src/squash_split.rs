@@ -152,7 +152,7 @@ fn read_split_request(data: *const u8, len: usize) -> Result<SplitOptions, FfiEr
 ///   VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — such an id is an ambiguous change-id prefix or a divergent change (the
 ///   CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — a source or the destination is immutable; its hex commit id in `context`.
+/// - `jj.immutable` — a source or the destination is immutable; the CLI's sentence in `context`.
 /// - `jj.stale_selection` — (the tree arm, Story 9.50) a source's parent tree is not its tree's
 ///   `left`; nothing written.
 /// - `jj.revset_resolution_error` — an omitted revision's `@` in a workspace with no working-copy
@@ -205,7 +205,7 @@ pub unsafe extern "C" fn zanshin_squash(handle: u64, data: *const u8, len: usize
 ///   invalid path; detail in `context`.
 /// - `jj.change_not_found` — `revision`, a `from` entry or `into` does not resolve; the id in
 ///   `context`.
-/// - `jj.immutable` — a source or the destination is immutable; its hex commit id in `context`.
+/// - `jj.immutable` — a source or the destination is immutable; the CLI's sentence in `context`.
 /// - `jj.stale_selection` — (the tree arm, Story 9.50) a source's parent tree is not its tree's
 ///   `left`; nothing written.
 /// - `jj.revset_resolution_error` — an omitted revision's `@` in a workspace with no working-copy
@@ -273,7 +273,8 @@ pub unsafe extern "C" fn zanshin_squash_plan(handle: u64, data: *const u8, len: 
 ///   commit; the id in `context`.
 /// - `jj.revset_resolution_error` — such an id is an ambiguous change-id prefix or a divergent change (the
 ///   CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — the target, or a child the location would rewrite, is immutable.
+/// - `jj.immutable` — the target, or a child the location would rewrite, is immutable; the CLI's
+///   sentence in `context`.
 /// - `jj.stale_selection` — (the tree arm, Story 9.50) the target's parent tree is not the tree's `left`;
 ///   nothing written.
 /// - `jj.revset_resolution_error` — an omitted `revision`'s `@` in a workspace with no

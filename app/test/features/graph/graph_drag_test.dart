@@ -33,6 +33,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/icon_registry.dart';
+import '../../helpers/immutable_refusal.dart';
 import '../../helpers/recorded_fixture_layout.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
@@ -99,19 +100,19 @@ void main() {
         targetKey: 't',
         targetShort: 't',
         actions: _changeRows(
-          _refused('jj.immutable', 'Commit abc is immutable'),
+          _refused(immutableRefusal()),
           except: <(DropVerb, int), ActionOutcome>{(DropVerb.rebaseSource, 0): _noOp},
         ),
       );
       expect(none.rows, isEmpty);
-      expect(none.refusal, 'Commit abc is immutable');
+      expect(none.refusal, 'Commit 1234567890ab is immutable');
       final GraphDropPreview coded = graphDropRows(
         _source,
         targetKey: 't',
         targetShort: 't',
-        actions: _changeRows(_refused('jj.immutable')),
+        actions: _changeRows(_refused(const ActionRefusal('jj.no_working_copy', null))),
       );
-      expect(coded.refusal, 'jj.immutable');
+      expect(coded.refusal, 'jj.no_working_copy');
     });
 
     test('⌥ makes Move only this change the default when it is there', () {
@@ -175,7 +176,7 @@ void main() {
         _wholeDiff(),
         targetKey: 'vruxwmqvzz',
         targetShort: 'vruxwmqv',
-        actions: _selectionRows(after: _refused('jj.immutable', 'its child is immutable')),
+        actions: _selectionRows(after: _refused(immutableRefusal())),
       );
       expect(p.rows.map((r) => r.kind), <GraphDropKind>[GraphDropKind.moveInto, GraphDropKind.newBefore]);
       expect(p.rows.map((r) => r.label(_en)), <String>['Move into this change', 'Into a new change before']);
@@ -199,17 +200,20 @@ void main() {
         _wholeDiff(),
         targetKey: 't',
         targetShort: 't',
-        actions: _selectionRows(squash: _noOp, before: _refused('jj.root')),
+        actions: _selectionRows(
+          squash: _noOp,
+          before: _refused(immutableRefusal(commitId: '0' * 40)),
+        ),
       );
       expect(after.rows.single.command, 'jj split -r kmnvxoqp -A t root-file:a.txt');
       final GraphDropPreview none = graphDropRows(
         _wholeDiff(),
         targetKey: 't',
         targetShort: 't',
-        actions: _selectionRows(squash: _refused('jj.immutable', 't is immutable'), after: _noOp, before: _noOp),
+        actions: _selectionRows(squash: _refused(immutableRefusal()), after: _noOp, before: _noOp),
       );
       expect(none.rows, isEmpty);
-      expect(none.refusal, 't is immutable');
+      expect(none.refusal, 'Commit 1234567890ab is immutable');
     });
 
     test('Story 10.27: a partial pick runs -i with the selection; only a whole Move into combines', () {
@@ -1490,7 +1494,7 @@ void main() {
     testWidgets('a target whose rows are all refused is not highlighted; the ghost says why', (tester) async {
       useShellWindow(tester);
       final source = ScriptedGraphSource(respond: (_) => keysLayout(<String>['a', 'b', 'c'], at: 'a'));
-      final drops = _Drops()..answer = (_, _) => _changeRows(_refused('jj.immutable', 'c is immutable'));
+      final drops = _Drops()..answer = (_, _) => _changeRows(_refused(immutableRefusal()));
       final actions = _Actions();
       final model = GraphViewModel()..init(source, actions: actions, drops: drops);
       await tester.pumpWidget(shellHost(GraphView(model: model)));
@@ -1503,7 +1507,10 @@ void main() {
       await mouse.moveTo(to);
       await tester.pump(graphDropDebounce);
       await tester.pump();
-      expect(find.descendant(of: find.byType(ZsDragGhost), matching: find.text('c is immutable')), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(ZsDragGhost), matching: find.text('Commit 1234567890ab is immutable')),
+        findsOneWidget,
+      );
       expect(_dropTarget(tester), isNull);
       await mouse.up();
       await tester.pumpAndSettle();
@@ -1779,9 +1786,9 @@ void main() {
   });
 }
 
-ActionOutcome _refused(String code, [String? context]) => ActionOutcome(
+ActionOutcome _refused(ActionRefusal refusal) => ActionOutcome(
   status: ActionStatus.refused,
-  refusal: ActionRefusal(code, context),
+  refusal: refusal,
   combinedDescriptionNeeded: false,
   movesBackwards: false,
 );

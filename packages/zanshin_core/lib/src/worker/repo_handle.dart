@@ -553,8 +553,8 @@ final class RepoHandle {
   /// Throws [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
   /// `jj.change_not_found`,
   /// `jj.revset_resolution_error` (an ambiguous change-id prefix, a divergent
-  /// change or a failing `revsets.short-prefixes` load), `jj.invalid_input`, `jj.immutable`,
-  /// `jj.config_error`).
+  /// change or a failing `revsets.short-prefixes` load), `jj.immutable` (the root
+  /// commit included; the CLI's sentence in `context`), `jj.config_error`).
   Future<MutationResult> describe({required String changeId, required String description}) {
     if (_closed) {
       throw RepoHandleClosedError();
@@ -629,9 +629,8 @@ final class RepoHandle {
   /// Throws [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
   /// `jj.change_not_found`,
   /// `jj.revset_resolution_error` (an ambiguous change-id prefix, a divergent
-  /// change or a failing `revsets.short-prefixes` load), `jj.immutable`, `jj.config_error`). Unlike [describe]
-  /// and [abandon] this has no separate root-commit guard, so editing the root
-  /// commit reports `jj.immutable` (which is what the jj CLI reports for it).
+  /// change or a failing `revsets.short-prefixes` load), `jj.immutable` (the root
+  /// commit included; the CLI's sentence in `context`), `jj.config_error`).
   Future<MutationResult> edit(String changeId) {
     if (_closed) {
       throw RepoHandleClosedError();
@@ -647,8 +646,8 @@ final class RepoHandle {
   /// Throws [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
   /// `jj.invalid_input`, `jj.change_not_found`,
   /// `jj.revset_resolution_error` (an ambiguous change-id prefix, a divergent
-  /// change or a failing `revsets.short-prefixes` load), `jj.immutable`,
-  /// `jj.config_error`).
+  /// change or a failing `revsets.short-prefixes` load), `jj.immutable` (the root
+  /// commit included; the CLI's sentence in `context`), `jj.config_error`).
   Future<MutationResult> abandon(List<String> changeIds) {
     if (_closed) {
       throw RepoHandleClosedError();

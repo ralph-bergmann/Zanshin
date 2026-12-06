@@ -40,7 +40,7 @@ use zanshin_ffi::status::zanshin_status;
 use zanshin_ffi::workspace::{zanshin_workspace_add, zanshin_workspace_list, zanshin_workspace_root};
 use zanshin_ffi::{
     FFI_INVALID_HANDLE, JJ_CHANGE_NOT_FOUND, JJ_CONFIG_ALIAS_INVALID, JJ_CONFIG_ERROR, JJ_GIT_EXPORT_FAILED,
-    JJ_INVALID_INPUT, JJ_STALE_WORKING_COPY, JJ_WORKING_COPY_IMMUTABLE,
+    JJ_IMMUTABLE, JJ_STALE_WORKING_COPY, JJ_WORKING_COPY_IMMUTABLE,
 };
 use zanshin_jj::{Backend, ChangeId, Repo};
 
@@ -821,11 +821,7 @@ fn a_precondition_warning_crosses_on_the_ok_and_the_error_arm() {
     let err = unsafe { read_and_free(zanshin_describe(handle, change_id.as_ptr(), description.as_ptr())) };
     let env = parse_envelope(&err);
     assert!(!env.ok());
-    assert_eq!(
-        env.error().and_then(|e| e.code()),
-        Some(JJ_INVALID_INPUT),
-        "root refuses"
-    );
+    assert_eq!(env.error().and_then(|e| e.code()), Some(JJ_IMMUTABLE), "root refuses");
     assert!(env.precondition().is_some(), "the report rides the error arm");
     expect_alias_warning(&env, "error arm");
     close_handle(handle);

@@ -170,13 +170,14 @@ fn map_repo_err_code(e: RepoError) -> FfiErrorObj {
 /// `OperationNotFound` to the registered `jj.operation_not_found`.
 pub(crate) fn map_mutate_err(e: MutateError) -> FfiErrorObj {
     let hints = e.hints();
-    // The remote refusals' second `context` line: jj's message, the CLI's `Error: ` line.
+    // jj's message, the CLI's `Error: ` line: the immutable refusal's `context` and the remote
+    // refusals' second `context` line.
     let message = e.to_string();
     let (code, context) = match e {
         MutateError::Precondition(e) => return map_precondition_err(e),
         MutateError::ChangeNotFound { id } => (JJ_CHANGE_NOT_FOUND, Some(id)),
         MutateError::InvalidInput { reason, .. } => (JJ_INVALID_INPUT, Some(reason)),
-        MutateError::Immutable { commit_id, .. } => (JJ_IMMUTABLE, Some(commit_id)),
+        MutateError::Immutable { .. } => (JJ_IMMUTABLE, Some(message)),
         MutateError::Config { reason, .. } => (JJ_CONFIG_ERROR, Some(reason)),
         MutateError::NothingToUndo => (JJ_NOTHING_TO_UNDO, None),
         MutateError::UndoCrossWorkspace { operation, workspace } => {
@@ -1203,9 +1204,8 @@ pub unsafe extern "C" fn zanshin_repo_convert(path: *const c_char) -> *mut Zansh
 /// - `jj.change_not_found` — `change_id` is malformed, absent, or only-hidden.
 /// - `jj.revset_resolution_error` — `change_id` is an ambiguous change-id prefix or a divergent change (the CLI's
 ///   hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.invalid_input` — `change_id` resolves to the root commit.
-/// - `jj.immutable` — `change_id` resolves to a non-root commit inside the repo's
-///   effective immutable set; the offending hex commit id in `context`.
+/// - `jj.immutable` — `change_id` resolves to a commit inside the repo's effective
+///   immutable set (the root commit included); the CLI's sentence in `context`.
 /// - `jj.config_error` — the repo's jj config, or its
 ///   `revset-aliases."immutable_heads()"`, could not be read/parsed/resolved, so the
 ///   immutable set is unknown; detail in `context`.
@@ -1297,7 +1297,7 @@ pub unsafe extern "C" fn zanshin_describe(
 ///   in `hints`), or `revsets.short-prefixes` fails to resolve; or a symbol in `revsets` does not
 ///   resolve — an unknown name, a conflicted ref, a divergent change id.
 /// - `jj.immutable` — (`-A`/`-B`) a commit to rebase is inside the repo's effective immutable
-///   set; the first offender's hex commit id in `context` (Story 9.48).
+///   set; the CLI's sentence, which names the first offender, in `context`.
 /// - `jj.config_error` — the repo's effective jj config stack changed under the open handle and no
 ///   longer reads (Story 9.27 — the pre-verb settings refresh); nothing is written. Or the
 ///   pre-verb snapshot (Story 9.26) found a value it reads wrongly typed (the key in
@@ -1355,9 +1355,7 @@ pub unsafe extern "C" fn zanshin_new_change(handle: u64, data: *const u8, len: u
 /// - `jj.revset_resolution_error` — `change_id` is an ambiguous change-id prefix or a divergent change (the CLI's
 ///   hints in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.immutable` — `change_id` resolves to a commit inside the repo's effective
-///   immutable set; the offending hex commit id in `context`. Unlike `zanshin_describe`
-///   and `zanshin_abandon`, this wrapper has no separate root-commit guard, so editing the
-///   ROOT commit reports this code too (which is what the jj CLI reports for it).
+///   immutable set (the root commit included); the CLI's sentence in `context`.
 /// - `jj.config_error` — the repo's jj config, or its
 ///   `revset-aliases."immutable_heads()"`, could not be read/parsed/resolved, so the
 ///   immutable set is unknown; detail in `context`.
@@ -1409,12 +1407,13 @@ pub unsafe extern "C" fn zanshin_edit(handle: u64, change_id: *const c_char) -> 
 ///   is not `Abandon`. The two wrappers that read this ONE table carry different kinds, so a
 ///   `NewChange`-tagged buffer is refused here rather than abandoning the commits the caller
 ///   named as parents.
-/// - `jj.invalid_input` — the parsed `change_ids` list is empty, or resolves the root commit.
+/// - `jj.invalid_input` — the parsed `change_ids` list is empty.
 /// - `jj.change_not_found` — a target id is malformed, absent, or only-hidden.
 /// - `jj.revset_resolution_error` — a target id is an ambiguous change-id prefix or a divergent change (the CLI's
 ///   hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — a target resolves to a non-root commit inside the repo's effective
-///   immutable set; the hex commit id of the FIRST such target in `context`.
+/// - `jj.immutable` — a target resolves to a commit inside the repo's effective immutable set
+///   (the root commit included); the CLI's sentence, which names the FIRST such target, in
+///   `context`.
 /// - `jj.config_error` — the repo's jj config, or its
 ///   `revset-aliases."immutable_heads()"`, could not be read/parsed/resolved, so the
 ///   immutable set is unknown; detail in `context`.
@@ -1753,9 +1752,7 @@ pub unsafe extern "C" fn zanshin_git_fetch(handle: u64, data: *const u8, len: us
 /// - `jj.revset_resolution_error` — one of them is an ambiguous change-id prefix or a divergent change (the
 ///   CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.immutable` — the destination resolves to a commit inside the repo's effective
-///   immutable set; the offending hex commit id in `context`. This wrapper has no separate
-///   root-commit guard, so restoring INTO the root commit reports this code too (which is
-///   what the jj CLI reports for it).
+///   immutable set (the root commit included); the CLI's sentence in `context`.
 /// - `jj.config_error` — the repo's jj config, or its
 ///   `revset-aliases."immutable_heads()"`, could not be read/parsed/resolved, so the
 ///   immutable set is unknown; detail in `context`.
@@ -1836,8 +1833,8 @@ pub unsafe extern "C" fn zanshin_restore(handle: u64, data: *const u8, len: usiz
 ///   CLI's `--from` default `@`. An ambiguous change-id prefix, a divergent change (the CLI's hints in `hints`)
 ///   or a `revsets.short-prefixes` that fails to resolve is `jj.revset_resolution_error`.
 /// - `jj.immutable` — a commit the hunks would be absorbed into is inside the repo's
-///   effective immutable set; the hex commit id of the FIRST such target in `context`.
-///   Unreachable with the `mutable()` default, which excludes that set by construction.
+///   effective immutable set; the CLI's sentence, which names the FIRST such target, in
+///   `context`. Unreachable with the `mutable()` default, which excludes that set by construction.
 /// - `jj.config_error` — the repo's jj config, or its
 ///   `revset-aliases."immutable_heads()"`, could not be read/parsed/resolved; detail in
 ///   `context`.
@@ -2231,11 +2228,11 @@ mod tests {
     #[test]
     fn map_mutate_err_immutable_maps_to_jj_immutable() {
         let e = map_mutate_err(MutateError::Immutable {
-            commit_id: "deadbeef".to_owned(),
+            commit_id: "deadbeef".repeat(5),
             hints: vec!["Could not modify commit: x".to_owned()],
         });
         assert_eq!(e.code, JJ_IMMUTABLE);
-        assert_eq!(e.context.unwrap(), "deadbeef");
+        assert_eq!(e.context.unwrap(), "Commit deadbeefdead is immutable");
         assert_eq!(
             e.hints,
             ["Could not modify commit: x"],

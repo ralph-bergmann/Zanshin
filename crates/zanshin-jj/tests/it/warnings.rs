@@ -615,7 +615,7 @@ fn warnings_ride_the_error_arm_too() {
 
     let root = resolve_revset(&repo, "root()").expect("root").swap_remove(0);
     let err = repo.describe(root, "root").expect_err("the root commit refuses");
-    assert!(matches!(err, MutateError::InvalidInput { .. }), "{err:?}");
+    assert!(matches!(err, MutateError::Immutable { .. }), "{err:?}");
     assert_eq!(kinds(&repo.take_warnings()), [WarningKind::ConfigAliasInvalid]);
 
     fs::write(

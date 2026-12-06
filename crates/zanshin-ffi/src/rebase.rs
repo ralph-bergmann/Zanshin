@@ -172,7 +172,7 @@ fn read_simplify_parents_request(data: *const u8, len: usize) -> Result<Simplify
 /// - `jj.revset_resolution_error` — the default `-b @` in a workspace with no working-copy commit;
 ///   the CLI's text in `context`.
 /// - `jj.immutable` — a commit the move rewrites, or a child the location would rewrite, is
-///   immutable; its hex commit id in `context`.
+///   immutable; the CLI's sentence in `context`.
 /// - `jj.config_error` — the config or its `immutable_heads()` alias does not read or resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
 /// - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
@@ -220,7 +220,7 @@ pub unsafe extern "C" fn zanshin_rebase(handle: u64, data: *const u8, len: usize
 /// - `jj.change_not_found` — an id is malformed or carried by no VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 ///   in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — a target that would move is immutable; its hex commit id in `context`.
+/// - `jj.immutable` — a target that would move is immutable; the CLI's sentence in `context`.
 /// - `jj.config_error` — the config or its `immutable_heads()` alias does not read or resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
 /// - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
@@ -275,7 +275,7 @@ pub unsafe extern "C" fn zanshin_parallelize(handle: u64, data: *const u8, len: 
 ///   VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — such an id is an ambiguous change-id prefix or a divergent change (the
 ///   CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — a target is immutable; its hex commit id in `context`.
+/// - `jj.immutable` — a target is immutable; the CLI's sentence in `context`.
 /// - `jj.revset_parse_error` / `jj.revset_resolution_error` — the arrange revset setting (the
 ///   default target set) does not parse or resolve.
 /// - `jj.config_error` — the arrange revset setting is not a string, or the config or its
@@ -329,7 +329,7 @@ pub unsafe extern "C" fn zanshin_arrange(handle: u64, data: *const u8, len: usiz
 /// - `jj.change_not_found` — an id is malformed or carried by no VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 ///   in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — a target is immutable (the root commit among them); its hex commit id in
+/// - `jj.immutable` — a target is immutable (the root commit among them); the CLI's sentence in
 ///   `context`.
 /// - `jj.revset_parse_error` / `jj.revset_resolution_error` — the simplify-parents revset setting
 ///   (the default target set) does not parse or resolve.

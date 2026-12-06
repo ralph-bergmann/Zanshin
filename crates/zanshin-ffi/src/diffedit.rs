@@ -78,7 +78,7 @@ fn read_diffedit_request(data: *const u8, len: usize) -> Result<DiffeditOptions,
 /// - `jj.revset_resolution_error` — an omitted id's `@` in a workspace with no working-copy commit; an id is an
 ///   ambiguous change-id prefix or a divergent change (the CLI's hints in `hints`), or `revsets.short-prefixes`
 ///   fails to resolve.
-/// - `jj.immutable` — the target is inside the immutable set; its hex id in `context`.
+/// - `jj.immutable` — the target is inside the immutable set; the CLI's sentence in `context`.
 /// - `jj.stale_selection` — the base tree is not the selection's `left`, or the target's tree is
 ///   not `right`; detail in `context`.
 /// - `jj.config_error` — the `immutable_heads()` alias does not resolve.

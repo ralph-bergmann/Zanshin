@@ -90,8 +90,8 @@ fn read_movement_request(data: *const u8, len: usize) -> Result<MovementOptions,
 ///   target"). Detail in `context`, hints in `hints`.
 /// - `jj.stale_selection` — `target` is not a current candidate; nothing written.
 /// - `jj.no_working_copy` — the workspace has no working-copy commit.
-/// - `jj.immutable` — (editing) the target is immutable (the root commit included); its hex
-///   commit id in `context`.
+/// - `jj.immutable` — (editing) the target is immutable (the root commit included); the CLI's
+///   sentence in `context`.
 /// - `jj.config_error` — `ui.movement.edit` is not a boolean, the commit-summary template (the
 ///   hints) does not parse, or the `immutable_heads()` alias does not resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).

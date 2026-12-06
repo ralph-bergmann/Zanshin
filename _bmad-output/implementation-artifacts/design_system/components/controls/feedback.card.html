@@ -42,7 +42,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
           <p className="p">Spinner in controls, rows and toasts · ProgressBar when progress is measurable · Skeleton when the shape is known · the Nami loader only for the window itself (splash, opening a repository) after ~1s with nothing else to show.</p>
           <span className="lbl" style={{ marginTop: 6 }}>Toasts — coloured by tone</span>
           <Toast onUndo={() => {}} onClose={() => {}}>Moved <ChangeId id="ovknlmro" length={8} /> onto <ChangeId id="vruxwmqv" length={8} /></Toast>
-          <Toast tone="warn" onClose={() => {}}>Can’t move <ChangeId id="ovknlmro" length={8} /> onto its own descendant</Toast>
+          <Toast tone="warn" multiline onClose={() => {}}>Can’t move <ChangeId id="ovknlmro" length={8} /> onto its own descendant</Toast>
           <Toast tone="error" action={{ label: "Retry", title: "jj git fetch" }} onClose={() => {}}>Fetch failed — origin is unreachable</Toast>
           <span className="lbl" style={{ marginTop: 6 }}>The stack — warnings and errors stay</span>
           {/* sync #35: a push with jj warnings, then a failed fetch, then a commit. The push lost its Undo: the commit is the current operation. */}

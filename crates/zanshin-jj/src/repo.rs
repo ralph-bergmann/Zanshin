@@ -1537,9 +1537,8 @@ impl Repo {
     ///   or only-hidden.
     /// - [`crate::MutateError::RevsetResolutionError`] — such an id is an ambiguous change-id prefix or a divergent
     ///   change (the CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-    /// - [`crate::MutateError::InvalidInput`] — `change_id` resolves to the root commit.
-    /// - [`crate::MutateError::Immutable`] — `change_id` resolves to a non-root commit
-    ///   inside the repo's effective immutable set.
+    /// - [`crate::MutateError::Immutable`] — `change_id` resolves to a commit inside the
+    ///   repo's effective immutable set (the root commit included).
     /// - [`crate::MutateError::Config`] — the `revset-aliases."immutable_heads()"` alias does not
     ///   resolve against the repo; or a template fault, before anything is written (Story 9.51):
     ///   a non-empty `templates.commit_trailers` (parsed whatever `description` is, as the CLI
@@ -1689,8 +1688,7 @@ impl Repo {
     /// - [`crate::MutateError::RevsetResolutionError`] — such an id is an ambiguous change-id prefix or a divergent
     ///   change (the CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
     /// - [`crate::MutateError::Immutable`] — `change_id` resolves to a commit inside the
-    ///   repo's effective immutable set (the root commit included — see
-    ///   [`crate::MutateError::Immutable`]).
+    ///   repo's effective immutable set (the root commit included).
     /// - [`crate::MutateError::Config`] — the `revset-aliases."immutable_heads()"` alias does not
     ///   resolve against the repo.
     /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed (Story 9.26),
@@ -1716,16 +1714,15 @@ impl Repo {
     ///
     /// # Errors
     ///
-    /// - [`crate::MutateError::InvalidInput`] — `change_ids` is empty, or resolves the root
-    ///   commit. The empty list is Zanshin's own refusal (`jj abandon` alone abandons `@`; the
-    ///   typed API has no default), made before the pre-verb snapshot, where the other verbs
-    ///   refuse what clap's `required = true` refuses.
+    /// - [`crate::MutateError::InvalidInput`] — `change_ids` is empty: Zanshin's own refusal
+    ///   (`jj abandon` alone abandons `@`; the typed API has no default), made before the
+    ///   pre-verb snapshot, where the other verbs refuse what clap's `required = true` refuses.
     /// - [`crate::MutateError::ChangeNotFound`] — a target id is malformed, absent,
     ///   or only-hidden.
     /// - [`crate::MutateError::RevsetResolutionError`] — such an id is an ambiguous change-id prefix or a divergent
     ///   change (the CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-    /// - [`crate::MutateError::Immutable`] — a target resolves to a non-root commit inside
-    ///   the repo's effective immutable set.
+    /// - [`crate::MutateError::Immutable`] — a target resolves to a commit inside the repo's
+    ///   effective immutable set (the root commit included).
     /// - [`crate::MutateError::Config`] — the `revset-aliases."immutable_heads()"` alias does not
     ///   resolve against the repo.
     /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed (Story 9.26),
@@ -3756,9 +3753,7 @@ impl Repo {
     ///   such an `@` default in a workspace with
     ///   no working-copy commit ("Workspace `<name>` doesn't have a working-copy commit").
     /// - [`crate::MutateError::Immutable`] — the destination resolves to a commit inside the
-    ///   repo's effective immutable set. Unlike `describe`/`abandon` this verb has no
-    ///   separate root-commit guard, so the ROOT commit reports this code too — which is
-    ///   what the CLI reports for it.
+    ///   repo's effective immutable set (the root commit included).
     /// - [`crate::MutateError::Config`] — the `revset-aliases."immutable_heads()"` alias does not
     ///   resolve against the repo.
     /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed (Story 9.26),

@@ -5,7 +5,7 @@ export interface ToastProps {
   children?: React.ReactNode;
   /** success (default, neutral) · warn (refused — nothing changed, hides; or done with jj warnings, stays) · error (failed — offer Retry, stays) */
   tone?: "success" | "warn" | "error";
-  /** a report of several lines (at most 12): line breaks are kept and the pill grows with them, at least 36px high, its corners those of the one-line pill */
+  /** jj's refusal, or a report or jj warning of several lines (at most 12): the text wraps, line breaks are kept and the pill grows with them, at least 36px high, its corners those of the one-line pill */
   multiline?: boolean;
   onUndo?: () => void;
   undoLabel?: string;

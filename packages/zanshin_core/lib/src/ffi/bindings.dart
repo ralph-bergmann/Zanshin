@@ -27,12 +27,13 @@ import 'dart:ffi' as ffi;
 /// is not `Abandon`. The two wrappers that read this ONE table carry different kinds, so a
 /// `NewChange`-tagged buffer is refused here rather than abandoning the commits the caller
 /// named as parents.
-/// - `jj.invalid_input` — the parsed `change_ids` list is empty, or resolves the root commit.
+/// - `jj.invalid_input` — the parsed `change_ids` list is empty.
 /// - `jj.change_not_found` — a target id is malformed, absent, or only-hidden.
 /// - `jj.revset_resolution_error` — a target id is an ambiguous change-id prefix or a divergent change (the CLI's
 /// hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — a target resolves to a non-root commit inside the repo's effective
-/// immutable set; the hex commit id of the FIRST such target in `context`.
+/// - `jj.immutable` — a target resolves to a commit inside the repo's effective immutable set
+/// (the root commit included); the CLI's sentence, which names the FIRST such target, in
+/// `context`.
 /// - `jj.config_error` — the repo's jj config, or its
 /// `revset-aliases."immutable_heads()"`, could not be read/parsed/resolved, so the
 /// immutable set is unknown; detail in `context`.
@@ -90,8 +91,8 @@ external ffi.Pointer<ZanshinBuf> zanshin_abandon(
 /// CLI's `--from` default `@`. An ambiguous change-id prefix, a divergent change (the CLI's hints in `hints`)
 /// or a `revsets.short-prefixes` that fails to resolve is `jj.revset_resolution_error`.
 /// - `jj.immutable` — a commit the hunks would be absorbed into is inside the repo's
-/// effective immutable set; the hex commit id of the FIRST such target in `context`.
-/// Unreachable with the `mutable()` default, which excludes that set by construction.
+/// effective immutable set; the CLI's sentence, which names the FIRST such target, in
+/// `context`. Unreachable with the `mutable()` default, which excludes that set by construction.
 /// - `jj.config_error` — the repo's jj config, or its
 /// `revset-aliases."immutable_heads()"`, could not be read/parsed/resolved; detail in
 /// `context`.
@@ -144,7 +145,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_absorb(
 /// VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — such an id is an ambiguous change-id prefix or a divergent change (the
 /// CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — a target is immutable; its hex commit id in `context`.
+/// - `jj.immutable` — a target is immutable; the CLI's sentence in `context`.
 /// - `jj.revset_parse_error` / `jj.revset_resolution_error` — the arrange revset setting (the
 /// default target set) does not parse or resolve.
 /// - `jj.config_error` — the arrange revset setting is not a string, or the config or its
@@ -1078,9 +1079,8 @@ external ffi.Pointer<ZanshinBuf> zanshin_config_unset(
 /// - `jj.change_not_found` — `change_id` is malformed, absent, or only-hidden.
 /// - `jj.revset_resolution_error` — `change_id` is an ambiguous change-id prefix or a divergent change (the CLI's
 /// hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.invalid_input` — `change_id` resolves to the root commit.
-/// - `jj.immutable` — `change_id` resolves to a non-root commit inside the repo's
-/// effective immutable set; the offending hex commit id in `context`.
+/// - `jj.immutable` — `change_id` resolves to a commit inside the repo's effective
+/// immutable set (the root commit included); the CLI's sentence in `context`.
 /// - `jj.config_error` — the repo's jj config, or its
 /// `revset-aliases."immutable_heads()"`, could not be read/parsed/resolved, so the
 /// immutable set is unknown; detail in `context`.
@@ -1249,7 +1249,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_diff_lines(
 /// - `jj.revset_resolution_error` — an omitted id's `@` in a workspace with no working-copy commit; an id is an
 /// ambiguous change-id prefix or a divergent change (the CLI's hints in `hints`), or `revsets.short-prefixes`
 /// fails to resolve.
-/// - `jj.immutable` — the target is inside the immutable set; its hex id in `context`.
+/// - `jj.immutable` — the target is inside the immutable set; the CLI's sentence in `context`.
 /// - `jj.stale_selection` — the base tree is not the selection's `left`, or the target's tree is
 /// not `right`; detail in `context`.
 /// - `jj.config_error` — the `immutable_heads()` alias does not resolve.
@@ -1353,7 +1353,8 @@ external ffi.Pointer<ZanshinBuf> zanshin_drop_actions(
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 /// in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.revset_resolution_error` — the default `@` in a workspace with no working-copy commit.
-/// - `jj.immutable` — a child `insert_after`/`insert_before` would rewrite is immutable.
+/// - `jj.immutable` — a child `insert_after`/`insert_before` would rewrite is immutable; the CLI's
+/// sentence in `context`.
 /// - `jj.config_error` — the duplicate-description template setting is not a string or does not
 /// parse, or the config or its `immutable_heads()` alias does not read or resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
@@ -1390,9 +1391,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_duplicate(
 /// - `jj.revset_resolution_error` — `change_id` is an ambiguous change-id prefix or a divergent change (the CLI's
 /// hints in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.immutable` — `change_id` resolves to a commit inside the repo's effective
-/// immutable set; the offending hex commit id in `context`. Unlike `zanshin_describe`
-/// and `zanshin_abandon`, this wrapper has no separate root-commit guard, so editing the
-/// ROOT commit reports this code too (which is what the jj CLI reports for it).
+/// immutable set (the root commit included); the CLI's sentence in `context`.
 /// - `jj.config_error` — the repo's jj config, or its
 /// `revset-aliases."immutable_heads()"`, could not be read/parsed/resolved, so the
 /// immutable set is unknown; detail in `context`.
@@ -1591,7 +1590,8 @@ external ffi.Pointer<ZanshinBuf> zanshin_file_annotate(
 /// hints in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.revset_resolution_error` — no `revision` in a workspace without a working-copy commit
 /// ("Workspace `<name>` doesn't have a working-copy commit").
-/// - `jj.immutable` — the revision is immutable (the root included); hints as for every rewrite.
+/// - `jj.immutable` — the revision is immutable (the root included); the CLI's sentence in
+/// `context`, hints as for every rewrite.
 /// - `jj.config_error` — the effective config no longer reads, or `immutable_heads()` does not
 /// resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.
@@ -1635,7 +1635,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_file_chmod(
 /// - `jj.revset_resolution_error` — no `revision` in a workspace without a working-copy commit
 /// ("Workspace `<name>` doesn't have a working-copy commit").
 /// - `jj.immutable` — the revision is immutable (the root included), even when nothing would
-/// change; hints as for every rewrite.
+/// change; the CLI's sentence in `context`, hints as for every rewrite.
 /// - `jj.config_error` — the effective config no longer reads, or `immutable_heads()` does not
 /// resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.
@@ -1692,7 +1692,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_file_delete(
 /// - `jj.revset_resolution_error` — no `revision` in a workspace without a working-copy commit
 /// ("Workspace `<name>` doesn't have a working-copy commit").
 /// - `jj.immutable` — the revision is immutable (the root included), even when nothing would
-/// change; hints as for every rewrite.
+/// change; the CLI's sentence in `context`, hints as for every rewrite.
 /// - `jj.config_error` — the effective config no longer reads, `ui.conflict-marker-style` is not
 /// a style name, or `immutable_heads()` does not resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.
@@ -2040,7 +2040,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_find_changes(
 /// hints in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.revset_parse_error` / `jj.revset_resolution_error` — the fix revset setting (the default
 /// sources) does not parse or resolve.
-/// - `jj.immutable` — a source is immutable; its hex commit id in `context`.
+/// - `jj.immutable` — a source is immutable; the CLI's sentence in `context`.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
 /// - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
 ///
@@ -2928,7 +2928,7 @@ external void zanshin_logging_init();
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 /// in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.revset_resolution_error` — the default `@` in a workspace with no working-copy commit.
-/// - `jj.immutable` — a revision is immutable (the root commit among them); its hex commit id in
+/// - `jj.immutable` — a revision is immutable (the root commit among them); the CLI's sentence in
 /// `context`.
 /// - `jj.config_error` — the config or its `immutable_heads()` alias does not read or resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
@@ -2979,8 +2979,8 @@ external ffi.Pointer<ZanshinBuf> zanshin_metaedit(
 /// target"). Detail in `context`, hints in `hints`.
 /// - `jj.stale_selection` — `target` is not a current candidate; nothing written.
 /// - `jj.no_working_copy` — the workspace has no working-copy commit.
-/// - `jj.immutable` — (editing) the target is immutable (the root commit included); its hex
-/// commit id in `context`.
+/// - `jj.immutable` — (editing) the target is immutable (the root commit included); the CLI's
+/// sentence in `context`.
 /// - `jj.config_error` — `ui.movement.edit` is not a boolean, the commit-summary template (the
 /// hints) does not parse, or the `immutable_heads()` alias does not resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
@@ -3132,7 +3132,7 @@ external int zanshin_network_token();
 /// in `hints`), or `revsets.short-prefixes` fails to resolve; or a symbol in `revsets` does not
 /// resolve — an unknown name, a conflicted ref, a divergent change id.
 /// - `jj.immutable` — (`-A`/`-B`) a commit to rebase is inside the repo's effective immutable
-/// set; the first offender's hex commit id in `context` (Story 9.48).
+/// set; the CLI's sentence, which names the first offender, in `context`.
 /// - `jj.config_error` — the repo's effective jj config stack changed under the open handle and no
 /// longer reads (Story 9.27 — the pre-verb settings refresh); nothing is written. Or the
 /// pre-verb snapshot (Story 9.26) found a value it reads wrongly typed (the key in
@@ -3435,7 +3435,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_op_show(
 /// - `jj.change_not_found` — an id is malformed or carried by no VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 /// in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — a target that would move is immutable; its hex commit id in `context`.
+/// - `jj.immutable` — a target that would move is immutable; the CLI's sentence in `context`.
 /// - `jj.config_error` — the config or its `immutable_heads()` alias does not read or resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
 /// - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
@@ -3490,7 +3490,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_parallelize(
 /// - `jj.revset_resolution_error` — the default `-b @` in a workspace with no working-copy commit;
 /// the CLI's text in `context`.
 /// - `jj.immutable` — a commit the move rewrites, or a child the location would rewrite, is
-/// immutable; its hex commit id in `context`.
+/// immutable; the CLI's sentence in `context`.
 /// - `jj.config_error` — the config or its `immutable_heads()` alias does not read or resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
 /// - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
@@ -3924,7 +3924,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_repo_open(
 /// - `jj.revset_resolution_error` — an omitted revision's `@` in a workspace with no working-copy
 /// commit.
 /// - `jj.no_conflicts` — nothing matched; the CLI's text in `context`.
-/// - `jj.immutable` — the revision is inside the immutable set; its hex id in `context`.
+/// - `jj.immutable` — the revision is inside the immutable set; the CLI's sentence in `context`.
 /// - `jj.stale_selection` — a file is not a conflict at the revision (the CLI's text in
 /// `context`), or its conflict's term ids are no longer the file's `term_ids`, or it is not a
 /// file conflict (a non-file conflict cannot go through `Files`).
@@ -4033,9 +4033,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_resolve_list(
 /// - `jj.revset_resolution_error` — one of them is an ambiguous change-id prefix or a divergent change (the
 /// CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.immutable` — the destination resolves to a commit inside the repo's effective
-/// immutable set; the offending hex commit id in `context`. This wrapper has no separate
-/// root-commit guard, so restoring INTO the root commit reports this code too (which is
-/// what the jj CLI reports for it).
+/// immutable set (the root commit included); the CLI's sentence in `context`.
 /// - `jj.config_error` — the repo's jj config, or its
 /// `revset-aliases."immutable_heads()"`, could not be read/parsed/resolved, so the
 /// immutable set is unknown; detail in `context`.
@@ -4088,7 +4086,8 @@ external ffi.Pointer<ZanshinBuf> zanshin_restore(
 /// - `jj.change_not_found` — an id is malformed or carried by no VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 /// in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — a child `insert_after`/`insert_before` would rewrite is immutable.
+/// - `jj.immutable` — a child `insert_after`/`insert_before` would rewrite is immutable; the CLI's
+/// sentence in `context`.
 /// - `jj.config_error` — the revert-description template setting is not a string or does not
 /// parse, or the config or its `immutable_heads()` alias does not read or resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26).
@@ -4293,7 +4292,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_show(
 /// - `jj.change_not_found` — an id is malformed or carried by no VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 /// in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — a target is immutable (the root commit among them); its hex commit id in
+/// - `jj.immutable` — a target is immutable (the root commit among them); the CLI's sentence in
 /// `context`.
 /// - `jj.revset_parse_error` / `jj.revset_resolution_error` — the simplify-parents revset setting
 /// (the default target set) does not parse or resolve.
@@ -4394,7 +4393,8 @@ external ffi.Pointer<ZanshinBuf> zanshin_snapshot(
 /// commit; the id in `context`.
 /// - `jj.revset_resolution_error` — such an id is an ambiguous change-id prefix or a divergent change (the
 /// CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — the target, or a child the location would rewrite, is immutable.
+/// - `jj.immutable` — the target, or a child the location would rewrite, is immutable; the CLI's
+/// sentence in `context`.
 /// - `jj.stale_selection` — (the tree arm, Story 9.50) the target's parent tree is not the tree's `left`;
 /// nothing written.
 /// - `jj.revset_resolution_error` — an omitted `revision`'s `@` in a workspace with no
@@ -4460,7 +4460,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_split(
 /// VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — such an id is an ambiguous change-id prefix or a divergent change (the
 /// CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
-/// - `jj.immutable` — a source or the destination is immutable; its hex commit id in `context`.
+/// - `jj.immutable` — a source or the destination is immutable; the CLI's sentence in `context`.
 /// - `jj.stale_selection` — (the tree arm, Story 9.50) a source's parent tree is not its tree's
 /// `left`; nothing written.
 /// - `jj.revset_resolution_error` — an omitted revision's `@` in a workspace with no working-copy
@@ -4507,7 +4507,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_squash(
 /// invalid path; detail in `context`.
 /// - `jj.change_not_found` — `revision`, a `from` entry or `into` does not resolve; the id in
 /// `context`.
-/// - `jj.immutable` — a source or the destination is immutable; its hex commit id in `context`.
+/// - `jj.immutable` — a source or the destination is immutable; the CLI's sentence in `context`.
 /// - `jj.stale_selection` — (the tree arm, Story 9.50) a source's parent tree is not its tree's
 /// `left`; nothing written.
 /// - `jj.revset_resolution_error` — an omitted revision's `@` in a workspace with no working-copy

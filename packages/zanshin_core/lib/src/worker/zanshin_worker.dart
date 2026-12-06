@@ -990,7 +990,7 @@ class ZanshinWorker {
   /// `Envelope<MutationResult>` bytes into a [repo_ffi_mutate.MutationResult].
   ///
   /// Throws [ZanshinFfiException] on FFI errors (e.g. `ffi.invalid_handle`,
-  /// `jj.change_not_found`, `jj.invalid_input`, `jj.immutable`,
+  /// `jj.change_not_found`, `jj.immutable`,
   /// `jj.config_error`). Completes with a [StateError]
   /// after [close]. The close-guard [StateError] is delivered synchronously by
   /// [RepoHandle.describe].

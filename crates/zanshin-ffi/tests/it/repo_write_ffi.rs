@@ -421,8 +421,7 @@ fn new_change_insert_before_root_returns_jj_immutable() {
     assert_eq!(env.error().and_then(|e| e.code()), Some(JJ_IMMUTABLE));
     assert_eq!(
         env.error().and_then(|e| e.context()),
-        Some("0".repeat(40).as_str()),
-        "the root commit's full hex is in context"
+        Some("The root commit 000000000000 is immutable")
     );
     close_handle(handle);
 }
@@ -615,10 +614,9 @@ unsafe fn open_fixture_with_repo_config(toml: &str) -> (test_helpers::FixtureHan
 
 /// `jj.immutable` must actually reach the Dart side. The inline mapper unit test only
 /// proves `MutateError::Immutable` maps to the constant; this proves the whole envelope —
-/// `ok = false`, that code, and the offending hex commit id in `context`, which is what a
-/// GUI needs in order to explain the refusal and offer a way out.
+/// `ok = false`, that code, and the CLI's sentence, which names the offending commit, in `context`.
 #[test]
-fn describe_on_an_immutable_commit_returns_jj_immutable_with_the_commit_in_context() {
+fn describe_on_an_immutable_commit_returns_jj_immutable_with_the_cli_sentence_in_context() {
     test_helpers::pin_test_env();
     // `immutable_heads() = all()` makes every commit immutable, so this needs no tag setup.
     // SAFETY: handle is closed below, before `fixture` drops at end of scope.
@@ -634,17 +632,14 @@ fn describe_on_an_immutable_commit_returns_jj_immutable_with_the_commit_in_conte
     assert!(!env.ok(), "an immutable target must produce an error envelope");
     let error = env.error().expect("error must be present");
     assert_eq!(error.code(), Some(JJ_IMMUTABLE));
-    let context = error.context().expect("the offending commit id must be in context");
-    assert!(
-        context.len() == 40 && context.chars().all(|c| c.is_ascii_hexdigit()),
-        "context must be a hex commit id, got {context:?}"
-    );
 
     // The refusal must be real, not cosmetic: the description is unchanged.
     let mut repo = Repo::open(&fixture.path).expect("fixture reopens");
     let change = repo
         .get_change(&ChangeId(wc_change_id))
         .expect("the working-copy change must still exist");
+    let sentence = format!("Commit {:.12} is immutable", change.commit_id.0);
+    assert_eq!(error.context(), Some(sentence.as_str()));
     assert_ne!(change.description, "nope", "a refused describe must not have written");
 
     close_handle(handle);
@@ -1653,8 +1648,8 @@ fn absorb_garbage_bytes_returns_ffi_invalid_argument() {
 /// A nonexistent change id (mirrors `tests/it/change_ffi.rs`'s own `bad_id`).
 /// NOT all-`z`: jj's reverse-hex root change id IS all-`z` (hex `0000…0000`), so
 /// e.g. `"zzzzzzzz"` is a valid PREFIX of the (very much existing) root change —
-/// it resolves and hits `jj.invalid_input` ("cannot describe/abandon the root
-/// commit"), not `jj.change_not_found`. `jj.change_not_found` is documented on
+/// it resolves and hits `jj.immutable` ("The root commit 000000000000 is
+/// immutable"), not `jj.change_not_found`. `jj.change_not_found` is documented on
 /// `zanshin_describe`/`zanshin_new_change`/`zanshin_edit`/`zanshin_abandon`; this
 /// table-style test exercises the mapping through each of the four real
 /// `extern "C"` entry points (not just the standalone `map_mutate_err` unit test).

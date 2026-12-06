@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
@@ -16,8 +18,10 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_undo_timeline.dart' show testOperation;
 import '../../helpers/icon_registry.dart';
+import '../../helpers/immutable_refusal.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/toast_lines.dart';
 import 'graph_harness.dart';
 
 // Full 32-letter change ids, as the layout keys cards; their shortest prefixes come from the layout.
@@ -545,7 +549,7 @@ void main() {
   });
 
   toastTest('a refused commit or split of the selection shows no toast: the composer shows it', (tester) async {
-    actions.refuse = const ZanshinFfiException('jj.immutable', 'Commit 1234 is immutable');
+    actions.refuse = immutableError();
     model.select(_a);
     await tester.runAsync(() => model.run(const GraphCommit(_a, message: <String>['Fix'])));
     await tester.pump();
@@ -584,7 +588,7 @@ void main() {
   });
 
   toastTest('Story 10.27: a dropped split refused while its change is selected is toasted', (tester) async {
-    actions.refuse = const ZanshinFfiException('jj.immutable', 'Commit 1234 is immutable');
+    actions.refuse = immutableError();
     model.select(_a);
     await tester.runAsync(
       () => model.run(
@@ -600,17 +604,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(shown(tester)!.tone, ZsToastTone.warn);
-    expect(text(tester), 'Commit 1234 is immutable');
+    expect(text(tester), _immutableText);
   });
 
   toastTest('a split refused after the selection moved on warns with jj’s message', (tester) async {
-    actions.refuse = const ZanshinFfiException('jj.immutable', 'Commit 1234 is immutable');
+    actions.refuse = immutableError();
     model.select(_c);
     await tester.runAsync(() => model.run(const GraphSplit(_b, message: <String>['P'], paths: <String>['a'])));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(shown(tester)!.tone, ZsToastTone.warn);
-    expect(text(tester), 'Commit 1234 is immutable');
+    expect(text(tester), _immutableText);
   });
 
   toastTest('Story 10.44: a multi-line refusal shows in mono, its hints one per line after it', (tester) async {
@@ -665,13 +669,13 @@ void main() {
   toastTest('a refusal: the warn tone with jj’s message, no Undo, gone after 6.5 s; a stale one shows none', (
     tester,
   ) async {
-    actions.refuse = const ZanshinFfiException('jj.immutable', 'Commit 1234 is immutable');
+    actions.refuse = immutableError();
     await tester.runAsync(() => model.run(const GraphAbandon(<String>[_c])));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(shown(tester)!.tone, ZsToastTone.warn);
-    expect(text(tester), 'Commit 1234 is immutable');
-    expect(shown(tester)!.maxLines, 1);
+    expect(text(tester), _immutableText);
+    expect(shown(tester)!.maxLines, 12);
     expect(buttons(tester), isEmpty);
     await tester.pump(const Duration(milliseconds: 6400));
     expect(toasts.current, isNull);
@@ -887,6 +891,117 @@ void main() {
     expect(text(tester), contains('\n'));
     expect(shown(tester)!.maxLines, 1);
   });
+
+  toastTest('a success toast paints every line of a warning of several lines', (tester) async {
+    actions.warnings = const <ZanshinWarning>[_trunkWarning];
+    await run(tester, const GraphRevert(_b));
+    expect(text(tester), 'Reverted vruxwmqvz · ${_trunkWarning.message}');
+    expectToastLinesPainted(tester);
+  });
+
+  toastTest('the toast of a silent verb paints every line of a warning of several lines', (tester) async {
+    actions.warnings = const <ZanshinWarning>[_trunkWarning];
+    await run(tester, const GraphEdit(_b));
+    expect(text(tester), _trunkWarning.message);
+    expectToastLinesPainted(tester);
+  });
+
+  /// Recovers the stale working copy with [warning] and lets the toast enter.
+  Future<void> recover(WidgetTester tester, ZanshinWarning warning) async {
+    source.update = () async => StaleRecovery(
+      outcome: StaleRecoveryOutcome.updated,
+      commitId: 'abcdef0123456789',
+      checkout: null,
+      gitHeadResetOpId: null,
+      snapshotStats: const SnapshotStats(untracked: <UntrackedPath>[], invalidUtf8Paths: <String>[]),
+      opId: 'op',
+      warnings: <ZanshinWarning>[warning],
+    );
+    await tester.runAsync(model.updateStale);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  toastTest('a stale recovery paints every line of a warning of several lines', (tester) async {
+    await recover(tester, _trunkWarning);
+    expect(text(tester), 'Updated working copy to fresh commit abcdef012345 · ${_trunkWarning.message}');
+    expectToastLinesPainted(tester);
+  });
+
+  toastTest('a refusal without a line break that is wider than the toast wraps and shows whole', (tester) async {
+    // The worker's text for an `-A`/`-B` drop that jj refuses, which has no line break.
+    actions.refuse = const ZanshinFfiException(
+      'jj.invalid_input',
+      'Refusing to create a loop: commit 1234567890ab would be both an ancestor and a descendant of the rebased commits',
+    );
+    await run(tester, const GraphRebase(revisions: <String>[_a], insertAfter: <String>[_c]));
+    expectToastLinesPainted(tester);
+    expect(tester.getSize(find.byType(ZsToast)).height, greaterThan(36));
+  });
+
+  toastTest('a short refusal keeps the height of one line', (tester) async {
+    actions.refuse = immutableError(refusal: immutableRefusal(commitId: '0' * 40));
+    await run(tester, const GraphAbandon(<String>[_b]));
+    expectToastLinesPainted(tester);
+    expect(tester.getSize(find.byType(ZsToast)).height, 36);
+  });
+
+  toastTest('a success text wider than the toast stays on one line, with a warning of one line too', (tester) async {
+    actions.warnings = const <ZanshinWarning>[_warning];
+    await run(tester, GraphBookmarkDelete(<String>[for (var i = 0; i < 12; i++) 'a-long-bookmark-name-$i']));
+    expect(toastParagraph(tester).didExceedMaxLines, isTrue);
+    expect(tester.getSize(find.byType(ZsToast)).height, 36);
+  });
+
+  // Last in the file: the fonts stay loaded, and the tests above lay out in the test font.
+  group("in the real fonts the columns of a warning's conflict list line up", () {
+    Future<void> loadFonts(WidgetTester tester) => tester.runAsync(() async {
+      for (final (String family, String asset) in <(String, String)>[
+        (ZsType.sansFamily, 'packages/zanshin_ui/assets/fonts/Inter/Inter-VariableFont_opsz,wght.ttf'),
+        (ZsType.monoFamily, 'packages/zanshin_ui/assets/fonts/JetBrains_Mono/JetBrainsMono-VariableFont_wght.ttf'),
+      ]) {
+        await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
+      }
+    });
+
+    /// The second column starts at the same x in both rows; the list is in the warn colour as a [clause] after a text,
+    /// else in the text colour.
+    void expectColumns(WidgetTester tester, {required bool clause}) {
+      final RenderParagraph paragraph = toastParagraph(tester);
+      final starts = <double>[
+        for (final Match match in '2-sided'.allMatches(text(tester)!))
+          paragraph.getBoxesForSelection(TextSelection(baseOffset: match.start, extentOffset: match.end)).single.left,
+      ];
+      expect(starts, hasLength(2));
+      expect(starts.last, moreOrLessEquals(starts.first, epsilon: .01));
+      final TextSpan list = leaves(tester).singleWhere((span) => span.text!.contains('2-sided'));
+      final ZsColors colors = ZsColors.of(tester.element(find.byType(ZsToast)));
+      expect(list.style?.color, clause ? colors.warn : colors.text);
+    }
+
+    toastTest('on a success, where a warning of one line keeps its font', (tester) async {
+      await loadFonts(tester);
+      actions.warnings = const <ZanshinWarning>[_warning, _conflictsWarning];
+      await run(tester, const GraphRevert(_b));
+      expect(text(tester), 'Reverted vruxwmqvz · ${_warning.message} · ${_conflictsWarning.message}');
+      expectColumns(tester, clause: true);
+      final TextSpan oneLine = leaves(tester).singleWhere((span) => span.text!.contains(_warning.message));
+      expect(oneLine.style?.fontFamily, isNot(ZsType.monoFamily));
+    });
+
+    toastTest('on a silent verb', (tester) async {
+      await loadFonts(tester);
+      actions.warnings = const <ZanshinWarning>[_conflictsWarning];
+      await run(tester, const GraphEdit(_b));
+      expectColumns(tester, clause: false);
+    });
+
+    toastTest('on a stale recovery', (tester) async {
+      await loadFonts(tester);
+      await recover(tester, _conflictsWarning);
+      expectColumns(tester, clause: true);
+    });
+  });
 }
 
 /// The operation the restore tests go back to; [_Actions.opSummary] is its rendering.
@@ -973,6 +1088,33 @@ class _Actions implements GraphActions {
 }
 
 const _warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.');
+
+/// The conflicts of a checked-out commit, as `zanshin-jj` sends them: the paths padded to the longest one plus 3.
+const _conflictsWarning = ZanshinWarning(
+  code: ZanshinWarningCode.unresolvedConflicts,
+  message:
+      'There are unresolved conflicts at these paths:\n'
+      'WWW.md           2-sided conflict\n'
+      'lib/main.dart    2-sided conflict',
+);
+
+/// What the toast of [immutableError] says: the CLI's sentence, then its hints, one per line.
+const _immutableText =
+    'Commit 1234567890ab is immutable\n'
+    'Could not modify commit: vruxwmqv 12345678 main | Release 1.0\n'
+    'Immutable commits are used to protect shared history.\n'
+    'For more information, see:\n'
+    '      - https://docs.jj-vcs.dev/latest/config/#set-of-immutable-commits\n'
+    '      - `jj help -k config`, "Set of immutable commits"\n'
+    'This operation would rewrite 1 immutable commits.';
+
+/// A warning of two lines, as `zanshin-jj` sends it for a `trunk()` alias that does not resolve.
+const _trunkWarning = ZanshinWarning(
+  code: ZanshinWarningCode.trunkAliasUnresolved,
+  message:
+      "Failed to resolve `revset-aliases.trunk()`: Revision `main@origin` doesn't exist\n"
+      'The `trunk()` alias is temporarily set to `root()`.',
+);
 
 /// [_a] → [_b] → [_c] (newest first, each the parent of the one before), @ = [_a], prefix lengths 3, 9 and 2; beside
 /// them [_d] (divergent) on [_c] and [_h] (hidden) on [_d] over an indirect edge, both keyed by their commit ids, as

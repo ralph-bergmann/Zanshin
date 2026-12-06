@@ -24,6 +24,12 @@ const _y = 'yyyyyyyyyyyyyyyyyyyyyyyy';
 const _z = 'zzzzzzzzzzzzzzzzzzzzzzzz';
 const _w = 'wwwwwwwwwwwwwwwwwwwwwwww';
 
+/// The worker's refusal of a bookmark move's preview when the repository's `immutable_heads()` does not resolve.
+const _immutableHeadsRefusal = ActionRefusal(
+  'jj.config_error',
+  "Invalid `revset-aliases.immutable_heads()`: Revision `release` doesn't exist",
+);
+
 final GraphLayout _layout = handLayout(
   <(String, int, int)>[(_t, 3, 0), (_y, 2, 0), (_w, 2, 1), (_z, 1, 0)],
   edges: const <(int, int)>[(0, 1), (1, 3), (2, 3)],
@@ -73,17 +79,17 @@ void main() {
     test('a refusal carries context ?? code; a failed preview is unknown', () async {
       expect(
         await check(
-          _outcome(status: ActionStatus.refused, r: const ActionRefusal('jj.immutable', 'Commit z is immutable')),
+          _outcome(status: ActionStatus.refused, r: _immutableHeadsRefusal),
           from: _t,
         ),
-        (direction: GraphMoveDirection.forward, refusal: 'Commit z is immutable'),
+        (direction: GraphMoveDirection.forward, refusal: _immutableHeadsRefusal.context),
       );
       expect(
         await check(
-          _outcome(status: ActionStatus.refused, r: const ActionRefusal('jj.immutable', null)),
+          _outcome(status: ActionStatus.refused, r: const ActionRefusal('jj.no_working_copy', null)),
           from: _t,
         ),
-        (direction: GraphMoveDirection.forward, refusal: 'jj.immutable'),
+        (direction: GraphMoveDirection.forward, refusal: 'jj.no_working_copy'),
       );
       expect(await check(null, from: _t), isNull);
     });
@@ -272,7 +278,7 @@ void main() {
     ) async {
       final drops = _Drops(
         (name) => name == 'main'
-            ? _outcome(status: ActionStatus.refused, r: const ActionRefusal('jj.immutable', 'Commit y is immutable'))
+            ? _outcome(status: ActionStatus.refused, r: _immutableHeadsRefusal)
             : _outcome(backwards: name == 'feature/auth-flow'),
       )..gate = Completer<void>();
       await pump(tester, read: () async => bookmarks, drops: drops, target: _w);
@@ -286,7 +292,7 @@ void main() {
       expect(find.text('sideways'), findsOneWidget, reason: 'T and W are on different branches');
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
-      expect(text(tester, 'move-sheet-reason'), 'Commit y is immutable');
+      expect(text(tester, 'move-sheet-reason'), _immutableHeadsRefusal.context);
       final ZsButton moveRefused = move(tester);
       expect(moveRefused.onPressed, isNull);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);

@@ -5,6 +5,8 @@
 //! not-found "Working copy parent: …" render `templates.commit_summary`. Each witness refuses
 //! through Zanshin and through the pinned `jj` on the SAME repo (a refusal writes no operation, so
 //! both see one state) and compares Zanshin's hint with the CLI's `Hint: ` stderr line verbatim.
+//! The immutable refusals of describe, abandon and edit, the root commit's included, compare every
+//! `Error:` and `Hint:` line.
 //! The name-pattern witnesses (Story 9.59 closing run) compare the whole error text too. The
 //! config-file witnesses (Story 9.60 closing run) compare the whole `Config error:` /
 //! `Internal error:` text without its label and the "Check the config file" hint. The push
@@ -117,6 +119,75 @@ fn immutable_hint_renders_the_default_summary_with_refs() {
 fn immutable_hint_renders_a_custom_summary() {
     let hint = assert_immutable_hint(&[BASE, B_IMMUTABLE, CUSTOM_SUMMARY]);
     assert!(hint.ends_with(" custom"), "{hint}");
+}
+
+/// On a repo where B and A are immutable, the CLI's `args` and Zanshin's `verb` refuse with the same
+/// `Error: ` and `Hint: ` lines, and Zanshin writes no operation. The CLI's lines are returned.
+#[track_caller]
+fn assert_immutable_refusal(
+    args: &[&str],
+    verb: impl FnOnce(&mut Repo) -> Result<zanshin_jj::MutationResult, zanshin_jj::MutateError>,
+) -> String {
+    test_helpers::pin_test_env();
+    let (_dir, root) = fresh_repo(&["git", "init"], &[BASE, B_IMMUTABLE]);
+    let run = jj(&root, args);
+    assert!(!run.success, "the CLI refuses {args:?}");
+    let mut repo = Repo::open(&root).expect("open");
+    let head_op = |root: &Path| jj(root, &["op", "log", "--no-graph", "-n1", "-Tid"]).ok().stdout;
+    let before = head_op(&root);
+    let err = verb(&mut repo).expect_err("Zanshin refuses");
+    let mut lines = vec![format!("Error: {err}\n")];
+    lines.extend(err.hints().iter().map(|hint| format!("Hint: {hint}\n")));
+    let text = lines.concat();
+    assert_eq!(text, run.stderr, "{err:?}");
+    assert_eq!(head_op(&root), before, "nothing written");
+    text
+}
+
+#[test]
+fn describe_of_an_immutable_commit_refuses_with_the_cli_error_and_hints() {
+    let text = assert_immutable_refusal(&["describe", "b-mark", "-m", "x"], |repo| {
+        let b = change(repo, "b-mark");
+        repo.describe(b, "x\n")
+    });
+    assert!(text.starts_with("Error: Commit "), "{text}");
+}
+
+#[test]
+fn describe_of_the_root_refuses_with_the_cli_error() {
+    let text = assert_immutable_refusal(&["describe", "root()", "-m", "x"], |repo| {
+        let root = change(repo, "root()");
+        repo.describe(root, "x\n")
+    });
+    assert_eq!(text, "Error: The root commit 000000000000 is immutable\n");
+}
+
+#[test]
+fn abandon_of_the_root_refuses_with_the_cli_error() {
+    let text = assert_immutable_refusal(&["abandon", "root()"], |repo| {
+        let root = change(repo, "root()");
+        repo.abandon(&[root])
+    });
+    assert_eq!(text, "Error: The root commit 000000000000 is immutable\n");
+}
+
+#[test]
+fn edit_of_the_root_refuses_with_the_cli_error() {
+    let text = assert_immutable_refusal(&["edit", "root()"], |repo| {
+        let root = change(repo, "root()");
+        repo.edit(root)
+    });
+    assert_eq!(text, "Error: The root commit 000000000000 is immutable\n");
+}
+
+/// The root named first is not the offender: jj takes the first in revset order, B.
+#[test]
+fn abandon_of_the_root_and_an_immutable_commit_names_the_cli_first_offender() {
+    let text = assert_immutable_refusal(&["abandon", "root()", "b-mark"], |repo| {
+        let targets = [change(repo, "root()"), change(repo, "b-mark")];
+        repo.abandon(&targets)
+    });
+    assert!(text.contains(" b-mark | B\n"), "{text}");
 }
 
 #[test]

@@ -48,6 +48,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/immutable_refusal.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
@@ -910,20 +911,20 @@ void main() {
   });
 
   testWidgets('Squash refused by the backend: disabled, its tooltip the refusal', (tester) async {
-    details.squash = const ActionOutcome(
+    details.squash = ActionOutcome(
       status: ActionStatus.refused,
-      refusal: ActionRefusal('jj.immutable', 'Commit gggggggg is immutable'),
+      refusal: immutableRefusal(),
       combinedDescriptionNeeded: false,
       movesBackwards: false,
     );
     await pump(tester);
     final ZsMenuItem squash = _squashRow(tester, 'inspector-squash');
-    expect((squash.enabled, squash.tooltip), (false, 'Commit gggggggg is immutable'));
+    expect((squash.enabled, squash.tooltip), (false, 'Commit 1234567890ab is immutable'));
     expect(_squashRow(tester, 'inspector-absorb').enabled, isTrue, reason: 'each row has its own preview');
     final ZsSplitButton split = tester.widget<ZsSplitButton>(_squashMenu);
     expect(
       (split.onPressed, split.disabledReason, split.tooltip, split.cmd, split.menuDisabledReason),
-      (null, 'Commit gggggggg is immutable', 'Commit gggggggg is immutable', 'jj squash -r mmmmmmmm', null),
+      (null, 'Commit 1234567890ab is immutable', 'Commit 1234567890ab is immutable', 'jj squash -r mmmmmmmm', null),
     );
     await unmount(tester);
   });
@@ -933,9 +934,9 @@ void main() {
     const divergent = 'dddddddddddd';
     details
       ..divergent = <String>{divergent}
-      ..squash = const ActionOutcome(
+      ..squash = ActionOutcome(
         status: ActionStatus.refused,
-        refusal: ActionRefusal('jj.immutable', 'Commit gggggggg is immutable'),
+        refusal: immutableRefusal(),
         combinedDescriptionNeeded: false,
         movesBackwards: false,
       );
@@ -945,7 +946,7 @@ void main() {
     );
     await pump(tester);
     final ZsMenuItem squash = _squashRow(tester, 'inspector-squash');
-    expect((squash.enabled, squash.tooltip), (false, 'Commit gggggggg is immutable'));
+    expect((squash.enabled, squash.tooltip), (false, 'Commit 1234567890ab is immutable'));
     await unmount(tester);
   });
 
@@ -2855,12 +2856,7 @@ void main() {
   });
 
   testWidgets('a refused Save keeps the form open and the draft', (tester) async {
-    actions.refuse = const ZanshinFfiException.withReport(
-      'jj.immutable',
-      'Commit mmmmmmmm is immutable',
-      precondition: null,
-      warnings: <ZanshinWarning>[],
-    );
+    actions.refuse = immutableError();
     await pump(tester);
     await openForm(tester);
     final Finder editable = find.byType(EditableText);
@@ -4670,10 +4666,10 @@ void main() {
       await pump(tester);
       await tap(tester, box('src/a.dart'));
       await type(tester, 'inspector-composer-summary', 'Part');
-      actions.refuse = const ZanshinFfiException('jj.immutable', 'Commit mmmmmmmm is immutable');
+      actions.refuse = immutableError();
       await runIt(tester);
       final Text error = tester.widget<Text>(find.byKey(const ValueKey<String>('inspector-composer-error')));
-      expect(error.data, 'Commit mmmmmmmm is immutable');
+      expect(error.data, 'Commit 1234567890ab is immutable');
       expect(error.style!.color, ZsColors.of(tester.element(composer)).warn);
       expect(checked(tester, 'src/a.dart'), isTrue);
       expect(inspector.composerDraftOf(_mutable)?.summary, 'Part');
@@ -4692,7 +4688,7 @@ void main() {
       final hold = Completer<void>();
       actions
         ..hold = hold
-        ..refuse = const ZanshinFfiException('jj.immutable', 'Commit mmmmmmmm is immutable');
+        ..refuse = immutableError();
       final Future<GraphActionResult?> running = inspector.runComposer();
       graph.select(_at);
       await tester.pump();
@@ -6220,7 +6216,7 @@ void main() {
       expect(actions.ran.single, isA<GraphSquash>().having((a) => a.editedDescription, 'edited', isNull));
       expect((actions.ran.single as GraphSquash).revision, _mutable);
       await tester.pump();
-      details.refusePlan = const ZanshinFfiException('jj.immutable', 'Commit gggggggg is immutable');
+      details.refusePlan = immutableError();
       await inspector.squash(_mutable);
       await tester.pump();
       expect(actions.ran, hasLength(2));

@@ -76,7 +76,7 @@ void main() {
     test('an error envelope throws its code; another payload is ffi.unknown', () {
       final Uint8List error = fbs.EnvelopeObjectBuilder(
         ok: false,
-        error: fbs.FfiErrorObjectBuilder(code: 'jj.immutable', context: '0000'),
+        error: fbs.FfiErrorObjectBuilder(code: 'jj.immutable', context: 'Commit 1234567890ab is immutable'),
       ).toBytes();
       expect(() => decodeSimplifyParentsResultEnvelope(error), ffiCode('jj.immutable'));
       final Uint8List other = fbs.EnvelopeObjectBuilder(

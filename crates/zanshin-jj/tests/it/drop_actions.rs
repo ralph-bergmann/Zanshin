@@ -1007,9 +1007,9 @@ fn change_actions_of_the_root_refuse_with_each_verbs_text() {
             available(),
             refused(&root_imm),
             refused(&root_imm),
-            refused(&invalid("cannot describe the root commit")),
+            refused(&root_imm),
             refused(&invalid("Cannot squash merge commits without a specified destination")),
-            refused(&invalid("cannot abandon the root commit")),
+            refused(&root_imm),
             // The root has no hunk to absorb: the CLI's "Nothing changed.".
             no_op(),
         ]

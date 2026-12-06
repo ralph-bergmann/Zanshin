@@ -12,8 +12,8 @@
 //! §5, is not a port: it is internal resolution plumbing shared by two verb families, with no
 //! CLI counterpart.
 //!
-//! - **§1 Rewritability guard** — `cli_util.rs:2035` `check_rewritable` /
-//!   `:2044` `check_rewritable_expr` / `:1146` `resolve_immutable_expression`.
+//! - **§1 Rewritability guard** — `cli_util.rs:2710` `check_rewritable` /
+//!   `:2719` `check_rewritable_expr` @ v0.48.0, and `:1146` `resolve_immutable_expression`.
 //! - **§2 Insert-location resolution** — `cli_util.rs:3644` `compute_commit_location` /
 //!   `:3734` `ensure_no_commit_loop` @ v0.46.0.
 //! - **§3 Descriptions** — `description_util.rs:356` `try_combine_messages`, `:374`
@@ -98,19 +98,13 @@ pub(crate) fn resolve_immutable(
 
 /// Refuses the rewrite if any of `commit_ids` is inside the immutable set.
 ///
-/// Ports `cli_util.rs:2044` `check_rewritable_expr`: intersect the immutable set with the
-/// targets, stream the result, and refuse on the FIRST element. The CLI takes `try_next`,
-/// never a list, so the refusal names one offender even when several are immutable. Since
-/// Story 9.56 the refusal carries the CLI's hints for a non-root offender (`cli_util.rs:2049-2083`
-/// @ v0.46.0), in its order: the offender's summary, why immutable commits exist, where to read
-/// more, and how many immutable commits the rewrite would touch (`count_estimate` of the
-/// immutable set within the targets' descendants, " or more" when inexact). Root gets none.
-///
-/// The root commit is reported as immutable by the CLI. `describe`/`abandon` guard it
-/// explicitly BEFORE calling this — see `mutate.rs` — so root keeps refusing with
-/// `InvalidInput` there, while `edit` (which needs no such guard) reports it here. Either
-/// way the call refuses and no op-log entry is written, which is the observable behavior
-/// NFR-R-2 pins.
+/// Ports `check_rewritable_expr` (`cli_util.rs:2719-2768` @ v0.48.0): intersect the immutable set
+/// with the targets, stream the result, and refuse on the FIRST element. The CLI takes `try_next`,
+/// never a list, so the refusal names one offender even when several are immutable. It carries the
+/// CLI's hints for a non-root offender, in its order: the offender's summary, why immutable commits
+/// exist, where to read more, and how many immutable commits the rewrite would touch
+/// (`count_estimate` of the immutable set within the targets' descendants, " or more" when
+/// inexact). The root commit, always in the set, gets none.
 ///
 /// The offender's summary is `templates.commit_summary` rendered over `repo` through `templates`
 /// ([`Templates::commit_summary`]).
@@ -144,7 +138,7 @@ pub(crate) fn check_rewritable(
     })
 }
 
-/// The CLI's hints for an immutable non-root offender (`cli_util.rs:2061-2083` @ v0.46.0).
+/// The CLI's hints for an immutable non-root offender (`cli_util.rs:2742-2763` @ v0.48.0).
 fn immutable_hints(
     repo: &dyn jj_lib::repo::Repo,
     immutable: &Arc<ResolvedRevsetExpression>,

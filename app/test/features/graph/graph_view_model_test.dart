@@ -17,6 +17,7 @@ import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../../helpers/fake_undo_timeline.dart' show testOperation;
+import '../../helpers/immutable_refusal.dart';
 import '../../helpers/recorded_fixture_layout.dart';
 import '../../helpers/scripted_graph_source.dart';
 import 'graph_harness.dart';
@@ -1214,12 +1215,8 @@ void main() {
     test('a refusal is published verbatim and reloads nothing; a stale refusal reloads into the stale state', () {
       fakeAsync((async) {
         final GraphViewModel model = start(async, actions: actions);
-        const refusal = ZanshinFfiException.withReport(
-          'jj.immutable',
-          'ctx',
-          precondition: null,
-          warnings: <ZanshinWarning>[ZanshinWarning(code: 'jj.identity_missing', message: 'w')],
-          hints: <String>['hint'],
+        final ZanshinFfiException refusal = immutableError(
+          warnings: const <ZanshinWarning>[ZanshinWarning(code: 'jj.identity_missing', message: 'w')],
         );
         actions.refuse = refusal;
         final GraphActionResult? result = run(async, model, const GraphEdit('c'));

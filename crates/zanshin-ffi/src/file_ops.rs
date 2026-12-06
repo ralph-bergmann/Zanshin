@@ -402,7 +402,8 @@ pub unsafe extern "C" fn zanshin_file_untrack(handle: u64, data: *const u8, len:
 ///   hints in `hints`), or `revsets.short-prefixes` fails to resolve.
 /// - `jj.revset_resolution_error` — no `revision` in a workspace without a working-copy commit
 ///   ("Workspace `<name>` doesn't have a working-copy commit").
-/// - `jj.immutable` — the revision is immutable (the root included); hints as for every rewrite.
+/// - `jj.immutable` — the revision is immutable (the root included); the CLI's sentence in
+///   `context`, hints as for every rewrite.
 /// - `jj.config_error` — the effective config no longer reads, or `immutable_heads()` does not
 ///   resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.
@@ -467,7 +468,7 @@ pub unsafe extern "C" fn zanshin_file_chmod(handle: u64, data: *const u8, len: u
 /// - `jj.revset_resolution_error` — no `revision` in a workspace without a working-copy commit
 ///   ("Workspace `<name>` doesn't have a working-copy commit").
 /// - `jj.immutable` — the revision is immutable (the root included), even when nothing would
-///   change; hints as for every rewrite.
+///   change; the CLI's sentence in `context`, hints as for every rewrite.
 /// - `jj.config_error` — the effective config no longer reads, `ui.conflict-marker-style` is not
 ///   a style name, or `immutable_heads()` does not resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.
@@ -519,7 +520,7 @@ pub unsafe extern "C" fn zanshin_file_edit(handle: u64, data: *const u8, len: us
 /// - `jj.revset_resolution_error` — no `revision` in a workspace without a working-copy commit
 ///   ("Workspace `<name>` doesn't have a working-copy commit").
 /// - `jj.immutable` — the revision is immutable (the root included), even when nothing would
-///   change; hints as for every rewrite.
+///   change; the CLI's sentence in `context`, hints as for every rewrite.
 /// - `jj.config_error` — the effective config no longer reads, or `immutable_heads()` does not
 ///   resolve.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.

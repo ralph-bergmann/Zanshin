@@ -116,7 +116,7 @@ void main() {
 
     test('throws ZanshinFfiException on an error envelope and ffi.unknown on a wrong payload', () {
       expect(
-        () => decodeSplitResultEnvelope(errorEnvelope('jj.immutable', 'abc')),
+        () => decodeSplitResultEnvelope(errorEnvelope('jj.immutable', 'Commit 1234567890ab is immutable')),
         throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.immutable')),
       );
       expect(() => decodeSplitResultEnvelope(wrongPayload()), _unknown);

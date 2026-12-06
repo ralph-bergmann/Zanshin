@@ -779,7 +779,7 @@ fn every_mutation_returns_change_not_found_for_a_bogus_id() {
 // ── crash-safety guards (Review: Edge Case Hunter) ──────────────────────────────────
 
 #[test]
-fn describe_root_commit_returns_invalid_input_not_a_panic() {
+fn describe_root_commit_returns_immutable_not_a_panic() {
     test_helpers::pin_test_env();
     let fx = extract_fixture("tiny-3-commits").unwrap();
     let layout = oracle_layout(&fx.path);
@@ -787,11 +787,11 @@ fn describe_root_commit_returns_invalid_input_not_a_panic() {
 
     let result = repo.describe(ChangeId(layout.root_change_id), "x");
 
-    assert!(matches!(result, Err(MutateError::InvalidInput { .. })));
+    assert!(matches!(result, Err(MutateError::Immutable { .. })));
 }
 
 #[test]
-fn abandon_root_commit_returns_invalid_input_not_a_panic() {
+fn abandon_root_commit_returns_immutable_not_a_panic() {
     test_helpers::pin_test_env();
     let fx = extract_fixture("tiny-3-commits").unwrap();
     let layout = oracle_layout(&fx.path);
@@ -799,7 +799,7 @@ fn abandon_root_commit_returns_invalid_input_not_a_panic() {
 
     let result = repo.abandon(&[ChangeId(layout.root_change_id)]);
 
-    assert!(matches!(result, Err(MutateError::InvalidInput { .. })));
+    assert!(matches!(result, Err(MutateError::Immutable { .. })));
 }
 
 /// The CLI's `DivergentChangeId` refusal (`lib/src/revset.rs:2938-2946` @ v0.46.0), never a guess.

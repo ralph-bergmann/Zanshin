@@ -37,6 +37,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/immutable_refusal.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import 'graph_harness.dart';
@@ -759,13 +760,8 @@ void main() {
         final toasts = ShellToasts();
         addTearDown(toasts.dispose);
         await pump(tester, toasts: toasts);
-        actions.refuse['jj abandon $_b'] = const ZanshinFfiException.withReport(
-          'jj.immutable',
-          'Commit ckmnvxoqpzzz is immutable',
-          precondition: null,
-          warnings: <ZanshinWarning>[],
-          hints: <String>['Immutable commits are used to protect shared history.'],
-        );
+        final ZanshinFfiException refusal = immutableError();
+        actions.refuse['jj abandon $_b'] = refusal;
         actions.noOp['jj abandon $_hid'] = 1;
         Future<void> abandon(String key) async {
           cards(tester).openMenu(key, Rect.fromCenter(center: tester.getCenter(card(key)), width: 18, height: 18));
@@ -781,7 +777,7 @@ void main() {
         expect(actions.ran.single, isA<GraphAbandon>().having((a) => a.ids, 'ids', <String>[_b]));
         expect(
           find.text(
-            'Commit ckmnvxoqpzzz is immutable\nImmutable commits are used to protect shared history.',
+            <String>['Commit 1234567890ab is immutable', ...refusal.hints].join('\n'),
             findRichText: true,
           ),
           findsOneWidget,

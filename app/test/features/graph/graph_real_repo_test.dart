@@ -7,7 +7,6 @@
 
 import 'dart:io';
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
@@ -36,6 +35,7 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/pinned_jj_config.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/toast_lines.dart';
 import '../../helpers/word_marks.dart';
 
 void main() {
@@ -362,6 +362,51 @@ void main() {
     await r.close();
   }, skip: unpinnedJjConfigSkip != null);
 
+  testWidgets("jj's refusal to edit an immutable change paints the CLI's sentence, then its hints, one per line", (
+    tester,
+  ) async {
+    final r = _ToastRepo(tester);
+    final (hidden: _, :String first, :String second) = await r.chain();
+    final String commit = (await tester.runAsync(() async {
+      await r.handle.tagSet(<String>['v1'], revision: second);
+      return (await r.handle.show(revset: first)).single.change.commitId;
+    }))!;
+
+    await tester.runAsync(() => r.model.run(GraphEdit(first)));
+    await r.ran();
+
+    expect(r.message.toPlainText().split('\n'), <String>[
+      'Commit ${commit.substring(0, 12)} is immutable',
+      'Could not modify commit: ${first.substring(0, 8)} ${commit.substring(0, 8)} (empty) first, described again',
+      'Immutable commits are used to protect shared history.',
+      'For more information, see:',
+      '      - https://docs.jj-vcs.dev/latest/config/#set-of-immutable-commits',
+      '      - `jj help -k config`, "Set of immutable commits"',
+      'This operation would rewrite 2 immutable commits.',
+    ]);
+    r.expectLinesPainted();
+    await r.close();
+  }, skip: unpinnedJjConfigSkip != null);
+
+  for (final (String verb, GraphAction Function(String root) action) in <(String, GraphAction Function(String))>[
+    ('edit', GraphEdit.new),
+    ('describe', (root) => GraphDescribe(root, 'x')),
+    ('abandon', (root) => GraphAbandon(<String>[root])),
+  ]) {
+    testWidgets("jj's refusal to $verb the root commit paints the CLI's sentence alone", (tester) async {
+      final r = _ToastRepo(tester);
+      await r.chain();
+      final String root = (await tester.runAsync(() => r.handle.show(revset: 'root()')))!.single.change.id;
+
+      await tester.runAsync(() => r.model.run(action(root)));
+      await r.ran();
+
+      expect(r.message.toPlainText(), 'The root commit 000000000000 is immutable');
+      r.expectLinesPainted();
+      await r.close();
+    });
+  }
+
   testWidgets(
     'an op restore to the current operation paints every line of a four-line op_summary, then "Nothing changed."',
     (tester) async {
@@ -566,26 +611,8 @@ class _ToastRepo {
     return leaves;
   }
 
-  /// Every line of [message] is painted inside the toast; the span's plain text alone does not show that.
-  void expectLinesPainted() {
-    final Finder toast = find.byType(ZsToast);
-    final Finder text = find.descendant(of: toast, matching: find.byType(RichText)).first;
-    final RenderParagraph paragraph = tester.renderObject(text);
-    expect(paragraph.didExceedMaxLines, isFalse);
-    final Rect pill = tester.getRect(toast);
-    var start = 0;
-    for (final String line in message.toPlainText().split('\n')) {
-      final List<TextBox> boxes = paragraph.getBoxesForSelection(
-        TextSelection(baseOffset: start, extentOffset: start + line.length),
-      );
-      expect(boxes, isNotEmpty, reason: line);
-      for (final box in boxes) {
-        final Rect painted = box.toRect().shift(tester.getTopLeft(text));
-        expect(pill.expandToInclude(painted), pill, reason: line);
-      }
-      start += line.length + 1;
-    }
-  }
+  /// Every line of [message] is painted inside the toast.
+  void expectLinesPainted() => expectToastLinesPainted(tester);
 
   Future<void> open() async {
     useShellWindow(tester);

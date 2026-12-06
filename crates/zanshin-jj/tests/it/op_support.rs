@@ -217,13 +217,6 @@ fn edit_root_commit_returns_immutable() {
     let mut repo = Repo::open(&fx.path).unwrap();
     let before_op = head_op_id(&mut repo);
 
-    // WHY this test exists: Story 9.1 deliberately CHANGED this shipped error code.
-    // `describe`/`abandon` guard the root commit explicitly (pre-empting jj-lib's internal
-    // `assert!`) and keep refusing it as `InvalidInput` — see `tests/it/mutate.rs`'s
-    // `describe_root_commit_returns_invalid_input_not_a_panic` and its `abandon` twin.
-    // `edit` needs no such guard (jj-lib is graceful about editing root), so the new
-    // immutability guard now catches root first and reports `Immutable` — which is what
-    // the jj CLI reports for `jj edit root()` (NFR-R-2).
     let err = repo
         .edit(ChangeId(layout.root_change_id))
         .expect_err("the root commit is immutable");
