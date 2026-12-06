@@ -21,34 +21,50 @@ deferred:
       New jj 0.48.0 setting `git.confirm-before-push` (always / never / on-multiple, default never) is not offered: the push flow has no confirm step and Zanshin does not read the setting.
     evidence: |-
       CHANGELOG 0.48.0 New features; cli/src/commands/git/push.rs:583-596 @ v0.48.0. Ticket scope item 4: listed for Ralph, not built.
+    resolved: >-
+      2026-12-06 — ticketed (Ralph): Story 15.1.
   - summary: >-
       Coloured graph lines (`graph line0`..`line11` labels) and the gap where graph lines cross are not offered.
     evidence: |-
       CHANGELOG 0.48.0; terminal rendering of `jj log`; the app draws its own graph. Ticket scope item 4.
+    resolved: >-
+      2026-12-06 — ticketed (Ralph): Stories 15.3 and 15.4, with a design round and a Settings page.
   - summary: >-
       `jj run --keep-changes` is not offered; Zanshin has no `run` verb.
     evidence: |-
       CHANGELOG 0.48.0 New features. Ticket scope item 4.
+    resolved: >-
+      2026-12-06 — decided (Ralph): not built for now.
   - summary: >-
       Template additions are not used anywhere yet: `with()`, branch-type-preserving `if()` / `try()`, `AnnotationLine.hunk_index()`, the detailed template's tag lines.
     evidence: |-
       CHANGELOG 0.48.0 New features; jj's template engine comes with the jj-cli bump, but no Zanshin surface reads these. Ticket scope item 4.
+    resolved: >-
+      2026-12-06 — decided (Ralph): not built for now.
   - summary: >-
       `workspace add`'s status line and hint when the default parents differ from the working copy's parents are not shown.
     evidence: |-
       cli/src/commands/workspace/add.rs:265-276 @ v0.48.0 writes them to `ui.status()` / `ui.hint_default()`: terminal chatter, no warning. The parents themselves are ported.
+    resolved: >-
+      2026-12-06 — decided (Ralph): not built for now.
   - summary: >-
       The clone's status line "Remote repository uses the {name} object format. Retrying with it." is not shown.
     evidence: |-
       cli/src/commands/git/clone.rs:290-294 @ v0.48.0 writes it to `ui.status()`; the retry itself is ported.
+    resolved: >-
+      2026-12-06 — decided (Ralph): not built for now.
   - summary: >-
       `jj gerrit upload` changes of 0.48.0 do not apply: Zanshin has no gerrit verb.
     evidence: |-
       CHANGELOG 0.48.0 Breaking changes and New features (gerrit upload set, signing).
+    resolved: >-
+      2026-12-06 — decided (Ralph): not built for now.
   - summary: >-
       `jj interdiff --from/--to` with revsets of several revisions (squashed first) is not offered: Zanshin's interdiff takes one revision per side.
     evidence: |-
       CHANGELOG 0.48.0 New features; cli/src/commands/interdiff.rs @ v0.48.0. A new capability, not a changed refusal on Zanshin's single-revision API.
+    resolved: >-
+      2026-12-06 — ticketed (Ralph): Story 15.2, backend now, a screen later.
 ---
 
 <intent-contract>
