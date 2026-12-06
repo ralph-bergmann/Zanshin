@@ -37,7 +37,8 @@ import 'zs_lerp_builder.dart';
 ///
 /// **Drag.** The width follows the pointer with no tween, rounded to whole points and clamped to [min] … [max] (the
 /// host passes the limit that keeps `--graph-min-w` of graph as [max]); [onChanged] runs per move, [onDragStart] and
-/// [onDragEnd] bracket the drag, and [onChangeEnd] runs once on release when the width changed. A double-click resets
+/// [onDragEnd] bracket the drag, and [onChangeEnd] runs once on release when the drag ran [onChanged], also back at
+/// its start (a host that stores the widths [onChanged] reports saves what it stored). A double-click resets
 /// to [defaultValue] itself (not clamped to [max]: the host limits what shows, the default is what is remembered) on
 /// `--dur-expand` (a jump under reduce motion, DS tokens/motion.css:70) on `--ease-glide` (Claude's proposal for the
 /// curve: the DS names none, and glide is its curve for what resizes).
@@ -194,6 +195,11 @@ class _EdgeDrag extends ChangeNotifier {
   var _dragX = 0.0;
   var _dragValue = 0.0;
 
+  /// Whether the drag ran `onChanged`: only then does it commit. A drag held at a limit, or one whose width only the
+  /// host changed, set nothing; one that moved commits even back at its start, because a squeezed width on screen is
+  /// not the host's remembered width, which the moves already replaced.
+  var _dragMoved = false;
+
   /// The width and its limits as last handed in.
   var _value = 0.0;
   var _min = 0.0;
@@ -253,7 +259,7 @@ class _EdgeDrag extends ChangeNotifier {
     // host's callbacks may set state, which the tree being torn down forbids.
     if (dragging) {
       final double value = this.value;
-      final ValueChanged<double>? changeEnd = value != _dragValue ? onChangeEnd : null;
+      final ValueChanged<double>? changeEnd = _dragMoved ? onChangeEnd : null;
       scheduleMicrotask(() {
         onDragEnd?.call();
         changeEnd?.call(value);
@@ -332,6 +338,7 @@ class _EdgeDrag extends ChangeNotifier {
     reset.stop();
     _dragX = details.globalPosition.dx;
     _dragValue = value;
+    _dragMoved = false;
     if (hasOverlay) {
       portal.show();
     }
@@ -351,7 +358,9 @@ class _EdgeDrag extends ChangeNotifier {
       // The travel in the edge's own units (a zoomed window scales them); both points through the current transform,
       // so the edge's own movement cancels out.
       final double travel = box.globalToLocal(details.globalPosition).dx - box.globalToLocal(Offset(_dragX, 0)).dx;
-      _report(clamp((_dragValue + travel * grow).roundToDouble()), onChanged);
+      if (_report(clamp((_dragValue + travel * grow).roundToDouble()), onChanged)) {
+        _dragMoved = true;
+      }
     }
   }
 
@@ -373,8 +382,7 @@ class _EdgeDrag extends ChangeNotifier {
     }
     notifyListeners();
     onDragEnd?.call();
-    // A drag that ends where it started (or stayed clamped at a limit) changed nothing the user set.
-    if (value != _dragValue) {
+    if (_dragMoved) {
       onChangeEnd?.call(value);
     }
   }
@@ -412,11 +420,14 @@ class _EdgeDrag extends ChangeNotifier {
     }
   }
 
-  void _report(double value, ValueChanged<double> onChanged) {
-    if (value != this.value) {
-      _reported = value;
-      onChanged(value);
+  /// Reports [value] when it differs from the width as last reported; whether it did.
+  bool _report(double value, ValueChanged<double> onChanged) {
+    if (value == this.value) {
+      return false;
     }
+    _reported = value;
+    onChanged(value);
+    return true;
   }
 }
 

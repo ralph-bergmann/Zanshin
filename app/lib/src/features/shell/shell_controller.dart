@@ -29,9 +29,10 @@ import 'shell_layout.dart';
 /// Each [layoutFor] hands its widths on screen and the side whose setter ran to the next layout, so a resize or a drag
 /// starts from what shows (see `ShellLayout`). Every setter call marks its side, also one with an unchanged value. The
 /// widths on screen are handed on only after a layout that showed a pinned panel beside the open inspector, or while
-/// the inspector is closed, so its exit keeps its width. Four cases start from the remembered widths instead: a new
-/// controller, an inspector that opens beside a pinned panel, a panel pinned beside the open inspector, and a panel
-/// that returns from a collapse (it comes back at its remembered width, and the inspector takes the rest).
+/// the inspector is closed or no panel is pinned, so their exits keep their widths. Four cases start from the
+/// remembered widths instead: a new controller, an inspector that opens beside a pinned panel, a panel pinned beside
+/// the open inspector, and a panel that returns from a collapse (it comes back at its remembered width, and the
+/// inspector takes the rest).
 ///
 /// The setters store whole points, and the commits report the stored value: a key step from a fractional width on
 /// screen would otherwise remember and save a fraction.
@@ -159,7 +160,7 @@ class ShellController extends ChangeNotifier {
       wasCollapsed: _collapsed,
       // A reopened inspector would otherwise start from its exit width while the panel grew back: each toggle would
       // move width to the panel.
-      shown: _bothShown || !inspectorOpen ? _shown : null,
+      shown: _bothShown || !inspectorOpen || _pinnedId == null ? _shown : null,
       resized: _resized,
     );
     _shown = (panel: layout.panelWidth, inspector: layout.inspectorWidth);

@@ -81,9 +81,38 @@ void main() {
     await _settleTaps(tester);
   });
 
-  testWidgets('a drag back to its start, a drag held at a limit and a key against a limit commit nothing', (
-    tester,
-  ) async {
+  testWidgets('a drag held at a limit commits nothing, even when the host changed the width under it', (tester) async {
+    final log = _Log();
+    await tester.pumpWidget(_edge(log, start: 280, max: 280));
+    final TestGesture drag = await tester.startGesture(tester.getCenter(_strip), kind: PointerDeviceKind.mouse);
+    await drag.moveBy(const Offset(40, 0));
+    await tester.pump();
+    await tester.pumpWidget(_edge(log, start: 260, max: 280));
+    await drag.up();
+    await tester.pump();
+    expect(log.changes, isEmpty);
+    expect(log.ends, isEmpty, reason: "the host's width is not the user's");
+    await _settleTaps(tester);
+  });
+
+  testWidgets('an edge removed mid-drag back at its start commits its width', (tester) async {
+    final log = _Log();
+    await tester.pumpWidget(_edge(log));
+    final TestGesture drag = await tester.startGesture(tester.getCenter(_strip), kind: PointerDeviceKind.mouse);
+    await drag.moveBy(const Offset(25, 0));
+    await tester.pump();
+    await drag.moveBy(const Offset(-25, 0));
+    await tester.pump();
+    await tester.pumpWidget(zsHost(const SizedBox(), overlay: true));
+    await tester.pump();
+    expect(log.ends, <double>[300]);
+    await drag.up();
+    await tester.pump();
+    await _settleTaps(tester);
+  });
+
+  testWidgets('a drag back to its start commits its width; a drag held at a limit and a key against a limit commit '
+      'nothing', (tester) async {
     final log = _Log();
     await tester.pumpWidget(_edge(log));
     TestGesture drag = await tester.startGesture(tester.getCenter(_strip), kind: PointerDeviceKind.mouse);
@@ -94,7 +123,7 @@ void main() {
     await drag.up();
     await tester.pump();
     expect(log.changes, <double>[320, 300]);
-    expect(log.ends, isEmpty, reason: 'it ended where it started');
+    expect(log.ends, <double>[300], reason: 'a host that stored the widths it reported gets the commit');
     await _settleTaps(tester);
 
     final held = _Log();

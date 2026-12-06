@@ -184,6 +184,13 @@ void main() {
     expect(_layout(1122, inspector: false).inspectorWidth, 460, reason: 'nothing shown yet');
   });
 
+  test('an unpinned panel keeps the width it showed, else its remembered one; the inspector takes its width alone', () {
+    final ShellLayout layout = _layout(1122, pinned: false, shown: (panel: 270, inspector: 420));
+    expect(layout.panelWidth, 270);
+    expect(layout.inspectorWidth, 460);
+    expect(_layout(1122, pinned: false).panelWidth, 300, reason: 'nothing shown yet');
+  });
+
   test('equal layouts are equal; toString shows the widths', () {
     expect(_layout(1192), _layout(1192));
     expect(_layout(1192).hashCode, _layout(1192).hashCode);

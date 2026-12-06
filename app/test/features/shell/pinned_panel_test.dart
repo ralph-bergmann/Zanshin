@@ -264,6 +264,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
   });
 
+  testWidgets('a drag on the squeezed panel edge that ends where it started commits the width it remembers', (
+    tester,
+  ) async {
+    final _Rig rig = await _pump(tester, window: const Size(1122, 900), inspector: true);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    expect(_panel(tester).width, 270);
+    final TestGesture drag = await tester.startGesture(tester.getCenter(_edge), kind: PointerDeviceKind.mouse);
+    await drag.moveBy(const Offset(20, 0));
+    await tester.pump();
+    await drag.moveBy(const Offset(-20, 0));
+    await tester.pump();
+    await drag.up();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(_panel(tester).width, 270);
+    expect(rig.controller.panelWidth, 270);
+    expect(rig.commits, <double>[270], reason: 'the saved width is the one in memory');
+  });
+
   testWidgets('with room a drag takes from the graph first, then from the other side', (tester) async {
     final _Rig rig = await _pump(tester, window: const Size(1300, 900), inspector: true);
     rig.controller.activate('bookmarks');
@@ -320,6 +339,71 @@ void main() {
     }
     expect(frames, greaterThan(1));
     expect(_panel(tester).width, 300);
+  });
+
+  testWidgets('an unpinning panel beside the inspector keeps its width in every frame of its exit', (tester) async {
+    final _Rig rig = await _pump(tester, window: const Size(1122, 900), inspector: true);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    expect(_panel(tester).width, 270);
+    await tester.tap(find.bySemanticsIdentifier('panel-close'));
+    await tester.pump();
+    expect(rig.controller.pinnedId, isNull);
+    var frames = 0;
+    while (find.byType(PinnedPanel).evaluate().isNotEmpty) {
+      expect(_panel(tester).width, 270, reason: 'frame $frames');
+      frames++;
+      // A rebuild in every frame: each layout of the exit must keep the width, not only the first.
+      await tester.pumpWidget(rig.shell(inspector: true), duration: const Duration(milliseconds: 16));
+    }
+    expect(frames, greaterThan(1));
+    expect(_inspectorWidth(tester), 460);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    expect(
+      _panel(tester).width,
+      270,
+      reason: 'pinned again, it starts from the remembered 300 / 460 and shares the room, not from the exit width',
+    );
+    expect(_inspectorWidth(tester), 420);
+  });
+
+  testWidgets('a panel squeezed by a narrow window and an unpinned flyout keep their widths in their exits', (
+    tester,
+  ) async {
+    Future<void> expectExit(
+      _Rig rig, {
+      required String identifier,
+      required double width,
+      required bool inspector,
+    }) async {
+      var frames = 0;
+      while (find.byType(PinnedPanel).evaluate().isNotEmpty) {
+        expect(_panel(tester, identifier: identifier).width, width, reason: '$identifier, frame $frames');
+        frames++;
+        await tester.pumpWidget(rig.shell(inspector: inspector), duration: const Duration(milliseconds: 16));
+      }
+      expect(frames, greaterThan(1));
+    }
+
+    final _Rig narrow = await _pump(tester, window: const Size(700, 900));
+    narrow.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    expect(_panel(tester).width, 700 - 88 - 12 - 320);
+    await tester.tap(find.bySemanticsIdentifier('panel-close'));
+    await tester.pump();
+    await expectExit(narrow, identifier: 'panel', width: 700 - 88 - 12 - 320, inspector: false);
+
+    final _Rig flyout = await _pump(tester, window: const Size(1000, 900), inspector: true);
+    flyout.controller
+      ..panelWidth = 900
+      ..activate('undo');
+    await tester.pumpAndSettle();
+    expect(_panel(tester, identifier: 'flyout').width, 1000 - 88 - 12 - 320);
+    flyout.controller.activate('undo');
+    await tester.pump();
+    expect(flyout.controller.pinnedId, isNull);
+    await expectExit(flyout, identifier: 'flyout', width: 1000 - 88 - 12 - 320, inspector: true);
   });
 
   testWidgets('a new window starts from the remembered widths and shares the room in proportion', (tester) async {

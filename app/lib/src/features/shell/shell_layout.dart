@@ -38,8 +38,9 @@ import 'graph_insets.dart';
 /// With 300 / 460, pinned, the inspector open: 1192 both fit; at 1122 270 / 420; at 1052 240 / 380; below 1052 the
 /// panel collapses; widening, it returns at 1112 at 300 beside an inspector of 380.
 ///
-/// **Closing inspector.** While a panel is pinned, a closed inspector keeps the width it showed last, so its exit
-/// does not jump.
+/// **Closing inspector, unpinning panel.** While a panel is pinned, a closed inspector keeps the width it showed last;
+/// an unpinned panel keeps the width it showed last; so their exits do not jump. The island that stays takes its own
+/// width at once.
 ///
 /// **Limits.** A drag stops where 320 px of graph would remain, the other side counted at its minimum while both
 /// show: the panel at max(240, W − 88 − 404 − 320), the inspector at max(380, W − 88 − 240 − 24 − 320); otherwise
@@ -147,7 +148,8 @@ class ShellLayout {
     // The inspector without a pinned panel beside it: everything left of it but the rail and 320 of graph.
     final double alone = math.min(ri, math.max(metrics.inspectorWMin, w - metrics.chromeLeft - _inspectorGap - graph));
     if (!pinned) {
-      return (collapsed: false, panel: rp, inspector: alone);
+      // An unpinning panel exits at the width it showed.
+      return (collapsed: false, panel: shown?.panel ?? rp, inspector: alone);
     }
     double need(double panel, double right) => railSide + panel + right + graph;
     final double minRight = inspectorOpen ? metrics.inspectorWMin + _inspectorGap : withoutInspector;
@@ -225,7 +227,8 @@ class ShellLayout {
     return (panel: panel + panelRoom * t, inspector: inspector + inspectorRoom * t);
   }
 
-  /// The pinned panel's effective width (its remembered width, clamped, while it is not pinned).
+  /// The pinned panel's effective width. While no panel is pinned, the width it showed last, else its remembered
+  /// width, clamped: only the exiting panel reads it then.
   final double panelWidth;
 
   /// The inspector's effective width.
