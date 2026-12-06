@@ -21,6 +21,8 @@ deferred:
     evidence: 'Widget witnesses in `app/test/features/graph/graph_inspector_test.dart` (group "Story 10.54: the parent id is a link with a peek") read each `inspector-parent-$i` control: link or plain muted text with its tooltip.'
   - summary: '`GraphViewModel.showGap` (`app/lib/src/features/graph/graph_view_model.dart`, the `hidden` list) still looks a `show` parent up by its change id with `old.indexOfKey(parent)`: a hidden parent whose change has another, shown commit is left out of `keepOpenKeys` and the reveal falls back to the gap''s child. Out of scope here (Never: other places that look a parent up by its change id); the fix is `old.indexOfCommitId(parentCommitIds[i])`, keeping the key for the reveal.'
     evidence: 'Found while correcting the `ScriptedGraphSource.parentsOf` stand-in its tests use (`graph_view_model_test.dart` "Show in all()" group); its parents there are keys equal to change and commit ids, so no test sees it.'
+    resolved: >-
+      2026-12-06 — fixed (plan-14-48-closing-run, commit aaacc62d): showGap finds hidden parents by commit id, as the callout does; a rewritten parent is listed alike, though jj's all() holds no hidden commit to reveal.
   - summary: >-
       The widgetbook stand-ins answer `show` from the layout's edges: a Missing parent drops out and an indirect
       edge names the nearest shown ancestor, so the catalogue cannot show a hidden parent (this story's case) for
@@ -31,6 +33,8 @@ deferred:
     location: >-
       app/widgetbook/graph/fake_graph_source.dart
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (plan-14-48-closing-run, commit aaacc62d): the catalogue inspector stand-in (_DemoDetails.show) reads jj show's real parents; the fakeShowParents claim was false, and the divergent/rewritten case is rejected (no recording has one).
   - summary: >-
       Question for Ralph: the absent row of a hidden parent whose change has another commit on screen shows and
       copies the change id, which names the shown commit; should that row offer Copy commit id (or name the commit
