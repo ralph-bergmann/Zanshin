@@ -2908,6 +2908,12 @@ abstract class AppLocalizations {
   /// **'Nothing undone — another operation came after it'**
   String get toastNothingUndone;
 
+  /// Warn toast when a confirmed delete or rename could not run; reason says why (another action runs, or the working copy is stale).
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing ran — {reason}'**
+  String toastNothingRan(String reason);
+
   /// Toast when Redo found that another program's jj operation came after Zanshin's undo.
   ///
   /// In en, this message translates to:
@@ -3585,6 +3591,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'diverged from {other}'**
   String bookmarksStateDiverged(String other);
+
+  /// Bookmark row state, long: it points elsewhere than other, and jj gives no commit counts (always so for tags); jj log marks it with *.
+  ///
+  /// In en, this message translates to:
+  /// **'differs from {other}'**
+  String bookmarksStateDiffers(String other);
 
   /// Bookmark row state, long: a local bookmark whose tracked remote bookmark is not created yet.
   ///

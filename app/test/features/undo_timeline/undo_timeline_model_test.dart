@@ -115,6 +115,30 @@ void main() {
     });
   });
 
+  test('a failure after a stale read replaces stale with its error, whatever kind it is', () {
+    fakeAsync((async) {
+      final source = _ThrowingSource(log(3))..refuse = const ZanshinFfiException('jj.stale_working_copy');
+      final model = UndoTimelineModel(source, clock: () => now);
+      async.flushMicrotasks();
+      expect(model.stale, isTrue);
+      source
+        ..refuse = const ZanshinFfiException('jj.io_error', 'disk full')
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      async.flushMicrotasks();
+      expect((model.stale, model.error?.code), (false, 'jj.io_error'));
+      source
+        ..refuse = const ZanshinFfiException('jj.stale_working_copy')
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      async.flushMicrotasks();
+      source
+        ..fail = true
+        ..emit(const WorkingCopyHeartbeatEvent(0, <String>[]));
+      async.flushMicrotasks();
+      expect((model.stale, model.error?.code), (false, 'ffi.unknown'));
+      model.dispose();
+    });
+  });
+
   test('a failure that is not jj\'s refusal keeps the rows, clears loading and sets an error', () {
     fakeAsync((async) {
       final source = _ThrowingSource(log(3));
@@ -168,6 +192,71 @@ void main() {
         GraphLoggedOperation.of(testOperation(0, now: now, description: 'line one\nline two')).command,
         'line one',
       );
+      model.dispose();
+    });
+  });
+
+  test('an undo head whose target lies beyond the page: the target and its parent are read once by id', () {
+    fakeAsync((async) {
+      final Operation undo = testOperation(0, now: now, description: 'undo: restore to operation ${opId(60)}');
+      final source = FakeTimelineSource(<Operation>[undo, ...log(70).skip(1)]);
+      final model = UndoTimelineModel(source, clock: () => now);
+      async.flushMicrotasks();
+      expect(model.operations, hasLength(50));
+      expect(model.undoTarget(undo).id, opId(60), reason: 'jj undo takes back what the undo restored to');
+      expect(source.reads, <String>[opId(60), opId(61)]);
+      expect(model.headOnRoot, isFalse);
+      source.emit(const OpHeadsChangedEvent(0, <String>[]));
+      async.flushMicrotasks();
+      expect(source.reads, hasLength(2), reason: 'once per head');
+
+      // The target sits on the root, beyond the page: the kept root-parent guard applies to it.
+      source
+        ..operations = <Operation>[undo, ...log(60).skip(1), testOperation(60, now: now, parent: rootOpId), testRoot()]
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      async.flushMicrotasks();
+      expect(model.headOnRoot, isFalse, reason: 'the same head is not read again');
+      final Operation undoAgain = testOperation(100, now: now, description: 'undo: restore to operation ${opId(60)}');
+      source
+        ..operations = <Operation>[undoAgain, ...source.operations.skip(1)]
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      async.flushMicrotasks();
+      expect(model.undoTarget(undoAgain).id, opId(60));
+      expect(model.headOnRoot, isTrue);
+      model.dispose();
+    });
+  });
+
+  test('a failed read of the target beyond the page keeps the head as the fallback', () {
+    fakeAsync((async) {
+      final Operation undo = testOperation(0, now: now, description: 'undo: restore to operation ${opId(60)}');
+      final source = _ThrowingSource(<Operation>[undo, ...log(70).skip(1)])..failReads = true;
+      final model = UndoTimelineModel(source, clock: () => now);
+      async.flushMicrotasks();
+      expect(model.undoTarget(undo), same(undo));
+      expect(model.error, isNull, reason: 'the rows read fine');
+      model.dispose();
+    });
+  });
+
+  test('a failed read of the parent keeps nothing of the target; the next read of the log tries again', () {
+    fakeAsync((async) {
+      final Operation undo = testOperation(0, now: now, description: 'undo: restore to operation ${opId(60)}');
+      final source = _ThrowingSource(<Operation>[
+        undo,
+        ...log(60).skip(1),
+        testOperation(60, now: now, parent: rootOpId),
+        testRoot(),
+      ])..failIds.add(rootOpId);
+      final model = UndoTimelineModel(source, clock: () => now);
+      async.flushMicrotasks();
+      expect(model.undoTarget(undo), same(undo), reason: 'no partial read: the head stays the fallback');
+      source
+        ..failIds.clear()
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      async.flushMicrotasks();
+      expect(model.undoTarget(undo).id, opId(60));
+      expect(model.headOnRoot, isTrue, reason: 'read again, the parent is the root');
       model.dispose();
     });
   });
@@ -248,7 +337,13 @@ void main() {
 class _ThrowingSource extends FakeTimelineSource {
   _ThrowingSource(super.operations);
 
+  /// The ids whose read is refused.
+  final failIds = <String>{};
+
   var fail = false;
+
+  /// While set, a read by id is refused.
+  var failReads = false;
 
   @override
   Future<List<Operation>> opLog({required int limit}) {
@@ -256,5 +351,13 @@ class _ThrowingSource extends FakeTimelineSource {
       throw RepoHandleClosedError();
     }
     return super.opLog(limit: limit);
+  }
+
+  @override
+  Future<Operation> operation(String id) {
+    if (failReads || failIds.contains(id)) {
+      throw const ZanshinFfiException('jj.io_error', 'disk full');
+    }
+    return super.operation(id);
   }
 }

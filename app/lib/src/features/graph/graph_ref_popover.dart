@@ -174,24 +174,26 @@ class _GraphRefPopoverState extends State<GraphRefPopover> {
       ),
       child: IgnorePointer(
         ignoring: closing,
-        child: TapRegion(
-          onTapOutside: (_) => closing ? null : popover.onCancel(),
-          child: FocusScope(
-            node: _popover.scope,
-            onKeyEvent: (node, event) => _popover.onKey(event, closing: closing, onCancel: popover.onCancel),
-            child: Semantics(
-              container: true,
-              explicitChildNodes: true,
-              scopesRoute: true,
-              namesRoute: true,
-              label: popover.title,
-              identifier: popover.identifier,
-              onDismiss: closing ? null : popover.onCancel,
-              child: ZsSurfaceTransition(
-                motion: ZsSurfaceMotion.popover,
-                closing: closing,
-                onClosed: popover.onClosed,
-                child: _Card(popover: popover),
+        child: ZsOverlayTapRegion(
+          child: TapRegion(
+            onTapOutside: (_) => closing ? null : popover.onCancel(),
+            child: FocusScope(
+              node: _popover.scope,
+              onKeyEvent: (node, event) => _popover.onKey(event, closing: closing, onCancel: popover.onCancel),
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                scopesRoute: true,
+                namesRoute: true,
+                label: popover.title,
+                identifier: popover.identifier,
+                onDismiss: closing ? null : popover.onCancel,
+                child: ZsSurfaceTransition(
+                  motion: ZsSurfaceMotion.popover,
+                  closing: closing,
+                  onClosed: popover.onClosed,
+                  child: _Card(popover: popover),
+                ),
               ),
             ),
           ),

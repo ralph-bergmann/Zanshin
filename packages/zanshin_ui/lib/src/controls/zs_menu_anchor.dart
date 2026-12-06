@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import 'zs_control.dart';
 import 'zs_menu_panel.dart';
+import 'zs_overlay_tap_region.dart';
 
 /// Builds a menu's anchor, typically a button that calls `controller.open`.
 typedef ZsMenuAnchorBuilder = Widget Function(BuildContext context, ZsMenuController controller);
@@ -426,26 +427,28 @@ class _MenuAnchorOverlay extends StatelessWidget {
       overlayBuilder: (context, info) => Positioned.fill(
         child: CustomSingleChildLayout(
           delegate: _MenuLayout(anchor: info.anchorRect, position: info.position),
-          child: TapRegion(
-            groupId: info.tapRegionGroupId,
-            // A root anchor closes only its submenus on an outside tap; the menu closes itself. A click in the anchor's
-            // own area is consumed, so the opener gets focus back there (a list keeps taking its keys).
-            onTapOutside: (event) => controller._close(refocus: info.anchorRect.contains(event.position)),
-            child: Semantics(
-              identifier: anchor.identifier,
-              child: ZsMenuPanel(
-                entries: anchor.entries,
-                subject: anchor.subject,
-                semanticLabel: anchor.semanticLabel,
-                headLeading: anchor.headLeading,
-                blink: anchor.blink,
-                minWidth: anchor.width ?? ZsMenuPanel.defaultMinWidth,
-                maxWidth: anchor.width ?? anchor.maxWidth,
-                cmdMaxWidth: anchor.cmdMaxWidth,
-                closing: controller._closing,
-                onClosed: controller._exited,
-                onActivated: controller._activated,
-                onDismiss: controller._dismiss,
+          child: ZsOverlayTapRegion(
+            child: TapRegion(
+              groupId: info.tapRegionGroupId,
+              // A root anchor closes only its submenus on an outside tap; the menu closes itself. A click in the
+              // anchor's own area is consumed, so the opener gets focus back there (a list keeps taking its keys).
+              onTapOutside: (event) => controller._close(refocus: info.anchorRect.contains(event.position)),
+              child: Semantics(
+                identifier: anchor.identifier,
+                child: ZsMenuPanel(
+                  entries: anchor.entries,
+                  subject: anchor.subject,
+                  semanticLabel: anchor.semanticLabel,
+                  headLeading: anchor.headLeading,
+                  blink: anchor.blink,
+                  minWidth: anchor.width ?? ZsMenuPanel.defaultMinWidth,
+                  maxWidth: anchor.width ?? anchor.maxWidth,
+                  cmdMaxWidth: anchor.cmdMaxWidth,
+                  closing: controller._closing,
+                  onClosed: controller._exited,
+                  onActivated: controller._activated,
+                  onDismiss: controller._dismiss,
+                ),
               ),
             ),
           ),

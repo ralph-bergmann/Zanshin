@@ -51,6 +51,10 @@ class UndoTimelineModel extends ChangeNotifier {
   var _queued = false;
   var _disposed = false;
 
+  /// The head whose undo target beyond the page was read, and what that read found.
+  String? _beyondHead;
+  var _beyond = const <String, Operation>{};
+
   /// The newest operations, newest first; the first is the current operation.
   List<Operation> get operations => _operations;
 
@@ -74,11 +78,12 @@ class UndoTimelineModel extends ChangeNotifier {
       return true;
     }
     final Operation target = undoTarget(head);
-    return target.rootOp || _operations.any((op) => op.rootOp && target.parentIds.contains(op.id));
+    return target.rootOp || target.parentIds.any((id) => _byId(id)?.rootOp ?? false);
   }
 
   /// The operation `jj undo` takes back while [head] is current (`cli/src/commands/undo.rs:106-118` @ v0.46.0): an
-  /// undo-operation's own target, else [head]; [head] when the target is not among [operations].
+  /// undo-operation's own target, else [head]. A target beyond [operations] is read once by id; [head] stands in until
+  /// that read lands, and when it fails.
   Operation undoTarget(Operation head) => _restoredBy(head, _undoPrefix) ?? head;
 
   /// The operation `jj redo` brings back while [head] is current (`cli/src/commands/redo.rs:108-129` @ v0.46.0), or
@@ -124,7 +129,42 @@ class UndoTimelineModel extends ChangeNotifier {
         return operation;
       }
     }
-    return null;
+    return _beyond[id];
+  }
+
+  /// Reads the undo target of the head [head] and its parent when [operations] lacks them, once per head; a failed read
+  /// keeps nothing (the head stays the fallback) and is tried again at the next read of the log.
+  Future<void> _readBeyondPage(Operation head) async {
+    if (head.id == _beyondHead) {
+      return;
+    }
+    _beyondHead = head.id;
+    _beyond = const <String, Operation>{};
+    final String description = head.description;
+    if (!description.startsWith(_undoPrefix)) {
+      return;
+    }
+    final read = <String, Operation>{};
+    try {
+      final String targetId = description.substring(_undoPrefix.length).trim();
+      final Operation target = _byId(targetId) ?? (read[targetId] = await _source.operation(targetId));
+      if (target.parentIds.firstOrNull case final String parent when _byId(parent) == null) {
+        read[parent] = await _source.operation(parent);
+      }
+    } on Object catch (error) {
+      // A partial read would hide a root parent from the guard.
+      read.clear();
+      if (_beyondHead == head.id) {
+        _beyondHead = null;
+      }
+      // The read is unawaited, so it is logged here: jj's refusal by its code, anything else (a closed handle) by type.
+      _log.warning('reading the undo target failed: ${error is ZanshinFfiException ? error.code : error.runtimeType}');
+    }
+    if (_disposed || read.isEmpty || _beyondHead != head.id) {
+      return;
+    }
+    _beyond = read;
+    notifyListeners();
   }
 
   void _event(RepoEvent event) {
@@ -154,17 +194,17 @@ class UndoTimelineModel extends ChangeNotifier {
       _limit = limit;
       _stale = false;
       _error = null;
+      if (operations.firstOrNull case final Operation head) {
+        unawaited(_readBeyondPage(head));
+      }
     } on ZanshinFfiException catch (error) {
       _wanted = _limit;
-      if (isStale(error)) {
-        _stale = true;
-        _error = null;
-      } else {
-        _error = error;
-      }
+      _stale = isStale(error);
+      _error = _stale ? null : error;
     } catch (error) {
       // Not jj's refusal (a closed handle): the read is unawaited, so it is logged here and the rows stay.
       _wanted = _limit;
+      _stale = false;
       _error = ZanshinFfiException('ffi.unknown', '$error');
       _log.warning('reading the op log failed: ${error.runtimeType}');
     } finally {
@@ -191,6 +231,9 @@ abstract interface class UndoTimelineSource {
 
   /// The [limit] newest operations, newest first (`jj op log -n <limit>`, which snapshots first).
   Future<List<Operation>> opLog({required int limit});
+
+  /// The operation [id] (`jj op show <id>`), at any depth of the log.
+  Future<Operation> operation(String id);
 }
 
 /// [UndoTimelineSource] over an open [ProjectRepo].
@@ -205,6 +248,11 @@ class RepoUndoTimelineSource implements UndoTimelineSource {
 
   @override
   Future<List<Operation>> opLog({required int limit}) => _repo.handle.opLog(limit: limit);
+
+  @override
+  Future<Operation> operation(String id) async =>
+      // `none()` keeps the operation's commit diff empty: only the operation is wanted.
+      (await _repo.handle.opShow(operation: id, showChangesIn: 'none()')).operation; // l10n-ignore: jj revset
 }
 
 // `UNDO_OP_DESC_PREFIX` / `REDO_OP_DESC_PREFIX`, `../jj` v0.46.0 cli/src/commands/{undo,redo}.rs.

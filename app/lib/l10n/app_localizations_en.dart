@@ -2079,6 +2079,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toastNothingUndone => 'Nothing undone — another operation came after it';
 
   @override
+  String toastNothingRan(String reason) {
+    return 'Nothing ran — $reason';
+  }
+
+  @override
   String get toastNothingRedone => 'Nothing redone — another operation came after it';
 
   @override
@@ -2509,6 +2514,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String bookmarksStateDiverged(String other) {
     return 'diverged from $other';
+  }
+
+  @override
+  String bookmarksStateDiffers(String other) {
+    return 'differs from $other';
   }
 
   @override

@@ -11,8 +11,8 @@ const ZK_RAIL = [
   { id: "undo", label: "Undo Timeline", icon: "undo" },
 ];
 const ZK_STATUS = { clean: "var(--proj-clean)", dirty: "var(--proj-dirty)", ahead: "var(--proj-ahead)", behind: "var(--proj-behind)", diverged: "var(--proj-diverged)", conflict: "var(--proj-conflict)", missing: "var(--proj-missing)", syncing: "var(--proj-syncing)", stale: "var(--proj-stale)" };
-const ZK_BM_STATE = { synced: "in sync with origin", ahead: "ahead of origin", behind: "behind origin", local: "local only", remote: "remote only", diverged: "diverged from origin" };
-const zkBmShort = (b) => b.state === "ahead" ? "↑" + (b.ahead || 1) : b.state === "synced" ? "✓" : b.state === "diverged" ? "↕" : b.state === "behind" ? "↓" : b.state;
+const ZK_BM_STATE = { synced: "in sync with origin", ahead: "ahead of origin", behind: "behind origin", local: "local only", remote: "remote only", diverged: "diverged from origin", differs: "differs from origin" };
+const zkBmShort = (b) => b.state === "ahead" ? "↑" + (b.ahead || 1) : b.state === "synced" ? "✓" : b.state === "diverged" ? "↕" : b.state === "differs" ? "*" : b.state === "behind" ? "↓" : b.state;
 
 // motion tokens in ms (tokens/motion.css) — the kit reads them so its timers never drift from the system
 const zkMs = (name, fallback) => { const n = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)); return isNaN(n) ? fallback : n; };

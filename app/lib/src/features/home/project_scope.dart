@@ -338,10 +338,11 @@ class ProjectModule {
   );
 
   /// Provides the one delete flow of bookmarks and tags: the verbs through [model], the "now" choice's push through
-  /// [sync].
+  /// [sync], a confirm that cannot run in [toasts].
   @provides
   @singleton
-  RefDeleteFlow refDelete(GraphViewModel model, SyncModel sync) => RefDeleteFlow(graph: model, push: sync.pushNow);
+  RefDeleteFlow refDelete(GraphViewModel model, SyncModel sync, ShellToasts toasts) =>
+      RefDeleteFlow(graph: model, push: sync.pushNow, toasts: toasts);
 
   /// Provides the rail's bookmark list, its picks going through [search].
   @provides

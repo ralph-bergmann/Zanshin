@@ -1329,6 +1329,11 @@
   "@toastRetry": {"description": "Toast button that runs the failed jj command again."},
   "toastNothingUndone": "Nothing undone — another operation came after it",
   "@toastNothingUndone": {"description": "Toast when Undo found that another program's jj operation came after Zanshin's."},
+  "toastNothingRan": "Nothing ran — {reason}",
+  "@toastNothingRan": {
+    "description": "Warn toast when a confirmed delete or rename could not run; reason says why (another action runs, or the working copy is stale).",
+    "placeholders": {"reason": {"type": "String"}}
+  },
   "toastNothingRedone": "Nothing redone — another operation came after it",
   "@toastNothingRedone": {"description": "Toast when Redo found that another program's jj operation came after Zanshin's undo."},
   "toastStaleUpdateFailed": "Updating the working copy failed — {reason}",
@@ -1701,6 +1706,11 @@
   "bookmarksStateDiverged": "diverged from {other}",
   "@bookmarksStateDiverged": {
     "description": "Bookmark row state, long: both it and other have commits the other lacks.",
+    "placeholders": {"other": {"type": "String", "example": "origin"}}
+  },
+  "bookmarksStateDiffers": "differs from {other}",
+  "@bookmarksStateDiffers": {
+    "description": "Bookmark row state, long: it points elsewhere than other, and jj gives no commit counts (always so for tags); jj log marks it with *.",
     "placeholders": {"other": {"type": "String", "example": "origin"}}
   },
   "bookmarksStateNotPushed": "not on {other} yet",

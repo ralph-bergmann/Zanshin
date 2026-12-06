@@ -253,15 +253,14 @@ class ListModel extends ChangeNotifier {
       _stale = false;
       _error = null;
     } on ZanshinFfiException catch (error) {
-      if (isStale(error)) {
-        _stale = true;
-        _error = null;
-      } else {
-        _error = error;
+      _stale = isStale(error);
+      _error = _stale ? null : error;
+      if (!_stale) {
         _log.warning('reading the ${kind.name}s failed: ${error.code}');
       }
     } catch (error) {
       // Not jj's refusal (a closed handle): the read is unawaited, so it is logged here and the rows stay.
+      _stale = false;
       _error = ZanshinFfiException('ffi.unknown', '$error');
       _log.warning('reading the bookmarks failed: ${error.runtimeType}');
     } finally {
@@ -492,6 +491,9 @@ enum BookmarkRowState {
 
   /// "↕": both have commits the other lacks.
   diverged,
+
+  /// "*" (jj log's mark for a ref not in sync): the targets differ, with no commit counts on either side.
+  differs,
 
   /// "↑": a local bookmark whose tracked remote bookmark is not created yet.
   notPushed,
@@ -739,18 +741,18 @@ class _Folder {
 }) {
   final bool more = (up?.lower ?? 0) > 0;
   final bool less = (down?.lower ?? 0) > 0;
-  if (more && !less) {
-    return (BookmarkRowState.ahead, _count(up!), other);
-  }
-  if (less && !more) {
-    return (BookmarkRowState.behind, _count(down!), other);
-  }
-  return (BookmarkRowState.diverged, null, other);
+  return switch ((more, less)) {
+    (true, false) => (BookmarkRowState.ahead, _count(up!), other),
+    (false, true) => (BookmarkRowState.behind, _count(down!), other),
+    (true, true) => (BookmarkRowState.diverged, null, other),
+    // jj gives no counts (a tag) or none on either side: the targets only differ.
+    (false, false) => (BookmarkRowState.differs, null, other),
+  };
 }
 
 String _count(RefDistance distance) => distance.upper == null ? '${distance.lower}+' : '${distance.lower}';
 
-/// [bookmarkRowState] of the local [bookmark], compared with its tracked remote among [rows].
+/// [bookmarkRowState] of the local [bookmark], compared with its first tracked remote among [rows] that is out of sync.
 (BookmarkRowState, String?, String?) _localRowState(Bookmark bookmark, List<Bookmark> rows, {required bool divergent}) {
   final String name = bookmark.name;
   if (bookmark.target == null) {
@@ -762,16 +764,18 @@ String _count(RefDistance distance) => distance.upper == null ? '${distance.lowe
   if (divergent) {
     return (BookmarkRowState.divergent, null, null);
   }
-  final Bookmark? tracked = rows
+  final List<Bookmark> trackedRemotes = rows
       .where((r) => r.name == name && r.kind is RemoteBookmark && (r.kind as RemoteBookmark).tracked)
-      .firstOrNull;
-  if (tracked == null) {
+      .toList();
+  if (trackedRemotes.isEmpty) {
     return (BookmarkRowState.local, null, null);
   }
-  final remote = tracked.kind as RemoteBookmark;
-  if (bookmark.synced) {
-    return (BookmarkRowState.synced, null, remote.remoteName);
+  // jj's local `synced` holds only when every tracked remote is in sync: the first one that is not tells the state.
+  final Bookmark? tracked = bookmark.synced ? null : trackedRemotes.where((r) => !r.synced).firstOrNull;
+  if (tracked == null) {
+    return (BookmarkRowState.synced, null, (trackedRemotes.first.kind as RemoteBookmark).remoteName);
   }
+  final remote = tracked.kind as RemoteBookmark;
   if (tracked.target == null) {
     return (BookmarkRowState.notPushed, null, remote.remoteName);
   }

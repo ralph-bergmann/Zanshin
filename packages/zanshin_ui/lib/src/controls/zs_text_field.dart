@@ -21,6 +21,7 @@ import 'zs_field_list_row.dart';
 import 'zs_lerp_builder.dart';
 import 'zs_menu_anchor.dart';
 import 'zs_menu_panel.dart';
+import 'zs_overlay_tap_region.dart';
 import 'zs_tooltip.dart';
 
 /// The inset text field (DS components/forms/TextField.{d.ts,jsx,prompt.md}; forms.css:91-109): material_ui's
@@ -273,12 +274,15 @@ Widget zsTextContextMenu(BuildContext context, EditableTextState state, UndoHist
     // offset), as material's desktop toolbar relies on.
     CustomSingleChildLayout(
       delegate: _AtPointLayout(state.contextMenuAnchors.primaryAnchor),
-      child: TextFieldTapRegion(
-        child: ZsMenuPanel(
-          entries: _textMenuEntries(state, undo, zsStrings(context)),
-          takeFocus: false,
-          onActivated: (item) => item.onSelected?.call(),
-          onDismiss: state.hideToolbar,
+      child: ZsOverlayTapRegion(
+        from: state.context,
+        child: TextFieldTapRegion(
+          child: ZsMenuPanel(
+            entries: _textMenuEntries(state, undo, zsStrings(context)),
+            takeFocus: false,
+            onActivated: (item) => item.onSelected?.call(),
+            onDismiss: state.hideToolbar,
+          ),
         ),
       ),
     );

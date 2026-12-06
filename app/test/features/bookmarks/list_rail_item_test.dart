@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +21,7 @@ import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/pinned_panel.dart';
 import 'package:zanshin/src/features/shell/rail_preview.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -161,6 +165,39 @@ void main() {
         reason: 'one folder deeper',
       );
     });
+  });
+
+  testWidgets('two tracked remotes: the row compares with the one out of sync; unknown distances show *', (
+    tester,
+  ) async {
+    const zero = RefDistance(lower: 0, upper: 0);
+    await withPanel(
+      tester,
+      <Bookmark>[
+        localRow('main', 'k1', synced: false),
+        remoteRow('main', 'origin', 'k1', ahead: zero, behind: zero),
+        remoteRow('main', 'upstream', 'k0', synced: false, ahead: zero, behind: const RefDistance(lower: 2, upper: 2)),
+        localRow('topic', 'k2', synced: false),
+        remoteRow('topic', 'origin', 'k0', synced: false),
+      ],
+      (rig) async {
+        expect(_stateOf(tester, 'main'), '↑2');
+        expect(tester.getSemantics(_row(0)).label, 'main — ahead of upstream by 2');
+        expect(_stateOf(tester, 'topic'), '*');
+        expect(tester.getSemantics(_row(3)).label, 'topic — differs from origin');
+      },
+    );
+    await withPanel(
+      tester,
+      <Bookmark>[localRow('v1', 'k1', synced: false), remoteRow('v1', 'origin', 'k2', synced: false)],
+      kind: RefKind.tag,
+      (rig) async {
+        expect(_stateOf(tester, 'v1'), '*');
+        expect(tester.getSemantics(_row(0, kind: 'tag')).label, 'v1 — differs from origin');
+        expect(_stateOf(tester, 'v1@origin'), '*');
+        expect(tester.getSemantics(_row(1, kind: 'tag')).label, 'v1@origin — differs from v1');
+      },
+    );
   });
 
   testWidgets('a folder toggles on click, ↩ and Space; its leaves hide while it is folded', (tester) async {
@@ -348,6 +385,24 @@ void main() {
     });
   });
 
+  testWidgets('a failed read after a stale one shows its error instead of "Working copy is stale"', (tester) async {
+    await withPanel(tester, _rows(), (rig) async {
+      rig.source.error = staleError('stale');
+      rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op2');
+      rig.graph.reload();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(strings.staleTitle), findsOneWidget);
+      rig.source.error = const ZanshinFfiException('jj.io_error', 'disk full');
+      rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op3');
+      rig.graph.reload();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('The bookmarks could not be read: disk full'), findsOneWidget);
+      expect(find.text(strings.staleTitle), findsNothing);
+    });
+  });
+
   testWidgets('stale: "Working copy is stale" above the kept rows; a hidden pick and the buttons are disabled', (
     tester,
   ) async {
@@ -529,6 +584,94 @@ void main() {
     });
   });
 
+  testWidgets('keyboard: the context-menu key or ⇧F10 opens the row menu at the row; Esc returns focus to the row', (
+    tester,
+  ) async {
+    await withPanel(tester, _rows(), (rig) async {
+      final FocusNode row = tester
+          .widget<Focus>(
+            find.ancestor(
+              of: _text('main'),
+              matching: find.byWidgetPredicate((w) => w is Focus && w.focusNode?.debugLabel == 'bookmark row'),
+            ),
+          )
+          .focusNode!;
+      for (final shiftF10 in <bool>[false, true]) {
+        row.requestFocus();
+        await tester.pump();
+        await tester.pump();
+        if (shiftF10) {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        } else {
+          await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Delete…'), findsOneWidget, reason: 'the same entries as a right-click');
+        expect(find.text('Rename…'), findsOneWidget);
+        expect(find.text('Copy name'), findsOneWidget);
+        final Rect box = tester.getRect(find.ancestor(of: _text('main'), matching: find.byType(ZsMenuAnchor)).first);
+        final Rect menu = tester.getRect(find.byType(ZsMenuMaterial).last);
+        expect(menu.top, inInclusiveRange(box.top, box.bottom + 8), reason: 'the menu hangs at the row');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Copy name'), findsNothing);
+        expect(FocusManager.instance.primaryFocus, same(row), reason: 'Esc returns focus to the row');
+      }
+      // Exactly Shift: ⌘⇧F10 is another shortcut.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Copy name'), findsNothing, reason: '⌘⇧F10 opens no menu');
+    });
+  });
+
+  testWidgets('VoiceOver: a row neither hovered nor focused offers its enabled verbs and Copy name', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final copied = <String?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map<Object?, Object?>)['text'] as String?);
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await withPanel(tester, _rows(), (rig) async {
+      SemanticsNode node() => tester.getSemantics(_row(2));
+      Map<String, int> actions() => <String, int>{
+        for (final int id in node().getSemanticsData().customSemanticsActionIds ?? const <int>[])
+          CustomSemanticsAction.getAction(id)!.label!: id,
+      };
+      Future<void> perform(String label) async {
+        node().owner!.performAction(node().id, SemanticsAction.customAction, actions()[label]);
+        await tester.pump();
+        await tester.pump();
+      }
+
+      expect(_button('bookmark-row-new-2'), findsNothing, reason: 'neither hovered nor focused');
+      // The semantics tree orders custom actions by their ids, not by the menu's order.
+      expect(actions().keys, unorderedEquals(<String>['New change here', 'Delete…', 'Rename…', 'Copy name']));
+      await perform('Copy name');
+      expect(copied, <String>['main']);
+      // The runner stays busy with New change here: the verbs are disabled and left out.
+      rig.actions.gate = Completer<void>();
+      await perform('New change here');
+      expect(rig.actions.ran.single.command, startsWith('jj new'));
+      expect(actions().keys, <String>['Copy name']);
+      rig.actions.gate!.complete();
+      await tester.pump();
+      await tester.pump();
+    });
+    handle.dispose();
+  });
+
   testWidgets('Delete… without a tracked remote deletes at once (an untracked remote copy does not ask)', (
     tester,
   ) async {
@@ -602,6 +745,149 @@ void main() {
     });
     handle.dispose();
   });
+
+  testWidgets(
+    'in the flyout (1000 px, inspector open) the row menu and the rename sheet keep it open; the graph closes it',
+    (
+      tester,
+    ) async {
+      useShellWindow(tester, const Size(1000, 900));
+      final rig = BookmarkRig(FakeBookmarkListSource(_rows()));
+      final shell = ShellController();
+      await tester.pumpWidget(
+        shellHost(
+          ListenableBuilder(
+            listenable: rig.model,
+            builder: (context, _) => FloatingShell(
+              controller: shell,
+              railItems: <ShellRailItem>[ListRailItem(strings, rig.model)],
+              graph: const SizedBox.expand(),
+              inspector: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      shell.activate(bookmarksRailId);
+      await tester.pumpAndSettle();
+      expect(shell.flyoutOpen, isTrue, reason: 'a pin without room shows as the flyout');
+
+      final TestGesture right = await tester.startGesture(
+        tester.getCenter(_text('main')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await right.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Rename…'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(shell.flyoutOpen, isTrue, reason: 'a tap in the row menu is inside the flyout');
+      expect(find.byType(GraphNameSheet), findsOneWidget);
+      // The sheet's entrance ends.
+      await tester.pump(const Duration(milliseconds: 400));
+      final Finder field = find.descendant(of: find.byType(GraphNameSheet), matching: find.byType(EditableText));
+      await tester.tap(field);
+      await tester.enterText(field, 'trunk');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ZsButton, 'Rename'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(rig.actions.ran.single.command, 'jj bookmark rename main trunk');
+      expect(shell.flyoutOpen, isTrue, reason: 'a tap in the rename sheet is inside the flyout');
+
+      await tester.tapAt(const Offset(600, 500));
+      await tester.pumpAndSettle();
+      expect(shell.flyoutOpen, isFalse, reason: 'a tap on the graph still closes it');
+      await tester.pumpWidget(const SizedBox.shrink());
+      shell.dispose();
+      rig.dispose();
+    },
+  );
+
+  for (final stale in <bool>[false, true]) {
+    testWidgets('a confirm that cannot run (${stale ? 'stale' : 'busy'}): nothing runs, a warn toast says why', (
+      tester,
+    ) async {
+      final String reason = stale ? strings.staleTitle : strings.bookmarksBusy;
+      for (final RefKind kind in RefKind.values) {
+        await withPanel(tester, _treeRows(), kind: kind, (rig) async {
+          // Another action starts, or the working copy turns stale, while a sheet is open.
+          Future<int> block() async {
+            if (stale) {
+              rig.graphSource.respond = (_) => throw staleError('stale');
+              rig.graph.reload();
+            } else {
+              rig.actions.gate = Completer<void>();
+              unawaited(rig.graph.run(const GraphBookmarkDelete(<String>['wip'])));
+            }
+            await tester.pump();
+            await tester.pump();
+            expect(rig.graph.actionsEnabled, isFalse);
+            return rig.actions.ran.length;
+          }
+
+          void expectToast() {
+            final ShellToastEntry toast = rig.toasts.current!;
+            expect(toast.tone, ZsToastTone.warn);
+            final ZsToast toastWidget = toast.build(tester.element(find.byType(PinnedPanel)), () {});
+            expect(toastWidget.message.toPlainText(), strings.toastNothingRan(reason));
+          }
+
+          await hover(tester, _text('auth-flow'));
+          await tester.tap(_iconButton('${kind.name}-row-delete-0'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          final int ran = await block();
+          await tester.tap(find.widgetWithText(ZsButton, 'Delete'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(rig.actions.ran, hasLength(ran), reason: '${kind.name} delete: nothing ran');
+          expect(rig.deletes.pending, isNull, reason: 'the sheet closed');
+          expectToast();
+          rig.actions.gate?.complete();
+          await tester.pump();
+        });
+      }
+
+      await withPanel(tester, _treeRows(), (rig) async {
+        final TestGesture right = await tester.startGesture(
+          tester.getCenter(_text('main')),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await right.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text('Rename…'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        final Finder field = find.descendant(of: find.byType(GraphNameSheet), matching: find.byType(EditableText));
+        await tester.enterText(field, 'trunk');
+        await tester.pump();
+        if (stale) {
+          rig.graphSource.respond = (_) => throw staleError('stale');
+          rig.graph.reload();
+        } else {
+          rig.actions.gate = Completer<void>();
+          unawaited(rig.graph.run(const GraphBookmarkDelete(<String>['wip'])));
+        }
+        await tester.pump();
+        await tester.pump();
+        final int ran = rig.actions.ran.length;
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(rig.actions.ran, hasLength(ran), reason: 'rename: nothing ran');
+        expect(find.byType(GraphNameSheet), findsNothing, reason: 'the sheet closed');
+        final ShellToastEntry toast = rig.toasts.current!;
+        final ZsToast toastWidget = toast.build(tester.element(find.byType(PinnedPanel)), () {});
+        expect(toastWidget.message.toPlainText(), strings.toastNothingRan(reason));
+        rig.actions.gate?.complete();
+        await tester.pump();
+      });
+    });
+  }
 
   testWidgets('the right-click menu: the row actions, Rename… (local bookmarks), Copy name', (tester) async {
     await withPanel(tester, _rows(), (rig) async {

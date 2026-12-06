@@ -526,6 +526,7 @@ class ProjectComponent$Subcomponent implements _i13.ProjectComponent {
         _ProjectComponent$RefDeleteFlow$Provider(
           projectComponent$graphViewModel$Provider,
           projectComponent$syncModel$Provider,
+          _projectComponent$shellToasts$Provider,
           projectModule,
         );
     final projectComponent$listModelTagListModel$Provider =
@@ -1573,6 +1574,7 @@ class _ProjectComponent$RefDeleteFlow$Provider
   _ProjectComponent$RefDeleteFlow$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$syncModel$Provider,
+    this._projectComponent$shellToasts$Provider,
     this._module,
   );
 
@@ -1582,6 +1584,9 @@ class _ProjectComponent$RefDeleteFlow$Provider
   final _ProjectComponent$SyncModel$Provider
   _projectComponent$syncModel$Provider;
 
+  final _ProjectComponent$ShellToasts$Provider
+  _projectComponent$shellToasts$Provider;
+
   final _i13.ProjectModule _module;
 
   late final _i49.RefDeleteFlow _singleton = _create();
@@ -1589,6 +1594,7 @@ class _ProjectComponent$RefDeleteFlow$Provider
   _i49.RefDeleteFlow _create() => _module.refDelete(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$syncModel$Provider.get(),
+    _projectComponent$shellToasts$Provider.get(),
   );
 
   @override

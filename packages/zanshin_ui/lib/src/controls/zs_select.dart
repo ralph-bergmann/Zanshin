@@ -20,6 +20,7 @@ import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
 import 'zs_menu_anchor.dart';
 import 'zs_menu_panel.dart';
+import 'zs_overlay_tap_region.dart';
 
 /// The pop-up button for settings with a handful of fixed choices (DS components/forms/Select.{d.ts,jsx,prompt.md};
 /// forms.css:111-119).
@@ -666,27 +667,29 @@ class _SelectList<T> extends StatelessWidget {
     return Positioned.fill(
       child: CustomSingleChildLayout(
         delegate: _ListLayout(Offset(left, top)),
-        child: TapRegion(
-          groupId: info.tapRegionGroupId,
-          // A root anchor closes only its submenus on an outside tap; the list closes itself, without refocusing.
-          onTapOutside: (_) => controller._close(refocus: false),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: height),
-            child: ZsMenuPanel(
-              key: controller._panel,
-              entries: _entriesOf(select, customLabel),
-              rowKeys: controller._rowKeys,
-              highlight: chosen >= 0 ? chosen : null,
-              minWidth: minWidth,
-              maxWidth: math.max(minWidth, ZsSelect._maxWidth),
-              scrollController: controller._scrollFor(scroll),
-              origin: over
-                  ? Alignment(-1 + 2 * ZsSelect._left / minWidth, -1 + 2 * originY / math.max(1, height))
-                  : Alignment.topLeft,
-              closing: controller._closing,
-              onClosed: controller._exited,
-              onActivated: (item) => controller._picked(item, focus),
-              onDismiss: controller._dismiss,
+        child: ZsOverlayTapRegion(
+          child: TapRegion(
+            groupId: info.tapRegionGroupId,
+            // A root anchor closes only its submenus on an outside tap; the list closes itself, without refocusing.
+            onTapOutside: (_) => controller._close(refocus: false),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: height),
+              child: ZsMenuPanel(
+                key: controller._panel,
+                entries: _entriesOf(select, customLabel),
+                rowKeys: controller._rowKeys,
+                highlight: chosen >= 0 ? chosen : null,
+                minWidth: minWidth,
+                maxWidth: math.max(minWidth, ZsSelect._maxWidth),
+                scrollController: controller._scrollFor(scroll),
+                origin: over
+                    ? Alignment(-1 + 2 * ZsSelect._left / minWidth, -1 + 2 * originY / math.max(1, height))
+                    : Alignment.topLeft,
+                closing: controller._closing,
+                onClosed: controller._exited,
+                onActivated: (item) => controller._picked(item, focus),
+                onDismiss: controller._dismiss,
+              ),
             ),
           ),
         ),

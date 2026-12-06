@@ -71,19 +71,21 @@ class _FileMasksAnchorState extends State<FileMasksAnchor> {
       overlayBuilder: (context, info) => Positioned.fill(
         child: CustomSingleChildLayout(
           delegate: _MasksLayout(info.anchorRect),
-          child: TapRegion(
-            groupId: info.tapRegionGroupId,
-            onTapOutside: (_) => _masks.close(widget.controller, refocus: false),
-            child: FocusScope(
-              node: _masks.popover,
-              onKeyEvent: (_, event) => _masks.onKey(event, widget.controller),
-              child: ListenableBuilder(
-                listenable: widget.settings,
-                builder: (context, _) => _FileMasksPopover(
-                  settings: widget.settings,
-                  paths: widget.paths,
-                  closing: _masks.closing,
-                  onClosed: _masks.popoverClosed,
+          child: ZsOverlayTapRegion(
+            child: TapRegion(
+              groupId: info.tapRegionGroupId,
+              onTapOutside: (_) => _masks.close(widget.controller, refocus: false),
+              child: FocusScope(
+                node: _masks.popover,
+                onKeyEvent: (_, event) => _masks.onKey(event, widget.controller),
+                child: ListenableBuilder(
+                  listenable: widget.settings,
+                  builder: (context, _) => _FileMasksPopover(
+                    settings: widget.settings,
+                    paths: widget.paths,
+                    closing: _masks.closing,
+                    onClosed: _masks.popoverClosed,
+                  ),
                 ),
               ),
             ),

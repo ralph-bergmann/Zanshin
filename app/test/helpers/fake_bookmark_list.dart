@@ -10,6 +10,7 @@ import 'package:zanshin/src/features/graph/graph_search_controller.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
@@ -31,8 +32,8 @@ class FakeBookmarkListSource implements BookmarkListSource {
   /// The rows `bookmarks()` answers.
   List<Bookmark> list;
 
-  /// Thrown by the next `bookmarks()` calls while set.
-  ZanshinFfiException? error;
+  /// Thrown by the next `bookmarks()` calls while set; any object, as a failure jj did not report can be.
+  Object? error;
 
   /// While set, `bookmarks()` waits on it.
   Completer<void>? gate;
@@ -47,7 +48,7 @@ class FakeBookmarkListSource implements BookmarkListSource {
   Future<List<Bookmark>> bookmarks() async {
     reads++;
     await gate?.future;
-    if (error case final ZanshinFfiException error) {
+    if (error case final Object error) {
       throw error;
     }
     return list;
@@ -145,6 +146,7 @@ class BookmarkRig {
         pushes.add(request);
         return true;
       },
+      toasts: toasts,
     );
     // The project wires the bookmark list to the tag list, whose names it checks.
     tagModel = tags == null ? null : ListModel.tag(tags, search: search, deletes: deletes);
@@ -160,6 +162,9 @@ class BookmarkRig {
   final store = MemoryGraphSearchStore();
   final actions = RecordingGraphActions();
   final pushes = <PushRequest>[];
+
+  /// The project window's toasts, which the delete flow and the panel show in.
+  final toasts = ShellToasts();
   late final GraphSearchController search;
   late final RefDeleteFlow deletes;
   late final ListModel model;
@@ -173,15 +178,20 @@ class BookmarkRig {
     deletes.dispose();
     search.dispose();
     graph.dispose();
+    toasts.dispose();
   }
 }
 
 /// [GraphActions] recording every action; each runs and writes `op2`, except those [refuse] names, which jj refuses.
+/// While [gate] is set, an action (recorded first) runs until it completes, so the graph's runner stays busy.
 class RecordingGraphActions implements GraphActions {
   final ran = <GraphAction>[];
 
   /// The commands jj refuses.
   final refuse = <String>{};
+
+  /// While set, a run waits for it.
+  Completer<void>? gate;
 
   @override
   Future<String> headOpId() async => 'op1';
@@ -189,6 +199,7 @@ class RecordingGraphActions implements GraphActions {
   @override
   Future<MutationResult> run(GraphAction action) async {
     ran.add(action);
+    await gate?.future;
     if (refuse.contains(action.command)) {
       throw ZanshinFfiException.withReport(
         'jj.invalid_input',

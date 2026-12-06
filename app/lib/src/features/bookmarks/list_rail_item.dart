@@ -11,6 +11,8 @@ import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart';
 import '../graph/graph_card_menu.dart' show GraphNameRequest;
 import '../graph/graph_name_sheet.dart';
+import '../graph/graph_toasts.dart' show nothingRanToast;
+import '../graph/graph_view_model.dart' show GraphViewModel;
 import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
 import 'bookmark_row_tile.dart';
@@ -315,10 +317,16 @@ class _BookmarkListPanelController extends ChangeNotifier {
     portal.show();
   }
 
-  /// Renames the bookmark to [text], and lets the popover leave.
+  /// Renames the bookmark to [text], and lets the popover leave; when the runner cannot run now, nothing runs and a
+  /// toast says why.
   void confirm(String text) {
     if (renaming case final BookmarkRow row) {
-      unawaited(model.graph.run(GraphBookmarkRename(row.bookmark.name, text)));
+      final GraphViewModel graph = model.graph;
+      if (graph.actionsEnabled) {
+        unawaited(graph.run(GraphBookmarkRename(row.bookmark.name, text)));
+      } else {
+        model.deletes?.toasts?.show(nothingRanToast(stale: graph.stale != null));
+      }
     }
     close();
   }

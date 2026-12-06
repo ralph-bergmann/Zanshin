@@ -1333,10 +1333,8 @@ class _Rig {
   }
 }
 
-/// [RecordingGraphActions] whose runs wait on [gate] while it is set.
+/// [RecordingGraphActions] whose runs wait on [gate] while it is set, before they are recorded.
 class _GatedActions extends RecordingGraphActions {
-  Completer<void>? gate;
-
   @override
   Future<MutationResult> run(GraphAction action) async {
     await gate?.future;

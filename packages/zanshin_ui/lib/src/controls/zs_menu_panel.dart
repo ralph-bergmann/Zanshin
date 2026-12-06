@@ -17,6 +17,7 @@ import '../materials/zs_surface.dart';
 import '../materials/zs_surface_transition.dart';
 import 'zs_control_text.dart';
 import 'zs_menu_anchor.dart';
+import 'zs_overlay_tap_region.dart';
 import 'zs_text_rung.dart';
 import 'zs_tooltip.dart';
 
@@ -845,19 +846,21 @@ class _PanelRow extends StatelessWidget {
       overlayBuilder: (context, info) => Positioned.fill(
         child: CustomSingleChildLayout(
           delegate: _SubmenuLayout(row: info.anchorRect),
-          child: TapRegion(
-            groupId: info.tapRegionGroupId,
-            child: ZsMenuPanel(
-              key: controller._subKeys[index],
-              entries: submenu,
-              blink: panel.blink,
-              cmdMaxWidth: panel.cmdMaxWidth,
-              submenu: true,
-              takeFocus: controller._subByKey,
-              highlight: controller._subByKey ? ZsMenuPanel._step(submenu, -1, 1) : null,
-              onActivated: panel.onActivated,
-              onPointerEnter: () => controller._subTimer?.cancel(),
-              onDismiss: controller._dismissSub,
+          child: ZsOverlayTapRegion(
+            child: TapRegion(
+              groupId: info.tapRegionGroupId,
+              child: ZsMenuPanel(
+                key: controller._subKeys[index],
+                entries: submenu,
+                blink: panel.blink,
+                cmdMaxWidth: panel.cmdMaxWidth,
+                submenu: true,
+                takeFocus: controller._subByKey,
+                highlight: controller._subByKey ? ZsMenuPanel._step(submenu, -1, 1) : null,
+                onActivated: panel.onActivated,
+                onPointerEnter: () => controller._subTimer?.cancel(),
+                onDismiss: controller._dismissSub,
+              ),
             ),
           ),
         ),

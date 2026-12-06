@@ -37,6 +37,8 @@ export 'src/controls/zs_menu_anchor.dart'
         ZsMenuSeparator;
 export 'src/controls/zs_option_link.dart' show ZsOptionLink;
 export 'src/controls/zs_option_row.dart' show ZsOptionRow;
+export 'src/controls/zs_overlay_tap_group.dart' show ZsOverlayTapGroup;
+export 'src/controls/zs_overlay_tap_region.dart' show ZsOverlayTapRegion;
 export 'src/controls/zs_popover.dart' show ZsPopover;
 export 'src/controls/zs_popover_header.dart' show ZsPopoverHeader;
 export 'src/controls/zs_popover_separator.dart' show ZsPopoverSeparator;

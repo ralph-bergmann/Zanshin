@@ -398,6 +398,7 @@ void main() {
     expect(one.tags.deletes, isOneRefDelete);
     expect(one.refDelete.graph, isOneModel);
     expect(one.refDelete.push, isNotNull);
+    expect(one.refDelete.toasts, same(toasts));
     expect(other.refDelete, isNot(same(one.refDelete)));
     expect(one.binding.model, isOneModel);
     expect(one.binding.sync, same(one.sync));

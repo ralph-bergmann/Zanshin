@@ -103,6 +103,59 @@ void main() {
     );
   });
 
+  test('a local bookmark compares with its first tracked remote that is out of sync, not with the first one', () {
+    final Bookmark main = localRow('main', 'k1', synced: false);
+    final rows = <Bookmark>[
+      main,
+      remoteRow(
+        'main',
+        'origin',
+        'k1',
+        ahead: const RefDistance(lower: 0, upper: 0),
+        behind: const RefDistance(lower: 0, upper: 0),
+      ),
+      remoteRow(
+        'main',
+        'upstream',
+        'k0',
+        synced: false,
+        ahead: const RefDistance(lower: 0, upper: 0),
+        behind: const RefDistance(lower: 2, upper: 2),
+      ),
+    ];
+    expect(bookmarkRowState(main, rows, divergent: false), (BookmarkRowState.ahead, '2', 'upstream'));
+    // Every tracked remote in sync: synced, named after the first.
+    final Bookmark inSync = localRow('main', 'k1');
+    expect(
+      bookmarkRowState(inSync, <Bookmark>[inSync, rows[1], remoteRow('main', 'upstream', 'k1')], divergent: false),
+      (BookmarkRowState.synced, null, 'origin'),
+    );
+  });
+
+  test('unknown or zero distances on both sides differ, they never read diverged', () {
+    final Bookmark local = localRow('x', 'a', synced: false);
+    final Bookmark unknown = remoteRow('x', 'origin', 'b', synced: false);
+    expect(bookmarkRowState(local, <Bookmark>[local, unknown], divergent: false), (
+      BookmarkRowState.differs,
+      null,
+      'origin',
+    ));
+    expect(bookmarkRowState(unknown, <Bookmark>[local, unknown], divergent: false), (
+      BookmarkRowState.differs,
+      null,
+      'x',
+    ));
+    final Bookmark zero = remoteRow(
+      'x',
+      'origin',
+      'b',
+      synced: false,
+      ahead: const RefDistance(lower: 0, upper: 0),
+      behind: const RefDistance(lower: 0, upper: 0),
+    );
+    expect(bookmarkRowState(local, <Bookmark>[local, zero], divergent: false).$1, BookmarkRowState.differs);
+  });
+
   test('a visible pick selects, reveals and pulses without a request, and enters no Recent', () async {
     final BookmarkRig rig = await _rig(_rows());
     final int requests = rig.graphSource.requests.length;
@@ -299,6 +352,34 @@ void main() {
     await pumpEventQueue();
     final bool staleAfterRetry = rig.model.stale;
     expect(staleAfterRetry, isFalse);
+  });
+
+  test('a failure after a stale read replaces stale with its error', () async {
+    final BookmarkRig rig = await _rig(_rows());
+    rig.source.error = staleError('stale');
+    rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op2');
+    rig.graph.reload();
+    await pumpEventQueue();
+    expect(rig.model.stale, isTrue);
+    rig.source.error = const ZanshinFfiException('jj.io_error', 'disk');
+    rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op3');
+    rig.graph.reload();
+    await pumpEventQueue();
+    expect((rig.model.stale, rig.model.error?.code), (false, 'jj.io_error'));
+  });
+
+  test('a failure jj did not report after a stale read replaces stale with an unknown error', () async {
+    final BookmarkRig rig = await _rig(_rows());
+    rig.source.error = staleError('stale');
+    rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op2');
+    rig.graph.reload();
+    await pumpEventQueue();
+    expect(rig.model.stale, isTrue);
+    rig.source.error = StateError('closed');
+    rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op3');
+    rig.graph.reload();
+    await pumpEventQueue();
+    expect((rig.model.stale, rig.model.error?.code), (false, 'ffi.unknown'));
   });
 
   test('another failure keeps the rows with the error; the next operation retries', () async {
@@ -525,12 +606,12 @@ void main() {
         (kind.remoteName, kind.tracked, kind.ahead, kind.behind, remote.conflicted),
         ('origin', true, null, null, true),
       );
-      // A tracked remote tag that differs shows ↕.
       expect(bookmarkRowState(remote, <Bookmark>[remote], divergent: false).$1, BookmarkRowState.conflicted);
+      // A tracked remote tag that points elsewhere has no distances: it differs, never diverged.
       final Bookmark moved = tagRow(
         const Tag(name: 'v1', target: 'k2', kind: RemoteTag('origin', tracked: true), conflicted: false, synced: false),
       );
-      expect(bookmarkRowState(moved, <Bookmark>[moved], divergent: false).$1, BookmarkRowState.diverged);
+      expect(bookmarkRowState(moved, <Bookmark>[moved], divergent: false).$1, BookmarkRowState.differs);
     });
 
     test('ListModel.tag lists tags: its rows carry the tag kind', () async {

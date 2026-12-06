@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart' show Bookmark, LocalBookmark, RemoteBookmark;
@@ -115,6 +116,8 @@ class _RowTile extends StatelessWidget {
     void pick() => _pick(config.model, config.row, config.preview ? ShellScope.maybeOf(context) : null);
     final String name = bookmark.name;
     final GraphViewModel graph = model.graph;
+    // One list for the right-click menu and VoiceOver's actions.
+    final List<ZsMenuEntry>? menu = tree ? _menuOf(context, config) : null;
     // A local bookmark drags onto the change it should point to (not while the actions are disabled; the stale tooltip
     // stays). Tags never drag.
     final Widget tile = GraphDragSource(
@@ -135,20 +138,23 @@ class _RowTile extends StatelessWidget {
         ring: hoverFocus.focused && hoverFocus.focus.hasPrimaryFocus && !inactive,
         inactive: inactive,
         onPick: pick,
-        child: _RowContent(config: config, hoverFocus: hoverFocus, onPick: pick),
+        child: _RowContent(config: config, hoverFocus: hoverFocus, onPick: pick, menu: menu),
       ),
     );
-    return tree ? _RowMenu(config: config, hoverFocus: hoverFocus, child: tile) : tile;
+    return menu == null ? tile : _RowMenu(config: config, hoverFocus: hoverFocus, entries: menu, child: tile);
   }
 }
 
 /// The row's line: a preview row's glyph, the [_RowBody], then the buttons on hover or focus, else the state.
 class _RowContent extends StatelessWidget {
-  const _RowContent({required this.config, required this.hoverFocus, required this.onPick});
+  const _RowContent({required this.config, required this.hoverFocus, required this.onPick, required this.menu});
 
   final BookmarkRowTile config;
   final _RowTileController hoverFocus;
   final VoidCallback onPick;
+
+  /// A tree row's menu entries, or null.
+  final List<ZsMenuEntry>? menu;
 
   @override
   Widget build(BuildContext context) {
@@ -178,7 +184,7 @@ class _RowContent extends StatelessWidget {
             ),
           ),
         Expanded(
-          child: _RowBody(config: config, onPick: onPick),
+          child: _RowBody(config: config, onPick: onPick, menu: menu),
         ),
         trailing,
         if (row.tag case final RefTagTwin tag)
@@ -199,12 +205,16 @@ class _RowContent extends StatelessWidget {
   }
 }
 
-/// The row's text and its VoiceOver button, which runs [onPick] while a pick can go anywhere.
+/// The row's text and its VoiceOver button, which runs [onPick] while a pick can go anywhere, with the enabled entries
+/// of the [menu] as its custom actions.
 class _RowBody extends StatelessWidget {
-  const _RowBody({required this.config, required this.onPick});
+  const _RowBody({required this.config, required this.onPick, required this.menu});
 
   final BookmarkRowTile config;
   final VoidCallback onPick;
+
+  /// A tree row's menu entries, or null.
+  final List<ZsMenuEntry>? menu;
 
   @override
   Widget build(BuildContext context) {
@@ -231,6 +241,8 @@ class _RowBody extends StatelessWidget {
       button: true,
       enabled: pickable,
       onTap: pickable ? onPick : null,
+      // VoiceOver's path to the verbs, which show only on hover or keyboard focus.
+      customSemanticsActions: _semanticActions(menu),
       child: ExcludeSemantics(
         child: ZsTooltip(
           message: blocked
@@ -248,35 +260,22 @@ class _RowBody extends StatelessWidget {
   }
 }
 
-/// A tree row's right-click menu around [child]: the row's actions, Rename… for a local bookmark, Copy name.
+/// A tree row's right-click menu of [entries] around [child]; the context-menu key and ⇧F10 open it from the row.
 class _RowMenu extends StatelessWidget {
-  const _RowMenu({required this.config, required this.hoverFocus, required this.child});
+  const _RowMenu({required this.config, required this.hoverFocus, required this.entries, required this.child});
 
   final BookmarkRowTile config;
   final _RowTileController hoverFocus;
+  final List<ZsMenuEntry> entries;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ListModel model = config.model;
-    void copyName() {
-      unawaited(Clipboard.setData(ClipboardData(text: config.row.display)));
-      announceCopied(context);
-    }
-
-    final BookmarkRename? onRename = config.onRename;
-    // The row's rect when Rename… is picked, so the popover hangs beside where the row is then.
-    void rename(BookmarkRow row) {
-      final RenderObject? box = context.findRenderObject();
-      if (onRename != null && box is RenderBox && box.hasSize) {
-        onRename(row, box.localToGlobal(Offset.zero) & box.size);
-      }
-    }
-
     return ZsMenuAnchor(
       controller: hoverFocus.rowMenu,
-      entries: _rowMenu(strings, config.row, model, onRename: onRename == null ? null : rename, onCopy: copyName),
+      entries: entries,
       semanticLabel: strings.refsActions,
       identifier: '${model.kind.name}-row-menu',
       // The card menus' limits: a long name's command ends in an ellipsis rather than pushing the label out.
@@ -290,6 +289,12 @@ class _RowMenu extends StatelessWidget {
   }
 }
 
+/// The keyboard's right-click: the context-menu key, or ⇧F10 with no other modifier.
+const _menuKeys = <SingleActivator>[
+  SingleActivator(LogicalKeyboardKey.contextMenu),
+  SingleActivator(LogicalKeyboardKey.f10, shift: true),
+];
+
 /// What a [BookmarkRowTile] keeps beside its row: its focus and hover, and the right-click menu.
 class _RowTileController extends RowHoverFocus {
   _RowTileController() : super(debugLabel: 'bookmark row');
@@ -297,9 +302,18 @@ class _RowTileController extends RowHoverFocus {
   /// The tree row's right-click menu.
   final rowMenu = ZsMenuController();
 
-  /// ↩ and Space run [onPick] while the row has the primary focus and is [pickable].
-  KeyEventResult key(KeyEvent event, {required bool pickable, required VoidCallback onPick}) =>
-      focus.hasPrimaryFocus && pickable ? rowActivateKey(event, onPick) : KeyEventResult.ignored;
+  /// While the row has the primary focus: the keyboard's right-click (the context-menu key or ⇧F10) opens the
+  /// [rowMenu] below the row, and ↩ and Space run [onPick] while the row is [pickable].
+  KeyEventResult key(KeyEvent event, {required bool pickable, required VoidCallback onPick}) {
+    if (!focus.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
+    if (_menuKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) {
+      rowMenu.open();
+      return KeyEventResult.handled;
+    }
+    return pickable ? rowActivateKey(event, onPick) : KeyEventResult.ignored;
+  }
 
   @override
   void dispose() {
@@ -315,6 +329,7 @@ String? bookmarkStateShort(AppLocalizations strings, BookmarkRow row) => switch 
   BookmarkRowState.ahead => '↑${row.count}', // l10n-ignore: symbol
   BookmarkRowState.behind => '↓${row.count}', // l10n-ignore: symbol
   BookmarkRowState.diverged => '↕', // l10n-ignore: symbol
+  BookmarkRowState.differs => '*', // l10n-ignore: jj log's symbol
   BookmarkRowState.notPushed => '↑', // l10n-ignore: symbol
   BookmarkRowState.local || BookmarkRowState.remote => '',
   BookmarkRowState.deleted => strings.bookmarksStateDeletedShort,
@@ -332,6 +347,7 @@ String bookmarkStateLong(AppLocalizations strings, BookmarkRow row) {
     BookmarkRowState.ahead => strings.bookmarksStateAhead(other, count),
     BookmarkRowState.behind => strings.bookmarksStateBehind(other, count),
     BookmarkRowState.diverged => strings.bookmarksStateDiverged(other),
+    BookmarkRowState.differs => strings.bookmarksStateDiffers(other),
     BookmarkRowState.notPushed => strings.bookmarksStateNotPushed(other),
     BookmarkRowState.local => strings.bookmarksStateLocal,
     BookmarkRowState.remote => strings.bookmarksStateRemote,
@@ -567,6 +583,42 @@ void _runAction(RefRowAction action, BookmarkRow row, ListModel model) {
       unawaited(model.track(row));
   }
 }
+
+/// A tree row's menu entries: the row's actions, Rename… for a local bookmark, Copy name. [context] is the row's, whose
+/// box Rename… measures.
+List<ZsMenuEntry> _menuOf(BuildContext context, BookmarkRowTile config) {
+  void copyName() {
+    unawaited(Clipboard.setData(ClipboardData(text: config.row.display)));
+    announceCopied(context);
+  }
+
+  final BookmarkRename? onRename = config.onRename;
+  // The row's rect when Rename… is picked, so the popover hangs beside where the row is then.
+  void rename(BookmarkRow row) {
+    final RenderObject? box = context.findRenderObject();
+    if (onRename != null && box is RenderBox && box.hasSize) {
+      onRename(row, box.localToGlobal(Offset.zero) & box.size);
+    }
+  }
+
+  return _rowMenu(
+    context.l10n,
+    config.row,
+    config.model,
+    onRename: onRename == null ? null : rename,
+    onCopy: copyName,
+  );
+}
+
+/// The enabled entries of [menu] as VoiceOver's custom actions; none without a menu.
+Map<CustomSemanticsAction, VoidCallback>? _semanticActions(List<ZsMenuEntry>? menu) => switch (menu) {
+  final List<ZsMenuEntry> menu => <CustomSemanticsAction, VoidCallback>{
+    for (final ZsMenuItem item in menu.whereType<ZsMenuItem>())
+      if (item.onSelected case final VoidCallback onSelected when item.enabled)
+        CustomSemanticsAction(label: item.label): onSelected,
+  },
+  null => null,
+};
 
 /// [row]'s right-click menu: its actions, Rename… for a local bookmark ([onRename]), Copy name ([onCopy]).
 List<ZsMenuEntry> _rowMenu(

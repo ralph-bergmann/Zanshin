@@ -13,6 +13,7 @@ import 'package:zanshin/src/features/graph/graph_actions.dart' show shortOperati
 import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart';
 import 'package:zanshin/src/features/graph/inspector_file_row.dart';
+import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/pinned_panel.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart';
@@ -43,20 +44,20 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  /// Pumps the pinned Undo Timeline over a 3-operation log reading [changes], opens row [row]'s Show changes, runs
-  /// [body], then tears everything down.
+  /// Pumps the pinned Undo Timeline over a log of [operations] reading [changes], scrolls row [row] into view, runs
+  /// [beforeShow], opens that row's Show changes, runs [body], then tears everything down.
   Future<void> withView(
     WidgetTester tester,
     FakeOperationChangesSource changes,
     AsyncCallback body, {
     int row = 1,
+    int operations = 3,
+    VoidCallback? beforeShow,
   }) async {
     useShellWindow(tester);
-    final model = UndoTimelineModel(
-      FakeTimelineSource(<Operation>[for (var i = 0; i < 3; i++) testOperation(i, now: _now)]),
-      clock: () => _now,
-    );
-    final actions = FakeTimelineActions();
+    final source = FakeTimelineSource(<Operation>[for (var i = 0; i < operations; i++) testOperation(i, now: _now)]);
+    final model = UndoTimelineModel(source, clock: () => _now);
+    final actions = FakeTimelineActions(source: source);
     addTearDown(actions.dispose);
     final ShellRailItem item = UndoTimelineRailItem(
       strings,
@@ -78,12 +79,15 @@ void main() {
     );
     await tester.pump();
     if (row > 0) {
+      await tester.scrollUntilVisible(find.text('operation $row'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.pump();
       final TestGesture gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(gesture.removePointer);
       await gesture.addPointer(location: Offset.zero);
       await gesture.moveTo(tester.getCenter(find.text('operation $row')));
       await tester.pump();
     }
+    beforeShow?.call();
     await tester.tap(_button('undo-timeline-show-$row'));
     await tester.pump();
     await tester.pump();
@@ -293,6 +297,91 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(popover, findsNothing);
     });
+  });
+
+  testWidgets('in the flyout (1000 px, inspector open) the diff options menu and the masks popover keep it open', (
+    tester,
+  ) async {
+    addTearDown(() => settleSettingsWrites(tester, settings));
+    settings.addFileMask('*.g.dart');
+    final changes = FakeOperationChangesSource(
+      testOpShow(testOperation(1, now: _now), <OpChangedCommit>[_rewritten()]),
+      diff: (call) => testDiff(call.paths.isEmpty ? const <String>['a.g.dart', 'b.txt'] : call.paths),
+    );
+    useShellWindow(tester, const Size(1000, 900));
+    final source = FakeTimelineSource(<Operation>[for (var i = 0; i < 3; i++) testOperation(i, now: _now)]);
+    final model = UndoTimelineModel(source, clock: () => _now);
+    final actions = FakeTimelineActions(source: source);
+    addTearDown(actions.dispose);
+    final shell = ShellController();
+    addTearDown(shell.dispose);
+    await tester.pumpWidget(
+      shellHost(
+        FloatingShell(
+          controller: shell,
+          railItems: <ShellRailItem>[
+            UndoTimelineRailItem(
+              strings,
+              model,
+              changes: operationChangesOver(changes, settings),
+              changesView: OperationChangesView.new,
+              actions: actions,
+            ),
+          ],
+          graph: const SizedBox.expand(),
+          inspector: const SizedBox.expand(),
+        ),
+      ),
+    );
+    shell.activate('undo'); // l10n-ignore: the rail id
+    await tester.pumpAndSettle();
+    expect(shell.flyoutOpen, isTrue, reason: 'a pin without room shows as the flyout');
+    final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.text('operation 1')));
+    await tester.pump();
+    await tester.tap(_button('undo-timeline-show-1'));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.byWidgetPredicate((w) => w is ZsMenuButton && w.identifier == 'inspector-diff-options'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Ignore all whitespace'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(shell.flyoutOpen, isTrue, reason: 'a tap in the diff options menu is inside the flyout');
+    expect(
+      tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).whitespace,
+      DiffWhitespaceSetting.ignoreAll,
+    );
+
+    // The menu's exit ends; until then a tap outside it only closes it.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(_id('inspector-masked-masks'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(_id('file-masks-popover'), findsOneWidget);
+    final Finder field = find.descendant(of: _id('file-masks-popover'), matching: find.byType(EditableText));
+    await tester.tap(field);
+    await tester.pump();
+    expect(shell.flyoutOpen, isTrue, reason: 'a tap in the masks popover is inside the flyout');
+    await tester.enterText(field, '*.txt');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.pump();
+    expect(settings.value.general.fileMasks.map((m) => m.mask), contains('*.txt'));
+    expect(shell.flyoutOpen, isTrue);
+
+    await tester.tapAt(const Offset(600, 500));
+    await tester.pump();
+    await tester.tapAt(const Offset(600, 500));
+    await tester.pumpAndSettle();
+    expect(shell.flyoutOpen, isFalse, reason: 'a tap on the graph still closes it');
+    await tester.pumpWidget(const SizedBox.shrink());
+    model.dispose();
   });
 
   testWidgets('unticking the last hiding mask in the popover keeps it open; the hint goes', (
@@ -542,24 +631,42 @@ void main() {
     });
   });
 
-  testWidgets('Esc returns to the list, focus back in the panel', (tester) async {
-    await withView(tester, rewriteSource(), () async {
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pump();
-      await tester.pump();
-      expect(find.text('operation 2'), findsOneWidget);
-      expect(find.text('Changed commits:'), findsNothing);
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'undo timeline list');
-    });
-  });
-
-  testWidgets('Back returns to the list', (tester) async {
-    await withView(tester, rewriteSource(), () async {
-      await tester.tap(_button('operation-changes-back'));
-      await tester.pump();
-      expect(find.text('operation 2'), findsOneWidget);
-    });
-  });
+  for (final viaBack in <bool>[false, true]) {
+    testWidgets(
+      '${viaBack ? 'Back' : 'Esc'} returns to the scrolled list at its offset, focus on the row\'s Show changes',
+      (
+        tester,
+      ) async {
+        ScrollController panel() => tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).controller;
+        late double offset;
+        await withView(
+          tester,
+          rewriteSource(),
+          row: 30,
+          operations: 60,
+          beforeShow: () => offset = panel().offset,
+          () async {
+            expect(offset, greaterThan(0), reason: 'the list was scrolled');
+            expect(find.text('operation 31'), findsNothing, reason: 'the list is swapped out');
+            if (viaBack) {
+              await tester.tap(_button('operation-changes-back'));
+            } else {
+              await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            }
+            await tester.pump();
+            await tester.pump();
+            expect(find.text('Changed commits:'), findsNothing);
+            expect(find.text('operation 30'), findsOneWidget);
+            expect(panel().offset, offset);
+            final FocusNode show = Focus.of(
+              tester.element(find.descendant(of: _button('undo-timeline-show-30'), matching: find.byType(Text)).first),
+            );
+            expect(FocusManager.instance.primaryFocus, same(show));
+          },
+        );
+      },
+    );
+  }
 
   testWidgets('a created commit: one + line; its files are diff(revision: X, interdiff: true), no from/to', (
     tester,

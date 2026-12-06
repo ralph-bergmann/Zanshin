@@ -397,6 +397,9 @@ class _DemoSource implements UndoTimelineSource {
     }
     return operations.take(limit).toList();
   }
+
+  @override
+  Future<Operation> operation(String id) async => operations.firstWhere((operation) => operation.id == id);
 }
 
 /// A runner that runs nothing: idle, with an own undo to redo when asked for one.

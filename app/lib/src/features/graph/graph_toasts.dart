@@ -213,6 +213,21 @@ ShellToastEntry? graphOutcomeEntry(GraphOutcome outcome, {required GraphViewMode
   return _successEntry(outcome, action, warnings, model: model, toasts: toasts);
 }
 
+/// The warn toast when a confirmed verb (a delete or rename sheet's) ran nothing: another action runs, or the working
+/// copy is [stale].
+ShellToastEntry nothingRanToast({required bool stale}) => ShellToastEntry(
+  tone: ZsToastTone.warn,
+  build: (context, dismiss) {
+    final AppLocalizations strings = context.l10n;
+    return ZsToast(
+      tone: ZsToastTone.warn,
+      message: TextSpan(text: strings.toastNothingRan(stale ? strings.staleTitle : strings.bookmarksBusy)),
+      onDismiss: dismiss,
+      identifier: 'graph-toast',
+    );
+  },
+);
+
 /// The warn toast of jj's refusal [error] of [outcome], or null when the stale notice or the composer shows it.
 ShellToastEntry? _refusalEntry(GraphOutcome outcome, ZanshinFfiException error, GraphViewModel model) {
   // The composer shows its own refusals — only while its change is still selected.

@@ -167,7 +167,7 @@ class _PanelEdge extends StatelessWidget {
 }
 
 /// The collapsed panel's flyout of [item] beside the rail, shown while [open] and kept for its exit; a tap outside it
-/// and the rail ([railGroup]) closes it.
+/// and the rail ([railGroup]) closes it, a tap in an overlay opened from inside it does not.
 class _Flyout extends StatelessWidget {
   const _Flyout({
     required this.item,
@@ -199,11 +199,14 @@ class _Flyout extends StatelessWidget {
         builder: (context, closing) => TapRegion(
           groupId: railGroup,
           onTapOutside: (_) => controller.closeFlyout(),
-          child: BackdropGroup(
-            child: ShellPanelMotion(
-              key: ValueKey<String>(item.id),
-              closing: closing,
-              child: PinnedPanel(item: item, onClose: controller.unpin, identifier: 'flyout'),
+          child: ZsOverlayTapGroup(
+            groupId: railGroup,
+            child: BackdropGroup(
+              child: ShellPanelMotion(
+                key: ValueKey<String>(item.id),
+                closing: closing,
+                child: PinnedPanel(item: item, onClose: controller.unpin, identifier: 'flyout'),
+              ),
             ),
           ),
         ),

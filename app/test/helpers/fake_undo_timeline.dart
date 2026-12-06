@@ -66,6 +66,9 @@ class FakeTimelineSource implements UndoTimelineSource {
   /// Every limit asked for, in order.
   final limits = <int>[];
 
+  /// Every operation read by id, in order.
+  final reads = <String>[];
+
   final _events = StreamController<RepoEvent>.broadcast(sync: true);
 
   /// The log, newest first.
@@ -94,6 +97,23 @@ class FakeTimelineSource implements UndoTimelineSource {
       throw error;
     }
     return operations.take(limit).toList();
+  }
+
+  /// Any operation of the whole log, as `jj op show <id>` finds it beyond a page; an id not in the log is refused as
+  /// jj refuses it.
+  @override
+  Future<Operation> operation(String id) async {
+    reads.add(id);
+    await gate?.future;
+    if (refuse case final error?) {
+      throw error;
+    }
+    for (final Operation operation in operations) {
+      if (operation.id == id) {
+        return operation;
+      }
+    }
+    throw ZanshinFfiException('jj.operation_not_found', 'No operation ID matching "$id"');
   }
 }
 
@@ -352,8 +372,16 @@ ShowEntry testShowEntry(String changeId, String commitId, String description) {
   );
 }
 
-/// A runner recording its calls: idle unless [enabled] is false, [redoable] as set.
+/// A runner recording its calls, in the graph runner's order: a verb it accepts makes it busy (notifying) while [gate]
+/// holds, then lands an operation on top of [source]'s log with an op-heads event, goes idle (notifying) and is done.
+/// While busy, or while [enabled] is false, a verb is refused as busy. [redoable] as set.
 class FakeTimelineActions extends ChangeNotifier implements UndoTimelineActions {
+  /// A runner that lands its operations in [source].
+  FakeTimelineActions({required this.source});
+
+  /// The log the landed operations go to.
+  final FakeTimelineSource source;
+
   /// Each undoOperation's expected head and named operation.
   final undone = <(String, GraphLoggedOperation)>[];
 
@@ -362,6 +390,12 @@ class FakeTimelineActions extends ChangeNotifier implements UndoTimelineActions 
 
   /// The restored operations, by their short ids.
   final restored = <String>[];
+
+  /// While set, an accepted verb runs until it completes.
+  Completer<void>? gate;
+
+  var _running = false;
+  var _landed = 0;
 
   /// How often redoLast ran.
   var redos = 0;
@@ -372,30 +406,74 @@ class FakeTimelineActions extends ChangeNotifier implements UndoTimelineActions 
   @override
   GraphOutcome? redoable;
 
+  /// Whether an accepted verb runs.
+  bool get running => _running;
+
   @override
-  bool get actionsEnabled => enabled;
+  bool get actionsEnabled => enabled && !_running;
 
   @override
   Future<GraphActionResult> undoOperation(String head, GraphLoggedOperation of) async {
     undone.add((head, of));
-    return const GraphActionDisabled(GraphDisabledReason.busy);
+    final String? parent = _byId(of.id)?.parentIds.firstOrNull;
+    return _run(GraphUndo(of), 'undo: restore to operation ${parent ?? of.id}', 'jj undo');
   }
 
   @override
   Future<GraphActionResult> redoOperation(String head, GraphLoggedOperation of) async {
     redone.add((head, of));
-    return const GraphActionDisabled(GraphDisabledReason.busy);
+    return _run(GraphRedo(of), 'redo: restore to operation ${of.id}', 'jj redo');
   }
 
   @override
   Future<GraphActionResult> redoLast() async {
     redos++;
-    return const GraphActionDisabled(GraphDisabledReason.busy);
+    final GraphOutcome? own = redoable;
+    final GraphAction undone = own?.action is GraphUndo
+        ? (own!.action as GraphUndo).of
+        : const GraphLoggedOperation('', '');
+    // jj's redo restores the operation the head undo started from.
+    final String? before = source.operations.firstOrNull?.parentIds.firstOrNull;
+    return _run(GraphRedo(undone), 'redo: restore to operation ${before ?? ''}', 'jj redo');
   }
 
   @override
   Future<GraphActionResult> restoreOperation(Operation operation) async {
     restored.add(shortOperationId(operation.id));
-    return const GraphActionDisabled(GraphDisabledReason.busy);
+    return _run(GraphOpRestore(operation), 'restore to operation ${operation.id}', GraphOpRestore(operation).command);
+  }
+
+  Operation? _byId(String id) => source.operations.where((operation) => operation.id == id).firstOrNull;
+
+  /// [action] as the graph's runner runs it: busy, the operation [description] (its `args` [args]) lands, idle.
+  Future<GraphActionResult> _run(GraphAction action, String description, String args) async {
+    if (!actionsEnabled) {
+      return const GraphActionDisabled(GraphDisabledReason.busy);
+    }
+    _running = true;
+    notifyListeners();
+    await gate?.future;
+    final Operation? head = source.operations.firstOrNull;
+    source
+      ..operations = <Operation>[
+        Operation(
+          id: opId(-1 - _landed++),
+          parentIds: <String>[?head?.id],
+          timestampMillis: (head?.timestampMillis ?? 0) + 1000,
+          tzOffsetMinutes: 0,
+          user: 'ralph',
+          host: 'mac',
+          description: description,
+          rootOp: false,
+          isSnapshot: false,
+          workspaceName: 'default',
+          tags: <OperationTag>[OperationTag(key: 'args', value: args)],
+        ),
+        ...source.operations,
+      ]
+      ..emit(const OpHeadsChangedEvent(0, <String>[]));
+    _running = false;
+    notifyListeners();
+    return GraphActionDone(GraphOutcome(action));
   }
 }

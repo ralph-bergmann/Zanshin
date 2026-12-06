@@ -6,7 +6,9 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../graph/graph_actions.dart';
+import '../graph/graph_toasts.dart' show nothingRanToast;
 import '../graph/graph_view_model.dart';
+import '../shell/shell_toasts.dart';
 import '../sync/remote_sync.dart';
 import 'list_model.dart';
 import 'ref_delete_sheet.dart';
@@ -22,14 +24,18 @@ typedef RefDeletePush = Future<bool> Function(PushRequest request);
 /// through [delete]. Without a tracked remote the delete runs at once through [graph] (its toast offers Undo);
 /// otherwise [pending] holds the request while [RefDeleteHost]'s sheet asks.
 class RefDeleteFlow extends ChangeNotifier {
-  /// The flow over [graph]'s runner; the "now" choice pushes through [push].
-  RefDeleteFlow({required this.graph, this.push});
+  /// The flow over [graph]'s runner; the "now" choice pushes through [push]; a confirm that cannot run says so in
+  /// [toasts].
+  RefDeleteFlow({required this.graph, this.push, this.toasts});
 
   /// The graph's view model: the runner of every verb.
   final GraphViewModel graph;
 
   /// `SyncModel.pushNow`: true when it pushed.
   final RefDeletePush? push;
+
+  /// The project window's toasts, or null.
+  final ShellToasts? toasts;
 
   RefDeleteRequest? _pending;
 
@@ -50,13 +56,18 @@ class RefDeleteFlow extends ChangeNotifier {
   Future<bool> run(RefDeleteRequest request, RefDeleteChoice choice) =>
       runRefDeleteSteps(refDeleteSteps(request, choice), run: graph.run, push: push);
 
-  /// The sheet's confirm: [choice] runs for the pending request.
+  /// The sheet's confirm: [choice] runs for the pending request; when the runner cannot run now, nothing runs and a
+  /// toast says why.
   void confirm(RefDeleteChoice choice) {
     final RefDeleteRequest? request = _pending;
     if (request != null) {
       _pending = null;
       notifyListeners();
-      unawaited(run(request, choice));
+      if (graph.actionsEnabled) {
+        unawaited(run(request, choice));
+      } else {
+        toasts?.show(nothingRanToast(stale: graph.stale != null));
+      }
     }
   }
 

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
@@ -40,9 +42,9 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  /// A runner disposed at the test's end.
-  FakeTimelineActions timelineActions() {
-    final actions = FakeTimelineActions();
+  /// A runner landing its operations in [source], disposed at the test's end.
+  FakeTimelineActions timelineActions(FakeTimelineSource source) {
+    final actions = FakeTimelineActions(source: source);
     addTearDown(actions.dispose);
     return actions;
   }
@@ -56,6 +58,7 @@ void main() {
     UndoTimelineActions? actions,
     OperationChangesSource? changes,
     bool preview = false,
+    ZsAppearance appearance = const ZsAppearance(),
   }) async {
     useShellWindow(tester);
     final model = UndoTimelineModel(source, clock: () => _now);
@@ -83,6 +86,7 @@ void main() {
                 : PinnedPanel(item: item, onClose: () {}),
           ),
         ),
+        appearance: appearance,
       ),
     );
     await tester.pump();
@@ -182,8 +186,8 @@ void main() {
   testWidgets('Undo on the newest row calls undoOperation once with it; Redo runs redoLast while one is offered', (
     tester,
   ) async {
-    final actions = FakeTimelineActions();
     final source = FakeTimelineSource(<Operation>[testOperation(0, now: _now, args: 'jj new'), ..._log(3).skip(1)]);
+    final FakeTimelineActions actions = timelineActions(source);
     await withTimeline(tester, source, actions: actions, (model) async {
       expect(_buttonOf(tester, 'undo-timeline-redo').onPressed, isNull);
       expect(_buttonOf(tester, 'undo-timeline-redo').disabledReason, strings.undoTimelineNothingToRedo);
@@ -218,12 +222,13 @@ void main() {
   testWidgets("a CLI undo at the head: Undo names the undo's target, Redo is enabled and calls redoOperation", (
     tester,
   ) async {
-    final actions = FakeTimelineActions();
-    final source = FakeTimelineSource(<Operation>[
+    final cliUndo = <Operation>[
       testOperation(0, now: _now, description: 'undo: restore to operation ${opId(2)}', args: 'jj undo'),
       testOperation(1, now: _now, args: 'jj new main'),
       testOperation(2, now: _now, args: 'jj describe -m wip'),
-    ]);
+    ];
+    final source = FakeTimelineSource(cliUndo);
+    final FakeTimelineActions actions = timelineActions(source);
     await withTimeline(tester, source, actions: actions, (model) async {
       await tester.tap(_button('undo-timeline-undo'));
       await tester.pump();
@@ -231,12 +236,90 @@ void main() {
       expect(actions.undone.single.$1, headId, reason: 'the head it expects');
       expect(actions.undone.single.$2.id, opId(2), reason: 'jj undo takes back what the undo restored to');
 
+      // The CLI undo is the head again (the landed undo taken back elsewhere).
+      source
+        ..operations = cliUndo
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      await tester.pump();
+      await tester.pump();
+
       expect(_buttonOf(tester, 'undo-timeline-redo').onPressed, isNotNull);
       await tester.tap(_button('undo-timeline-redo'));
       await tester.pump();
       expect(actions.redos, 0);
       expect(actions.redone.single.$1, headId);
       expect(actions.redone.single.$2.command, 'jj new main', reason: "redo restores the undo's parent");
+    });
+  });
+
+  testWidgets('a CLI undo whose target lies beyond the 50 loaded rows: Undo names that target, read by id', (
+    tester,
+  ) async {
+    final source = FakeTimelineSource(<Operation>[
+      testOperation(0, now: _now, description: 'undo: restore to operation ${opId(60)}', args: 'jj undo'),
+      for (var i = 1; i < 70; i++) testOperation(i, now: _now, args: i == 60 ? 'jj describe -m far' : null),
+    ]);
+    final FakeTimelineActions actions = timelineActions(source);
+    await withTimeline(tester, source, actions: actions, (model) async {
+      expect(_buttonOf(tester, 'undo-timeline-undo').onPressed, isNotNull);
+      await tester.tap(_button('undo-timeline-undo'));
+      await tester.pump();
+      expect(actions.undone.single.$2.id, opId(60));
+      expect(actions.undone.single.$2.command, 'jj describe -m far');
+    });
+  });
+
+  testWidgets('the focus stays on Undo while it runs disabled and after the new head landed; the same for Redo', (
+    tester,
+  ) async {
+    final source = FakeTimelineSource(_log(3));
+    final FakeTimelineActions actions = timelineActions(source)..gate = Completer<void>();
+    await withTimeline(tester, source, actions: actions, (model) async {
+      Future<void> press(String identifier, String landed) async {
+        final FocusNode button = _focusOf(tester, identifier)..requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(actions.running, isTrue);
+        expect(_buttonOf(tester, identifier).onPressed, isNull, reason: 'disabled while the runner is busy');
+        expect(FocusManager.instance.primaryFocus, same(button), reason: '$identifier keeps the focus while busy');
+        final Completer<void> gate = actions.gate!;
+        actions.gate = Completer<void>();
+        gate.complete();
+        await tester.pump();
+        await tester.pump();
+        await tester.pump();
+        expect(model.operations.first.description, startsWith(landed));
+        expect(FocusManager.instance.primaryFocus, same(_focusOf(tester, identifier)), reason: identifier);
+        expect(FocusManager.instance.primaryFocus, same(button), reason: '$identifier kept its element');
+      }
+
+      await press('undo-timeline-undo', 'undo: ');
+      await press('undo-timeline-redo', 'redo: ');
+    });
+  });
+
+  testWidgets('the focus stays on Restore to here of the restored row, one row lower once the restore landed', (
+    tester,
+  ) async {
+    final source = FakeTimelineSource(_log(4));
+    final FakeTimelineActions actions = timelineActions(source)..gate = Completer<void>();
+    await withTimeline(tester, source, actions: actions, (model) async {
+      Focus.of(tester.element(find.text('operation 2'))).requestFocus();
+      await tester.pump();
+      await tester.pump();
+      final FocusNode restore = _focusOf(tester, 'undo-timeline-restore-2')..requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(actions.restored, <String>[shortOperationId(opId(2))]);
+      actions.gate!.complete();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(model.operations[3].id, opId(2), reason: 'the restore landed on top');
+      expect(FocusManager.instance.primaryFocus, same(restore));
+      expect(_focusOf(tester, 'undo-timeline-restore-3'), same(restore));
     });
   });
 
@@ -255,8 +338,9 @@ void main() {
   });
 
   testWidgets('Restore to here shows on hover and restores the row by its 12-hex id', (tester) async {
-    final actions = FakeTimelineActions();
-    await withTimeline(tester, FakeTimelineSource(_log(3)), actions: actions, (model) async {
+    final source = FakeTimelineSource(_log(3));
+    final FakeTimelineActions actions = timelineActions(source);
+    await withTimeline(tester, source, actions: actions, (model) async {
       expect(_button('undo-timeline-restore-1'), findsNothing);
       await hover(tester, find.text('operation 1'));
       final ZsTooltip restoreTip = _tooltipOf(tester, 'undo-timeline-restore-1');
@@ -278,7 +362,8 @@ void main() {
     (
       tester,
     ) async {
-      await withTimeline(tester, FakeTimelineSource(_log(3)), actions: timelineActions(), (model) async {
+      final source = FakeTimelineSource(_log(3));
+      await withTimeline(tester, source, actions: timelineActions(source), (model) async {
         Color? fillOf(String text) => tester
             .widgetList<DecoratedBox>(find.ancestor(of: find.text(text), matching: find.byType(DecoratedBox)))
             .map((box) => box.decoration)
@@ -304,7 +389,8 @@ void main() {
   testWidgets('keyboard focus on a row shows its Restore to here and Show changes; losing it hides them', (
     tester,
   ) async {
-    await withTimeline(tester, FakeTimelineSource(_log(3)), actions: timelineActions(), (model) async {
+    final source = FakeTimelineSource(_log(3));
+    await withTimeline(tester, source, actions: timelineActions(source), (model) async {
       final Finder restore = _button('undo-timeline-restore-1');
       expect(restore, findsNothing);
       // The test host has no WidgetsApp traversal shortcuts: focus the node Tab lands on directly.
@@ -323,10 +409,168 @@ void main() {
     });
   });
 
+  for (final inactive in <bool>[false, true]) {
+    testWidgets(
+      'an older row with the keyboard focus shows the hover fill and a 2 px focus ring (inactive: $inactive)',
+      (
+        tester,
+      ) async {
+        final source = FakeTimelineSource(_log(3));
+        await withTimeline(
+          tester,
+          source,
+          actions: timelineActions(source),
+          appearance: ZsAppearance(inactive: inactive),
+          (model) async {
+            BoxDecoration rowOf(String text) => tester
+                .widgetList<DecoratedBox>(find.ancestor(of: find.text(text), matching: find.byType(DecoratedBox)))
+                .map((box) => box.decoration)
+                .whereType<BoxDecoration>()
+                .firstWhere((d) => d.borderRadius == BorderRadius.circular(6));
+            Focus.of(tester.element(find.text('operation 1'))).requestFocus();
+            await tester.pump();
+            await tester.pump();
+            final BoxDecoration row = rowOf('operation 1');
+            if (inactive) {
+              expect((row.color, row.border), (null, null));
+            } else {
+              expect(row.color, ZsColors.night.flHover);
+              expect(row.border, Border.all(color: ZsColors.night.focusRing, width: 2));
+            }
+            expect(rowOf('operation 2').border, isNull);
+          },
+        );
+      },
+    );
+  }
+
+  testWidgets('VoiceOver reaches Show changes on an older row that is neither hovered nor focused', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final source = FakeTimelineSource(_log(3));
+    await withTimeline(tester, source, actions: timelineActions(source), (model) async {
+      expect(_button('undo-timeline-show-2'), findsNothing);
+      final SemanticsNode row = tester.getSemantics(find.bySemanticsIdentifier('undo-timeline-row-2'));
+      const show = CustomSemanticsAction(label: 'Show changes');
+      expect(
+        row,
+        isSemantics(
+          customActions: <CustomSemanticsAction>[
+            const CustomSemanticsAction(label: 'Restore to here'),
+            show,
+          ],
+        ),
+      );
+      row.owner!.performAction(row.id, SemanticsAction.customAction, CustomSemanticsAction.getIdentifier(show));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(OperationChangesView), findsOneWidget);
+      expect(find.text('operation 2'), findsOneWidget, reason: "the view's head names the operation");
+      expect(find.text('operation 1'), findsNothing, reason: 'the list is swapped out');
+    });
+    handle.dispose();
+  });
+
+  testWidgets('a click on Restore, Undo or Redo right after the rows moved under the resting pointer does nothing', (
+    tester,
+  ) async {
+    final source = FakeTimelineSource(_log(5));
+    // Redo stays enabled whatever the head is.
+    final FakeTimelineActions actions = timelineActions(source)
+      ..redoable = const GraphOutcome(GraphUndo(GraphLoggedOperation('x', 'y')));
+    await withTimeline(tester, source, actions: actions, (model) async {
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      var landed = 0;
+      Future<void> land() async {
+        source
+          ..operations = <Operation>[testOperation(-100 - landed++, now: _now), ...source.operations]
+          ..emit(const OpHeadsChangedEvent(0, <String>[]));
+        await tester.pump();
+        await tester.pump();
+      }
+
+      Future<void> click(Offset at) async {
+        await mouse.down(at);
+        await mouse.up();
+        await tester.pump();
+      }
+
+      // The newest row's element serves the new head: Undo and Redo stay under the pointer, naming another operation.
+      final Offset undo = tester.getCenter(_button('undo-timeline-undo'));
+      final Offset redo = tester.getCenter(_button('undo-timeline-redo'));
+      await mouse.moveTo(undo);
+      await tester.pump();
+      await land();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getCenter(_button('undo-timeline-undo')), undo, reason: 'Undo stayed under the pointer');
+      await click(undo);
+      await click(redo);
+      expect(actions.undone, isEmpty, reason: 'within 500 ms of the move');
+      expect(actions.redos, 0, reason: 'within 500 ms of the move');
+      await tester.pump(const Duration(milliseconds: 100));
+      await click(undo);
+      expect(actions.undone.single.$2.id, opId(-100), reason: 'after 500 ms, Undo of the head under the pointer');
+
+      // An older row's Restore: the pointer rests on it, the row moves down by one and stays hovered (the pointer now
+      // on its texts); the press comes from a touch, which moves no mouse.
+      await mouse.moveTo(tester.getCenter(find.text('operation 2')));
+      await tester.pump();
+      final int before = model.operations.indexWhere((operation) => operation.id == opId(2));
+      await mouse.moveTo(tester.getCenter(_button('undo-timeline-restore-$before')));
+      await tester.pump();
+      await land();
+      final int row = model.operations.indexWhere((operation) => operation.id == opId(2));
+      expect(_button('undo-timeline-restore-$row'), findsOneWidget, reason: 'the hovered row');
+      await tester.tap(_button('undo-timeline-restore-$row'));
+      await tester.pump();
+      expect(actions.restored, isEmpty, reason: 'within 500 ms of the move');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(_button('undo-timeline-restore-$row'));
+      await tester.pump();
+      expect(actions.restored, <String>[shortOperationId(opId(2))], reason: 'after 500 ms');
+
+      await land();
+      await mouse.moveBy(const Offset(1, 0));
+      await tester.pump();
+      // The Restore of whichever row is hovered now.
+      await tester.tap(
+        find.byWidgetPredicate((w) => w is ZsButton && (w.identifier?.startsWith('undo-timeline-restore-') ?? false)),
+      );
+      await tester.pump();
+      expect(actions.restored, hasLength(2), reason: 'a pointer move lifts the guard');
+      await tester.pump(const Duration(milliseconds: 500));
+    });
+  });
+
+  testWidgets('the guard holds pointer clicks only: ↩ on the focused Undo right after the rows moved runs it', (
+    tester,
+  ) async {
+    final source = FakeTimelineSource(_log(5));
+    final FakeTimelineActions actions = timelineActions(source);
+    await withTimeline(tester, source, actions: actions, (model) async {
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(find.text('operation 2')));
+      await tester.pump();
+      _focusOf(tester, 'undo-timeline-undo').requestFocus();
+      await tester.pump();
+      source
+        ..operations = <Operation>[testOperation(-100, now: _now), ...source.operations]
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      await tester.pump();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(actions.undone.single.$2.id, opId(-100), reason: 'a key press is no click on a moved row');
+      await tester.pump(const Duration(milliseconds: 500));
+    });
+  });
+
   testWidgets("when the head's parent is the root operation, Undo is disabled with a reason", (tester) async {
     final source = FakeTimelineSource(<Operation>[testOperation(0, now: _now, parent: rootOpId), testRoot()]);
     final SemanticsHandle handle = tester.ensureSemantics();
-    await withTimeline(tester, source, actions: timelineActions(), (model) async {
+    await withTimeline(tester, source, actions: timelineActions(source), (model) async {
       final ZsButton undo = _buttonOf(tester, 'undo-timeline-undo');
       expect(undo.onPressed, isNull);
       expect(undo.disabledReason, strings.undoTimelineRootParent);
@@ -337,7 +581,11 @@ void main() {
       expect(_button('undo-timeline-restore-1'), findsNothing, reason: 'no restore to the root');
       expect(
         tester.getSemantics(find.bySemanticsIdentifier('undo-timeline-row-1')),
-        isSemantics(label: 'root()', customActions: const <CustomSemanticsAction>[]),
+        isSemantics(
+          label: 'root()',
+          customActions: const <CustomSemanticsAction>[CustomSemanticsAction(label: 'Show changes')],
+        ),
+        reason: 'no restore to the root',
       );
     });
     handle.dispose();
@@ -346,9 +594,8 @@ void main() {
   testWidgets("a root head: Undo is disabled with jj's \"Cannot undo root operation\"; the row reads root()", (
     tester,
   ) async {
-    await withTimeline(tester, FakeTimelineSource(<Operation>[testRoot()]), actions: timelineActions(), (
-      model,
-    ) async {
+    final source = FakeTimelineSource(<Operation>[testRoot()]);
+    await withTimeline(tester, source, actions: timelineActions(source), (model) async {
       expect(_buttonOf(tester, 'undo-timeline-undo').disabledReason, 'Cannot undo root operation');
       expect(find.text('root()'), findsOneWidget);
       expect(find.textContaining('ago'), findsNothing, reason: 'the root shows no time');
@@ -388,15 +635,36 @@ void main() {
     });
   }
 
+  testWidgets('a failed read after a stale one shows its error instead of "Working copy is stale"', (tester) async {
+    final source = FakeTimelineSource(_log(3))..refuse = const ZanshinFfiException('jj.stale_working_copy');
+    await withTimeline(tester, source, (model) async {
+      expect(find.text('Working copy is stale'), findsOneWidget);
+      source
+        ..refuse = const ZanshinFfiException('jj.io_error', 'disk full')
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(strings.undoTimelineLoadFailed('disk full')), findsOneWidget);
+      expect(find.text('Working copy is stale'), findsNothing);
+    });
+  });
+
   testWidgets('VoiceOver reads each row as one node: description, time and workspace', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
-    final actions = FakeTimelineActions();
-    await withTimeline(tester, FakeTimelineSource(_log(2)), actions: actions, (model) async {
+    final source = FakeTimelineSource(_log(2));
+    final FakeTimelineActions actions = timelineActions(source);
+    await withTimeline(tester, source, actions: actions, (model) async {
       final SemanticsNode row = tester.getSemantics(find.bySemanticsIdentifier('undo-timeline-row-1'));
       const restore = CustomSemanticsAction(label: 'Restore to here');
       expect(
         row,
-        isSemantics(label: 'operation 1, 1h ago, workspace default', customActions: <CustomSemanticsAction>[restore]),
+        isSemantics(
+          label: 'operation 1, 1h ago, workspace default',
+          customActions: <CustomSemanticsAction>[
+            restore,
+            const CustomSemanticsAction(label: 'Show changes'),
+          ],
+        ),
       );
       row.owner!.performAction(row.id, SemanticsAction.customAction, CustomSemanticsAction.getIdentifier(restore));
       expect(actions.restored, <String>[shortOperationId(opId(1))], reason: "VoiceOver's path to the hidden button");
@@ -461,6 +729,10 @@ List<Operation> _log(int count) => <Operation>[for (var i = 0; i < count; i++) t
 Finder _button(String identifier) => find.byWidgetPredicate((w) => w is ZsButton && w.identifier == identifier);
 
 ZsButton _buttonOf(WidgetTester tester, String identifier) => tester.widget<ZsButton>(_button(identifier));
+
+/// The focus node of the button [identifier].
+FocusNode _focusOf(WidgetTester tester, String identifier) =>
+    Focus.of(tester.element(find.descendant(of: _button(identifier), matching: find.byType(Text)).first));
 
 final Finder _rows = find.byWidgetPredicate((w) => w is Text && (w.data?.startsWith('operation ') ?? false));
 
