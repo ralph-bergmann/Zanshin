@@ -45,6 +45,8 @@ deferred:
       v0.48.0 `cli/src/commands/operation/restore.rs:60-66`; `GraphOpRestore(operation)` in
       `app/lib/src/features/graph/graph_actions.dart`. A shortcut comment would need the operation row on the action.
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (plan-14-17-closing-run, commit df6104a5): the action carries the whole Operation; the toast shows the CLI's op_summary.
   - summary: >-
       The no-op toast of `abandon` shows "No revisions to abandon." without the CLI's line before it, "Skipping {n}
       revisions that are already hidden.": `MutationResult` carries no count of skipped hidden revisions.
@@ -52,6 +54,8 @@ deferred:
       v0.48.0 `cli/src/commands/abandon.rs:101,109`; shortcut comment above `_noOpWords` in
       `app/lib/src/features/graph/graph_toasts.dart`.
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (plan-14-17-closing-run, commit df6104a5): new result field skipped_hidden; the no-op toast shows the CLI's Skipping line; two oracle scenarios.
   - summary: >-
       The search palette's New change here on a bookmark still hangs its pending card on the bookmark's change id: a
       bookmark whose name a tag shares (jj builds on the tag's commit) or a bookmark on one commit of a divergent change
@@ -63,6 +67,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_search_index.dart
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (plan-14-17-closing-run, commit df6104a5): the palette's pending card goes on the commit jj new starts from; the row shows the tag glyph.
   - summary: >-
       `graphShownParentOf` falls back to the parent's change id when no direct edge matches: a hidden parent whose
       change has a shown successor (keyed by its change id) links that successor in the inspector meta line and is
