@@ -86,10 +86,8 @@ pub(crate) fn plan_duplicate(
 /// location (`"duplicated commits"`). The plan resolves the immutable set only where the CLI's
 /// `compute_commit_location` does: for a location with children, which it rewrites. Otherwise the
 /// verb parses `templates.duplicate_description` first and its finish resolves the set, the CLI's
-/// order (Story 9.18 closing run). The plan does not refuse a root merge (two or more location
-/// parents with the root among them, Git-backed store): the verb refuses it after its template
-/// parse, right before the duplicates' write where the CLI's backend does, and `drop_actions`'
-/// `duplicate` row right after this plan.
+/// order. Two or more location parents with the root among them are no refusal: the Git backend
+/// leaves the root out of a merge's parents.
 ///
 /// # Errors
 ///

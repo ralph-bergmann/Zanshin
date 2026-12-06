@@ -2149,6 +2149,7 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
     ),
     1 => ZsToast(
       message: _abandonedWithWarning(colors),
+      maxLines: toastMostLines,
       actions: <ZsToastAction>[undo],
       onDismiss: dismiss,
     ),
@@ -2160,7 +2161,8 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
     ),
     3 => ZsToast(
       tone: ZsToastTone.error,
-      message: const TextSpan(text: 'Updating the working copy failed — jj.io_error'),
+      message: _staleFailure(colors),
+      maxLines: toastMostLines,
       actions: <ZsToastAction>[
         ZsToastAction(
           label: 'Retry',
@@ -2204,7 +2206,7 @@ InlineSpan _squashed(ZsColors colors) => TextSpan(
   ],
 );
 
-/// The message of the sample toast with a warning clause.
+/// The message of the sample toast with a warning clause that is wider than the toast.
 InlineSpan _abandonedWithWarning(ZsColors colors) => toastWithWarnings(
   colors,
   TextSpan(
@@ -2214,7 +2216,12 @@ InlineSpan _abandonedWithWarning(ZsColors colors) => toastWithWarnings(
     ],
   ),
   const <ZanshinWarning>[
-    ZanshinWarning(code: 'jj.identity_missing', message: 'Name and email not configured.'),
+    ZanshinWarning(
+      code: 'jj.identity_missing',
+      message:
+          'Name and email not configured. Until configured, your commits will be created with the empty identity, and '
+          "can't be pushed to remotes.",
+    ),
   ],
 );
 
@@ -2230,7 +2237,18 @@ InlineSpan _squashedWithTrunkWarning(ZsColors colors) => toastWithWarnings(
           'The `trunk()` alias is temporarily set to `root()`.',
     ),
   ],
-  monoLines: true,
+);
+
+/// The message of the sample failure: jj's error of two lines in mono, then its hint.
+InlineSpan _staleFailure(ZsColors colors) => TextSpan(
+  children: <InlineSpan>[
+    const TextSpan(text: 'Updating the working copy failed — '),
+    TextSpan(
+      text: 'Invalid type or value for snapshot.max-new-file-size\nCaused by: must start with a number',
+      style: ZsType.id.copyWith(color: colors.text),
+    ),
+    const TextSpan(text: '\nCheck the config file: /Users/me/.config/jj/config.toml'),
+  ],
 );
 
 /// The message of the sample refusal, as the worker sends it: the CLI's sentence, then its hints.

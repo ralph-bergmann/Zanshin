@@ -48,7 +48,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
           {/* sync #35: a push with jj warnings, then a failed fetch, then a commit. The push lost its Undo: the commit is the current operation. */}
           <div className="zs-toasts" role="region" aria-label="Notifications" style={{ alignSelf: "flex-start", alignItems: "flex-start" }}>
             <div className="zs-toasts-hd"><button type="button">Dismiss all</button></div>
-            <Toast tone="warn" onClose={() => {}}>Pushed 3 bookmarks to origin · Skipped signing 6 immutable commits</Toast>
+            <Toast tone="warn" multiline onClose={() => {}}>Pushed 3 bookmarks to origin · Skipped signing 6 immutable commits</Toast>
             <Toast tone="error" action={{ label: "Retry", title: "jj git fetch" }} onClose={() => {}}>Fetch failed — upstream is unreachable</Toast>
             <Toast onUndo={() => {}} onClose={() => {}}>Committed <ChangeId id="qkynoyuu" length={8} /> · “fix the peek position”</Toast>
           </div>

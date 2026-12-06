@@ -2497,7 +2497,8 @@ The CLI's `jj revert` at v0.46.0 (`cmd_revert`), answering the shared `MutationR
   no revision ("revert requires at least one revision"), `onto` with an insert, no location. Then
   the revisions in reverse topological order, the location (`"reverted commits"`; `jj.immutable`
   for a child `-A`/`-B` would rewrite), the `templates.revert_description` parse
-  (`jj.config_error`), a root merge in a Git repo (`jj.invalid_input`), the write.
+  (`jj.config_error`), the write (since jj 0.47 the Git backend leaves the root out of a merge's
+  parents instead of refusing it).
 - **Write**: per reverted revision, newest first, a new change whose tree is the 3-way merge of
   the destination, the reverted tree and its parents' tree, labelled `<…> (revert destination)` /
   `<…> (reverted revision)` / `<…> (parents of reverted revision)` as the CLI labels it; the first

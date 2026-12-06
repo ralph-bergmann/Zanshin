@@ -42,6 +42,7 @@ class ZsToast extends StatefulWidget {
     this.tooltipMono = false,
     this.actionFocusSkip = false,
     this.maxLines = 1,
+    this.lead,
     this.identifier,
     super.key,
   });
@@ -51,6 +52,11 @@ class ZsToast extends StatefulWidget {
 
   /// How many lines of [message] show at most, the rest ellipsized. Above 1 the toast grows with them.
   final int maxLines;
+
+  /// The start of [message] that never takes more than one line: when it does not fit on one, [message] shows one line
+  /// whatever [maxLines] says, and without a [tooltip] of its own the toast's tooltip says the whole [message]. Null for
+  /// a message that may wrap anywhere.
+  final InlineSpan? lead;
 
   /// The tone.
   final ZsToastTone tone;
@@ -131,6 +137,7 @@ extension ZsToastActionFocusSkip on ZsToast {
     tooltipMono: tooltipMono,
     actionFocusSkip: skip,
     maxLines: maxLines,
+    lead: lead,
     identifier: identifier,
     key: key,
   );
@@ -209,14 +216,10 @@ class _ToastRow extends StatelessWidget {
     final String? glyph = this.glyph;
     final String? hover = toast.tooltip;
     final bool multiline = toast.maxLines > 1;
-    Widget text = Text.rich(
-      toast.message,
-      // `line-height:1.35` (DS components/overlays/overlays.css `.zs-toast.is-multiline`).
-      style: ZsType.control.copyWith(color: colors.text, height: multiline ? 1.35 : null),
-      maxLines: toast.maxLines,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-    );
+    final InlineSpan? lead = multiline ? toast.lead : null;
+    Widget text = lead == null
+        ? _ToastText(toast: toast, maxLines: toast.maxLines)
+        : _ToastLedText(toast: toast, lead: lead);
     if (hover != null) {
       text = ZsTooltip(message: hover, placement: ZsTooltipPlacement.above, mono: toast.tooltipMono, child: text);
     }
@@ -248,6 +251,59 @@ class _ToastRow extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The message of [toast] on all its lines while its [lead] fits on one, else on one line.
+class _ToastLedText extends StatelessWidget {
+  const _ToastLedText({required this.toast, required this.lead});
+
+  final ZsToast toast;
+  final InlineSpan lead;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (_fitsOneLine(context, lead, constraints.maxWidth)) {
+        return _ToastText(toast: toast, maxLines: toast.maxLines);
+      }
+      final line = _ToastText(toast: toast, maxLines: 1);
+      // What the one line cuts shows nowhere else.
+      return toast.tooltip == null
+          ? ZsTooltip(message: toast.message.toPlainText(), placement: ZsTooltipPlacement.above, child: line)
+          : line;
+    },
+  );
+}
+
+/// Whether [text], in the toast's style, fits on one line of [width].
+bool _fitsOneLine(BuildContext context, InlineSpan text, double width) {
+  final painter = TextPainter(
+    text: TextSpan(style: DefaultTextStyle.of(context).style.merge(ZsType.control), children: <InlineSpan>[text]),
+    maxLines: 1,
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout(maxWidth: width);
+  final bool fits = !painter.didExceedMaxLines;
+  painter.dispose();
+  return fits;
+}
+
+/// The message of [toast] on at most [maxLines] lines.
+class _ToastText extends StatelessWidget {
+  const _ToastText({required this.toast, required this.maxLines});
+
+  final ZsToast toast;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    toast.message,
+    // `line-height:1.35` (DS components/overlays/overlays.css `.zs-toast.is-multiline`).
+    style: ZsType.control.copyWith(color: ZsColors.of(context).text, height: toast.maxLines > 1 ? 1.35 : null),
+    maxLines: maxLines,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+  );
 }
 
 /// The toast's button focus nodes: one per action, then the ×'s. A node of its own, not an `ExcludeFocusTraversal`

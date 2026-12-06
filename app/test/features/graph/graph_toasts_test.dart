@@ -928,6 +928,74 @@ void main() {
     expectToastLinesPainted(tester);
   });
 
+  toastTest('a success toast shows the whole of a warning without a line break that is wider than the toast', (
+    tester,
+  ) async {
+    actions.warnings = const <ZanshinWarning>[_wideWarning];
+    await run(tester, const GraphRevert(_b));
+    expect(text(tester), 'Reverted vruxwmqvz · ${_wideWarning.message}');
+    expectToastLinesPainted(tester);
+  });
+
+  toastTest('the toast of a silent verb shows the whole of a warning wider than the toast', (tester) async {
+    actions.warnings = const <ZanshinWarning>[_wideWarning];
+    await run(tester, const GraphEdit(_b));
+    expect(text(tester), _wideWarning.message);
+    expectToastLinesPainted(tester);
+  });
+
+  toastTest('a stale recovery shows the whole of a warning wider than the toast', (tester) async {
+    await recover(tester, _wideWarning);
+    expect(text(tester), 'Updated working copy to fresh commit abcdef012345 · ${_wideWarning.message}');
+    expectToastLinesPainted(tester);
+  });
+
+  toastTest('a toast with a short warning keeps the height of one line', (tester) async {
+    actions.warnings = const <ZanshinWarning>[
+      ZanshinWarning(code: ZanshinWarningCode.bookmarkTargetEmpty, message: 'Target revision is empty.'),
+    ];
+    await run(tester, const GraphBookmarkCreate(<String>['feat'], revision: _b));
+    expectToastLinesPainted(tester);
+    expect(tester.getSize(find.byType(ZsToast)).height, 36);
+  });
+
+  toastTest("a failed update-stale shows the whole of jj's error without a line break that is wider than the toast", (
+    tester,
+  ) async {
+    source.update = () async => throw ZanshinFfiException(
+      'jj.jj_lib_error',
+      'Failed to write /r/${'a-long-folder-name/' * 6}file.txt: No space left on device (os error 28)',
+    );
+    await tester.runAsync(model.updateStale);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expectToastLinesPainted(tester);
+    expect(tester.getSize(find.byType(ZsToast)).height, greaterThan(36));
+  });
+
+  toastTest("a failed update-stale shows jj's error, several lines of it in mono, and its hints, one per line", (
+    tester,
+  ) async {
+    const error =
+        'Invalid type or value for snapshot.max-new-file-size\n'
+        'Caused by: must start with a number';
+    const hint = 'Check the config file: /r/.jj/repo/config.toml';
+    source.update = () async => throw const ZanshinFfiException.withReport(
+      'jj.config_error',
+      error,
+      precondition: null,
+      warnings: <ZanshinWarning>[],
+      hints: <String>[hint],
+    );
+    await tester.runAsync(model.updateStale);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(text(tester), 'Updating the working copy failed — $error\n$hint');
+    expectToastLinesPainted(tester);
+    expect(leaves(tester).singleWhere((span) => span.text == error).style?.fontFamily, ZsType.monoFamily);
+    expect(buttons(tester), <String>['Retry']);
+  });
+
   toastTest('a refusal without a line break that is wider than the toast wraps and shows whole', (tester) async {
     // The worker's text for an `-A`/`-B` drop that jj refuses, which has no line break.
     actions.refuse = const ZanshinFfiException(
@@ -950,6 +1018,22 @@ void main() {
     actions.warnings = const <ZanshinWarning>[_warning];
     await run(tester, GraphBookmarkDelete(<String>[for (var i = 0; i < 12; i++) 'a-long-bookmark-name-$i']));
     expect(toastParagraph(tester).didExceedMaxLines, isTrue);
+    expect(tester.getSize(find.byType(ZsToast)).height, 36);
+  });
+
+  toastTest('an Undo of a command with a message of several lines shows one, with a warning of one line too', (
+    tester,
+  ) async {
+    actions.warnings = const <ZanshinWarning>[_warning];
+    await tester.runAsync(
+      () => model.undoOperation(
+        actions.head,
+        GraphLoggedOperation(actions.head, 'commit', args: 'jj commit -m "one\ntwo"'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(text(tester), endsWith(' · ${_warning.message}'));
     expect(tester.getSize(find.byType(ZsToast)).height, 36);
   });
 
@@ -1088,6 +1172,14 @@ class _Actions implements GraphActions {
 }
 
 const _warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.');
+
+/// A warning without a line break that is wider than the toast, as `zanshin-jj` sends it.
+const _wideWarning = ZanshinWarning(
+  code: ZanshinWarningCode.identityMissing,
+  message:
+      'Name and email not configured. Until configured, your commits will be created with the empty identity, and '
+      "can't be pushed to remotes.",
+);
 
 /// The conflicts of a checked-out commit, as `zanshin-jj` sends them: the paths padded to the longest one plus 3.
 const _conflictsWarning = ZanshinWarning(

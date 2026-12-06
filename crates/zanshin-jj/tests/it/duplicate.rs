@@ -220,9 +220,8 @@ fn a_broken_template_refuses_before_the_alias_unless_the_location_has_children()
     assert_config_class(&err, false, "only the alias broken");
 }
 
-/// A root merge is the Git backend's refusal at the duplicates' write, after the template parse
-/// (`duplicate.rs:178-199` @ v0.46.0): a broken template — alone or with the alias — names the
-/// template; a valid one, or only the alias broken, the backend. Nothing written either way.
+/// A root merge refuses only a broken template — alone or with the alias — naming the template;
+/// with a valid one it is written.
 #[test]
 fn a_root_merge_refuses_only_a_broken_template() {
     let mut fx = base();

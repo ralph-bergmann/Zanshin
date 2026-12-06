@@ -260,9 +260,7 @@ fn onto_itself(id: &CommitId) -> MutateError {
 /// only when its new parents differ from its own (`parents_changed`) or it is in `to_abandon`.
 /// So the move writes nothing ⇔ every visited commit's planned parents ([`planned_parents`],
 /// jj-lib's own computation ported) equal its parents AND `find_duplicate_divergent_commits`
-/// finds nothing to abandon. A changed commit the Git backend would refuse to write (a merge with
-/// the root commit) is refused with the backend's text, as the move would be. Nothing is written:
-/// no commit, no git object, no `refs/jj/keep/*`.
+/// finds nothing to abandon. Nothing is written: no commit, no git object, no `refs/jj/keep/*`.
 ///
 /// # Errors
 ///
@@ -625,9 +623,8 @@ fn jj_rebase_options(options: &RebaseOptions) -> JjRebaseOptions {
 ///
 /// # Errors
 ///
-/// - [`MutateError::InvalidInput`] — the backend refuses a commit of the move as unsupported
-///   (the Git backend's "…merge commits with the root commit as one of the parents."), its text
-///   verbatim: the CLI reports it as a user error.
+/// - [`MutateError::InvalidInput`] — the backend refuses a commit of the move as unsupported, its
+///   text verbatim: the CLI reports it as a user error.
 /// - [`MutateError::Backend`] — any other jj-lib failure.
 pub(crate) fn apply_move(
     tx: &mut Transaction,

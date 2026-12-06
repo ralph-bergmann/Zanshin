@@ -25,16 +25,16 @@ ZsToast openReportToast(
   final List<String> untracked = report.trackableRemoteBookmarks;
   final String track = jjCommand(<String>['bookmark', 'track', ...untracked]); // l10n-ignore: jj command
   final String slot = toastSlot(0);
-  final InlineSpan opened = toastWithWarnings(
-    colors,
-    toastSpan(strings.toastOpened(slot), <InlineSpan>[TextSpan(text: report.name)]),
-    report.warnings,
-  );
+  final InlineSpan name = toastSpan(strings.toastOpened(slot), <InlineSpan>[TextSpan(text: report.name)]);
+  final InlineSpan opened = toastWithWarnings(colors, name, report.warnings);
+  final (:int maxLines, :InlineSpan? lead) = toastLines(name, report.warnings);
   return ZsToast(
     tone: untracked.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
     message: untracked.isEmpty
         ? opened
         : _untrackedMessage(strings, colors, opened: opened, untracked: untracked, slot: slot),
+    maxLines: maxLines,
+    lead: lead,
     tooltip: _openReportTooltip(strings, report, untracked: untracked, track: track),
     actions: <ZsToastAction>[
       if (untracked.isNotEmpty)

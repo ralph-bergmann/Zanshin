@@ -593,8 +593,7 @@ final class RepoHandle {
   /// throws [ArgumentError] if a [parents] / [insertAfter] / [insertBefore] /
   /// [revsets] entry contains an interior NUL (U+0000); throws [ZanshinFfiException] on FFI errors
   /// (`ffi.invalid_handle`, `ffi.invalid_argument` — [revsets] with an id list,
-  /// `jj.invalid_input` — incl. the CLI's loop refusal,
-  /// revsets that name no commit and, on a Git-backed repo, a merge with the root commit among its parents,
+  /// `jj.invalid_input` — incl. the CLI's loop refusal and revsets that name no commit,
   /// `jj.change_not_found`, `jj.revset_parse_error` (a revset does not parse),
   /// `jj.revset_resolution_error` (an ambiguous change-id prefix, a divergent
   /// change, a failing `revsets.short-prefixes` load, or a revset symbol that

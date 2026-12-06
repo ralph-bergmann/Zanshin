@@ -1347,8 +1347,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_drop_actions(
 /// is not `Duplicate`.
 /// - `jj.invalid_input` — `onto` with `insert_after`/`insert_before` (clap's refusal: before the
 /// snapshot, nothing written, no `precondition`); "Cannot duplicate the root commit"; a location
-/// that would create a loop or resolves no parent; a merge with the root commit as a parent in a
-/// Git repo; detail in `context`.
+/// that would create a loop or resolves no parent; detail in `context`.
 /// - `jj.change_not_found` — an id is malformed or carried by no VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 /// in `hints`), or `revsets.short-prefixes` fails to resolve.
@@ -3118,14 +3117,11 @@ external int zanshin_network_token();
 /// comes with any of the three id lists (refused while the buffer is read).
 /// - `jj.invalid_input` — `parents` combined with `insert_after` / `insert_before`, or all four
 /// lists empty (both before the snapshot: nothing written, no `precondition`); `revsets` that
-/// name no commit ("No revisions found to use as parent"); (Git backend) two or more parents — positional, or computed by `-A`/`-B` —
-/// including the root commit, refused before anything is written, after the description
-/// template is parsed (as the CLI's backend write refuses it), with the Git backend's own text
-/// ("The Git backend does not support creating merge commits with the root commit as one of the
-/// parents.") — Story 9.31; the drop/card rows still preview it; (`-A`/`-B`) the location would create a loop (`Refusing to create
-/// a loop: commit <12 hex> would be both an ancestor and a descendant of the new commit`) —
-/// Story 9.48; or (one parent) an `experimental-advance-branches` pattern does not parse
-/// (Story 9.49 closing run).
+/// name no commit ("No revisions found to use as parent"); (`-A`/`-B`) the location would create
+/// a loop (`Refusing to create a loop: commit <12 hex> would be both an ancestor and a descendant
+/// of the new commit`); or (one parent) an `experimental-advance-branches` pattern does not
+/// parse. Two or more parents with the root commit among them are no refusal: the Git backend
+/// leaves the root out of a merge's parents.
 /// - `jj.change_not_found` — an id in any list is malformed, absent, or only-hidden.
 /// - `jj.revset_parse_error` — an entry of `revsets` does not parse (jj's hints in `hints`).
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
@@ -3482,8 +3478,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_parallelize(
 /// - `jj.invalid_input` — more than one of `branch`/`source`/`revisions`, `onto` with
 /// `insert_after`/`insert_before`, or no location (clap's refusals: before the snapshot, nothing
 /// written, no `precondition`); "Cannot rebase <12 hex> onto itself" / "… onto descendant <12
-/// hex>"; a location that would create a loop or resolves no parent; a merge with the root
-/// commit as a parent in a Git repo; detail in `context`.
+/// hex>"; a location that would create a loop or resolves no parent; detail in `context`.
 /// - `jj.change_not_found` — an id is malformed or carried by no VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 /// in `hints`), or `revsets.short-prefixes` fails to resolve.
@@ -4081,8 +4076,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_restore(
 /// not `Revert`.
 /// - `jj.invalid_input` — no revision, `onto` with `insert_after`/`insert_before`, or no location
 /// (clap's refusals: before the snapshot, nothing written, no `precondition`); a location that
-/// would create a loop or resolves no parent; a merge with the root commit as a parent in a Git
-/// repo; detail in `context`.
+/// would create a loop or resolves no parent; detail in `context`.
 /// - `jj.change_not_found` — an id is malformed or carried by no VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 /// in `hints`), or `revsets.short-prefixes` fails to resolve.

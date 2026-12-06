@@ -164,8 +164,7 @@ fn read_simplify_parents_request(data: *const u8, len: usize) -> Result<Simplify
 /// - `jj.invalid_input` — more than one of `branch`/`source`/`revisions`, `onto` with
 ///   `insert_after`/`insert_before`, or no location (clap's refusals: before the snapshot, nothing
 ///   written, no `precondition`); "Cannot rebase <12 hex> onto itself" / "… onto descendant <12
-///   hex>"; a location that would create a loop or resolves no parent; a merge with the root
-///   commit as a parent in a Git repo; detail in `context`.
+///   hex>"; a location that would create a loop or resolves no parent; detail in `context`.
 /// - `jj.change_not_found` — an id is malformed or carried by no VISIBLE commit; the id in `context`.
 /// - `jj.revset_resolution_error` — an id is an ambiguous change-id prefix or a divergent change (the CLI's hints
 ///   in `hints`), or `revsets.short-prefixes` fails to resolve.

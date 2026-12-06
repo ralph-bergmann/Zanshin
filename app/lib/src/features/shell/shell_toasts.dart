@@ -827,14 +827,9 @@ InlineSpan toastList(AppLocalizations strings, List<InlineSpan> items) {
 }
 
 /// [text] followed by one " · " clause per warning, its message verbatim in `--warn` (Story 10.23 item 6); only the
-/// messages, joined " · ", without [text]. With [monoLines] a message of several lines is in mono, so the columns of a
-/// conflict list and a caret diagram line up.
-InlineSpan toastWithWarnings(
-  ZsColors colors,
-  InlineSpan? text,
-  List<ZanshinWarning> warnings, {
-  bool monoLines = false,
-}) {
+/// messages, joined " · ", without [text]. A message of several lines is in mono, so the columns of a conflict list and
+/// a caret diagram line up.
+InlineSpan toastWithWarnings(ZsColors colors, InlineSpan? text, List<ZanshinWarning> warnings) {
   if (text != null && warnings.isEmpty) {
     return text;
   }
@@ -850,7 +845,7 @@ InlineSpan toastWithWarnings(
           ),
         TextSpan(
           text: warning.message,
-          style: monoLines && warning.message.contains('\n')
+          style: warning.message.contains('\n')
               ? ZsType.id.copyWith(color: color ?? colors.text)
               : TextStyle(color: color),
         ),
@@ -858,6 +853,17 @@ InlineSpan toastWithWarnings(
     ],
   );
 }
+
+/// The most lines a toast shows of a refusal, of jj's warnings, or of a text with a line break: room for a refusal's
+/// caret diagram, its hints and lines that wrap, while a long `op_summary` cannot fill the window.
+const toastMostLines = 12;
+
+/// The [ZsToast.maxLines] and [ZsToast.lead] of a toast that says [text] and then [warnings] ([toastWithWarnings]): the
+/// warnings may take several lines; [text] keeps to one, unless a warning has line breaks of its own.
+({int maxLines, InlineSpan? lead}) toastLines(InlineSpan text, List<ZanshinWarning> warnings) => (
+  maxLines: warnings.isEmpty ? 1 : toastMostLines,
+  lead: warnings.any((w) => w.message.contains('\n')) ? null : text,
+);
 
 /// The stack's places after [old] for the [shown] entries by key, in order: a place whose key still shows takes its
 /// new entry, a new key gets a place at its index, and a place whose key no longer shows leaves at its index — or,

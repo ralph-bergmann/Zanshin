@@ -60,6 +60,7 @@ import '../../helpers/recording_shell.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/test_component.dart';
+import '../../helpers/toast_lines.dart';
 
 /// How long `settle` waits, in real time, for work started in the fake zone.
 const _settleBudget = Duration(seconds: 10);
@@ -624,7 +625,12 @@ void main() {
   testWidgets("a creation's warnings show as the toast \"Opened ‹name›\" with a warn clause, reported once", (
     tester,
   ) async {
-    const warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.');
+    const warning = ZanshinWarning(
+      code: ZanshinWarningCode.identityMissing,
+      message:
+          'Name and email not configured. Until configured, your commits will be created with the empty identity, and '
+          "can't be pushed to remotes.",
+    );
     final repos = FakeProjectRepos()..creationWarnings['/r/fresh'] = const <ZanshinWarning>[warning];
     final ProjectSession session = await pumpHome(tester, repos: repos);
 
@@ -633,8 +639,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     final ZsToast toast = tester.widget(find.byType(ZsToast));
-    expect(toast.message.toPlainText(), 'Opened fresh · Name and email not configured.');
-    expect(toast.tooltip, 'Name and email not configured.');
+    expect(toast.message.toPlainText(), 'Opened fresh · ${warning.message}');
+    expectToastLinesPainted(tester);
+    expect(toast.tooltip, warning.message);
     expect(toast.actions, isEmpty);
     expect(session.openReport.value, isNull, reason: 'taken');
 
@@ -645,6 +652,27 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(ZsToast), findsNothing);
+  });
+
+  testWidgets("the open toast paints every line of a jj warning of several lines, also before an untracked bookmark's "
+      'clause', (tester) async {
+    const warning = ZanshinWarning(
+      code: ZanshinWarningCode.unresolvedConflicts,
+      message: 'There are unresolved conflicts at these paths:\na.txt    2-sided conflict\nb.txt    2-sided conflict',
+    );
+    final repos = FakeProjectRepos()
+      ..creationWarnings['/r/git'] = const <ZanshinWarning>[warning]
+      ..creationTrackable['/r/git'] = const <String>['main@origin'];
+    final ProjectSession session = await pumpHome(tester, repos: repos);
+
+    await tester.runAsync(() => session.convert('/r/git'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final ZsToast toast = tester.widget(find.byType(ZsToast));
+    expect(toast.message.toPlainText(), "Opened git · ${warning.message} · main@origin isn't tracked");
+    expect(toast.tooltip, startsWith(warning.message));
+    expectToastLinesPainted(tester);
   });
 
   testWidgets('Story 11.22: a conversion that left main@origin untracked names it, warns and offers Track', (

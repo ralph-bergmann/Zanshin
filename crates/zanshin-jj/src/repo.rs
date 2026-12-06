@@ -1597,14 +1597,11 @@ impl Repo {
     /// Every refusal happens before the first write; nothing is written.
     ///
     /// - [`crate::MutateError::InvalidInput`] — `parents` combined with an insert list, or all
-    ///   three lists empty (both before the snapshot, as clap refuses the first); (Git backend)
-    ///   two or more parents — positional, or computed by `-A`/`-B` —
-    ///   including the root commit, with the Git backend's own text, "The Git backend does not
-    ///   support creating merge commits with the root commit as one of the parents." (Story
-    ///   9.31) — refused before anything is written, after the description template is parsed
-    ///   (as the CLI's backend write refuses it); the drop/card rows still preview it; (`-A`/`-B`) the location would create a loop (`Refusing to create a loop: commit
-    ///   <12 hex> would be both an ancestor and a descendant of the new commit`); or (one
-    ///   positional parent) an `experimental-advance-branches` pattern does not parse.
+    ///   three lists empty (both before the snapshot, as clap refuses the first); (`-A`/`-B`) the
+    ///   location would create a loop (`Refusing to create a loop: commit <12 hex> would be both an
+    ///   ancestor and a descendant of the new commit`); or (one positional parent) an
+    ///   `experimental-advance-branches` pattern does not parse. Two or more parents with the root
+    ///   commit among them are no refusal: the Git backend leaves the root out of a merge's parents.
     /// - [`crate::MutateError::ChangeNotFound`] — an id is malformed, absent, or only-hidden.
     /// - [`crate::MutateError::RevsetResolutionError`] — an id is an ambiguous change-id prefix or a divergent
     ///   change (the CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
@@ -4192,8 +4189,7 @@ impl Repo {
     ///   `onto` with `insert_after`/`insert_before`, or none of the three location lists (clap's
     ///   refusals: before the snapshot, so nothing is written); `Cannot rebase <12 hex> onto
     ///   itself` / `onto descendant <12 hex>`; a location that would create a loop or resolves no
-    ///   parent; or the backend refusing a commit of the move (a merge with the root commit as a
-    ///   parent, in a Git repo).
+    ///   parent; or the backend refusing a commit of the move as unsupported.
     /// - [`crate::MutateError::ChangeNotFound`] — an id is malformed or carried by no VISIBLE
     ///   commit.
     /// - [`crate::MutateError::RevsetResolutionError`] — such an id is an ambiguous change-id prefix or a divergent
@@ -4483,9 +4479,7 @@ impl Repo {
     ///
     /// - [`crate::MutateError::InvalidInput`] — `onto` with `insert_after`/`insert_before` (clap's
     ///   refusal: before the snapshot, so nothing is written); "Cannot duplicate the root commit";
-    ///   a location that would create a loop or resolves no parent; or (Git backend) a merge with
-    ///   the root commit as a parent — refused before anything is written, after the template is
-    ///   parsed (the CLI's order).
+    ///   or a location that would create a loop or resolves no parent.
     /// - [`crate::MutateError::ChangeNotFound`] — an id is malformed or carried by no VISIBLE
     ///   commit.
     /// - [`crate::MutateError::RevsetResolutionError`] — such an id is an ambiguous change-id prefix or a divergent
@@ -4535,9 +4529,8 @@ impl Repo {
     ///
     /// - [`crate::MutateError::InvalidInput`] — no revision, `onto` with
     ///   `insert_after`/`insert_before`, or none of the three location flags (clap's refusals:
-    ///   before the snapshot, so nothing is written); a location that would create a loop or
-    ///   resolves no parent; or (Git backend) a merge with the root commit as a parent — refused
-    ///   before anything is written, after the template is parsed (the CLI's order).
+    ///   before the snapshot, so nothing is written); or a location that would create a loop or
+    ///   resolves no parent.
     /// - [`crate::MutateError::ChangeNotFound`] — an id is malformed or carried by no VISIBLE
     ///   commit.
     /// - [`crate::MutateError::RevsetResolutionError`] — such an id is an ambiguous change-id prefix or a divergent

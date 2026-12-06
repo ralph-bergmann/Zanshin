@@ -12,6 +12,7 @@ import 'package:zanshin_ui/src/icons/zanshin_icon.dart';
 import 'package:zanshin_ui/src/materials/zs_glass.dart';
 import 'package:zanshin_ui/src/materials/zs_surface.dart';
 
+import '../helpers/controls.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/zs_host.dart';
 
@@ -261,6 +262,49 @@ void main() {
     await pump(maxLines: 1);
     expect(tester.getSize(toast).height, 36);
   });
+
+  testWidgets(
+    'a toast with a lead wraps while the lead fits on one line; when it does not, the toast keeps one line and '
+    'its tooltip says the whole message',
+    (tester) async {
+      String message(String lead) => '$lead · a warning that is wider than the toast together with its lead';
+      Future<RenderParagraph> pump(String lead) async {
+        await tester.pumpWidget(
+          zsHost(
+            Center(
+              child: ZsToast(
+                message: TextSpan(text: message(lead)),
+                lead: TextSpan(text: lead),
+                maxLines: 12,
+                onDismiss: () {},
+              ).withActionFocusSkip(true),
+            ),
+            overlay: true,
+            icons: true,
+          ),
+        );
+        return tester.renderObject(find.descendant(of: find.byType(ZsToast), matching: find.byType(RichText)).first);
+      }
+
+      final Finder toast = find.byType(ZsToast);
+      expect((await pump('Abandoned ovknlmro')).didExceedMaxLines, isFalse);
+      expect(tester.getSize(toast).height, greaterThan(36));
+      expect(find.byType(ZsTooltip), findsNothing);
+
+      for (final lead in <String>['Deleted ${List<String>.filled(12, 'a-long-name').join(', ')}', 'one\ntwo']) {
+        expect((await pump(lead)).didExceedMaxLines, isTrue, reason: lead);
+        expect(tester.getSize(toast).height, 36, reason: lead);
+        expect(tester.widget<ZsTooltip>(find.byType(ZsTooltip)).message, message(lead));
+      }
+
+      final Finder shown = find.text(message('one\ntwo'), findRichText: true);
+      expect(shown, findsOneWidget, reason: 'the toast');
+      await hover(tester, shown);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 1));
+      expect(shown, findsNWidgets(2), reason: 'the toast and its tooltip');
+    },
+  );
 
   testWidgets('every line of a toast of twelve lines lies inside its rounded corners', (tester) async {
     await tester.pumpWidget(

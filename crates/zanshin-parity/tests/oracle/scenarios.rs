@@ -2954,7 +2954,7 @@ pub fn scenarios() -> Vec<Scenario> {
                 ]
             },
         ),
-        // ── Story 9.31: a Git merge with the root refuses (up front in Zanshin) ─────────
+        // ── The Git backend leaves the root out of a merge's parents ─────────────────────
         simple(
             "new_merge_with_root",
             |repo, _, s| {

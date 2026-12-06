@@ -20,6 +20,7 @@ import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/toast_lines.dart';
 
 /// A sync model over a fake port, a graph view model and a toast queue; [setting] is the project's poll interval.
 class _Rig {
@@ -140,6 +141,33 @@ void main() {
       await tester.pump();
       await quiet.model.fetch();
       expect(quiet.toasts.current?.stays, isFalse);
+    });
+
+    _rigTest("a fetched toast paints every line of jj's conflict list, the list in mono", (tester) async {
+      final rig = _Rig();
+      await tester.pump();
+      rig.sync.fetchAnswer = () => fetchResult(
+        bookmarks: <String>['main'],
+        warnings: const <ZanshinWarning>[_conflictsWarning],
+      );
+      await rig.model.fetch();
+      expect(
+        await _toastText(tester, rig.toasts),
+        'Fetched from origin · 1 bookmark changed · ${_conflictsWarning.message}',
+      );
+      _expectWarningPainted(tester, _conflictsWarning);
+    });
+
+    _rigTest('a fetched toast shows a warning of one line that is wider than the toast whole', (tester) async {
+      final rig = _Rig();
+      await tester.pump();
+      rig.sync.fetchAnswer = () => fetchResult(
+        bookmarks: <String>['main'],
+        warnings: const <ZanshinWarning>[_identityWarning],
+      );
+      await rig.model.fetch();
+      await _toastText(tester, rig.toasts);
+      expectToastLinesPainted(tester);
     });
 
     _rigTest("a failure shows jj's text with Retry, keeps the badge; Retry fetches again", (tester) async {
@@ -787,6 +815,52 @@ void main() {
       expect(quiet.toasts.current?.stays, isFalse);
     });
 
+    _rigTest('a pushed toast paints every line of a jj warning of several lines, in mono', (tester) async {
+      const warning = ZanshinWarning(
+        code: ZanshinWarningCode.pushSigningSkippedImmutable,
+        message: 'Skipped signing 2 immutable commits:\n  vruxwmqv 1234abcd one\n  ovknlmro 5678abcd two',
+      );
+      final rig = _Rig();
+      await push(
+        tester,
+        rig,
+        pushResult(
+          <String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+          },
+          recorded: true,
+          warnings: const <ZanshinWarning>[warning],
+        ),
+      );
+      expect(await _toastText(tester, rig.toasts), 'Pushed main to origin · ${warning.message}');
+      _expectWarningPainted(tester, warning);
+    });
+
+    _rigTest('a pushed toast shows a wide warning of one line whole; names wider than the toast keep it on one line', (
+      tester,
+    ) async {
+      Future<void> pushed(List<String> names) async {
+        final rig = _Rig();
+        await push(
+          tester,
+          rig,
+          pushResult(
+            <String, List<PushRef>>{
+              'origin': <PushRef>[for (final String name in names) pushRef(name, status: PushRefStatus.pushed)],
+            },
+            warnings: const <ZanshinWarning>[_identityWarning],
+          ),
+        );
+        await _toastText(tester, rig.toasts);
+      }
+
+      await pushed(<String>['main']);
+      expectToastLinesPainted(tester);
+
+      await pushed(<String>[for (var i = 0; i < 12; i++) 'a-long-bookmark-name-$i']);
+      expect(toastParagraph(tester).didExceedMaxLines, isTrue);
+    });
+
     _rigTest("the sheet's Fetch fix-it runs as the project's fetch: fetching, the dot syncing, the badge cleared", (
       tester,
     ) async {
@@ -1233,6 +1307,33 @@ Future<String> _toastText(WidgetTester tester, ShellToasts toasts) async {
       .widget<RichText>(find.descendant(of: find.byType(ZsToast), matching: find.byType(RichText)).first)
       .text
       .toPlainText();
+}
+
+/// The conflicts of a checked-out commit, as `zanshin-jj` sends them: the paths padded to the longest one plus 3.
+const _conflictsWarning = ZanshinWarning(
+  code: ZanshinWarningCode.unresolvedConflicts,
+  message:
+      'There are unresolved conflicts at these paths:\n'
+      'WWW.md           2-sided conflict\n'
+      'lib/main.dart    2-sided conflict',
+);
+
+/// A warning without a line break that is wider than the toast, as `zanshin-jj` sends it.
+const _identityWarning = ZanshinWarning(
+  code: ZanshinWarningCode.identityMissing,
+  message:
+      'Name and email not configured. Until configured, your commits will be created with the empty identity, and '
+      "can't be pushed to remotes.",
+);
+
+/// The toast showing paints every line of [warning], in mono, so its columns line up.
+void _expectWarningPainted(WidgetTester tester, ZanshinWarning warning) {
+  expectToastLinesPainted(tester);
+  final InlineSpan message = tester.widget<ZsToast>(find.byType(ZsToast)).message;
+  final InlineSpan? span = message.getSpanForPosition(
+    TextPosition(offset: message.toPlainText().indexOf(warning.message)),
+  );
+  expect(span?.style?.fontFamily, ZsType.monoFamily);
 }
 
 RemoteRefChange _change(String name, {RemoteRefKind kind = RemoteRefKind.bookmark}) => RemoteRefChange(

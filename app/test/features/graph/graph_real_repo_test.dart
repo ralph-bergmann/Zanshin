@@ -388,6 +388,48 @@ void main() {
     await r.close();
   }, skip: unpinnedJjConfigSkip != null);
 
+  testWidgets("a tag on @ paints the whole of jj's one-line warning that @ became immutable", (tester) async {
+    final r = _ToastRepo(tester);
+    await r.chain();
+
+    await tester.runAsync(() => r.model.run(const GraphTagSet(<String>['v1'])));
+    await r.ran();
+
+    expect(
+      r.message.toPlainText(),
+      endsWith(' · The working-copy commit became immutable; a new commit has been created on top of it.'),
+    );
+    r.expectLinesPainted();
+    await r.close();
+  }, skip: unpinnedJjConfigSkip != null);
+
+  testWidgets("a failed update-stale paints every line of jj's error and its hint", (tester) async {
+    final r = _ToastRepo(tester);
+    await r.chain();
+    await tester.runAsync(
+      () => r.worker.configSet(
+        const ConfigScopeTarget(ConfigScope.repo),
+        'snapshot.max-new-file-size',
+        'many',
+        workspaceRoot: r.path,
+      ),
+    );
+
+    await tester.runAsync(r.model.updateStale);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final List<String> lines = r.message.toPlainText().split('\n');
+    expect(
+      lines.first,
+      'Updating the working copy failed — Invalid type or value for snapshot.max-new-file-size',
+    );
+    expect(lines[1], startsWith('Caused by: '));
+    expect(lines.last, startsWith('Check the config file: '));
+    r.expectLinesPainted();
+    await r.close();
+  }, skip: unpinnedJjConfigSkip != null);
+
   for (final (String verb, GraphAction Function(String root) action) in <(String, GraphAction Function(String))>[
     ('edit', GraphEdit.new),
     ('describe', (root) => GraphDescribe(root, 'x')),

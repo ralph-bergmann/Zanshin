@@ -156,10 +156,11 @@ class GraphToasts {
           ],
         ),
       };
-      final InlineSpan message = toastWithWarnings(colors, text, recovery.warnings, monoLines: true);
+      final (:int maxLines, :InlineSpan? lead) = toastLines(text, recovery.warnings);
       return ZsToast(
-        message: message,
-        maxLines: _maxLines(message),
+        message: toastWithWarnings(colors, text, recovery.warnings),
+        maxLines: maxLines,
+        lead: lead,
         onDismiss: dismiss,
         identifier: 'graph-toast',
       );
@@ -173,7 +174,8 @@ class GraphToasts {
       final AppLocalizations strings = context.l10n;
       return ZsToast(
         tone: ZsToastTone.error,
-        message: TextSpan(text: strings.toastStaleUpdateFailed(failure.context ?? failure.code)),
+        message: toastSpan(strings.toastStaleUpdateFailed(toastSlot(0)), <InlineSpan>[_refusal(context, failure)]),
+        maxLines: toastMostLines,
         actions: <ZsToastAction>[
           ZsToastAction(
             label: strings.toastRetry,
@@ -247,7 +249,7 @@ ShellToastEntry? _refusalEntry(GraphOutcome outcome, ZanshinFfiException error, 
       tone: ZsToastTone.warn,
       message: _refusal(context, error),
       // A refusal without a line break can still be wider than the toast.
-      maxLines: _mostLines,
+      maxLines: toastMostLines,
       onDismiss: dismiss,
       identifier: 'graph-toast',
     ),
@@ -262,16 +264,13 @@ ShellToastEntry? _warningsEntry(List<ZanshinWarning> warnings) {
   return ShellToastEntry(
     tone: ZsToastTone.warn,
     stays: warnings.isNotEmpty,
-    build: (context, dismiss) {
-      final InlineSpan message = toastWithWarnings(ZsColors.of(context), null, warnings, monoLines: true);
-      return ZsToast(
-        tone: ZsToastTone.warn,
-        message: message,
-        maxLines: _maxLines(message),
-        onDismiss: dismiss,
-        identifier: 'graph-toast',
-      );
-    },
+    build: (context, dismiss) => ZsToast(
+      tone: ZsToastTone.warn,
+      message: toastWithWarnings(ZsColors.of(context), null, warnings),
+      maxLines: toastMostLines,
+      onDismiss: dismiss,
+      identifier: 'graph-toast',
+    ),
   );
 }
 
@@ -293,13 +292,13 @@ ShellToastEntry _successEntry(
     final InlineSpan text = outcome.undoable || action is GraphUndo || action is GraphRedo
         ? _text(strings, colors, outcome, model.layout)
         : _noOpText(strings, colors, outcome, model.layout);
-    final bool undo = identical(model.undoable, outcome);
-    final bool redo = identical(model.redoable, outcome);
+    final (:int maxLines, :InlineSpan? lead) = _successLines(action, text, warnings);
     return ZsToast(
-      message: toastWithWarnings(colors, text, warnings, monoLines: true),
-      maxLines: _successLines(action, text, warnings),
+      message: toastWithWarnings(colors, text, warnings),
+      maxLines: maxLines,
+      lead: lead,
       actions: <ZsToastAction>[
-        if (undo)
+        if (identical(model.undoable, outcome))
           ZsToastAction(
             label: strings.toastUndo,
             tooltip: strings.tipUndo,
@@ -310,7 +309,7 @@ ShellToastEntry _successEntry(
               unawaited(_guarded(model.undoLast, toasts, (strings) => strings.toastNothingUndone));
             },
           ),
-        if (redo)
+        if (identical(model.redoable, outcome))
           ZsToastAction(
             label: strings.toastRedo,
             tooltip: strings.tipRedo,
@@ -328,23 +327,20 @@ ShellToastEntry _successEntry(
   },
 );
 
-/// The most lines the success toast of [action] shows of its [text] and [warnings].
-int _successLines(GraphAction action, InlineSpan text, List<ZanshinWarning> warnings) {
-  if (warnings.any((w) => w.message.contains('\n'))) {
-    return _mostLines;
-  }
+/// The lines the success toast of [action] shows of its [text] and [warnings], as [toastLines] gives them.
+({int maxLines, InlineSpan? lead}) _successLines(
+  GraphAction action,
+  InlineSpan text,
+  List<ZanshinWarning> warnings,
+) {
   // Only these put the CLI's lines in their text; another verb's may hold a command whose message has several.
-  return action is GraphAbandon || action is GraphRebase || action is GraphOpRestore ? _maxLines(text) : 1;
+  final bool cliLines = action is GraphAbandon || action is GraphRebase || action is GraphOpRestore;
+  return cliLines && text.toPlainText().contains('\n')
+      ? (maxLines: toastMostLines, lead: null)
+      : toastLines(text, warnings);
 }
 
-/// The most lines a toast shows of a refusal, or of a text with a line break: room for a refusal's caret diagram, its
-/// hints and lines that wrap, while a long `op_summary` cannot fill the window.
-const _mostLines = 12;
-
-/// The most lines a toast that is no refusal shows of [message]: one without a line break, else [_mostLines].
-int _maxLines(InlineSpan message) => message.toPlainText().contains('\n') ? _mostLines : 1;
-
-/// jj's refusal [error] as the warn toast shows it: its text — a multi-line one (a caret diagram) in mono, so its
+/// jj's refusal [error] as a toast shows it: its text — a multi-line one (a caret diagram) in mono, so its
 /// columns line up — then its hints, one per line.
 InlineSpan _refusal(BuildContext context, ZanshinFfiException error) {
   final String? detail = error.context;

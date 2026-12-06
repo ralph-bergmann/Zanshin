@@ -540,9 +540,12 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
               ? 'Nothing changed.' // l10n-ignore: jj's text
               : context.l10n.toastFetched(changedBookmarks.length, result.remotes.join(', ')),
         );
+        final (:int maxLines, :InlineSpan? lead) = toastLines(text, result.warnings);
         return ZsToast(
           tone: warned ? ZsToastTone.warn : ZsToastTone.success,
           message: toastWithWarnings(ZsColors.of(context), text, result.warnings),
+          maxLines: maxLines,
+          lead: lead,
           onDismiss: dismiss,
           identifier: 'sync-toast',
         );
@@ -644,9 +647,12 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
             : toastSpan(strings.toastPushed(toastSlot(0), remotes.join(', ')), <InlineSpan>[
                 toastList(strings, <InlineSpan>[for (final String name in names) toastMono(colors, name)]),
               ]);
+        final (:int maxLines, :InlineSpan? lead) = toastLines(text, result.warnings);
         return ZsToast(
           tone: warned ? ZsToastTone.warn : ZsToastTone.success,
           message: toastWithWarnings(colors, text, result.warnings),
+          maxLines: maxLines,
+          lead: lead,
           actions: <ZsToastAction>[
             if (undo)
               ZsToastAction(
