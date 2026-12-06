@@ -3,7 +3,7 @@ title: 'Zs controls and the window chrome — keyboard, focus and hover'
 type: bugfix
 ticket: '6'
 created: '2026-12-06'
-status: built
+status: done
 baseline_revision: '5acd985f4ba7894b740f078bf4a1cb64f2170073'
 route: full
 route_source: auto

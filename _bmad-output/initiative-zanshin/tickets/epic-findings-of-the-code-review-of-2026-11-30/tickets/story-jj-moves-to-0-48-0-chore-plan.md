@@ -3,7 +3,7 @@ title: 'jj moves to 0.48.0'
 type: chore
 ticket: '46'
 created: '2026-12-05'
-status: built
+status: done
 baseline_revision: 'aca9cf9b576e11753c16735717a1af6bbea6989c'
 route: full
 route_source: auto

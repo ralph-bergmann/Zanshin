@@ -3,7 +3,7 @@ title: 'Rail panels — flyout, bookmark rows, undo timeline and shell widths'
 type: bugfix
 ticket: '19'
 created: '2026-12-06'
-status: built
+status: done
 baseline_revision: 'e7b589439ac5923503771d5d074532c416da2e68'
 route: full
 route_source: auto

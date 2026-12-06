@@ -3,7 +3,7 @@ title: 'Card, bookmark and ref actions reach the commit the user picked'
 type: bugfix
 ticket: '17'
 created: '2026-12-06'
-status: built
+status: done
 baseline_revision: '539ec5c95e73a6bc6f59cdbe1cedd4050a33a1f3'
 route: full
 route_source: auto

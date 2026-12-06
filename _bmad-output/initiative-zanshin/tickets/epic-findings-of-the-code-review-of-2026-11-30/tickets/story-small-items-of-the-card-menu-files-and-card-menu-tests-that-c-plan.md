@@ -3,7 +3,7 @@ title: 'Small items of the card-menu files, and card-menu tests that can fail on
 type: bugfix
 ticket: '45'
 created: '2026-12-06'
-status: built
+status: done
 baseline_revision: '6433690e0c2fa4fe3cc46f3f826b25cc1bbec29d'
 route: full
 route_source: auto
