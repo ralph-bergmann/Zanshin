@@ -121,6 +121,9 @@ class ZsButton extends StatelessWidget implements ZsControl {
 
   bool get _large => size == ZsButtonSize.lg;
 
+  /// The large primary paints glass.
+  bool get _glass => _large && variant == ZsButtonVariant.primary;
+
   @override
   Widget build(BuildContext context) {
     final metrics = ZsMetrics.of(context);
@@ -136,6 +139,8 @@ class ZsButton extends StatelessWidget implements ZsControl {
       semantics: SemanticsProperties(button: true, label: label),
       ring: ZsRingPlacement.outside,
       ringRadius: radius,
+      // The large primary paints glass: an Opacity above it would drop the blur.
+      dimThroughFade: _glass,
       builder: (context, status) => _ButtonFace(button: this, status: status, metrics: metrics, radius: radius),
     );
     return iconOnly ? ZsTooltip(message: label, child: button) : button;
@@ -343,7 +348,7 @@ class _ButtonPainted extends StatelessWidget {
       painter: ZsButtonLookPainter(look, radius),
       child: _ButtonContent(button: button, status: status, look: look, metrics: metrics, accent: colors.accent),
     );
-    if (!(button._large && button.variant == ZsButtonVariant.primary)) {
+    if (!button._glass) {
       return painted;
     }
     final ZsElevation elevation = ZsElevation.of(context);

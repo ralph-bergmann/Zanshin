@@ -152,6 +152,140 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('typeahead ignores a letter held with ⌘, ⌃ or ⌥, which reaches the app; W and ⇧W still jump', (
+    tester,
+  ) async {
+    handle = tester.ensureSemantics();
+    final reached = <String>[];
+    final entries = <ZsMenuEntry>[
+      const ZsMenuItem(label: 'New change'),
+      const ZsMenuItem(label: 'Copy id'),
+      const ZsMenuItem(label: 'Write…'),
+    ];
+    await tester.pumpWidget(
+      CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.keyW, meta: true): () => reached.add('⌘W'),
+          const SingleActivator(LogicalKeyboardKey.keyW, control: true): () => reached.add('⌃W'),
+          const SingleActivator(LogicalKeyboardKey.keyW, alt: true): () => reached.add('⌥W'),
+        },
+        child: _host(button: button, controller: menu, entries: entries),
+      ),
+    );
+    await _openByKey(tester, button);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(_highlighted(tester, 'New change'), isTrue);
+    // The characters macOS reports with the modifier held: ⌘W "w", ⌃W the control character, ⌥W "∑".
+    for (final (LogicalKeyboardKey modifier, String character) in <(LogicalKeyboardKey, String)>[
+      (LogicalKeyboardKey.metaLeft, 'w'),
+      (LogicalKeyboardKey.controlLeft, '\u0017'),
+      (LogicalKeyboardKey.altLeft, '∑'),
+    ]) {
+      await tester.sendKeyDownEvent(modifier);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyW, character: character);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyW);
+      await tester.sendKeyUpEvent(modifier);
+      await tester.pump();
+      expect(_highlighted(tester, 'New change'), isTrue, reason: '${modifier.keyLabel}W moves nothing');
+    }
+    expect(reached, <String>['⌘W', '⌃W', '⌥W'], reason: 'the menu leaves the keys to the app');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyW, character: 'w');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyW);
+    await tester.pump();
+    expect(_highlighted(tester, 'Write…'), isTrue, reason: 'W alone jumps');
+    await tester.pump(_m.durTypeahead);
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyW, character: 'W');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyW);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(_highlighted(tester, 'Write…'), isTrue, reason: '⇧W jumps too');
+    await tester.pump(_m.durTypeahead);
+    handle.dispose();
+  });
+
+  testWidgets('a key move scrolls the highlighted row of a tall menu fully into view; ↩ activates it', (tester) async {
+    handle = tester.ensureSemantics();
+    final activated = <int>[];
+    await tester.pumpWidget(
+      _host(
+        button: button,
+        controller: menu,
+        alignment: Alignment.topCenter,
+        entries: <ZsMenuEntry>[
+          for (var i = 0; i < 40; i++) ZsMenuItem(label: 'Item $i', onSelected: () => activated.add(i)),
+        ],
+      ),
+    );
+    await _openByKey(tester, button);
+    for (final (LogicalKeyboardKey key, String row) in <(LogicalKeyboardKey, String)>[
+      (LogicalKeyboardKey.end, 'Item 39'),
+      (LogicalKeyboardKey.home, 'Item 0'),
+      (LogicalKeyboardKey.arrowUp, 'Item 39'),
+      (LogicalKeyboardKey.arrowDown, 'Item 0'),
+    ]) {
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+      await tester.pump();
+      expect(_rowFullyVisible(tester, row), isTrue, reason: '$key to $row');
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(activated, <int>[39]);
+    handle.dispose();
+  });
+
+  testWidgets('the menu and its submenu close when the window stops being key; focus is back on the opener', (
+    tester,
+  ) async {
+    handle = tester.ensureSemantics();
+    var committed = 0;
+    await tester.pumpWidget(
+      _host(
+        button: button,
+        controller: menu,
+        entries: _entries(onCommit: () => committed++),
+      ),
+    );
+    await _openByKey(tester, button);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    await tester.pump(_m.durMenu);
+    expect(find.text('Change id'), findsOneWidget);
+    await tester.pumpWidget(
+      _host(
+        button: button,
+        controller: menu,
+        entries: _entries(onCommit: () => committed++),
+        appearance: const ZsAppearance(inactive: true),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(_m.durExit + const Duration(milliseconds: 1));
+    await tester.pump();
+    expect(find.text('New change'), findsNothing);
+    expect(find.text('Change id'), findsNothing);
+    expect(committed, 0);
+    await tester.pumpWidget(
+      _host(
+        button: button,
+        controller: menu,
+        entries: _entries(onCommit: () => committed++),
+      ),
+    );
+    await tester.pump();
+    expect(button.hasPrimaryFocus, isTrue, reason: 'as after Esc');
+    handle.dispose();
+  });
+
   testWidgets('→ opens a submenu with its first row highlighted; ← and Esc close only the submenu', (tester) async {
     handle = tester.ensureSemantics();
     await tester.pumpWidget(_host(button: button, controller: menu));
@@ -984,6 +1118,15 @@ bool _highlighted(WidgetTester tester, String label) => isSemantics(
   isSelected: true,
   isFocused: true,
 ).matches(tester.getSemantics(find.bySemanticsLabel(label)), <dynamic, dynamic>{});
+
+/// Whether the menu row read as [label] lies wholly inside the menu's scrolling viewport.
+bool _rowFullyVisible(WidgetTester tester, String label) {
+  final Rect view = tester.getRect(
+    find.descendant(of: find.byType(ZsMenuPanel), matching: find.byType(Scrollable)).first,
+  );
+  final Rect row = tester.getRect(find.bySemanticsLabel(label));
+  return row.top >= view.top - .01 && row.bottom <= view.bottom + .01;
+}
 
 Future<void> _openByKey(WidgetTester tester, FocusNode button) async {
   button.requestFocus();

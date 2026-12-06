@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_badge.dart';
 import 'package:zanshin_ui/src/controls/zs_button.dart';
+import 'package:zanshin_ui/src/controls/zs_focus_ring.dart';
 import 'package:zanshin_ui/src/controls/zs_icon_button.dart';
 import 'package:zanshin_ui/src/controls/zs_spinner.dart';
 import 'package:zanshin_ui/src/controls/zs_tooltip.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
+import 'package:zanshin_ui/src/design/zs_metrics.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
 import 'package:zanshin_ui/src/icons/zanshin_icon.dart';
 import 'package:zanshin_ui/src/materials/zs_surface.dart';
@@ -132,6 +135,63 @@ void main() {
     await tester.pumpWidget(_button(variant: ZsButtonVariant.primary, size: ZsButtonSize.lg));
     expect(tester.getSize(find.byType(ZsButton)).height, 44);
     expect(find.byType(ZsSurface), findsOneWidget);
+  });
+
+  testWidgets('the disabled large primary keeps its glass blur and fades whole through ZsFade, its ring too', (
+    tester,
+  ) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    Widget large({VoidCallback? onPressed}) => zsHost(
+      ZsButton(
+        label: 'New change',
+        variant: ZsButtonVariant.primary,
+        size: ZsButtonSize.lg,
+        focusNode: node,
+        onPressed: onPressed,
+      ),
+      icons: true,
+      overlay: true,
+    );
+    await tester.pumpWidget(large(onPressed: () {}));
+    node.requestFocus();
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(large());
+    await tester.pumpAndSettle();
+    final Finder blur = find.byType(BackdropFilter);
+    expect(blur, findsOneWidget, reason: 'the backdrop under it is blurred');
+    expect(find.ancestor(of: blur, matching: find.byType(Opacity)), findsNothing);
+    expect(find.ancestor(of: blur, matching: find.byType(FadeTransition)), findsNothing);
+    final double dim = ZsMetrics.standard.disabledOpacity;
+    expect(tester.widget<Opacity>(find.descendant(of: blur, matching: find.byType(Opacity)).first).opacity, dim);
+    final Color ring = night.focusRing;
+    expect(
+      find.byType(ZsButton),
+      paints..something(ringOf(color: ring.withValues(alpha: ring.a * dim))),
+      reason: 'the focus ring it keeps fades with it',
+    );
+  });
+
+  testWidgets('a focused button disabled keeps its focus and ring and takes no key', (tester) async {
+    var presses = 0;
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    Widget button({String? reason, bool enabled = true}) => zsHost(
+      ZsButton(label: 'Push', focusNode: node, disabledReason: reason, onPressed: enabled ? () => presses++ : null),
+      icons: true,
+      overlay: true,
+    );
+    for (final (bool enabled, String? reason) in <(bool, String?)>[(false, null), (true, 'Nothing to push')]) {
+      await tester.pumpWidget(button());
+      node.requestFocus();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(button(enabled: enabled, reason: reason));
+      await tester.pump();
+      expect(node.hasPrimaryFocus, isTrue, reason: 'reason: $reason');
+      expect(find.byType(ZsFocusRing), paints..something(ringOf(color: night.focusRing)));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(presses, 0);
+    }
   });
 
   testWidgets('busy: a spinner in the icon slot, the label and width hold, the progress cursor', (tester) async {

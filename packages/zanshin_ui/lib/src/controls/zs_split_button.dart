@@ -269,7 +269,8 @@ class _SplitPartFace extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final ZsMotion motion = ZsMotion.of(context);
     final primary = button.variant == ZsButtonVariant.primary;
-    final bool lit = status.hovered || status.pressed;
+    // Keyboard focus brightens the text only; the fill stays the hover's and the press's (DS actions.css:68).
+    final bool lit = status.hovered || status.pressed || status.focusVisible;
     return ZsLerpBuilder<ZsButtonLook>(
       value: zsButtonFlat(
         _splitPartFill(colors, status, primary: primary),

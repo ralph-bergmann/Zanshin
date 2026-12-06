@@ -147,6 +147,58 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('VoiceOver: tabs are tabs with a selected state in a tab bar, not buttons; a disabled tab is a tab', (
+    tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(_segmented('free', (_) {}, variant: ZsSegmentedVariant.tabs));
+    final SemanticsNode free = tester.getSemantics(find.bySemanticsLabel('Free'));
+    expect(free.getSemanticsData().role, SemanticsRole.tab);
+    expect(free, isSemantics(isButton: false, hasSelectedState: true, isSelected: true, hasTapAction: true));
+    final SemanticsNode compact = tester.getSemantics(find.bySemanticsLabel('Compact'));
+    expect(compact.getSemanticsData().role, SemanticsRole.tab);
+    expect(compact, isSemantics(isButton: false, hasSelectedState: true, isSelected: false));
+    final SemanticsNode soon = tester.getSemantics(find.bySemanticsLabel('Soon'));
+    expect(soon.getSemanticsData().role, SemanticsRole.tab, reason: 'a disabled tab is still a tab');
+    expect(soon, isSemantics(hasEnabledState: true, isEnabled: false, hint: 'Open a project first'));
+    final SemanticsNode track = tester.getSemantics(find.bySemanticsIdentifier('layout'));
+    expect(track.getSemanticsData().role, SemanticsRole.tabBar);
+    expect(free.parent, track, reason: 'the segments are the tab bar’s children');
+    await tester.pumpWidget(_segmented('free', (_) {}));
+    expect(tester.getSemantics(find.bySemanticsLabel('Free')).getSemanticsData().role, SemanticsRole.none);
+    expect(tester.getSemantics(find.bySemanticsIdentifier('layout')).getSemanticsData().role, SemanticsRole.none);
+    handle.dispose();
+  });
+
+  testWidgets('a focused segment disabled keeps its focus and ring and takes no key', (tester) async {
+    var value = 'free';
+    final before = FocusNode();
+    addTearDown(before.dispose);
+    await tester.pumpWidget(_segmented(value, (v) => value = v, before: before));
+    before.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    final FocusNode? segment = FocusManager.instance.primaryFocus;
+    expect(segment?.debugLabel, 'ZsSegment 0');
+    await tester.pumpWidget(
+      _segmented(
+        value,
+        (v) => value = v,
+        before: before,
+        segments: const <ZsSegment<String>>[
+          ZsSegment(value: 'free', label: 'Free', disabledReason: 'Open a project first'),
+          ZsSegment(value: 'compact', label: 'Compact'),
+        ],
+      ),
+    );
+    await tester.pump();
+    expect(segment?.hasPrimaryFocus, isTrue, reason: 'it keeps the focus');
+    expect(find.byType(ZsSegmented<String>), paints..something(ringOf(color: ZsColors.night.focusRing)));
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(value, 'free');
+  });
+
   testWidgets('increased contrast edges the track and the thumb with --border-strong', (tester) async {
     const contrast = ZsAppearance(increasedContrast: true);
     await tester.pumpWidget(_segmented('free', (_) {}, appearance: contrast));

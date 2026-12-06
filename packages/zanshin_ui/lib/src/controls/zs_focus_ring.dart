@@ -30,6 +30,7 @@ class ZsFocusRing extends StatefulWidget {
     required this.child,
     this.placement = ZsRingPlacement.outside,
     this.radius = 0,
+    this.opacity = 1,
     super.key,
   });
 
@@ -49,6 +50,9 @@ class ZsFocusRing extends StatefulWidget {
 
   /// The control's own corner radius, before the ring's offset is added; clamped to half the shorter side.
   final double radius;
+
+  /// The ring's opacity (0 hidden, 1 as painted): a control that fades through `ZsFade` dims its ring with it.
+  final double opacity;
 
   /// The control.
   final Widget child;
@@ -103,11 +107,12 @@ class _ZsFocusRingState extends State<ZsFocusRing> with SingleTickerProviderStat
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
     final double width = metrics.focusW;
+    final Color color = ZsColors.of(context).focusRing;
     return CustomPaint(
       foregroundPainter: _FocusRingPainter(
         progress: _progress,
         visible: widget.visible,
-        color: ZsColors.of(context).focusRing,
+        color: color.withValues(alpha: color.a * widget.opacity),
         width: width,
         offset: ZsFocusRing._offsetFor(widget.placement, metrics, width),
         settle: metrics.focusSettle * motion.motion,

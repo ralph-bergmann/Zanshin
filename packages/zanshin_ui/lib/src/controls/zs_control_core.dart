@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../design/zs_appearance.dart';
 import '../design/zs_metrics.dart';
+import '../materials/zs_fade.dart';
 import '../zs_strings.dart';
 import 'zs_focus_ring.dart';
 import 'zs_tooltip.dart';
@@ -31,9 +32,13 @@ typedef ZsControlStatusBuilder = Widget Function(BuildContext context, ZsControl
 /// matrix) wins until a real event changes that state.
 ///
 /// **Disabled with a reason** (DS components/base.css:33-40; readme.md:136): the control at `--disabled-opacity`,
-/// wrapped in `ZsTooltip(message: reason)` around `IgnorePointer` and `ExcludeFocus`: the wrapper keeps the hover
-/// for the tooltip, the control takes no pointer, no key and is no Tab stop; its own semantics node reads enabled
-/// false with the reason as hint, "dimmed" for VoiceOver.
+/// wrapped in `ZsTooltip(message: reason)` around `IgnorePointer`: the wrapper keeps the hover for the tooltip, the
+/// control takes no pointer and no key; its own semantics node reads enabled false with the reason as hint, "dimmed"
+/// for VoiceOver. The control keeps its elements and state while the wrapper comes and goes.
+///
+/// **Disabled and focus:** a control disabled while it has the keyboard focus keeps the focus and its ring, so Tab
+/// moves on from it, but takes no key and no activation; enabled again it acts at once. A disabled control without the
+/// focus takes none: Tab skips it.
 ///
 /// **Busy:** activation is ignored, the cursor is `progress` and the semantics value reads "busy" (Claude's proposal,
 /// Story 11.11: the DS's `aria-busy`).
@@ -66,6 +71,7 @@ class ZsControlCore extends StatefulWidget {
     this.identifier,
     this.excludeChildSemantics = true,
     this.dimWhenDisabled = true,
+    this.dimThroughFade = false,
     super.key,
   });
 
@@ -128,6 +134,10 @@ class ZsControlCore extends StatefulWidget {
 
   /// Whether the core lays `--disabled-opacity` over a disabled control; false for a control that dims only a part.
   final bool dimWhenDisabled;
+
+  /// Whether a disabled control dims through a `ZsFade` and a dimmed focus ring instead of an `Opacity`: for a control
+  /// that paints glass, whose blur an `Opacity` above it would drop (the large primary button).
+  final bool dimThroughFade;
 
   @override
   State<ZsControlCore> createState() => _ZsControlCoreState();
@@ -229,6 +239,16 @@ class _CoreController extends ChangeNotifier {
     return keyboard.isMetaPressed || keyboard.isControlPressed || keyboard.isAltPressed;
   }
 
+  /// The focus sits on the root scope: where the focus manager parks it while the app is inactive.
+  static bool get _suspended {
+    final FocusManager manager = FocusManager.instance;
+    return manager.primaryFocus == manager.rootScope;
+  }
+
+  /// Carries the control's elements, its focus and its painted content's state across the reason's tooltip coming
+  /// and going.
+  final GlobalKey _body = GlobalKey(debugLabel: 'ZsControlCore');
+
   WidgetStatesController? _ownStates;
   FocusNode? _ownFocus;
 
@@ -244,6 +264,11 @@ class _CoreController extends ChangeNotifier {
   var _hovering = false;
   var _keyDown = false;
   var _inactive = false;
+
+  /// Whether the control has the focus, or had it when the focus manager parked it on the root scope while the app is
+  /// inactive (it restores it on resume): a disabled control stays focusable while this holds.
+  var _keptFocus = false;
+  var _focused = false;
 
   // The pointer's hit path outlives a control removed mid-press.
   var _disposed = false;
@@ -303,10 +328,10 @@ class _CoreController extends ChangeNotifier {
       _states.update(WidgetState.disabled, disabled);
       if (disabled) {
         _keyDown = false;
-        _states
-          ..update(WidgetState.pressed, false)
-          ..update(WidgetState.hovered, false);
+        _states.update(WidgetState.pressed, false);
       }
+      // Enabled under a resting pointer, the control shows its hover again: no pointer event will tell it.
+      _syncHover();
     }
     if (wasSelected != selected) {
       _states.update(WidgetState.selected, selected);
@@ -325,6 +350,7 @@ class _CoreController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    FocusManager.instance.removeListener(_focusMoved);
     _states.removeListener(_changed);
     _ownStates?.dispose();
     _ownFocus?.dispose();
@@ -360,11 +386,29 @@ class _CoreController extends ChangeNotifier {
   void _handleFocusHighlight(bool visible) => _states.update(WidgetState.focused, visible);
 
   /// A key press whose activation moved focus away (a menu, a select's list, a sheet) never sees its key-up here:
-  /// the press ends with the focus.
+  /// the press ends with the focus. A disabled control that loses the focus it kept rebuilds, so it is no Tab stop.
   void _handleFocusChange(bool focused) {
     if (!focused && _keyDown) {
       _keyDown = false;
       _states.update(WidgetState.pressed, false);
+    }
+    _focused = focused;
+    _keptFocus = focused || _suspended;
+    if (_keptFocus && !focused) {
+      FocusManager.instance.addListener(_focusMoved);
+    } else if (!_keptFocus && _disabled) {
+      _changed();
+    }
+  }
+
+  /// The parked focus moved on: back to this control, or elsewhere, which ends the kept focus.
+  void _focusMoved() {
+    if (_suspended) {
+      return;
+    }
+    FocusManager.instance.removeListener(_focusMoved);
+    if (!_focused) {
+      _handleFocusChange(false);
     }
   }
 
@@ -428,7 +472,7 @@ class _CoreBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ZsControlCore widget = this.control;
+    final ZsControlCore widget = control;
     final bool disabled = _disabledOf(widget);
     final String? reason = widget.disabledReason;
     final SemanticsProperties s = widget.semantics;
@@ -445,22 +489,27 @@ class _CoreBody extends StatelessWidget {
       child: widget.builder(context, status),
     );
     final String? hint = reason ?? s.hint;
-    final Widget control = _CoreSemantics(
+    final Widget input = KeyedSubtree(
+      key: core._body,
+      child: _CoreInput(core: core, control: widget, disabled: disabled, child: visual),
+    );
+    // The node stays the outermost: the reason's tooltip adds a node of its own (its overlay's), which would otherwise
+    // stand between the control and its parent (a tab bar holds only tabs). No ExcludeFocus: a control disabled while
+    // it has the focus keeps it; the core makes an unfocused one no Tab stop.
+    return _CoreSemantics(
       core: core,
       control: widget,
       disabled: disabled,
       value: widget.busy ? zsStrings(context).busyValue : s.value,
       hint: hint,
       tooltip: _tooltipFor(context, s.label, hint),
-      child: _CoreInput(core: core, control: widget, disabled: disabled, child: visual),
+      child: reason == null
+          ? input
+          : ZsTooltip(
+              message: reason,
+              child: IgnorePointer(child: input),
+            ),
     );
-    if (reason != null) {
-      return ZsTooltip(
-        message: reason,
-        child: IgnorePointer(child: ExcludeFocus(child: control)),
-      );
-    }
-    return control;
   }
 }
 
@@ -476,17 +525,24 @@ class _CoreVisual extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget visual = child;
+    final double dim = disabled && control.dimWhenDisabled ? ZsMetrics.of(context).disabledOpacity : 1;
+    final bool fade = control.dimThroughFade;
     final ZsRingPlacement? ring = control.ring;
     if (ring != null) {
       visual = ZsFocusRing(
         visible: status.focusVisible,
         placement: ring,
         radius: control.ringRadius,
+        opacity: fade ? dim : 1,
         child: visual,
       );
     }
-    if (disabled && control.dimWhenDisabled) {
-      visual = Opacity(opacity: ZsMetrics.of(context).disabledOpacity, child: visual);
+    // In the tree also while enabled, so disabling keeps the painted content's state; at 1 the Opacity is still a
+    // repaint boundary with an opacity layer at full alpha.
+    if (fade) {
+      visual = ZsFade(opacity: dim, child: visual);
+    } else if (control.dimWhenDisabled) {
+      visual = Opacity(opacity: dim, child: visual);
     }
     if (control.excludeChildSemantics) {
       visual = ExcludeSemantics(child: visual);
@@ -508,6 +564,7 @@ class _CoreInput extends StatelessWidget {
   Widget build(BuildContext context) {
     final VoidCallback? onActivate = control.onActivate;
     final FocusNode focus = core.focusFor(control.focusNode);
+    final Map<Type, Action<Intent>>? actions = control.actions;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -518,11 +575,16 @@ class _CoreInput extends StatelessWidget {
         activateOnKeys: control.activateOnKeys,
         onActivate: onActivate,
       ),
+      // A disabled control keeps a focus it has (the node would drop it once it may not take focus); it rebuilds when
+      // that focus leaves, and is then no Tab stop. Its shortcuts stay so the detector keeps its tree, and each takes
+      // its key and does nothing.
       child: FocusableActionDetector(
-        enabled: !disabled,
+        enabled: !disabled || focus.hasFocus || core._keptFocus,
         focusNode: focus,
         shortcuts: control.shortcuts,
-        actions: control.actions,
+        actions: disabled && actions != null
+            ? <Type, Action<Intent>>{for (final Type type in actions.keys) type: _Inert()}
+            : actions,
         mouseCursor: control.busy ? SystemMouseCursors.progress : control.cursor,
         onShowFocusHighlight: core._handleFocusHighlight,
         onFocusChange: core._handleFocusChange,
@@ -591,6 +653,7 @@ class _CoreSemantics extends StatelessWidget {
       readOnly: s.readOnly,
       expanded: s.expanded,
       header: s.header,
+      role: s.role,
       increasedValue: s.increasedValue,
       decreasedValue: s.decreasedValue,
       onIncrease: disabled ? null : s.onIncrease,
@@ -599,6 +662,13 @@ class _CoreSemantics extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// A disabled control's stand-in for each of its actions: it takes the key and does nothing, so the key reaches no
+/// shortcut of the app around it (an arrow would move the focus away).
+class _Inert extends Action<Intent> {
+  @override
+  Object? invoke(Intent intent) => null;
 }
 
 /// The enclosing `ZsTooltip`'s text as the node's tooltip, unless it repeats [label] or [hint].

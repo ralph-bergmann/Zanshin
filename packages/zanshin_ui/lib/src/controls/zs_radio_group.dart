@@ -102,27 +102,39 @@ ValueChanged<T?> _chosenOnly<T>(ValueChanged<T>? onChanged) => (chosen) {
   }
 };
 
-class _RadioRow<T> extends StatelessWidget {
+// WHY: the State owns the GlobalKey that carries the radio, its focus and its state across the reason's tooltip
+// coming and going.
+// ignore: extra_lints/avoid_stateful_widget
+class _RadioRow<T> extends StatefulWidget {
   const _RadioRow({required this.option, required this.onChanged});
 
   final ZsRadioOption<T> option;
   final ValueChanged<T>? onChanged;
 
   @override
+  State<_RadioRow<T>> createState() => _RadioRowState<T>();
+}
+
+class _RadioRowState<T> extends State<_RadioRow<T>> {
+  final GlobalKey _row = GlobalKey(debugLabel: 'ZsRadioGroup row');
+
+  @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
+    final ZsRadioOption<T> option = widget.option;
     final String? reason = option.disabledReason;
-    final bool enabled = onChanged != null && reason == null;
+    final bool enabled = widget.onChanged != null && reason == null;
     // The radio's own semantics (checked, enabled, in a mutually exclusive group) merge into this node; it adds only
     // the label and the reason, so no flag of the two overlaps.
-    Widget row = Semantics(
+    final Widget row = Semantics(
+      key: _row,
       container: true,
       label: option.label,
       hint: reason,
       child: ZsHoverPressBuilder(
         builder: (context, {required hovered, required pressed}) => GestureDetector(
           excludeFromSemantics: true,
-          onTap: enabled ? () => onChanged?.call(option.value) : null,
+          onTap: enabled ? () => widget.onChanged?.call(option.value) : null,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,16 +151,14 @@ class _RadioRow<T> extends StatelessWidget {
         ),
       ),
     );
-    if (!enabled) {
-      row = Opacity(opacity: ZsMetrics.of(context).disabledOpacity, child: row);
-    }
-    if (reason != null) {
-      row = ZsTooltip(
-        message: reason,
-        child: IgnorePointer(child: ExcludeFocus(child: row)),
-      );
-    }
-    return row;
+    final Widget dimmed = Opacity(opacity: enabled ? 1 : ZsMetrics.of(context).disabledOpacity, child: row);
+    // No ExcludeFocus: a radio disabled while it has the focus keeps it, and takes no Tab stop once it is gone.
+    return reason == null
+        ? dimmed
+        : ZsTooltip(
+            message: reason,
+            child: IgnorePointer(child: dimmed),
+          );
   }
 }
 

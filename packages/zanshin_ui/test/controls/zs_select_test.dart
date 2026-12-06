@@ -191,6 +191,100 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a key move scrolls the highlighted row fully into view; a visible one leaves the list; ↩ picks it', (
+    tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    final picked = <String>[];
+    await tester.pumpWidget(_select(value: 'r20', onChanged: picked.add, count: 40, focusNode: focus));
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await _settle(tester);
+    for (final (LogicalKeyboardKey key, String row) in <(LogicalKeyboardKey, String)>[
+      (LogicalKeyboardKey.end, 'remote-39'),
+      (LogicalKeyboardKey.home, 'remote-0'),
+      (LogicalKeyboardKey.arrowUp, 'remote-39'),
+      (LogicalKeyboardKey.arrowDown, 'remote-0'),
+    ]) {
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+      await tester.pump();
+      expect(_fullyVisible(tester, row), isTrue, reason: '$key to $row');
+    }
+    for (final key in <LogicalKeyboardKey>[
+      LogicalKeyboardKey.keyR,
+      LogicalKeyboardKey.keyE,
+      LogicalKeyboardKey.keyM,
+      LogicalKeyboardKey.keyO,
+      LogicalKeyboardKey.keyT,
+      LogicalKeyboardKey.keyE,
+      LogicalKeyboardKey.minus,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit5,
+    ]) {
+      await tester.sendKeyEvent(key);
+    }
+    await tester.pump();
+    await tester.pump();
+    expect(_fullyVisible(tester, 'remote-35'), isTrue, reason: 'typeahead to a far row');
+    final double offset = _listOffset(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    await tester.pump();
+    expect(_listOffset(tester), offset, reason: 'a move to a row already in view does not scroll');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump(_m.durBlink * 2 + const Duration(milliseconds: 1));
+    expect(picked, <String>['r34'], reason: '↩ picks the row the user sees highlighted');
+    await tester.pump(_m.durTypeahead);
+    handle.dispose();
+  });
+
+  testWidgets('the list closes when its window stops being key; nothing is picked, focus is on the trigger', (
+    tester,
+  ) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    final picked = <String>[];
+    await tester.pumpWidget(_select(value: 'r2', onChanged: picked.add, focusNode: focus));
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await _settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.pumpWidget(
+      _select(value: 'r2', onChanged: picked.add, focusNode: focus, appearance: const ZsAppearance(inactive: true)),
+    );
+    await tester.pump();
+    await tester.pump(_m.durExit + const Duration(milliseconds: 1));
+    await tester.pump();
+    expect(find.byType(ZsMenuPanel), findsNothing);
+    expect(picked, isEmpty);
+    await tester.pumpWidget(_select(value: 'r2', onChanged: picked.add, focusNode: focus));
+    await tester.pump();
+    expect(focus.hasPrimaryFocus, isTrue, reason: 'as after Esc');
+  });
+
+  testWidgets('a focused select disabled keeps its focus and opens on no key', (tester) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(_select(value: 'r2', onChanged: (_) {}, focusNode: focus));
+    focus.requestFocus();
+    await tester.pump();
+    await tester.pumpWidget(_select(value: 'r2', onChanged: (_) {}, focusNode: focus, disabled: true));
+    await tester.pump();
+    expect(focus.hasPrimaryFocus, isTrue, reason: 'it keeps the focus');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(focus.hasPrimaryFocus, isTrue, reason: '↓ moves no focus away');
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await _settle(tester);
+    expect(find.byType(ZsMenuPanel), findsNothing);
+  });
+
   testWidgets('a click outside closes it without refocusing the trigger', (tester) async {
     final focus = FocusNode();
     addTearDown(focus.dispose);
@@ -241,6 +335,7 @@ Widget _select({
   FocusNode? focusNode,
   ZsSelectPlacement placement = ZsSelectPlacement.over,
   ZsAppearance appearance = const ZsAppearance(),
+  bool disabled = false,
 }) => zsHost(
   appearance: appearance,
   // An opaque window background, as the app's window fill is: the outside click needs something to hit.
@@ -254,7 +349,7 @@ Widget _select({
             child: ZsSelect<String>(
               options: options ?? _options(count),
               value: value,
-              onChanged: onChanged,
+              onChanged: disabled ? null : onChanged,
               label: 'Fetch from',
               focusNode: focusNode,
               placement: placement,
@@ -273,6 +368,19 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(_m.durMenu + const Duration(milliseconds: 1));
 }
+
+/// The open list's scrolling viewport.
+Finder _viewport() => find.descendant(of: find.byType(ZsMenuPanel), matching: find.byType(Scrollable)).first;
+
+/// Whether the list row read as [label] lies wholly inside the list's viewport.
+bool _fullyVisible(WidgetTester tester, String label) {
+  final Rect view = tester.getRect(_viewport());
+  final Rect row = tester.getRect(find.bySemanticsLabel(label).last);
+  return row.top >= view.top - .01 && row.bottom <= view.bottom + .01;
+}
+
+/// The list's scroll offset.
+double _listOffset(WidgetTester tester) => tester.state<ScrollableState>(_viewport()).position.pixels;
 
 /// The trigger's up-down chevron.
 Finder _chevron() => find.descendant(of: find.byType(ZsSelect<String>), matching: find.byType(ZanshinIcon));

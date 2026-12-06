@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../design/zs_appearance.dart';
@@ -22,10 +23,12 @@ _RadioLook _lerpRadio(_RadioLook a, _RadioLook b, double t) => (
 /// inside the nearest [RadioGroup] of [T]: a 1.5 px `--text-faint` edge; hover `--text-muted`; pressed `--fl-on`;
 /// on `--accent` with an `--accent-line` edge and a 6 px `--accent-ink` dot that grows 0 → 1 on `--dur-toggle` /
 /// `--ease-glide` (simply there under reduce motion); on + hover and on + pressed veil the fill with
-/// `--fill-on-hover` / `--fill-on-press`. The focus ring sits outside; colours fade on `--dur-hover`.
+/// `--fill-on-hover` / `--fill-on-press`. The focus ring sits outside; colours fade on `--dur-hover`. The hover is the
+/// pointer over the circle in every highlight mode; the row's hover lifts only an unchosen radio.
 ///
 /// `RawRadio` gives the group's keys (arrows move, wrap and skip disabled options; Tab reaches the chosen one) and the
-/// radio semantics (checked, in a mutually exclusive group); `ZsRadioGroup` puts the label beside it.
+/// radio semantics (checked, in a mutually exclusive group); `ZsRadioGroup` puts the label beside it. A radio disabled
+/// while it has the focus keeps it and its ring, and takes no key, click or activation.
 // WHY: Flutter needs a State for the radio's FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsRadio<T> extends StatefulWidget implements ZsControl {
@@ -50,7 +53,7 @@ class ZsRadio<T> extends StatefulWidget implements ZsControl {
   /// Whether it can be chosen.
   final bool enabled;
 
-  /// Whether the pointer is over the radio's row, which hovers the radio too (DS
+  /// Whether the pointer is over the radio's row, which hovers an unchosen radio too (DS
   /// components/controls/controls.css:26).
   final bool rowHovered;
 
@@ -88,15 +91,27 @@ class _ZsRadioState<T> extends State<ZsRadio<T>> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _radio,
-    builder: (context, _) => _RadioBody<T>(radio: widget, focus: _radio.focus),
+    builder: (context, _) => _RadioBody<T>(radio: widget, controller: _radio),
   );
 }
 
-/// What the radio keeps beside its widget: its focus node, and the forced states it follows. It notifies where the
-/// radio used to rebuild.
+/// What the radio keeps beside its widget: its focus node, the pointer over its circle, and the forced states it
+/// follows. It notifies where the radio used to rebuild, and when its focus comes or goes.
 class _RadioController extends ChangeNotifier {
+  _RadioController() {
+    focus.addListener(_focusChanged);
+  }
+
   final focus = FocusNode(debugLabel: 'ZsRadio');
   WidgetStatesController? _states;
+
+  /// Whether the radio has the focus, or had it when the focus manager parked it on the root scope while the app is
+  /// inactive (it restores it on resume): a disabled radio stays focusable while this holds.
+  var _keptFocus = false;
+
+  /// Whether the pointer is over the circle: the radio's own hover, which `RawRadio` drops in the touch highlight
+  /// mode that `zsRingFollowsInput` sets on every press.
+  var _hovering = false;
 
   /// Follows [states] when it is another one than the one it follows.
   void follow(WidgetStatesController? states) {
@@ -110,62 +125,134 @@ class _RadioController extends ChangeNotifier {
   @override
   void dispose() {
     _states?.removeListener(notifyListeners);
-    focus.dispose();
+    FocusManager.instance.removeListener(_focusChanged);
+    focus
+      ..removeListener(_focusChanged)
+      ..dispose();
     super.dispose();
+  }
+
+  /// The radio's focus changed, or the parked focus moved on (back here, or elsewhere, which ends the kept focus).
+  void _focusChanged() {
+    final FocusManager manager = FocusManager.instance;
+    final parked = manager.primaryFocus == manager.rootScope;
+    manager.removeListener(_focusChanged);
+    _keptFocus = focus.hasFocus || parked;
+    if (_keptFocus && !focus.hasFocus) {
+      manager.addListener(_focusChanged);
+    }
+    notifyListeners();
+  }
+
+  void _hover(bool hovering) {
+    _hovering = hovering;
+    notifyListeners();
   }
 }
 
 /// The tree of [radio] for its current state.
 class _RadioBody<T> extends StatelessWidget {
-  const _RadioBody({required this.radio, required this.focus});
+  const _RadioBody({required this.radio, required this.controller});
 
   final ZsRadio<T> radio;
-  final FocusNode focus;
+  final _RadioController controller;
 
   @override
   Widget build(BuildContext context) {
     final ZsRadio<T> widget = radio;
-    final Widget result = RawRadio<T>(
+    final FocusNode focus = controller.focus;
+    final RadioGroupRegistry<T>? group = RadioGroup.maybeOf<T>(context);
+    // A radio disabled while it has the focus keeps it (`RawRadio` drops the focus once it may not take it) and takes
+    // no key, click or VoiceOver press; it reads disabled. Once the focus leaves it rebuilds and is no Tab stop.
+    final bool held = !widget.enabled && (focus.hasFocus || controller._keptFocus);
+    final Widget raw = RawRadio<T>(
       value: widget.value,
       mouseCursor: const WidgetStatePropertyAll<MouseCursor>(SystemMouseCursors.basic),
       toggleable: false,
       focusNode: focus,
       autofocus: false,
-      groupRegistry: RadioGroup.maybeOf<T>(context),
-      enabled: widget.enabled,
-      builder: (context, state) {
-        final states = <WidgetState>{...state.states, ...?widget.statesController?.value};
-        final bool inactive = ZsAppearance.of(context).inactive;
-        final bool enabled = !states.contains(WidgetState.disabled);
-        final bool on = state.value ?? false;
-        final bool hover = enabled && !inactive && (states.contains(WidgetState.hovered) || widget.rowHovered);
-        final bool press = enabled && (state.downPosition != null || states.contains(WidgetState.pressed));
-        final ZsMotion motion = ZsMotion.of(context);
-        return ZsFocusRing(
-          visible: states.contains(WidgetState.focused),
-          radius: ZsRadio._side / 2,
-          child: ZsLerpBuilder<double>(
-            value: on ? 1 : 0,
-            lerp: (a, b, t) => a + (b - a) * t,
-            duration: motion.durToggle,
-            curve: motion.easeGlide,
-            builder: (context, dot, _) => ZsLerpBuilder<_RadioLook>(
-              value: _radioLook(ZsColors.of(context), on: on, hover: hover, press: press),
-              lerp: _lerpRadio,
-              duration: press ? motion.durInstant : motion.durHover,
-              curve: motion.easeState,
-              builder: (context, look, _) => CustomPaint(
-                size: const Size.square(ZsRadio._side),
-                painter: _RadioPainter(look: look, dot: dot),
-              ),
-            ),
+      groupRegistry: group,
+      enabled: widget.enabled || held,
+      builder: (context, state) => _RadioFace<T>(radio: widget, controller: controller, state: state),
+    );
+    // Every wrapper stays in the tree whatever [held] is: a new parent would build RawRadio anew and drop its focus.
+    // While held, the IgnorePointer drops RawRadio's semantics, its press included; this node reads the radio instead.
+    final Widget result = Semantics(
+      enabled: held ? false : null,
+      checked: held ? group?.groupValue == widget.value : null,
+      inMutuallyExclusiveGroup: held ? true : null,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        // Before the app's shortcuts turn ↩ or Space into RawRadio's activation.
+        onKeyEvent: (node, event) =>
+            held && _activationKeys.contains(event.logicalKey) ? KeyEventResult.handled : KeyEventResult.ignored,
+        child: IgnorePointer(
+          ignoring: held,
+          child: MouseRegion(
+            onEnter: (_) => controller._hover(true),
+            onExit: (_) => controller._hover(false),
+            child: raw,
           ),
-        );
-      },
+        ),
+      ),
     );
     return widget.identifier == null ? result : Semantics(identifier: widget.identifier, child: result);
   }
 }
+
+/// The circle, its dot and its ring for RawRadio's [state] and the forced states.
+class _RadioFace<T> extends StatelessWidget {
+  const _RadioFace({required this.radio, required this.controller, required this.state});
+
+  final ZsRadio<T> radio;
+  final _RadioController controller;
+  final ToggleableStateMixin state;
+
+  @override
+  Widget build(BuildContext context) {
+    final Set<WidgetState> forced = radio.statesController?.value ?? const <WidgetState>{};
+    final states = <WidgetState>{...state.states, ...forced};
+    final bool inactive = ZsAppearance.of(context).inactive;
+    final bool enabled = radio.enabled && !states.contains(WidgetState.disabled);
+    final bool on = state.value ?? false;
+    // The row lifts only an unchosen radio (DS components/controls/controls.css:26); the circle's own hover is the
+    // radio's MouseRegion, not RawRadio's highlight, which a forced state still overrides.
+    final bool hover =
+        enabled &&
+        !inactive &&
+        (controller._hovering || forced.contains(WidgetState.hovered) || (radio.rowHovered && !on));
+    final bool press = enabled && (state.downPosition != null || states.contains(WidgetState.pressed));
+    final ZsMotion motion = ZsMotion.of(context);
+    return ZsFocusRing(
+      visible: states.contains(WidgetState.focused),
+      radius: ZsRadio._side / 2,
+      child: ZsLerpBuilder<double>(
+        value: on ? 1 : 0,
+        lerp: (a, b, t) => a + (b - a) * t,
+        duration: motion.durToggle,
+        curve: motion.easeGlide,
+        builder: (context, dot, _) => ZsLerpBuilder<_RadioLook>(
+          value: _radioLook(ZsColors.of(context), on: on, hover: hover, press: press),
+          lerp: _lerpRadio,
+          duration: press ? motion.durInstant : motion.durHover,
+          curve: motion.easeState,
+          builder: (context, look, _) => CustomPaint(
+            size: const Size.square(ZsRadio._side),
+            painter: _RadioPainter(look: look, dot: dot),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final _activationKeys = <LogicalKeyboardKey>{
+  LogicalKeyboardKey.enter,
+  LogicalKeyboardKey.numpadEnter,
+  LogicalKeyboardKey.space,
+};
 
 _RadioLook _radioLook(ZsColors c, {required bool on, required bool hover, required bool press}) {
   const clear = Color(0x00000000);

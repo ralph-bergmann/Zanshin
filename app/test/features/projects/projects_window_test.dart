@@ -1202,6 +1202,18 @@ void main() {
       return text.evaluate().length < 2 ? null : tester.widget<Text>(text.last).data;
     }
 
+    /// The opacity of the tree row named [name] while in hand: the first one under its draggable (the controls in the
+    /// row hold an opacity of their own).
+    double rowOpacity(WidgetTester tester, String name) {
+      final Finder draggable = find
+          .ancestor(
+            of: find.descendant(of: find.byType(ProjectsTree), matching: find.text(name)),
+            matching: find.byWidgetPredicate((widget) => widget is Draggable),
+          )
+          .first;
+      return tester.widget<Opacity>(find.descendant(of: draggable, matching: find.byType(Opacity)).first).opacity;
+    }
+
     testWidgets('a click below the last row deselects; New group then lands at the end of the top level', (
       tester,
     ) async {
@@ -1481,16 +1493,7 @@ void main() {
       expect(tree(tester).dropHover?.placement, TreeDropPlacement.before);
       final String? focusedBefore = rig.focused;
 
-      double goneOpacity() => tester
-          .widget<Opacity>(
-            find
-                .ancestor(
-                  of: find.descendant(of: find.byType(ProjectsTree), matching: find.text('gone')),
-                  matching: find.byType(Opacity),
-                )
-                .first,
-          )
-          .opacity;
+      double goneOpacity() => rowOpacity(tester, 'gone');
       final double goneInHand = goneOpacity();
       expect(goneInHand, .4);
 
@@ -1521,19 +1524,7 @@ void main() {
       final Finder myAppRow = rig.row('MyApp');
       final TestGesture gesture = await grab(tester, tester.getCenter(myAppRow));
       expect(find.byType(ZsDragGhost), findsOneWidget);
-      expect(
-        tester
-            .widget<Opacity>(
-              find
-                  .ancestor(
-                    of: find.descendant(of: find.byType(ProjectsTree), matching: find.text('MyApp')),
-                    matching: find.byType(Opacity),
-                  )
-                  .first,
-            )
-            .opacity,
-        .4,
-      );
+      expect(rowOpacity(tester, 'MyApp'), .4);
 
       final Rect work = tester.getRect(rig.row('WORK'));
       await hoverAt(tester, gesture, Offset(work.center.dx, work.top + work.height * .85));

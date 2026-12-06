@@ -6,6 +6,7 @@ import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../catalogue_view_model.dart';
+import '../over_busy_canvas.dart';
 
 /// The "Controls" folder: per control family a "State matrix" (rows the variants, columns the states its `.d.ts`
 /// lists, interaction states forced through a `WidgetStatesController`; DS components/controls/state-matrix.card.html)
@@ -13,7 +14,12 @@ import '../catalogue_view_model.dart';
 final controlsFolder = WidgetbookFolder(
   name: 'Controls',
   children: <WidgetbookNode>[
-    _family('Button', _buttonMatrix, _buttonInteractive),
+    _family(
+      'Button',
+      _buttonMatrix,
+      _buttonInteractive,
+      more: <WidgetbookUseCase>[WidgetbookUseCase(name: 'Large primary over glass', builder: _buttonOverGlass)],
+    ),
     _family('IconButton', _iconButtonMatrix, _iconButtonInteractive),
     _family('Badge', _badgeMatrix, _badgeInteractive),
     _family('Switch', _switchMatrix, _switchInteractive),
@@ -25,7 +31,12 @@ final controlsFolder = WidgetbookFolder(
     _family('Split divider', _splitDividerMatrix, _splitDividerInteractive),
     _family('TextField', _textFieldMatrix, _textFieldInteractive),
     _family('SearchField', _searchFieldMatrix, _searchFieldInteractive),
-    _family('Select', _selectMatrix, _selectInteractive),
+    _family(
+      'Select',
+      _selectMatrix,
+      _selectInteractive,
+      more: <WidgetbookUseCase>[WidgetbookUseCase(name: 'Long list', builder: _selectLong)],
+    ),
     _family('Menu', _menuMatrix, _menuInteractive),
     _family('MenuButton', _menuButtonMatrix, _menuButtonInteractive),
     _family('SplitButton', _splitButtonMatrix, _splitButtonInteractive),
@@ -45,11 +56,17 @@ final controlsFolder = WidgetbookFolder(
   ],
 );
 
-WidgetbookComponent _family(String name, WidgetBuilder matrix, WidgetBuilder interactive) => WidgetbookComponent(
+WidgetbookComponent _family(
+  String name,
+  WidgetBuilder matrix,
+  WidgetBuilder interactive, {
+  List<WidgetbookUseCase> more = const <WidgetbookUseCase>[],
+}) => WidgetbookComponent(
   name: name,
   useCases: <WidgetbookUseCase>[
     WidgetbookUseCase(name: 'State matrix', builder: matrix),
     WidgetbookUseCase(name: 'Interactive', builder: interactive),
+    ...more,
   ],
 );
 
@@ -390,6 +407,32 @@ Widget _buttonInteractive(BuildContext context) {
     ),
   );
 }
+
+/// The large primary enabled and disabled over a busy canvas: the disabled one keeps its glass blur and fades whole.
+Widget _buttonOverGlass(BuildContext context) => OverBusyCanvas(
+  Center(
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 24,
+      children: <Widget>[
+        ZsButton(
+          label: 'New change',
+          variant: ZsButtonVariant.primary,
+          size: ZsButtonSize.lg,
+          onPressed: () {},
+          identifier: 'button-lg',
+        ),
+        const ZsButton(
+          label: 'New change',
+          variant: ZsButtonVariant.primary,
+          size: ZsButtonSize.lg,
+          disabledReason: 'The working copy is stale',
+          identifier: 'button-lg-disabled',
+        ),
+      ],
+    ),
+  ),
+);
 
 // ---- IconButton ----
 
@@ -1077,6 +1120,22 @@ Widget _selectInteractive(BuildContext context) {
     ),
   );
 }
+
+/// More rows than the window holds: ↓ and typeahead past the window edge scroll the highlighted row into view.
+Widget _selectLong(BuildContext context) => _Live(
+  _Stateful<String>(
+    viewModelFactory: catalogueViewModelFactory(() => _Value('remote-0')),
+    builder: (value, set) => ZsSelect<String>(
+      options: <ZsSelectEntry<String>>[
+        for (var i = 0; i < 60; i++) ZsSelectOption<String>(value: 'remote-$i', label: 'remote-$i'),
+      ],
+      value: value,
+      onChanged: set,
+      label: 'Fetch from',
+      identifier: 'select-long',
+    ),
+  ),
+);
 
 // ---- Menu ----
 

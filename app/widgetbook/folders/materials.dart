@@ -6,6 +6,8 @@ import 'package:zanshin/src/features/projects/project_status_style.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show ProjectStatus;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../over_busy_canvas.dart';
+
 /// The "Materials" folder: each Story 11.2 material over a busy canvas inside one [BackdropGroup], so its blur, sheen
 /// and edge read against something.
 final materialsFolder = WidgetbookFolder(
@@ -14,11 +16,11 @@ final materialsFolder = WidgetbookFolder(
     WidgetbookComponent(
       name: 'Island',
       useCases: <WidgetbookUseCase>[
-        WidgetbookUseCase(name: 'Shapes', builder: (context) => const _OverCanvas(_Islands())),
+        WidgetbookUseCase(name: 'Shapes', builder: (context) => const OverBusyCanvas(_Islands())),
         // Story 11.3: glass faded through ZsFade keeps its blur (an Opacity above it would drop it).
         WidgetbookUseCase(
           name: 'Fade',
-          builder: (context) => _OverCanvas(
+          builder: (context) => OverBusyCanvas(
             ZsFade(
               opacity: context.knobs.double.slider(label: 'opacity', initialValue: .5, max: 1, divisions: 20),
               child: const _Islands(),
@@ -30,13 +32,13 @@ final materialsFolder = WidgetbookFolder(
     WidgetbookComponent(
       name: 'Glass',
       useCases: <WidgetbookUseCase>[
-        WidgetbookUseCase(name: 'Toast and minimap', builder: (context) => const _OverCanvas(_Glass())),
+        WidgetbookUseCase(name: 'Toast and minimap', builder: (context) => const OverBusyCanvas(_Glass())),
       ],
     ),
     WidgetbookComponent(
       name: 'Menu material',
       useCases: <WidgetbookUseCase>[
-        WidgetbookUseCase(name: 'With and without arrow', builder: (context) => const _OverCanvas(_Menus())),
+        WidgetbookUseCase(name: 'With and without arrow', builder: (context) => const OverBusyCanvas(_Menus())),
       ],
     ),
     WidgetbookComponent(
@@ -145,68 +147,6 @@ class _Ghosts extends StatelessWidget {
       ),
     );
   }
-}
-
-/// [child] over the busy canvas, in a [BackdropGroup] (11.3's per-window group).
-class _OverCanvas extends StatelessWidget {
-  const _OverCanvas(this.child);
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => BackdropGroup(
-    child: Stack(
-      fit: StackFit.expand,
-      children: <Widget>[const _BusyCanvas(), child],
-    ),
-  );
-}
-
-/// Stripes in the semantic colours under lines of text: what a blur visibly softens.
-class _BusyCanvas extends StatelessWidget {
-  const _BusyCanvas();
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          CustomPaint(painter: _Stripes(<Color>[colors.accentLine, colors.add, colors.rem, colors.warn, colors.gold])),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              List<String>.filled(40, 'jj new main — jj squash --into @- — jj git push --bookmark feat/x').join('  '),
-              style: ZsType.code.copyWith(color: colors.textMuted),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Stripes extends CustomPainter {
-  _Stripes(this.colors);
-
-  /// A stripe's width and the gap after it.
-  static const double _band = 14;
-
-  final List<Color> colors;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..strokeWidth = _band;
-    var i = 0;
-    for (double x = -size.height; x < size.width; x += _band * 3) {
-      paint.color = colors[i++ % colors.length].withValues(alpha: .55);
-      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Stripes oldDelegate) => oldDelegate.colors != colors;
 }
 
 class _Islands extends StatelessWidget {
@@ -331,7 +271,7 @@ class _Menus extends StatelessWidget {
 Widget _sheet(BuildContext context) {
   // Each toggle builds a fresh sheet, so its entrance plays again.
   final bool replay = context.knobs.boolean(label: 'replay entrance');
-  return _OverCanvas(
+  return OverBusyCanvas(
     Stack(
       fit: StackFit.expand,
       children: <Widget>[

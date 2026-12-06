@@ -248,6 +248,49 @@ class RunnerTests: XCTestCase {
     withExtendedLifetime(chrome) { window.close() }
   }
 
+  /// AppKit tells only the window's delegate (the engine's) that a full-screen entry failed, and posts no exit: past
+  /// the failure check the chrome shows the toolbar and the overlay again.
+  func testAFailedFullScreenEntryRestoresTheToolbarAndTheOverlay() throws {
+    let window = plainWindow()
+    let chrome = MainWindowChrome(window: window, kind: .main, buttonMidY: 34)
+    chrome.fullScreenEntryTimeout = .milliseconds(100)
+    settle(window)
+    let toolbar = try XCTUnwrap(window.toolbar, "the chrome attaches a toolbar")
+    XCTAssertEqual(buttons(window).map(\.alphaValue), [0, 0, 0], "the overlay paints the resting buttons")
+
+    NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
+    XCTAssertFalse(toolbar.isVisible, "hidden from the start of the full-screen transition")
+    XCTAssertEqual(buttons(window).map(\.alphaValue), [1, 1, 1], "the overlay suppressed")
+
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    settle(window)
+    XCTAssertTrue(toolbar.isVisible, "visible again after the failure check")
+    XCTAssertEqual(buttons(window).map(\.alphaValue), [0, 0, 0], "the overlay back after the failure check")
+    assertCentred(window, at: 34, "the buttons on the line after the failure check")
+
+    withExtendedLifetime(chrome) { window.close() }
+  }
+
+  /// A full-screen entry that arrives cancels the failure check: the toolbar and the overlay stay hidden past it.
+  func testASuccessfulFullScreenEntryKeepsTheToolbarAndTheOverlayHidden() throws {
+    let window = plainWindow()
+    let chrome = MainWindowChrome(window: window, kind: .main, buttonMidY: 34)
+    chrome.fullScreenEntryTimeout = .milliseconds(100)
+    settle(window)
+    let toolbar = try XCTUnwrap(window.toolbar, "the chrome attaches a toolbar")
+
+    NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
+    NotificationCenter.default.post(name: NSWindow.didEnterFullScreenNotification, object: window)
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    settle(window)
+    XCTAssertFalse(toolbar.isVisible, "still hidden past the failure check")
+    XCTAssertEqual(buttons(window).map(\.alphaValue), [1, 1, 1], "the overlay still suppressed")
+
+    // Toolbars with one identifier share their visibility: leave it shown for the next test.
+    NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: window)
+    withExtendedLifetime(chrome) { window.close() }
+  }
+
   func testADialogWindowKeepsTheSystemPosition() {
     let reference = plainWindow()
     reference.titlebarAppearsTransparent = true

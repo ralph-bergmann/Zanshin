@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_resize_edge.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
+import 'package:zanshin_ui/src/design/zs_motion.dart';
 
 import '../helpers/controls.dart';
 import '../helpers/zs_host.dart';
@@ -295,6 +296,37 @@ void main() {
     expect(inert.changes, isEmpty, reason: 'an inert edge takes no pointer');
   });
 
+  testWidgets(
+    'released over the strip the line stays at full alpha at once; released off it, it fades on --dur-hover',
+    (
+      tester,
+    ) async {
+      await tester.pumpWidget(_edge(_Log()));
+      final Offset center = tester.getCenter(_strip);
+      final TestGesture mouse = await tester.startGesture(center, kind: PointerDeviceKind.mouse);
+      await mouse.moveBy(const Offset(20, 0));
+      await tester.pump();
+      await mouse.moveTo(center);
+      await tester.pumpAndSettle();
+      expect(_strip, _fullLine(c), reason: 'while dragging');
+      await mouse.up();
+      for (final ms in <int>[0, 16, 60, 120, 200]) {
+        await _pumpMs(tester, ms);
+        expect(_strip, _fullLine(c), reason: '$ms ms after the release over the strip');
+      }
+
+      await mouse.down(center);
+      await mouse.moveBy(const Offset(60, 0));
+      await tester.pumpAndSettle();
+      await mouse.up();
+      await tester.pump();
+      await tester.pump(ZsMotion.full.durHover ~/ 2);
+      expect(_strip, allOf(_line(c), isNot(_fullLine(c))), reason: 'midway through the fade');
+      await tester.pumpAndSettle();
+      expect(_strip, isNot(_line(c)));
+    },
+  );
+
   testWidgets('a forced hover or press (the state matrix) shows the line at once', (tester) async {
     for (final state in <WidgetState>[WidgetState.hovered, WidgetState.pressed]) {
       final states = WidgetStatesController(<WidgetState>{state});
@@ -406,6 +438,16 @@ PaintPattern _line(ZsColors colors) => paints
     }
     final Color color = (arguments[1] as Paint).color;
     return color.a > 0 && (color.r - colors.edgeHov.r).abs() < 1e-3 && (color.g - colors.edgeHov.g).abs() < 1e-3;
+  });
+
+/// Whether the edge's line paints in `--edge-hov` at its full alpha.
+PaintPattern _fullLine(ZsColors colors) => paints
+  ..something((method, arguments) {
+    if (method != #drawRRect) {
+      return false;
+    }
+    final Color color = (arguments[1] as Paint).color;
+    return (color.a - colors.edgeHov.a).abs() < 1e-3 && (color.r - colors.edgeHov.r).abs() < 1e-3;
   });
 
 Future<void> _pumpMs(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));

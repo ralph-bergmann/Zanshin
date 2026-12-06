@@ -16,6 +16,13 @@ void useMacFocus() {
   });
 }
 
+/// Makes the focus manager suspend the focus while the app is inactive and restore it on resume, as on macOS (the test
+/// platform does not), for the current test.
+void suspendFocusWhileInactive() {
+  final FocusManager manager = FocusManager.instance..lifecyclePolicy = FocusLifecyclePolicy.suspendAndRestore;
+  addTearDown(() => manager.lifecyclePolicy = FocusLifecyclePolicy.automatic);
+}
+
 /// A mouse over the centre of [finder] (or [at]), so hover states and cursors show.
 Future<TestGesture> hover(WidgetTester tester, Finder finder, {Offset? at}) async {
   final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);

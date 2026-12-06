@@ -1373,7 +1373,7 @@ void main() {
       rig.dispose();
     });
 
-    testWidgets('a row ticked with the pointer: once the check passed, Push holds focus again and ↩ pushes', (
+    testWidgets('a row ticked with the pointer: Push, off while the check runs, keeps the focus, and ↩ pushes after', (
       tester,
     ) async {
       final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer());
@@ -1381,7 +1381,10 @@ void main() {
       rig.sync.dryRunGate = Completer<void>();
       await tester.tap(_id('push-row-bookmark-fresh-check'));
       await tester.pump();
-      expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('Push'), reason: 'Push is off while the check runs');
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push', reason: 'Push keeps the focus while it is off');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(rig.sync.pushes, isEmpty, reason: '↩ pushes nothing while the check runs');
       rig.sync.dryRunGate!.complete();
       rig.sync.dryRunGate = null;
       await settle(tester);

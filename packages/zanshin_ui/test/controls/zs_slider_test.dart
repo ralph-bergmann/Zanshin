@@ -43,6 +43,22 @@ void main() {
     expect(value, 100);
   });
 
+  testWidgets('a focused slider given a disabled reason keeps its focus and takes no key', (tester) async {
+    final changes = <double>[];
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpWidget(_slider(50, changes.add, node: node));
+    node.requestFocus();
+    await tester.pump();
+    await tester.pumpWidget(_slider(50, changes.add, node: node, disabledReason: 'Cards are compact'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pump();
+    expect(changes, isEmpty);
+    expect(node.hasPrimaryFocus, isTrue);
+  });
+
   testWidgets('a press on the track jumps there at once and the drag follows', (tester) async {
     final values = <double>[];
     double value = 50;
@@ -117,6 +133,7 @@ Widget _slider(
   ValueChanged<double> onChanged, {
   FocusNode? node,
   Set<WidgetState> states = const <WidgetState>{},
+  String? disabledReason,
 }) {
   final controller = WidgetStatesController(states);
   addTearDown(controller.dispose);
@@ -126,9 +143,11 @@ Widget _slider(
       onChanged: onChanged,
       label: 'Card width',
       unit: 'px',
+      disabledReason: disabledReason,
       focusNode: node,
       statesController: controller,
       identifier: 'slider',
     ),
+    overlay: true,
   );
 }

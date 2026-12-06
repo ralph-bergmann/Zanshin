@@ -91,6 +91,14 @@ final class MainWindowChrome {
     /// overlay can be re-attached whenever AppKit rebuilds the titlebar.
     private var trafficLightOverlay: TrafficLightOverlayView?
 
+    /// How long after `willEnterFullScreen` a window that is still not in full screen counts as having failed to
+    /// enter it; tests shorten it.
+    var fullScreenEntryTimeout: DispatchTimeInterval = .seconds(2)
+
+    /// The pending check that ends the current full-screen entry as failed. Only the window's delegate (the engine's)
+    /// hears `windowDidFailToEnterFullScreen(_:)`, and AppKit posts no exit after a failed entry.
+    private var failedEntryCheck: DispatchWorkItem?
+
     init(window: NSWindow, kind: WindowChromeKind, buttonMidY: CGFloat?) {
         self.window = window
         self.kind = kind
@@ -103,6 +111,7 @@ final class MainWindowChrome {
     /// Removes the notification and run-loop observers when the chrome is deallocated
     deinit {
         NotificationCenter.default.removeObserver(self)
+        failedEntryCheck?.cancel()
         buttonFrameObservers.forEach { NotificationCenter.default.removeObserver($0) }
         if let placementObserver = placementObserver {
             CFRunLoopObserverInvalidate(placementObserver)
@@ -164,6 +173,12 @@ final class MainWindowChrome {
             self,
             selector: #selector(handleWindowWillEnterFullScreen),
             name: NSWindow.willEnterFullScreenNotification,
+            object: window
+        )
+        center.addObserver(
+            self,
+            selector: #selector(handleWindowDidEnterFullScreen),
+            name: NSWindow.didEnterFullScreenNotification,
             object: window
         )
         center.addObserver(
@@ -339,14 +354,36 @@ final class MainWindowChrome {
     /// keeps a window's toolbar on screen in full screen (a 66 pt bar over the
     /// Flutter content), unless the app asks for `.autoHideToolbar`, which needs
     /// the window delegate the engine owns.
+    /// Schedules the entry's failure check, which restores the window as an exit does.
     @objc private func handleWindowWillEnterFullScreen(_ notification: Notification) {
         trafficLightOverlay?.setSuppressed(true)
         window?.toolbar?.isVisible = false
+        failedEntryCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            guard let self, let window = self.window, !window.styleMask.contains(.fullScreen) else { return }
+            self.failedEntryCheck = nil
+            self.restoreAfterFullScreen()
+        }
+        failedEntryCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + fullScreenEntryTimeout, execute: check)
+    }
+
+    /// The entry arrived: no failure check.
+    @objc private func handleWindowDidEnterFullScreen(_ notification: Notification) {
+        failedEntryCheck?.cancel()
+        failedEntryCheck = nil
+    }
+
+    /// Ends the entry's failure check and restores the window after leaving full screen.
+    @objc private func handleWindowDidExitFullScreen(_ notification: Notification) {
+        failedEntryCheck?.cancel()
+        failedEntryCheck = nil
+        restoreAfterFullScreen()
     }
 
     /// Shows the toolbar again, then re-attaches and shows the overlay after
-    /// leaving fullscreen, where AppKit has rebuilt the titlebar
-    @objc private func handleWindowDidExitFullScreen(_ notification: Notification) {
+    /// leaving fullscreen (or failing to enter it), where AppKit has rebuilt the titlebar
+    private func restoreAfterFullScreen() {
         window?.toolbar?.isVisible = true
         placeWindowButtons()
         installTrafficLightOverlay()

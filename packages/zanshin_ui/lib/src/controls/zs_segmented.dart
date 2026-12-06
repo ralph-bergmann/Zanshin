@@ -35,8 +35,8 @@ import 'zs_lerp_builder.dart';
 /// tokens/contrast.css:23, :25). The focus ring sits inside the segment (a flush segment).
 ///
 /// One Tab stop, the chosen segment — the first enabled one when the chosen one is disabled (r4out a11y KVS-11); ←/→
-/// (and ↑/↓) choose, skipping disabled segments, and wrap. VoiceOver: a radio group named [label] of radios (tabs:
-/// selected tabs).
+/// (and ↑/↓) choose, skipping disabled segments, and wrap. VoiceOver: a radio group named [label] of radios (tabs: a
+/// tab bar named [label] of tabs with their selected state).
 // WHY: Flutter needs a State as the vsync of the thumb's AnimationController and for the segments' FocusNodes.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsSegmented<T> extends StatefulWidget implements ZsControl {
@@ -170,13 +170,13 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
     final double trackRadius = tabs ? metrics.radiusCard : metrics.radiusMd;
     final double segmentRadius = tabs ? metrics.radiusChip : metrics.radiusSm;
     final ZsSegmented<T> control = widget;
-    final int stop = _tabStopOf(control);
     final int selected = _selectedOf(control);
     final bool contrast = ZsAppearance.of(context).increasedContrast;
     return Semantics(
       container: true,
       identifier: widget.identifier,
       label: widget.label,
+      role: tabs ? SemanticsRole.tabBar : null,
       explicitChildNodes: true,
       child: Focus(
         canRequestFocus: false,
@@ -196,7 +196,7 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
           children: <Widget>[
             for (var i = 0; i < widget.segments.length; i++)
               ExcludeFocus(
-                excluding: i != stop,
+                excluding: _segments.excludes(i, control),
                 child: _Segment<T>(
                   control: control,
                   focusNode: _segments.node(i),
@@ -222,6 +222,11 @@ class _SegmentedController {
 
   /// Segment [index]'s focus node.
   FocusNode node(int index) => _nodes[index];
+
+  /// Whether segment [index] of [control] takes no focus: all but the Tab stop, save a disabled one that has the
+  /// focus (it keeps it; the core makes it no Tab stop once it is gone).
+  bool excludes<T>(int index, ZsSegmented<T> control) =>
+      index != _tabStopOf(control) && (_segmentEnabled(control, index) || !_nodes[index].hasFocus);
 
   /// Keeps one focus node per segment of [count].
   void syncNodes(int count) {
@@ -343,7 +348,7 @@ class _Segment<T> extends StatelessWidget {
         inMutuallyExclusiveGroup: tabs ? null : true,
         checked: tabs ? null : selected,
         selected: tabs ? selected : null,
-        button: tabs ? true : null,
+        role: tabs ? SemanticsRole.tab : null,
       ),
       ring: ZsRingPlacement.inside,
       ringRadius: radius,

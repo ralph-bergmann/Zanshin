@@ -355,7 +355,8 @@ class _EdgeDrag extends ChangeNotifier {
     }
   }
 
-  void dragEnd({required VoidCallback? onDragEnd, required ValueChanged<double>? onChangeEnd}) {
+  /// The drag ends, released [over] the strip or not.
+  void dragEnd({required VoidCallback? onDragEnd, required ValueChanged<double>? onChangeEnd, bool over = false}) {
     if (!dragging) {
       return;
     }
@@ -363,6 +364,13 @@ class _EdgeDrag extends ChangeNotifier {
       portal.hide();
     }
     dragging = false;
+    // The cursor portal hid the strip from the mouse tracker for the drag; its enter comes a frame late and would
+    // restart the delay. Released over the strip, the hover is an aged one at once.
+    if (over) {
+      _ageing?.cancel();
+      inside = true;
+      aged = true;
+    }
     notifyListeners();
     onDragEnd?.call();
     // A drag that ends where it started (or stayed clamped at a limit) changed nothing the user set.
@@ -541,8 +549,13 @@ class _EdgeGestures extends StatelessWidget {
     final double grow = resize.side._grow;
     final ValueChanged<double>? onChangeEnd = resize.onChangeEnd;
     // A hover the pointer makes waits `--delay-resize`; a forced one (the state matrix) shows at once.
+    // An aged hover shows without the core's hover too: after a release over the strip that one comes a frame late.
     final bool shown =
-        !resize.inert && (edge.dragging || status.pressed || (status.hovered && (edge.aged || !edge.inside)));
+        !resize.inert &&
+        (edge.dragging ||
+            status.pressed ||
+            (status.hovered && (edge.aged || !edge.inside)) ||
+            (edge.inside && edge.aged && !status.inactive));
     return MouseRegion(
       onEnter: (_) => edge.hover(true, inert: resize.inert, delay: delayResize),
       onExit: (_) => edge.hover(false, inert: resize.inert, delay: delayResize),
@@ -554,7 +567,11 @@ class _EdgeGestures extends StatelessWidget {
             edge.dragStart(details, hasOverlay: hasOverlay, onDragStart: resize.onDragStart),
         onHorizontalDragUpdate: (details) =>
             edge.dragUpdate(details, box: stripBox(), grow: grow, onChanged: resize.onChanged),
-        onHorizontalDragEnd: (_) => edge.dragEnd(onDragEnd: resize.onDragEnd, onChangeEnd: onChangeEnd),
+        onHorizontalDragEnd: (details) => edge.dragEnd(
+          onDragEnd: resize.onDragEnd,
+          onChangeEnd: onChangeEnd,
+          over: (Offset.zero & (context.size ?? Size.zero)).contains(details.localPosition),
+        ),
         onHorizontalDragCancel: () => edge.dragEnd(onDragEnd: resize.onDragEnd, onChangeEnd: onChangeEnd),
         onDoubleTap: onReset,
         child: ZsLerpBuilder<double>(

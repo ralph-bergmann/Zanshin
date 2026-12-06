@@ -97,6 +97,25 @@ void main() {
     expect(values, <bool>[true, false]);
   });
 
+  testWidgets('a focused box disabled keeps its focus and ring and takes no key', (tester) async {
+    final values = <bool>[];
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    Widget box({bool enabled = true}) => zsHost(
+      ZsCheckbox(value: false, onChanged: enabled ? values.add : null, label: 'Viewed', focusNode: node),
+      overlay: true,
+    );
+    await tester.pumpWidget(box());
+    node.requestFocus();
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(box(enabled: false));
+    await tester.pump();
+    expect(node.hasPrimaryFocus, isTrue, reason: 'it keeps the focus');
+    expect(find.byType(ZsCheckbox), paints..something(ringOf(color: ZsColors.night.focusRing)));
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(values, isEmpty);
+  });
+
   testWidgets('VoiceOver: checked, and mixed when partial', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(_box(value: null));

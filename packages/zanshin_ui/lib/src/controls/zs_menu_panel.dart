@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../design/zs_appearance.dart';
 import '../design/zs_colors.dart';
 import '../design/zs_metrics.dart';
 import '../design/zs_motion.dart';
@@ -72,7 +73,7 @@ class ZsMenuPanel extends StatefulWidget {
   /// Runs once an item's blink is over.
   final ValueChanged<ZsMenuItem> onActivated;
 
-  /// Esc (and ← in a submenu): the owner closes the panel.
+  /// Esc (and ← in a submenu), or the window of a top-level panel stops being key: the owner closes the panel.
   final VoidCallback onDismiss;
 
   /// The head's subject, read as the panel's name unless [semanticLabel] gives one.
@@ -168,15 +169,62 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
   // ignore: extra_lints/prefer_widget_private_members
   late final controller = ZsMenuPanelController._();
 
+  /// The row keys and scroll controller when the owner gives none: a key move must still reach a hidden row.
+  final _ownKeys = <GlobalKey>[];
+  ScrollController? _ownScroll;
+
+  /// Whether the window was inactive at the last look, or null before the first.
+  bool? _inactive;
+
+  ScrollController get _scroll => widget.scrollController ?? (_ownScroll ??= ScrollController());
+
+  List<GlobalKey> get _rowKeys {
+    if (widget.rowKeys case final List<GlobalKey> given) {
+      return given;
+    }
+    while (_ownKeys.length < widget.entries.length) {
+      _ownKeys.add(GlobalKey(debugLabel: 'ZsMenuPanel row ${_ownKeys.length}'));
+    }
+    return _ownKeys;
+  }
+
   @override
   void initState() {
     super.initState();
-    controller._attach(
-      entries: widget.entries,
-      highlight: widget.highlight,
-      closing: widget.closing,
-      takeFocus: widget.takeFocus,
-    );
+    controller
+      .._attach(
+        entries: widget.entries,
+        highlight: widget.highlight,
+        closing: widget.closing,
+        takeFocus: widget.takeFocus,
+      )
+      // After a key move, once the frame laid the row out.
+      ..addListener(() {
+        if (controller._takeReveal()) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              _reveal(_scroll, _rowKeys, controller._hi);
+            }
+          });
+        }
+      });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool inactive = ZsAppearance.of(context).inactive;
+    final bool? was = _inactive;
+    _inactive = inactive;
+    // A menu closes when its window stops being key, as a native one does; a submenu goes with its parent. Not during
+    // the build: the owner rebuilds and moves focus.
+    if (was == false && inactive && !widget.submenu && !widget.closing) {
+      scheduleMicrotask(() {
+        if (mounted && !widget.closing) {
+          widget.onDismiss();
+        }
+      });
+    }
   }
 
   @override
@@ -188,14 +236,26 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
   @override
   void dispose() {
     controller.dispose();
+    _ownScroll?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
-    builder: (context, _) => _Panel(panel: widget, controller: controller),
+    builder: (context, _) => _Panel(panel: widget, controller: controller, rowKeys: _rowKeys, scroll: _scroll),
   );
+}
+
+/// Scrolls [scroll] just enough to show the row of [keys] at [index] whole; a row in view stays where it is.
+void _reveal(ScrollController scroll, List<GlobalKey> keys, int index) {
+  final RenderObject? row = index >= 0 && index < keys.length ? keys[index].currentContext?.findRenderObject() : null;
+  if (row == null || !scroll.hasClients) {
+    return;
+  }
+  scroll.position
+    ..ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd)
+    ..ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
 }
 
 /// What a [ZsMenuPanel] keeps: its focus, the highlight, the open submenu, typeahead and the blink, with the entries
@@ -228,6 +288,9 @@ class ZsMenuPanelController extends ChangeNotifier {
   /// The row whose `ZsMenuItem.onHighlight` last heard true, or −1.
   var _announced = -1;
   var _keyboard = false;
+
+  /// A key moved the highlight: the panel's state scrolls the row into view.
+  var _reveal = false;
   var _blinkAt = -1;
   var _busy = false;
 
@@ -312,6 +375,13 @@ class ZsMenuPanelController extends ChangeNotifier {
     }
     _focus.dispose();
     super.dispose();
+  }
+
+  /// Whether a key moved the highlight since the last call.
+  bool _takeReveal() {
+    final bool reveal = _reveal;
+    _reveal = false;
+    return reveal;
   }
 
   void _attach({
@@ -511,6 +581,7 @@ class ZsMenuPanelController extends ChangeNotifier {
       if (entries[j] case final ZsMenuItem item
           when item.actionable && (item.text ?? item.label).toLowerCase().startsWith(_typed)) {
         _keyboard = true;
+        _reveal = true;
         _hi = j;
         notifyListeners();
         return;
@@ -548,12 +619,14 @@ class ZsMenuPanelController extends ChangeNotifier {
       final down = key == LogicalKeyboardKey.arrowDown;
       _closeSub();
       _keyboard = true;
+      _reveal = true;
       _hi = ZsMenuPanel._step(entries, _hi < 0 && !down ? 0 : _hi, down ? 1 : -1);
       notifyListeners();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.home || key == LogicalKeyboardKey.end) {
       _keyboard = true;
+      _reveal = true;
       _hi = key == LogicalKeyboardKey.home
           ? ZsMenuPanel._step(entries, -1, 1)
           : ZsMenuPanel._step(entries, entries.length, -1);
@@ -608,8 +681,13 @@ class ZsMenuPanelController extends ChangeNotifier {
     return null;
   }
 
-  /// A printable [character] moves the highlight by typeahead.
+  /// A printable [character] moves the highlight by typeahead; held with ⌘, ⌃ or ⌥ it is a shortcut and goes on to
+  /// the app (macOS reports ⌘W as "w").
   KeyEventResult _typeKey(String? character, Duration typeahead) {
+    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
+    if (keyboard.isMetaPressed || keyboard.isControlPressed || keyboard.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
     if (character != null && character.length == 1 && character.trim().isNotEmpty) {
       _type(character, typeahead);
       return KeyEventResult.handled;
@@ -620,13 +698,19 @@ class ZsMenuPanelController extends ChangeNotifier {
 
 /// The panel's material, head and rows, with its keys and pointer tracking.
 class _Panel extends StatelessWidget {
-  const _Panel({required this.panel, required this.controller});
+  const _Panel({required this.panel, required this.controller, required this.rowKeys, required this.scroll});
 
   /// `padding:5px` (DS components/menus/menus.css:6).
   static const double _padding = 5;
 
   final ZsMenuPanel panel;
   final ZsMenuPanelController controller;
+
+  /// One key per entry: the owner's, else the state's.
+  final List<GlobalKey> rowKeys;
+
+  /// The rows' scroll controller: the owner's, else the state's.
+  final ScrollController scroll;
 
   @override
   Widget build(BuildContext context) {
@@ -661,7 +745,7 @@ class _Panel extends StatelessWidget {
               style: TextStyle(color: colors.text),
               child: ZsMenuMaterial(
                 padding: const EdgeInsets.all(_padding),
-                child: _PanelBody(panel: panel, controller: controller),
+                child: _PanelBody(panel: panel, controller: controller, rowKeys: rowKeys, scroll: scroll),
               ),
             ),
           ),
@@ -673,10 +757,12 @@ class _Panel extends StatelessWidget {
 
 /// The panel's head and rows in its width, scrolling when taller than the window.
 class _PanelBody extends StatelessWidget {
-  const _PanelBody({required this.panel, required this.controller});
+  const _PanelBody({required this.panel, required this.controller, required this.rowKeys, required this.scroll});
 
   final ZsMenuPanel panel;
   final ZsMenuPanelController controller;
+  final List<GlobalKey> rowKeys;
+  final ScrollController scroll;
 
   @override
   Widget build(BuildContext context) {
@@ -688,7 +774,7 @@ class _PanelBody extends StatelessWidget {
       children.add(_Head(subject: subject, leading: leading));
     }
     for (var i = 0; i < widget.entries.length; i++) {
-      final Key? key = widget.rowKeys != null && i < widget.rowKeys!.length ? widget.rowKeys![i] : null;
+      final Key? key = i < rowKeys.length ? rowKeys[i] : null;
       children.add(switch (widget.entries[i]) {
         ZsMenuSeparator() => _Separator(key: key),
         ZsMenuHeader(:final String label) => _Header(key: key, label: label, first: i == 0 && children.isEmpty),
@@ -706,7 +792,7 @@ class _PanelBody extends StatelessWidget {
       ),
       child: IntrinsicWidth(
         child: SingleChildScrollView(
-          controller: widget.scrollController,
+          controller: scroll,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 1, children: children),
         ),
       ),

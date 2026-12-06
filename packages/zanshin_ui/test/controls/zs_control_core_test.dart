@@ -40,6 +40,9 @@ class _Probe extends StatelessWidget {
     this.enabled = true,
     this.statesController,
     this.focusNode,
+    this.child,
+    this.shortcuts,
+    this.actions,
   });
 
   final ValueChanged<ZsControlStatus> onStatus;
@@ -50,9 +53,18 @@ class _Probe extends StatelessWidget {
   final WidgetStatesController? statesController;
   final FocusNode? focusNode;
 
+  /// What the control paints, in place of the plain 60 × 30 box.
+  final Widget? child;
+
+  /// The control's own keys and what they do.
+  final Map<ShortcutActivator, Intent>? shortcuts;
+  final Map<Type, Action<Intent>>? actions;
+
   @override
   Widget build(BuildContext context) => ZsControlCore(
     identifier: 'probe',
+    shortcuts: shortcuts,
+    actions: actions,
     onActivate: onActivate,
     enabled: enabled,
     disabledReason: disabledReason,
@@ -64,9 +76,32 @@ class _Probe extends StatelessWidget {
     ringRadius: 9,
     builder: (context, status) {
       onStatus(status);
-      return const SizedBox(width: 60, height: 30);
+      return child ?? const SizedBox(width: 60, height: 30);
     },
   );
+}
+
+/// A 60 × 30 child that counts how often its `State` is created.
+// WHY: the test needs a State whose creation it can count.
+// ignore: extra_lints/avoid_stateful_widget
+class _Counted extends StatefulWidget {
+  const _Counted({required this.onInit});
+
+  final VoidCallback onInit;
+
+  @override
+  State<_Counted> createState() => _CountedState();
+}
+
+class _CountedState extends State<_Counted> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 60, height: 30);
 }
 
 void main() {
@@ -261,6 +296,207 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('hover comes back when the control is enabled again under a resting pointer, with or without a reason', (
+    tester,
+  ) async {
+    Widget probe({bool enabled = true, String? reason}) => zsHost(
+      _Probe(onStatus: record, onActivate: () {}, enabled: enabled, disabledReason: reason),
+      overlay: true,
+    );
+    await tester.pumpWidget(probe());
+    await hover(tester, find.byType(_Probe));
+    expect(status.hovered, isTrue);
+    await tester.pumpWidget(probe(enabled: false));
+    await tester.pump();
+    expect(status.hovered, isFalse, reason: 'no hover while disabled');
+    await tester.pumpWidget(probe());
+    await tester.pump();
+    expect(status.hovered, isTrue, reason: 'enabled again under the pointer');
+    await tester.pumpWidget(probe(reason: 'Working copy is stale'));
+    await tester.pump();
+    expect(status.hovered, isFalse, reason: 'no hover while disabled with a reason');
+    await tester.pumpWidget(probe());
+    await tester.pump();
+    expect(status.hovered, isTrue, reason: 'the reason taken away under the pointer');
+  });
+
+  testWidgets('a disabled reason added and taken away keeps the painted child and its State', (tester) async {
+    var inits = 0;
+    Widget probe({String? reason}) => zsHost(
+      _Probe(
+        onStatus: record,
+        onActivate: () {},
+        disabledReason: reason,
+        child: _Counted(onInit: () => inits++),
+      ),
+      overlay: true,
+    );
+    await tester.pumpWidget(probe());
+    await tester.pumpWidget(probe(reason: 'Working copy is stale'));
+    expect(status.disabled, isTrue);
+    await tester.pumpWidget(probe());
+    expect(status.disabled, isFalse);
+    expect(inits, 1, reason: 'the child is not built anew');
+  });
+
+  for (final why in <String?>[null, 'Working copy is stale']) {
+    testWidgets('a focused control disabled ${why == null ? 'without' : 'with'} a reason keeps its focus and ring, '
+        'takes no key, and Tab moves on; an unfocused disabled one takes no focus', (tester) async {
+      var activated = 0;
+      final node = FocusNode();
+      final before = FocusNode();
+      final after = FocusNode();
+      addTearDown(node.dispose);
+      addTearDown(before.dispose);
+      addTearDown(after.dispose);
+      Widget row({bool disabled = false}) => zsHost(
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _other(before),
+            _Probe(
+              onStatus: record,
+              onActivate: () => activated++,
+              enabled: !disabled || why != null,
+              disabledReason: disabled ? why : null,
+              focusNode: node,
+            ),
+            _other(after),
+          ],
+        ),
+        overlay: true,
+      );
+      await tester.pumpWidget(row());
+      before.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(node.hasPrimaryFocus, isTrue);
+      await tester.pumpWidget(row(disabled: true));
+      await tester.pump();
+      expect(node.hasPrimaryFocus, isTrue, reason: 'it keeps the focus');
+      expect(status.focusVisible, isTrue, reason: 'and its ring');
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(activated, 0, reason: 'no key acts while disabled');
+      await tester.pumpWidget(row());
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(activated, 1, reason: 'enabled again it acts at once, without a new Tab');
+      await tester.pumpWidget(row(disabled: true));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(after.hasPrimaryFocus, isTrue, reason: 'Tab moves on from it');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(before.hasPrimaryFocus, isTrue, reason: 'unfocused and disabled, Tab skips it');
+      await tester.tap(find.byType(_Probe), warnIfMissed: false);
+      await tester.pump();
+      expect(before.hasPrimaryFocus, isTrue, reason: 'a click on it moves no focus');
+      expect(activated, 1);
+    });
+  }
+
+  testWidgets("a focused control's own key, disabled, reaches neither the app's shortcut nor moves the focus", (
+    tester,
+  ) async {
+    var own = 0;
+    var app = 0;
+    final node = FocusNode();
+    final after = FocusNode();
+    addTearDown(node.dispose);
+    addTearDown(after.dispose);
+    const down = SingleActivator(LogicalKeyboardKey.arrowDown);
+    Widget probe({bool enabled = true}) => zsHost(
+      // The app's own arrow handling, which a declined key would reach.
+      Shortcuts(
+        shortcuts: const <ShortcutActivator, Intent>{down: DirectionalFocusIntent(TraversalDirection.down)},
+        child: Actions(
+          actions: <Type, Action<Intent>>{
+            DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(
+              onInvoke: (_) {
+                app++;
+                after.requestFocus();
+                return null;
+              },
+            ),
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              _Probe(
+                onStatus: record,
+                enabled: enabled,
+                focusNode: node,
+                shortcuts: const <ShortcutActivator, Intent>{down: VoidCallbackIntent(_noop)},
+                actions: <Type, Action<Intent>>{
+                  VoidCallbackIntent: CallbackAction<VoidCallbackIntent>(onInvoke: (_) => own++),
+                },
+              ),
+              _other(after),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(probe());
+    node.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    expect((own, app), (1, 0));
+    await tester.pumpWidget(probe(enabled: false));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect((own, app), (1, 0), reason: 'the key acts nowhere while disabled');
+    expect(node.hasPrimaryFocus, isTrue, reason: 'it keeps the focus');
+  });
+
+  testWidgets('a focused control disabled gets its focus back when the app is active again', (tester) async {
+    suspendFocusWhileInactive();
+    final node = FocusNode();
+    final other = FocusNode();
+    addTearDown(node.dispose);
+    addTearDown(other.dispose);
+    Widget probe({bool enabled = true}) => zsHost(
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _Probe(onStatus: record, enabled: enabled, focusNode: node),
+          _other(other),
+        ],
+      ),
+      overlay: true,
+    );
+    await tester.pumpWidget(probe());
+    node.requestFocus();
+    await tester.pump();
+    await tester.pumpWidget(probe(enabled: false));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(node.hasPrimaryFocus, isTrue);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    other.requestFocus();
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    node.requestFocus();
+    await tester.pump();
+    expect(
+      other.hasPrimaryFocus,
+      isTrue,
+      reason: 'the focus went elsewhere meanwhile: the disabled control takes none',
+    );
+  });
+
   testWidgets('a disabled control lies at --disabled-opacity', (tester) async {
     await tester.pumpWidget(zsHost(_Probe(onStatus: record, enabled: false)));
     expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, ZsMetrics.standard.disabledOpacity);
@@ -388,4 +624,6 @@ void main() {
 }
 
 /// A focusable neighbour, so Tab has somewhere to go.
+void _noop() {}
+
 Widget _other(FocusNode node) => Focus(focusNode: node, child: const SizedBox(width: 20, height: 20));
