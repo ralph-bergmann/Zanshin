@@ -694,7 +694,7 @@ fn populate<'a>(
     repo: &dyn jj_lib::repo::Repo,
     prefixes: &'a IdPrefixContext,
 ) -> Result<IdPrefixIndex<'a>, ResolveError> {
-    prefixes.populate(repo).map_err(|e| ResolveError::Resolution {
+    pollster::block_on(prefixes.populate(repo)).map_err(|e| ResolveError::Resolution {
         reason: crate::mutate::flatten_chain(&e),
         hints: Vec::new(),
     })
@@ -832,8 +832,7 @@ pub(crate) fn resolve_commit_id_prefix(
         return Err(PrefixError::Malformed);
     }
     let prefix = jj_lib::object_id::HexPrefix::try_from_hex(&id.0).ok_or(PrefixError::Malformed)?;
-    let resolution = index
-        .resolve_commit_prefix(repo, &prefix)
+    let resolution = pollster::block_on(index.resolve_commit_prefix(repo, &prefix))
         .map_err(|e| PrefixError::Backend(e.to_string()))?;
     match resolution {
         jj_lib::object_id::PrefixResolution::SingleMatch(commit_id) => repo

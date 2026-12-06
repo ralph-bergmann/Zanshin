@@ -76,7 +76,7 @@ fn oracle_layout(workspace_root: &Path) -> Layout {
         commit2_change_id,
         commit3_change_id,
         commit3_commit_hex,
-        root_change_id: store.root_commit().change_id().reverse_hex(),
+        root_change_id: pollster::block_on(store.root_commit()).change_id().reverse_hex(),
     }
 }
 

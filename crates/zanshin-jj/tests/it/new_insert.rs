@@ -104,7 +104,7 @@ fn bookmark(root: &Path, name: &str) -> Option<ChangeId> {
 
 fn root_change(root: &Path) -> ChangeId {
     let (_workspace, repo) = load(root);
-    change_id(&repo.store().root_commit())
+    change_id(&pollster::block_on(repo.store().root_commit()))
 }
 
 fn root_hex(root: &Path) -> String {

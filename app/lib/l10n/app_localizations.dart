@@ -2806,7 +2806,7 @@ abstract class AppLocalizations {
   /// **'Discarded {what} from {target}'**
   String toastDiscarded(String what, String target);
 
-  /// Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj's --allow-backwards).
+  /// Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj moves it and warns).
   ///
   /// In en, this message translates to:
   /// **'Moves the bookmark back. A push drops the later commits from the shared branch.'**
@@ -4150,29 +4150,17 @@ abstract class AppLocalizations {
   /// **'{direction, select, sideways{sideways} other{backwards}}'**
   String moveSheetDirection(String direction);
 
-  /// Move picker: tooltip of the backwards or sideways pill; flag is jj's flag, verbatim.
+  /// Move picker: tooltip of the backwards or sideways pill. jj moves the bookmark anyway and warns that it moved backwards or sideways.
   ///
   /// In en, this message translates to:
-  /// **'Moving it there needs {flag}'**
-  String moveSheetDirectionTooltip(String flag);
+  /// **'jj moves it there and shows a warning.'**
+  String get moveSheetDirectionTooltip;
 
   /// Move picker row: the change the ref is on now; id is its short change id, subject its first line (may be empty).
   ///
   /// In en, this message translates to:
   /// **'now on {id} {subject}'**
   String moveSheetNowOn(String id, String subject);
-
-  /// Move picker: the switch that adds jj's --allow-backwards.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow moving backwards or sideways'**
-  String get moveSheetAllowBackwards;
-
-  /// Move picker: why Move is disabled; direction is the localized moveSheetDirection word.
-  ///
-  /// In en, this message translates to:
-  /// **'This move goes {direction}: turn on the switch to allow it.'**
-  String moveSheetBlocked(String direction);
 
   /// Move picker for tags: note under the list; flag is jj's flag, verbatim.
   ///

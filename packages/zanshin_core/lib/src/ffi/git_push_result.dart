@@ -117,7 +117,8 @@ final class GitPushResult {
   /// evaluates (empty lists for the default `none()`), else `null`.
   final PushSignPlan? signPlan;
 
-  /// The CLI's "Nothing changed."
+  /// The CLI's "Nothing changed." of a real push; a dry run with nothing to push
+  /// sets only [dryRun].
   final bool nothingChanged;
 
   /// This was a plan.

@@ -11,9 +11,9 @@
 //! 1. the pre-verb snapshot of the CURRENT workspace ([`crate::Repo`]'s precondition);
 //! 2. the destination — the current workspace root joined with `destination` — and the name
 //!    (`--name`, else the destination's final component); an empty name and an existing name
-//!    refuse; then the new `@`'s parents — the old `@`'s parents or the `revisions`' union
-//!    (evaluated in the OLD workspace's context) — so a bad revset refuses before anything is
-//!    created (v0.47.0);
+//!    refuse; then the new `@`'s parents — the `revisions`' union, or without them
+//!    `revsets.workspace-add` (both evaluated in the OLD workspace's context) — so a bad revset
+//!    refuses before anything is created (v0.48.0);
 //! 3. the destination directory is created, or must be an empty directory;
 //! 4. the Git worktree, when colocation is asked for or defaulted (`git.colocate`, read only for
 //!    a colocated current workspace);
@@ -149,22 +149,19 @@ pub(crate) fn add(
             name: name.as_str().to_owned(),
         });
     }
-    // `add.rs:139-161` @ v0.47.0: the parents resolve BEFORE anything is created, so an invalid
-    // revset leaves no half-created workspace behind.
-    let parents = if args.revisions.is_empty() {
-        match old_repo.view().get_wc_commit_id(&old_name) {
-            Some(old_wc_id) => {
-                let old_wc = old_repo.store().get_commit(old_wc_id).map_err(be)?;
-                pollster::block_on(old_wc.parents()).map_err(be)?
-            }
-            None => vec![old_repo.store().root_commit()],
-        }
+    // `add.rs:144-175` @ v0.48.0: the parents resolve BEFORE anything is created, so an invalid
+    // revset leaves no half-created workspace behind. Without revisions, `revsets.workspace-add`
+    // names them, and every refusal of it carries the `--revision` hint.
+    let parent_ids = if args.revisions.is_empty() {
+        let text = crate::config::revsets_workspace_add(&ctx.config).map_err(cfg)?;
+        resolve_some_revsets(repo, ctx, &old_repo, std::slice::from_ref(&text)).map_err(with_revision_hint)?
     } else {
         resolve_some_revsets(repo, ctx, &old_repo, args.revisions)?
-            .iter()
-            .map(|id| old_repo.store().get_commit(id).map_err(be))
-            .collect::<Result<Vec<Commit>, _>>()?
     };
+    let parents = parent_ids
+        .iter()
+        .map(|id| old_repo.store().get_commit(id).map_err(be))
+        .collect::<Result<Vec<Commit>, _>>()?;
     if !destination.exists() {
         std::fs::create_dir(&destination).map_err(|e| be(format!("{}: {e}", destination.display())))?;
     } else if !file_util::is_empty_dir(&destination).map_err(|e| be(flatten_chain(&e)))? {
@@ -303,6 +300,18 @@ fn set_sparse_patterns(
         .map_err(|e| be(format!("Failed to set sparse patterns: {}", flatten_chain(&e))))?;
     let operation_id = locked_ws.locked_wc().old_operation_id().clone();
     pollster::block_on(locked_ws.finish(operation_id)).map_err(be)
+}
+
+/// Adds the CLI's hint for a default parent revset that does not resolve
+/// (`workspace/add.rs:157-160` @ v0.48.0).
+fn with_revision_hint(mut e: MutateError) -> MutateError {
+    if let MutateError::InvalidInput { hints, .. }
+    | MutateError::RevsetParseError { hints, .. }
+    | MutateError::RevsetResolutionError { hints, .. } = &mut e
+    {
+        hints.push("Use `--revision` to specify parent revisions.".to_owned());
+    }
+    e
 }
 
 /// The CLI's `resolve_some_revsets` (`cli/src/cli_util.rs:1846-1873` @ v0.46.0): every revset

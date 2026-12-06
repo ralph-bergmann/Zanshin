@@ -345,7 +345,7 @@ fn resolve_side(
             if id.0.is_empty() || jj_lib::object_id::HexPrefix::try_from_hex(&id.0).is_none() {
                 return Err(res_commit(PrefixError::Malformed, id));
             }
-            let index = prefixes.populate(repo).map_err(|e| short_prefixes_failed(&e))?;
+            let index = pollster::block_on(prefixes.populate(repo)).map_err(|e| short_prefixes_failed(&e))?;
             resolve_commit_id_prefix(repo, &index, id).map_err(|e| res_commit(e, id))
         }
     }
@@ -625,9 +625,8 @@ pub(crate) fn evolog(
 /// reports whether that rebased tree is conflicted; the change list is still returned, because a
 /// conflicted base is a fact about the comparison, not a refusal.
 ///
-/// An explicitly named path absent from all four trees the CLI checks (both sides and both
-/// parent trees, to account for deletions) warns `jj.paths_unmatched` before the diff
-/// (`interdiff.rs:99-111`, Story 9.32).
+/// An explicitly named path absent from both compared trees (the rebased `from` and `to`) warns
+/// `jj.paths_unmatched` before the diff (`interdiff.rs:124-130` @ v0.48.0).
 ///
 /// # Errors
 ///
@@ -666,25 +665,22 @@ pub(crate) fn interdiff(
     let (from_commit, to_commit) = plan_interdiff(repo_dyn, workspace.workspace_name(), prefixes, from, to)?;
     let explicit =
         crate::op_support::parse_prefixes(paths).map_err(|reason| CommitViewError::InvalidInput { reason })?;
-    let parent_trees = pollster::block_on(async {
-        Ok::<_, CommitViewError>((
-            from_commit.parent_tree(repo_dyn.index()).await.map_err(be)?,
-            to_commit.parent_tree(repo_dyn.index()).await.map_err(be)?,
-        ))
-    })?;
+    let from_tree = pollster::block_on(jj_lib::rewrite::rebase_to_dest_parent(
+        repo_dyn.index(),
+        std::slice::from_ref(&from_commit),
+        &to_commit,
+    ))
+    .map_err(be)?;
+    // `interdiff.rs:124-130` @ v0.48.0: the paths are checked against the two compared trees.
     crate::warning::warn_unmatched_paths(
         sink,
         workspace.workspace_root(),
         &explicit,
-        &[&parent_trees.0, &from_commit.tree(), &parent_trees.1, &to_commit.tree()],
+        &[&from_tree, &to_commit.tree()],
     )
     .map_err(be)?;
 
     pollster::block_on(async {
-        let from_tree =
-            jj_lib::rewrite::rebase_to_dest_parent(repo_dyn.index(), std::slice::from_ref(&from_commit), &to_commit)
-                .await
-                .map_err(be)?;
         // `MergedTree::has_conflict()` is the same `!…is_resolved()` predicate
         // `Commit::has_conflict()` gives `Change.conflict` (`jj-lib-0.44.0 commit.rs:167-169`).
         // It takes NO matcher, so the flag is independent of `paths` by CONSTRUCTION — a filter

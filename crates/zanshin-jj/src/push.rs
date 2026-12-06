@@ -53,9 +53,7 @@ use jj_lib::op_store::RefTarget;
 use jj_lib::ref_name::{RefName, RefNameBuf, RemoteName, RemoteNameBuf, RemoteRefSymbol, RemoteRefSymbolBuf};
 use jj_lib::refs::{classify_ref_push_action, LocalAndRemoteRef, RefPushAction};
 use jj_lib::repo::{ReadonlyRepo, Repo as _};
-use jj_lib::revset::{
-    ResolvedRevsetExpression, RevsetContainingFn, RevsetExpression, RevsetStreamExt as _, UserRevsetExpression,
-};
+use jj_lib::revset::{RevsetContainingFn, RevsetExpression, RevsetStreamExt as _, UserRevsetExpression};
 use jj_lib::settings::SignBehavior;
 use jj_lib::str_util::{StringExpression, StringMatcher};
 use jj_lib::transaction::Transaction;
@@ -424,8 +422,9 @@ pub struct GitPushOutcome {
     /// and a `revsets.git-sign-on-push` that reads, parses and evaluates (empty for the default
     /// `none()`); `None` otherwise.
     pub sign_plan: Option<PushSignPlan>,
-    /// Every remote's plan was empty — the CLI's "Nothing changed.": nothing pushed, nothing
-    /// created, no operation.
+    /// A real push whose every remote's plan was empty — the CLI's "Nothing changed.": nothing
+    /// pushed, nothing created, no operation. Never set on a dry run, which the CLI reports as a
+    /// dry run even with nothing to push (`push.rs:574-577` @ v0.48.0).
     pub nothing_changed: bool,
     /// The outcome of a dry run: nothing was pushed or written.
     pub dry_run: bool,
@@ -684,7 +683,6 @@ struct CommitsValidator<'r, 't> {
     repo: &'r ReadonlyRepo,
     templates: Templates<'t>,
     known_heads: Vec<JjCommitId>,
-    immutable_heads: Arc<ResolvedRevsetExpression>,
     private_commits: Option<(String, Box<RevsetContainingFn<'r>>)>,
     allow_empty_description: bool,
     allow_conflicts: bool,
@@ -693,19 +691,16 @@ struct CommitsValidator<'r, 't> {
 
 impl<'r, 't> CommitsValidator<'r, 't> {
     fn new(base: &'r ReadonlyRepo, remote: &RemoteName, planner: &mut Planner<'t>) -> Result<Self, MutateError> {
-        // `push.rs:827-833` @ v0.47.0: a commit on the remote as a bookmark OR a tag is known.
+        // `push.rs:806-814` @ v0.48.0: a commit on the remote as a bookmark OR a tag is known, and
+        // so is the root; immutable commits are checked like any other.
         let view = base.view();
         let known_heads = view
             .remote_bookmarks(remote)
             .chain(view.remote_tags(remote))
             .flat_map(|(_, old_head)| old_head.target.present_adds())
             .cloned()
+            .chain([base.store().root_commit_id().clone()])
             .collect();
-        // The CLI resolves with a bare `.resolve()?` through `attach_revset_evaluator`'s id-prefix
-        // context (`cli/src/commands/git/push.rs:834-836` @ v0.47.0), so a failure is its
-        // `From<RevsetResolutionError>`: a resolution error with its hints, no config wrapping.
-        let immutable_heads =
-            crate::revset::resolve_expression(base, planner.immutable_heads, Some(&planner.prefixes)).map_err(rev)?;
         let private_commits = if planner.args.allow_private {
             None
         } else {
@@ -723,7 +718,6 @@ impl<'r, 't> CommitsValidator<'r, 't> {
                 planner.repo.workspace(),
             ),
             known_heads,
-            immutable_heads,
             private_commits,
             allow_empty_description: planner.args.allow_empty_description,
             allow_conflicts: planner.args.allow_conflicts,
@@ -733,12 +727,11 @@ impl<'r, 't> CommitsValidator<'r, 't> {
         })
     }
 
-    /// The first commit of `(known | immutable_heads())..new_heads` that is not ready; on
-    /// success the new heads become known (`push.rs:844-890`).
+    /// The first commit of `known..new_heads` that is not ready; on success the new heads become
+    /// known (`push.rs:852-890` @ v0.48.0).
     fn validate(&mut self, new_heads: &[JjCommitId]) -> Result<Option<Rejected>, MutateError> {
-        let range = RevsetExpression::commits(self.known_heads.clone())
-            .union(&self.immutable_heads)
-            .range(&RevsetExpression::commits(new_heads.to_vec()));
+        let range =
+            RevsetExpression::commits(self.known_heads.clone()).range(&RevsetExpression::commits(new_heads.to_vec()));
         let revset = range.evaluate(self.repo).map_err(be)?;
         let store = self.repo.store();
         let rejected = pollster::block_on(async {
@@ -851,9 +844,11 @@ impl PushPlan {
         self.remotes.iter().all(RemotePlan::is_empty)
     }
 
-    /// The operation description (`push.rs:625-652`).
+    /// The operation description (`push.rs:619-646` @ v0.48.0): only the remotes with updates,
+    /// as the CLI drops the others first (`push.rs:514-517` @ v0.48.0).
     fn description(&self, args: &GitPushArgs) -> String {
-        let remotes = match self.remotes.as_slice() {
+        let pushed: Vec<&RemotePlan> = self.remotes.iter().filter(|plan| !plan.is_empty()).collect();
+        let remotes = match pushed.as_slice() {
             [one] => format!("git remote {}", one.remote.as_symbol()),
             many => format!(
                 "git remotes {}",
@@ -922,7 +917,6 @@ struct Planner<'a> {
     template_startup: &'a TemplateStartup,
     /// The id-prefix context every user and config revset of the call resolves through.
     prefixes: IdPrefixContext,
-    immutable_heads: &'a Arc<UserRevsetExpression>,
     sink: &'a mut Warnings,
     /// Whether the plan stops at the first explicit refusal (a real push) or records it (a dry
     /// run).
@@ -1658,8 +1652,6 @@ pub(crate) fn plan_push(
     let mut hints = Vec::new();
     let remotes = resolve_remotes(&base, args, config, sink, &mut hints)?;
     let parse_config = crate::revset::revset_config(config, sink).map_err(cfg)?;
-    let immutable_heads =
-        crate::revset::immutable_heads_expression(repo.workspace(), &parse_config, sink).map_err(cfg)?;
     let mut planner = Planner {
         repo,
         args,
@@ -1668,7 +1660,6 @@ pub(crate) fn plan_push(
         immutable,
         prefixes: template_startup.id_prefix_context(),
         template_startup,
-        immutable_heads: &immutable_heads,
         sink,
         stop_on_abort: !args.dry_run,
     };
@@ -1964,7 +1955,7 @@ pub(crate) fn unsigned_commits(
 ) -> Result<Vec<UnsignedCommit>, MutateError> {
     // A display aid, as in `render`: a broken `revsets.short-prefixes` falls back to whole-repo
     // prefixes.
-    let index = prefixes.populate(repo).unwrap_or_else(|_| IdPrefixIndex::empty());
+    let index = pollster::block_on(prefixes.populate(repo)).unwrap_or_else(|_| IdPrefixIndex::empty());
     commits
         .iter()
         .map(|commit| {
@@ -2032,10 +2023,10 @@ fn sign_before_push(
         async |rewriter: jj_lib::rewrite::CommitRewriter<'_>| {
             let old_id = rewriter.old_commit().id().clone();
             let commit = if to_sign.contains(&old_id) {
-                rewriter.reparent().set_sign_behavior(behavior).write().await?
+                rewriter.reparent().await.set_sign_behavior(behavior).write().await?
             } else {
                 rebased_descendants += 1;
-                rewriter.reparent().write().await?
+                rewriter.reparent().await.write().await?
             };
             rewritten.insert(old_id, commit.id().clone());
             Ok(())
@@ -2124,7 +2115,14 @@ fn stats_hints(stats: &GitPushStats, hints: &mut Vec<String>) {
 /// The CLI's text for a `GitPushError` (`command_error.rs:614-625` @ v0.46.0): the error and,
 /// for an unusable remote name, the rename hint.
 fn push_error(e: &GitPushError) -> PushFailure {
-    let hint = matches!(e, GitPushError::RemoteName(_)).then(|| crate::remotes::REMOTE_RENAME_HINT.to_owned());
+    let hint = if matches!(e, GitPushError::RemoteName(_)) {
+        Some(crate::remotes::REMOTE_RENAME_HINT.to_owned())
+    } else if e.is_object_format_mismatch() {
+        // `command_error.rs:788-790` @ v0.48.0.
+        Some(crate::remotes::OBJECT_FORMAT_MISMATCH_HINT.to_owned())
+    } else {
+        None
+    };
     PushFailure {
         kind: PushFailureKind::PushError,
         message: crate::mutate::flatten_chain(e),
@@ -2207,7 +2205,7 @@ fn render(
 ) -> Result<Vec<PushRemote>, MutateError> {
     // A broken `revsets.short-prefixes` falls back to whole-repo prefixes here: the ids are a
     // display aid, and the push's own text never depends on them.
-    let prefixes = prefixes.populate(repo).unwrap_or_else(|_| IdPrefixIndex::empty());
+    let prefixes = pollster::block_on(prefixes.populate(repo)).unwrap_or_else(|_| IdPrefixIndex::empty());
     plans
         .into_iter()
         .map(|plan| {
@@ -2267,20 +2265,13 @@ pub(crate) fn git_push(
         failure: None,
     };
     let prefixes = ctx.template_startup.id_prefix_context();
-    if plan.abort.is_none() && plan.nothing_changed() {
-        // "Nothing changed.": the transaction — and with it any `--change` bookmark — is dropped.
-        outcome.remotes = render(tx.repo(), &prefixes, plan.remotes, &HashMap::new())?;
-        outcome.created_bookmarks.clear();
-        outcome.nothing_changed = true;
-        return Ok(outcome);
-    }
     let description = plan.description(args);
     // A dry run whose every explicit ref aborts has no update to describe.
     outcome.description = (!plan.nothing_changed()).then(|| description.clone());
     if args.dry_run {
         // WHY `.ok()`: the CLI's dry run never reads `revsets.git-sign-on-push` (`push.rs:566` @
         // v0.47.1), so a value that does not read, parse or evaluate must not refuse the preview.
-        if plan.abort.is_none() {
+        if plan.abort.is_none() && !plan.nothing_changed() {
             let inputs = (tx.base_repo().as_ref(), &ctx.config, &ctx.immutable);
             outcome.sign_plan = sign_plan(repo, inputs, &prefixes, &plan.remotes).ok();
         }
@@ -2289,6 +2280,8 @@ pub(crate) fn git_push(
         return Ok(outcome);
     }
 
+    // Read, parsed and evaluated even with nothing to push, as the CLI's
+    // `sign_commits_before_push` is (`push.rs:519-530` @ v0.48.0).
     let sign_on_push = sign_on_push_revset(repo.workspace(), &ctx.config, &mut ctx.warnings)?;
     let templates = Templates::new(&ctx.config, &ctx.immutable, &ctx.template_startup, repo.workspace());
     outcome.signing = sign_before_push(
@@ -2297,6 +2290,13 @@ pub(crate) fn git_push(
         &mut plan.remotes,
         &mut ctx.warnings,
     )?;
+    if plan.nothing_changed() {
+        // "Nothing changed.": the transaction — and with it any `--change` bookmark — is dropped.
+        outcome.remotes = render(tx.repo(), &prefixes, plan.remotes, &HashMap::new())?;
+        outcome.created_bookmarks.clear();
+        outcome.nothing_changed = true;
+        return Ok(outcome);
+    }
     if outcome.signing.is_some() {
         let (signed_op, push_tx) = finish_signing(repo, ctx, tx)?;
         outcome.new_op_id = signed_op;
@@ -2410,7 +2410,8 @@ fn push_remotes(
     };
     let mut some_pushed = false;
     crate::cancel::watch_store(cancel, tx.repo().store());
-    for plan in plans {
+    // A remote with nothing to push is not contacted (`push.rs:514-517` @ v0.48.0).
+    for plan in plans.iter().filter(|plan| !plan.is_empty()) {
         // Story 9.52's checkpoint: before each remote's git push — none after the last one.
         if crate::cancel::checkpoint(cancel).is_err() {
             pushed.failure = Some(cancelled());

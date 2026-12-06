@@ -520,7 +520,7 @@ fn a_bad_alias_entry_warns_between_the_two_imports(tmp: &Path) {
 /// start-up check (a wrong-typed `user.name`, refused after the deprecations are printed) and on
 /// one past it; the creation's later loads stay silent.
 fn a_deprecated_user_key_warns_once_first_on_every_creation_path(tmp: &Path) {
-    const DEPRECATED: &str = "Deprecated user-level config: fix.tools.t.line-range-arg is updated to \
+    const DEPRECATED: &str = "Deprecated user-level config: replace fix.tools.t.line-range-arg with \
                               fix.tools.t.line-range-args = [\"--l\"]";
     let user = tmp.join("deprecated.toml");
     fs::write(&user, "fix.tools.t.line-range-arg = \"--l\"\n").unwrap();
@@ -613,13 +613,14 @@ fn a_deprecated_user_key_warns_once_first_on_every_creation_path(tmp: &Path) {
     set_env("JJ_CONFIG", Some(""));
 }
 
-/// A `.jjconflict`-prefixed entry in the colocated work tree: the conversion's snapshot records
+/// A `.jjconflict-side-0` directory in the colocated work tree: the conversion's snapshot records
 /// it and warns, as every colocated precondition does.
 fn a_jjconflict_entry_is_reported_by_the_colocated_conversion() {
     let dir = TempDir::new().unwrap();
     git_with_commit(dir.path());
+    fs::create_dir(dir.path().join(".jjconflict-side-0")).unwrap();
     fs::write(
-        dir.path().join(".jjconflict-base-0"),
+        dir.path().join(".jjconflict-side-0").join("README.md"),
         "left behind by a plain git checkout\n",
     )
     .unwrap();

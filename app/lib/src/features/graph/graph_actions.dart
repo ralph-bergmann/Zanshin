@@ -517,10 +517,10 @@ final class GraphBookmarkDelete extends GraphAction {
   Set<String> get pendingKeys => const <String>{};
 }
 
-/// `jj bookmark move <names> [--from …] [--to <to>] [--allow-backwards]` (`to` `null` = @).
+/// `jj bookmark move <names> [--from …] [--to <to>]` (`to` `null` = @).
 final class GraphBookmarkMove extends GraphAction {
   /// Moves [names] to [to].
-  const GraphBookmarkMove(this.names, {this.from = const <String>[], this.to, this.allowBackwards = false});
+  const GraphBookmarkMove(this.names, {this.from = const <String>[], this.to});
 
   /// The exact bookmark names.
   final List<String> names;
@@ -531,16 +531,12 @@ final class GraphBookmarkMove extends GraphAction {
   /// `--to`.
   final String? to;
 
-  /// `--allow-backwards`.
-  final bool allowBackwards;
-
   @override
   String get command => _jj(<String>[
     'bookmark', 'move', // l10n-ignore: jj command
     ...names.map(_exactPattern),
     for (final id in from) ...<String>['--from', id],
     if (to case final String to) ...<String>['--to', to],
-    if (allowBackwards) '--allow-backwards',
   ]);
 
   @override
@@ -1160,18 +1156,11 @@ Future<MutationResult> _runRefOrOperation(RepoHandle handle, GraphAction action)
     revision: revision,
   ),
   GraphBookmarkDelete() => handle.bookmarkDelete(action.patterns),
-  GraphBookmarkMove(
-    :final List<String> names,
-    :final List<String> from,
-    :final String? to,
-    :final bool allowBackwards,
-  ) =>
-    handle.bookmarkMove(
-      names,
-      from: from,
-      to: to,
-      allowBackwards: allowBackwards,
-    ),
+  GraphBookmarkMove(:final List<String> names, :final List<String> from, :final String? to) => handle.bookmarkMove(
+    names,
+    from: from,
+    to: to,
+  ),
   GraphBookmarkRename(:final String oldName, :final String newName, :final bool overwriteExisting) =>
     handle.bookmarkRename(
       oldName,

@@ -437,6 +437,9 @@ pub unsafe extern "C" fn zanshin_workspace_root(handle: u64, data: *const u8, le
 /// - `jj.git_worktree_failed` — the Git worktree could not be created; jj-lib's text in
 ///   `context`. The created directory stays, as in the CLI.
 /// - `jj.revset_parse_error` / `jj.revset_resolution_error` — a `revisions` entry.
+/// - With empty `revisions`, a `revsets.workspace-add` (default `heads(::@ & immutable())`) that
+///   does not parse, does not resolve (the current workspace has no `@`) or is empty refuses as
+///   above, with the hint "Use `--revision` to specify parent revisions." in `hints`.
 /// - `jj.config_error` — the pre-verb snapshot found the config unreadable or a knob it reads
 ///   wrongly typed, or `git.colocate` / `git.executable-path` is wrongly typed; key in `context`.
 ///   Or (a non-empty message, Story 9.51) `templates.commit_trailers` does not parse or render —

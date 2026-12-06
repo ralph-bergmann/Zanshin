@@ -776,7 +776,7 @@ class GraphDropRow {
   /// A bookmark row's bookmark.
   final String? name;
 
-  /// A bookmark row whose move is not a fast-forward (`--allow-backwards`): the ghost's warning names its effect.
+  /// A bookmark row whose move is not a fast-forward (jj moves it and warns): the ghost's warning names its effect.
   final bool backwards;
 
   /// A whole diff's Move into whose squash jj would ask a combined description for (Story 10.27): the drop calls
@@ -937,8 +937,8 @@ GraphDropRow _dropRow(
       targetShort,
     ),
     GraphBookmarkDrag(:final String name) => (
-      run: GraphBookmarkMove(<String>[name], to: targetKey, allowBackwards: outcome.allowBackwardsNeeded),
-      shown: GraphBookmarkMove(<String>[name], to: targetShort, allowBackwards: outcome.allowBackwardsNeeded),
+      run: GraphBookmarkMove(<String>[name], to: targetKey),
+      shown: GraphBookmarkMove(<String>[name], to: targetShort),
     ),
     GraphDiffDrag() => (
       run: _diffAction(kind, payload, payload.key, targetKey),
@@ -950,7 +950,7 @@ GraphDropRow _dropRow(
     command: action.shown.command,
     action: action.run,
     name: payload is GraphBookmarkDrag ? payload.name : null,
-    backwards: outcome.allowBackwardsNeeded,
+    backwards: outcome.movesBackwards,
     // A partial pick never empties its source, so jj never combines its descriptions.
     combine:
         kind == GraphDropKind.moveInto &&

@@ -29,7 +29,6 @@ use jj_lib::ref_name::RemoteRefSymbol;
 use jj_lib::ref_name::WorkspaceName;
 use jj_lib::repo::ReadonlyRepo;
 use jj_lib::repo::Repo as _;
-use jj_lib::repo::RepoLoader;
 use jj_lib::store::Store;
 
 /// Every aspect [`capture`] produces.
@@ -116,15 +115,12 @@ pub fn capture(root: &Path, before: Option<&State>) -> State {
 }
 
 async fn capture_async(root: &Path, before: Option<&State>) -> State {
-    let repo = RepoLoader::init_from_file_system(
-        &test_helpers::test_settings(),
-        &root.join(".jj").join("repo"),
-        &default_backend_factories(),
-    )
-    .expect("repo loader")
-    .load_at_head(None)
-    .await
-    .expect("load the repo at its operation head");
+    let repo = default_backend_factories()
+        .load_repo(&test_helpers::test_settings(), &root.join(".jj").join("repo"))
+        .expect("repo loader")
+        .load_at_head(None)
+        .await
+        .expect("load the repo at its operation head");
     let commits = visible_commits(&repo).await;
     let order = topological_order(repo.store().root_commit_id(), &commits, &place_keys(&repo, &commits));
     let labels = Labels::new(repo.store().root_commit_id(), &order, &commits);

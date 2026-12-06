@@ -1310,7 +1310,7 @@ class _DemoDetails implements GraphDetails {
     status: ActionStatus.available,
     refusal: null,
     combinedDescriptionNeeded: false,
-    allowBackwardsNeeded: false,
+    movesBackwards: false,
   );
 
   /// A hunk of color-words lines in [_colorWords]' notation; its ranges and counts follow from the lines.
@@ -1511,7 +1511,7 @@ class _DemoDetails implements GraphDetails {
       status: ActionStatus.noOp,
       refusal: null,
       combinedDescriptionNeeded: false,
-      allowBackwardsNeeded: false,
+      movesBackwards: false,
     ),
   );
 
@@ -2399,7 +2399,7 @@ List<Bookmark> _moveRefs({required bool tag}) => tag
         Bookmark(name: 'main', target: 'tnoyqlsv', kind: LocalBookmark(), conflicted: false, synced: true),
       ];
 
-/// The move picker on `srkvzmop` (Story 10.46); for bookmarks the pager one needs `--allow-backwards`. With [unsigned]
+/// The move picker on `srkvzmop` (Story 10.46); for bookmarks the pager one moves backwards. With [unsigned]
 /// (Story 11.30) the picked tag would make three commits immutable that sign-on-push has not signed.
 class _MoveSheet extends StatelessWidget {
   const _MoveSheet({required this.anchor, required this.tag, this.unsigned = false});
@@ -2438,7 +2438,7 @@ class _MoveDrops implements GraphDrops {
           status: ActionStatus.available,
           refusal: null,
           combinedDescriptionNeeded: false,
-          allowBackwardsNeeded: source is BookmarkDropSource && source.name == 'feature/onboarding/pager',
+          movesBackwards: source is BookmarkDropSource && source.name == 'feature/onboarding/pager',
         ),
       ),
     ],

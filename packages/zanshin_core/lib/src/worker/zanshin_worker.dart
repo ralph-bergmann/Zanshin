@@ -3059,21 +3059,13 @@ class ZanshinWorker {
     List<String> names, {
     List<String> from = const [],
     String? to,
-    bool allowBackwards = false,
   }) async {
     // See [bookmarkCreate] for why this guard is on the calling side.
     rejectInteriorNuls(names, 'names');
     rejectInteriorNuls(from, 'from');
     rejectInteriorNul(to, 'to');
     final Uint8List bytes = await send(
-      BookmarkMoveCommand(
-        commandId: _correlator.allocateId(),
-        handleId: handleId,
-        names: names,
-        from: from,
-        to: to,
-        allowBackwards: allowBackwards,
-      ),
+      BookmarkMoveCommand(commandId: _correlator.allocateId(), handleId: handleId, names: names, from: from, to: to),
     );
     return repo_ffi_mutate.decodeMutationResultEnvelopeInternal(bytes);
   }
@@ -3149,19 +3141,12 @@ class ZanshinWorker {
     int handleId,
     List<String> names, {
     String? revision,
-    bool allowBackwards = false,
   }) async {
     // See [bookmarkCreate] for why this guard is on the calling side.
     rejectInteriorNuls(names, 'names');
     rejectInteriorNul(revision, 'revision');
     final Uint8List bytes = await send(
-      BookmarkSetCommand(
-        commandId: _correlator.allocateId(),
-        handleId: handleId,
-        names: names,
-        revision: revision,
-        allowBackwards: allowBackwards,
-      ),
+      BookmarkSetCommand(commandId: _correlator.allocateId(), handleId: handleId, names: names, revision: revision),
     );
     return repo_ffi_mutate.decodeMutationResultEnvelopeInternal(bytes);
   }
@@ -4738,7 +4723,6 @@ final class _WorkerDispatcher {
       c.names,
       from: c.from,
       to: c.to,
-      allowBackwards: c.allowBackwards,
     ),
   );
 
@@ -4762,7 +4746,6 @@ final class _WorkerDispatcher {
       raw,
       c.names,
       revision: c.revision,
-      allowBackwards: c.allowBackwards,
     ),
   );
 

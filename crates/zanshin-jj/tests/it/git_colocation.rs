@@ -81,7 +81,14 @@ fn repo(colocate: bool, commit: bool) -> (Fx, Repo) {
 fn child(colocate: bool) -> (Fx, Repo) {
     let (fx, mut main) = repo(colocate, true);
     let ws2 = main
-        .workspace_add("../ws2", None, &[], &[], Some(colocate), SparseInheritance::Copy)
+        .workspace_add(
+            "../ws2",
+            None,
+            &["@-".to_owned()],
+            &[],
+            Some(colocate),
+            SparseInheritance::Copy,
+        )
         .expect("add ws2")
         .workspace_root;
     assert_eq!(ws2, fx.ws2());

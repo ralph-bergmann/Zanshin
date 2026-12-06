@@ -407,7 +407,7 @@ fn make_divergent_change(workspace_root: &Path) -> String {
     .unwrap();
     let repo = pollster::block_on(workspace.load_at_head()).unwrap();
 
-    let root_commit = repo.store().root_commit();
+    let root_commit = pollster::block_on(repo.store().root_commit());
     let root_id = root_commit.id().clone();
 
     let mut tx = repo.start_transaction();

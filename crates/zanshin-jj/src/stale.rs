@@ -46,8 +46,8 @@ use jj_lib::op_store::{OpStoreError, OperationId as JjOperationId};
 use jj_lib::operation::Operation;
 use jj_lib::ref_name::WorkspaceName;
 use jj_lib::repo::{ReadonlyRepo, Repo as _};
-use jj_lib::working_copy::{self, LockedWorkingCopy, WorkingCopyFreshness};
-use jj_lib::workspace::Workspace;
+use jj_lib::working_copy::{self, LockedWorkingCopy};
+use jj_lib::workspace::{self, WorkingCopyFreshness, Workspace};
 
 use crate::mutate::{self, flatten_chain};
 use crate::op_support::start_repo_transaction;
@@ -340,7 +340,7 @@ fn recover_lost(
     let workspace_name = workspace.workspace_name().to_owned();
     let repo = snapshot::load_head(workspace)?;
     let mut locked_ws = pollster::block_on(workspace.start_working_copy_mutation()).map_err(|e| backend(&e))?;
-    let (repo, recovery_commit) = pollster::block_on(working_copy::create_and_check_out_recovery_commit(
+    let (repo, recovery_commit) = pollster::block_on(workspace::create_and_check_out_recovery_commit(
         locked_ws.locked_wc(),
         &repo,
         workspace_name,

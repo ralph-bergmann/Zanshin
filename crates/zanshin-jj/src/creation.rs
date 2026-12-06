@@ -363,6 +363,12 @@ fn clone_failed(reason: impl Into<String>) -> RepoError {
 fn fetch_error(e: GitFetchError, cancel: Option<&CancelGuard>) -> RepoError {
     match e {
         GitFetchError::Subprocess(_) if crate::cancel::is_cancelled(cancel) => RepoError::Cancelled,
+        // `command_error.rs:752-754` @ v0.48.0: a user error with a hint, which the clone
+        // retries with the other object format (`clone.rs:277-299` @ v0.48.0).
+        ref e @ GitFetchError::Subprocess(_) if e.is_object_format_mismatch() => RepoError::CloneFailed {
+            reason: e.to_string(),
+            hints: vec![crate::remotes::OBJECT_FORMAT_MISMATCH_HINT.to_owned()],
+        },
         GitFetchError::Subprocess(_) => RepoError::NetworkError {
             reason: mutate::flatten_chain(&e),
         },
@@ -440,7 +446,7 @@ fn clone_steps(
     let root =
         std::fs::canonicalize(destination).map_err(|e| clone_failed(format!("Failed to create {dest_text}: {e}")))?;
 
-    let plan = ClonePlan {
+    let mut plan = ClonePlan {
         remote,
         colocate,
         hash,
@@ -450,7 +456,27 @@ fn clone_steps(
         progress,
         cancel,
     };
-    let (mut cloned, working) = match clone_into_workspace(&plan, &root, sink) {
+    // `clone.rs:277-299` @ v0.48.0: a remote of the other object format is cloned again with
+    // it, unless the object hash was given explicitly.
+    let result = match clone_into_workspace(&plan, &root, sink) {
+        Err(RepoError::CloneFailed { reason, mut hints }) if is_object_format_mismatch(&hints) => {
+            if options.object_hash.is_some() {
+                hints.push("Remove `--object-hash` to clone with the remote's object format.".to_owned());
+                Err(RepoError::CloneFailed { reason, hints })
+            } else if remove_repo_dirs(&root, colocate).is_err() {
+                Err(RepoError::CloneFailed { reason, hints })
+            } else {
+                plan.hash = if plan.hash == gix::hash::Kind::Sha1 {
+                    gix::hash::Kind::Sha256
+                } else {
+                    gix::hash::Kind::Sha1
+                };
+                clone_into_workspace(&plan, &root, sink)
+            }
+        }
+        result => result,
+    };
+    let (mut cloned, working) = match result {
         Ok(done) => done,
         Err(e) => {
             if let Err(err) = clean_up(&root, colocate, existed) {
@@ -481,9 +507,17 @@ fn clone_steps(
     Repo::open(&root)
 }
 
-/// The CLI's `clean_up_dirs` (`clone.rs:262-275`): `.jj`, `.git` when colocated (an absent one
-/// counts as removed), then the destination itself iff the clone created it.
-fn clean_up(root: &Path, colocate: bool, existed: bool) -> io::Result<()> {
+/// Whether a clone failure is the fetch's object-format mismatch — the one failure
+/// [`fetch_error`] gives that hint.
+fn is_object_format_mismatch(hints: &[String]) -> bool {
+    hints
+        .iter()
+        .any(|hint| hint == crate::remotes::OBJECT_FORMAT_MISMATCH_HINT)
+}
+
+/// The CLI's `remove_repo_dirs` (`clone.rs:265-275` @ v0.48.0): `.jj`, and `.git` when colocated
+/// (an absent one counts as removed).
+fn remove_repo_dirs(root: &Path, colocate: bool) -> io::Result<()> {
     let sub_dirs = [Some(".jj"), colocate.then_some(".git")];
     for name in sub_dirs.iter().flatten() {
         match std::fs::remove_dir_all(root.join(name)) {
@@ -491,6 +525,13 @@ fn clean_up(root: &Path, colocate: bool, existed: bool) -> io::Result<()> {
             _ => {}
         }
     }
+    Ok(())
+}
+
+/// The CLI's `clean_up_dirs` (`clone.rs:301-309` @ v0.48.0): [`remove_repo_dirs`], then the
+/// destination itself iff the clone created it.
+fn clean_up(root: &Path, colocate: bool, existed: bool) -> io::Result<()> {
+    remove_repo_dirs(root, colocate)?;
     if !existed {
         std::fs::remove_dir(root)?;
     }

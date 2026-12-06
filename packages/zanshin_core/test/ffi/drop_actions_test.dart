@@ -41,7 +41,7 @@ fbs.ActionOutcomeObjectBuilder outcome(
   status: status,
   refusal: refusal,
   combinedDescriptionNeeded: combined,
-  allowBackwardsNeeded: backwards,
+  movesBackwards: backwards,
 );
 
 void main() {
@@ -118,9 +118,9 @@ void main() {
       expect(actions.actions[1].outcome.refusal?.context, 'Cannot rebase x onto itself');
       expect(actions.actions[4].outcome.refusal?.context, isNull, reason: 'an absent context stays null');
       expect(actions.actions[2].outcome.combinedDescriptionNeeded, isTrue);
-      expect(actions.actions[6].outcome.allowBackwardsNeeded, isTrue);
+      expect(actions.actions[6].outcome.movesBackwards, isTrue);
       expect(
-        actions.actions[3].outcome.combinedDescriptionNeeded || actions.actions[3].outcome.allowBackwardsNeeded,
+        actions.actions[3].outcome.combinedDescriptionNeeded || actions.actions[3].outcome.movesBackwards,
         isFalse,
       );
       expect(actions.warnings.single.code, ZanshinWarningCode.pathsUnmatched);

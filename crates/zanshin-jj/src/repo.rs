@@ -2009,7 +2009,9 @@ impl Repo {
     /// transaction, so a failed push still drops them) — pushes remote by
     /// remote (progress as `"push"` [`crate::ProgressEvent`]s on `progress`; push progress arrives
     /// mostly as sideband text, so there are few or none), and records the operation when every
-    /// ref succeeded or at least one was pushed — the CLI's rule. A push whose plan is empty is
+    /// ref succeeded or at least one was pushed — the CLI's rule. Only the remotes with updates
+    /// are pushed to and named in the description (`push.rs:514-517` @ v0.48.0). A real push
+    /// whose plan is empty still reads `revsets.git-sign-on-push`, then is
     /// [`GitPushOutcome::nothing_changed`](crate::GitPushOutcome::nothing_changed): nothing is
     /// created or written.
     ///
@@ -2131,7 +2133,9 @@ impl Repo {
     /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed (Story 9.26),
     ///   including a jj config or alias that does not read or parse, and — in a COLOCATED
     ///   workspace, whose pre-verb refs import reads them first — a malformed key above.
-    /// - [`crate::MutateError::NetworkError`] — the underlying `git` subprocess failed.
+    /// - [`crate::MutateError::NetworkError`] — the underlying `git` subprocess failed; a remote
+    ///   of another object format is instead [`crate::MutateError::InvalidInput`] with the CLI's
+    ///   hint "jj cannot convert between object formats. …".
     /// - [`crate::MutateError::Cancelled`] — `cancel`'s token was cancelled before a remote's git
     ///   work, after the last one but before the import, or git failed after the cancel (Story
     ///   9.52); no operation is committed. Without a token this never happens.
@@ -2968,8 +2972,10 @@ impl Repo {
     ///   component. An explicitly empty name is a value, and refused.
     /// - `revisions` — the CLI's repeatable `-r` REVSETS, evaluated in THIS workspace's context
     ///   (`@` is this workspace's `@`); their union, in argument order and deduplicated, becomes
-    ///   the new `@`'s parents. Empty: the parents of this workspace's `@` (root when it has
-    ///   none).
+    ///   the new `@`'s parents. Empty: `revsets.workspace-add` (default `heads(::@ &
+    ///   immutable())`, the closest immutable ancestors of this workspace's `@`), resolved the
+    ///   same way; any refusal of it carries the hint "Use `--revision` to specify parent
+    ///   revisions." (`workspace/add.rs:144-175` @ v0.48.0).
     /// - `message_paragraphs` — the CLI's repeatable `-m`, joined like the CLI joins them (each
     ///   paragraph newline-terminated, a blank line between). A non-empty text gets
     ///   `templates.commit_trailers`, rendered for the NEW workspace (Story 9.51).
@@ -3269,16 +3275,15 @@ impl Repo {
     /// A bookmark already at the target is skipped; when none is left the call is a SUCCESS that
     /// writes NO operation (`new_op_id` is the pre-call head — the CLI's "No bookmarks to
     /// update."). A conflicted bookmark is resolved: every moved bookmark gets a NORMAL target.
-    /// Names that match no local bookmark warn `jj.bookmark_names_unmatched`, an empty,
-    /// undescribed target warns `jj.bookmark_target_empty`. The op-log description is the CLI's
-    /// `point bookmark {names} to commit {hex}`.
+    /// Names that match no local bookmark warn `jj.bookmark_names_unmatched`; the bookmarks that
+    /// move backwards or sideways are named, in name order, in one `jj.bookmark_moved_backwards`
+    /// warning; an empty, undescribed target warns `jj.bookmark_target_empty`. The op-log
+    /// description is the CLI's `point bookmark {names} to commit {hex}`.
     ///
     /// # Errors
     ///
     /// - [`crate::MutateError::InvalidInput`] — neither `names` nor `from` is given (clap's
-    ///   refusal, before the pre-verb snapshot); or, without `allow_backwards`, the first bookmark in name
-    ///   order that would move backwards or sideways ("Refusing to move bookmark backwards or
-    ///   sideways: {name}", hint "Use --allow-backwards to allow it.").
+    ///   refusal, before the pre-verb snapshot).
     /// - [`crate::MutateError::ChangeNotFound`] — `to` is malformed, unknown or hidden;
     ///   [`crate::MutateError::RevsetResolutionError`] — no `@` for its default, an ambiguous change-id
     ///   prefix or a divergent change (the CLI's hints in `hints`), or a `revsets.short-prefixes` that fails
@@ -3307,8 +3312,8 @@ impl Repo {
     /// revset that must resolve to exactly one commit. `names` are EXACT bookmark names; empty
     /// means the CLI's default candidates — every local bookmark with a target in
     /// `revsets.bookmark-advance-from` (default `heads(::to & bookmarks())`, `to` bound to the
-    /// target). Then as [`Repo::bookmark_move`] without `allow_backwards`: bookmarks already at
-    /// the target are skipped (none left = no operation), a backwards one refuses, an empty
+    /// target). Then as [`Repo::bookmark_move`], except that a backwards one refuses: bookmarks
+    /// already at the target are skipped (none left = no operation), an empty
     /// target warns, every candidate gets a normal target. Op-log description: `point bookmark
     /// {names} to commit {hex}`.
     ///
@@ -3378,9 +3383,9 @@ impl Repo {
     /// bookmark set`.
     ///
     /// `names` are DECODED names, as [`Repo::bookmark_create`]'s are; `revision` is the CLI's
-    /// `-r/--to`, whose default `@` applies when it is `None`; `allow_backwards` is its
-    /// `--allow-backwards`. Per name in argument order, fail-fast: without `allow_backwards` a
-    /// move that is not a fast-forward refuses, and nothing is set. A name with no local bookmark
+    /// `-r/--to`, whose default `@` applies when it is `None`. The names whose move is not a
+    /// fast-forward are named, in argument order, in one `jj.bookmark_moved_backwards` warning,
+    /// and are set like the others. A name with no local bookmark
     /// and no tracked remote bookmark is CREATED and auto-tracked as [`Repo::bookmark_create`]
     /// does it (`jj.bookmark_auto_track_existing`); one whose local bookmark is absent but which
     /// still tracks a remote is resurrected, without auto-tracking. Every name gets a NORMAL
@@ -3392,9 +3397,7 @@ impl Repo {
     /// # Errors
     ///
     /// - [`crate::MutateError::InvalidInput`] — `names` is empty or holds an empty name (clap's
-    ///   refusal, before the pre-verb snapshot); or a backwards or sideways move without
-    ///   `allow_backwards` ("Refusing to move bookmark backwards or sideways: {name}", hint "Use
-    ///   --allow-backwards to allow it.").
+    ///   refusal, before the pre-verb snapshot).
     /// - [`crate::MutateError::ChangeNotFound`] — `revision` is malformed, unknown or hidden;
     ///   [`crate::MutateError::RevsetResolutionError`] — no `@` for its default, an ambiguous change-id
     ///   prefix or a divergent change (the CLI's hints in `hints`), or a `revsets.short-prefixes` that fails
@@ -3407,12 +3410,11 @@ impl Repo {
         &mut self,
         names: &[String],
         revision: Option<&crate::ChangeId>,
-        allow_backwards: bool,
     ) -> Result<crate::MutationResult, crate::MutateError> {
         self.with_checked_verb(
             cli_command::BOOKMARK_SET,
             crate::bookmark_ops::check_set_args(names),
-            |repo, ctx| crate::bookmark_ops::set(repo.workspace_mut(), ctx, names, revision, allow_backwards),
+            |repo, ctx| crate::bookmark_ops::set(repo.workspace_mut(), ctx, names, revision),
         )
     }
 
@@ -4010,7 +4012,7 @@ impl Repo {
     /// - [`crate::DropSource::Selection`] at `onto` with one id: `Squash` with the paths; at
     ///   `-A`/`-B`: [`crate::DropVerb::Split`] (`split -r S <paths> -A/-B …`).
     /// - [`crate::DropSource::Bookmark`] at `onto` with one id: [`crate::DropVerb::BookmarkMove`]
-    ///   (`bookmark move N --to T`), with `allow_backwards_needed` when the move is not a
+    ///   (`bookmark move N --to T`), with `moves_backwards` when the move is not a
     ///   fast-forward; nothing else.
     ///
     /// [`crate::ActionStatus::NoOp`] means the verb would write no operation: a rebase whose
@@ -5928,7 +5930,7 @@ mod tests {
         );
         records!(repo, BOOKMARK_ADVANCE, bookmark_advance(&names, Some(&none())));
         records!(repo, BOOKMARK_RENAME, bookmark_rename("nope", "other", false));
-        records!(repo, BOOKMARK_SET, bookmark_set(&names, Some(&none()), false));
+        records!(repo, BOOKMARK_SET, bookmark_set(&names, Some(&none())));
         records!(repo, BOOKMARK_FORGET, bookmark_forget(&names, false));
         records!(repo, BOOKMARK_TRACK, bookmark_track(&names, &names));
         records!(repo, BOOKMARK_UNTRACK, bookmark_untrack(&names, &names));

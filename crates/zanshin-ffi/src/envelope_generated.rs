@@ -15601,7 +15601,9 @@ pub mod zanshin {
         /// workspace root; an absolute path stays absolute. `name` ABSENT is the CLI's default — the
         /// destination's final component; an explicitly present EMPTY name is a value and refused.
         /// `revisions` are the CLI's repeatable `-r` REVSETS (their union, in argument order); empty →
-        /// the parents of the current `@`. `message_paragraphs` are the CLI's repeatable `-m`.
+        /// `revsets.workspace-add` (default `heads(::@ & immutable())`), whose refusals carry the hint
+        /// "Use `--revision` to specify parent revisions." (also when the current workspace has no `@`).
+        /// `message_paragraphs` are the CLI's repeatable `-m`.
         /// `colocate` / `no_colocate` are the CLI's two mutually exclusive flags (both set →
         /// `jj.invalid_input`); neither → a Git worktree exactly when the current workspace is colocated
         /// and `git.colocate` is true.
@@ -16496,8 +16498,8 @@ pub mod zanshin {
         /// `names` are EXACT, DECODED bookmark names (the CLI's `exact:"…"`, never its default glob);
         /// `from` are revset TEXTS (`--from`, unioned). At least one of the two must be non-empty, else
         /// `jj.invalid_input`. `to` ABSENT is the CLI's `--to` default `@`; present it is a jj reverse-hex
-        /// CHANGE ID. `allow_backwards` is `--allow-backwards`. Nothing to move is a SUCCESS that writes
-        /// no operation (`MutationResult.new_op_id` is the pre-call head).
+        /// CHANGE ID. A backwards or sideways move moves and warns `jj.bookmark_moved_backwards`. Nothing
+        /// to move is a SUCCESS that writes no operation (`MutationResult.new_op_id` is the pre-call head).
         pub struct BookmarkMoveRequest<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -16517,7 +16519,6 @@ pub mod zanshin {
             pub const VT_NAMES: ::flatbuffers::VOffsetT = 6;
             pub const VT_FROM: ::flatbuffers::VOffsetT = 8;
             pub const VT_TO: ::flatbuffers::VOffsetT = 10;
-            pub const VT_ALLOW_BACKWARDS: ::flatbuffers::VOffsetT = 12;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -16538,7 +16539,6 @@ pub mod zanshin {
                 if let Some(x) = args.names {
                     builder.add_names(x);
                 }
-                builder.add_allow_backwards(args.allow_backwards);
                 builder.add_kind(args.kind);
                 builder.finish()
             }
@@ -16586,17 +16586,6 @@ pub mod zanshin {
                         .get::<::flatbuffers::ForwardsUOffset<&str>>(BookmarkMoveRequest::VT_TO, None)
                 }
             }
-            #[inline]
-            pub fn allow_backwards(&self) -> bool {
-                // Safety:
-                // Created from valid Table for this object
-                // which contains a valid value in this slot
-                unsafe {
-                    self._tab
-                        .get::<bool>(BookmarkMoveRequest::VT_ALLOW_BACKWARDS, Some(false))
-                        .unwrap()
-                }
-            }
         }
 
         impl ::flatbuffers::Verifiable for BookmarkMoveRequest<'_> {
@@ -16610,7 +16599,6 @@ pub mod zanshin {
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("names", Self::VT_NAMES, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("from", Self::VT_FROM, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("to", Self::VT_TO, false)?
-     .visit_field::<bool>("allow_backwards", Self::VT_ALLOW_BACKWARDS, false)?
      .finish();
                 Ok(())
             }
@@ -16622,7 +16610,6 @@ pub mod zanshin {
             pub from:
                 Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
             pub to: Option<::flatbuffers::WIPOffset<&'a str>>,
-            pub allow_backwards: bool,
         }
         impl<'a> Default for BookmarkMoveRequestArgs<'a> {
             #[inline]
@@ -16632,7 +16619,6 @@ pub mod zanshin {
                     names: None,
                     from: None,
                     to: None,
-                    allow_backwards: false,
                 }
             }
         }
@@ -16669,11 +16655,6 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<_>>(BookmarkMoveRequest::VT_TO, to);
             }
             #[inline]
-            pub fn add_allow_backwards(&mut self, allow_backwards: bool) {
-                self.fbb_
-                    .push_slot::<bool>(BookmarkMoveRequest::VT_ALLOW_BACKWARDS, allow_backwards, false);
-            }
-            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> BookmarkMoveRequestBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 BookmarkMoveRequestBuilder {
@@ -16695,7 +16676,6 @@ pub mod zanshin {
                 ds.field("names", &self.names());
                 ds.field("from", &self.from());
                 ds.field("to", &self.to());
-                ds.field("allow_backwards", &self.allow_backwards());
                 ds.finish()
             }
         }
@@ -17043,9 +17023,9 @@ pub mod zanshin {
         ///
         /// `names` are DECODED names, as BookmarkCreateRequest's (ABSENT/EMPTY, or an empty-STRING name,
         /// is refused with `jj.invalid_input` before the snapshot). `revision` ABSENT is the CLI's `-r`
-        /// default `@`; present it is a jj reverse-hex CHANGE ID. `allow_backwards` is
-        /// `--allow-backwards`. Setting every name where it already points writes no operation
-        /// (`MutationResult.new_op_id` is the pre-call head).
+        /// default `@`; present it is a jj reverse-hex CHANGE ID. A backwards or sideways move moves and
+        /// warns `jj.bookmark_moved_backwards`. Setting every name where it already points writes no
+        /// operation (`MutationResult.new_op_id` is the pre-call head).
         pub struct BookmarkSetRequest<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -17064,7 +17044,6 @@ pub mod zanshin {
             pub const VT_KIND: ::flatbuffers::VOffsetT = 4;
             pub const VT_NAMES: ::flatbuffers::VOffsetT = 6;
             pub const VT_REVISION: ::flatbuffers::VOffsetT = 8;
-            pub const VT_ALLOW_BACKWARDS: ::flatbuffers::VOffsetT = 10;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -17082,7 +17061,6 @@ pub mod zanshin {
                 if let Some(x) = args.names {
                     builder.add_names(x);
                 }
-                builder.add_allow_backwards(args.allow_backwards);
                 builder.add_kind(args.kind);
                 builder.finish()
             }
@@ -17119,17 +17097,6 @@ pub mod zanshin {
                         .get::<::flatbuffers::ForwardsUOffset<&str>>(BookmarkSetRequest::VT_REVISION, None)
                 }
             }
-            #[inline]
-            pub fn allow_backwards(&self) -> bool {
-                // Safety:
-                // Created from valid Table for this object
-                // which contains a valid value in this slot
-                unsafe {
-                    self._tab
-                        .get::<bool>(BookmarkSetRequest::VT_ALLOW_BACKWARDS, Some(false))
-                        .unwrap()
-                }
-            }
         }
 
         impl ::flatbuffers::Verifiable for BookmarkSetRequest<'_> {
@@ -17142,7 +17109,6 @@ pub mod zanshin {
      .visit_field::<RequestKind>("kind", Self::VT_KIND, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("names", Self::VT_NAMES, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("revision", Self::VT_REVISION, false)?
-     .visit_field::<bool>("allow_backwards", Self::VT_ALLOW_BACKWARDS, false)?
      .finish();
                 Ok(())
             }
@@ -17152,7 +17118,6 @@ pub mod zanshin {
             pub names:
                 Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
             pub revision: Option<::flatbuffers::WIPOffset<&'a str>>,
-            pub allow_backwards: bool,
         }
         impl<'a> Default for BookmarkSetRequestArgs<'a> {
             #[inline]
@@ -17161,7 +17126,6 @@ pub mod zanshin {
                     kind: RequestKind::Unspecified,
                     names: None,
                     revision: None,
-                    allow_backwards: false,
                 }
             }
         }
@@ -17190,11 +17154,6 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<_>>(BookmarkSetRequest::VT_REVISION, revision);
             }
             #[inline]
-            pub fn add_allow_backwards(&mut self, allow_backwards: bool) {
-                self.fbb_
-                    .push_slot::<bool>(BookmarkSetRequest::VT_ALLOW_BACKWARDS, allow_backwards, false);
-            }
-            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> BookmarkSetRequestBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 BookmarkSetRequestBuilder {
@@ -17215,7 +17174,6 @@ pub mod zanshin {
                 ds.field("kind", &self.kind());
                 ds.field("names", &self.names());
                 ds.field("revision", &self.revision());
-                ds.field("allow_backwards", &self.allow_backwards());
                 ds.finish()
             }
         }
@@ -32331,7 +32289,7 @@ pub mod zanshin {
         /// `FfiError` the verb's own wrapper returns for it (same code, same `context`).
         /// `combined_description_needed` (a squash row) — the squash would combine two or more non-empty
         /// descriptions, the case the CLI opens its editor for (`zanshin_squash_plan` returns the text);
-        /// `allow_backwards_needed` (a bookmark row) — the move is not a fast-forward.
+        /// `moves_backwards` (a bookmark row) — the move is not a fast-forward, so jj warns.
         pub struct ActionOutcome<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -32350,7 +32308,7 @@ pub mod zanshin {
             pub const VT_STATUS: ::flatbuffers::VOffsetT = 4;
             pub const VT_REFUSAL: ::flatbuffers::VOffsetT = 6;
             pub const VT_COMBINED_DESCRIPTION_NEEDED: ::flatbuffers::VOffsetT = 8;
-            pub const VT_ALLOW_BACKWARDS_NEEDED: ::flatbuffers::VOffsetT = 10;
+            pub const VT_MOVES_BACKWARDS: ::flatbuffers::VOffsetT = 10;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -32365,7 +32323,7 @@ pub mod zanshin {
                 if let Some(x) = args.refusal {
                     builder.add_refusal(x);
                 }
-                builder.add_allow_backwards_needed(args.allow_backwards_needed);
+                builder.add_moves_backwards(args.moves_backwards);
                 builder.add_combined_description_needed(args.combined_description_needed);
                 builder.add_status(args.status);
                 builder.finish()
@@ -32404,13 +32362,13 @@ pub mod zanshin {
                 }
             }
             #[inline]
-            pub fn allow_backwards_needed(&self) -> bool {
+            pub fn moves_backwards(&self) -> bool {
                 // Safety:
                 // Created from valid Table for this object
                 // which contains a valid value in this slot
                 unsafe {
                     self._tab
-                        .get::<bool>(ActionOutcome::VT_ALLOW_BACKWARDS_NEEDED, Some(false))
+                        .get::<bool>(ActionOutcome::VT_MOVES_BACKWARDS, Some(false))
                         .unwrap()
                 }
             }
@@ -32430,7 +32388,7 @@ pub mod zanshin {
                         Self::VT_COMBINED_DESCRIPTION_NEEDED,
                         false,
                     )?
-                    .visit_field::<bool>("allow_backwards_needed", Self::VT_ALLOW_BACKWARDS_NEEDED, false)?
+                    .visit_field::<bool>("moves_backwards", Self::VT_MOVES_BACKWARDS, false)?
                     .finish();
                 Ok(())
             }
@@ -32439,7 +32397,7 @@ pub mod zanshin {
             pub status: ActionStatus,
             pub refusal: Option<::flatbuffers::WIPOffset<FfiError<'a>>>,
             pub combined_description_needed: bool,
-            pub allow_backwards_needed: bool,
+            pub moves_backwards: bool,
         }
         impl<'a> Default for ActionOutcomeArgs<'a> {
             #[inline]
@@ -32448,7 +32406,7 @@ pub mod zanshin {
                     status: ActionStatus::Available,
                     refusal: None,
                     combined_description_needed: false,
-                    allow_backwards_needed: false,
+                    moves_backwards: false,
                 }
             }
         }
@@ -32477,9 +32435,9 @@ pub mod zanshin {
                 );
             }
             #[inline]
-            pub fn add_allow_backwards_needed(&mut self, allow_backwards_needed: bool) {
+            pub fn add_moves_backwards(&mut self, moves_backwards: bool) {
                 self.fbb_
-                    .push_slot::<bool>(ActionOutcome::VT_ALLOW_BACKWARDS_NEEDED, allow_backwards_needed, false);
+                    .push_slot::<bool>(ActionOutcome::VT_MOVES_BACKWARDS, moves_backwards, false);
             }
             #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ActionOutcomeBuilder<'a, 'b, A> {
@@ -32502,7 +32460,7 @@ pub mod zanshin {
                 ds.field("status", &self.status());
                 ds.field("refusal", &self.refusal());
                 ds.field("combined_description_needed", &self.combined_description_needed());
-                ds.field("allow_backwards_needed", &self.allow_backwards_needed());
+                ds.field("moves_backwards", &self.moves_backwards());
                 ds.finish()
             }
         }
@@ -34690,7 +34648,8 @@ pub mod zanshin {
         /// Outcome of `zanshin_git_push` (Story 9.20): the plan per remote and ref, and after a real push
         /// what happened. `hints` are the hints a UI shows verbatim ("Pushing to the only existing remote:
         /// …", the push-stats hints). `signing` ABSENT when the push signed nothing. `nothing_changed` =
-        /// the CLI's "Nothing changed.". `recorded` = the push's operation was written; `description` is
+        /// the CLI's "Nothing changed." of a real push; a dry run with nothing to push sets only
+        /// `dry_run`. `recorded` = the push's operation was written; `description` is
         /// that operation's description (a dry run's: the one the real push would write; ABSENT when
         /// nothing changed); `new_op_id` the head after the call. `failure` ABSENT on full success.
         pub struct GitPushResult<'a> {

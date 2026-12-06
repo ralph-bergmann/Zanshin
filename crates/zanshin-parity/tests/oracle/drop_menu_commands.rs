@@ -2,8 +2,8 @@
 
 //! Story 10.10: every command the graph's drop menu and drag ghost show
 //! (`test-fixtures/commands/drop-menu.txt`, which the app's `graph_drag_test.dart` asserts line
-//! for line) runs through `sh` with the pinned `jj` — `--allow-backwards` and an `exact:` name
-//! included — so the pinned CLI parses and accepts the text the UI shows.
+//! for line) runs through `sh` with the pinned `jj` — a backwards bookmark move and an `exact:`
+//! name included — so the pinned CLI parses and accepts the text the UI shows.
 
 use std::path::Path;
 

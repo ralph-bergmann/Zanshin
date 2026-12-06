@@ -261,7 +261,7 @@ pub const WATCHER_IO_ERROR: &str = "watcher.io_error";
 pub const JJ_IDENTITY_MISSING: &str = "jj.identity_missing";
 /// Warning: `@` was immutable, so a new `@` was created on top of it (snapshot or finish).
 pub const JJ_WORKING_COPY_IMMUTABLE: &str = "jj.working_copy_immutable";
-/// Warning: a colocated snapshot found top-level `.jjconflict*` entries.
+/// Warning: a colocated snapshot found a `.jjconflict-side-0` directory in a conflict-free tree.
 pub const JJ_JJCONFLICT_FILES_PRESENT: &str = "jj.jjconflict_files_present";
 /// Warning: Git HEAD could not be moved to `@`'s parent.
 pub const JJ_GIT_HEAD_UPDATE_FAILED: &str = "jj.git_head_update_failed";
@@ -292,6 +292,8 @@ pub const JJ_SHORT_PREFIXES_FAILED: &str = "jj.short_prefixes_failed";
 pub const JJ_REMOTE_URL_DUPLICATE: &str = "jj.remote_url_duplicate";
 /// Warning: a bookmark was created on an empty, undescribed revision.
 pub const JJ_BOOKMARK_TARGET_EMPTY: &str = "jj.bookmark_target_empty";
+/// Warning: `bookmark move` or `bookmark set` moved bookmarks backwards or sideways.
+pub const JJ_BOOKMARK_MOVED_BACKWARDS: &str = "jj.bookmark_moved_backwards";
 /// Warning: exact names given to `bookmark delete` / `move` / `advance` that match no local
 /// bookmark, or to `bookmark list` that match no local or remote bookmark.
 pub const JJ_BOOKMARK_NAMES_UNMATCHED: &str = "jj.bookmark_names_unmatched";
@@ -469,6 +471,7 @@ pub fn warning_code(kind: zanshin_jj::WarningKind) -> &'static str {
         K::ShortPrefixesFailed => JJ_SHORT_PREFIXES_FAILED,
         K::RemoteUrlDuplicate => JJ_REMOTE_URL_DUPLICATE,
         K::BookmarkTargetEmpty => JJ_BOOKMARK_TARGET_EMPTY,
+        K::BookmarkMovedBackwards => JJ_BOOKMARK_MOVED_BACKWARDS,
         K::BookmarkNamesUnmatched => JJ_BOOKMARK_NAMES_UNMATCHED,
         K::BookmarkAutoTrackExisting => JJ_BOOKMARK_AUTO_TRACK_EXISTING,
         K::BookmarkRenameRemoteExists => JJ_BOOKMARK_RENAME_REMOTE_EXISTS,
@@ -1189,8 +1192,8 @@ pub struct ActionOutcomeObj {
     pub refusal: Option<FfiErrorObj>,
     /// A squash row: the squash needs a combined description.
     pub combined_description_needed: bool,
-    /// A bookmark row: the move is not a fast-forward.
-    pub allow_backwards_needed: bool,
+    /// A bookmark row: the move is not a fast-forward, so jj warns.
+    pub moves_backwards: bool,
 }
 
 impl From<zanshin_jj::ActionOutcome> for ActionOutcomeObj {
@@ -1203,7 +1206,7 @@ impl From<zanshin_jj::ActionOutcome> for ActionOutcomeObj {
             },
             refusal: outcome.refusal.map(crate::repo::map_mutate_err),
             combined_description_needed: outcome.combined_description_needed,
-            allow_backwards_needed: outcome.allow_backwards_needed,
+            moves_backwards: outcome.moves_backwards,
         }
     }
 }
@@ -1299,7 +1302,7 @@ fn build_action_outcome<'a>(
             status: outcome.status,
             refusal,
             combined_description_needed: outcome.combined_description_needed,
-            allow_backwards_needed: outcome.allow_backwards_needed,
+            moves_backwards: outcome.moves_backwards,
         },
     )
 }
@@ -1900,6 +1903,7 @@ mod tests {
             K::ShortPrefixesFailed => "jj.short_prefixes_failed",
             K::RemoteUrlDuplicate => "jj.remote_url_duplicate",
             K::BookmarkTargetEmpty => "jj.bookmark_target_empty",
+            K::BookmarkMovedBackwards => "jj.bookmark_moved_backwards",
             K::BookmarkNamesUnmatched => "jj.bookmark_names_unmatched",
             K::BookmarkAutoTrackExisting => "jj.bookmark_auto_track_existing",
             K::BookmarkRenameRemoteExists => "jj.bookmark_rename_remote_exists",
@@ -1993,6 +1997,7 @@ mod tests {
             K::ShortPrefixesFailed,
             K::RemoteUrlDuplicate,
             K::BookmarkTargetEmpty,
+            K::BookmarkMovedBackwards,
             K::BookmarkNamesUnmatched,
             K::BookmarkAutoTrackExisting,
             K::BookmarkRenameRemoteExists,
@@ -2170,7 +2175,7 @@ mod tests {
             status,
             refusal,
             combined_description_needed: false,
-            allow_backwards_needed: false,
+            moves_backwards: false,
         }
     }
 
@@ -2211,7 +2216,7 @@ mod tests {
                 hints: vec!["first".to_owned(), "second\nline".to_owned()],
             }),
         );
-        actions[6].outcome.allow_backwards_needed = true;
+        actions[6].outcome.moves_backwards = true;
         actions.push(zanshin_jj::DropAction {
             verb: V::Squash,
             location: usize::MAX,
@@ -2239,7 +2244,7 @@ mod tests {
         assert_eq!(status(1), fbs::ActionStatus::NoOp);
         assert_eq!(status(3), fbs::ActionStatus::Refused);
         assert!(rows[2].outcome().expect("outcome").combined_description_needed());
-        assert!(rows[6].outcome().expect("outcome").allow_backwards_needed());
+        assert!(rows[6].outcome().expect("outcome").moves_backwards());
         assert!(rows[0].outcome().expect("outcome").refusal().is_none());
         let refusal = rows[3].outcome().expect("outcome").refusal().expect("refusal");
         assert_eq!((refusal.code(), refusal.context()), (Some(JJ_IMMUTABLE), Some("abc")));

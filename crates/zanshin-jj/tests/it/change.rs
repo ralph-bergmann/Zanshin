@@ -65,7 +65,7 @@ fn make_divergent_change(workspace_root: &Path) -> String {
     .unwrap();
     let repo = pollster::block_on(workspace.load_at_head()).unwrap();
 
-    let root_commit = repo.store().root_commit();
+    let root_commit = pollster::block_on(repo.store().root_commit());
     let root_id = root_commit.id().clone();
     let root_tree = root_commit.tree();
 
@@ -358,7 +358,7 @@ fn change_on_root_returns_empty_parents() {
     )
     .unwrap();
     let repo_jj = pollster::block_on(workspace.load_at_head()).unwrap();
-    let root_commit = repo_jj.store().root_commit();
+    let root_commit = pollster::block_on(repo_jj.store().root_commit());
     let root_change_id = ChangeId(root_commit.change_id().reverse_hex());
 
     let mut repo = Repo::open(&fx.path).unwrap();

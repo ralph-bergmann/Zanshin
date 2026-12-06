@@ -80,7 +80,6 @@ Uint8List zanshinBookmarkMove(
   List<String> names, {
   List<String> from = const [],
   String? to,
-  bool allowBackwards = false,
 }) {
   rejectInteriorNuls(names, 'names');
   rejectInteriorNuls(from, 'from');
@@ -90,7 +89,6 @@ Uint8List zanshinBookmarkMove(
     names: names,
     from: from,
     to: to,
-    allowBackwards: allowBackwards,
   ).toBytes();
   return withRequestBytes(request, (ptr, len) => readToken(zanshin_bookmark_move(rawHandle, ptr, len)));
 }
@@ -134,14 +132,13 @@ Uint8List zanshinBookmarkRename(int rawHandle, String oldName, String newName, {
 ///
 /// [names] are DECODED names, as [zanshinBookmarkCreate]'s; a `null`
 /// [revision] applies the CLI's `-r` default `@`.
-Uint8List zanshinBookmarkSet(int rawHandle, List<String> names, {String? revision, bool allowBackwards = false}) {
+Uint8List zanshinBookmarkSet(int rawHandle, List<String> names, {String? revision}) {
   rejectInteriorNuls(names, 'names');
   rejectInteriorNul(revision, 'revision');
   final Uint8List request = fbs.BookmarkSetRequestObjectBuilder(
     kind: fbs.RequestKind.BookmarkSet,
     names: names,
     revision: revision,
-    allowBackwards: allowBackwards,
   ).toBytes();
   return withRequestBytes(request, (ptr, len) => readToken(zanshin_bookmark_set(rawHandle, ptr, len)));
 }

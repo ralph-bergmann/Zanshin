@@ -177,7 +177,7 @@ enum GraphMoveDirection {
 typedef GraphMoveCheck = ({GraphMoveDirection direction, String? refusal});
 
 /// Whether `jj bookmark move [name] --to [to]` from [from] (the bookmark's change now) would run (Story 10.46): one
-/// `dropActions` preview; a move that needs `--allow-backwards` goes backwards when [to] is an ancestor of [from] in
+/// `dropActions` preview; a move that is not a fast-forward goes backwards when [to] is an ancestor of [from] in
 /// [layout], sideways when both are in it and it is not, else backwards. Null when the preview fails.
 Future<GraphMoveCheck?> graphBookmarkMoveCheck(
   GraphDrops drops,
@@ -361,7 +361,7 @@ GraphMoveCheck _moveCheckOf(ActionOutcome outcome, GraphLayout? layout, {require
     final ActionRefusal? r = outcome.refusal;
     return (direction: GraphMoveDirection.forward, refusal: r == null ? null : r.context ?? r.code);
   }
-  if (!outcome.allowBackwardsNeeded) {
+  if (!outcome.movesBackwards) {
     return (direction: GraphMoveDirection.forward, refusal: null);
   }
   final int? fromNode = layout?.indexOfKey(from);

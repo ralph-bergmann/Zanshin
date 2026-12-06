@@ -6,5 +6,5 @@ jj squash --from kmnvxoqp --into vruxwmqv
 jj new vruxwmqv kmnvxoqp
 jj duplicate kmnvxoqp -o vruxwmqv
 jj bookmark move b-mark --to kmnvxoqp
-jj bookmark move b-mark --to vruxwmqv --allow-backwards
+jj bookmark move b-mark --to vruxwmqv
 jj bookmark move 'exact:"feat{x}"' --to kmnvxoqp

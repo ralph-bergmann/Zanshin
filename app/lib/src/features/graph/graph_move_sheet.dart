@@ -22,19 +22,12 @@ final _log = Logger('zanshin.graph.move');
 /// jj's mirror of the colocated Git refs: not a remote a tag is published on.
 const _gitRemote = 'git'; // l10n-ignore: jj's remote name
 
-const _allowBackwards = '--allow-backwards'; // l10n-ignore: jj's flag
 const _allowMove = '--allow-move'; // l10n-ignore: jj's flag
 
 /// The move picker's action (Story 10.46): `jj tag set <name> -r <id> --allow-move` for a [tag], else
-/// `jj bookmark move <name> --to <id> [--allow-backwards]`.
-GraphAction graphMoveAction({
-  required bool tag,
-  required String name,
-  required String id,
-  bool allowBackwards = false,
-}) => tag
-    ? GraphTagSet(<String>[name], revision: id, allowMove: true)
-    : GraphBookmarkMove(<String>[name], to: id, allowBackwards: allowBackwards);
+/// `jj bookmark move <name> --to <id>`.
+GraphAction graphMoveAction({required bool tag, required String name, required String id}) =>
+    tag ? GraphTagSet(<String>[name], revision: id, allowMove: true) : GraphBookmarkMove(<String>[name], to: id);
 
 /// A check per bookmark name: `done` once the preview answered, `check` its answer (null: unknown).
 typedef _CheckState = ({bool done, GraphMoveCheck? check});
@@ -43,9 +36,8 @@ typedef _CheckState = ({bool done, GraphMoveCheck? check});
 /// [anchor]) with a mono field that filters the existing local bookmarks (or tags when [tag]) read through [read], each
 /// row with its current change; ↑ ↓ move the keyboard row, ↩ confirms; the first Esc detaches the list, the next one
 /// or a click outside cancels. A bookmark row that is not a fast-forward ([drops]' preview, [graphBookmarkMoveCheck])
-/// carries a backwards or sideways pill and needs the `--allow-backwards` switch; a refused one shows jj's reason in
-/// the footer. A tag on a remote warns that it is published. [onConfirm] gets the action on [targetKey]; the command
-/// shows it on [short].
+/// carries a backwards or sideways pill (jj moves it and warns); a refused one shows jj's reason in the footer. A tag
+/// on a remote warns that it is published. [onConfirm] gets the action on [targetKey]; the command shows it on [short].
 // WHY: Flutter needs a State for the field's text controller and FocusNode and the list's ScrollController.
 // ignore: extra_lints/avoid_stateful_widget
 class GraphMoveSheet extends StatefulWidget {
@@ -132,12 +124,6 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sheet.strings = context.l10n;
-  }
-
-  @override
   void didUpdateWidget(GraphMoveSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
     _sheet.follow(targetKey: widget.targetKey, tag: widget.tag, layout: widget.layout, drops: widget.drops);
@@ -159,7 +145,7 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
   }
 }
 
-/// The move picker's popover as [sheet] stands: the field, the list, the switch or the tag's note, and the warn line.
+/// The move picker's popover as [sheet] stands: the field, the list, the tag's note, and the warn line.
 class _MoveSheetBody extends StatelessWidget {
   const _MoveSheetBody({required this.sheet, required this.config, required this.confirm});
 
@@ -173,7 +159,7 @@ class _MoveSheetBody extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final List<Bookmark> rows = sheet.matches();
     final Bookmark? picked = sheet.picked();
-    final ({String text, bool warn})? blocked = picked == null ? null : sheet.blocked(strings, picked);
+    final String? blocked = picked == null ? null : sheet.blocked(picked);
     final String title = config.tag ? strings.nameSheetMoveTagHereTitle : strings.nameSheetMoveHereTitle;
     final String label = config.tag ? strings.nameSheetTagNameLabel : strings.nameSheetNameLabel;
     final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, height: 1.4, color: colors.textDim);
@@ -188,12 +174,12 @@ class _MoveSheetBody extends StatelessWidget {
       confirmLabel: strings.nameSheetMove,
       onConfirm: picked == null || blocked != null ? null : confirm,
       // The blocking reason takes the hint's place; a pending check (no text yet) keeps the hint.
-      note: blocked == null || blocked.text.isEmpty
+      note: blocked == null || blocked.isEmpty
           ? null
           : Text(
-              blocked.text,
+              blocked,
               key: const ValueKey<String>('move-sheet-reason'),
-              style: note.copyWith(color: blocked.warn ? colors.warn : colors.rem),
+              style: note.copyWith(color: colors.rem),
             ),
       onCancel: config.onCancel,
       initialFocus: sheet.focus,
@@ -203,7 +189,7 @@ class _MoveSheetBody extends StatelessWidget {
       children: <Widget>[
         _MoveField(sheet: sheet, label: label, confirm: confirm),
         _ListWell(sheet: sheet, rows: rows, tag: config.tag, layout: config.layout, content: config.content),
-        _KindNote(sheet: sheet, tag: config.tag, picked: picked, note: note, strings: strings, colors: colors),
+        if (config.tag) _TagNote(sheet: sheet, picked: picked, note: note, strings: strings, colors: colors),
         if (unsigned != null)
           _UnsignedLine(
             text: strings.moveSheetUnsigned(unsigned),
@@ -251,12 +237,10 @@ class _UnsignedLine extends StatelessWidget {
   );
 }
 
-/// Below the list: the `--allow-backwards` switch for a bookmark; for a tag the remote it is published on, or the note
-/// that a tag moves with `--allow-move`.
-class _KindNote extends StatelessWidget {
-  const _KindNote({
+/// Below a tag's list: the remote the tag is published on, or the note that a tag moves with `--allow-move`.
+class _TagNote extends StatelessWidget {
+  const _TagNote({
     required this.sheet,
-    required this.tag,
     required this.picked,
     required this.note,
     required this.strings,
@@ -264,7 +248,6 @@ class _KindNote extends StatelessWidget {
   });
 
   final _MoveSheetController sheet;
-  final bool tag;
   final Bookmark? picked;
   final TextStyle note;
   final AppLocalizations strings;
@@ -273,10 +256,7 @@ class _KindNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Bookmark? picked = this.picked;
-    final String? publishedOn = tag && picked != null ? sheet.publishedOn(picked.name) : null;
-    if (!tag) {
-      return _AllowSwitch(sheet: sheet, strings: strings, colors: colors);
-    }
+    final String? publishedOn = picked != null ? sheet.publishedOn(picked.name) : null;
     if (picked != null && publishedOn != null) {
       return Text(
         strings.moveSheetPublished(picked.name, publishedOn),
@@ -292,57 +272,10 @@ class _KindNote extends StatelessWidget {
   }
 }
 
-/// The `--allow-backwards` switch with its visible label.
-class _AllowSwitch extends StatelessWidget {
-  const _AllowSwitch({required this.sheet, required this.strings, required this.colors});
-
-  final _MoveSheetController sheet;
-  final AppLocalizations strings;
-  final ZsColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    final TextStyle mutedId = ZsType.id.copyWith(color: colors.textMuted);
-    return Row(
-      spacing: 10,
-      children: <Widget>[
-        ZsSwitch(
-          value: sheet.allow,
-          label: strings.moveSheetAllowBackwards,
-          identifier: 'move-sheet-allow',
-          onChanged: sheet.allowChanged,
-        ),
-        // The switch's visible label: a click toggles it; VoiceOver reads the switch's own label.
-        Flexible(
-          child: ExcludeSemantics(
-            child: GestureDetector(
-              key: const ValueKey<String>('move-sheet-allow-label'),
-              behavior: HitTestBehavior.opaque,
-              onTap: sheet.toggleAllow,
-              child: Row(
-                spacing: 10,
-                children: <Widget>[
-                  Flexible(
-                    child: Text(
-                      strings.moveSheetAllowBackwards,
-                      style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
-                    ),
-                  ),
-                  Text(_allowBackwards, style: mutedId),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 /// What the move picker does beside showing itself: the field, its keyboard list and the list's scroll, the read refs,
-/// the per-name move checks, the `--allow-backwards` switch and the confirm. It keeps the target, the kind, the layout
-/// and the move preview it was last handed, and the sheet's strings, for the read's continuation, the checks, the
-/// post-frame scroll and the list's ↩, which ticks [activations]. It notifies where the sheet used to rebuild.
+/// the per-name move checks and the confirm. It keeps the target, the kind, the layout and the move preview it was last
+/// handed, for the read's continuation, the checks, the post-frame scroll and the list's ↩, which ticks
+/// [activations]. It notifies where the sheet used to rebuild.
 class _MoveSheetController extends ChangeNotifier {
   /// The field's text.
   final text = ZsTextEditingController();
@@ -371,17 +304,11 @@ class _MoveSheetController extends ChangeNotifier {
   /// Whether the read failed.
   var failed = false;
 
-  /// Whether the `--allow-backwards` switch is on.
-  var allow = false;
-
   /// The sheet's target, kind, layout and move preview, as last handed in.
   late String _targetKey;
   late bool _tag;
   GraphLayout? _layout;
   GraphDrops? _drops;
-
-  /// The sheet's strings, for the confirm's check, as the State last looked them up.
-  late AppLocalizations strings;
 
   // The read, a check and post-frame callbacks may come after the sheet is gone.
   var _disposed = false;
@@ -412,18 +339,6 @@ class _MoveSheetController extends ChangeNotifier {
     attach();
     list.addListener(_listChanged);
     unawaited(_load(read));
-  }
-
-  /// The switch turned [value].
-  void allowChanged(bool value) {
-    allow = value;
-    notifyListeners();
-  }
-
-  /// A click on the switch's label toggles it.
-  void toggleAllow() {
-    allow = !allow;
-    notifyListeners();
   }
 
   /// The key of the row of the ref [name], kept for the sheet's life.
@@ -485,15 +400,10 @@ class _MoveSheetController extends ChangeNotifier {
   }
 
   /// The action moving [row] to [id].
-  GraphAction action(Bookmark row, String id) => graphMoveAction(
-    tag: _tag,
-    name: row.name,
-    id: id,
-    allowBackwards: !_tag && _needed(checkOf(row)) && allow,
-  );
+  GraphAction action(Bookmark row, String id) => graphMoveAction(tag: _tag, name: row.name, id: id);
 
-  /// Why Move is off for [row], as `(text, warn)`; null when it may run.
-  ({String text, bool warn})? blocked(AppLocalizations strings, Bookmark row) {
+  /// Why Move is off for [row]: jj's refusal, or empty while the check is out; null when it may run.
+  String? blocked(Bookmark row) {
     if (_tag) {
       return null;
     }
@@ -502,16 +412,9 @@ class _MoveSheetController extends ChangeNotifier {
       return null;
     }
     if (!state.done) {
-      return (text: '', warn: false);
+      return '';
     }
-    final GraphMoveCheck? check = state.check;
-    if (check?.refusal case final String refusal) {
-      return (text: refusal, warn: false);
-    }
-    if (_needed(state) && !allow) {
-      return (text: strings.moveSheetBlocked(strings.moveSheetDirection(check!.direction.name)), warn: true);
-    }
-    return null;
+    return state.check?.refusal;
   }
 
   /// Hands the picked move to [onConfirm] unless none is picked, the sheet is [closing] or Move is off — for a tag
@@ -522,7 +425,7 @@ class _MoveSheetController extends ChangeNotifier {
     required ValueChanged<GraphAction> onConfirm,
   }) {
     final Bookmark? row = picked();
-    if (row == null || closing() || blocked(strings, row) != null) {
+    if (row == null || closing() || blocked(row) != null) {
       return;
     }
     final GraphAction move = action(row, _targetKey);
@@ -607,12 +510,6 @@ class _MoveSheetController extends ChangeNotifier {
         scroll.jumpTo(active == 0 ? 0 : scroll.position.maxScrollExtent);
       }
     });
-  }
-
-  /// Whether the move a check [state] answered needs `--allow-backwards`.
-  bool _needed(_CheckState? state) {
-    final GraphMoveCheck? check = state?.check;
-    return check != null && check.refusal == null && check.direction != GraphMoveDirection.forward;
   }
 }
 
@@ -743,7 +640,7 @@ class _MoveRow extends StatelessWidget {
           ),
           if (check != null && check.refusal == null && check.direction != GraphMoveDirection.forward)
             ZsTooltip(
-              message: strings.moveSheetDirectionTooltip(_allowBackwards),
+              message: strings.moveSheetDirectionTooltip,
               child: _WarnPill(strings.moveSheetDirection(check.direction.name)),
             ),
           // The 360-wide popover shares the row between the name and its change.
@@ -776,7 +673,7 @@ class _NowOn extends StatelessWidget {
   );
 }
 
-/// The search's small tag (DS search.css:72) in the warn colours: a move that needs `--allow-backwards`.
+/// The search's small tag (DS search.css:72) in the warn colours: a move that is not a fast-forward.
 class _WarnPill extends StatelessWidget {
   const _WarnPill(this.label);
 

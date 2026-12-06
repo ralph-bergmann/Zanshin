@@ -630,6 +630,19 @@ pub(crate) struct OverGitDir {
     pub(crate) trackable_remote_bookmarks: Vec<String>,
 }
 
+/// Refuses a Git repository whose `HEAD` does not decode before `.jj/` is created
+/// (`cli/src/commands/git/init.rs:259-267` @ v0.48.0): `gix::open` accepts a reftable repository,
+/// whose stub `HEAD` points at `refs/heads/.invalid`. A path `gix` cannot open is left to
+/// jj-lib's own refusal.
+fn check_git_head(git_repo_path: &Path) -> Result<(), RepoError> {
+    if let Ok(git_repo) = gix::open(git_repo_path) {
+        git_repo.head().map_err(|e| RepoError::ConvertFailed {
+            reason: format!("Failed to open git repository: {e}"),
+        })?;
+    }
+    Ok(())
+}
+
 /// Runs the colocated external-git init and then `do_init`'s External sequence, reporting into
 /// `report`. On `Err`, what was written stays (`do_init` propagates with `?`).
 fn convert_into(settings: &UserSettings, path: &Path, report: &mut ConversionReport) -> Result<(), RepoError> {
@@ -638,6 +651,7 @@ fn convert_into(settings: &UserSettings, path: &Path, report: &mut ConversionRep
     // `jj git init --colocate` does for an existing repo (cli/src/commands/git/init.rs @
     // v0.46.0 -> GitInitMode::External).
     let git_repo_path = path.join(".git");
+    check_git_head(&git_repo_path)?;
     let (mut workspace, repo) = pollster::block_on(jj_lib::workspace::Workspace::init_external_git(
         settings,
         path,
@@ -668,6 +682,7 @@ fn import_into(git_repo_path: &Path, workspace_path: &Path, report: &mut Convers
     let settings = config::user_settings_for_new_workspace(&workspace_path, GIT_INIT)?;
 
     let resolved = resolve_git_repo_path(git_repo_path);
+    check_git_head(&resolved)?;
 
     // Open the existing repo as the backing store (gix::open — non-destructive).
     let (mut workspace, repo) = pollster::block_on(jj_lib::workspace::Workspace::init_external_git(

@@ -247,6 +247,19 @@ void main() {
     expect(toasts.current, isNotNull);
   });
 
+  toastTest('a backwards bookmark move shows jj\'s warning in its toast, with Undo', (tester) async {
+    actions.warnings = const <ZanshinWarning>[
+      ZanshinWarning(
+        code: ZanshinWarningCode.bookmarkMovedBackwards,
+        message: 'Moving bookmarks backwards or sideways: main',
+      ),
+    ];
+    await run(tester, const GraphBookmarkMove(<String>['main'], to: _c));
+    expect(text(tester), 'Moved main to kxqpsytn · Moving bookmarks backwards or sideways: main');
+    expect(leaves(tester).last.style?.color, ZsColors.night.warn);
+    expect(buttons(tester), <String>['Undo']);
+  });
+
   toastTest('an older warned toast in the stack loses its Undo once a newer own operation exists', (tester) async {
     actions.warnings = const <ZanshinWarning>[_warning];
     await run(tester, const GraphAbandon(<String>[_a]));

@@ -35,8 +35,8 @@ getrandom = "=0.4.2"  # WHY: seeds the `ChaCha20Rng` that `SecureConfig::load_co
 # compiled with the `watchman` feature" error, where the CLI queries Watchman (and falls back to
 # a full scan when the daemon is unreachable). Story 9.26 snapshots before every verb, so the
 # feature is parity, not an option. Zanshin never bundles, installs or launches the daemon.
-jiff = "=0.2.38"  # WHY: jj-lib 0.47 moved from chrono to jiff — revset/template date patterns take a `jiff::Zoned` "now" (`core/src/time_util.rs` @ v0.47.0). Exact-pinned to the version jj's own Cargo.lock resolves @ v0.47.0 (jj-lib declares a caret range)
-jj-lib = { version = "=0.47.1", features = ["watchman"] }  # WHY: pre-1.0 exact-pin; API churn absorbed inside zanshin-jj (FR-JJ-16)
+jiff = "=1.0.3"  # WHY: jj-lib moved from chrono to jiff in 0.47 — revset/template date patterns take a `jiff::Zoned` "now" (`core/src/time_util.rs` @ v0.48.0). Exact-pinned to the version jj's own Cargo.lock resolves for jj-lib @ v0.48.0 (jj-lib declares a caret range)
+jj-lib = { version = "=0.48.0", features = ["watchman"] }  # WHY: pre-1.0 exact-pin; API churn absorbed inside zanshin-jj (FR-JJ-16)
 # WHY: the jj CLI crate at EXACTLY the jj-lib pin, with two consumers. `crates/zanshin-jj` links
 # its LIBRARY for jj's template engine only (Story 9.51: `CommitTemplateLanguage`,
 # `template_builder::parse`, `TemplateRenderer`, the builtin `[template-aliases]`), never
@@ -44,18 +44,22 @@ jj-lib = { version = "=0.47.1", features = ["watchman"] }  # WHY: pre-1.0 exact-
 # parity oracle's CLI side (Story 9.47). Default features on purpose — they are the CLI's
 # (`cli/Cargo.toml:140` @ v0.46.0: `["watchman", "git"]`), which jj-lib is built with anyway.
 # Bump it together with `jj-lib` at every pin bump (project-context.md § zanshin-jj, "Pin bump").
-jj-cli = "=0.47.1"
-# WHY: the crates jj-lib and jj-cli 0.47 are split into. They ask for them with a caret range, so
+jj-cli = "=0.48.0"
+# WHY: the crates jj-lib and jj-cli 0.48 are split into. They ask for them with a caret range, so
 # without these exact pins a `cargo update` could move one off the jj-lib pin while jj-lib stays.
 # Only `crates/zanshin-parity` names them (its pin test checks every `jj-*` crate in Cargo.lock);
 # bump them together with `jj-lib` at every pin bump.
-jj-core = "=0.47.1"
-jj-core-proc-macros = "=0.47.1"
-jj-default-index = "=0.47.1"
-jj-dsl = "=0.47.1"
-jj-frontend = "=0.47.1"
-jj-git-backend = "=0.47.1"
-jj-local-util = "=0.47.1"
+jj-config = "=0.48.0"
+jj-core = "=0.48.0"
+jj-core-proc-macros = "=0.48.0"
+jj-default-index = "=0.48.0"
+jj-dsl = "=0.48.0"
+jj-frontend = "=0.48.0"
+jj-git-backend = "=0.48.0"
+jj-local-util = "=0.48.0"
+jj-local-working-copy = "=0.48.0"
+jj-simple-stores = "=0.48.0"
+jj-working-copy = "=0.48.0"
 libc = "=0.2.186"  # WHY: `zanshin-jj/src/cancel.rs` (Story 9.52) walks our descendant processes (`proc_listchildpids`), reads their environment (`sysctl(KERN_PROCARGS2)`) and signals them (`kill`) to cancel a network verb — jj-lib spawns git with no cancel hook. Exact-pinned to the version already in Cargo.lock as a transitive (deny.toml forbids wildcards)
 notify-debouncer-full = "=0.7.0"  # WHY: watcher core; re-exports notify — no separate notify dep needed; pre-1.0 exact-pin (AD-5)
 pollster = "0.3"
@@ -65,7 +69,7 @@ serde = { version = "=1.0.228", features = ["derive"] }  # WHY: `zanshin-jj/src/
 shlex = "=2.0.1"  # WHY: `zanshin-jj/src/fix.rs` splits a quoted `fix.tools.<name>.command` string exactly as the CLI's `CommandNameAndArgs::split_name_and_args` does (`cli/src/config.rs` @ v0.46.0). Exact-pinned to the version already in Cargo.lock as a jj-cli transitive
 tar = "0.4"
 tempfile = "3"
-gix = { version = "=0.90.0", default-features = false } # WHY: gix::Repository/Direction required by remotes.rs, gix::hash::Kind by repo.rs and xtask's gen_fixture.rs; exact-pinned because gix::hash::Kind is passed INTO jj-lib's Workspace::init_internal_git, so a gix that drifts from jj-lib 0.47's transitive one is a type mismatch, not a warning
+gix = { version = "=0.90.0", default-features = false } # WHY: gix::Repository/Direction required by remotes.rs, gix::hash::Kind by repo.rs and xtask's gen_fixture.rs; exact-pinned because gix::hash::Kind is passed INTO jj-lib's Workspace::init_internal_git, so a gix that drifts from jj-lib 0.48's transitive one is a type mismatch, not a warning
 thiserror = "2"
 tracing = "0.1"
 tracing-appender = "0.2"

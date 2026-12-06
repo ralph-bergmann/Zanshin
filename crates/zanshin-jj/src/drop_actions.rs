@@ -144,9 +144,9 @@ pub struct ActionOutcome {
     /// A squash row: the squash would combine two or more non-empty descriptions — the case the
     /// CLI opens its editor for; [`crate::Repo::squash_plan`] returns the text.
     pub combined_description_needed: bool,
-    /// A bookmark row: the move goes backwards or sideways, which the CLI refuses without
-    /// `--allow-backwards`.
-    pub allow_backwards_needed: bool,
+    /// A bookmark row: the move goes backwards or sideways, which the CLI does with a warning
+    /// (`bookmark/move.rs:124-136` @ v0.48.0).
+    pub moves_backwards: bool,
 }
 
 /// One row of [`crate::Repo::drop_actions`]' answer.
@@ -194,14 +194,14 @@ pub struct ChangeActions {
 struct Planned {
     no_op: bool,
     combined_description_needed: bool,
-    allow_backwards_needed: bool,
+    moves_backwards: bool,
 }
 
 impl Planned {
     const AVAILABLE: Self = Self {
         no_op: false,
         combined_description_needed: false,
-        allow_backwards_needed: false,
+        moves_backwards: false,
     };
 }
 
@@ -218,7 +218,7 @@ fn outcome(planned: Result<Planned, MutateError>) -> Result<ActionOutcome, Mutat
             },
             refusal: None,
             combined_description_needed: planned.combined_description_needed,
-            allow_backwards_needed: planned.allow_backwards_needed,
+            moves_backwards: planned.moves_backwards,
         }),
         Err(e @ (MutateError::Backend(_) | MutateError::Precondition(_))) => Err(e),
         Err(refusal) => Ok(refused(refusal)),
@@ -288,7 +288,7 @@ fn refused(refusal: MutateError) -> ActionOutcome {
         status: ActionStatus::Refused,
         refusal: Some(refusal),
         combined_description_needed: false,
-        allow_backwards_needed: false,
+        moves_backwards: false,
     }
 }
 
@@ -384,7 +384,7 @@ impl Rows<'_> {
             Ok(Planned {
                 no_op: plan.squashed.is_none(),
                 combined_description_needed: combined_description_needed(&plan),
-                allow_backwards_needed: false,
+                moves_backwards: false,
             })
         })
     }
@@ -585,7 +585,7 @@ impl Rows<'_> {
                             },
                             BookmarkMovePlan::FastForward => Planned::AVAILABLE,
                             BookmarkMovePlan::Backwards => Planned {
-                                allow_backwards_needed: true,
+                                moves_backwards: true,
                                 ..Planned::AVAILABLE
                             },
                         })
@@ -785,11 +785,11 @@ mod tests {
         assert!(available.refusal.is_none());
         let flagged = outcome(Ok(Planned {
             combined_description_needed: true,
-            allow_backwards_needed: true,
+            moves_backwards: true,
             ..Planned::AVAILABLE
         }))
         .expect("ok");
-        assert!(flagged.combined_description_needed && flagged.allow_backwards_needed);
+        assert!(flagged.combined_description_needed && flagged.moves_backwards);
         let no_op = outcome(Ok(Planned {
             no_op: true,
             ..Planned::AVAILABLE
@@ -813,7 +813,7 @@ mod tests {
             let refused = outcome(Err(refusal)).expect("a refusal is a row");
             assert_eq!(refused.status, ActionStatus::Refused);
             assert_eq!(format!("{:?}", refused.refusal.expect("refusal")), text);
-            assert!(!refused.combined_description_needed && !refused.allow_backwards_needed);
+            assert!(!refused.combined_description_needed && !refused.moves_backwards);
         }
 
         assert!(matches!(

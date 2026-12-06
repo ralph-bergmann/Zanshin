@@ -71,7 +71,8 @@ void main() {
 
     final GitPushResult bare = await sync.push(const PushRequest(dryRun: true)).result;
     expect(pushed(bare), isEmpty);
-    expect(bare.nothingChanged, isTrue);
+    // jj 0.48 reports a dry run as a dry run even with nothing to push.
+    expect((bare.dryRun, bare.nothingChanged), (true, false));
     final GitPushResult all = await sync.push(const PushRequest(mode: PushMode.all, dryRun: true)).result;
     expect(pushed(all), containsAll(<String>['bookmark feature', 'bookmark main']));
     final GitPushResult tracked = await sync.push(const PushRequest(mode: PushMode.tracked, dryRun: true)).result;

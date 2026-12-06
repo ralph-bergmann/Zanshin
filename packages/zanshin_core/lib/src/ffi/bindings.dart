@@ -173,9 +173,9 @@ external ffi.Pointer<ZanshinBuf> zanshin_arrange(
 /// applies `revsets.bookmark-advance-to` (default `@`), which must resolve to exactly one commit;
 /// present it is a change id. `names` are EXACT bookmark names; absent/empty applies the CLI's
 /// default candidates, the local bookmarks with a target in `revsets.bookmark-advance-from`
-/// (default `heads(::to & bookmarks())`). Then as `zanshin_bookmark_move` without
-/// `allow_backwards`. Returns a `FlatBuffers` `Envelope` carrying a `MutationResult` payload on
-/// success.
+/// (default `heads(::to & bookmarks())`). Then as `zanshin_bookmark_move`, except that a
+/// backwards or sideways candidate refuses. Returns a `FlatBuffers` `Envelope` carrying a
+/// `MutationResult` payload on success.
 ///
 /// # Errors
 /// - `ffi.null_pointer` — `data` is a null pointer.
@@ -363,7 +363,8 @@ external ffi.Pointer<ZanshinBuf> zanshin_bookmark_forget(
 /// 9.26), present a change id. A bookmark already at the target is skipped; nothing left is a
 /// SUCCESS writing no operation (`MutationResult.new_op_id` is the pre-call head). Every moved
 /// bookmark gets a NORMAL target, so a conflicted one is resolved. Warnings:
-/// `jj.bookmark_names_unmatched`, `jj.bookmark_target_empty`. Op-log description `point bookmark
+/// `jj.bookmark_names_unmatched`, `jj.bookmark_moved_backwards` (a move that is not a
+/// fast-forward), `jj.bookmark_target_empty`. Op-log description `point bookmark
 /// {names} to commit {hex}`. Returns a `FlatBuffers` `Envelope` carrying a `MutationResult`
 /// payload on success.
 ///
@@ -372,9 +373,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_bookmark_forget(
 /// - `ffi.invalid_argument` — `data` does not verify as a `BookmarkMoveRequest` buffer, or its
 /// `kind` is not `BookmarkMove`.
 /// - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
-/// - `jj.invalid_input` — neither `names` nor `from`; or, without `allow_backwards`, a backwards
-/// or sideways move ("Refusing to move bookmark backwards or sideways: {name}", the hint "Use
-/// --allow-backwards to allow it." in `hints`).
+/// - `jj.invalid_input` — neither `names` nor `from`.
 /// - `jj.change_not_found` — `to` is malformed, unknown or hidden; the id in `context`.
 /// - `jj.revset_parse_error` / `jj.revset_resolution_error` — a `from` text, or no `@` for `to`'s
 /// default.
@@ -443,14 +442,13 @@ external ffi.Pointer<ZanshinBuf> zanshin_bookmark_rename(
 ///
 /// The arguments cross as a `BookmarkSetRequest` `FlatBuffers` request buffer: `names` are DECODED
 /// names (as `zanshin_bookmark_create`'s), `revision` ABSENT is the CLI's `-r` default `@`
-/// (snapshotted first, Story 9.26), present a change id; `allow_backwards` is
-/// `--allow-backwards`. Per name in argument order, fail-fast: a backwards or sideways move
-/// without `allow_backwards` refuses and nothing is set. A name with no local bookmark and no
+/// (snapshotted first, Story 9.26), present a change id. A name with no local bookmark and no
 /// tracked remote is CREATED and auto-tracked as `zanshin_bookmark_create` does it; an absent one
 /// that still tracks a remote is resurrected without auto-tracking. Every name gets a NORMAL
 /// target. Setting every name where it already points writes no operation
-/// (`MutationResult.new_op_id` is the pre-call head). Warnings: `jj.bookmark_target_empty`, then
-/// `jj.bookmark_auto_track_existing`. Op-log description `point bookmark {names} to commit
+/// (`MutationResult.new_op_id` is the pre-call head). Warnings: `jj.bookmark_moved_backwards`
+/// (the names that move backwards or sideways, in argument order), `jj.bookmark_target_empty`,
+/// then `jj.bookmark_auto_track_existing`. Op-log description `point bookmark {names} to commit
 /// {hex}`. Returns a `FlatBuffers` `Envelope` carrying a `MutationResult` payload on success.
 ///
 /// # Errors
@@ -459,9 +457,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_bookmark_rename(
 /// `kind` is not `BookmarkSet`.
 /// - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
 /// - `jj.invalid_input` — `names` is empty (or absent) or holds an empty name, before the
-/// snapshot; or, without `allow_backwards`, a backwards or sideways move ("Refusing to move
-/// bookmark backwards or sideways: {name}", the hint "Use --allow-backwards to allow it." in
-/// `hints`).
+/// snapshot.
 /// - `jj.change_not_found` — `revision` is malformed, unknown or hidden; the id in `context`.
 /// - `jj.revset_resolution_error` — no `@` for `revision`'s default; `revision` is an ambiguous change-id prefix
 /// or a divergent change (the CLI's hints in `hints`), or `revsets.short-prefixes` fails to resolve.
@@ -1293,7 +1289,7 @@ external ffi.Pointer<ZanshinBuf> zanshin_diffedit(
 /// Returns a `FlatBuffers` `Envelope` carrying a `DropActions` payload on success: each row's
 /// verb, location index, status (`Available`, `NoOp` — the verb would write no operation — or
 /// `Refused`), the refusal as the `FfiError` the verb's own wrapper returns, and the two flags
-/// (`combined_description_needed`, `allow_backwards_needed`). An id that does not resolve refuses
+/// (`combined_description_needed`, `moves_backwards`). An id that does not resolve refuses
 /// every row it affects with `jj.change_not_found`. Writes NO operation of its own, only the
 /// pre-verb snapshot's. The snapshot resolves the config for no CLI command; each row resolves it
 /// for its own verb's command, so a `--when.commands` scope reaches that row only — and a row
@@ -4859,6 +4855,9 @@ external ffi.Pointer<ZanshinBuf> zanshin_undo(
 /// - `jj.git_worktree_failed` — the Git worktree could not be created; jj-lib's text in
 /// `context`. The created directory stays, as in the CLI.
 /// - `jj.revset_parse_error` / `jj.revset_resolution_error` — a `revisions` entry.
+/// - With empty `revisions`, a `revsets.workspace-add` (default `heads(::@ & immutable())`) that
+/// does not parse, does not resolve (the current workspace has no `@`) or is empty refuses as
+/// above, with the hint "Use `--revision` to specify parent revisions." in `hints`.
 /// - `jj.config_error` — the pre-verb snapshot found the config unreadable or a knob it reads
 /// wrongly typed, or `git.colocate` / `git.executable-path` is wrongly typed; key in `context`.
 /// Or (a non-empty message, Story 9.51) `templates.commit_trailers` does not parse or render —

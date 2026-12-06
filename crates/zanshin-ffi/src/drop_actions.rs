@@ -108,7 +108,7 @@ fn read_drop_actions_request(data: *const u8, len: usize) -> Result<(DropSource,
 /// Returns a `FlatBuffers` `Envelope` carrying a `DropActions` payload on success: each row's
 /// verb, location index, status (`Available`, `NoOp` — the verb would write no operation — or
 /// `Refused`), the refusal as the `FfiError` the verb's own wrapper returns, and the two flags
-/// (`combined_description_needed`, `allow_backwards_needed`). An id that does not resolve refuses
+/// (`combined_description_needed`, `moves_backwards`). An id that does not resolve refuses
 /// every row it affects with `jj.change_not_found`. Writes NO operation of its own, only the
 /// pre-verb snapshot's. The snapshot resolves the config for no CLI command; each row resolves it
 /// for its own verb's command, so a `--when.commands` scope reaches that row only — and a row

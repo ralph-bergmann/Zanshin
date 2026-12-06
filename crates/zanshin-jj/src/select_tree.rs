@@ -509,7 +509,7 @@ async fn write_file(
     executable: bool,
 ) -> Result<MergedTreeValue, MutateError> {
     let copy_id = resolve_file_copy_id(left).unwrap_or_else(CopyId::placeholder);
-    if let Some(old_ids) = left.to_file_merge().filter(|_| !left.is_resolved()) {
+    if let Some(old_ids) = left.to_file_id_merge().filter(|_| !left.is_resolved()) {
         // `MIN_CONFLICT_MARKER_LEN`, as the builtin passes it.
         let new_ids = update_from_content(&old_ids, store, path, content, MIN_CONFLICT_MARKER_LEN)
             .await

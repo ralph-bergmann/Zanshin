@@ -131,6 +131,35 @@ fn a_describe_scope_reaches_describe_and_no_other_verb() {
     );
 }
 
+/// `--when.commit-backends` matches the repo's commit backend, read from the store before the
+/// repo loads (`cli/src/config.rs:544-546` @ v0.48.0): a `["git"]` scope reaches a verb of a
+/// Git-backed repo, a `["simple"]` scope does not.
+#[test]
+fn a_commit_backends_scope_reaches_the_verbs_of_its_backend() {
+    test_helpers::own_process!("a_commit_backends_scope_reaches_the_verbs_of_its_backend");
+    let tmp = tempfile::tempdir().unwrap();
+    let user_file = isolate(tmp.path());
+    fs::write(
+        &user_file,
+        format!(
+            "{BASE_IDENTITY}[[--scope]]\n--when.commit-backends = [\"git\"]\n\
+             [--scope.operation]\nusername = \"git-op\"\n\
+             [[--scope]]\n--when.commit-backends = [\"simple\"]\n\
+             [--scope.user]\nemail = \"simple@example.com\"\n"
+        ),
+    )
+    .unwrap();
+    let mut repo = init_repo(tmp.path());
+    let root = repo.workspace_root().to_owned();
+
+    let at = wc(&repo);
+    repo.describe(at, "scoped").expect("describe");
+    assert_eq!(
+        head_facts(&root),
+        (pair("base@example.com", "base@example.com"), "git-op".to_owned())
+    );
+}
+
 /// `--when.commands = ["git"]` is a whole-word prefix of `git fetch`, so it sets the remotes
 /// `git_fetch_remotes` resolves; a `["git push"]` scope reaches `git_push_remotes` and not it.
 #[test]

@@ -376,8 +376,7 @@ fn unsigned_counts_no_git_ref_as_a_remote_in_a_colocated_repo() {
     fs::write(root.join("a.txt"), "a\n").expect("write");
     let at = wc(&root);
     repo.describe(at.clone(), "A\n").expect("describe");
-    repo.bookmark_set(&names(&["main"]), Some(&at), false)
-        .expect("bookmark");
+    repo.bookmark_set(&names(&["main"]), Some(&at)).expect("bookmark");
     let git_ref = load(&root)
         .view()
         .get_remote_bookmark(RefName::new("main").to_remote_symbol(RemoteName::new("git")))

@@ -213,13 +213,13 @@ impl<'a> LogMetaIndex<'a> {
             .as_ref()
             .and_then(|t| t.find_offset(commit_id))
             .and_then(|offset| u32::try_from(offset).ok());
-        // jj 0.46 made the change-id half of the prefix lookup async (the commit-id half is not).
         let change_prefix_len = pollster::block_on(self.prefixes.shortest_change_prefix_len(repo_dyn, change_id));
+        let commit_prefix_len = pollster::block_on(self.prefixes.shortest_commit_prefix_len(repo_dyn, commit_id));
 
         Ok(TopologyMeta {
             change_id: change_id.reverse_hex(),
             change_id_prefix_len: prefix_len(change_prefix_len)?,
-            commit_id_prefix_len: prefix_len(self.prefixes.shortest_commit_prefix_len(repo_dyn, commit_id))?,
+            commit_id_prefix_len: prefix_len(commit_prefix_len)?,
             change_offset,
             bookmarks: self.bookmarks.get(&id_hex).cloned().unwrap_or_default(),
             tags: self.tags.get(&id_hex).cloned().unwrap_or_default(),

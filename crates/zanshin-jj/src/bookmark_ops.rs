@@ -443,16 +443,6 @@ pub struct BookmarkMoveOptions {
     pub from: Vec<String>,
     /// The CLI's `--to`; `None` is its default `@`.
     pub to: Option<ChangeId>,
-    /// The CLI's `--allow-backwards`: also move a bookmark backwards or sideways.
-    pub allow_backwards: bool,
-}
-
-/// The backwards refusal of one verb: `move`'s or `advance`'s text and hint.
-struct BackwardsRefusal {
-    /// The verb in "Refusing to {verb} bookmark backwards or sideways: {name}".
-    verb: &'static str,
-    /// The CLI's hint line, if any.
-    hint: Option<&'static str>,
 }
 
 /// The local bookmarks a verb matched, in view order, with the target they would move to.
@@ -522,15 +512,27 @@ fn matching_locals(
     Ok(names)
 }
 
-/// The shared tail of `move` and `advance` (`move.rs:114-175`, `advance.rs:154-217` @ v0.47.0):
-/// drop the no-ops, finish without an operation when none is left, refuse the first backwards
-/// move unless `backwards` is `None`, warn an empty target, then point every bookmark at it.
+/// The warning of `move` and `set` naming every bookmark that moves backwards or sideways
+/// (`bookmark/move.rs:124-136`, `bookmark/set.rs:85-95` @ v0.48.0).
+fn warn_backwards(sink: &mut Warnings, names: &[RefNameBuf]) {
+    if !names.is_empty() {
+        sink.push(
+            WarningKind::BookmarkMovedBackwards,
+            format!("Moving bookmarks backwards or sideways: {}", join_symbols(names)),
+        );
+    }
+}
+
+/// The shared tail of `move` and `advance` (`move.rs:114-175`, `advance.rs:154-217` @ v0.48.0):
+/// drop the no-ops, finish without an operation when none is left, then refuse the first
+/// backwards move (`advance`) or warn every backwards move (`move`), warn an empty target, and
+/// point every bookmark at it.
 fn point_bookmarks(
     workspace: &mut Workspace,
     ctx: &mut VerbContext,
     readonly: Arc<ReadonlyRepo>,
     matched: Matched,
-    backwards: Option<&BackwardsRefusal>,
+    refuse_backwards: bool,
 ) -> Result<MutationResult, MutateError> {
     let Matched { target, names } = matched;
     let target_id = target.id().clone();
@@ -541,19 +543,20 @@ fn point_bookmarks(
             moves.push((name, plan));
         }
     }
-    if let Some(refusal) = backwards {
-        if let Some((name, _)) = moves.iter().find(|(_, plan)| *plan == BookmarkMovePlan::Backwards) {
-            let reason = format!(
-                "Refusing to {verb} bookmark backwards or sideways: {name}",
-                verb = refusal.verb,
-                name = name.as_symbol()
-            );
-            return Err(match refusal.hint {
-                Some(hint) => MutateError::invalid_hinted(reason, hint),
-                None => MutateError::invalid(reason),
-            });
+    let backwards: Vec<RefNameBuf> = moves
+        .iter()
+        .filter(|(_, plan)| *plan == BookmarkMovePlan::Backwards)
+        .map(|(name, _)| name.clone())
+        .collect();
+    if refuse_backwards {
+        if let Some(name) = backwards.first() {
+            return Err(MutateError::invalid(format!(
+                "Refusing to advance bookmark backwards or sideways: {}",
+                name.as_symbol()
+            )));
         }
     }
+    warn_backwards(&mut ctx.warnings, &backwards);
     let names: Vec<RefNameBuf> = moves.into_iter().map(|(name, _)| name).collect();
     let description = format!(
         "point bookmark {names} to commit {id}",
@@ -600,18 +603,17 @@ pub(crate) fn check_move_args(options: &BookmarkMoveOptions) -> Result<(), Mutat
 /// expression"), match the local bookmarks whose name is in `names` AND (with `from`) whose target
 /// has a present add in it, warn the names that matched none (`jj.bookmark_names_unmatched`), drop
 /// those already at the target — nothing left is a success writing NO operation (`new_op_id` is the
-/// pre-call head, the CLI's "No bookmarks to update.") — refuse the first backwards or sideways move
-/// in view order unless `allow_backwards`, warn an empty target (`jj.bookmark_target_empty`), and
-/// point every matched bookmark at the target as a NORMAL target, so a conflicted one is resolved.
+/// pre-call head, the CLI's "No bookmarks to update.") — warn every backwards or sideways move in
+/// view order (`jj.bookmark_moved_backwards`, `move.rs:124-136` @ v0.48.0), warn an empty target
+/// (`jj.bookmark_target_empty`), and point every matched bookmark at the target as a NORMAL
+/// target, so a conflicted one is resolved.
 ///
 /// Description: `point bookmark {names} to commit {id}` with the moved names in view order and the
 /// full commit hex (`move.rs:162-173` @ v0.47.0).
 ///
 /// # Errors
 ///
-/// - [`MutateError::InvalidInput`] — neither `names` nor `from` is given; or a backwards move
-///   without `allow_backwards` ("Refusing to move bookmark backwards or sideways: {name}", hint
-///   "Use --allow-backwards to allow it.").
+/// - [`MutateError::InvalidInput`] — neither `names` nor `from` is given.
 /// - [`MutateError::ChangeNotFound`] / [`MutateError::RevsetResolutionError`] — `to` does not
 ///   resolve (as [`create`]'s `revision`), or there is no `@` for its default.
 /// - [`MutateError::RevsetParseError`] / [`MutateError::RevsetResolutionError`] — a `from` text.
@@ -642,12 +644,7 @@ pub(crate) fn r#move(
     let names = matching_locals(&readonly, &expression.to_matcher(), source.as_deref())?;
     drop(source);
     warn_unmatched_local(&mut ctx.warnings, readonly.view(), &expression);
-    let refusal = BackwardsRefusal {
-        verb: "move",
-        hint: Some("Use --allow-backwards to allow it."),
-    };
-    let backwards = (!options.allow_backwards).then_some(&refusal);
-    point_bookmarks(workspace, ctx, readonly, Matched { target, names }, backwards)
+    point_bookmarks(workspace, ctx, readonly, Matched { target, names }, false)
 }
 
 /// The hint the CLI puts on every failure to resolve `bookmark advance`'s DEFAULT target
@@ -699,8 +696,9 @@ fn advance_target(
 /// `jj.bookmark_names_unmatched`); without, every local bookmark with a present add in
 /// `revsets.bookmark-advance-from` (default `heads(::to & bookmarks())`, parsed with `to` bound to
 /// the target's commit hex, its diagnostics under "In revsets.bookmark-advance-from"). Then as
-/// [`r#move`] without `allow_backwards`: no-ops dropped (none left = no operation), the first
-/// backwards candidate refused, an empty target warned, every candidate pointed at the target.
+/// [`r#move`], except that the first backwards candidate is refused instead of warned: no-ops
+/// dropped (none left = no operation), an empty target warned, every candidate pointed at the
+/// target.
 ///
 /// # Errors
 ///
@@ -744,11 +742,7 @@ pub(crate) fn advance(
         warn_unmatched_local(&mut ctx.warnings, readonly.view(), &expression);
         matched
     };
-    let refusal = BackwardsRefusal {
-        verb: "advance",
-        hint: None,
-    };
-    point_bookmarks(workspace, ctx, readonly, Matched { target, names }, Some(&refusal))
+    point_bookmarks(workspace, ctx, readonly, Matched { target, names }, true)
 }
 
 /// Refuses an EMPTY rename name — the one refusal `parse_bookmark_name` (`rename.rs:36-42` @
@@ -947,10 +941,11 @@ pub(crate) fn check_names_given(noun: &str, verb: &str, names: &[String]) -> Res
 /// Creates or moves local bookmarks to one revision by name (Story 9.11) — the CLI's `jj bookmark
 /// set` (`bookmark/set.rs:62-151` @ v0.47.0). `names` are DECODED names, as [`create`]'s are.
 ///
-/// `revision` resolves as [`create`]'s (`None` = `@`). Per name in ARGUMENT order, fail-fast: a
+/// `revision` resolves as [`create`]'s (`None` = `@`). Per name in ARGUMENT order: a
 /// name is NEW when its local target is absent and it has no tracked remote bookmark (an absent
-/// local with a tracked remote is resurrected, not created); without `allow_backwards` a move that
-/// is not a fast-forward refuses. Then an empty, undescribed target warns
+/// local with a tracked remote is resurrected, not created). Every name whose move is not a
+/// fast-forward is named in one `jj.bookmark_moved_backwards` warning, in argument order
+/// (`set.rs:85-95` @ v0.48.0). Then an empty, undescribed target warns
 /// `jj.bookmark_target_empty`, the auto-track matchers are parsed, and every name is pointed at the
 /// target as a NORMAL target — the NEW ones auto-tracked as [`create`] tracks them. A run that
 /// changes nothing writes NO operation.
@@ -959,9 +954,7 @@ pub(crate) fn check_names_given(noun: &str, verb: &str, names: &[String]) -> Res
 ///
 /// # Errors
 ///
-/// - [`MutateError::InvalidInput`] — `names` is empty or holds an empty name; or a backwards or
-///   sideways move without `allow_backwards` ("Refusing to move bookmark backwards or sideways:
-///   {name}", hint "Use --allow-backwards to allow it.").
+/// - [`MutateError::InvalidInput`] — `names` is empty or holds an empty name.
 /// - [`MutateError::ChangeNotFound`] / [`MutateError::RevsetResolutionError`] — `revision` does not
 ///   resolve, or there is no `@` for its default.
 /// - [`MutateError::Config`] — a `remotes.<r>` auto-track value does not parse.
@@ -972,7 +965,6 @@ pub(crate) fn set(
     ctx: &mut VerbContext,
     names: &[String],
     revision: Option<&ChangeId>,
-    allow_backwards: bool,
 ) -> Result<MutationResult, MutateError> {
     let ref_names = validate_names("bookmark", "set", names)?;
     let readonly = crate::snapshot::reload_head(workspace).map_err(mutate::be)?;
@@ -986,18 +978,17 @@ pub(crate) fn set(
     .map_err(|e| mutate::res(e, revision))?;
     let target_id = target.id().clone();
     let mut created = HashSet::new();
+    let mut backwards = Vec::new();
     for name in &ref_names {
         let old = readonly.view().get_local_bookmark(name);
         if old.is_absent() && !has_tracked_remote_bookmarks(readonly.as_ref(), name) {
             created.insert(name.clone());
         }
-        if !allow_backwards && !is_fast_forward(readonly.as_ref(), old, &target_id)? {
-            return Err(MutateError::invalid_hinted(
-                format!("Refusing to move bookmark backwards or sideways: {}", name.as_symbol()),
-                "Use --allow-backwards to allow it.",
-            ));
+        if !is_fast_forward(readonly.as_ref(), old, &target_id)? {
+            backwards.push(name.clone());
         }
     }
+    warn_backwards(&mut ctx.warnings, &backwards);
     if pollster::block_on(target.is_discardable(readonly.index())).map_err(mutate::be)? {
         ctx.warnings
             .push(WarningKind::BookmarkTargetEmpty, "Target revision is empty.");
@@ -1314,8 +1305,8 @@ pub(crate) enum BookmarkMovePlan {
     NoOp,
     /// The move is a fast-forward: allowed as is.
     FastForward,
-    /// The move goes backwards or sideways: the CLI refuses it ("Refusing to move bookmark
-    /// backwards or sideways: <name>") unless `--allow-backwards` is given.
+    /// The move goes backwards or sideways: the CLI moves it and warns ("Moving bookmarks
+    /// backwards or sideways: <names>", `bookmark/move.rs:124-136` @ v0.48.0).
     Backwards,
 }
 

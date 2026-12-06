@@ -110,12 +110,14 @@ pub(crate) fn restore_tree(
         drop(tx);
         return no_op_result(&workspace_name, &readonly);
     }
-    pollster::block_on(
+    pollster::block_on(async {
         tx.repo_mut()
             .rewrite_commit(&to_commit)
+            .await
             .set_tree(selected.tree().clone())
-            .write(),
-    )
+            .write()
+            .await
+    })
     .map_err(be)?;
     // The descendant pass MUST precede the commit: `Transaction::write` panics while
     // `has_rewrites()` is still true.

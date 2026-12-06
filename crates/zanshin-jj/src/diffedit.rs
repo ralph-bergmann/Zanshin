@@ -120,12 +120,14 @@ pub(crate) fn diffedit(
         drop(tx);
         return no_op_result(&workspace_name, &readonly);
     }
-    pollster::block_on(
+    pollster::block_on(async {
         tx.repo_mut()
             .rewrite_commit(&target)
+            .await
             .set_tree(edited.tree().clone())
-            .write(),
-    )
+            .write()
+            .await
+    })
     .map_err(be)?;
     // `rebase_or_reparent_descendants` (`cli_util.rs:3418-3440`), before the finish.
     if options.restore_descendants {

@@ -458,7 +458,7 @@ mod tests {
     /// `root → A → {B, C}`, `D = merge(B, C)`, `e` on C and `f` on D; lowercase is outside the
     /// set — the CLI tests' graph (`ca` … `cf` here).
     fn swap_graph(tx: &mut Transaction) -> [Commit; 7] {
-        let root = tx.repo().store().root_commit();
+        let root = pollster::block_on(tx.repo().store().root_commit());
         let ca = commit(tx, &[&root]);
         let cb = commit(tx, &[&ca]);
         let cc = commit(tx, &[&ca]);
@@ -598,7 +598,7 @@ mod tests {
         let (_tmp, head) = repo();
         let mut tx = tx(&head);
         // A moves between C and F; E follows A:  B → {C → F, D}, A → E  ⇒  B → {C → A → {E, F}, D}.
-        let root = tx.repo().store().root_commit();
+        let root = pollster::block_on(tx.repo().store().root_commit());
         let ca = commit(&mut tx, &[&root]);
         let cb = commit(&mut tx, &[&ca]);
         let cc = commit(&mut tx, &[&cb]);
@@ -633,7 +633,7 @@ mod tests {
         let (_tmp, head) = repo();
         let mut tx = tx(&head);
         // C moves onto A and is abandoned: D lands on A.
-        let root = tx.repo().store().root_commit();
+        let root = pollster::block_on(tx.repo().store().root_commit());
         let ca = commit(&mut tx, &[&root]);
         let cb = commit(&mut tx, &[&ca]);
         let cc = commit(&mut tx, &[&cb]);
@@ -660,7 +660,7 @@ mod tests {
         let mut tx = tx(&head);
         // A and B name each other as parents — a plan the TUI's swaps cannot build; the CLI
         // panics on it, Zanshin refuses.
-        let root = tx.repo().store().root_commit();
+        let root = pollster::block_on(tx.repo().store().root_commit());
         let ca = commit(&mut tx, &[&root]);
         let cb = commit(&mut tx, &[&ca]);
         let mut plan = no_op_plan(&[&ca, &cb]);

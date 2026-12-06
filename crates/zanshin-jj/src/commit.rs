@@ -205,7 +205,7 @@ pub(crate) fn commit(
     }
 
     // `commit.rs:136-175`: `@` rewritten in place — same change id, the rewrite recorded.
-    let mut builder = tx.repo_mut().rewrite_commit(&wc_commit).detach();
+    let mut builder = pollster::block_on(tx.repo_mut().rewrite_commit(&wc_commit)).detach();
     builder.set_tree(tree);
     builder.set_description(join_message_paragraphs(&options.message));
     // `commit.rs:148-153`: a non-empty `-m` gets the trailers (`use_editor` is false).

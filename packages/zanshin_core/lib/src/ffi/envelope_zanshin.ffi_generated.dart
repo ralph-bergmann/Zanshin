@@ -8499,7 +8499,9 @@ class WorkspaceRootRequestObjectBuilder extends fb.ObjectBuilder {
 ///  workspace root; an absolute path stays absolute. `name` ABSENT is the CLI's default — the
 ///  destination's final component; an explicitly present EMPTY name is a value and refused.
 ///  `revisions` are the CLI's repeatable `-r` REVSETS (their union, in argument order); empty →
-///  the parents of the current `@`. `message_paragraphs` are the CLI's repeatable `-m`.
+///  `revsets.workspace-add` (default `heads(::@ & immutable())`), whose refusals carry the hint
+///  "Use `--revision` to specify parent revisions." (also when the current workspace has no `@`).
+///  `message_paragraphs` are the CLI's repeatable `-m`.
 ///  `colocate` / `no_colocate` are the CLI's two mutually exclusive flags (both set →
 ///  `jj.invalid_input`); neither → a Git worktree exactly when the current workspace is colocated
 ///  and `git.colocate` is true.
@@ -9015,8 +9017,8 @@ class BookmarkListRequestObjectBuilder extends fb.ObjectBuilder {
 ///  `names` are EXACT, DECODED bookmark names (the CLI's `exact:"…"`, never its default glob);
 ///  `from` are revset TEXTS (`--from`, unioned). At least one of the two must be non-empty, else
 ///  `jj.invalid_input`. `to` ABSENT is the CLI's `--to` default `@`; present it is a jj reverse-hex
-///  CHANGE ID. `allow_backwards` is `--allow-backwards`. Nothing to move is a SUCCESS that writes
-///  no operation (`MutationResult.new_op_id` is the pre-call head).
+///  CHANGE ID. A backwards or sideways move moves and warns `jj.bookmark_moved_backwards`. Nothing
+///  to move is a SUCCESS that writes no operation (`MutationResult.new_op_id` is the pre-call head).
 class BookmarkMoveRequest {
   BookmarkMoveRequest._(this._bc, this._bcOffset);
   factory BookmarkMoveRequest(List<int> bytes) {
@@ -9033,11 +9035,10 @@ class BookmarkMoveRequest {
   List<String>? get names => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 6);
   List<String>? get from => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 8);
   String? get to => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 10);
-  bool get allowBackwards => const fb.BoolReader().vTableGet(_bc, _bcOffset, 12, false);
 
   @override
   String toString() {
-    return 'BookmarkMoveRequest{kind: ${kind}, names: ${names}, from: ${from}, to: ${to}, allowBackwards: ${allowBackwards}}';
+    return 'BookmarkMoveRequest{kind: ${kind}, names: ${names}, from: ${from}, to: ${to}}';
   }
 }
 
@@ -9054,7 +9055,7 @@ class BookmarkMoveRequestBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(5);
+    fbBuilder.startTable(4);
   }
 
   int addKind(RequestKind? kind) {
@@ -9077,11 +9078,6 @@ class BookmarkMoveRequestBuilder {
     return fbBuilder.offset;
   }
 
-  int addAllowBackwards(bool? allowBackwards) {
-    fbBuilder.addBool(4, allowBackwards);
-    return fbBuilder.offset;
-  }
-
   int finish() {
     return fbBuilder.endTable();
   }
@@ -9092,19 +9088,16 @@ class BookmarkMoveRequestObjectBuilder extends fb.ObjectBuilder {
   final List<String>? _names;
   final List<String>? _from;
   final String? _to;
-  final bool? _allowBackwards;
 
   BookmarkMoveRequestObjectBuilder({
     RequestKind? kind,
     List<String>? names,
     List<String>? from,
     String? to,
-    bool? allowBackwards,
   }) : _kind = kind,
        _names = names,
        _from = from,
-       _to = to,
-       _allowBackwards = allowBackwards;
+       _to = to;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -9112,12 +9105,11 @@ class BookmarkMoveRequestObjectBuilder extends fb.ObjectBuilder {
     final int? namesOffset = _names == null ? null : fbBuilder.writeList(_names!.map(fbBuilder.writeString).toList());
     final int? fromOffset = _from == null ? null : fbBuilder.writeList(_from!.map(fbBuilder.writeString).toList());
     final int? toOffset = _to == null ? null : fbBuilder.writeString(_to!);
-    fbBuilder.startTable(5);
+    fbBuilder.startTable(4);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, namesOffset);
     fbBuilder.addOffset(2, fromOffset);
     fbBuilder.addOffset(3, toOffset);
-    fbBuilder.addBool(4, _allowBackwards);
     return fbBuilder.endTable();
   }
 
@@ -9336,9 +9328,9 @@ class BookmarkRenameRequestObjectBuilder extends fb.ObjectBuilder {
 ///
 ///  `names` are DECODED names, as BookmarkCreateRequest's (ABSENT/EMPTY, or an empty-STRING name,
 ///  is refused with `jj.invalid_input` before the snapshot). `revision` ABSENT is the CLI's `-r`
-///  default `@`; present it is a jj reverse-hex CHANGE ID. `allow_backwards` is
-///  `--allow-backwards`. Setting every name where it already points writes no operation
-///  (`MutationResult.new_op_id` is the pre-call head).
+///  default `@`; present it is a jj reverse-hex CHANGE ID. A backwards or sideways move moves and
+///  warns `jj.bookmark_moved_backwards`. Setting every name where it already points writes no
+///  operation (`MutationResult.new_op_id` is the pre-call head).
 class BookmarkSetRequest {
   BookmarkSetRequest._(this._bc, this._bcOffset);
   factory BookmarkSetRequest(List<int> bytes) {
@@ -9354,11 +9346,10 @@ class BookmarkSetRequest {
   RequestKind get kind => RequestKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 4, 0));
   List<String>? get names => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 6);
   String? get revision => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 8);
-  bool get allowBackwards => const fb.BoolReader().vTableGet(_bc, _bcOffset, 10, false);
 
   @override
   String toString() {
-    return 'BookmarkSetRequest{kind: ${kind}, names: ${names}, revision: ${revision}, allowBackwards: ${allowBackwards}}';
+    return 'BookmarkSetRequest{kind: ${kind}, names: ${names}, revision: ${revision}}';
   }
 }
 
@@ -9375,7 +9366,7 @@ class BookmarkSetRequestBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(4);
+    fbBuilder.startTable(3);
   }
 
   int addKind(RequestKind? kind) {
@@ -9393,11 +9384,6 @@ class BookmarkSetRequestBuilder {
     return fbBuilder.offset;
   }
 
-  int addAllowBackwards(bool? allowBackwards) {
-    fbBuilder.addBool(3, allowBackwards);
-    return fbBuilder.offset;
-  }
-
   int finish() {
     return fbBuilder.endTable();
   }
@@ -9407,28 +9393,24 @@ class BookmarkSetRequestObjectBuilder extends fb.ObjectBuilder {
   final RequestKind? _kind;
   final List<String>? _names;
   final String? _revision;
-  final bool? _allowBackwards;
 
   BookmarkSetRequestObjectBuilder({
     RequestKind? kind,
     List<String>? names,
     String? revision,
-    bool? allowBackwards,
   }) : _kind = kind,
        _names = names,
-       _revision = revision,
-       _allowBackwards = allowBackwards;
+       _revision = revision;
 
   /// Finish building, and store into the [fbBuilder].
   @override
   int finish(fb.Builder fbBuilder) {
     final int? namesOffset = _names == null ? null : fbBuilder.writeList(_names!.map(fbBuilder.writeString).toList());
     final int? revisionOffset = _revision == null ? null : fbBuilder.writeString(_revision!);
-    fbBuilder.startTable(4);
+    fbBuilder.startTable(3);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, namesOffset);
     fbBuilder.addOffset(2, revisionOffset);
-    fbBuilder.addBool(3, _allowBackwards);
     return fbBuilder.endTable();
   }
 
@@ -18524,7 +18506,7 @@ class SimplifyParentsResultObjectBuilder extends fb.ObjectBuilder {
 ///  `FfiError` the verb's own wrapper returns for it (same code, same `context`).
 ///  `combined_description_needed` (a squash row) — the squash would combine two or more non-empty
 ///  descriptions, the case the CLI opens its editor for (`zanshin_squash_plan` returns the text);
-///  `allow_backwards_needed` (a bookmark row) — the move is not a fast-forward.
+///  `moves_backwards` (a bookmark row) — the move is not a fast-forward, so jj warns.
 class ActionOutcome {
   ActionOutcome._(this._bc, this._bcOffset);
   factory ActionOutcome(List<int> bytes) {
@@ -18540,11 +18522,11 @@ class ActionOutcome {
   ActionStatus get status => ActionStatus.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 4, 0));
   FfiError? get refusal => FfiError.reader.vTableGetNullable(_bc, _bcOffset, 6);
   bool get combinedDescriptionNeeded => const fb.BoolReader().vTableGet(_bc, _bcOffset, 8, false);
-  bool get allowBackwardsNeeded => const fb.BoolReader().vTableGet(_bc, _bcOffset, 10, false);
+  bool get movesBackwards => const fb.BoolReader().vTableGet(_bc, _bcOffset, 10, false);
 
   @override
   String toString() {
-    return 'ActionOutcome{status: ${status}, refusal: ${refusal}, combinedDescriptionNeeded: ${combinedDescriptionNeeded}, allowBackwardsNeeded: ${allowBackwardsNeeded}}';
+    return 'ActionOutcome{status: ${status}, refusal: ${refusal}, combinedDescriptionNeeded: ${combinedDescriptionNeeded}, movesBackwards: ${movesBackwards}}';
   }
 }
 
@@ -18579,8 +18561,8 @@ class ActionOutcomeBuilder {
     return fbBuilder.offset;
   }
 
-  int addAllowBackwardsNeeded(bool? allowBackwardsNeeded) {
-    fbBuilder.addBool(3, allowBackwardsNeeded);
+  int addMovesBackwards(bool? movesBackwards) {
+    fbBuilder.addBool(3, movesBackwards);
     return fbBuilder.offset;
   }
 
@@ -18593,17 +18575,17 @@ class ActionOutcomeObjectBuilder extends fb.ObjectBuilder {
   final ActionStatus? _status;
   final FfiErrorObjectBuilder? _refusal;
   final bool? _combinedDescriptionNeeded;
-  final bool? _allowBackwardsNeeded;
+  final bool? _movesBackwards;
 
   ActionOutcomeObjectBuilder({
     ActionStatus? status,
     FfiErrorObjectBuilder? refusal,
     bool? combinedDescriptionNeeded,
-    bool? allowBackwardsNeeded,
+    bool? movesBackwards,
   }) : _status = status,
        _refusal = refusal,
        _combinedDescriptionNeeded = combinedDescriptionNeeded,
-       _allowBackwardsNeeded = allowBackwardsNeeded;
+       _movesBackwards = movesBackwards;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -18613,7 +18595,7 @@ class ActionOutcomeObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addUint8(0, _status?.value);
     fbBuilder.addOffset(1, refusalOffset);
     fbBuilder.addBool(2, _combinedDescriptionNeeded);
-    fbBuilder.addBool(3, _allowBackwardsNeeded);
+    fbBuilder.addBool(3, _movesBackwards);
     return fbBuilder.endTable();
   }
 
@@ -19889,7 +19871,8 @@ class PushFailureObjectBuilder extends fb.ObjectBuilder {
 ///  Outcome of `zanshin_git_push` (Story 9.20): the plan per remote and ref, and after a real push
 ///  what happened. `hints` are the hints a UI shows verbatim ("Pushing to the only existing remote:
 ///  …", the push-stats hints). `signing` ABSENT when the push signed nothing. `nothing_changed` =
-///  the CLI's "Nothing changed.". `recorded` = the push's operation was written; `description` is
+///  the CLI's "Nothing changed." of a real push; a dry run with nothing to push sets only
+///  `dry_run`. `recorded` = the push's operation was written; `description` is
 ///  that operation's description (a dry run's: the one the real push would write; ABSENT when
 ///  nothing changed); `new_op_id` the head after the call. `failure` ABSENT on full success.
 class GitPushResult {

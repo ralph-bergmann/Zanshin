@@ -44,19 +44,19 @@ const _available = ActionOutcome(
   status: ActionStatus.available,
   refusal: null,
   combinedDescriptionNeeded: false,
-  allowBackwardsNeeded: false,
+  movesBackwards: false,
 );
 const _noOp = ActionOutcome(
   status: ActionStatus.noOp,
   refusal: null,
   combinedDescriptionNeeded: false,
-  allowBackwardsNeeded: false,
+  movesBackwards: false,
 );
 const _backwards = ActionOutcome(
   status: ActionStatus.available,
   refusal: null,
   combinedDescriptionNeeded: false,
-  allowBackwardsNeeded: true,
+  movesBackwards: true,
 );
 void main() {
   group('graphDropRows', () {
@@ -127,7 +127,7 @@ void main() {
       expect(graphDropDefault(without, alt: true), 0);
     });
 
-    test('a backwards bookmark row carries --allow-backwards and its note; a glob name is exact:', () {
+    test('a backwards bookmark row carries its note and no flag; a glob name is exact:', () {
       final GraphDropRow back = graphDropRows(
         const GraphBookmarkDrag('b-mark'),
         targetKey: 'tt',
@@ -135,7 +135,7 @@ void main() {
         actions: _bookmarkRows(_backwards),
       ).rows.single;
       expect(back.backwards, isTrue);
-      expect(back.command, 'jj bookmark move b-mark --to t --allow-backwards');
+      expect(back.command, 'jj bookmark move b-mark --to t');
       expect(back.label(_en), 'Move b-mark here');
       expect((back.action as GraphBookmarkMove).to, 'tt');
       final GraphDropRow glob = graphDropRows(
@@ -217,7 +217,7 @@ void main() {
         status: ActionStatus.available,
         refusal: null,
         combinedDescriptionNeeded: true,
-        allowBackwardsNeeded: false,
+        movesBackwards: false,
       );
       final GraphDropPreview partial = graphDropRows(
         _partialDiff,
@@ -445,7 +445,7 @@ void main() {
             status: ActionStatus.available,
             refusal: null,
             combinedDescriptionNeeded: true,
-            allowBackwardsNeeded: false,
+            movesBackwards: false,
           ),
         );
         drag
@@ -469,7 +469,7 @@ void main() {
             status: ActionStatus.available,
             refusal: null,
             combinedDescriptionNeeded: true,
-            allowBackwardsNeeded: false,
+            movesBackwards: false,
           ),
         );
         drag
@@ -526,7 +526,7 @@ void main() {
 
     for (final (String name, ActionOutcome outcome, String command) in <(String, ActionOutcome, String)>[
       ('forward', _available, 'jj bookmark move b-mark --to t'),
-      ('backwards', _backwards, 'jj bookmark move b-mark --to t --allow-backwards'),
+      ('backwards', _backwards, 'jj bookmark move b-mark --to t'),
     ]) {
       test('a bookmark drag never opens the menu; a $name release runs its row', () {
         fakeAsync((async) {
@@ -1697,7 +1697,7 @@ void main() {
         final model = GraphViewModel()..init(source, actions: actions, drops: drops);
         await tester.pumpWidget(shellHost(GraphView(model: model)));
         await tester.pumpAndSettle();
-        final command = 'jj bookmark move main --to c${backwards ? ' --allow-backwards' : ''}';
+        const command = 'jj bookmark move main --to c';
         final RenderGraphCard a = _card(tester, 'a');
         final Rect legend = a.debugSlots.firstWhere((s) => s.kind == GraphCardSlot.legend).rect;
         final Offset from = a.localToGlobal(legend.center);
@@ -1746,7 +1746,7 @@ ActionOutcome _refused(String code, [String? context]) => ActionOutcome(
   status: ActionStatus.refused,
   refusal: ActionRefusal(code, context),
   combinedDescriptionNeeded: false,
-  allowBackwardsNeeded: false,
+  movesBackwards: false,
 );
 
 /// Every verb Rust answers for a change at `-o` / `-A` / `-B`, in Rust's order, all [outcome].

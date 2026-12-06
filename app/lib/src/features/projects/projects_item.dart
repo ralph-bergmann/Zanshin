@@ -191,19 +191,18 @@ ProjectsPlacement registryPlacement(
   return (group: group, index: members.length);
 }
 
-/// The jj CLI's destination for a clone of [source] (`clone_destination_for_source`, `clone.rs:162-168` @ v0.46.0):
-/// the source without a trailing `.git` and `/`, after its last `/`, `\` or `:`; null when it has none.
+/// The jj CLI's destination for a clone of [source] (`clone_destination_for_source`, `clone.rs:164-172` @ v0.48.0):
+/// the source without trailing `/` or `\`, then without a trailing `.git` and the `/` or `\` before it, after its
+/// last `/`, `\` or `:`; null when that is empty, `.` or `..` (the CLI names those after the absolute path it resolves
+/// the source to, which this function does not know).
 String? cloneDestinationFor(String source) {
-  String destination = source.endsWith('.git') ? source.substring(0, source.length - 4) : source;
-  if (destination.endsWith('/')) {
-    destination = destination.substring(0, destination.length - 1);
+  final trailingSlashes = RegExp(r'[/\\]+$');
+  String destination = source.replaceFirst(trailingSlashes, '');
+  if (destination.endsWith('.git')) {
+    destination = destination.substring(0, destination.length - 4);
   }
-  final int cut = <int>[
-    destination.lastIndexOf('/'),
-    destination.lastIndexOf(r'\'),
-    destination.lastIndexOf(':'),
-  ].reduce((a, b) => a > b ? a : b);
-  return cut < 0 ? null : destination.substring(cut + 1);
+  final String name = destination.replaceFirst(trailingSlashes, '').split(RegExp(r'[/\\:]')).last;
+  return name.isEmpty || name == '.' || name == '..' ? null : name;
 }
 
 /// [value] quoted for a POSIX shell: in single quotes, a single quote inside written `'\''`.

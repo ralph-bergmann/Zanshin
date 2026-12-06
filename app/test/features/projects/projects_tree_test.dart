@@ -143,13 +143,37 @@ void main() {
     expect(registryMembers(_registry, 'g1'), <String>['group:g2', 'project:/Users/me/code/work/api-server']);
   });
 
-  test('cloneDestinationFor follows the CLI: no .git, no trailing slash, after the last / \\ or :', () {
-    expect(cloneDestinationFor('https://github.com/jj-vcs/jj.git'), 'jj');
-    expect(cloneDestinationFor('https://github.com/jj-vcs/jj/'), 'jj');
-    expect(cloneDestinationFor('git@github.com:jj-vcs.git'), 'jj-vcs');
-    expect(cloneDestinationFor(r'C:\repos\api'), 'api');
-    expect(cloneDestinationFor('repo.git/'), isNull);
-    expect(cloneDestinationFor('plain'), isNull);
+  test('cloneDestinationFor follows the CLI: no trailing slashes or .git, after the last / \\ or :', () {
+    // The CLI's own table (`clone.rs:498-517` @ v0.48.0).
+    const cases = <String, String?>{
+      'https://github.com/user/repo': 'repo',
+      'https://github.com/user/repo/': 'repo',
+      'https://github.com/user/repo.git': 'repo',
+      'https://github.com/user/repo.git/': 'repo',
+      'https://github.com/user/repo.git///': 'repo',
+      'git@github.com:user/repo.git/': 'repo',
+      'git@github.com:user-repo.git': 'user-repo',
+      r'git@github.com:user\repo.git\': 'repo',
+      'file:///path/to/repo/.git': 'repo',
+      'file:///path/to/repo/.git/': 'repo',
+      r'C:\path\to\repo.git\': 'repo',
+      'repo': 'repo',
+      'repo.git': 'repo',
+      '/': null,
+      '/.git': null,
+      '/.git/': null,
+      'git@github.com:': null,
+      'abc/.git/.git': '.git',
+      r'abc\.git\.git': '.git',
+      r'abc\.git\.git\': '.git',
+      // The CLI names these after the absolute path they resolve to; the sheet cannot, so it proposes no name.
+      '.': null,
+      '..': null,
+      '/path/to/..': null,
+    };
+    for (final MapEntry<String, String?>(:key, :value) in cases.entries) {
+      expect(cloneDestinationFor(key), value, reason: key);
+    }
   });
 
   test('shellQuote wraps in single quotes and escapes a single quote', () {

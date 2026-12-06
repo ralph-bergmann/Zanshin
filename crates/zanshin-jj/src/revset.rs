@@ -412,10 +412,10 @@ impl RevsetConfig {
             // reads it per invocation, so an external `jj config set user.email` is seen at once.
             user_email: &self.user_email,
             // Date patterns resolve against the pinned commit timestamp when one is set, in the
-            // system time zone (`frontend/src/workspace_env.rs:245-251` @ v0.47.1).
-            current_time: self
-                .commit_timestamp
-                .map_or_else(jiff::Zoned::now, |stamp| stamp.to_zoned(jiff::tz::TimeZone::system())),
+            // system time zone (`frontend/src/workspace_env.rs:245-251` @ v0.48.0).
+            current_time: self.commit_timestamp.map_or_else(jiff::ZonedDateTime::now, |stamp| {
+                stamp.to_zoned_datetime(jiff::tz::TimeZone::system())
+            }),
             default_ignored_remote: Some("git".as_ref()),
             fileset_aliases_map: &self.fileset_aliases,
             extensions,
@@ -1017,11 +1017,12 @@ pub(crate) fn resolve_for_evaluation<'r>(
         Some(context) => symbol_resolver.with_id_prefix_context(context),
         None => symbol_resolver,
     };
-    expr.resolve_user_expression(repo_dyn, &symbol_resolver)
-        .map_err(|e| RevsetError::ResolutionError {
+    pollster::block_on(expr.resolve_user_expression(repo_dyn, &symbol_resolver)).map_err(|e| {
+        RevsetError::ResolutionError {
             reason: e.to_string(),
             detail: Box::new(resolution_detail(&e)),
-        })
+        }
+    })
 }
 
 /// Resolves the symbols of a parsed expression against `repo_dyn` (a head-resolved
@@ -1354,13 +1355,13 @@ mod tests {
                 workspace_name: jj_lib::ref_name::WorkspaceName::DEFAULT,
             };
             let now = parse_config.parse_context(&[], &extensions, workspace).current_time;
-            // `Zoned`'s `==` compares only the instant; date patterns also read the zone.
+            // `ZonedDateTime`'s `==` compares only the instant; date patterns also read the zone.
             assert_eq!(now.time_zone(), &jiff::tz::TimeZone::system(), "{value}");
             assert_eq!(
                 now,
                 jiff::Timestamp::from_second(981_147_906)
                     .expect("in range")
-                    .to_zoned(jiff::tz::TimeZone::system()),
+                    .to_zoned_datetime(jiff::tz::TimeZone::system()),
                 "{value}"
             );
         }
@@ -1465,7 +1466,7 @@ mod tests {
             aliases_map: &parse_config.aliases_map,
             local_variables: std::collections::HashMap::new(),
             user_email: "",
-            current_time: jiff::Zoned::now(),
+            current_time: jiff::ZonedDateTime::now(),
             default_ignored_remote: None,
             fileset_aliases_map: &FilesetAliasesMap::new(),
             extensions: &jj_lib::revset::RevsetExtensions::default(),

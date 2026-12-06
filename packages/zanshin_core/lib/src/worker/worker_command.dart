@@ -1684,7 +1684,6 @@ final class BookmarkMoveCommand extends BookmarkOpsCommand implements HandleScop
     required this.names,
     required this.from,
     required this.to,
-    required this.allowBackwards,
   });
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1699,9 +1698,6 @@ final class BookmarkMoveCommand extends BookmarkOpsCommand implements HandleScop
 
   /// jj reverse-hex change id of the target; `null` = `@`.
   final String? to;
-
-  /// `--allow-backwards`.
-  final bool allowBackwards;
 }
 
 /// Advance the closest bookmarks to a revision, in the repo identified by
@@ -1770,7 +1766,6 @@ final class BookmarkSetCommand extends BookmarkOpsCommand implements HandleScope
     required this.handleId,
     required this.names,
     required this.revision,
-    required this.allowBackwards,
   });
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1782,9 +1777,6 @@ final class BookmarkSetCommand extends BookmarkOpsCommand implements HandleScope
 
   /// jj reverse-hex change id of the target; `null` = `@`.
   final String? revision;
-
-  /// `--allow-backwards`.
-  final bool allowBackwards;
 }
 
 /// Forget bookmarks, in the repo identified by [handleId] (Story 9.11) — the

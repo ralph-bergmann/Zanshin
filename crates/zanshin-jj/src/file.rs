@@ -645,7 +645,7 @@ pub(crate) fn file_annotate(
     if value.is_absent() {
         return Err(FileError::PathNotFound { path: display });
     }
-    if value.to_file_merge().is_none() {
+    if value.to_file_id_merge().is_none() {
         return Err(FileError::NotAFile { path: display });
     }
 
@@ -962,8 +962,7 @@ mod tests {
         factories.add_backend(
             SecretBackend::NAME,
             Box::new(|settings, store_path| {
-                let git_settings = settings
-                    .git_backend_settings()
+                let git_settings = jj_lib::default_backend_factories::git_backend_settings(settings)
                     .map_err(jj_lib::backend::BackendLoadError::new)?;
                 Ok(Box::new(SecretBackend::load(&git_settings, store_path)?))
             }),
@@ -1045,8 +1044,7 @@ mod tests {
         factories.add_backend(
             SecretBackend::NAME,
             Box::new(|settings, store_path| {
-                let git_settings = settings
-                    .git_backend_settings()
+                let git_settings = jj_lib::default_backend_factories::git_backend_settings(settings)
                     .map_err(jj_lib::backend::BackendLoadError::new)?;
                 Ok(Box::new(SecretBackend::load(&git_settings, store_path)?))
             }),

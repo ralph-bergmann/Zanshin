@@ -136,8 +136,9 @@ void main() {
       expect(main.name, 'main');
       expect(main.path, PushPath.skip);
       expect(main.refusal?.message, contains('Refusing to create new remote bookmark main@origin'));
-      // A bare push would select `main` too; `root()` carries no bookmark.
-      expect(none.nothingChanged, isTrue);
+      // A bare push would select `main` too; `root()` carries no bookmark, and a dry run with nothing
+      // to push stays a dry run.
+      expect((none.dryRun, none.nothingChanged), (true, false));
       expect(none.remotes.expand((r) => r.refs), isEmpty);
     });
 

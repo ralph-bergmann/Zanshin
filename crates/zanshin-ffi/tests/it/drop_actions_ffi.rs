@@ -221,7 +221,7 @@ fn outcome_parts(o: &fbs::ActionOutcome<'_>) -> Outcome {
         o.refusal().and_then(|e| e.code()).map(ToOwned::to_owned),
         o.refusal().and_then(|e| e.context()).map(ToOwned::to_owned),
         o.combined_description_needed(),
-        o.allow_backwards_needed(),
+        o.moves_backwards(),
     )
 }
 

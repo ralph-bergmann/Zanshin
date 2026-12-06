@@ -134,7 +134,7 @@ pub(crate) fn short_prefix_index<'c>(
     repo_dyn: &dyn jj_lib::repo::Repo,
     sink: &mut Warnings,
 ) -> IdPrefixIndex<'c> {
-    match ctx.populate(repo_dyn) {
+    match pollster::block_on(ctx.populate(repo_dyn)) {
         Ok(index) => index,
         Err(e) => {
             let mut lines = vec![

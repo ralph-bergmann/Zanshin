@@ -245,7 +245,7 @@ final class ActionOutcome {
     required this.status,
     required this.refusal,
     required this.combinedDescriptionNeeded,
-    required this.allowBackwardsNeeded,
+    required this.movesBackwards,
   });
 
   /// Whether the verb would run.
@@ -259,9 +259,9 @@ final class ActionOutcome {
   /// `RepoHandle.squashPlan` for the text.
   final bool combinedDescriptionNeeded;
 
-  /// A bookmark row: the move is not a fast-forward (the CLI's
-  /// `--allow-backwards`).
-  final bool allowBackwardsNeeded;
+  /// A bookmark row: the move is not a fast-forward, so jj moves the bookmark
+  /// and warns `jj.bookmark_moved_backwards`.
+  final bool movesBackwards;
 }
 
 /// One row of [DropActions] (mirrors `zanshin_jj::DropAction`).
@@ -395,7 +395,7 @@ ActionOutcome _outcome(fbs.ActionOutcome? outcome) {
             decodeErrorHintsInternal(refusal),
           ),
     combinedDescriptionNeeded: outcome.combinedDescriptionNeeded,
-    allowBackwardsNeeded: outcome.allowBackwardsNeeded,
+    movesBackwards: outcome.movesBackwards,
   );
 }
 

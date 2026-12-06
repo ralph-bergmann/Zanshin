@@ -206,14 +206,12 @@ void main() {
         fbs.BookmarkMoveRequestObjectBuilder(
           kind: fbs.RequestKind.BookmarkMove,
           names: ['b', 'a'],
-          allowBackwards: true,
         ).toBytes(),
       );
       expect(req.kind, fbs.RequestKind.BookmarkMove);
       expect(req.names, ['b', 'a']);
       expect(req.from, isNull, reason: 'absent = no --from');
       expect(req.to, isNull, reason: 'null-for-absence: absent means `@`');
-      expect(req.allowBackwards, isTrue);
 
       final withFrom = fbs.BookmarkMoveRequest(
         fbs.BookmarkMoveRequestObjectBuilder(
@@ -224,7 +222,6 @@ void main() {
       );
       expect(withFrom.from, ['@-', 'main']);
       expect(withFrom.to, 'qpvuntsm');
-      expect(withFrom.allowBackwards, isFalse);
     });
 
     test('BookmarkAdvanceRequest: absent names and to apply the config defaults', () {
@@ -299,17 +296,15 @@ void main() {
       expect(req.kind, fbs.RequestKind.BookmarkSet);
       expect(req.names, ['b', 'a']);
       expect(req.revision, isNull, reason: 'null-for-absence: absent means `@`');
-      expect(req.allowBackwards, isFalse);
 
       final full = fbs.BookmarkSetRequest(
         fbs.BookmarkSetRequestObjectBuilder(
           kind: fbs.RequestKind.BookmarkSet,
           names: ['a'],
           revision: 'qpvuntsm',
-          allowBackwards: true,
         ).toBytes(),
       );
-      expect((full.revision, full.allowBackwards), ('qpvuntsm', true));
+      expect(full.revision, 'qpvuntsm');
     });
 
     test('BookmarkForgetRequest carries the patterns and include_remotes', () {
@@ -384,21 +379,24 @@ void main() {
   });
 
   group('a refusal with hints travels through the shipped MutationResult decoder', () {
-    test('the backwards refusal keeps its hint', () {
+    test('the bad default-target refusal of advance keeps its hint', () {
+      const hint = '`revsets.bookmark-advance-to` controls the default target.';
       final Uint8List bytes = fbs.EnvelopeObjectBuilder(
         ok: false,
         error: fbs.FfiErrorObjectBuilder(
-          code: 'jj.invalid_input',
-          context: 'Refusing to move bookmark backwards or sideways: feature',
-          hints: ['Use --allow-backwards to allow it.'],
+          code: 'jj.revset_resolution_error',
+          context: 'Revision `nope` doesn\'t exist',
+          hints: [hint],
         ),
       ).toBytes();
       expect(
         () => decodeMutationResultEnvelope(bytes),
         throwsA(
-          isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.invalid_input').having((e) => e.hints, 'hints', [
-            'Use --allow-backwards to allow it.',
-          ]),
+          isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.revset_resolution_error').having(
+            (e) => e.hints,
+            'hints',
+            [hint],
+          ),
         ),
       );
     });

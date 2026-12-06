@@ -241,7 +241,7 @@ pub fn test_settings() -> UserSettings {
 #[must_use = "the new commit id is what the re-derive assertions compare against"]
 pub fn add_commit_off_root(workspace_root: &Path, description: &str) -> String {
     let (_workspace, repo) = load(workspace_root);
-    let root_commit = repo.store().root_commit();
+    let root_commit = pollster::block_on(repo.store().root_commit());
     let root_id = root_commit.id().clone();
 
     let mut tx = repo.start_transaction();
@@ -268,7 +268,7 @@ pub fn add_commit_off_root(workspace_root: &Path, description: &str) -> String {
 #[must_use = "the operation and commit ids are what the at_operation() assertions use"]
 pub fn add_unpublished_op(workspace_root: &Path, description: &str) -> (String, Vec<String>) {
     let (_workspace, repo) = load(workspace_root);
-    let root_commit = repo.store().root_commit();
+    let root_commit = pollster::block_on(repo.store().root_commit());
     let root_id = root_commit.id().clone();
 
     let mut tx = repo.start_transaction();
@@ -326,7 +326,7 @@ pub fn build_changed_path_index(root: &Path) {
 pub fn load_workspace(
     settings: &jj_lib::settings::UserSettings,
     workspace_root: &Path,
-    store_factories: &jj_lib::repo::StoreFactories,
+    store_factories: &jj_lib::store_factories::StoreFactories,
     working_copy_factories: &jj_lib::workspace::WorkingCopyFactories,
 ) -> Result<Workspace, jj_lib::workspace::WorkspaceLoadError> {
     jj_lib::workspace::DefaultWorkspaceLoaderFactory
@@ -523,12 +523,14 @@ pub fn describe_commit(workspace_root: &Path, commit_id_hex: &str, description: 
     let commit = repo.store().get_commit(&commit_id(commit_id_hex)).unwrap();
 
     let mut tx = repo.start_transaction();
-    let rewritten = pollster::block_on(
+    let rewritten = pollster::block_on(async {
         tx.repo_mut()
             .rewrite_commit(&commit)
+            .await
             .set_description(description)
-            .write(),
-    )
+            .write()
+            .await
+    })
     .unwrap();
     pollster::block_on(tx.repo_mut().rebase_descendants()).unwrap();
     pollster::block_on(tx.commit("test: describe")).unwrap();
@@ -554,7 +556,8 @@ pub fn rewrite_commit_files(workspace_root: &Path, commit_id_hex: &str, files: &
     let tree = multi_file_tree(&store, files);
 
     let mut tx = repo.start_transaction();
-    let rewritten = pollster::block_on(tx.repo_mut().rewrite_commit(&commit).set_tree(tree).write()).unwrap();
+    let rewritten =
+        pollster::block_on(async { tx.repo_mut().rewrite_commit(&commit).await.set_tree(tree).write().await }).unwrap();
     pollster::block_on(tx.repo_mut().rebase_descendants()).unwrap();
     pollster::block_on(tx.commit("test: rewrite commit files")).unwrap();
     rewritten.id().hex()

@@ -1078,7 +1078,7 @@ mod tests {
             let base = crate::snapshot::load_head(repo.workspace()).expect("head");
             for side in ["left", "right"] {
                 let mut tx = start_repo_transaction(&base, &workspace_name);
-                let tree = base.store().root_commit().tree();
+                let tree = pollster::block_on(base.store().root_commit()).tree();
                 pollster::block_on(
                     tx.repo_mut()
                         .new_commit(vec![base.store().root_commit_id().clone()], tree)

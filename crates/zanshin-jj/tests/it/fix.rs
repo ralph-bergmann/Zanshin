@@ -207,7 +207,7 @@ fn tools_see_path_root_and_the_changed_line_ranges() {
 /// and `fix` runs with the migrated `line-range-args`.
 #[test]
 fn a_deprecated_line_range_arg_warns_on_any_verb_and_is_migrated() {
-    let deprecated = "Deprecated repo-level config: fix.tools.t.line-range-arg is updated to \
+    let deprecated = "Deprecated repo-level config: replace fix.tools.t.line-range-arg with \
                       fix.tools.t.line-range-args = [\"--l=$first\"]";
     let mut fx = configured(
         "[fix.tools.t]\ncommand = ['sh', '-c', 'cat; echo \"$@\"', 'sh']\npatterns = ['a.txt']\n\

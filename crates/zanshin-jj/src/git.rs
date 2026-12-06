@@ -217,7 +217,8 @@ fn map_import_err(e: GitImportError) -> MutateError {
         | GitImportError::Backend(_)
         | GitImportError::Index(_)
         | GitImportError::RevsetEvaluation(_)
-        | GitImportError::Git(_)) => MutateError::Backend(flatten_chain(&other)),
+        | GitImportError::Git(_)
+        | GitImportError::GitRepoAtWorkdir(_)) => MutateError::Backend(flatten_chain(&other)),
     }
 }
 
@@ -741,11 +742,11 @@ mod tests {
         use jj_lib::git::{GitExportError, GitImportError};
 
         assert!(matches!(
-            map_import_err(GitImportError::Git("no such object".into())),
+            map_import_err(GitImportError::Git(gix::Error::from_error(std::io::Error::other("no such object")))),
             MutateError::Backend(reason) if reason.contains("no such object")
         ));
         assert!(matches!(
-            map_export_err(GitExportError::Git("ref lock failed".into())),
+            map_export_err(GitExportError::Git(gix::Error::from_error(std::io::Error::other("ref lock failed")))),
             MutateError::Backend(reason) if reason.contains("ref lock failed")
         ));
     }

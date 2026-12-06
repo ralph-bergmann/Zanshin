@@ -2045,7 +2045,7 @@ void main() {
         matching: editable,
       );
 
-      await tester.enterText(url, 'plain');
+      await tester.enterText(url, 'git@github.com:');
       await tester.pump();
       expect(tester.widget<EditableText>(destination).controller.text, isEmpty);
       expect(tester.widget<ZsButton>(find.widgetWithText(ZsButton, 'Clone')).onPressed, isNull);

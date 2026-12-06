@@ -36,7 +36,8 @@ pub enum WarningKind {
     /// `@` was inside the immutable set, so a new `@` was created on top of it — the snapshot's
     /// "is immutable" (`cli_util.rs:2156-2160`) or the finish's "became immutable" (`:2385-2389`).
     WorkingCopyImmutable,
-    /// A colocated snapshot found top-level `.jjconflict*` entries (`cli_util.rs:2253-2257`).
+    /// A colocated snapshot found a `.jjconflict-side-0` directory in a conflict-free tree
+    /// (`cli_util.rs:1941-1948` @ v0.48.0).
     JjconflictFilesPresent,
     /// Git HEAD could not be moved to `@`'s parent (`try_reset_git_head`, `cli_util.rs:2748`).
     GitHeadUpdateFailed,
@@ -76,6 +77,10 @@ pub enum WarningKind {
     RemoteUrlDuplicate,
     /// A bookmark was created on an empty, undescribed revision (`bookmark/create.rs:84-86`).
     BookmarkTargetEmpty,
+    /// `bookmark move` or `bookmark set` moved bookmarks backwards or sideways — "Moving bookmarks
+    /// backwards or sideways: {names}" (`bookmark/move.rs:124-136`, `bookmark/set.rs:85-95` @
+    /// v0.48.0), before [`Self::BookmarkTargetEmpty`].
+    BookmarkMovedBackwards,
     /// Exact names given to `bookmark delete`, `move` or `advance` that match no local bookmark
     /// (`warn_unmatched_local_bookmarks`, `bookmark/mod.rs:185-203`), or to `bookmark list` that
     /// match no local or remote bookmark (`warn_unmatched_local_or_remote_bookmarks`,

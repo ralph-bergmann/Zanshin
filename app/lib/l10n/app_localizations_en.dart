@@ -2851,21 +2851,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String moveSheetDirectionTooltip(String flag) {
-    return 'Moving it there needs $flag';
-  }
+  String get moveSheetDirectionTooltip => 'jj moves it there and shows a warning.';
 
   @override
   String moveSheetNowOn(String id, String subject) {
     return 'now on $id $subject';
-  }
-
-  @override
-  String get moveSheetAllowBackwards => 'Allow moving backwards or sideways';
-
-  @override
-  String moveSheetBlocked(String direction) {
-    return 'This move goes $direction: turn on the switch to allow it.';
   }
 
   @override

@@ -1885,8 +1885,8 @@ void main() {
       expect(delete.patterns, <String>['exact:"feat*"', 'exact:"v[1]"', 'exact:"what?"', 'main']);
       expect(delete.command, 'jj bookmark delete \'exact:"feat*"\' \'exact:"v[1]"\' \'exact:"what?"\' main');
       expect(
-        const GraphBookmarkMove(<String>['feat*'], from: <String>['fff'], to: 'kkk', allowBackwards: true).command,
-        'jj bookmark move \'exact:"feat*"\' --from fff --to kkk --allow-backwards',
+        const GraphBookmarkMove(<String>['feat*'], from: <String>['fff'], to: 'kkk').command,
+        'jj bookmark move \'exact:"feat*"\' --from fff --to kkk',
       );
       expect(const GraphBookmarkMove(<String>['main']).command, 'jj bookmark move main');
       // jj-core's is_glob_char also counts `]`, `{`, `}`: `{a,b}` bare would delete `a` and `b`.

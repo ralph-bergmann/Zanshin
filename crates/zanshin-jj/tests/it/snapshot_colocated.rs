@@ -313,12 +313,19 @@ fn an_immutable_at_gets_a_new_commit_and_git_head_follows() {
     );
 }
 
-/// "`.jjconflict` files present": the warning is recorded and the snapshot proceeds.
+/// "`.jjconflict` files present": the warning is recorded and the snapshot proceeds. Since jj
+/// 0.48 the sign is a `.jjconflict-side-0` directory, which every conflict the Git backend writes
+/// has (`cli_util.rs:1941-1948` @ v0.48.0).
 #[test]
 fn a_jjconflict_entry_is_reported_and_the_snapshot_proceeds() {
     let tmp = TempDir::new().expect("tempdir");
     let (root, mut repo) = colocated(&tmp);
-    write(&root, ".jjconflict-base-0", "left behind by a plain git checkout\n");
+    fs::create_dir(root.join(".jjconflict-side-0")).expect("mkdir");
+    write(
+        &root,
+        ".jjconflict-side-0/README.md",
+        "left behind by a plain git checkout\n",
+    );
 
     let report = repo.snapshot().expect("snapshot proceeds");
 
@@ -331,6 +338,49 @@ fn a_jjconflict_entry_is_reported_and_the_snapshot_proceeds() {
          be present in the working copy."
     );
     assert!(report.was_snapshot_taken);
+}
+
+/// A plain file whose name starts with `.jjconflict` is no longer the sign of a written conflict.
+#[test]
+fn a_jjconflict_file_without_the_side_directory_does_not_warn() {
+    let tmp = TempDir::new().expect("tempdir");
+    let (root, mut repo) = colocated(&tmp);
+    write(&root, ".jjconflict-base-0", "a file of the user's\n");
+
+    let report = repo.snapshot().expect("snapshot");
+
+    assert!(report.was_snapshot_taken);
+    assert_eq!(repo.take_warnings(), [], "no warning");
+}
+
+/// A refs import that changes nothing still resets Git HEAD to `@`'s parent, as jj 0.48's
+/// `import_export_git_refs` does (`cli_util.rs:1736-1755` @ v0.48.0): `@` moved in an operation
+/// that left Git HEAD behind is exported by the next verb's precondition.
+#[test]
+fn an_unchanged_refs_import_resets_git_head_to_the_at_parent() {
+    let tmp = TempDir::new().expect("tempdir");
+    let (root, mut repo) = colocated(&tmp);
+    let old_head = git(&["rev-parse", "HEAD"], &root);
+    let (old_at, _) = at(&root);
+    let (workspace, head) = load(&root);
+    let mut tx = head.start_transaction();
+    let root_id = tx.repo().store().root_commit_id().clone();
+    let sibling = pollster::block_on(tx.repo_mut().new_commit(vec![root_id], old_at.tree()).write()).expect("sibling");
+    let new_at = pollster::block_on(
+        tx.repo_mut()
+            .new_commit(vec![sibling.id().clone()], old_at.tree())
+            .write(),
+    )
+    .expect("new @");
+    tx.repo_mut()
+        .set_wc_commit(workspace.workspace_name().to_owned(), new_at.id().clone())
+        .expect("set @");
+    pollster::block_on(tx.commit("test: move @ without Git HEAD")).expect("commit");
+    assert_eq!(git(&["rev-parse", "HEAD"], &root), old_head, "Git HEAD is left behind");
+
+    repo.snapshot().expect("snapshot");
+
+    assert_eq!(git(&["rev-parse", "HEAD"], &root), sibling.id().hex(), "Git HEAD = @-");
 }
 
 /// The pre-verb `import git refs` step warns about a Git ref it cannot read (Story 9.32): a ref

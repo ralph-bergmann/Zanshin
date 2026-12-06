@@ -143,9 +143,9 @@ use jj_lib::config::{
     ConfigValue, StackedConfig,
 };
 use jj_lib::ref_name::RemoteRefSymbolBuf;
-use jj_lib::repo::StoreLoadError;
 use jj_lib::secure_config::{self, SecureConfig, SecureConfigError};
 use jj_lib::settings::UserSettings;
+use jj_lib::store_factories::StoreLoadError;
 use jj_lib::workspace::{Workspace, WorkspaceInitError, WorkspaceLoadError, WorkspaceLoader};
 use rand_chacha::rand_core::SeedableRng as _;
 use rand_chacha::ChaCha20Rng;
@@ -1073,10 +1073,15 @@ pub(crate) fn resolve_raw(
     raw: &StackedConfig,
     command: CliCommand,
 ) -> Result<(StackedConfig, Deprecations), ConfigError> {
+    // `--when.commit-backends`: read from the store's type file, before the repo is loaded, as the
+    // CLI's `ConfigEnv::reset_repo_path` does (`cli/src/config.rs:544-546` @ v0.48.0).
+    let commit_backend_name =
+        workspace.and_then(|paths| jj_lib::store_factories::read_commit_backend_type(paths.repo_path).ok());
     let context = ConfigResolutionContext {
         home_dir: env.home_dir.as_deref(),
         repo_path: workspace.map(|paths| paths.repo_path),
         workspace_path: workspace.map(|paths| paths.workspace_root),
+        commit_backend_name: commit_backend_name.as_deref(),
         command,
         hostname: env.hostname.as_deref().unwrap_or(""),
         environment: &env.environment,
@@ -1175,7 +1180,7 @@ fn line_range_arg_apply(layer: &mut ConfigLayer) -> Result<String, ConfigMigrate
             continue;
         };
         if matches!(layer.look_up_item(new_name), Ok(Some(_))) {
-            messages.push(format!("{old_name} is deleted (superseded by {new_name})"));
+            messages.push(format!("remove {old_name} (ignored because {new_name} is set)"));
             continue;
         }
         let Some(old_value_str) = old_value.as_str() else {
@@ -1186,7 +1191,7 @@ fn line_range_arg_apply(layer: &mut ConfigLayer) -> Result<String, ConfigMigrate
         };
         layer.set_value(new_name, ConfigValue::from_iter([old_value_str]))?;
         messages.push(format!(
-            "{old_name} is updated to {new_name} = [{}]",
+            "replace {old_name} with {new_name} = [{}]",
             old_value.decorated("", "")
         ));
     }
@@ -1961,6 +1966,17 @@ pub(crate) fn revsets_git_push(config: &StackedConfig) -> Result<String, ConfigE
 /// - [`ConfigError::Load`] — the value is not a string (the key is named).
 pub(crate) fn revsets_bookmark_advance_to(config: &StackedConfig) -> Result<String, ConfigError> {
     config.get("revsets.bookmark-advance-to").map_err(|e| value_error(&e))
+}
+
+/// Reads the effective `revsets.workspace-add` revset TEXT — the CLI's `get_string` in
+/// `jj workspace add` without `--revision` (`workspace/add.rs:154-156` @ v0.48.0). Its default
+/// `"heads(::@ & immutable())"` is jj-cli's own ([`CLI_DEFAULTS`]).
+///
+/// # Errors
+///
+/// - [`ConfigError::Load`] — the value is not a string (the key is named).
+pub(crate) fn revsets_workspace_add(config: &StackedConfig) -> Result<String, ConfigError> {
+    config.get("revsets.workspace-add").map_err(|e| value_error(&e))
 }
 
 /// Reads the effective `revsets.bookmark-advance-from` revset TEXT (Story 9.19) — the CLI's
@@ -3758,7 +3774,7 @@ mod tests {
     fn load_config_fault_digs_out_only_the_git_backends_config_read() {
         use jj_lib::backend::BackendLoadError;
         use jj_lib::config::ConfigGetError;
-        use jj_lib::repo::StoreLoadError;
+        use jj_lib::store_factories::StoreLoadError;
         use jj_lib::working_copy::WorkingCopyStateError;
         use jj_lib::workspace::WorkspaceLoadError;
 
@@ -3791,8 +3807,8 @@ mod tests {
     fn load_config_fault_renders_the_clis_load_failure_text() {
         use jj_lib::backend::BackendLoadError;
         use jj_lib::config::ConfigGetError;
-        use jj_lib::repo::StoreLoadError;
         use jj_lib::signing_factory::SignInitError;
+        use jj_lib::store_factories::StoreLoadError;
         use jj_lib::working_copy::WorkingCopyStateError;
         use jj_lib::workspace::WorkspaceLoadError;
 
@@ -3915,7 +3931,7 @@ mod tests {
     fn a_config_fault_in_a_known_file_carries_the_cli_check_the_config_file_hint() {
         use jj_lib::backend::{BackendInitError, BackendLoadError};
         use jj_lib::config::{ConfigGetError, ConfigLoadError};
-        use jj_lib::repo::StoreLoadError;
+        use jj_lib::store_factories::StoreLoadError;
         use jj_lib::working_copy::WorkingCopyStateError;
         use jj_lib::workspace::{WorkspaceInitError, WorkspaceLoadError};
 
@@ -4999,12 +5015,11 @@ fetch-bookmarks = \"main\"
             [
                 (
                     ConfigSource::User,
-                    "fix.tools.u.line-range-arg is updated to fix.tools.u.line-range-args = [\"--l=$first\"]"
-                        .to_owned()
+                    "replace fix.tools.u.line-range-arg with fix.tools.u.line-range-args = [\"--l=$first\"]".to_owned()
                 ),
                 (
                     ConfigSource::Repo,
-                    "fix.tools.r.line-range-arg is deleted (superseded by fix.tools.r.line-range-args)".to_owned()
+                    "remove fix.tools.r.line-range-arg (ignored because fix.tools.r.line-range-args is set)".to_owned()
                 ),
             ]
         );

@@ -53,8 +53,8 @@ use jj_lib::ref_name::WorkspaceName;
 use jj_lib::repo::{ReadonlyRepo, Repo as _, RepoLoaderError};
 use jj_lib::revset::{RevsetExpression, UserRevsetExpression};
 use jj_lib::rewrite::RebaseOptions;
-use jj_lib::working_copy::{self, LockedWorkingCopy, SnapshotOptions, WorkingCopyFreshness};
-use jj_lib::workspace::Workspace;
+use jj_lib::working_copy::{self, LockedWorkingCopy, SnapshotOptions};
+use jj_lib::workspace::{WorkingCopyFreshness, Workspace};
 
 use crate::git::GitExportFailure;
 use crate::mutate::{self, flatten_chain, MutateError};
@@ -853,8 +853,15 @@ fn commit_snapshot(
         sink.push(WarningKind::WorkingCopyImmutable, warning::WC_IS_IMMUTABLE);
         new_wc_commit
     } else {
-        pollster::block_on(mut_repo.rewrite_commit(wc_commit).set_tree(new_tree.clone()).write())
-            .map_err(|e| backend(&e))?
+        pollster::block_on(async {
+            mut_repo
+                .rewrite_commit(wc_commit)
+                .await
+                .set_tree(new_tree.clone())
+                .write()
+                .await
+        })
+        .map_err(|e| backend(&e))?
     };
     mut_repo
         .set_wc_commit(workspace_name.to_owned(), new_wc_commit.id().clone())
@@ -878,25 +885,25 @@ fn commit_snapshot(
     Ok((repo, num_rebased))
 }
 
-/// Whether `tree` resolves and has a top-level entry whose name starts with `.jjconflict` —
-/// the CLI's colocated warning condition (`cli_util.rs:2195-2222`). A conflicted tree does not
-/// resolve and never triggers it, exactly as there.
+/// Whether `tree` has no conflict and has a `.jjconflict-side-0` directory, which every conflict
+/// the Git backend writes has — the CLI's colocated warning condition (`cli_util.rs:1941-1948`
+/// @ v0.48.0).
 fn has_jjconflict_entries(tree: &MergedTree) -> Result<bool, PreconditionError> {
-    let trees = pollster::block_on(tree.trees()).map_err(|e| backend(&e))?;
-    Ok(trees.into_resolved().is_ok_and(|resolved| {
-        resolved
-            .entries_non_recursive()
-            .any(|entry| entry.name().as_internal_str().starts_with(".jjconflict"))
-    }))
+    if tree.has_conflict() {
+        return Ok(false);
+    }
+    let side = jj_lib::repo_path::RepoPath::from_internal_string(".jjconflict-side-0").map_err(|e| backend(&e))?;
+    pollster::block_on(tree.has_dir(side)).map_err(|e| backend(&e))
 }
 
-/// Port of `import_export_git_refs` (`cli/src/cli_util.rs:1575-1616` @ v0.47.0): import the Git
+/// Port of `import_export_git_refs` (`cli/src/cli_util.rs:1720-1770` @ v0.48.0): import the Git
 /// refs with `options` (`git.*` plus `remotes.<name>.auto-track-bookmarks`, loaded with the
 /// other knobs before the first step). When that changed anything, rebase the MUTABLE
 /// descendants (immutable set resolved against the BASE repo, `rebase_mutable_descendants`) and
-/// finish the transaction as `import git refs`. When it changed nothing, export jj's refs to Git
-/// (jj #10478) — the failed refs warn `jj.git_export_failed` and land in
-/// [`Precondition::finish`] — and commit `export git refs` only when the export changed the view.
+/// finish the transaction as `import git refs`. When it changed nothing, reset Git HEAD to `@`'s
+/// parent and export jj's refs to Git (jj #10478) — the failed refs warn `jj.git_export_failed`
+/// and land in [`Precondition::finish`] — and commit `export git refs` only when the HEAD reset
+/// or the export changed the view.
 ///
 /// The report's [`Precondition::git_refs`] is set whenever the step runs; its `mutation` names
 /// the `import git refs` or `export git refs` operation, or the step's starting head when neither
@@ -917,6 +924,24 @@ fn import_export_git_refs(
     // `print_git_import_stats_summary`, right after the import (`cli_util.rs:1583`).
     sink.extend(warning::git_import_failed(&stats));
     if !tx.repo().has_changes() {
+        // `cli_util.rs:1736-1755` @ v0.48.0: Git HEAD follows `@` here too, so an `@` that moved
+        // without it is exported.
+        let wc_commit = tx
+            .repo()
+            .view()
+            .get_wc_commit_id(&workspace_name)
+            .map(|id| tx.repo().store().get_commit(id))
+            .transpose()
+            .map_err(|e| backend(&e))?;
+        if let Some(wc_commit) = &wc_commit {
+            mutate::try_reset_git_head(
+                tx.repo_mut(),
+                &workspace_name,
+                workspace.workspace_root(),
+                (Some(wc_commit), wc_commit),
+                sink,
+            )?;
+        }
         mutate::export_refs_into(tx.repo_mut(), facts, sink)?;
         let exported = tx.repo().has_changes();
         let repo = if exported {
@@ -1164,7 +1189,7 @@ mod tests {
         let mut siblings = Vec::new();
         for name in ["left", "right"] {
             let mut tx = super::start_repo_transaction(&base, &workspace_name);
-            let tree = base.store().root_commit().tree();
+            let tree = pollster::block_on(base.store().root_commit()).tree();
             pollster::block_on(
                 tx.repo_mut()
                     .new_commit(vec![base.store().root_commit_id().clone()], tree)
@@ -1213,7 +1238,7 @@ mod tests {
         let workspace_name = repo.workspace().workspace_name().to_owned();
         for side in ["left", "right"] {
             let mut tx = super::start_repo_transaction(&base, &workspace_name);
-            let tree = base.store().root_commit().tree();
+            let tree = pollster::block_on(base.store().root_commit()).tree();
             pollster::block_on(
                 tx.repo_mut()
                     .new_commit(vec![base.store().root_commit_id().clone()], tree)

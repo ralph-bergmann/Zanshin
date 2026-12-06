@@ -185,13 +185,13 @@ pub(crate) fn metaedit(
     pollster::block_on(tx.repo_mut().transform_descendants(commit_ids, async |rewriter| {
         if !targets.contains(rewriter.old_commit().id()) {
             if rewriter.parents_changed() {
-                rewriter.reparent().write().await?;
+                rewriter.reparent().await.write().await?;
             }
             return Ok(());
         }
         let mut rewrite = options.force_rewrite || rewriter.parents_changed();
         let old_author = rewriter.old_commit().author().clone();
-        let mut builder = rewriter.reparent();
+        let mut builder = rewriter.reparent().await;
         let mut new_author = builder.author().clone();
         if let Some((name, email)) = args.author.clone() {
             new_author.name = name;

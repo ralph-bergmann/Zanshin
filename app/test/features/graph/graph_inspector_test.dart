@@ -111,7 +111,7 @@ class _Details implements GraphDetails {
     status: ActionStatus.available,
     refusal: null,
     combinedDescriptionNeeded: false,
-    allowBackwardsNeeded: false,
+    movesBackwards: false,
   );
 
   static const _parents = <String, List<String>>{
@@ -882,7 +882,7 @@ void main() {
       status: ActionStatus.refused,
       refusal: ActionRefusal('jj.immutable', 'Commit gggggggg is immutable'),
       combinedDescriptionNeeded: false,
-      allowBackwardsNeeded: false,
+      movesBackwards: false,
     );
     await pump(tester);
     final ZsMenuItem squash = _squashRow(tester, 'inspector-squash');
@@ -913,7 +913,7 @@ void main() {
         status: ActionStatus.refused,
         refusal: ActionRefusal('jj.invalid_input', 'Cannot squash merge commits without a specified destination'),
         combinedDescriptionNeeded: false,
-        allowBackwardsNeeded: false,
+        movesBackwards: false,
       );
       await pump(tester);
       await tester.tap(_part('inspector-squash-button'), warnIfMissed: false);
@@ -930,13 +930,13 @@ void main() {
           status: ActionStatus.refused,
           refusal: ActionRefusal('jj.invalid_input', 'Cannot squash merge commits without a specified destination'),
           combinedDescriptionNeeded: false,
-          allowBackwardsNeeded: false,
+          movesBackwards: false,
         )
         ..absorb = const ActionOutcome(
           status: ActionStatus.noOp,
           refusal: null,
           combinedDescriptionNeeded: false,
-          allowBackwardsNeeded: false,
+          movesBackwards: false,
         );
       await pump(tester);
       expect(tester.widget<ZsSplitButton>(_squashMenu).menuDisabledReason, isNotNull);
@@ -954,7 +954,7 @@ void main() {
         status: ActionStatus.noOp,
         refusal: null,
         combinedDescriptionNeeded: false,
-        allowBackwardsNeeded: false,
+        movesBackwards: false,
       );
       await pump(tester);
       final ZsMenuItem absorb = _squashRow(tester, 'inspector-absorb');
@@ -975,7 +975,7 @@ void main() {
         status: ActionStatus.refused,
         refusal: ActionRefusal('jj.change_not_found', 'Revision `mmmmmmmm` doesn\'t exist'),
         combinedDescriptionNeeded: false,
-        allowBackwardsNeeded: false,
+        movesBackwards: false,
       );
       await pump(tester);
       final ZsMenuItem absorb = _squashRow(tester, 'inspector-absorb');

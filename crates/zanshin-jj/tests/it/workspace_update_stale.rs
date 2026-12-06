@@ -83,7 +83,7 @@ pub(crate) fn two_workspaces(colocated: bool, config: &str) -> (Fx, Repo) {
     fs::write(root.join("f.txt"), "f").expect("write");
     let _ = repo.status().expect("record f.txt");
     let ws2 = repo
-        .workspace_add("../ws2", None, &[], &[], None, SparseInheritance::Copy)
+        .workspace_add("../ws2", None, &["@-".to_owned()], &[], None, SparseInheritance::Copy)
         .expect("add ws2")
         .workspace_root;
     (Fx { _tmp: tmp, root, ws2 }, repo)
@@ -146,13 +146,15 @@ fn reparent_default_at(fx: &Fx) -> String {
             .get_commit(&jj_lib::backend::CommitId::try_from_hex(&new_parent).expect("hex"))
             .expect("parent");
         let mut tx = head.start_transaction();
-        pollster::block_on(
+        pollster::block_on(async {
             tx.repo_mut()
                 .rewrite_commit(&at)
+                .await
                 .set_parents(vec![parent.id().clone()])
                 .set_tree(parent.tree())
-                .write(),
-        )
+                .write()
+                .await
+        })
         .expect("reparent @");
         pollster::block_on(tx.repo_mut().rebase_descendants()).expect("rebase");
         pollster::block_on(tx.commit("test: reparent default@")).expect("commit");
@@ -172,7 +174,15 @@ fn conflict_default_at(fx: &Fx) {
         .get_commit(&jj_lib::backend::CommitId::try_from_hex(&merge).expect("hex"))
         .expect("merge");
     let mut tx = head.start_transaction();
-    pollster::block_on(tx.repo_mut().rewrite_commit(&at).set_tree(merge.tree()).write()).expect("conflict @");
+    pollster::block_on(async {
+        tx.repo_mut()
+            .rewrite_commit(&at)
+            .await
+            .set_tree(merge.tree())
+            .write()
+            .await
+    })
+    .expect("conflict @");
     pollster::block_on(tx.repo_mut().rebase_descendants()).expect("rebase");
     pollster::block_on(tx.commit("test: conflict default@")).expect("commit");
 }
@@ -250,7 +260,15 @@ fn a_working_copy_at_a_sibling_operation_is_updated() {
         let (mut workspace, repo) = load(&fx.root);
         let at = default_at(&fx.root);
         let mut tx = repo.start_transaction();
-        pollster::block_on(tx.repo_mut().rewrite_commit(&at).set_description("unpublished").write()).expect("describe");
+        pollster::block_on(async {
+            tx.repo_mut()
+                .rewrite_commit(&at)
+                .await
+                .set_description("unpublished")
+                .write()
+                .await
+        })
+        .expect("describe");
         pollster::block_on(tx.repo_mut().rebase_descendants()).expect("rebase");
         let unpublished = pollster::block_on(tx.write("test: unpublished"))
             .expect("write")

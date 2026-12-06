@@ -136,14 +136,31 @@ fn add(repo: &mut Repo, destination: &str) -> Result<zanshin_jj::WorkspaceAddRes
     repo.workspace_add(destination, None, &[], &[], None, SparseInheritance::Copy)
 }
 
-#[test]
-fn add_default_creates_a_sibling_workspace_on_ats_parents() {
-    let fx = init(Some(Backend::Git), "");
-    let mut repo = Repo::open(&fx.root).expect("open");
-    fs::write(fx.root.join("p.txt"), "p").expect("write");
+/// `immutable_heads()` is the bookmark `trunk` while it exists.
+const TRUNK_IMMUTABLE: &str = "[revset-aliases]\n\"immutable_heads()\" = \"present(trunk)\"\n";
+
+/// `p` (with `p.txt`, bookmarked `trunk`) → `m` (with `m.txt`) → `@`; returns `(p, m)`.
+fn trunk_mutable_at(repo: &mut Repo, root: &Path) -> (jj_lib::commit::Commit, jj_lib::commit::Commit) {
+    fs::write(root.join("p.txt"), "p").expect("write");
     let _ = repo.snapshot().expect("snapshot");
-    let p = wc_of(&fx.root, "default");
+    let p = wc_of(root, "default");
+    repo.bookmark_create(&["trunk".to_owned()], Some(&change_id(&p)))
+        .expect("bookmark trunk");
     repo.new_change(&[change_id(&p)], &[], &[]).expect("new");
+    fs::write(root.join("m.txt"), "m").expect("write");
+    let _ = repo.snapshot().expect("snapshot");
+    let m = wc_of(root, "default");
+    repo.new_change(&[change_id(&m)], &[], &[]).expect("new");
+    (p, m)
+}
+
+/// jj 0.48's default parents, `revsets.workspace-add` = `heads(::@ & immutable())`: the new `@`
+/// goes onto the closest immutable ancestor of `@`, not onto `@`'s mutable parent.
+#[test]
+fn add_default_creates_a_sibling_workspace_on_the_closest_immutable_ancestor() {
+    let fx = init(Some(Backend::Git), TRUNK_IMMUTABLE);
+    let mut repo = Repo::open(&fx.root).expect("open");
+    let (p, _m) = trunk_mutable_at(&mut repo, &fx.root);
 
     let result = add(&mut repo, "../ws2").expect("add");
 
@@ -159,6 +176,7 @@ fn add_default_creates_a_sibling_workspace_on_ats_parents() {
     assert_eq!(ws2_at.parent_ids(), [p.id().clone()]);
     assert_eq!(ws2_at.description(), "");
     assert_eq!(fs::read_to_string(ws2.join("p.txt")).expect("checked out"), "p");
+    assert!(!ws2.join("m.txt").exists(), "the mutable `m` is not below the new @");
     assert!(ws2.join(".jj").join("repo").is_file(), "`.jj/repo` is a file");
     assert_eq!(sparse_of(&ws2), sparse_of(&fx.root), "sparse patterns copied");
     assert_eq!(result.workspace_name, "ws2");
@@ -185,19 +203,38 @@ fn add_default_creates_a_sibling_workspace_on_ats_parents() {
     assert_eq!(fs::canonicalize(recorded).expect("recorded root exists"), ws2);
 }
 
-/// Without an `@` in the current workspace (forgotten through jj-lib, as `status.rs`'s
-/// `remove_working_copy`), the new `@` goes onto the root — the CLI's `else { vec![root_commit] }`
-/// (`cli/src/commands/workspace/add.rs` @ v0.46.0).
+/// `revsets.workspace-add = "@-"` restores the pre-0.48 parents: `@`'s mutable parent.
 #[test]
-fn a_workspace_without_at_adds_on_the_root() {
+fn add_without_revisions_uses_revsets_workspace_add() {
+    let fx = init(
+        Some(Backend::Git),
+        &format!("{TRUNK_IMMUTABLE}[revsets]\nworkspace-add = \"@-\"\n"),
+    );
+    let mut repo = Repo::open(&fx.root).expect("open");
+    let (_p, m) = trunk_mutable_at(&mut repo, &fx.root);
+
+    add(&mut repo, "../ws2").expect("add");
+
+    assert_eq!(wc_of(&fx.root, "ws2").parent_ids(), [m.id().clone()]);
+    assert!(fx.sibling("ws2").join("m.txt").is_file());
+}
+
+/// The hint jj 0.48 adds to every failure of the default parents (`add.rs:159-160`).
+const REVISION_HINT: &str = "Use `--revision` to specify parent revisions.";
+
+/// The default parents refuse — nothing created, no operation — with [`REVISION_HINT`] last.
+fn assert_default_parents_refused(fx: &Fx, err: &MutateError) {
+    assert_eq!(err.hints().last().map(String::as_str), Some(REVISION_HINT), "{err:?}");
+    assert!(!fx.sibling("ws2").exists(), "nothing is created");
+    assert_ne!(descriptions(&fx.root)[0], "add workspace 'ws2'", "no operation");
+}
+
+/// Without an `@` in the current workspace (forgotten through jj-lib, as `status.rs`'s
+/// `remove_working_copy`), the default `heads(::@ & immutable())` does not resolve: jj 0.48
+/// refuses where 0.47 fell back to the root commit.
+#[test]
+fn a_workspace_without_at_refuses_the_default_parents() {
     let fx = init(Some(Backend::Git), "");
-    {
-        let mut repo = Repo::open(&fx.root).expect("open");
-        fs::write(fx.root.join("p.txt"), "p").expect("write");
-        let _ = repo.snapshot().expect("snapshot");
-        let p = wc_of(&fx.root, "default");
-        repo.new_change(&[change_id(&p)], &[], &[]).expect("new");
-    }
     let (workspace, head) = load(&fx.root);
     let mut tx = head.start_transaction();
     pollster::block_on(tx.repo_mut().remove_workspace(workspace.workspace_name())).expect("remove @");
@@ -205,22 +242,33 @@ fn a_workspace_without_at_adds_on_the_root() {
     pollster::block_on(tx.commit("test: remove working-copy commit")).expect("commit");
 
     let mut repo = Repo::open(&fx.root).expect("reopen");
-    add(&mut repo, "../ws2").expect("add");
+    let err = add(&mut repo, "../ws2").expect_err("no @");
 
-    let (_workspace, head) = load(&fx.root);
-    assert_eq!(
-        wc_of(&fx.root, "ws2").parent_ids(),
-        [head.store().root_commit_id().clone()]
+    assert!(matches!(err, MutateError::RevsetResolutionError { .. }), "{err:?}");
+    assert_default_parents_refused(&fx, &err);
+}
+
+/// A `revsets.workspace-add` that does not parse, or resolves to nothing, refuses with the hint.
+#[test]
+fn a_bad_or_empty_revsets_workspace_add_refuses_with_the_hint() {
+    let fx = init(Some(Backend::Git), "[revsets]\nworkspace-add = \"(\"\n");
+    let mut repo = Repo::open(&fx.root).expect("open");
+    let err = add(&mut repo, "../ws2").expect_err("parse");
+    assert!(matches!(err, MutateError::RevsetParseError { .. }), "{err:?}");
+    assert_default_parents_refused(&fx, &err);
+
+    fs::write(
+        fx.root.join(".jj").join("repo").join("config.toml"),
+        "[revsets]\nworkspace-add = \"none()\"\n",
+    )
+    .expect("repo config");
+    let mut repo = Repo::open(&fx.root).expect("reopen");
+    let err = add(&mut repo, "../ws2").expect_err("empty");
+    assert!(
+        matches!(&err, MutateError::InvalidInput { reason, .. } if reason == "Empty revision set"),
+        "{err:?}"
     );
-    assert!(!fx.sibling("ws2").join("p.txt").exists(), "p.txt absent in ws2");
-    assert_eq!(
-        &descriptions(&fx.root)[..3],
-        [
-            "create initial working-copy commit in workspace ws2",
-            "add workspace 'ws2'",
-            "test: remove working-copy commit"
-        ]
-    );
+    assert_default_parents_refused(&fx, &err);
 }
 
 /// `revisions` are evaluated in the CURRENT workspace's context: `@` is this workspace's `@`.
@@ -420,7 +468,9 @@ fn a_colocated_repo_gets_a_git_worktree_by_default() {
     let mut repo = Repo::open(&fx.root).expect("open");
     let parent = wc_of(&fx.root, "default").parent_ids()[0].hex();
 
-    let result = add(&mut repo, "../ws2").expect("add");
+    let result = repo
+        .workspace_add("../ws2", None, &["@-".to_owned()], &[], None, SparseInheritance::Copy)
+        .expect("add");
 
     let ws2 = fx.sibling("ws2");
     assert!(result.git_worktree_created);
@@ -568,7 +618,9 @@ fn a_colocated_workspace_on_root_gets_an_unborn_head() {
 /// an unresolvable `immutable_heads()` alias refuses `Config` AFTER jj-lib's "add workspace"
 /// operation: the workspace exists on jj-lib's initial `@` and no second operation is written.
 /// The CLI's resulting state was read from the v0.46.0 source and checked by hand against the
-/// pinned `jj` when this was written; no oracle scenario covers it.
+/// pinned `jj` when this was written; no oracle scenario covers it. Since jj 0.48 the default
+/// parents resolve `immutable()` first, so the alias refuses there, before anything exists; an
+/// explicit `-r @-` reaches the finish.
 #[test]
 fn an_unresolvable_alias_refuses_after_the_workspace_exists() {
     let fx = init(
@@ -577,7 +629,12 @@ fn an_unresolvable_alias_refuses_after_the_workspace_exists() {
     );
     let mut repo = Repo::open(&fx.root).expect("open");
 
-    let err = add(&mut repo, "../ws2").expect_err("unresolvable");
+    let err = add(&mut repo, "../ws2").expect_err("the default parents do not resolve");
+    assert_default_parents_refused(&fx, &err);
+
+    let err = repo
+        .workspace_add("../ws2", None, &["@-".to_owned()], &[], None, SparseInheritance::Copy)
+        .expect_err("unresolvable");
 
     assert!(matches!(err, MutateError::Config { .. }), "{err:?}");
     assert!(

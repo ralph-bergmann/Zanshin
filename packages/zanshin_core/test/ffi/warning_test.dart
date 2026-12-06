@@ -101,6 +101,7 @@ void main() {
         'jj.short_prefixes_failed',
         'jj.remote_url_duplicate',
         'jj.bookmark_target_empty',
+        'jj.bookmark_moved_backwards',
         'jj.bookmark_names_unmatched',
         'jj.bookmark_auto_track_existing',
         'jj.bookmark_rename_remote_exists',
@@ -169,7 +170,7 @@ void main() {
         'jj.resolve_conflicts_remain',
         'env.login_shell_unresolved',
       ]);
-      expect(ZanshinWarningCode.values.toSet(), hasLength(84), reason: 'no code is registered twice');
+      expect(ZanshinWarningCode.values.toSet(), hasLength(85), reason: 'no code is registered twice');
     });
   });
 

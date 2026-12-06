@@ -528,7 +528,7 @@ fn a_deprecated_user_key_warns_on_config_gc() {
     fs::write(&user, "fix.tools.t.line-range-arg = \"--l\"\n").expect("user config");
     // SAFETY: this test runs alone in its own process (`own_process!`).
     unsafe { env::set_var("JJ_CONFIG", &user) };
-    let deprecated = "Deprecated user-level config: fix.tools.t.line-range-arg is updated to \
+    let deprecated = "Deprecated user-level config: replace fix.tools.t.line-range-arg with \
                       fix.tools.t.line-range-args = [\"--l\"]";
     let messages = |warnings: &[zanshin_jj::Warning]| -> Vec<(WarningKind, String)> {
         warnings.iter().map(|w| (w.kind, w.message.clone())).collect()
@@ -568,7 +568,7 @@ fn a_deprecated_line_range_arg_warns_on_the_config_verbs() {
         .collect();
     assert_eq!(
         deprecated,
-        ["Deprecated repo-level config: fix.tools.t.line-range-arg is updated to fix.tools.t.line-range-args = [\"--l\"]"],
+        ["Deprecated repo-level config: replace fix.tools.t.line-range-arg with fix.tools.t.line-range-args = [\"--l\"]"],
         "{:?}",
         got.warnings
     );
@@ -587,7 +587,7 @@ fn a_deprecated_user_key_warns_on_both_config_edit_halves() {
     unsafe { env::set_var("JJ_CONFIG", &user) };
     let deprecated = [(
         WarningKind::ConfigDeprecated,
-        "Deprecated user-level config: fix.tools.t.line-range-arg is updated to \
+        "Deprecated user-level config: replace fix.tools.t.line-range-arg with \
          fix.tools.t.line-range-args = [\"--l\"]"
             .to_owned(),
     )];

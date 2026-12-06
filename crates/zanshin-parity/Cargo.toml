@@ -25,6 +25,7 @@ jj-cli = { workspace = true }
 # WHY: the crates jj-lib and jj-cli are split into, named only so their exact workspace pins
 # apply: jj asks for them with a caret range, and the oracle must run the CLI at the jj-lib pin.
 # `tests/oracle/main.rs` checks that every `jj-*` crate in Cargo.lock is pinned here.
+jj-config = { workspace = true }
 jj-core = { workspace = true }
 jj-core-proc-macros = { workspace = true }
 jj-default-index = { workspace = true }
@@ -32,6 +33,9 @@ jj-dsl = { workspace = true }
 jj-frontend = { workspace = true }
 jj-git-backend = { workspace = true }
 jj-local-util = { workspace = true }
+jj-local-working-copy = { workspace = true }
+jj-simple-stores = { workspace = true }
+jj-working-copy = { workspace = true }
 
 [dev-dependencies]
 # WHY: the oracle reads both repos' state through jj-lib directly (ids → labels), drives

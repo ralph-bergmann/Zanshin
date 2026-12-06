@@ -396,8 +396,15 @@ pub(crate) fn resolve(
     guard_rewritable(&tx, &templates, std::slice::from_ref(commit.id()))?;
 
     let new_tree = pollster::block_on(resolved_tree(&tree, &conflicts, &options.tool))?;
-    let new_commit =
-        pollster::block_on(tx.repo_mut().rewrite_commit(&commit).set_tree(new_tree).write()).map_err(be)?;
+    let new_commit = pollster::block_on(async {
+        tx.repo_mut()
+            .rewrite_commit(&commit)
+            .await
+            .set_tree(new_tree)
+            .write()
+            .await
+    })
+    .map_err(be)?;
     // A descendant pass MUST precede the commit (see `restore`).
     pollster::block_on(tx.repo_mut().rebase_descendants()).map_err(be)?;
     let finish = finish_verb(

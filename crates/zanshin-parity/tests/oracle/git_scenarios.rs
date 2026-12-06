@@ -69,6 +69,14 @@ const SOURCE: &[Prep] = &[
     Prep::Git(&["-C", "src", "branch", "other"]),
 ];
 
+/// [`SOURCE`] in the SHA-256 object format.
+const SOURCE_SHA256: &[Prep] = &[
+    Prep::Git(&["init", "-q", "-b", "main", "--object-format=sha256", "src"]),
+    Prep::Write("src/a.txt", "a\n"),
+    Prep::Git(&["-C", "src", "add", "."]),
+    Prep::Git(&["-C", "src", "commit", "-q", "-m", "A"]),
+];
+
 /// A Git repository in the temp dir itself, with one commit `A` on `main`.
 const GIT_HERE: &[Prep] = &[
     Prep::Git(&["init", "-q", "-b", "main"]),
@@ -282,6 +290,30 @@ pub const CREATION_SCENARIOS: &[CreationScenario] = &[
         cli: &["git", "init", "--colocate"],
         zanshin: |dir| zanshin_jj::convert_colocated(dir),
         user_config: Some(BROKEN_AUTO_TRACK),
+    },
+    // A SHA-256 remote: the first SHA-1 clone meets the other object format, so the clone
+    // retries with SHA-256 (`clone.rs:277-290` @ v0.48.0).
+    CreationScenario {
+        id: "clone_sha256_remote",
+        prep: SOURCE_SHA256,
+        target: "dest",
+        cli: &["git", "clone", "src", "dest"],
+        zanshin: |dir| clone(&clone_options(dir, "src")),
+        user_config: None,
+    },
+    // An explicit `--object-hash sha1` does not retry: refused, the destination removed.
+    CreationScenario {
+        id: "clone_sha256_remote_explicit_sha1_refused",
+        prep: SOURCE_SHA256,
+        target: "dest",
+        cli: &["git", "clone", "src", "dest", "--object-hash", "sha1"],
+        zanshin: |dir| {
+            clone(&zanshin_jj::CloneOptions {
+                object_hash: Some(zanshin_jj::ObjectHash::Sha1),
+                ..clone_options(dir, "src")
+            })
+        },
+        user_config: None,
     },
     // ── Story 9.57 closing run: the clone's finish refuses an unresolvable alias ──
     // The first finish with changes (`add git remote origin`) refuses `Config error` inside the
@@ -812,10 +844,8 @@ pub fn push_scenarios() -> Vec<Scenario> {
             },
             |_| strings(&["git", "push", "--remote", "*", "--all"]),
         ),
-        // As above without `c-mark`: nothing is left for `up`, yet the CLI still runs
-        // `git push` for it with no refspecs (`push.rs:588-615` has no empty check), which git
-        // fails ("You are not currently on a branch") — after `origin` already received
-        // `b-mark`, so the push is refused and no operation is written.
+        // As above without `c-mark`: nothing is left for `up`, so the push leaves `up` out
+        // (`push.rs` retains only remotes with updates @ v0.48.0) and `origin` receives `b-mark`.
         push(
             "push_all_one_remote_left_empty",
             &[
@@ -984,6 +1014,46 @@ pub fn push_scenarios() -> Vec<Scenario> {
                     "revset-aliases.'immutable_heads()'",
                     "none()",
                 ]),
+            ],
+            |repo, _, _| push_bookmark(repo),
+            |_| strings(&["git", "push", "-b", "b-mark"]),
+        ),
+        // An immutable commit without a description in the push range refuses the push: the
+        // commit checks cover `immutable()` too (`push.rs` @ v0.48.0).
+        push(
+            "push_immutable_undescribed_refused",
+            &[
+                Step::Git(&["init", "-q", "--bare", "../remote.git"]),
+                Step::Jj(&["git", "remote", "add", "origin", "../remote.git"]),
+                Step::Jj(&["describe", "-r", "b-mark", "-m", ""]),
+                Step::Jj(&[
+                    "config",
+                    "set",
+                    "--repo",
+                    "revset-aliases.'immutable_heads()'",
+                    "b-mark",
+                ]),
+            ],
+            |repo, _, _| push_bookmark(repo),
+            |_| strings(&["git", "push", "-b", "b-mark"]),
+        ),
+        // The same undescribed B already on the remote is not checked again: the checks start
+        // above the remote's heads, so moving `b-mark` on to C pushes.
+        push(
+            "push_immutable_on_remote_pushes",
+            &[
+                Step::Git(&["init", "-q", "--bare", "../remote.git"]),
+                Step::Jj(&["git", "remote", "add", "origin", "../remote.git"]),
+                Step::Jj(&["describe", "-r", "b-mark", "-m", ""]),
+                Step::Jj(&["git", "push", "-b", "b-mark", "--allow-empty-description"]),
+                Step::Jj(&[
+                    "config",
+                    "set",
+                    "--repo",
+                    "revset-aliases.'immutable_heads()'",
+                    "b-mark@origin",
+                ]),
+                Step::Jj(&["bookmark", "move", "b-mark", "--to", "@"]),
             ],
             |repo, _, _| push_bookmark(repo),
             |_| strings(&["git", "push", "-b", "b-mark"]),
@@ -1274,7 +1344,7 @@ pub fn bookmark_tracking_scenarios() -> Vec<Scenario> {
                 ]),
             ],
             |repo, _, _| {
-                let result = repo.bookmark_set(&strings(&["feature"]), None, false);
+                let result = repo.bookmark_set(&strings(&["feature"]), None);
                 crate::compare::zanshin_outcome(repo, &result)
             },
             |_| strings(&["bookmark", "set", "feature"]),
@@ -1289,7 +1359,7 @@ pub fn bookmark_tracking_scenarios() -> Vec<Scenario> {
                 Step::Jj(&["bookmark", "delete", "b-mark"]),
             ],
             |repo, _, s| {
-                let result = repo.bookmark_set(&strings(&["b-mark"]), Some(&s.change("C")), false);
+                let result = repo.bookmark_set(&strings(&["b-mark"]), Some(&s.change("C")));
                 crate::compare::zanshin_outcome(repo, &result)
             },
             |s| strings(&["bookmark", "set", "b-mark", "-r", &s.change_arg("C")]),

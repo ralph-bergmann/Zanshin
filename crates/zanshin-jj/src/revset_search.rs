@@ -266,7 +266,9 @@ pub(crate) fn find_changes(
                 Ok(FoundChange {
                     commit_id: CommitId(commit_id.hex()),
                     change_id: ChangeId(change_id.reverse_hex()),
-                    commit_prefix_len: prefix_len(index.shortest_commit_prefix_len(repo_dyn, commit_id))?,
+                    commit_prefix_len: prefix_len(pollster::block_on(
+                        index.shortest_commit_prefix_len(repo_dyn, commit_id),
+                    ))?,
                     change_prefix_len: prefix_len(pollster::block_on(
                         index.shortest_change_prefix_len(repo_dyn, change_id),
                     ))?,

@@ -287,7 +287,11 @@ mod tests {
         let repo = crate::Repo::open(&fixture.path).expect("open");
         let readonly = pollster::block_on(repo.workspace().load_at_head()).expect("head");
         let tx = crate::op_support::start_repo_transaction(&readonly, repo.workspace().workspace_name());
-        let root = crate::ChangeId(readonly.store().root_commit().change_id().reverse_hex());
+        let root = crate::ChangeId(
+            pollster::block_on(readonly.store().root_commit())
+                .change_id()
+                .reverse_hex(),
+        );
         let onto = [root];
         let location = LocationArgs {
             onto: &onto,
@@ -317,7 +321,11 @@ mod tests {
         let fixture = test_helpers::extract_fixture("tiny-3-commits").expect("fixture");
         let mut repo = crate::Repo::open(&fixture.path).expect("open");
         let readonly = pollster::block_on(repo.workspace().load_at_head()).expect("head");
-        let root = crate::ChangeId(readonly.store().root_commit().change_id().reverse_hex());
+        let root = crate::ChangeId(
+            pollster::block_on(readonly.store().root_commit())
+                .change_id()
+                .reverse_hex(),
+        );
         let config = crate::config::load(&repo).expect("config");
         let mut sink = Warnings::default();
         let env = crate::snapshot::CommandEnv::load(repo.workspace(), &config, &mut sink).expect("start-up");

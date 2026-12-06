@@ -599,7 +599,7 @@ fn a_dry_run_plans_the_push_after_its_track_preview() {
     test_helpers::set_local_bookmark(&w.root, "side", &[&remote]);
     w.reopen();
     let plan = w.push(&preview).expect("the preview plans");
-    assert!(plan.nothing_changed, "{plan:?}");
+    assert!(!plan.nothing_changed && plan.description.is_none(), "{plan:?}");
     assert_eq!(
         plan.remotes[0].already_matches,
         [PushRefName {
@@ -817,7 +817,7 @@ fn deleted_bookmarks_need_the_deleted_flag() {
     assert_eq!(row.action, Some(format!("delete from {}", short(&side))));
     assert_eq!(row.action_kind, Some(PushActionKind::Delete));
     assert!(
-        plan.nothing_changed && plan.description.is_none(),
+        !plan.nothing_changed && plan.description.is_none(),
         "nothing left to push"
     );
 
@@ -1430,7 +1430,7 @@ fn the_dry_run_plans_the_skipped_immutable_commits() {
     let mut w = world();
     w.add_repo_config(SIGN_ON_PUSH);
     let unchanged = w.push(&dry).expect("dry run");
-    assert!(unchanged.nothing_changed);
+    assert!(unchanged.description.is_none());
     assert_eq!(unchanged.sign_plan, None, "nothing to push");
     let third = advance_main(&mut w);
     test_helpers::set_tag(&w.root, "v2", &[&third]);
@@ -1771,6 +1771,137 @@ fn a_custom_git_push_revset_changes_the_planned_refs() {
     assert_eq!(names(&mut w), ["side"], "the configured revset");
 }
 
+/// Two remotes, only `origin` with an update (`up` already has `main`): jj 0.48 pushes to
+/// `origin` alone and names only it in the description; `up` keeps its plan rows.
+#[test]
+fn a_remote_without_updates_is_left_out_of_the_push() {
+    let mut w = world();
+    let up = add_second_remote(&mut w);
+    let third = advance_main(&mut w);
+    let to_up = GitPushArgs {
+        remotes: Some(vec!["up".to_owned()]),
+        ..Default::default()
+    };
+    w.push(&to_up).expect("push to up first");
+    assert_eq!(git(&["rev-parse", "refs/heads/main"], &up), third);
+    let both = GitPushArgs {
+        remotes: Some(vec!["origin".to_owned(), "up".to_owned()]),
+        ..Default::default()
+    };
+    let outcome = w.push(&both).expect("push");
+    assert!(outcome.failure.is_none(), "{:?}", outcome.failure);
+    assert!(outcome.recorded && !outcome.nothing_changed);
+    assert_eq!(
+        outcome.description.as_deref(),
+        Some("push bookmark main to git remote origin")
+    );
+    assert_eq!(w.remote_refs()["refs/heads/main"], third);
+    let names: Vec<&str> = outcome.remotes.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["origin", "up"], "the empty remote's classification stays");
+    assert!(outcome.remotes[1].refs.is_empty());
+}
+
+/// A dry run with nothing to push is jj 0.48's dry run ("Dry-run requested, not pushing."), not
+/// "Nothing changed.": no operation, no description.
+#[test]
+fn a_dry_run_with_nothing_to_push_is_a_dry_run() {
+    let mut w = world();
+    let before = w.head_op();
+    let outcome = w
+        .push(&GitPushArgs {
+            dry_run: true,
+            ..Default::default()
+        })
+        .expect("dry run");
+    assert!(outcome.dry_run && !outcome.nothing_changed && !outcome.recorded);
+    assert!(outcome.description.is_none() && outcome.failure.is_none());
+    assert_eq!(outcome.new_op_id, before);
+    assert_eq!(w.head_op(), before);
+}
+
+/// A real push with nothing to push still reads `revsets.git-sign-on-push` (jj 0.48 signs before
+/// it finds there is nothing to do), so a malformed value refuses it.
+#[test]
+fn nothing_to_push_still_reads_the_sign_on_push_revset() {
+    let mut w = world();
+    w.add_repo_config("[revsets]\ngit-sign-on-push = \"(\"\n");
+    let before = w.head_op();
+    let err = w.push(&GitPushArgs::default()).expect_err("the revset refuses");
+    assert!(matches!(err, MutateError::RevsetParseError { .. }), "{err:?}");
+    assert_eq!(w.head_op(), before);
+}
+
+/// Sets `immutable_heads()` to `revset` inside the `[revset-aliases]` table the clone's repo
+/// config already holds (`trunk()`).
+fn set_immutable_heads(w: &mut World, revset: &str) {
+    let id = fs::read_to_string(w.root.join(".jj").join("repo").join("config-id")).expect("config-id");
+    let xdg = PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").expect("pinned"));
+    let path = xdg.join("jj").join("repos").join(id.trim()).join("config.toml");
+    let text = fs::read_to_string(&path).expect("the clone's repo config");
+    let text = text.replacen(
+        "[revset-aliases]\n",
+        &format!("[revset-aliases]\n'immutable_heads()' = '{revset}'\n"),
+        1,
+    );
+    fs::write(&path, text).expect("write the repo config");
+    w.reopen();
+}
+
+/// jj 0.48 checks commits in `immutable()` too: an undescribed commit made immutable by
+/// `immutable_heads()` and not on the remote refuses `-b` as a mutable one does.
+#[test]
+fn an_immutable_commit_without_description_is_rejected() {
+    let mut w = world();
+    let side = w.hex("side@origin");
+    let bad = test_helpers::add_commit_with_files(&w.root, &[&side], &[("bad.txt", "x")], "");
+    test_helpers::set_remote_bookmark(&w.root, "side", "origin", &side, true);
+    test_helpers::set_local_bookmark(&w.root, "side", &[&bad]);
+    w.reopen();
+    set_immutable_heads(&mut w, &bad);
+    let (before, remote) = (w.head_op(), w.remote_refs());
+    let err = w
+        .push(&GitPushArgs {
+            bookmarks: vec!["side".to_owned()],
+            ..Default::default()
+        })
+        .expect_err("rejected");
+    let message = format!("Won't push commit {} since it has no description", short(&bad));
+    assert!(
+        matches!(&err, MutateError::PushCommitRejected { message: m, .. } if *m == message),
+        "{err:?}"
+    );
+    assert_eq!(w.head_op(), before);
+    assert_eq!(w.remote_refs(), remote);
+}
+
+/// A commit already on the remote is not checked, immutable or not: an undescribed commit pushed
+/// with `allow_empty_description` and then made immutable does not stop its described child.
+#[test]
+fn an_immutable_commit_already_on_the_remote_is_not_checked() {
+    let mut w = world();
+    let side = w.hex("side@origin");
+    let bad = test_helpers::add_commit_with_files(&w.root, &[&side], &[("bad.txt", "x")], "");
+    test_helpers::set_remote_bookmark(&w.root, "side", "origin", &side, true);
+    test_helpers::set_local_bookmark(&w.root, "side", &[&bad]);
+    w.reopen();
+    let side_only = GitPushArgs {
+        bookmarks: vec!["side".to_owned()],
+        ..Default::default()
+    };
+    w.push(&GitPushArgs {
+        allow_empty_description: true,
+        ..side_only.clone()
+    })
+    .expect("push the undescribed commit");
+    let good = w.commit(&[&bad], "good.txt", "good");
+    test_helpers::set_local_bookmark(&w.root, "side", &[&good]);
+    w.reopen();
+    set_immutable_heads(&mut w, &bad);
+    let outcome = w.push(&side_only).expect("push");
+    assert!(outcome.failure.is_none(), "{:?}", outcome.failure);
+    assert_eq!(w.remote_refs()["refs/heads/side"], good);
+}
+
 /// A second `-b main` after `main` was pushed: the CLI's "already matches" fact, nothing changed.
 #[test]
 fn an_explicit_bookmark_already_on_the_remote_already_matches() {
@@ -1934,4 +2065,88 @@ fn a_broken_commit_summary_template_refuses_the_push() {
         );
         assert_eq!(w.head_op(), before, "dry run {dry_run}: nothing written");
     }
+}
+
+/// The CLI's hint on a git push or fetch the remote refuses for its object format
+/// (`cli/src/command_error.rs:709-711` @ v0.48.0).
+const OBJECT_FORMAT_HINT: &str =
+    "jj cannot convert between object formats. To use this remote, clone it into a new repository with `jj git clone`.";
+
+/// A SHA-256 bare remote `sha` with one commit on `main`, next to the SHA-1 `origin`, with
+/// `main@sha` tracked at `main@origin` so a push of `main` goes there.
+fn add_sha256_remote(w: &mut World) {
+    let parent = w.bare.parent().unwrap();
+    let src = parent.join("sha-src");
+    fs::create_dir(&src).unwrap();
+    git(&["init", "--object-format=sha256", "--initial-branch=main"], &src);
+    git(
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@zanshin.test",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "sha",
+        ],
+        &src,
+    );
+    let sha = parent.join("sha.git");
+    git(
+        &["clone", "--bare", &src.to_string_lossy(), &sha.to_string_lossy()],
+        parent,
+    );
+    w.repo
+        .git_remote_add("sha", &sha.to_string_lossy(), None)
+        .expect("add a remote");
+    let old = w.hex("main@origin");
+    test_helpers::set_remote_bookmark(&w.root, "main", "sha", &old, true);
+    w.reopen();
+}
+
+/// A push to a remote of another object format fails with the CLI's hint.
+#[test]
+fn a_push_to_a_remote_of_another_object_format_carries_the_hint() {
+    let mut w = world();
+    add_sha256_remote(&mut w);
+    advance_main(&mut w);
+    let outcome = w
+        .push(&GitPushArgs {
+            remotes: Some(vec!["sha".to_owned()]),
+            ..Default::default()
+        })
+        .expect("the push loop reports");
+    let failure = outcome.failure.expect("the remote refuses");
+    assert_eq!(failure.kind, PushFailureKind::PushError);
+    assert!(
+        failure
+            .message
+            .contains("The remote repository uses a different object format"),
+        "{failure:?}"
+    );
+    assert_eq!(failure.hint.as_deref(), Some(OBJECT_FORMAT_HINT));
+}
+
+/// A fetch from a remote of another object format refuses with the CLI's hint.
+#[test]
+fn a_fetch_from_a_remote_of_another_object_format_carries_the_hint() {
+    let mut w = world();
+    add_sha256_remote(&mut w);
+    let err = w
+        .repo
+        .git_fetch(
+            &zanshin_jj::GitFetchArgs {
+                remotes: zanshin_jj::FetchRemotes::Named(vec!["sha".to_owned()]),
+                ..Default::default()
+            },
+            &|_: ProgressEvent| {},
+            None,
+        )
+        .expect_err("the remote refuses");
+    assert!(
+        matches!(&err, MutateError::InvalidInput { reason, hints }
+            if reason == "The remote repository uses a different object format" && hints == &[OBJECT_FORMAT_HINT]),
+        "{err:?}"
+    );
 }

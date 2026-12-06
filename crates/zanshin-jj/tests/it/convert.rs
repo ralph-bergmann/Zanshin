@@ -302,6 +302,34 @@ fn convert_bare_repo_returns_not_a_git_repo() {
     );
 }
 
+/// A reftable Git repository: `gix::open` accepts it, but its stub `HEAD` points at
+/// `refs/heads/.invalid`. Both conversions refuse before `.jj/` exists, as the CLI's `HEAD` check
+/// does (`cli/src/commands/git/init.rs:259-267` @ v0.48.0).
+#[test]
+fn a_reftable_repository_is_refused_before_jj_is_created() {
+    pin_env();
+    let tmp = TempDir::new().expect("tempdir");
+    git(&["init", "--ref-format=reftable", "--initial-branch=main"], tmp.path());
+
+    let outcome = convert_colocated(tmp.path());
+    let reason = match &outcome.result {
+        Err(RepoError::ConvertFailed { reason }) => reason.clone(),
+        other => panic!("expected ConvertFailed, got: {other:?}"),
+    };
+    assert!(reason.starts_with("Failed to open git repository: "), "{reason}");
+    assert!(!tmp.path().join(".jj").exists());
+
+    let dst_parent = TempDir::new().expect("tempdir dst");
+    let dst = dst_parent.path().join("workspace");
+    let outcome = convert_import(tmp.path(), &dst);
+    let reason = match &outcome.result {
+        Err(RepoError::ConvertFailed { reason }) => reason.clone(),
+        other => panic!("expected ConvertFailed, got: {other:?}"),
+    };
+    assert!(reason.starts_with("Failed to open git repository: "), "{reason}");
+    assert!(!dst.join(".jj").exists());
+}
+
 // ── reversibility: removing .jj/ restores plain Git ──────────────────────────
 
 #[test]

@@ -49,7 +49,7 @@ void main() {
     });
 
     test(
-      'a fast-forward is forward; a move needing --allow-backwards is backwards or sideways by the layout',
+      'a fast-forward is forward; a move that is not one is backwards or sideways by the layout',
       () async {
         expect(await check(_outcome(), from: _t), (direction: GraphMoveDirection.forward, refusal: null));
         final ActionOutcome needsBackwards = _outcome(backwards: true);
@@ -195,31 +195,22 @@ void main() {
       expect(text(tester, 'move-sheet-empty'), 'No tag to move');
     });
 
-    testWidgets('a backwards row blocks Move until the switch; then ↩ runs --allow-backwards on the key', (
+    testWidgets('a backwards row keeps Move on with no switch; its pill says jj warns; ↩ runs the plain move', (
       tester,
     ) async {
       final drops = _Drops((name) => _outcome(backwards: name == 'feature/auth-flow'));
       await pump(tester, read: () async => bookmarks, drops: drops);
       await tester.pump();
       expect(find.text('backwards'), findsOneWidget, reason: 'T is above Z');
-      final ZsButton moveBlocked = move(tester);
-      expect(moveBlocked.onPressed, isNull);
-      expect(text(tester, 'move-sheet-reason'), 'This move goes backwards: turn on the switch to allow it.');
+      final ZsTooltip tooltip = tester.widget<ZsTooltip>(
+        find.ancestor(of: find.text('backwards'), matching: find.byType(ZsTooltip)),
+      );
+      expect(tooltip.message, 'jj moves it there and shows a warning.');
+      final ZsButton moveButton = move(tester);
+      expect(moveButton.onPressed, isNotNull);
+      expect(find.byKey(const ValueKey<String>('move-sheet-reason')), findsNothing);
+      expect(find.bySemanticsIdentifier('move-sheet-allow'), findsNothing);
       expect(text(tester, 'move-sheet-command'), 'jj bookmark move feature/auth-flow --to zzzzzzzz');
-      await tester.tap(find.bySemanticsIdentifier('move-sheet-allow'));
-      await tester.pump();
-      final ZsButton moveAllowed = move(tester);
-      expect(moveAllowed.onPressed, isNotNull);
-      // The visible label toggles the switch too.
-      await tester.tap(find.byKey(const ValueKey<String>('move-sheet-allow-label')));
-      await tester.pump();
-      final ZsButton moveAfterLabel = move(tester);
-      expect(moveAfterLabel.onPressed, isNull);
-      await tester.tap(find.text('--allow-backwards'));
-      await tester.pump();
-      final ZsButton moveAfterFlag = move(tester);
-      expect(moveAfterFlag.onPressed, isNotNull);
-      expect(text(tester, 'move-sheet-command'), 'jj bookmark move feature/auth-flow --to zzzzzzzz --allow-backwards');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(
@@ -227,7 +218,7 @@ void main() {
         isA<GraphBookmarkMove>()
             .having((a) => a.names, 'names', <String>['feature/auth-flow'])
             .having((a) => a.to, 'to', _z)
-            .having((a) => a.allowBackwards, 'allowBackwards', true),
+            .having((a) => a.command, 'command', 'jj bookmark move feature/auth-flow --to $_z'),
       );
       expect(
         drops.calls.map((c) => (c.$1 as BookmarkDropSource).name).toSet(),
@@ -443,4 +434,4 @@ class _Drops implements GraphDrops {
 }
 
 ActionOutcome _outcome({ActionStatus status = ActionStatus.available, bool backwards = false, ActionRefusal? r}) =>
-    ActionOutcome(status: status, refusal: r, combinedDescriptionNeeded: false, allowBackwardsNeeded: backwards);
+    ActionOutcome(status: status, refusal: r, combinedDescriptionNeeded: false, movesBackwards: backwards);

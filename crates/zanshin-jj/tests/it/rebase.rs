@@ -134,7 +134,7 @@ pub(crate) fn base() -> Fx {
     repo.new_change(std::slice::from_ref(&b), &[], &[]).expect("new");
     let c = step(&mut repo, "c.txt", "C\n");
     let _ = repo.take_warnings();
-    let zero = change_id(&load(&root).store().root_commit());
+    let zero = change_id(&pollster::block_on(load(&root).store().root_commit()));
     Fx {
         _tmp: tmp,
         root,

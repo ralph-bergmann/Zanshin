@@ -850,7 +850,7 @@ fn split_builders(
     options: &SplitOptions,
     use_move_flags: bool,
 ) -> Result<(DetachedCommitBuilder, DetachedCommitBuilder), MutateError> {
-    let mut first = repo.rewrite_commit(&target.commit).detach();
+    let mut first = pollster::block_on(repo.rewrite_commit(&target.commit)).detach();
     first.set_tree(target.selected_tree.clone());
     if use_move_flags {
         // "Generate a new change id so that the commit being split doesn't become divergent."
@@ -880,7 +880,7 @@ fn split_builders(
     } else {
         target_tree
     };
-    let mut second = repo.rewrite_commit(&target.commit).detach();
+    let mut second = pollster::block_on(repo.rewrite_commit(&target.commit)).detach();
     second.set_tree(second_tree);
     if !use_move_flags {
         second.clear_rewrite_source();

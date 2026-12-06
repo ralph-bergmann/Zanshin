@@ -202,7 +202,7 @@ pub(crate) fn rename(workspace: &mut Workspace, new_name: &str) -> Result<Mutati
 /// workspace loaded at `path` (no user-given spelling): its user errors refuse
 /// [`MutateError::InvalidInput`], its internal errors [`MutateError::Backend`].
 fn workspace_load_error(err: WorkspaceLoadError) -> MutateError {
-    use jj_lib::repo::StoreLoadError;
+    use jj_lib::store_factories::StoreLoadError;
     match err {
         WorkspaceLoadError::NoWorkspaceHere(path) => {
             let message = format!(r#"There is no jj repo in "{}""#, path.display());
@@ -420,7 +420,7 @@ mod tests {
 
     use jj_lib::file_util::PathError;
     use jj_lib::ref_name::WorkspaceNameBuf;
-    use jj_lib::repo::StoreLoadError;
+    use jj_lib::store_factories::StoreLoadError;
     use jj_lib::working_copy::WorkingCopyStateError;
     use jj_lib::workspace::WorkspaceLoadError;
 

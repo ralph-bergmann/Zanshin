@@ -37,7 +37,7 @@ Row row(DropAction a) => (
   a.outcome.refusal?.code,
   a.outcome.refusal?.context,
   a.outcome.combinedDescriptionNeeded,
-  a.outcome.allowBackwardsNeeded,
+  a.outcome.movesBackwards,
 );
 
 const unknown = 'qpvuntsmwlqtpvuntsmwlqtpvuntsm';

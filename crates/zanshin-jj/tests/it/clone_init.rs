@@ -312,6 +312,65 @@ fn a_failing_fetch_is_a_network_error_and_cleans_up_what_the_clone_created() {
     );
 }
 
+/// A SHA-256 git repo at `dir` with one commit on `main`.
+fn sha256_source(dir: &Path) {
+    git(&["init", "--initial-branch=main", "--object-format=sha256"], dir);
+    git(&["config", "user.email", "test@zanshin.test"], dir);
+    git(&["config", "user.name", "Fixture"], dir);
+    fs::write(dir.join("README.md"), "hello").unwrap();
+    git(&["add", "."], dir);
+    git(&["commit", "-m", "initial"], dir);
+}
+
+/// jj 0.48 clones with the remote's object format when no object hash is given: the SHA-1
+/// attempt fails on the format, `.jj` and `.git` are removed (the destination stays), and the
+/// clone retries with SHA-256.
+#[test]
+fn a_clone_of_a_sha256_remote_without_object_hash_uses_sha256() {
+    let src = TempDir::new().unwrap();
+    sha256_source(src.path());
+    let existing = TempDir::new().unwrap();
+    let outcome = clone(&CloneOptions {
+        source: file_url(src.path()),
+        destination: existing.path().to_owned(),
+        ..Default::default()
+    });
+    let mut repo = outcome.result.expect("clone succeeds");
+    assert_eq!(git(&["rev-parse", "--show-object-format"], existing.path()), "sha256");
+    assert_eq!(descriptions(&mut repo, "trunk()"), ["initial\n"]);
+    assert_eq!(fs::read_to_string(existing.path().join("README.md")).unwrap(), "hello");
+}
+
+/// An explicit object hash that does not match the remote's refuses the clone with jj 0.48's two
+/// hints, and the clean-up removes the destination the clone created.
+#[test]
+fn a_clone_with_a_mismatching_object_hash_refuses_with_the_hints() {
+    let src = TempDir::new().unwrap();
+    sha256_source(src.path());
+    let parent = TempDir::new().unwrap();
+    let created = parent.path().join("created");
+    let outcome = clone(&CloneOptions {
+        source: file_url(src.path()),
+        destination: created.clone(),
+        object_hash: Some(ObjectHash::Sha1),
+        ..Default::default()
+    });
+    let Err(RepoError::CloneFailed { reason, hints }) = &outcome.result else {
+        panic!("{:?}", outcome.result.map(|_| ()));
+    };
+    assert_eq!(reason, "The remote repository uses a different object format");
+    assert_eq!(
+        hints,
+        &[
+            "jj cannot convert between object formats. To use this remote, clone it into a new \
+             repository with `jj git clone`."
+                .to_owned(),
+            "Remove `--object-hash` to clone with the remote's object format.".to_owned(),
+        ]
+    );
+    assert!(!created.exists(), "the destination the clone created is removed");
+}
+
 /// An empty `-b` list (tags not given) makes both fetch expressions `none()`, so jj-lib's `fetch`
 /// returns without running git (no refspecs remain) and the default-branch query (`git remote
 /// show`) is the first git call: its failure is a network error too, and the clean-up removes the

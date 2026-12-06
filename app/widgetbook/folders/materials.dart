@@ -137,8 +137,7 @@ class _Ghosts extends StatelessWidget {
           const ZsDragGhost(
             kind: ZsDragGhostKind.bookmark,
             label: 'feature/WMMA-607_Add_new_ids_for_test_automation',
-            command:
-                'jj bookmark move feature/WMMA-607_Add_new_ids_for_test_automation --to nmomqylo --allow-backwards',
+            command: 'jj bookmark move feature/WMMA-607_Add_new_ids_for_test_automation --to nmomqylo',
             warning: 'Moves the bookmark back. A push drops the later commits from the shared branch.',
           ),
           ..._diffGhosts,

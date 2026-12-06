@@ -341,7 +341,10 @@ void main() {
       await _gitWithCommit(tempDir);
       final RepoHandle handle = await worker.convert(root);
 
-      File('$root/.jjconflict-base-0').writeAsStringSync('left behind by a plain git checkout\n');
+      // jj checks for the `.jjconflict-side-0` directory a conflict's checkout writes.
+      File('$root/.jjconflict-side-0/README.md')
+        ..parent.createSync()
+        ..writeAsStringSync('left behind by a plain git checkout\n');
       expect((await handle.snapshot()).warnings, const [
         ZanshinWarning(
           code: ZanshinWarningCode.jjconflictFilesPresent,

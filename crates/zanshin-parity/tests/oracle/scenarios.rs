@@ -362,9 +362,9 @@ fn wc_op_read_back(root: &Path) -> String {
     wc_op_label(&workspace, &repo)
 }
 
-/// `../ws2` restores its `@` (which lacks `c.txt`) INTO the default workspace's `@`: `default@`'s
-/// TREE changes without a checkout there, so the default working copy is stale (a
-/// description-only rewrite would leave it `Fresh`).
+/// `../ws2` restores its `@` (on the root commit, so without the files) INTO the default
+/// workspace's `@`: `default@`'s TREE changes without a checkout there, so the default working
+/// copy is stale (a description-only rewrite would leave it `Fresh`).
 const STALE_FROM_WS2: &[Step] = &[
     Step::Jj(&["workspace", "add", "../ws2"]),
     Step::JjAt("../ws2", &["restore", "--into", "default@"]),
@@ -1906,6 +1906,35 @@ pub fn scenarios() -> Vec<Scenario> {
                 |_| args(&["workspace", "add", "../ws2", "--no-colocate"]),
             )
         },
+        // `@` = C over a mutable B over an immutable A: without `-r` the new workspace sits on
+        // `heads(::@ & immutable())` = A (`revsets.workspace-add` @ v0.48.0), not on B.
+        Scenario {
+            init: NO_COLOCATE,
+            setup: &[Step::Jj(&[
+                "config",
+                "set",
+                "--repo",
+                "revset-aliases.'immutable_heads()'",
+                "b-mark-",
+            ])],
+            extra: Some(ws2_read_back),
+            ..simple(
+                "workspace_add_default_immutable_ancestor",
+                |repo, _, _| add_outcome(repo, None, &[], &[], None, SparseInheritance::Copy),
+                |_| args(&["workspace", "add", "../ws2"]),
+            )
+        },
+        // A `revsets.workspace-add` of the user's own: the new workspace sits on B.
+        Scenario {
+            init: NO_COLOCATE,
+            setup: &[Step::Jj(&["config", "set", "--repo", "revsets.workspace-add", "@-"])],
+            extra: Some(ws2_read_back),
+            ..simple(
+                "workspace_add_revset_config",
+                |repo, _, _| add_outcome(repo, None, &[], &[], None, SparseInheritance::Copy),
+                |_| args(&["workspace", "add", "../ws2"]),
+            )
+        },
         // ── Story 9.23: workspace update-stale and the auto arm ──────────────
         Scenario {
             init: NO_COLOCATE,
@@ -3300,16 +3329,10 @@ pub fn scenarios() -> Vec<Scenario> {
 // ── Story 9.19: bookmark move / advance / rename ──────────────────────────────────
 
 /// `Repo::bookmark_move` of `names` (EXACT) to `to`.
-fn move_outcome(
-    repo: &mut zanshin_jj::Repo,
-    names: &[&str],
-    to: Option<zanshin_jj::ChangeId>,
-    allow_backwards: bool,
-) -> Outcome {
+fn move_outcome(repo: &mut zanshin_jj::Repo, names: &[&str], to: Option<zanshin_jj::ChangeId>) -> Outcome {
     let options = BookmarkMoveOptions {
         names: args(names),
         to,
-        allow_backwards,
         ..Default::default()
     };
     let result = repo.bookmark_move(&options);
@@ -3328,15 +3351,15 @@ fn rename_outcome(repo: &mut zanshin_jj::Repo, old: &str, new: &str, overwrite_e
     zanshin_outcome(repo, &result)
 }
 
-/// `bookmark move` and `advance` on BASE (`b-mark` on B, `@` = C): forward, backwards refused and
-/// allowed, `--from`, the no-op, an unknown name, an empty target; advance by default, by name,
+/// `bookmark move` and `advance` on BASE (`b-mark` on B, `@` = C): forward, backwards with a
+/// warning and with the no-op `--allow-backwards`, `--from`, the no-op, an unknown name, an empty target; advance by default, by name,
 /// and backwards refused.
 #[allow(clippy::too_many_lines)] // WHY: one flat table reads better than fourteen helper fns
 fn bookmark_move_scenarios() -> Vec<Scenario> {
     vec![
         simple(
             "bookmark_move_forward",
-            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("C")), false),
+            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("C"))),
             |s| {
                 vec![
                     "bookmark".into(),
@@ -3348,8 +3371,8 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
             },
         ),
         simple(
-            "bookmark_move_backwards_refused",
-            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("A")), false),
+            "bookmark_move_backwards_warns",
+            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("A"))),
             |s| {
                 vec![
                     "bookmark".into(),
@@ -3362,7 +3385,7 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
         ),
         simple(
             "bookmark_move_backwards_allowed",
-            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("A")), true),
+            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("A"))),
             |s| {
                 vec![
                     "bookmark".into(),
@@ -3595,7 +3618,6 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
                         names: args(&["a-mark", "b-mark"]),
                         from: vec![s.change_arg("B")],
                         to: Some(s.change("C")),
-                        allow_backwards: false,
                     };
                     let result = repo.bookmark_move(&options);
                     zanshin_outcome(repo, &result)
@@ -3633,13 +3655,13 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
             ],
             ..simple(
                 "bookmark_move_conflicted_to_descendant",
-                |repo, _, _| move_outcome(repo, &["b-mark"], None, false),
+                |repo, _, _| move_outcome(repo, &["b-mark"], None),
                 |_| args(&["bookmark", "move", "b-mark"]),
             )
         },
         simple(
             "bookmark_move_noop",
-            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("B")), false),
+            |repo, _, s| move_outcome(repo, &["b-mark"], Some(s.change("B"))),
             |s| {
                 vec![
                     "bookmark".into(),
@@ -3652,14 +3674,14 @@ fn bookmark_move_scenarios() -> Vec<Scenario> {
         ),
         simple(
             "bookmark_move_unknown_name",
-            |repo, _, _| move_outcome(repo, &["nope"], None, false),
+            |repo, _, _| move_outcome(repo, &["nope"], None),
             |_| args(&["bookmark", "move", "nope"]),
         ),
         Scenario {
             setup: &[Step::Jj(&["new"])],
             ..simple(
                 "bookmark_move_empty_target",
-                |repo, _, _| move_outcome(repo, &["b-mark"], None, false),
+                |repo, _, _| move_outcome(repo, &["b-mark"], None),
                 |_| args(&["bookmark", "move", "b-mark"]),
             )
         },
@@ -3754,13 +3776,8 @@ fn bookmark_rename_scenarios() -> Vec<Scenario> {
 // ── Story 9.11: bookmark set / forget / track / untrack (no remote) ─────────────
 
 /// `Repo::bookmark_set` of `names` to `revision`.
-fn set_outcome(
-    repo: &mut zanshin_jj::Repo,
-    names: &[&str],
-    revision: Option<&zanshin_jj::ChangeId>,
-    allow_backwards: bool,
-) -> Outcome {
-    let result = repo.bookmark_set(&args(names), revision, allow_backwards);
+fn set_outcome(repo: &mut zanshin_jj::Repo, names: &[&str], revision: Option<&zanshin_jj::ChangeId>) -> Outcome {
+    let result = repo.bookmark_set(&args(names), revision);
     zanshin_outcome(repo, &result)
 }
 
@@ -3774,7 +3791,7 @@ fn set_argv(s: &State, names: &[&str], label: &str, flags: &[&str]) -> Vec<Strin
 }
 
 /// `bookmark set` on BASE (`b-mark` on B, `@` = C): a new name, forward, the no-op, backwards
-/// refused and allowed, an empty target, and clap's empty-name refusal on a dirty working copy;
+/// with a warning and with the no-op `--allow-backwards`, an empty target, and clap's empty-name refusal on a dirty working copy;
 /// `bookmark forget` of a local bookmark and of an unknown name; `track` / `untrack` refusals
 /// after the snapshot.
 #[allow(clippy::too_many_lines)] // WHY: one flat table reads better than a dozen helper fns
@@ -3782,29 +3799,29 @@ fn bookmark_set_scenarios() -> Vec<Scenario> {
     vec![
         simple(
             "bookmark_set_new",
-            |repo, _, s| set_outcome(repo, &["new", "b-mark"], Some(&s.change("C")), false),
+            |repo, _, s| set_outcome(repo, &["new", "b-mark"], Some(&s.change("C"))),
             |s| set_argv(s, &["new", "b-mark"], "C", &[]),
         ),
         simple(
             "bookmark_set_noop",
-            |repo, _, s| set_outcome(repo, &["b-mark"], Some(&s.change("B")), false),
+            |repo, _, s| set_outcome(repo, &["b-mark"], Some(&s.change("B"))),
             |s| set_argv(s, &["b-mark"], "B", &[]),
         ),
         simple(
-            "bookmark_set_backwards_refused",
-            |repo, _, s| set_outcome(repo, &["new", "b-mark"], Some(&s.change("A")), false),
+            "bookmark_set_backwards_warns",
+            |repo, _, s| set_outcome(repo, &["new", "b-mark"], Some(&s.change("A"))),
             |s| set_argv(s, &["new", "b-mark"], "A", &[]),
         ),
         simple(
             "bookmark_set_backwards_allowed",
-            |repo, _, s| set_outcome(repo, &["b-mark"], Some(&s.change("A")), true),
+            |repo, _, s| set_outcome(repo, &["b-mark"], Some(&s.change("A"))),
             |s| set_argv(s, &["b-mark"], "A", &["--allow-backwards"]),
         ),
         Scenario {
             setup: &[Step::Jj(&["new"])],
             ..simple(
                 "bookmark_set_empty_target",
-                |repo, _, _| set_outcome(repo, &["e"], None, false),
+                |repo, _, _| set_outcome(repo, &["e"], None),
                 |_| args(&["bookmark", "set", "e"]),
             )
         },
@@ -3812,7 +3829,7 @@ fn bookmark_set_scenarios() -> Vec<Scenario> {
             files: &[("c.txt", "c, edited before a clap refusal\n")],
             ..simple(
                 "bookmark_set_empty_name_dirty_wc",
-                |repo, _, _| set_outcome(repo, &[""], None, false),
+                |repo, _, _| set_outcome(repo, &[""], None),
                 |_| args(&["bookmark", "set", ""]),
             )
         },
@@ -5950,14 +5967,14 @@ fn git_colocation_scenarios() -> Vec<Scenario> {
         colocation_scenario(
             "git_colocation_enable_child",
             NO_COLOCATE,
-            ADD_WS2,
+            ADD_WS2_ON_AT_PARENT,
             |_, root, _| ws2_colocation_outcome(root, Colocation::Enable),
             |_| args(&["-R", "../ws2", "git", "colocation", "enable"]),
         ),
         colocation_scenario(
             "git_colocation_disable_child",
             GIT_INIT,
-            ADD_WS2,
+            ADD_WS2_ON_AT_PARENT,
             |_, root, _| ws2_colocation_outcome(root, Colocation::Disable),
             |_| args(&["-R", "../ws2", "git", "colocation", "disable"]),
         ),
@@ -6021,6 +6038,9 @@ fn workspace_store_read_back(root: &Path) -> String {
 }
 
 const ADD_WS2: &[Step] = &[Step::Jj(&["workspace", "add", "../ws2"])];
+/// `../ws2` on `@-` rather than the `revsets.workspace-add` default (the root commit here), so its
+/// working copy has a parent that Git HEAD can point to.
+const ADD_WS2_ON_AT_PARENT: &[Step] = &[Step::Jj(&["workspace", "add", "../ws2", "-r", "@-"])];
 /// Two child workspaces; their `@`s are described so the two empty commits keep stable labels.
 const ADD_WS2_WS3: &[Step] = &[
     Step::Jj(&["workspace", "add", "../ws2", "-m", "W2"]),

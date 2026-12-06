@@ -144,6 +144,8 @@ parity!(
     workspace_add_sparse_empty => Done,
     workspace_add_colocated => Done,
     workspace_add_no_colocate => Done,
+    workspace_add_default_immutable_ancestor => Done,
+    workspace_add_revset_config => Done,
     update_stale_clean => NoOp,
     update_stale_not_stale => NoOp,
     update_stale_dirty => Done,
@@ -250,13 +252,15 @@ parity!(
     push_bare_new_tag => Done,
     push_revision => Done,
     push_all_two_remotes_one_refuses => Done,
-    push_all_one_remote_left_empty => Refused,
+    push_all_one_remote_left_empty => Done,
     push_all_with_bookmark_refused => Refused,
     push_all_with_bookmark_refused_dirty_wc => Refused,
     push_sign_on_push_revset => Done,
     push_sign_on_push_malformed => Refused,
     push_sign_on_push_deprecated => Done,
     push_immutable_heads_none => Done,
+    push_immutable_undescribed_refused => Refused,
+    push_immutable_on_remote_pushes => Done,
     push_change_template_fileset_alias => Done,
     eval_revset_fileset_alias => NoOp,
     status_merge_copy_from_second_parent => NoOp,
@@ -304,7 +308,7 @@ parity!(
     bookmark_create_auto_track_broken => Refused,
     bookmark_create_auto_track_union => Done,
     bookmark_move_forward => Done,
-    bookmark_move_backwards_refused => Refused,
+    bookmark_move_backwards_warns => Done,
     bookmark_move_backwards_allowed => Done,
     bookmark_move_from => Done,
     bookmark_move_from_short_prefix => Done,
@@ -335,7 +339,7 @@ parity!(
     remote_remove_quoted_name => Done,
     bookmark_set_new => Done,
     bookmark_set_noop => Done,
-    bookmark_set_backwards_refused => Refused,
+    bookmark_set_backwards_warns => Done,
     bookmark_set_backwards_allowed => Done,
     bookmark_set_empty_target => Done,
     bookmark_set_empty_name_dirty_wc => Refused,
@@ -596,6 +600,8 @@ parity!(
     convert_import_refs_step_config_fault => Refused,
     convert_colocated_refs_step_config_fault => Refused,
     clone_unresolvable_immutable => Refused,
+    clone_sha256_remote => Done,
+    clone_sha256_remote_explicit_sha1_refused => Refused,
     clone_bad_fetch_tags_pattern => Refused,
     init_when_commands_no_colocate => Done,
     init_when_commands_other_command => Done,
@@ -627,7 +633,7 @@ fn assert_one_test_per_scenario(tests: &[&str], defined: &[&str]) {
 fn every_scenario_has_a_test() {
     let tests: Vec<&str> = SCENARIO_IDS.iter().map(|(id, _)| *id).collect();
     assert_one_test_per_scenario(&tests, &defined_id_list());
-    assert_eq!(SCENARIO_IDS.len(), 533);
+    assert_eq!(SCENARIO_IDS.len(), 539);
 }
 
 #[test]

@@ -385,7 +385,8 @@ fn an_invalid_auto_track_bookmarks_expression_refuses_only_the_import() {
 fn a_jjconflict_entry_is_not_reported_outside_a_colocated_workspace() {
     let fx = git_fx("");
     let mut repo = Repo::open(&fx.root).expect("open");
-    write(&fx.root, ".jjconflict-base-0", "x");
+    fs::create_dir(fx.root.join(".jjconflict-side-0")).expect("mkdir");
+    write(&fx.root, ".jjconflict-side-0/x", "x");
 
     repo.snapshot().expect("snapshot");
 
@@ -548,7 +549,15 @@ fn unpublished_op_with_the_working_copy_at_it(root: &Path) -> JjOperationId {
     let (mut workspace, repo) = load(root);
     let at = at_commit(root);
     let mut tx = repo.start_transaction();
-    pollster::block_on(tx.repo_mut().rewrite_commit(&at).set_description("unpublished").write()).expect("describe");
+    pollster::block_on(async {
+        tx.repo_mut()
+            .rewrite_commit(&at)
+            .await
+            .set_description("unpublished")
+            .write()
+            .await
+    })
+    .expect("describe");
     pollster::block_on(tx.repo_mut().rebase_descendants()).expect("rebase");
     let unpublished = pollster::block_on(tx.write("test: unpublished"))
         .expect("write")
@@ -622,7 +631,7 @@ fn the_precondition_reconciles_divergent_heads_as_this_workspace() {
         let (_workspace, base) = load(&fx.root);
         for name in ["left", "right"] {
             let mut tx = base.start_transaction();
-            let tree = base.store().root_commit().tree();
+            let tree = pollster::block_on(base.store().root_commit()).tree();
             let commit = pollster::block_on(
                 tx.repo_mut()
                     .new_commit(vec![base.store().root_commit_id().clone()], tree)

@@ -2113,7 +2113,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let env = env_in(tmp.path());
         write(&user_file(tmp.path()), "[fix.tools.t]\nline-range-arg = \"--l\"\n");
-        let deprecated = "Deprecated user-level config: fix.tools.t.line-range-arg is updated to \
+        let deprecated = "Deprecated user-level config: replace fix.tools.t.line-range-arg with \
                           fix.tools.t.line-range-args = [\"--l\"]";
         let messages = |warnings: &[crate::Warning]| -> Vec<(crate::WarningKind, String)> {
             warnings.iter().map(|w| (w.kind, w.message.clone())).collect()

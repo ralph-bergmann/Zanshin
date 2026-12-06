@@ -479,9 +479,8 @@ void main() {
       _nameRequest('rename').action('feature/x', short).command,
       _nameRequest('moveTo').action('@', short).command,
       _nameRequest('create').action('ü', short).command,
-      // Story 10.46: the move picker's commands, forward and with --allow-backwards.
+      // Story 10.46: the move picker's command, the same in every direction.
       graphMoveAction(tag: false, name: 'b-mark', id: short).command,
-      graphMoveAction(tag: false, name: 'b-mark', id: short, allowBackwards: true).command,
       (tagSheets.single as GraphNameRequest).action('ü', short).command,
       graphMoveAction(tag: true, name: 'v1', id: short).command,
     ];
@@ -1289,7 +1288,7 @@ void main() {
     });
 
     testWidgets('Story 10.46: the bookmark popover\'s Move existing here… checks through the graph\'s drops; a '
-        'backwards move runs only with --allow-backwards', (tester) async {
+        'backwards move runs without a flag', (tester) async {
       await pump(tester, bookmarks: () async => _rows(tracked: false), drops: _BackwardsDrops());
       cards(tester).openBookmarks(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 40, height: 16));
       await settle(tester);
@@ -1300,18 +1299,13 @@ void main() {
       ZsButton move() => tester.widget<ZsButton>(
         find.byWidgetPredicate((w) => w is ZsButton && w.identifier == 'move-sheet-confirm'),
       );
-      expect(move().onPressed, isNull);
-      expect(
-        tester.widget<Text>(find.byKey(const ValueKey<String>('move-sheet-reason'))).data,
-        'This move goes backwards: turn on the switch to allow it.',
-      );
-      await tester.tap(find.bySemanticsIdentifier('move-sheet-allow'));
-      await tester.pump();
+      expect(move().onPressed, isNotNull);
+      expect(find.byKey(const ValueKey<String>('move-sheet-reason')), findsNothing);
       await tester.tap(find.bySemanticsIdentifier('move-sheet-confirm'));
       await tester.pump();
       await tester.pump(m.durExitLg);
       await tester.pump();
-      expect(actions.ran.last.command, 'jj bookmark move b-mark --to $_b --allow-backwards');
+      expect(actions.ran.last.command, 'jj bookmark move b-mark --to $_b');
       await finish(tester);
     });
 
@@ -1625,7 +1619,7 @@ class _BackwardsDrops implements GraphDrops {
           status: ActionStatus.available,
           refusal: null,
           combinedDescriptionNeeded: false,
-          allowBackwardsNeeded: true,
+          movesBackwards: true,
         ),
       ),
     ],

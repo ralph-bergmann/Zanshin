@@ -998,7 +998,7 @@ fn bookmark_ops_surface_resolves() {
 }
 
 /// Story 9.11: `bookmark set` / `forget` / `track` / `untrack` add no public type. The signatures
-/// pin the currencies: `set` takes DECODED names, an optional change id and `allow_backwards`;
+/// pin the currencies: `set` takes DECODED names and an optional change id;
 /// `forget` pass-through patterns and `include_remotes`; `track` / `untrack` `BOOKMARK[@REMOTE]`
 /// texts and remote-name patterns.
 #[test]
@@ -1008,7 +1008,6 @@ fn bookmark_tracking_surface_resolves() {
             &mut zanshin_jj::Repo,
             &[String],
             Option<&zanshin_jj::ChangeId>,
-            bool,
         ) -> Result<zanshin_jj::MutationResult, zanshin_jj::MutateError>;
     _ = zanshin_jj::Repo::bookmark_forget
         as fn(&mut zanshin_jj::Repo, &[String], bool) -> Result<zanshin_jj::MutationResult, zanshin_jj::MutateError>;
@@ -1074,7 +1073,6 @@ fn bookmark_move_and_list_surface_resolves() {
         names: vec!["a".to_owned()],
         from: vec!["@-".to_owned()],
         to: Some(zanshin_jj::ChangeId(String::new())),
-        allow_backwards: true,
     };
     assert_eq!(move_options, move_options.clone());
     _ = zanshin_jj::Repo::bookmark_move
@@ -1746,13 +1744,13 @@ fn drop_actions_surface_resolves() {
         status,
         refusal: None,
         combined_description_needed: false,
-        allow_backwards_needed: false,
+        moves_backwards: false,
     };
     let refused = zanshin_jj::ActionOutcome {
         status: zanshin_jj::ActionStatus::Refused,
         refusal: Some(zanshin_jj::MutateError::ChangeNotFound { id: "x".to_owned() }),
         combined_description_needed: false,
-        allow_backwards_needed: true,
+        moves_backwards: true,
     };
     let actions = zanshin_jj::DropActions {
         actions: vec![zanshin_jj::DropAction {
@@ -2507,7 +2505,7 @@ fn story_9_28_config_cmd_error_display() {
 /// run the bookmark auto-track warning; Story 9.19 the four rename warnings; Story 9.11 the five
 /// tracking warnings; Story 9.13 the three workspace forget/remove warnings; Story 9.59 the seven
 /// tag warnings).
-const EVERY_WARNING_KIND: [zanshin_jj::WarningKind; 83] = {
+const EVERY_WARNING_KIND: [zanshin_jj::WarningKind; 84] = {
     use zanshin_jj::WarningKind as K;
     [
         K::IdentityMissing,
@@ -2527,6 +2525,7 @@ const EVERY_WARNING_KIND: [zanshin_jj::WarningKind; 83] = {
         K::ShortPrefixesFailed,
         K::RemoteUrlDuplicate,
         K::BookmarkTargetEmpty,
+        K::BookmarkMovedBackwards,
         K::BookmarkNamesUnmatched,
         K::BookmarkAutoTrackExisting,
         K::BookmarkRenameRemoteExists,
@@ -2649,8 +2648,7 @@ fn story_9_32_warning_surface_resolves() {
         warnings: vec![warning.clone()],
     };
     assert_eq!(warned.warnings, [warning]);
-    let every = EVERY_WARNING_KIND;
-    for kind in every {
+    for kind in EVERY_WARNING_KIND {
         match kind {
             K::IdentityMissing
             | K::WorkingCopyImmutable
@@ -2669,6 +2667,7 @@ fn story_9_32_warning_surface_resolves() {
             | K::ShortPrefixesFailed
             | K::RemoteUrlDuplicate
             | K::BookmarkTargetEmpty
+            | K::BookmarkMovedBackwards
             | K::BookmarkNamesUnmatched
             | K::BookmarkAutoTrackExisting
             | K::BookmarkRenameRemoteExists
@@ -2737,7 +2736,7 @@ fn story_9_32_warning_surface_resolves() {
             | K::ResolveConflictsRemain => {}
         }
     }
-    assert_eq!(every.len(), 83);
+    assert_eq!(EVERY_WARNING_KIND.len(), 84);
     _ = zanshin_jj::Repo::take_warnings as fn(&mut zanshin_jj::Repo) -> Vec<zanshin_jj::Warning>;
 }
 

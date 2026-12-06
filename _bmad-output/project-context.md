@@ -39,7 +39,7 @@ _This file contains critical rules and patterns that AI agents must follow when 
 **Rust workspace (5 lib crates + 1 bin + xtask):** *(2026-10-01, Story 4.12: 4 lib crates —
 the `zanshin-graph` lane crate was removed; 2026-11-12: `zanshin-diff` was removed too — word
 diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
-- `jj-lib` `=0.47.1` (pre-1.0 — pin exact; churn absorbed in `zanshin-jj`)
+- `jj-lib` `=0.48.0` (pre-1.0 — pin exact; churn absorbed in `zanshin-jj`)
 - `rmcp` `=1.7.0` (pin exact)
 - `notify` + `notify-debouncer-full` (50ms window, AD-5)
 - `tracing` + `tracing-appender`
@@ -226,9 +226,10 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   `[template-aliases]` / `templates.*` defaults taken from `jj_cli::config::default_config_layers`),
   never `CliRunner`, `Ui` or a command. No `jj_cli` type appears in a public position either. It is
   pinned exactly with `jj-lib` and moves with it at every pin bump (below).
-- **Pin bump (jj-lib).** (1) Bump all nine jj crates together in `[workspace.dependencies]`, each
-  an exact pin: `jj-lib`, `jj-cli`, `jj-core`, `jj-core-proc-macros`, `jj-default-index`, `jj-dsl`,
-  `jj-frontend`, `jj-git-backend` and `jj-local-util` (the oracle's
+- **Pin bump (jj-lib).** (1) Bump all thirteen jj crates together in `[workspace.dependencies]`,
+  each an exact pin: `jj-lib`, `jj-cli`, `jj-config`, `jj-core`, `jj-core-proc-macros`,
+  `jj-default-index`, `jj-dsl`, `jj-frontend`, `jj-git-backend`, `jj-local-util`,
+  `jj-local-working-copy`, `jj-simple-stores` and `jj-working-copy` (the oracle's
   `every_jj_crate_in_the_lock_is_pinned_exactly` fails on a `jj-*` crate in `Cargo.lock` that is
   not pinned there or not a dependency of `crates/zanshin-parity`). (2) Bump the `../jj` reference tag
   (CLAUDE.md). (3) Run `cargo make test`. (4) Triage every parity-oracle failure
@@ -1012,14 +1013,15 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   — research backing ADR-0003 (30-agent jj-0.42 feasibility map; 69 ops mapped+verified; prior art GG/JayJay/VisualJJ)
 - `../jj` (local, read-only) — upstream jj **monorepo** checkout (sibling of the repo root):
   both `lib/` (jj-lib source) and `cli/` (the jj CLI). Read at the pinned tag: `git -C ../jj show
-  v0.47.1:lib/src/<file>` / `:cli/src/<file>` (working tree may be on `main`, ahead of the pin).
+  v0.48.0:lib/src/<file>` / `:cli/src/<file>` (working tree may be on `main`, ahead of the pin).
   Since jj 0.45 many jj-lib modules (`merge`, `backend`, `op_store`, `repo_path`, …)
   live in the `jj-core` crate (`core/src/`) and are re-exported by jj-lib under their old paths;
   since 0.47 also `jj-dsl` (`dsl/`: revset/template/fileset parsers), `jj-git-backend`,
-  `jj-default-index` and `jj-local-util` (`file_util`, `lock`, …), re-exported the same way.
+  `jj-default-index` and `jj-local-util` (`file_util`, `lock`, …), and since 0.48 `jj-config`,
+  `jj-working-copy`, `jj-local-working-copy` and `jj-simple-stores`, re-exported the same way.
   The jj **CLI** orchestration (`cli/`, `cli_util`) is NOT vendored — prior art for ADR-0003 / Epic 9.
   For jj-lib reads there's a shortcut: the same crates are vendored version-exact under
-  `~/.cargo/registry/.../jj-lib-0.47.1/src/…` and `…/jj-core-0.47.1/src/…` (read directly, no
+  `~/.cargo/registry/.../jj-lib-0.48.0/src/…` and `…/jj-core-0.48.0/src/…` (read directly, no
   `git show`). Optional convenience;
   the build never depends on `../jj`. See CLAUDE.md § "jj source reference" for the full convention.
 - `_bmad-output/initiative-zanshin/architecture-zanshin/architecture-zanshin.md` — full architecture

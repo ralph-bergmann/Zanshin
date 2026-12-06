@@ -52,7 +52,7 @@ fn assert_clap_refusal(fx: &mut Fx, err: &MutateError, expected: &str, before: &
 fn set_creates_a_new_bookmark_with_the_cli_description() {
     let mut fx = base();
     let b = fx.b.clone();
-    let result = fx.repo.bookmark_set(&names(&["new"]), Some(&b), false).expect("set");
+    let result = fx.repo.bookmark_set(&names(&["new"]), Some(&b)).expect("set");
     let b_hex = hex(&fx.root, &b);
     assert_eq!(fx.normal("new"), Some(b_hex.clone()));
     let (id, description) = head_op(&fx.root);
@@ -66,15 +66,10 @@ fn set_moves_forward_and_a_second_identical_set_writes_no_operation() {
     let mut fx = base();
     let (b, c) = (fx.b.clone(), fx.c.clone());
     fx.set("b-mark", &[&b]);
-    fx.repo
-        .bookmark_set(&names(&["b-mark"]), Some(&c), false)
-        .expect("forward");
+    fx.repo.bookmark_set(&names(&["b-mark"]), Some(&c)).expect("forward");
     assert_eq!(fx.normal("b-mark"), Some(hex(&fx.root, &c)));
     let before = head_op(&fx.root);
-    let result = fx
-        .repo
-        .bookmark_set(&names(&["b-mark"]), Some(&c), false)
-        .expect("no-op");
+    let result = fx.repo.bookmark_set(&names(&["b-mark"]), Some(&c)).expect("no-op");
     assert_no_op(&fx, &before, &result);
 }
 
@@ -85,40 +80,44 @@ fn set_names_every_bookmark_in_argument_order_and_resolves_a_conflict() {
     let mut fx = base();
     let (b, c, d) = (fx.b.clone(), fx.c.clone(), fx.d.clone());
     fx.set("z", &[&b, &d]);
-    fx.repo.bookmark_set(&names(&["z", "a"]), None, false).expect("set");
+    fx.repo.bookmark_set(&names(&["z", "a"]), None).expect("set");
     let c_hex = hex(&fx.root, &c);
     assert_eq!(fx.normal("z"), Some(c_hex.clone()));
     assert_eq!(fx.normal("a"), Some(c_hex.clone()));
     assert_eq!(head_op(&fx.root).1, format!("point bookmark z, a to commit {c_hex}"));
 }
 
+/// jj 0.48 sets backwards and sideways with one warning naming those bookmarks in ARGUMENT order,
+/// before the empty-target warning; a new name is not backwards.
 #[test]
-fn set_backwards_is_refused_fail_fast_with_the_hint_unless_allowed() {
+fn set_backwards_onto_an_empty_ancestor_warns_backwards_then_empty() {
     let mut fx = base();
-    let (a, b) = (fx.a.clone(), fx.b.clone());
-    fx.set("b-mark", &[&b]);
-    let before = head_op(&fx.root);
-    let err = fx
+    let c = fx.c.clone();
+    fx.repo.new_change(&[c], &[], &[]).expect("new");
+    let empty = wc(&fx.root);
+    fx.repo.new_change(std::slice::from_ref(&empty), &[], &[]).expect("new");
+    let top = wc(&fx.root);
+    fx.set("z-mark", &[&top]);
+    fx.set("b-mark", &[&top]);
+    let result = fx
         .repo
-        .bookmark_set(&names(&["new", "b-mark"]), Some(&a), false)
-        .expect_err("backwards");
+        .bookmark_set(&names(&["z-mark", "new", "b-mark"]), Some(&empty))
+        .expect("sets backwards");
+    let empty_hex = hex(&fx.root, &empty);
+    for name in ["z-mark", "new", "b-mark"] {
+        assert_eq!(fx.normal(name), Some(empty_hex.clone()), "{name}");
+    }
+    assert_eq!(result.new_op_id.0, head_op(&fx.root).0);
     assert_eq!(
-        invalid_reason(&err),
-        (
-            "Refusing to move bookmark backwards or sideways: b-mark",
-            vec!["Use --allow-backwards to allow it.".to_owned()]
-        )
+        fx.kinds(),
+        [
+            (
+                WarningKind::BookmarkMovedBackwards,
+                "Moving bookmarks backwards or sideways: z-mark, b-mark".to_owned()
+            ),
+            (WarningKind::BookmarkTargetEmpty, "Target revision is empty.".to_owned()),
+        ]
     );
-    assert_refused(&fx, &before);
-    assert!(
-        local(&fx.root, "new").is_absent(),
-        "fail-fast: the first name is not set either"
-    );
-
-    fx.repo
-        .bookmark_set(&names(&["b-mark"]), Some(&a), true)
-        .expect("allowed");
-    assert_eq!(fx.normal("b-mark"), Some(hex(&fx.root, &a)));
 }
 
 #[test]
@@ -128,7 +127,7 @@ fn set_to_an_empty_target_warns_and_sets() {
     fx.repo.new_change(&[c], &[], &[]).expect("new");
     let at = wc(&fx.root);
     let _ = fx.repo.take_warnings();
-    fx.repo.bookmark_set(&names(&["e"]), None, false).expect("set");
+    fx.repo.bookmark_set(&names(&["e"]), None).expect("set");
     assert_eq!(fx.normal("e"), Some(hex(&fx.root, &at)));
     assert_eq!(
         fx.kinds(),
@@ -141,12 +140,9 @@ fn set_clap_refusals_come_before_the_snapshot() {
     let mut fx = base();
     let before = head_op(&fx.root);
     fs::write(fx.root.join("dirty.txt"), "dirty\n").expect("write");
-    let err = fx.repo.bookmark_set(&[], None, false).expect_err("no names");
+    let err = fx.repo.bookmark_set(&[], None).expect_err("no names");
     assert_clap_refusal(&mut fx, &err, "bookmark set requires at least one name", &before);
-    let err = fx
-        .repo
-        .bookmark_set(&names(&["ok", ""]), None, false)
-        .expect_err("empty name");
+    let err = fx.repo.bookmark_set(&names(&["ok", ""]), None).expect_err("empty name");
     assert_clap_refusal(&mut fx, &err, "bookmark name must not be empty", &before);
 }
 
@@ -162,7 +158,7 @@ fn set_auto_tracks_new_names_like_create() {
     fx.set("old", &[&b]);
     fx.set_remote("old", "origin", &b, false);
     fx.repo
-        .bookmark_set(&names(&["other", "feature", "old"]), Some(&c), false)
+        .bookmark_set(&names(&["other", "feature", "old"]), Some(&c))
         .expect("set");
     assert_eq!(remote(&fx.root, "other", "origin"), (None, true));
     assert_eq!(remote(&fx.root, "feature", "origin"), (Some(hex(&fx.root, &d)), true));
@@ -194,7 +190,7 @@ fn set_resurrects_a_tracked_name_without_auto_tracking() {
         "{err:?}"
     );
 
-    fx.repo.bookmark_set(&names(&["x"]), Some(&c), false).expect("set");
+    fx.repo.bookmark_set(&names(&["x"]), Some(&c)).expect("set");
     assert_eq!(fx.normal("x"), Some(hex(&fx.root, &c)));
     assert_eq!(remote(&fx.root, "x", "upstream"), (Some(hex(&fx.root, &b)), false));
     assert!(fx.kinds().is_empty());
@@ -522,9 +518,9 @@ fn untrack_frees_a_name_blocked_by_a_tracked_remote_for_create() {
 
 /// A broken auto-track pattern refuses `set` as the CLI's `remote_settings()` parse does — even
 /// for an EXISTING name, whose auto-tracking never runs — but only after the per-name checks: a
-/// backwards move refuses first.
+/// backwards move has warned first (`set.rs:85-104` @ v0.48.0).
 #[test]
-fn set_refuses_a_broken_auto_track_pattern_after_the_backwards_check() {
+fn set_refuses_a_broken_auto_track_pattern_after_the_backwards_warning() {
     let mut fx = base();
     let (a, b, c) = (fx.a.clone(), fx.b.clone(), fx.c.clone());
     fx.set("b-mark", &[&b]);
@@ -532,7 +528,7 @@ fn set_refuses_a_broken_auto_track_pattern_after_the_backwards_check() {
     let before = head_op(&fx.root);
     let err = fx
         .repo
-        .bookmark_set(&names(&["b-mark"]), Some(&c), false)
+        .bookmark_set(&names(&["b-mark"]), Some(&c))
         .expect_err("broken pattern");
     assert!(
         matches!(&err, MutateError::Config { reason, hints }
@@ -543,13 +539,18 @@ fn set_refuses_a_broken_auto_track_pattern_after_the_backwards_check() {
     assert_refused(&fx, &before);
     assert_eq!(fx.normal("b-mark"), Some(hex(&fx.root, &b)));
 
+    let _ = fx.kinds();
     let err = fx
         .repo
-        .bookmark_set(&names(&["b-mark"]), Some(&a), false)
+        .bookmark_set(&names(&["b-mark"]), Some(&a))
         .expect_err("backwards");
+    assert!(matches!(&err, MutateError::Config { .. }), "{err:?}");
     assert_eq!(
-        invalid_reason(&err).0,
-        "Refusing to move bookmark backwards or sideways: b-mark"
+        fx.kinds(),
+        [(
+            WarningKind::BookmarkMovedBackwards,
+            "Moving bookmarks backwards or sideways: b-mark".to_owned()
+        )]
     );
     assert_refused(&fx, &before);
 }

@@ -599,7 +599,7 @@ fn a_repo_created_through_a_symlinked_path_resolves_its_own_root() {
 // ── root: the CLI's command start-up ─────────────────────────────────────────
 
 /// The "Deprecated … config" warning of a user config holding the one key the CLI migrates.
-const DEPRECATED: &str = "Deprecated user-level config: fix.tools.t.line-range-arg is updated to \
+const DEPRECATED: &str = "Deprecated user-level config: replace fix.tools.t.line-range-arg with \
                           fix.tools.t.line-range-args = [\"--l\"]";
 
 /// `(kind, message)` of each warning the last call left, in order.

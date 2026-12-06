@@ -212,7 +212,6 @@ fn bookmark_move_from_resolves_within_the_short_prefixes() {
     let options = |prefix: &str, to: &ChangeId| BookmarkMoveOptions {
         from: vec![prefix.to_owned()],
         to: Some(to.clone()),
-        allow_backwards: true,
         ..Default::default()
     };
 

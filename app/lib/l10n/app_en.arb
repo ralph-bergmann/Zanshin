@@ -1266,7 +1266,7 @@
     "placeholders": {"what": {"type": "String", "example": "2 files"}, "target": {"type": "String", "example": "vruxwmqv"}}
   },
   "dragBackwardsWarning": "Moves the bookmark back. A push drops the later commits from the shared branch.",
-  "@dragBackwardsWarning": {"description": "Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj's --allow-backwards)."},
+  "@dragBackwardsWarning": {"description": "Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj moves it and warns)."},
   "dropMenuLabel": "Drop actions",
   "@dropMenuLabel": {"description": "VoiceOver label of the drop menu that opens over a change while something is dragged onto it."},
   "dragHintChange": "Drop on a change",
@@ -1975,11 +1975,8 @@
     "description": "Move picker row pill: the move is not a fast-forward; direction is backwards or sideways.",
     "placeholders": {"direction": {"type": "String", "example": "backwards"}}
   },
-  "moveSheetDirectionTooltip": "Moving it there needs {flag}",
-  "@moveSheetDirectionTooltip": {
-    "description": "Move picker: tooltip of the backwards or sideways pill; flag is jj's flag, verbatim.",
-    "placeholders": {"flag": {"type": "String", "example": "--allow-backwards"}}
-  },
+  "moveSheetDirectionTooltip": "jj moves it there and shows a warning.",
+  "@moveSheetDirectionTooltip": {"description": "Move picker: tooltip of the backwards or sideways pill. jj moves the bookmark anyway and warns that it moved backwards or sideways."},
   "moveSheetNowOn": "now on {id} {subject}",
   "@moveSheetNowOn": {
     "description": "Move picker row: the change the ref is on now; id is its short change id, subject its first line (may be empty).",
@@ -1987,13 +1984,6 @@
       "id": {"type": "String", "example": "kmwnqzlt"},
       "subject": {"type": "String", "example": "login form validation"}
     }
-  },
-  "moveSheetAllowBackwards": "Allow moving backwards or sideways",
-  "@moveSheetAllowBackwards": {"description": "Move picker: the switch that adds jj's --allow-backwards."},
-  "moveSheetBlocked": "This move goes {direction}: turn on the switch to allow it.",
-  "@moveSheetBlocked": {
-    "description": "Move picker: why Move is disabled; direction is the localized moveSheetDirection word.",
-    "placeholders": {"direction": {"type": "String", "example": "backwards"}}
   },
   "moveSheetTagNote": "A tag that already exists moves only with {flag}.",
   "@moveSheetTagNote": {

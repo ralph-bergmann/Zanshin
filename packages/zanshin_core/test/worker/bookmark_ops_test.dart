@@ -23,6 +23,7 @@ import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/bookmark.dart' show Bookmark, LocalBookmark, RemoteBookmark;
 import 'package:zanshin_core/src/ffi/config.dart';
 import 'package:zanshin_core/src/ffi/mutation_result.dart' show MutationResult;
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
 import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
@@ -231,20 +232,14 @@ void main() {
       expect(advanced.newOpId, (await handle.opLog(limit: 1)).single.id);
       expect(await target(handle, 'feature'), b);
 
-      // Backwards: refused with the CLI's hint, nothing written.
-      final String before = (await handle.opLog(limit: 1)).single.id;
-      await expectLater(
-        handle.bookmarkMove(['feature'], to: a),
-        throwsA(
-          isA<ZanshinFfiException>()
-              .having((e) => e.code, 'code', 'jj.invalid_input')
-              .having((e) => e.context, 'context', 'Refusing to move bookmark backwards or sideways: feature')
-              .having((e) => e.hints, 'hints', ['Use --allow-backwards to allow it.']),
+      // Backwards: moved, with the CLI's warning.
+      final MutationResult moved = await handle.bookmarkMove(['feature'], to: a);
+      expect(moved.warnings, const [
+        ZanshinWarning(
+          code: ZanshinWarningCode.bookmarkMovedBackwards,
+          message: 'Moving bookmarks backwards or sideways: feature',
         ),
-      );
-      expect((await handle.opLog(limit: 1)).single.id, before);
-
-      await handle.bookmarkMove(['feature'], to: a, allowBackwards: true);
+      ]);
       expect(await target(handle, 'feature'), a);
 
       // Advance with the default candidates: `heads(::@ & bookmarks())`.
@@ -396,7 +391,7 @@ void main() {
 
     Future<String> head(RepoHandle handle) async => (await handle.opLog(limit: 1)).single.id;
 
-    test('set_round_trips_revision_and_allow_backwards', () async {
+    test('set_round_trips_revision_and_the_backwards_warning', () async {
       final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
       final String a = (await handle.status()).workingCopyChangeId!;
       await handle.describe(changeId: a, description: 'A');
@@ -409,19 +404,14 @@ void main() {
       Future<String?> target() async => (await handle.bookmarks()).singleWhere((bm) => bm.kind is LocalBookmark).target;
       expect(await target(), b);
 
-      // Backwards to `a`: refused with the hint, nothing written; allowed with the flag.
-      final String before = await head(handle);
-      await expectLater(
-        handle.bookmarkSet(['feature'], revision: a),
-        throwsA(
-          isA<ZanshinFfiException>()
-              .having((e) => e.code, 'code', 'jj.invalid_input')
-              .having((e) => e.context, 'context', 'Refusing to move bookmark backwards or sideways: feature')
-              .having((e) => e.hints, 'hints', ['Use --allow-backwards to allow it.']),
+      // Backwards to `a`: moved, with the CLI's warning.
+      final MutationResult moved = await handle.bookmarkSet(['feature'], revision: a);
+      expect(moved.warnings, const [
+        ZanshinWarning(
+          code: ZanshinWarningCode.bookmarkMovedBackwards,
+          message: 'Moving bookmarks backwards or sideways: feature',
         ),
-      );
-      expect(await head(handle), before);
-      await handle.bookmarkSet(['feature'], revision: a, allowBackwards: true);
+      ]);
       expect(await target(), a);
 
       await expectLater(

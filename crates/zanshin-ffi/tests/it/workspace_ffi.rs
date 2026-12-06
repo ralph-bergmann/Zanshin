@@ -933,7 +933,7 @@ fn workspace_root_carries_the_start_up_deprecation_on_either_envelope() {
     unsafe { std::env::set_var("JJ_CONFIG", &user_file) };
     let deprecated = (
         JJ_CONFIG_DEPRECATED.to_owned(),
-        "Deprecated user-level config: fix.tools.t.line-range-arg is updated to \
+        "Deprecated user-level config: replace fix.tools.t.line-range-arg with \
          fix.tools.t.line-range-args = [\"--l\"]"
             .to_owned(),
     );

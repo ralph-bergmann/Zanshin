@@ -162,7 +162,15 @@ fn snapshot(root: &Path, force_all: bool) {
     };
     let (tree, _stats) = pollster::block_on(locked.locked_wc().snapshot(&options)).expect("snapshot");
     let mut tx = repo.start_transaction();
-    pollster::block_on(tx.repo_mut().rewrite_commit(&wc_commit).set_tree(tree).write()).expect("rewrite @");
+    pollster::block_on(async {
+        tx.repo_mut()
+            .rewrite_commit(&wc_commit)
+            .await
+            .set_tree(tree)
+            .write()
+            .await
+    })
+    .expect("rewrite @");
     pollster::block_on(tx.repo_mut().rebase_descendants()).expect("rebase");
     let new_repo = pollster::block_on(tx.commit("test: snapshot")).expect("commit");
     pollster::block_on(locked.finish(new_repo.op_id().clone())).expect("finish");

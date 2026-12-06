@@ -222,25 +222,32 @@ fn move_forward_points_the_bookmark_and_writes_the_cli_description() {
     assert!(fx.kinds().is_empty());
 }
 
+/// jj 0.48 moves backwards and sideways with one warning naming the moved bookmarks in view
+/// order, whatever the argument order; a bookmark already at the target is not named.
 #[test]
-fn move_backwards_is_refused_with_the_hint_unless_allowed() {
+fn move_backwards_and_sideways_moves_with_one_warning_in_view_order() {
     let mut fx = base();
-    let (a, b) = (fx.a.clone(), fx.b.clone());
-    fx.set("b-mark", &[&b]);
-    let before = head_op(&fx.root);
-    let err = fx.repo.bookmark_move(&move_to(&["b-mark"], &a)).expect_err("backwards");
-    let (reason, hints) = invalid_reason(&err);
-    assert_eq!(reason, "Refusing to move bookmark backwards or sideways: b-mark");
-    assert_eq!(hints, ["Use --allow-backwards to allow it."]);
-    assert_eq!(err.hints(), ["Use --allow-backwards to allow it."]);
-    assert_refused(&fx, &before);
-
-    let allowed = BookmarkMoveOptions {
-        allow_backwards: true,
-        ..move_to(&["b-mark"], &a)
-    };
-    fx.repo.bookmark_move(&allowed).expect("allowed backwards");
-    assert_eq!(fx.normal("b-mark"), Some(hex(&fx.root, &a)));
+    let (a, b, d) = (fx.a.clone(), fx.b.clone(), fx.d.clone());
+    fx.set("z-mark", &[&b]);
+    fx.set("b-mark", &[&d]);
+    fx.set("at-a", &[&a]);
+    let result = fx
+        .repo
+        .bookmark_move(&move_to(&["z-mark", "at-a", "b-mark"], &a))
+        .expect("moves backwards and sideways");
+    let a_hex = hex(&fx.root, &a);
+    assert_eq!(fx.normal("z-mark"), Some(a_hex.clone()));
+    assert_eq!(fx.normal("b-mark"), Some(a_hex.clone()));
+    let (id, description) = head_op(&fx.root);
+    assert_eq!(result.new_op_id.0, id);
+    assert_eq!(description, format!("point bookmark b-mark, z-mark to commit {a_hex}"));
+    assert_eq!(
+        fx.kinds(),
+        [(
+            WarningKind::BookmarkMovedBackwards,
+            "Moving bookmarks backwards or sideways: b-mark, z-mark".to_owned()
+        )]
+    );
 }
 
 /// `--from` picks the bookmarks on its revisions; with names too, both must match. The names in
@@ -272,7 +279,6 @@ fn move_from_moves_the_bookmarks_on_its_revisions_in_view_order() {
         names: names(&["elsewhere", "a-on-b"]),
         from: vec![hex(&fx.root, &a)],
         to: Some(b.clone()),
-        allow_backwards: true,
     };
     fx.repo.bookmark_move(&both).expect("names and from");
     assert_eq!(fx.normal("elsewhere"), Some(hex(&fx.root, &b)));
@@ -406,10 +412,9 @@ fn a_conflicted_bookmark_moved_to_a_descendant_of_one_side_becomes_normal() {
     assert_eq!(target, RefTarget::normal(commit_id(&fx.root, &c)));
 }
 
-/// The agreement witness: for each `drop_actions` bookmark row, the verb run with
-/// `allow_backwards` exactly when the row needed it writes when the row said `Available`, writes
-/// nothing when it said `NoOp`, and refuses with the backwards refusal when it needed
-/// `allow_backwards` and runs without it.
+/// The agreement witness: for each `drop_actions` bookmark row, the verb writes when the row said
+/// `Available`, writes nothing when it said `NoOp`, and warns `jj.bookmark_moved_backwards`
+/// exactly when the row said `moves_backwards`.
 #[test]
 fn the_verb_agrees_with_every_drop_actions_bookmark_row() {
     let mut fx = base();
@@ -420,7 +425,7 @@ fn the_verb_agrees_with_every_drop_actions_bookmark_row() {
 }
 
 /// For `mark` set to `mark_targets` before each run, every target of the base graph: the row's
-/// status and `allow_backwards_needed` against what the verb does.
+/// status and `moves_backwards` against what the verb does.
 fn agree_on_every_target(fx: &mut Fx, mark_targets: &[&ChangeId]) {
     let targets = [fx.a.clone(), fx.b.clone(), fx.c.clone(), fx.d.clone()];
     for target in &targets {
@@ -438,29 +443,22 @@ fn agree_on_every_target(fx: &mut Fx, mark_targets: &[&ChangeId]) {
             .expect("a bookmark row");
         assert_ne!(row.outcome.status, ActionStatus::Refused, "onto a visible change");
         let before = head_op(&fx.root);
-        let options = BookmarkMoveOptions {
-            allow_backwards: row.outcome.allow_backwards_needed,
-            ..move_to(&["mark"], target)
-        };
-        let result = fx.repo.bookmark_move(&options).expect("the row's move");
+        let _ = fx.kinds();
+        let result = fx
+            .repo
+            .bookmark_move(&move_to(&["mark"], target))
+            .expect("the row's move");
         if row.outcome.status == ActionStatus::Available {
             assert_ne!(result.new_op_id.0, before.0, "Available writes ({target:?})");
             assert_eq!(local(&fx.root, "mark"), RefTarget::normal(commit_id(&fx.root, target)));
         } else {
             assert_no_op(fx, &before, &result);
         }
-        if row.outcome.allow_backwards_needed {
-            fx.set("mark", mark_targets);
-            let before = head_op(&fx.root);
-            let err = fx
-                .repo
-                .bookmark_move(&move_to(&["mark"], target))
-                .expect_err("backwards");
-            assert!(invalid_reason(&err)
-                .0
-                .starts_with("Refusing to move bookmark backwards"));
-            assert_refused(fx, &before);
-        }
+        let warned = fx
+            .kinds()
+            .iter()
+            .any(|(kind, _)| *kind == WarningKind::BookmarkMovedBackwards);
+        assert_eq!(warned, row.outcome.moves_backwards, "({target:?})");
     }
 }
 

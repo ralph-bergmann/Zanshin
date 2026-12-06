@@ -117,7 +117,7 @@ fn base(immutable: Option<fn(&Fx) -> &ChangeId>) -> Fx {
     let c = step(&mut repo, &["c.txt"], "C\n");
     repo.new_change(std::slice::from_ref(&a), &[], &[]).expect("new");
     let d = step(&mut repo, &["d.txt"], "D\n");
-    let zero = change_id(&load(&root).store().root_commit());
+    let zero = change_id(&pollster::block_on(load(&root).store().root_commit()));
     let mut fx = Fx {
         _tmp: tmp,
         root,
@@ -188,7 +188,7 @@ fn row(outcome: &ActionOutcome) -> Row {
         status: outcome.status,
         refusal: outcome.refusal.as_ref().map(sans_hints),
         combined: outcome.combined_description_needed,
-        backwards: outcome.allow_backwards_needed,
+        backwards: outcome.moves_backwards,
     }
 }
 

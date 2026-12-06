@@ -1816,7 +1816,7 @@ shipped `MutationResult` (no new payload); a call that changes nothing writes no
 `new_op_id` is the pre-call head. Their arguments use the CLI's two name currencies:
 
 - `BookmarkSetRequest.names` are DECODED names, as `zanshin_bookmark_create`'s; `revision` absent is
-  `-r`'s default `@`; `allow_backwards` is `--allow-backwards`. A new name is auto-tracked as
+  `-r`'s default `@`; a backwards or sideways move moves and warns. A new name is auto-tracked as
   `create` does it; an absent one that still tracks a remote is resurrected.
 - `BookmarkForgetRequest.names` are string PATTERNS (a bare one a glob), as `zanshin_bookmark_delete`'s,
   matched against names with a local OR a remote row; `include_remotes` is `--include-remotes`.
@@ -1828,8 +1828,8 @@ shipped `MutationResult` (no new payload); a call that changes nothing writes no
 
 Only clap's checks (empty `names`, `set`'s empty name) refuse before the pre-verb snapshot; a pattern
 that does not parse, patterns mixed with symbols, and `remotes` with symbols refuse after it, all
-`jj.invalid_input`. Their warnings: `jj.bookmark_target_empty` and `jj.bookmark_auto_track_existing`
-(set), `jj.bookmark_names_unmatched` (forget, track and untrack patterns),
+`jj.invalid_input`. Their warnings: `jj.bookmark_moved_backwards`, `jj.bookmark_target_empty` and
+`jj.bookmark_auto_track_existing` (set), `jj.bookmark_names_unmatched` (forget, track and untrack patterns),
 `jj.remote_bookmarks_unmatched` (symbols), `jj.bookmark_remotes_unmatched` (`remotes`),
 `jj.bookmark_already_tracked` (track), `jj.bookmark_git_tracking_untrack` and
 `jj.bookmark_not_tracked` (untrack).
@@ -2137,7 +2137,7 @@ not a failure of the call.
 | `DropActions` | `actions: [DropAction]` — every location's rows, in location order. |
 | `DropAction` | `verb: DropVerb`, `location: uint` (index into the request's `locations`), `outcome: ActionOutcome`. |
 | `ChangeActions` | Eight `ActionOutcome`s, always present: `new_onto` (`new X`), `new_insert_after` (`new -A X`), `new_insert_before` (`new -B X`), `edit`, `describe`, `squash_into_parent` (`squash -r X`), `abandon`, `absorb` (`absorb --from X` with the CLI's defaults — into the `mutable()` alias, all paths; `NoOp` when no hunk is absorbable; Story 10.36). Fields are append-only. |
-| `ActionOutcome` | `status: ActionStatus` (`Available`, `NoOp`, `Refused`), `refusal: FfiError` (present exactly for `Refused`), `combined_description_needed` (a squash row: two or more non-empty descriptions would be combined — `zanshin_squash_plan` returns the text), `allow_backwards_needed` (a bookmark row: the move is not a fast-forward). |
+| `ActionOutcome` | `status: ActionStatus` (`Available`, `NoOp`, `Refused`), `refusal: FfiError` (present exactly for `Refused`), `combined_description_needed` (a squash row: two or more non-empty descriptions would be combined — `zanshin_squash_plan` returns the text), `moves_backwards` (a bookmark row: the move is not a fast-forward, so jj warns). |
 
 The rows per location (`DropVerb`, append-only): a `Change` at `onto` — `RebaseSource`
 (`rebase -s S -o T…`), `RebaseRevisions` (`rebase -r S -o T…`), `Squash` (`squash --from S --into
@@ -2285,7 +2285,7 @@ envelope:
 | `hints` | Hints a UI shows verbatim: "Pushing to the only existing remote: R", the push-stats hints. |
 | `signing` | `PushSigning { updated_signatures, rebased_descendants }` when the push signed the commits `revsets.git-sign-on-push` names; ABSENT otherwise. |
 | `sign_plan` (Story 11.30) | `PushSignPlan { to_sign, skipped }` of `UnsignedCommit`s: the commits to push that `revsets.git-sign-on-push` names, the mutable ones the push would sign and the immutable ones it skips, computed by the function the real push signs from; both lists complete. Present only on a dry run with an update to push, no abort and a revset that reads, parses and evaluates (empty lists for the default `none()`); ABSENT otherwise. |
-| `nothing_changed` / `dry_run` / `recorded` | The CLI's "Nothing changed."; a plan; the operation was written (only when every ref succeeded or one was exported — "Undo works"). |
+| `nothing_changed` / `dry_run` / `recorded` | The CLI's "Nothing changed." of a real push (a dry run with nothing to push sets only `dry_run`); a plan; the operation was written (only when every ref succeeded or one was exported — "Undo works"). |
 | `description` / `new_op_id` | The operation's description (a dry run's: the one the real push writes; ABSENT when nothing changed) and the head after the call. |
 | `failure` | `PushFailure { kind, message, hint }`: `RefRefused` / `CommitRejected` (a dry run's explicit refusal), `SomeRefsFailed` ("Failed to push some bookmarks", possibly recorded), `PushError` (stopped at a remote; nothing recorded), `Cancelled` (Story 9.52: the push's cancel token was cancelled — it stopped before the next remote, nothing recorded; see § Cancel). ABSENT on full success. |
 

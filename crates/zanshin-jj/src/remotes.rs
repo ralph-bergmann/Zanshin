@@ -379,6 +379,11 @@ pub(crate) fn invalid<E: std::fmt::Display>(e: E) -> MutateError {
 /// `cli/src/command_error.rs:587-588` @ v0.46.0).
 pub(crate) const REMOTE_RENAME_HINT: &str = "Run `jj git remote rename` to give a different name.";
 
+/// The CLI's hint for a fetch or push the remote refuses for its object format
+/// (`cli/src/command_error.rs:709-711` @ v0.48.0).
+pub(crate) const OBJECT_FORMAT_MISMATCH_HINT: &str =
+    "jj cannot convert between object formats. To use this remote, clone it into a new repository with `jj git clone`.";
+
 /// The CLI's hint for a ref expression that cannot become refspecs
 /// (`GitRefExpansionError::Expression`, `cli/src/command_error.rs:604-609` @ v0.46.0).
 pub(crate) const REFSPEC_PATTERN_HINT: &str = "Specify patterns in `(positive | ...) & ~(negative | ...)` form.";
@@ -492,6 +497,10 @@ fn fetch_error(e: GitFetchError, cancel: Option<&crate::cancel::CancelGuard>) ->
         GitFetchError::RefExpansion(e) => expansion_error(&e),
         e @ (GitFetchError::RejectedUpdates(_) | GitFetchError::FailedToPrune(_)) => invalid(e),
         GitFetchError::Subprocess(_) if crate::cancel::is_cancelled(cancel) => MutateError::Cancelled,
+        // `command_error.rs:752-754` @ v0.48.0: not a network failure, a user error with a hint.
+        ref e @ GitFetchError::Subprocess(_) if e.is_object_format_mismatch() => {
+            MutateError::invalid_hinted(e.to_string(), OBJECT_FORMAT_MISMATCH_HINT)
+        }
         GitFetchError::Subprocess(sub) => MutateError::NetworkError {
             reason: sub.to_string(),
         },

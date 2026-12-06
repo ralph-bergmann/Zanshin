@@ -344,8 +344,18 @@ void main() {
       final WorkingCopyStatus status = await a.status();
       await a.newChange(<String>[status.workingCopyChangeId!]); // f.txt now lives in @-
 
-      final WorkspaceAddResult empty = await a.workspaceAdd(destination: '../empty', sparse: SparseInheritance.empty);
-      final WorkspaceAddResult full = await a.workspaceAdd(destination: '../full', sparse: SparseInheritance.full);
+      // On `@-`, which holds f.txt: the default parent is the root commit.
+      const onParent = <String>['@-'];
+      final WorkspaceAddResult empty = await a.workspaceAdd(
+        destination: '../empty',
+        revisions: onParent,
+        sparse: SparseInheritance.empty,
+      );
+      final WorkspaceAddResult full = await a.workspaceAdd(
+        destination: '../full',
+        revisions: onParent,
+        sparse: SparseInheritance.full,
+      );
 
       expect(File('${empty.workspaceRoot}/f.txt').existsSync(), isFalse, reason: 'empty sparse patterns');
       expect(File('${full.workspaceRoot}/f.txt').existsSync(), isTrue, reason: 'full sparse patterns');

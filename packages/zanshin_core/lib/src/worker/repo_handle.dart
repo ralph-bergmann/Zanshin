@@ -2462,7 +2462,9 @@ final class RepoHandle {
   /// empty. A `null` [name] names the workspace after the destination's final
   /// component. [revisions] are the CLI's `-r` revsets, evaluated in THIS
   /// workspace (`@` is this `@`); their union becomes the new `@`'s parents —
-  /// empty: this `@`'s parents. [messageParagraphs] are the CLI's `-m`.
+  /// empty: `revsets.workspace-add` (default `heads(::@ & immutable())`), whose
+  /// refusals carry the hint "Use `--revision` to specify parent revisions.".
+  /// [messageParagraphs] are the CLI's `-m`.
   /// [colocate] `true`/`false` are `--colocate`/`--no-colocate`; `null` creates a
   /// Git worktree exactly when this workspace is colocated and `git.colocate` is
   /// set. [sparse] is `--sparse-patterns`.
@@ -2673,31 +2675,26 @@ final class RepoHandle {
   /// bookmark moves when it is named (any, without names) and, with [from], one
   /// of its targets is in [from]. A `null` [to] is the CLI's `--to` default `@`;
   /// otherwise a jj reverse-hex change id. Fast-forward is decided exactly as
-  /// [dropActions]' bookmark row decides it: a backwards or sideways move is
-  /// refused unless [allowBackwards].
+  /// [dropActions]' bookmark row decides it: a backwards or sideways move moves
+  /// and warns `jj.bookmark_moved_backwards`.
   ///
   /// A bookmark already at the target is skipped; when none is left nothing is
   /// written and `newOpId` is the pre-call head. Every moved bookmark gets a
   /// normal target, so a conflicted one is resolved. Warnings:
-  /// `jj.bookmark_names_unmatched`, `jj.bookmark_target_empty`.
+  /// `jj.bookmark_names_unmatched`, `jj.bookmark_moved_backwards`,
+  /// `jj.bookmark_target_empty`.
   ///
   /// Throws [StateError] synchronously if the handle is already [_closed];
   /// throws [ArgumentError] on an interior NUL (U+0000); throws
   /// [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
-  /// `jj.invalid_input` — no names and no [from], or a backwards move with the
-  /// hint "Use --allow-backwards to allow it." — `jj.change_not_found`,
+  /// `jj.invalid_input` — no names and no [from] — `jj.change_not_found`,
   /// `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.config_error`,
   /// `jj.jj_lib_error`).
-  Future<MutationResult> bookmarkMove(
-    List<String> names, {
-    List<String> from = const [],
-    String? to,
-    bool allowBackwards = false,
-  }) {
+  Future<MutationResult> bookmarkMove(List<String> names, {List<String> from = const [], String? to}) {
     if (_closed) {
       throw RepoHandleClosedError();
     }
-    return _worker.bookmarkMove(_handleId, names, from: from, to: to, allowBackwards: allowBackwards);
+    return _worker.bookmarkMove(_handleId, names, from: from, to: to);
   }
 
   /// Advance the closest bookmarks to a revision (Story 9.19) — the CLI's
@@ -2707,8 +2704,8 @@ final class RepoHandle {
   /// must resolve to exactly one commit; otherwise a jj reverse-hex change id.
   /// Empty [names] applies the CLI's default candidates: the local bookmarks
   /// with a target in `revsets.bookmark-advance-from` (default
-  /// `heads(::to & bookmarks())`); otherwise EXACT names. Then as [bookmarkMove]
-  /// without `allowBackwards`.
+  /// `heads(::to & bookmarks())`); otherwise EXACT names. Then as [bookmarkMove],
+  /// except that a backwards or sideways candidate is refused.
   ///
   /// Throws [StateError] synchronously if the handle is already [_closed];
   /// throws [ArgumentError] on an interior NUL (U+0000); throws
@@ -2752,26 +2749,25 @@ final class RepoHandle {
   /// [bookmarkCreate]'s.
   ///
   /// A `null` [revision] is the CLI's `-r` default `@`; otherwise a jj
-  /// reverse-hex change id. Per name in order, fail-fast: without
-  /// [allowBackwards] a move that is not a fast-forward is refused and nothing
-  /// is set. A name with no local bookmark and no tracked remote is created and
-  /// auto-tracked as [bookmarkCreate] does it; an absent one that still tracks a
-  /// remote is resurrected. Every name gets a normal target. Setting every name
-  /// where it already points writes nothing (`newOpId` is the pre-call head).
-  /// Warnings: `jj.bookmark_target_empty`, `jj.bookmark_auto_track_existing`.
+  /// reverse-hex change id. A name with no local bookmark and no tracked remote
+  /// is created and auto-tracked as [bookmarkCreate] does it; an absent one
+  /// that still tracks a remote is resurrected. Every name gets a normal
+  /// target. Setting every name where it already points writes nothing
+  /// (`newOpId` is the pre-call head). Warnings: `jj.bookmark_moved_backwards`
+  /// (the names that move backwards or sideways, in order),
+  /// `jj.bookmark_target_empty`, `jj.bookmark_auto_track_existing`.
   ///
   /// Throws [StateError] synchronously if the handle is already [_closed];
   /// throws [ArgumentError] on an interior NUL (U+0000); throws
   /// [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
-  /// `jj.invalid_input` — no or an empty name, or a backwards move with the hint
-  /// "Use --allow-backwards to allow it." — `jj.change_not_found`,
+  /// `jj.invalid_input` — no or an empty name — `jj.change_not_found`,
   /// `jj.revset_resolution_error`, `jj.config_error`, `jj.stale_working_copy`,
   /// `jj.jj_lib_error`).
-  Future<MutationResult> bookmarkSet(List<String> names, {String? revision, bool allowBackwards = false}) {
+  Future<MutationResult> bookmarkSet(List<String> names, {String? revision}) {
     if (_closed) {
       throw RepoHandleClosedError();
     }
-    return _worker.bookmarkSet(_handleId, names, revision: revision, allowBackwards: allowBackwards);
+    return _worker.bookmarkSet(_handleId, names, revision: revision);
   }
 
   /// Forget the bookmarks matching [names] (Story 9.11) — the CLI's `jj

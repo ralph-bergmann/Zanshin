@@ -827,7 +827,7 @@ fn cli_timestamp(meta: &CommitMeta) -> String {
         .expect("a jj tz_offset is within a day");
     jiff::Timestamp::from_millisecond(meta.committer_timestamp.millis_since_epoch)
         .expect("a jj timestamp is representable")
-        .to_zoned(jiff::tz::TimeZone::fixed(offset))
+        .to_zoned_datetime(jiff::tz::TimeZone::fixed(offset))
         .strftime("%Y-%m-%d %H:%M:%S")
         .to_string()
 }

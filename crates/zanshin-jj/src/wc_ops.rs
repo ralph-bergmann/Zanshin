@@ -495,8 +495,15 @@ fn untrack_in_tx(
         tree_builder.set_or_remove(path, None);
     }
     let new_tree = pollster::block_on(tree_builder.write_tree()).map_err(be)?;
-    let new_commit =
-        pollster::block_on(tx.repo_mut().rewrite_commit(wc_commit).set_tree(new_tree).write()).map_err(be)?;
+    let new_commit = pollster::block_on(async {
+        tx.repo_mut()
+            .rewrite_commit(wc_commit)
+            .await
+            .set_tree(new_tree)
+            .write()
+            .await
+    })
+    .map_err(be)?;
     // Computed BEFORE the reset and the colocated export (the CLI prints it after `finish`,
     // from the same pre-call tree): a read failure here must not leave the git index and refs
     // rewritten with no operation written.
@@ -659,7 +666,15 @@ pub(crate) fn file_chmod(
             .map_err(be)?;
     }
     let new_tree = pollster::block_on(builder.write_tree()).map_err(be)?;
-    pollster::block_on(tx.repo_mut().rewrite_commit(&commit).set_tree(new_tree).write()).map_err(be)?;
+    pollster::block_on(async {
+        tx.repo_mut()
+            .rewrite_commit(&commit)
+            .await
+            .set_tree(new_tree)
+            .write()
+            .await
+    })
+    .map_err(be)?;
     let mode = if executable { "executable" } else { "non-executable" };
     let finish = mutate::finish_verb(
         workspace,
@@ -689,7 +704,15 @@ fn finish_tree_rewrite(
         drop(tx);
         return mutate::no_op_result(workspace.workspace_name(), &readonly);
     }
-    pollster::block_on(tx.repo_mut().rewrite_commit(commit).set_tree(new_tree).write()).map_err(be)?;
+    pollster::block_on(async {
+        tx.repo_mut()
+            .rewrite_commit(commit)
+            .await
+            .set_tree(new_tree)
+            .write()
+            .await
+    })
+    .map_err(be)?;
     if restore_descendants {
         pollster::block_on(tx.repo_mut().reparent_descendants()).map_err(be)?;
     } else {
@@ -710,7 +733,7 @@ fn edit_refusal(value: MergedTreeValue, ui_path: &str) -> Option<String> {
             Some(format!("Path '{ui_path}' is not a regular file"))
         }
         Err(conflict) => conflict
-            .to_file_merge()
+            .to_file_id_merge()
             .is_none()
             .then(|| format!("Path '{ui_path}' has a non-file conflict and cannot be edited")),
     }

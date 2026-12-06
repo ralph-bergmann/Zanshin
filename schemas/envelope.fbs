@@ -1114,7 +1114,9 @@ enum SparseInheritance : ubyte {
 /// workspace root; an absolute path stays absolute. `name` ABSENT is the CLI's default — the
 /// destination's final component; an explicitly present EMPTY name is a value and refused.
 /// `revisions` are the CLI's repeatable `-r` REVSETS (their union, in argument order); empty →
-/// the parents of the current `@`. `message_paragraphs` are the CLI's repeatable `-m`.
+/// `revsets.workspace-add` (default `heads(::@ & immutable())`), whose refusals carry the hint
+/// "Use `--revision` to specify parent revisions." (also when the current workspace has no `@`).
+/// `message_paragraphs` are the CLI's repeatable `-m`.
 /// `colocate` / `no_colocate` are the CLI's two mutually exclusive flags (both set →
 /// `jj.invalid_input`); neither → a Git worktree exactly when the current workspace is colocated
 /// and `git.colocate` is true.
@@ -1212,14 +1214,13 @@ table BookmarkListRequest {
 /// `names` are EXACT, DECODED bookmark names (the CLI's `exact:"…"`, never its default glob);
 /// `from` are revset TEXTS (`--from`, unioned). At least one of the two must be non-empty, else
 /// `jj.invalid_input`. `to` ABSENT is the CLI's `--to` default `@`; present it is a jj reverse-hex
-/// CHANGE ID. `allow_backwards` is `--allow-backwards`. Nothing to move is a SUCCESS that writes
-/// no operation (`MutationResult.new_op_id` is the pre-call head).
+/// CHANGE ID. A backwards or sideways move moves and warns `jj.bookmark_moved_backwards`. Nothing
+/// to move is a SUCCESS that writes no operation (`MutationResult.new_op_id` is the pre-call head).
 table BookmarkMoveRequest {
   kind: RequestKind;
   names: [string];
   from: [string];
   to: string;
-  allow_backwards: bool;
 }
 
 /// Arguments of `zanshin_bookmark_advance` (Story 9.19) — the CLI's `jj bookmark advance`.
@@ -1247,14 +1248,13 @@ table BookmarkRenameRequest {
 ///
 /// `names` are DECODED names, as BookmarkCreateRequest's (ABSENT/EMPTY, or an empty-STRING name,
 /// is refused with `jj.invalid_input` before the snapshot). `revision` ABSENT is the CLI's `-r`
-/// default `@`; present it is a jj reverse-hex CHANGE ID. `allow_backwards` is
-/// `--allow-backwards`. Setting every name where it already points writes no operation
-/// (`MutationResult.new_op_id` is the pre-call head).
+/// default `@`; present it is a jj reverse-hex CHANGE ID. A backwards or sideways move moves and
+/// warns `jj.bookmark_moved_backwards`. Setting every name where it already points writes no
+/// operation (`MutationResult.new_op_id` is the pre-call head).
 table BookmarkSetRequest {
   kind: RequestKind;
   names: [string];
   revision: string;
-  allow_backwards: bool;
 }
 
 /// Arguments of `zanshin_bookmark_forget` (Story 9.11) — the CLI's `jj bookmark forget`.
@@ -2433,12 +2433,12 @@ enum ActionStatus : ubyte { Available, NoOp, Refused }
 /// `FfiError` the verb's own wrapper returns for it (same code, same `context`).
 /// `combined_description_needed` (a squash row) — the squash would combine two or more non-empty
 /// descriptions, the case the CLI opens its editor for (`zanshin_squash_plan` returns the text);
-/// `allow_backwards_needed` (a bookmark row) — the move is not a fast-forward.
+/// `moves_backwards` (a bookmark row) — the move is not a fast-forward, so jj warns.
 table ActionOutcome {
   status: ActionStatus;
   refusal: FfiError;
   combined_description_needed: bool;
-  allow_backwards_needed: bool;
+  moves_backwards: bool;
 }
 
 /// One row of `zanshin_drop_actions`' answer; `location` indexes the request's `locations`.
@@ -2606,7 +2606,8 @@ table PushFailure {
 /// Outcome of `zanshin_git_push` (Story 9.20): the plan per remote and ref, and after a real push
 /// what happened. `hints` are the hints a UI shows verbatim ("Pushing to the only existing remote:
 /// …", the push-stats hints). `signing` ABSENT when the push signed nothing. `nothing_changed` =
-/// the CLI's "Nothing changed.". `recorded` = the push's operation was written; `description` is
+/// the CLI's "Nothing changed." of a real push; a dry run with nothing to push sets only
+/// `dry_run`. `recorded` = the push's operation was written; `description` is
 /// that operation's description (a dry run's: the one the real push would write; ABSENT when
 /// nothing changed); `new_op_id` the head after the call. `failure` ABSENT on full success.
 table GitPushResult {

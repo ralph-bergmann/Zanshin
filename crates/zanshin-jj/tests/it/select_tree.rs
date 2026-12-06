@@ -660,7 +660,7 @@ fn a_conflicted_left_is_sectioned_over_its_markers_and_written_back_through_upda
     let subset = &keys[..1];
     let assembled = assemble(&pieces, subset);
     let left_ids = value_in(&commit(&fx.root, &m).tree(), "c.txt")
-        .to_file_merge()
+        .to_file_id_merge()
         .expect("a file conflict");
     let (_workspace, repo) = load(&fx.root);
     let path = RepoPathBuf::from_internal_string("c.txt").expect("path");
@@ -674,7 +674,7 @@ fn a_conflicted_left_is_sectioned_over_its_markers_and_written_back_through_upda
     .expect("update_from_content");
     let some = select_in(&mut fx, None, vec![hunks("c.txt", subset)]).expect("a subset");
     let got = value_in(&tree_of(&fx.root, &some), "c.txt")
-        .to_file_merge()
+        .to_file_id_merge()
         .expect("files");
     assert_eq!(got.simplify(), expected.simplify());
 }
@@ -758,8 +758,8 @@ fn a_conflict_edited_inside_a_side_keeps_the_conflict_with_new_file_ids() {
     assert!(!got.is_resolved(), "still a conflict");
     let revision = value_in(&commit(&fx.root, &at).tree(), "c.txt");
     assert_eq!(
-        got.to_file_merge().expect("files").simplify(),
-        revision.to_file_merge().expect("files").simplify()
+        got.to_file_id_merge().expect("files").simplify(),
+        revision.to_file_id_merge().expect("files").simplify()
     );
 }
 

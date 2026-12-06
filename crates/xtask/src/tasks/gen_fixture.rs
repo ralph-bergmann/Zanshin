@@ -428,7 +428,7 @@ fn build_real_shapes(workspace: &mut Workspace, repo: &Arc<ReadonlyRepo>) -> Res
 fn build_trunk_and_origin(repo: &Arc<ReadonlyRepo>) -> Result<(Arc<ReadonlyRepo>, Commit), BoxError> {
     let origin: RemoteNameBuf = "origin".into();
     let mut tx = repo.start_transaction();
-    let root = tx.repo().store().root_commit();
+    let root = pollster::block_on(tx.repo().store().root_commit());
     let c1 = commit_with_files(&mut tx, &[&root], &[README], 1, "Initial commit")?;
     let c2 = commit_with_files(&mut tx, &[&c1], &[README, PARSER_V1], 2, "Add parser")?;
     let c3 = commit_with_files(&mut tx, &[&c2], &[README, PARSER_V2], 3, "Fix parser")?;
@@ -550,12 +550,14 @@ fn build_notes_and_check_out(workspace: &mut Workspace, repo: &Arc<ReadonlyRepo>
     )?;
     let repo = pollster::block_on(tx.commit("gen-fixture: notes"))?;
     let mut tx = repo.start_transaction();
-    let described = pollster::block_on(
+    let described = pollster::block_on(async {
         tx.repo_mut()
             .rewrite_commit(&notes)
+            .await
             .set_description("Write notes")
-            .write(),
-    )?;
+            .write()
+            .await
+    })?;
     pollster::block_on(tx.repo_mut().rebase_descendants())?;
     let repo = pollster::block_on(tx.commit("gen-fixture: describe notes"))?;
 

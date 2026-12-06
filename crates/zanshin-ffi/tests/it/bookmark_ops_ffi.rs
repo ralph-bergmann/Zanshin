@@ -674,12 +674,7 @@ fn a_null_or_malformed_request_buffer_is_refused_by_both_wrappers() {
 // ── Story 9.19: move / advance / rename ───────────────────────────────────────
 
 /// A `BookmarkMoveRequest`; `None` leaves the vector or `to` ABSENT.
-fn move_request_bytes(
-    names: Option<&[&str]>,
-    from: Option<&[&str]>,
-    to: Option<&str>,
-    allow_backwards: bool,
-) -> Vec<u8> {
+fn move_request_bytes(names: Option<&[&str]>, from: Option<&[&str]>, to: Option<&str>) -> Vec<u8> {
     let mut b = flatbuffers::FlatBufferBuilder::with_capacity(256);
     let names = names.map(|ns| {
         let offsets: Vec<_> = ns.iter().map(|n| b.create_string(n)).collect();
@@ -697,7 +692,6 @@ fn move_request_bytes(
             names,
             from,
             to,
-            allow_backwards,
         },
     );
     b.finish(req, None);
@@ -820,7 +814,7 @@ fn a_zero_handle_is_refused_by_the_three_new_wrappers() {
     for (wrapper, req) in [
         (
             zanshin_bookmark_move as BufWrapper,
-            move_request_bytes(Some(&["a"]), None, None, false),
+            move_request_bytes(Some(&["a"]), None, None),
         ),
         (
             zanshin_bookmark_advance as BufWrapper,
@@ -859,8 +853,8 @@ fn a_zero_handle_is_refused_by_the_three_new_wrappers() {
     }
 }
 
-/// The three verbs over the wire: an advance to the default `@`, a backwards move refused with
-/// its hint in the envelope (no operation), then allowed, a default-candidate advance, and a
+/// The three verbs over the wire: an advance to the default `@`, a backwards move with its
+/// warning in the envelope, a default-candidate advance, and a
 /// rename — each success a `MutationResult` whose `new_op_id` is the new head with the CLI's
 /// description; and the reader's absent fields.
 #[test]
@@ -893,23 +887,19 @@ fn move_advance_and_rename_round_trip_over_the_wire() {
         format!("point bookmark feature to commit {wc_hex}")
     );
 
-    // Move back to the parent: refused, with the CLI's hint, and nothing written.
-    let before = head_op_id(handle);
-    let backwards = move_request_bytes(Some(&["feature"]), None, Some(&parent_change), false);
+    // Move back to the (empty) parent: moved, with the CLI's warnings in the envelope.
+    let backwards = move_request_bytes(Some(&["feature"]), None, Some(&parent_change));
     let bytes = call(zanshin_bookmark_move, handle, &backwards);
+    ok_op(&bytes);
     let env = parse_envelope(&bytes);
-    let error = env.error().expect("refused");
-    assert_eq!(error.code(), Some(JJ_INVALID_INPUT));
     assert_eq!(
-        error.context(),
-        Some("Refusing to move bookmark backwards or sideways: feature")
+        backwards_warning(&env),
+        Some("Moving bookmarks backwards or sideways: feature")
     );
-    let hints: Vec<&str> = error.hints().expect("hints").iter().collect();
-    assert_eq!(hints, ["Use --allow-backwards to allow it."]);
-    assert_eq!(head_op_id(handle), before);
-
-    let allowed = move_request_bytes(Some(&["feature"]), None, Some(&parent_change), true);
-    ok_op(&call(zanshin_bookmark_move, handle, &allowed));
+    assert_eq!(
+        warning_codes(&env),
+        ["jj.bookmark_moved_backwards", "jj.bookmark_target_empty"]
+    );
     assert_eq!(
         head_op_description(handle),
         format!("point bookmark feature to commit {parent_hex}")
@@ -927,11 +917,7 @@ fn move_advance_and_rename_round_trip_over_the_wire() {
     );
 
     // Move with neither names nor from (both absent) is the jj layer's one refusal.
-    let bytes = call(
-        zanshin_bookmark_move,
-        handle,
-        &move_request_bytes(None, None, None, false),
-    );
+    let bytes = call(zanshin_bookmark_move, handle, &move_request_bytes(None, None, None));
     assert_eq!(
         parse_envelope(&bytes).error().and_then(|e| e.code()),
         Some(JJ_INVALID_INPUT)
@@ -1001,7 +987,7 @@ fn every_move_advance_and_rename_argument_crosses_the_wire() {
     ok(&call(
         zanshin_bookmark_move,
         handle,
-        &move_request_bytes(None, Some(&[&g_hex]), Some(&c), false),
+        &move_request_bytes(None, Some(&[&g_hex]), Some(&c)),
     ));
     assert_eq!(local_target(handle, "one").as_deref(), Some(c.as_str()));
     assert_eq!(local_target(handle, "two").as_deref(), Some(p.as_str()));
@@ -1010,7 +996,7 @@ fn every_move_advance_and_rename_argument_crosses_the_wire() {
     ok(&call(
         zanshin_bookmark_move,
         handle,
-        &move_request_bytes(Some(&["one", "two"]), Some(&[&p_hex]), Some(&c), false),
+        &move_request_bytes(Some(&["one", "two"]), Some(&[&p_hex]), Some(&c)),
     ));
     assert_eq!(local_target(handle, "two").as_deref(), Some(c.as_str()));
     assert_eq!(
@@ -1066,7 +1052,7 @@ fn every_move_advance_and_rename_argument_crosses_the_wire() {
 // ── Story 9.11: set / forget / track / untrack ────────────────────────────────
 
 /// A `BookmarkSetRequest`; `None` leaves the vector or `revision` ABSENT.
-fn set_request_bytes(names: Option<&[&str]>, revision: Option<&str>, allow_backwards: bool) -> Vec<u8> {
+fn set_request_bytes(names: Option<&[&str]>, revision: Option<&str>) -> Vec<u8> {
     let mut b = flatbuffers::FlatBufferBuilder::with_capacity(256);
     let names = names.map(|ns| {
         let offsets: Vec<_> = ns.iter().map(|n| b.create_string(n)).collect();
@@ -1079,7 +1065,6 @@ fn set_request_bytes(names: Option<&[&str]>, revision: Option<&str>, allow_backw
             kind: fbs::RequestKind::BookmarkSet,
             names,
             revision,
-            allow_backwards,
         },
     );
     b.finish(req, None);
@@ -1139,6 +1124,12 @@ fn warning_codes<'a>(env: &fbs::Envelope<'a>) -> Vec<&'a str> {
         .unwrap_or_default()
 }
 
+/// The message of an envelope's first warning, which must be `jj.bookmark_moved_backwards`.
+fn backwards_warning<'a>(env: &fbs::Envelope<'a>) -> Option<&'a str> {
+    assert_eq!(warning_codes(env).first(), Some(&"jj.bookmark_moved_backwards"));
+    env.warnings()?.get(0).message()
+}
+
 /// Asserts `bytes` is an ok envelope whose `MutationResult.new_op_id` is the new head.
 fn assert_ok_at_head(handle: u64, bytes: &[u8]) {
     let env = parse_envelope(bytes);
@@ -1161,7 +1152,7 @@ fn a_zero_handle_and_bad_buffers_are_refused_by_the_four_tracking_wrappers() {
     for (wrapper, req, other) in [
         (
             zanshin_bookmark_set as BufWrapper,
-            set_request_bytes(Some(&["a"]), None, false),
+            set_request_bytes(Some(&["a"]), None),
             delete_request_bytes(Some(&["a"])),
         ),
         (
@@ -1196,10 +1187,10 @@ fn a_zero_handle_and_bad_buffers_are_refused_by_the_four_tracking_wrappers() {
     }
 }
 
-/// `set` over the wire: `revision` absent (`@`) and present, `allow_backwards` off (refused with
-/// the hint, no operation) and on, and absent `names` (the jj layer's one refusal).
+/// `set` over the wire: `revision` absent (`@`) and present, a sideways move with its warning in
+/// the envelope, and absent `names` (the jj layer's one refusal).
 #[test]
-fn set_round_trips_revision_and_allow_backwards_over_the_wire() {
+fn set_round_trips_revision_and_the_backwards_warning_over_the_wire() {
     test_helpers::pin_test_env();
     let (handle, root) = open_fixture();
     let wc_hex = wc_commit_hex(handle);
@@ -1211,7 +1202,7 @@ fn set_round_trips_revision_and_allow_backwards_over_the_wire() {
         &call(
             zanshin_bookmark_set,
             handle,
-            &set_request_bytes(Some(&["feature"]), None, false),
+            &set_request_bytes(Some(&["feature"]), None),
         ),
     );
     assert_eq!(
@@ -1219,35 +1210,19 @@ fn set_round_trips_revision_and_allow_backwards_over_the_wire() {
         format!("point bookmark feature to commit {wc_hex}")
     );
 
-    let before = head_op_id(handle);
     let bytes = call(
         zanshin_bookmark_set,
         handle,
-        &set_request_bytes(Some(&["feature"]), Some(&g), false),
+        &set_request_bytes(Some(&["feature"]), Some(&g)),
     );
-    let error = parse_envelope(&bytes).error().expect("sideways");
+    assert_ok_at_head(handle, &bytes);
     assert_eq!(
-        (error.code(), error.context()),
-        (
-            Some(JJ_INVALID_INPUT),
-            Some("Refusing to move bookmark backwards or sideways: feature")
-        )
-    );
-    let hints: Vec<&str> = error.hints().expect("hints").iter().collect();
-    assert_eq!(hints, ["Use --allow-backwards to allow it."]);
-    assert_eq!(head_op_id(handle), before);
-
-    assert_ok_at_head(
-        handle,
-        &call(
-            zanshin_bookmark_set,
-            handle,
-            &set_request_bytes(Some(&["feature"]), Some(&g), true),
-        ),
+        backwards_warning(&parse_envelope(&bytes)),
+        Some("Moving bookmarks backwards or sideways: feature")
     );
     assert_eq!(local_target(handle, "feature").as_deref(), Some(g.as_str()));
 
-    let bytes = call(zanshin_bookmark_set, handle, &set_request_bytes(None, None, false));
+    let bytes = call(zanshin_bookmark_set, handle, &set_request_bytes(None, None));
     let error = parse_envelope(&bytes).error().expect("no names");
     assert_eq!(
         (error.code(), error.context()),

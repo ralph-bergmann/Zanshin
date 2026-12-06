@@ -50,7 +50,8 @@ abstract final class ZanshinWarningCode {
   /// `@` was immutable, so a new `@` was created on top of it.
   static const workingCopyImmutable = 'jj.working_copy_immutable';
 
-  /// A colocated snapshot found top-level `.jjconflict*` entries.
+  /// A colocated snapshot found a `.jjconflict-side-0` directory in a
+  /// conflict-free tree.
   static const jjconflictFilesPresent = 'jj.jjconflict_files_present';
 
   /// Git HEAD could not be moved to `@`'s parent.
@@ -95,6 +96,9 @@ abstract final class ZanshinWarningCode {
 
   /// A bookmark was created on an empty, undescribed revision.
   static const bookmarkTargetEmpty = 'jj.bookmark_target_empty';
+
+  /// `bookmark move` or `bookmark set` moved bookmarks backwards or sideways.
+  static const bookmarkMovedBackwards = 'jj.bookmark_moved_backwards';
 
   /// Exact names given to `bookmark delete` / `move` / `advance` that match no
   /// local bookmark, or to `bookmark list` that match no local or remote one.
@@ -368,6 +372,7 @@ abstract final class ZanshinWarningCode {
     shortPrefixesFailed,
     remoteUrlDuplicate,
     bookmarkTargetEmpty,
+    bookmarkMovedBackwards,
     bookmarkNamesUnmatched,
     bookmarkAutoTrackExisting,
     bookmarkRenameRemoteExists,

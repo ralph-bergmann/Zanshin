@@ -1151,7 +1151,7 @@ pub(crate) fn describe(
 
     let mut tx = start_repo_transaction(&readonly, &workspace_name);
     let commit = plan_describe(&tx, &ctx.templates(workspace), change_id)?;
-    let mut builder = tx.repo_mut().rewrite_commit(&commit).detach();
+    let mut builder = pollster::block_on(tx.repo_mut().rewrite_commit(&commit)).detach();
     builder.set_description(description);
     // `describe.rs:151-165` @ v0.46.0: the trailers template is parsed whatever the description, and
     // applied only to a non-empty one (`use_editor` is false: Zanshin always passes the text).
@@ -2108,12 +2108,14 @@ pub(crate) fn restore(
         return no_op_result(&workspace_name, &readonly);
     };
 
-    pollster::block_on(
+    pollster::block_on(async {
         tx.repo_mut()
             .rewrite_commit(&to_commit)
+            .await
             .set_tree(selected.tree().clone())
-            .write(),
-    )
+            .write()
+            .await
+    })
     .map_err(be)?;
     // A descendant pass MUST precede the commit: `Transaction::write` panics while
     // `has_rewrites()` is still true, and Zanshin drives the transaction directly with none

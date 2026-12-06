@@ -177,6 +177,36 @@ fn restore_absorb_and_interdiff_warn_about_unmatched_paths() {
         .all(|w| w.kind != WarningKind::PathsUnmatched));
 }
 
+/// Since jj 0.48 interdiff checks the paths against the two trees it compares — `from` rebased
+/// onto `to`'s parents, and `to` (`interdiff.rs:124-130` @ v0.48.0) — not against the parents'
+/// trees: a file only `from`'s parent has is unmatched.
+#[test]
+fn interdiff_checks_the_paths_against_the_compared_trees() {
+    let fx = git_fx("");
+    write(&fx.root, "g.txt", "x\n");
+    let mut repo = Repo::open(&fx.root).expect("open");
+    let with_g = at(&repo);
+    repo.new_change(std::slice::from_ref(&with_g), &[], &[]).expect("new @");
+    fs::remove_file(fx.root.join("g.txt")).expect("delete g.txt in @");
+    let deletes_g = at(&repo);
+    let root = zanshin_jj::resolve_revset(&repo, "root()").expect("root").remove(0);
+    repo.new_change(&[root], &[], &[]).expect("new @ on root");
+    let on_root = at(&repo);
+    let _ = repo.take_warnings();
+
+    repo.interdiff(
+        Some(RevisionRef::ChangeId(deletes_g)),
+        Some(RevisionRef::ChangeId(on_root)),
+        &["g.txt".to_owned()],
+    )
+    .expect("interdiff");
+
+    assert_eq!(
+        only(&repo.take_warnings(), WarningKind::PathsUnmatched).message,
+        unmatched("g.txt")
+    );
+}
+
 /// "Unmatched" means absent from EVERY tree the verb checks: a file `@` deleted exists only in
 /// restore's source tree (`@-`), and naming it is a match.
 #[test]

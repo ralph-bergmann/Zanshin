@@ -270,7 +270,7 @@ class _Details implements GraphDetails {
     status: ActionStatus.available,
     refusal: null,
     combinedDescriptionNeeded: false,
-    allowBackwardsNeeded: false,
+    movesBackwards: false,
   );
 
   final GraphViewModel _model;
