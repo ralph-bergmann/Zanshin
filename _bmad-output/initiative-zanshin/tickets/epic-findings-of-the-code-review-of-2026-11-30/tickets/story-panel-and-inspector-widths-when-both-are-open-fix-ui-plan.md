@@ -18,8 +18,10 @@ context:
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-panel-and-inspector-widths-when-both-are-open-fix-ui.md
 warnings: [oversized]
 deferred:
-  - "Ralph: visual check of the shell with a pinned panel and the open inspector in the running app (resize the window, drag both edges, End / double-click on the edges, close the inspector) — no backgrounded process in this run."
-  - "Ralph: publish the changed ResizeEdge text (_bmad-output/implementation-artifacts/design_system/components/surfaces/ResizeEdge.prompt.md:13) to claude.ai."
+  - summary: >-
+      Ralph: visual check of the shell with a pinned panel and the open inspector in the running app (resize the window, drag both edges, End / double-click on the edges, close the inspector) — no backgrounded process in this run.
+  - summary: >-
+      Ralph: publish the changed ResizeEdge text (_bmad-output/implementation-artifacts/design_system/components/surfaces/ResizeEdge.prompt.md:13) to claude.ai.
   - summary: >-
       Ralph: the DS card's demo (resize.card.html:30-44) still computes each edge's limit from the other island's current width; update it to the new rule (the other island counted at its minimum, proportional resize) when the DS is next published.
     evidence: |-
