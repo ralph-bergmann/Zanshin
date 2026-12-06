@@ -29,6 +29,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/surfaces/resize.card.html:30-44
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (plan-14-47-closing-run, commit 4ef6ee98): the card's demo counts the other island at its minimum and lets it give way and grow back; the proportional resize stays in the card's note (fixed window width).
   - summary: >-
       Question for Ralph: opening the inspector beside a pinned panel in a narrow window now narrows the panel too (1122: panel 300 to 270, inspector 420), as a new window does; the alternative is that the panel stays and the inspector takes the rest (300/390, the old rule's numbers).
     evidence: |-
@@ -41,6 +43,8 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/zs_resize_edge.dart:359-380
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (plan-14-47-closing-run, commit 7005152c): ZsResizeEdge commits every drag that ran onChanged, also one that ends at its start, so the saved width matches memory.
   - summary: >-
       An unpinning panel beside the open inspector exits at its remembered width, not the squeezed width it showed (1122: 270 jumps to 300), and the inspector jumps to its width alone (420 to 460) in the same frame; D10 covers only the closing inspector.
     evidence: |-
@@ -48,6 +52,8 @@ deferred:
     location: >-
       app/lib/src/features/shell/shell_layout.dart:148
     severity: low
+    resolved: >-
+      2026-12-06 — fixed (plan-14-47-closing-run, commit 7005152c): an unpinned panel keeps the width it showed through its exit; the inspector's jump to its own width is rejected, matching the closing-inspector case where the panel takes its width at once.
 ---
 
 <intent-contract>
