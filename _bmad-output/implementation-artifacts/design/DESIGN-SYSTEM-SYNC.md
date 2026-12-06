@@ -429,3 +429,10 @@ Ralph asked whether the app shows jj's `/0`, `/1` and was surprised that it depe
 - **`/n` moves.** 0 is the newest commit of the change, so editing `usomuyyl/1` makes it `usomuyyl/0`. `/n` is therefore for reading; the app keeps running its verbs with the commit id.
 - The lengths stay: 5 characters on cards, 8 elsewhere, more when the prefix is longer.
 → Design system: waits for Story 14.53 — `ChangeId` (`offset`; `.jsx`, `.d.ts`, `.prompt.md`, `graph.css`, its `_ds_bundle.js` block) and the readme's "Ids." rule.
+
+### #45 · 2026-12-06 · A card says why the graph did not load, and leads to the repair
+Ralph asked what a user sees when the graph cannot be loaded, whether it helps and whether it looks good. It was a glass line with an error code and Retry. He approved a card from a sketch the same day; the floating client is unchanged.
+- **The card** — glass like an island, in the middle of the visible graph, at most 460 wide, padding 20. Top to bottom: the error glyph in `--error` beside the title; one sentence that names the setting in mono and says "Your changes are safe."; a mono box on the canvas colour with the template's text, its faulty part in `--error` with a wavy underline, then jj's reason and hint in `--text-muted`; the file's path in mono, `--text-dim`; the buttons on the right, "Retry" quiet and "Open config file" primary.
+- **Another failure** shows the same card with the title "The graph could not be loaded", jj's message and "Retry" alone.
+- **The old graph** stays behind the card, dimmed, and takes no input.
+→ Design system: waits for Story 14.52 — the card as a pattern of existing parts, and the readme's words on failures.
