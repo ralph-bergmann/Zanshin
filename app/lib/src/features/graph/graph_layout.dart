@@ -402,21 +402,6 @@ class GraphEdgeIndex {
   ({int start, int end}) childEdgeRange(int node) => (start: childStart[node], end: childStart[node + 1]);
 }
 
-/// The node that shows [node]'s parent with the change id [parentChangeId], or null: a direct edge's parent of that
-/// change, else the node keyed by it. A divergent or hidden parent is keyed by its commit id, which `jj show`'s parent
-/// change ids cannot name.
-// shortcut: two parents from one divergent change, one hidden, may both match the shown one; upgrade with parent
-// commit ids on `Change`.
-int? graphShownParentOf(GraphLayout layout, int node, String parentChangeId) {
-  final ({int start, int end}) edges = layout.parentEdges(node);
-  for (int e = edges.start; e < edges.end; e++) {
-    if (layout.kindOf(e) == GraphEdgeKind.direct && layout.changeIdOf(layout.parentOf(e)) == parentChangeId) {
-      return layout.parentOf(e);
-    }
-  }
-  return layout.indexOfKey(parentChangeId);
-}
-
 /// A stack node's key (Story 10.17): `stack:` and its run's oldest member key, never a jj id.
 String graphStackKey(String oldestMemberKey) => 'stack:$oldestMemberKey';
 

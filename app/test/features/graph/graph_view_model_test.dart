@@ -1637,8 +1637,8 @@ void main() {
           parentCounts: <int>[1, 1, 1, 1, 0],
           workingCopy: 0,
         );
-        source.parentsOf = <String, List<String>>{
-          'c': <String>['h1'],
+        source.parentsOf = <String, List<(String, String)>>{
+          'c': <(String, String)>[('h1', 'h1')],
         };
         final GraphViewModel model = gapModel(async, shown, all);
         expect(
@@ -1673,8 +1673,8 @@ void main() {
           parentCounts: <int>[1, 2, 1, 0, 0],
           workingCopy: 0,
         );
-        source.parentsOf = <String, List<String>>{
-          'c': <String>['m'],
+        source.parentsOf = <String, List<(String, String)>>{
+          'c': <(String, String)>[('m', 'm')],
         };
         final GraphViewModel model = gapModel(async, shown, all);
         unawaited(model.showGap(const GraphGapTarget(child: 'c', commitId: 'c', targets: <String>['a', 'b'])));
@@ -1699,8 +1699,8 @@ void main() {
           parentCounts: <int>[1, 1, 0],
           workingCopy: 0,
         );
-        source.parentsOf = <String, List<String>>{
-          'c': <String>['p'],
+        source.parentsOf = <String, List<(String, String)>>{
+          'c': <(String, String)>[('p', 'p')],
         };
         final GraphViewModel model = gapModel(async, shown, all);
         unawaited(model.showGap(const GraphGapTarget(child: 'c', commitId: 'c')));
@@ -1744,8 +1744,8 @@ void main() {
           runStackNodes: <int?>[5],
           workingCopyIndex: 0,
         );
-        source.parentsOf = <String, List<String>>{
-          'c': <String>['h1'],
+        source.parentsOf = <String, List<(String, String)>>{
+          'c': <(String, String)>[('h1', 'h1')],
         };
         final GraphViewModel model = gapModel(async, shown, all);
         unawaited(model.showGap(const GraphGapTarget(child: 'c', commitId: 'c', targets: <String>['a'])));
@@ -1790,8 +1790,8 @@ void main() {
             runStackNodes: <int?>[5],
             workingCopyIndex: 0,
           );
-          source.parentsOf = <String, List<String>>{
-            'c': <String>['h1'],
+          source.parentsOf = <String, List<(String, String)>>{
+            'c': <(String, String)>[('h1', 'h1')],
           };
           final GraphViewModel model = gapModel(async, shown, all);
           unawaited(model.showGap(const GraphGapTarget(child: 'c', commitId: 'c', targets: <String>['a1'])));

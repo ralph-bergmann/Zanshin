@@ -23238,6 +23238,7 @@ pub mod zanshin {
             pub const VT_CONFLICTED_PATHS: ::flatbuffers::VOffsetT = 20;
             pub const VT_IS_ANONYMOUS: ::flatbuffers::VOffsetT = 22;
             pub const VT_DIVERGENT: ::flatbuffers::VOffsetT = 24;
+            pub const VT_PARENT_COMMIT_IDS: ::flatbuffers::VOffsetT = 26;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -23249,6 +23250,9 @@ pub mod zanshin {
                 args: &'args ChangeArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<Change<'bldr>> {
                 let mut builder = ChangeBuilder::new(_fbb);
+                if let Some(x) = args.parent_commit_ids {
+                    builder.add_parent_commit_ids(x);
+                }
                 if let Some(x) = args.conflicted_paths {
                     builder.add_conflicted_paths(x);
                 }
@@ -23383,6 +23387,19 @@ pub mod zanshin {
                 // which contains a valid value in this slot
                 unsafe { self._tab.get::<bool>(Change::VT_DIVERGENT, Some(false)).unwrap() }
             }
+            #[inline]
+            pub fn parent_commit_ids(
+                &self,
+            ) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(Change::VT_PARENT_COMMIT_IDS, None)
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for Change<'_> {
@@ -23403,6 +23420,7 @@ pub mod zanshin {
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("conflicted_paths", Self::VT_CONFLICTED_PATHS, false)?
      .visit_field::<bool>("is_anonymous", Self::VT_IS_ANONYMOUS, false)?
      .visit_field::<bool>("divergent", Self::VT_DIVERGENT, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("parent_commit_ids", Self::VT_PARENT_COMMIT_IDS, false)?
      .finish();
                 Ok(())
             }
@@ -23421,6 +23439,8 @@ pub mod zanshin {
                 Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
             pub is_anonymous: bool,
             pub divergent: bool,
+            pub parent_commit_ids:
+                Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
         }
         impl<'a> Default for ChangeArgs<'a> {
             #[inline]
@@ -23437,6 +23457,7 @@ pub mod zanshin {
                     conflicted_paths: None,
                     is_anonymous: false,
                     divergent: false,
+                    parent_commit_ids: None,
                 }
             }
         }
@@ -23508,6 +23529,16 @@ pub mod zanshin {
                 self.fbb_.push_slot::<bool>(Change::VT_DIVERGENT, divergent, false);
             }
             #[inline]
+            pub fn add_parent_commit_ids(
+                &mut self,
+                parent_commit_ids: ::flatbuffers::WIPOffset<
+                    ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(Change::VT_PARENT_COMMIT_IDS, parent_commit_ids);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ChangeBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 ChangeBuilder {
@@ -23536,6 +23567,7 @@ pub mod zanshin {
                 ds.field("conflicted_paths", &self.conflicted_paths());
                 ds.field("is_anonymous", &self.is_anonymous());
                 ds.field("divergent", &self.divergent());
+                ds.field("parent_commit_ids", &self.parent_commit_ids());
                 ds.finish()
             }
         }

@@ -66,6 +66,7 @@ void main() {
       expect(change.id, equals('qpvuntsm'));
       expect(change.commitId, equals('aabbccdd1122'));
       expect(change.parents, equals(['parent111', 'parent222']));
+      expect(change.parentCommitIds, equals(['c0ffee111', 'c0ffee222']));
       expect(change.description, equals('my feature'));
       expect(change.isSigned, isTrue);
       expect(change.divergent, isTrue);
@@ -108,6 +109,7 @@ void main() {
       expect(change.isAnonymous, isTrue);
       expect(change.isSigned, isFalse);
       expect(change.parents, isEmpty);
+      expect(change.parentCommitIds, isEmpty);
     });
   });
 }
@@ -138,6 +140,7 @@ fbs.ChangeObjectBuilder _makeChangeBuilder({
   id: id,
   commitId: commitId,
   parents: parents,
+  parentCommitIds: parents.isEmpty ? const [] : const ['c0ffee111', 'c0ffee222'],
   description: description,
   author: _makeSignatureBuilder(),
   committer: _makeSignatureBuilder(

@@ -90,8 +90,9 @@ class ScriptedGraphSource implements GraphSource {
   /// Holds every content page on a completer in [heldContent].
   var holdContent = false;
 
-  /// The real parents (change ids) `show` answers per commit id; an id without an entry throws `jj.not_found`.
-  var parentsOf = <String, List<String>>{};
+  /// The real parents `show` answers per commit id, each as (change id, commit id); an id without an entry throws
+  /// `jj.not_found`.
+  var parentsOf = <String, List<(String, String)>>{};
 
   /// While set, every `show` throws it.
   Object? showFailure;
@@ -143,7 +144,7 @@ class ScriptedGraphSource implements GraphSource {
     if (showFailure case final error?) {
       throw error;
     }
-    final List<String>? parents = parentsOf[commitId];
+    final List<(String, String)>? parents = parentsOf[commitId];
     if (parents == null) {
       throw const ZanshinFfiException('jj.not_found');
     }
@@ -151,14 +152,15 @@ class ScriptedGraphSource implements GraphSource {
   }
 }
 
-/// A `show` answer for [commitId] with [parents] and nothing else.
-ShowEntry showEntryOf(String commitId, List<String> parents) {
+/// A `show` answer for [commitId] with [parents], each as (change id, commit id), and nothing else.
+ShowEntry showEntryOf(String commitId, List<(String, String)> parents) {
   const nobody = Signature(name: '', email: '', timestampMillis: 0, tzOffsetMinutes: 0);
   return ShowEntry(
     change: Change(
       id: commitId,
       commitId: commitId,
-      parents: parents,
+      parents: <String>[for (final (String change, _) in parents) change],
+      parentCommitIds: <String>[for (final (_, String commit) in parents) commit],
       description: '',
       author: nobody,
       committer: nobody,

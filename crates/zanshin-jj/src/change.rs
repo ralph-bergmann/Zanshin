@@ -84,6 +84,10 @@ pub struct Change {
     pub commit_id: CommitId,
     /// Parent change ids in jj order; empty for the root change.
     pub parents: Vec<ChangeId>,
+    /// Parent commit ids in hex form, in the order of [`Self::parents`]. A parent's change id
+    /// may name more than one commit (a divergent or rewritten change); its commit id names
+    /// exactly the parent.
+    pub parent_commit_ids: Vec<CommitId>,
     /// Commit description; always present but may be empty (jj convention).
     pub description: String,
     /// Who authored this change (name, email, timestamp).
@@ -242,11 +246,13 @@ pub(crate) fn change_from_commit(
     let store = repo_dyn.store();
     let view = repo_dyn.view();
 
-    // 4. Parents: CommitIds → reverse-hex ChangeIds (mirrors status.rs:105-107).
+    // 4. Parents: their CommitIds, and each one's reverse-hex ChangeId (mirrors status.rs:105-107).
     let mut parents = Vec::with_capacity(commit.parent_ids().len());
+    let mut parent_commit_ids = Vec::with_capacity(commit.parent_ids().len());
     for pid in commit.parent_ids() {
         let parent = store.get_commit(pid).map_err(reason)?;
         parents.push(ChangeId(parent.change_id().reverse_hex()));
+        parent_commit_ids.push(CommitId(pid.hex()));
     }
 
     // 5. Signatures + timestamps (raw — D2). Timestamp is Copy so author.timestamp
@@ -282,6 +288,7 @@ pub(crate) fn change_from_commit(
         id: ChangeId(commit.change_id().reverse_hex()),
         commit_id: CommitId(commit.id().hex()),
         parents,
+        parent_commit_ids,
         description: commit.description().to_owned(),
         author,
         committer,

@@ -1474,8 +1474,8 @@ void main() {
       commitIds: <String>['c', 'h', 'a'],
     );
     source = ScriptedGraphSource(respond: (request) => request.revset == 'all()' ? allLayout : shownLayout)
-      ..parentsOf = <String, List<String>>{
-        'c': <String>['h'],
+      ..parentsOf = <String, List<(String, String)>>{
+        'c': <(String, String)>[('h', 'h')],
       };
     model = GraphViewModel()..init(source, clock: () => clock);
     final search = GraphSearchController(

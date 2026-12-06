@@ -209,7 +209,10 @@ void main() {
       final List<String> hidden = await graphGapHiddenParents(
         layout,
         const GraphGap(kind: GraphGapKind.missing, node: 0, edges: <int>[], x: 0, y: 0),
-        (commitId) async => showEntryOf(commitId, <String>['dv', 'hidden0123456789']),
+        (commitId) async => showEntryOf(commitId, <(String, String)>[
+          ('dv', 'cdv1'),
+          ('hidden0123456789', 'chidden0123456789'),
+        ]),
       );
       expect(hidden, <String>['hidden0123456789']);
     });
@@ -451,7 +454,9 @@ void main() {
         cards: cards,
         flash: flash,
         onShowGap: shown.add,
-        showChange: showChange ?? (commitId) async => showEntryOf(commitId, <String>['hidden0123456789']),
+        showChange:
+            showChange ??
+            (commitId) async => showEntryOf(commitId, <(String, String)>[('hidden0123456789', 'chidden0123456789')]),
       ),
       appearance: appearance,
     );
@@ -580,6 +585,66 @@ void main() {
       expect(height(), plain + graphGapsBottomExtra);
     });
 
+    group("a stub's callout finds a parent by its commit id", () {
+      // s's Missing parent is a hidden commit `cp0` of the change p, whose other commit `cp1` is shown. With one
+      // parent, p's card is keyed by its change id, as jj keys a card that is not divergent; with both commits as
+      // parents p is divergent, and jj keys its card by the commit id.
+      const p = 'pchangeid0123';
+      RecordedGraphLayout stubOverP({required bool parentEdge}) => _withMissing(
+        handLayout(
+          <(String, int, int)>[('ks', 1, 0), (parentEdge ? 'cp1' : p, 0, 0)],
+          edges: parentEdge ? const <(int, int)>[(0, 1)] : const <(int, int)>[],
+          parentCounts: <int>[if (parentEdge) 2 else 1, 0],
+          changeIds: const <String>['schangeid0123', p],
+          commitIds: const <String>['cs1', 'cp1'],
+        ),
+        const <int>[1, 0],
+      );
+
+      /// Opens [layout]'s stub callout with [parents] as `show`'s answer and returns its hidden-parent rows.
+      Future<List<String>> rowsOf(WidgetTester tester, GraphLayout layout, List<(String, String)> parents) async {
+        final reads = <String>[];
+        final _Placed placed = await pump(
+          tester,
+          layout: layout,
+          showChange: (commitId) async {
+            reads.add(commitId);
+            return showEntryOf(commitId, parents);
+          },
+        );
+        final TestGesture mouse = await mouseAt(tester, away);
+        await openAt(tester, mouse, placed.gaps.gaps.firstWhere((g) => g.isStub).point);
+        await tester.pump();
+        expect(reads, <String>['cs1']);
+        final Finder callout = find.byType(GraphGapCallout);
+        final int rows = find.descendant(of: callout, matching: find.text('parent, not in revset')).evaluate().length;
+        final ids = <String>[
+          for (final Element row in find.descendant(of: callout, matching: find.text('pchangei')).evaluate())
+            (row.widget as Text).data!,
+        ];
+        expect(ids, hasLength(rows), reason: 'one id per row');
+        await mouse.moveTo(away);
+        await tester.pump(const Duration(seconds: 1));
+        return ids;
+      }
+
+      testWidgets('a hidden parent whose change is shown elsewhere is listed by its change id', (tester) async {
+        expect(
+          await rowsOf(tester, stubOverP(parentEdge: false), const <(String, String)>[(p, 'cp0')]),
+          <String>['pchangei'],
+        );
+      });
+
+      testWidgets('of two parents from one change, the shown one is left out and the hidden one listed', (
+        tester,
+      ) async {
+        expect(
+          await rowsOf(tester, stubOverP(parentEdge: true), const <(String, String)>[(p, 'cp1'), (p, 'cp0')]),
+          <String>['pchangei'],
+        );
+      });
+    });
+
     testWidgets("a marker's Show in all() names the dashed edge's parent as its target", (tester) async {
       final _Placed p = await pump(tester);
       final TestGesture mouse = await mouseAt(tester, away);
@@ -678,7 +743,7 @@ void main() {
         tester,
         showChange: (commitId) async {
           firstReads.add(commitId);
-          return showEntryOf(commitId, <String>['hidden0123456789']);
+          return showEntryOf(commitId, <(String, String)>[('hidden0123456789', 'chidden0123456789')]);
         },
       );
       final List<GraphGap> gaps = p.gaps.gaps;
@@ -704,7 +769,7 @@ void main() {
           p.layout,
           showChange: (commitId) async {
             secondReads.add(commitId);
-            return showEntryOf(commitId, <String>['other0123456789']);
+            return showEntryOf(commitId, <(String, String)>[('other0123456789', 'cother0123456789')]);
           },
         ),
       );
@@ -986,6 +1051,8 @@ RecordedGraphLayout _withMissing(RecordedGraphLayout base, List<int> missing) =>
   edgeKinds: <GraphEdgeKind>[for (var k = 0; k < base.edgeCount; k++) base.kindOf(k)],
   edgeShapes: <GraphEdgeShape>[for (var k = 0; k < base.edgeCount; k++) base.shapeOf(k)],
   workingCopyIndex: base.workingCopyIndex,
+  changeIds: <String>[for (var i = 0; i < base.nodeCount; i++) base.changeIdOf(i)],
+  commitIds: <String>[for (var i = 0; i < base.nodeCount; i++) base.commitIdOf(i)],
 );
 
 /// Matches a stub lead [_LoggingCanvas.paths] recorded in [color], [blurred] or not.

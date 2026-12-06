@@ -69,7 +69,7 @@ fn signature_offset<'a>(b: &mut FlatBufferBuilder<'a>, sig: &Signature) -> flatb
 ///
 /// Children are built before parents (`FlatBuffers` requirement):
 /// - Both `Signature` tables (author/committer) are built first.
-/// - `parents` string vector and `conflicted_paths` string vector next.
+/// - `parents`, `parent_commit_ids` and `conflicted_paths` string vectors next.
 /// - `id`, `commit_id`, and `description` strings after.
 /// - `Change` table last.
 ///
@@ -88,6 +88,8 @@ pub(crate) fn change_offset<'a>(
     // 2) parents vector: ChangeId.0 strings → [string].
     let parent_offs: Vec<_> = change.parents.iter().map(|p| b.create_string(&p.0)).collect();
     let parents_vec = b.create_vector(&parent_offs);
+    let parent_commit_offs: Vec<_> = change.parent_commit_ids.iter().map(|p| b.create_string(&p.0)).collect();
+    let parent_commit_ids_vec = b.create_vector(&parent_commit_offs);
 
     // 3) Conflict state + conflicted_paths vector (if any).
     let (conflict, conflicted_paths_vec) = match &change.conflict {
@@ -121,6 +123,7 @@ pub(crate) fn change_offset<'a>(
             conflicted_paths: conflicted_paths_vec,
             is_anonymous: change.is_anonymous,
             divergent: change.divergent,
+            parent_commit_ids: Some(parent_commit_ids_vec),
         },
     )
 }
@@ -199,6 +202,7 @@ mod tests {
             id: ChangeId("qpvuntsm".to_owned()),
             commit_id: CommitId("aabbccdd1122".to_owned()),
             parents: vec![ChangeId("parent111".to_owned()), ChangeId("parent222".to_owned())],
+            parent_commit_ids: vec![CommitId("c0ffee111".to_owned()), CommitId("c0ffee222".to_owned())],
             description: "my feature".to_owned(),
             author: Signature {
                 name: "Alice".to_owned(),
@@ -269,6 +273,10 @@ mod tests {
         assert_eq!(parents.len(), 2);
         assert_eq!(parents.get(0), "parent111");
         assert_eq!(parents.get(1), "parent222");
+        let parent_commit_ids = payload.parent_commit_ids().expect("parent_commit_ids must be present");
+        assert_eq!(parent_commit_ids.len(), 2);
+        assert_eq!(parent_commit_ids.get(0), "c0ffee111");
+        assert_eq!(parent_commit_ids.get(1), "c0ffee222");
 
         let author = payload.author().expect("author must be present");
         assert_eq!(author.name(), Some("Alice"));

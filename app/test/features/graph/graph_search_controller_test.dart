@@ -147,8 +147,8 @@ void main() {
     final filter = GraphFilter.author('me');
     search.apply(filter);
     await pumpEventQueue();
-    source.parentsOf = <String, List<String>>{
-      'a': <String>['h'],
+    source.parentsOf = <String, List<(String, String)>>{
+      'a': <(String, String)>[('h', 'h')],
     };
     await search.showGap(gap);
     await pumpEventQueue();

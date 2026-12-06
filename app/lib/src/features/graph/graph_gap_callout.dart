@@ -5,7 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/widgets.dart';
-import 'package:zanshin_core/zanshin_core.dart' show ShowEntry;
+import 'package:zanshin_core/zanshin_core.dart' show Change, ShowEntry;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
@@ -37,7 +37,8 @@ int graphGapCommitNode(GraphLayout layout, int node) =>
 /// Reads `jj show` of [commitId].
 typedef GraphShowChange = Future<ShowEntry> Function(String commitId);
 
-/// A stub [gap]'s hidden parents in [layout]: one [show] of its commit, keeping the parents [layout] does not show.
+/// A stub [gap]'s hidden parents' change ids in [layout]: one [show] of its commit, keeping the parents whose commit
+/// [layout] does not show.
 Future<List<String>> graphGapHiddenParents(
   GraphLayout layout,
   GraphGap gap,
@@ -45,10 +46,13 @@ Future<List<String>> graphGapHiddenParents(
 ) {
   final int commit = graphGapCommitNode(layout, gap.node);
   final Future<List<String>> hidden = show(layout.commitIdOf(commit)).then(
-    (entry) => <String>[
-      for (final String parent in entry.change.parents)
-        if (graphShownParentOf(layout, commit, parent) == null) parent,
-    ],
+    (entry) {
+      final Change(:List<String> parents, :List<String> parentCommitIds) = entry.change;
+      return <String>[
+        for (var i = 0; i < parents.length; i++)
+          if (layout.indexOfCommitId(parentCommitIds[i]) == null) parents[i],
+      ];
+    },
   );
   // A failed read shows no rows; the future's error is consumed here.
   unawaited(hidden.then((_) {}, onError: (Object _) {}));

@@ -284,6 +284,7 @@ class _Details implements GraphDetails {
         id: layout.changeIdOf(node),
         commitId: commitId,
         parents: const <String>[],
+        parentCommitIds: const <String>[],
         description: 'Profile the glass\n\nWhy: the islands blur the graph on every frame.\n',
         author: _nobody,
         committer: _nobody,

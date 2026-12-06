@@ -359,6 +359,7 @@ ShowEntry testShowEntry(String changeId, String commitId, String description) {
       id: changeId,
       commitId: commitId,
       parents: const <String>[],
+      parentCommitIds: const <String>[],
       description: description,
       author: signature,
       committer: signature,

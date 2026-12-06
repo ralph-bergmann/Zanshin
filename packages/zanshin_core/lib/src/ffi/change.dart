@@ -48,6 +48,7 @@ final class Change {
     required this.id,
     required this.commitId,
     required this.parents,
+    required this.parentCommitIds,
     required this.description,
     required this.author,
     required this.committer,
@@ -67,6 +68,10 @@ final class Change {
 
   /// Parent change ids in jj order; empty list for the root change.
   final List<String> parents;
+
+  /// Parent commit ids in hex form, in the order of [parents]. A parent's change id may name more than one commit (a
+  /// divergent or rewritten change); its commit id names exactly the parent.
+  final List<String> parentCommitIds;
 
   /// Commit description; always present but may be empty (jj convention).
   final String description;
@@ -158,6 +163,7 @@ Change mapChangeTable(fbs.Change payload, {List<ZanshinWarning> warnings = const
   id: payload.id ?? '',
   commitId: payload.commitId ?? '',
   parents: payload.parents?.toList() ?? const [],
+  parentCommitIds: payload.parentCommitIds?.toList() ?? const [],
   description: payload.description ?? '',
   author: _mapSignature(payload.author),
   committer: _mapSignature(payload.committer),

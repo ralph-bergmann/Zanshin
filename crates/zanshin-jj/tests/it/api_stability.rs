@@ -343,6 +343,7 @@ fn sample_change() -> zanshin_jj::Change {
         id: zanshin_jj::ChangeId(String::new()),
         commit_id: zanshin_jj::CommitId(String::new()),
         parents: vec![],
+        parent_commit_ids: vec![],
         description: String::new(),
         author: signature.clone(),
         committer: signature.clone(),

@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/change.dart';
+import 'package:zanshin_core/src/ffi/commit_views.dart' show ShowEntry;
 import 'package:zanshin_core/src/ffi/working_copy_status.dart' show WorkingCopyStatus;
 import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
@@ -73,6 +74,37 @@ void main() {
         equals(change.author.name),
         reason: 'fresh commit author and committer identity match',
       );
+
+      await handle.close();
+    });
+
+    test('a_merge_lists_its_parents_commit_ids_in_order_and_a_rewritten_parents_new_one', () async {
+      final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
+      // Two described siblings on the root, then their merge as the new working copy.
+      final String a = (await handle.status()).workingCopyChangeId!;
+      await handle.describe(changeId: a, description: 'A\n');
+      await handle.newChange(const [], revsets: const ['root()']);
+      final String b = (await handle.status()).workingCopyChangeId!;
+      await handle.describe(changeId: b, description: 'B\n');
+      await handle.newChange([a, b]);
+      final String merge = (await handle.status()).workingCopyChangeId!;
+
+      Future<List<String>> commitsOf(List<String> ids) async => [
+        for (final id in ids) (await handle.getChange(id)).commitId,
+      ];
+      final List<String> parentCommits = await commitsOf([a, b]);
+      final Change read = await handle.getChange(merge);
+      expect(read.parents, [a, b]);
+      expect(read.parentCommitIds, parentCommits, reason: 'get_change: the commit ids in the order of parents');
+      final ShowEntry shown = (await handle.show(revset: merge)).single;
+      expect(shown.change.parentCommitIds, parentCommits, reason: 'show: the same commit ids');
+
+      // A rewritten parent (not @): the merge names its new commit.
+      await handle.describe(changeId: a, description: 'A again\n');
+      final List<String> rewritten = await commitsOf([a, b]);
+      expect(rewritten.first, isNot(parentCommits.first));
+      expect((await handle.getChange(merge)).parentCommitIds, rewritten);
+      expect((await handle.show(revset: merge)).single.change.parentCommitIds, rewritten, reason: 'show reads fresh');
 
       await handle.close();
     });

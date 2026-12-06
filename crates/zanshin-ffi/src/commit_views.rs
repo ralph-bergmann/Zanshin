@@ -510,6 +510,7 @@ mod tests {
             id: ChangeId(id.to_owned()),
             commit_id: CommitId(commit.to_owned()),
             parents: vec![ChangeId("parent".to_owned())],
+            parent_commit_ids: vec![CommitId("parent-commit".to_owned())],
             description: "a description".to_owned(),
             timestamps: Timestamps {
                 authored_at: author.timestamp,

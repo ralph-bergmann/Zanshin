@@ -1453,7 +1453,7 @@ class _DemoDetails implements GraphDetails {
     final int node = List<int>.generate(layout.nodeCount, (i) => i).firstWhere((i) => layout.commitIdOf(i) == commitId);
     final String key = layout.keyOf(node);
     final GraphCommitContent content = fakeContent(commitId.hashCode, commitId);
-    final ({int start, int end}) edges = layout.parentEdges(node);
+    final List<int> parents = fakeShowParents(layout, node);
     final bool merge = layout.parentCountOf(node) >= 2;
     final int files = merge || node == layout.rootIndex
         ? 0
@@ -1470,7 +1470,8 @@ class _DemoDetails implements GraphDetails {
       change: Change(
         id: layout.changeIdOf(node),
         commitId: commitId,
-        parents: <String>[for (var e = edges.start; e < edges.end; e++) layout.keyOf(layout.parentOf(e))],
+        parents: parents.map(layout.changeIdOf).toList(),
+        parentCommitIds: parents.map(layout.commitIdOf).toList(),
         description:
             _descriptions[key] ??
             (content.subject.isEmpty

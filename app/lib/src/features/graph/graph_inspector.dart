@@ -3842,20 +3842,32 @@ InlineSpan _metaParentsSpan(
   );
 }
 
-/// [node]'s parents: [entry]'s from `show`, else the layout's direct parents (the stale state). A layout node's full
-/// id is its key, the id its short one is cut from.
+/// [node]'s parents: [entry]'s from `show` while it is of [node]'s commit, else the layout's direct parents (the stale
+/// state, or a rewrite whose re-read is pending). A layout node's full id is its key, the id its short one is cut from.
 List<({String short, String full, int prefix, String? key})> _metaParents(
   GraphLayout layout,
   int node,
   ShowEntry? entry,
 ) {
-  final List<String>? shown = entry?.change.parents;
-  if (shown != null) {
+  // An entry of an older commit (an operation rewrote it, the re-read is pending) names parent commits that are gone.
+  if (entry?.change
+      case Change(
+        :final String commitId,
+        :final List<String> parents,
+        :final List<String> parentCommitIds,
+      )
+      when commitId == layout.commitIdOf(node)) {
+    // A parent's change id may name another commit of its change; its commit id names exactly the parent.
     return <({String short, String full, int prefix, String? key})>[
-      for (final String id in shown)
-        switch (graphShownParentOf(layout, node, id)) {
+      for (var i = 0; i < parents.length; i++)
+        switch (layout.indexOfCommitId(parentCommitIds[i])) {
           final int parent => _parentInLayout(layout, parent),
-          null => (short: id.substring(0, math.min(8, id.length)), full: id, prefix: 0, key: null),
+          null => (
+            short: parents[i].substring(0, math.min(8, parents[i].length)),
+            full: parents[i],
+            prefix: 0,
+            key: null,
+          ),
         },
     ];
   }

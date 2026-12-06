@@ -13049,10 +13049,12 @@ class Change {
       const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 20);
   bool get isAnonymous => const fb.BoolReader().vTableGet(_bc, _bcOffset, 22, false);
   bool get divergent => const fb.BoolReader().vTableGet(_bc, _bcOffset, 24, false);
+  List<String>? get parentCommitIds =>
+      const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 26);
 
   @override
   String toString() {
-    return 'Change{id: ${id}, commitId: ${commitId}, parents: ${parents}, description: ${description}, author: ${author}, committer: ${committer}, isSigned: ${isSigned}, conflict: ${conflict}, conflictedPaths: ${conflictedPaths}, isAnonymous: ${isAnonymous}, divergent: ${divergent}}';
+    return 'Change{id: ${id}, commitId: ${commitId}, parents: ${parents}, description: ${description}, author: ${author}, committer: ${committer}, isSigned: ${isSigned}, conflict: ${conflict}, conflictedPaths: ${conflictedPaths}, isAnonymous: ${isAnonymous}, divergent: ${divergent}, parentCommitIds: ${parentCommitIds}}';
   }
 }
 
@@ -13069,7 +13071,7 @@ class ChangeBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(11);
+    fbBuilder.startTable(12);
   }
 
   int addIdOffset(int? offset) {
@@ -13127,6 +13129,11 @@ class ChangeBuilder {
     return fbBuilder.offset;
   }
 
+  int addParentCommitIdsOffset(int? offset) {
+    fbBuilder.addOffset(11, offset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -13144,6 +13151,7 @@ class ChangeObjectBuilder extends fb.ObjectBuilder {
   final List<String>? _conflictedPaths;
   final bool? _isAnonymous;
   final bool? _divergent;
+  final List<String>? _parentCommitIds;
 
   ChangeObjectBuilder({
     String? id,
@@ -13157,6 +13165,7 @@ class ChangeObjectBuilder extends fb.ObjectBuilder {
     List<String>? conflictedPaths,
     bool? isAnonymous,
     bool? divergent,
+    List<String>? parentCommitIds,
   }) : _id = id,
        _commitId = commitId,
        _parents = parents,
@@ -13167,7 +13176,8 @@ class ChangeObjectBuilder extends fb.ObjectBuilder {
        _conflict = conflict,
        _conflictedPaths = conflictedPaths,
        _isAnonymous = isAnonymous,
-       _divergent = divergent;
+       _divergent = divergent,
+       _parentCommitIds = parentCommitIds;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -13183,7 +13193,10 @@ class ChangeObjectBuilder extends fb.ObjectBuilder {
     final int? conflictedPathsOffset = _conflictedPaths == null
         ? null
         : fbBuilder.writeList(_conflictedPaths!.map(fbBuilder.writeString).toList());
-    fbBuilder.startTable(11);
+    final int? parentCommitIdsOffset = _parentCommitIds == null
+        ? null
+        : fbBuilder.writeList(_parentCommitIds!.map(fbBuilder.writeString).toList());
+    fbBuilder.startTable(12);
     fbBuilder.addOffset(0, idOffset);
     fbBuilder.addOffset(1, commitIdOffset);
     fbBuilder.addOffset(2, parentsOffset);
@@ -13195,6 +13208,7 @@ class ChangeObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addOffset(8, conflictedPathsOffset);
     fbBuilder.addBool(9, _isAnonymous);
     fbBuilder.addBool(10, _divergent);
+    fbBuilder.addOffset(11, parentCommitIdsOffset);
     return fbBuilder.endTable();
   }
 

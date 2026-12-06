@@ -124,6 +124,7 @@ class _Details implements GraphDetails {
     movesBackwards: false,
   );
 
+  /// The parents' layout keys per key; [_elided] is no card.
   static const _parents = <String, List<String>>{
     _at: <String>[_mutable],
     _mutable: <String>[_merge],
@@ -197,8 +198,8 @@ class _Details implements GraphDetails {
   final conflicted = <String>{};
   final held = <(String, Completer<ShowEntry>)>[];
 
-  /// Per-key overrides of the parents `show` answers.
-  final parents = <String, List<String>>{};
+  /// Per-key overrides of the parents `show` answers, each as (change id, commit id).
+  final parents = <String, List<(String, String)>>{};
 
   /// Every `diff` call's whitespace mode, in call order.
   final modes = <DiffWhitespace>[];
@@ -271,14 +272,24 @@ class _Details implements GraphDetails {
   /// The focused-file reads, in call order.
   List<(String, List<String>, bool)> get focusReads => diffs.where((d) => !d.$3).toList();
 
-  ShowEntry entryOf(String key) {
+  /// `show` of [key]'s commit: [commitId] when the read named one, else the one [_layout] gives [key]'s card.
+  ShowEntry entryOf(String key, {String? commitId}) {
     const author = Signature(name: 'Ada Lovelace', email: 'ada@example.com', timestampMillis: 0, tzOffsetMinutes: 0);
+    // As jj's show: each parent by its change id and its commit id, the ids [_layout] gives its card; [_elided]
+    // has no card, and its commit id names none.
+    final List<(String, String)> parentIds =
+        parents[key] ??
+        <(String, String)>[
+          for (final String parent in _parents[key]!)
+            (_commitKeyed[parent] ?? parent, _commitKeyed.containsKey(parent) ? parent : '$_commit$parent'),
+        ];
     return ShowEntry(
       // A card keyed by its commit id names its change by the change id, as jj's show does.
       change: Change(
         id: _commitKeyed[key] ?? key,
-        commitId: _commitKeyed.containsKey(key) ? key : 'c$key',
-        parents: parents[key] ?? _parents[key]!,
+        commitId: commitId ?? (_commitKeyed.containsKey(key) ? key : '$_commit$key'),
+        parents: <String>[for (final (String change, _) in parentIds) change],
+        parentCommitIds: <String>[for (final (_, String commit) in parentIds) commit],
         description: descriptions[key]!,
         author: author,
         committer: author,
@@ -308,7 +319,7 @@ class _Details implements GraphDetails {
       held.add((key, completer));
       return completer.future;
     }
-    return Future<ShowEntry>.value(entryOf(key));
+    return Future<ShowEntry>.value(entryOf(key, commitId: key == commitId ? null : commitId));
   }
 
   @override
@@ -1626,7 +1637,7 @@ void main() {
     testWidgets('a parent outside the layout: plain text, the reason as tooltip, no peek; '
         'a right-click offers only Copy change id', (tester) async {
       const outside = 'zzzzzzzzzzzzzzzz';
-      details.parents[_mutable] = <String>[outside];
+      details.parents[_mutable] = <(String, String)>[(outside, 'c$outside')];
       final copiedTexts = <String>[];
       clipboard(tester, copiedTexts.add);
       addTearDown(() => clipboard(tester, null));
@@ -1667,10 +1678,43 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets("a hidden parent whose change has another, shown commit: plain text, not that commit's link", (
+      tester,
+    ) async {
+      // The hidden card's parent: an older commit of p's change; p's card shows its newer commit `c<p>`.
+      details.parents[_hid] = <(String, String)>[(_left, 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0')];
+      await pump(tester, select: _hid);
+      final Finder plain = find.byKey(const ValueKey<String>('inspector-parent-0'));
+      expect(link, findsNothing, reason: "p's card is another commit");
+      expect(tester.widget<Text>(plain).data, 'pppppppp');
+      expect(
+        tester.widget<ZsTooltip>(find.ancestor(of: plain, matching: find.byType(ZsTooltip)).first).message,
+        'Parent pppppppp is not in the shown graph',
+      );
+      await unmount(tester);
+    });
+
+    testWidgets('a merge of two commits of one divergent change, one shown, one hidden: the shown one links its '
+        'card, the hidden one is plain text', (tester) async {
+      // The divergent change v: its shown commit is the card keyed by its commit id [_div].
+      final String v = _commitKeyed[_div]!;
+      details.parents[_mutable] = <(String, String)>[(v, _div), (v, 'b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1')];
+      await pump(tester);
+      expect(tester.widget<ZsControlCore>(link).onActivate, isNotNull, reason: 'the shown commit links its card');
+      expect(_id('inspector-parent-1'), findsNothing, reason: 'the hidden commit is no link');
+      final Finder plain = find.byKey(const ValueKey<String>('inspector-parent-1'));
+      expect(tester.widget<Text>(plain).data, 'vvvvvvvv');
+      expect(
+        tester.widget<ZsTooltip>(find.ancestor(of: plain, matching: find.byType(ZsTooltip)).first).message,
+        'Parent vvvvvvvv is not in the shown graph',
+      );
+      await unmount(tester);
+    });
+
     testWidgets('a parent outside the layout is a Tab stop whose menu opens from the context-menu key, ⇧F10 and '
         'VoiceOver', (tester) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
-      details.parents[_mutable] = <String>['zzzzzzzzzzzzzzzz'];
+      details.parents[_mutable] = <(String, String)>[('zzzzzzzzzzzzzzzz', 'czzzzzzzzzzzzzzzz')];
       await pump(tester);
       final Finder plain = find.byKey(const ValueKey<String>('inspector-parent-0'));
       await _tabTo(tester, plain);
@@ -1682,19 +1726,14 @@ void main() {
     testWidgets('a parent shown under its commit id (a divergent one) links its card with its shown id', (
       tester,
     ) async {
-      // g's card is keyed by its commit id; `jj show` names the parent by its change id.
-      const divergent = 'dddddddddddd';
-      details.parents[_mutable] = <String>[divergent];
-      source.respond = (_) => _layout(
-        'op${details.ops}',
-        changeIds: const <String>[_at, _mutable, divergent, _left, _right, _root],
-      );
+      // The divergent card [_div] is keyed by its commit id; `jj show` names the parent by its change id as well.
+      details.parents[_mutable] = <(String, String)>[(_commitKeyed[_div]!, _div)];
       await pump(tester);
       expect(link, findsOneWidget);
       // The id its card shows: 12 hex of the key, as a commit-id key is shown.
       expect(
         tester.getSemantics(link),
-        isSemantics(label: 'Parent gggggggggggg, about gggggggggggg. Press to select it.', isButton: true),
+        isSemantics(label: 'Parent d0d0d0d0d0d0, about $_div. Press to select it.', isButton: true),
       );
       await unmount(tester);
     });
@@ -1732,11 +1771,28 @@ void main() {
 
     testWidgets("while stale the link follows the layout's parent", (tester) async {
       await pump(tester);
-      details.parents[_mutable] = <String>['not-what-the-layout-says'];
+      details.parents[_mutable] = <(String, String)>[('not-what-the-layout-says', 'not-what-the-layout-has')];
       source.respond = (_) => throw staleError('stale');
       await reload(tester);
       expect(graph.stale, isNotNull);
       expect(spansOf(tester, link).whereType<TextSpan>().map((s) => s.text).join(), 'gggggggg');
+      await unmount(tester);
+    });
+
+    testWidgets("after a rewrite, until jj's show answers again, the link follows the layout's parent", (tester) async {
+      await pump(tester);
+      expect(link, findsOneWidget);
+      // An operation rewrites every commit; the new show is held, so the entry on screen names the old commits.
+      details.hold = true;
+      _commit = 'd';
+      await reload(tester);
+      expect(details.held, hasLength(1), reason: 'the re-read is pending');
+      expect(link, findsOneWidget, reason: "the old entry's parent commit is gone; the layout's parent still links");
+      expect(spansOf(tester, link).whereType<TextSpan>().map((s) => s.text).join(), 'gggggggg');
+      details.held.single.$2.complete(details.entryOf(_mutable));
+      await tester.pump();
+      await tester.pump();
+      expect(link, findsOneWidget, reason: "the new entry's parent commit is on screen");
       await unmount(tester);
     });
 
@@ -1766,9 +1822,9 @@ void main() {
       source.respond = (_) => hugeStackLayout(4);
       // The harness reads `show` by the key's tail; hugeStackLayout's commit ids are its keys.
       details.descriptions['ead'] = 'head\n';
-      details.parents['ead'] = <String>['m2'];
+      details.parents['ead'] = <(String, String)>[('m2', 'm2')];
       details.descriptions['2'] = 'm2\n';
-      details.parents['2'] = <String>['m1'];
+      details.parents['2'] = <(String, String)>[('m1', 'm1')];
       await pump(tester, select: 'head');
       await rest(tester, link);
       await tester.pump(const Duration(milliseconds: 500));
@@ -8500,7 +8556,7 @@ class _Actions implements GraphActions {
       }
       _newAt = _bornAt;
       details.descriptions[_bornAt] = '';
-      details.parents[_bornAt] = <String>[at];
+      details.parents[_bornAt] = <(String, String)>[(at, '$_commit$at')];
     }
     details.ops++;
     return MutationResult(

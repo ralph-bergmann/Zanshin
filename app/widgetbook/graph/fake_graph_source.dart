@@ -9,6 +9,19 @@ import 'package:zanshin_core/zanshin_core.dart';
 
 import 'fake_content.dart';
 
+/// The nodes of the commits `jj show` of [node] names as its parents, in [layout]: a folded stack stands for its run,
+/// whose newest commit is the parent.
+List<int> fakeShowParents(GraphLayout layout, int node) {
+  final (:int start, :int end) = layout.parentEdges(node);
+  return <int>[
+    for (var e = start; e < end; e++)
+      if (layout.isStackNode(layout.parentOf(e)))
+        layout.runMembersOf(layout.runOf(layout.parentOf(e))!).last
+      else
+        layout.parentOf(e),
+  ];
+}
+
 /// The catalogue's [GraphSource] (Story 10.5): [layoutOf] answers each request (the recordings), jj's builtin `jj log`
 /// defaults, no events; while [staleCause] is set every layout refuses `jj.stale_working_copy` with it, and
 /// [updateStale] clears it after a short wait. Content pages (Story 10.11) answer [fakeContent] by commit id after
@@ -110,13 +123,14 @@ class FakeGraphSource implements GraphSource {
     if (node == null) {
       throw const ZanshinFfiException('jj.not_found');
     }
-    final (:int start, :int end) = layout!.parentEdges(node);
+    final List<int> parents = fakeShowParents(layout!, node);
     const nobody = Signature(name: '', email: '', timestampMillis: 0, tzOffsetMinutes: 0);
     return ShowEntry(
       change: Change(
         id: layout.changeIdOf(node),
         commitId: commitId,
-        parents: <String>[for (var e = start; e < end; e++) layout.keyOf(layout.parentOf(e))],
+        parents: parents.map(layout.changeIdOf).toList(),
+        parentCommitIds: parents.map(layout.commitIdOf).toList(),
         description: '',
         author: nobody,
         committer: nobody,

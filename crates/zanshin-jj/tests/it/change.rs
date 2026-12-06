@@ -444,6 +444,7 @@ fn change_on_merge_in_medium_fixture_has_three_parents() {
 
     let mut merge_change_id: Option<ChangeId> = None;
     let mut oracle_parent_change_ids: Vec<String> = Vec::new();
+    let mut oracle_parent_commit_ids: Vec<String> = Vec::new();
     'outer: for (name, target) in repo_jj.view().local_bookmarks() {
         if name == "merge" {
             for commit_id in target.present_adds() {
@@ -454,6 +455,11 @@ fn change_on_merge_in_medium_fixture_has_three_parents() {
                         .parent_ids()
                         .iter()
                         .map(|pid| repo_jj.store().get_commit(pid).unwrap().change_id().reverse_hex())
+                        .collect();
+                    oracle_parent_commit_ids = commit
+                        .parent_ids()
+                        .iter()
+                        .map(jj_lib::object_id::ObjectId::hex)
                         .collect();
                     break 'outer;
                 }
@@ -473,6 +479,22 @@ fn change_on_merge_in_medium_fixture_has_three_parents() {
         actual_parents, oracle_parent_change_ids,
         "parent change ids must match oracle in jj order"
     );
+    let actual_parent_commits: Vec<String> = change.parent_commit_ids.iter().map(|p| p.0.clone()).collect();
+    assert_eq!(
+        actual_parent_commits, oracle_parent_commit_ids,
+        "parent commit ids must match oracle in the order of parents"
+    );
+
+    // A revset read builds its changes the same way.
+    let mut read: Vec<Vec<String>> = Vec::new();
+    let flow = repo
+        .eval_revset(&merge_change_id.0, |change| {
+            read.push(change.parent_commit_ids.iter().map(|p| p.0.clone()).collect());
+            std::ops::ControlFlow::Continue(())
+        })
+        .unwrap();
+    assert!(flow.is_continue());
+    assert_eq!(read, vec![oracle_parent_commit_ids]);
 }
 
 // ── AC-13: divergent change ──────────────────────────────────────────────────

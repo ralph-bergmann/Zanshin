@@ -170,6 +170,7 @@ class _DemoChanges implements OperationChangesSource {
         id: change,
         commitId: commit,
         parents: const <String>[],
+        parentCommitIds: const <String>[],
         description: description,
         author: signature,
         committer: signature,
