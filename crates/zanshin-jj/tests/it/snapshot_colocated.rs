@@ -648,7 +648,7 @@ fn an_invalid_import_option_fails_before_the_head_import_like_the_cli() {
         .expect_err("the snapshot config refuses the malformed option");
 
     assert!(
-        matches!(&err, PreconditionError::Config { reason, hints }
+        matches!(&err, PreconditionError::Config { reason, hints, .. }
             if *reason == crate::glob_paren_error("auto-track-bookmarks") && hints == &[crate::REVSET_SYNTAX_HINT]),
         "{err:?}"
     );

@@ -6,9 +6,10 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import 'at_pill.dart';
 import 'graph_view_model.dart';
 
-/// The shell's `atPill` slot for [model]: an [AtPill] while [GraphViewModel.workingCopyDirection]
-/// is set — in with a fade and a 10 px rise (× `--motion`) on `--dur-slide` / glide, out with a fade on `--dur-exit`,
-/// keeping its last direction — that reveals @ and leaves the selection alone. While leaving it is no Tab stop.
+/// The shell's `atPill` slot for [model]: an [AtPill] while [GraphViewModel.workingCopyDirection] is set and no failed
+/// load stands — in with a fade and a 10 px rise (× `--motion`) on `--dur-slide` / glide, out with a fade on
+/// `--dur-exit`, keeping its last direction — that reveals @ and leaves the selection alone. While leaving it is no Tab
+/// stop.
 class GraphAtPill extends StatelessWidget {
   /// The pill of [model].
   const GraphAtPill({required this.model, super.key});
@@ -17,14 +18,18 @@ class GraphAtPill extends StatelessWidget {
   final GraphViewModel model;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<GraphDirection?>(
-    valueListenable: model.workingCopyDirection,
-    builder: (context, direction, _) => ZsPresence(
-      open: direction != null,
-      exit: ZsMotion.of(context).durExit,
-      builder: (context, closing) =>
-          _PillMotion(closing: closing, direction: direction, onPressed: model.scrollToWorkingCopy),
-    ),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge(<Listenable>[model, model.workingCopyDirection]),
+    builder: (context, _) {
+      // Behind a failed load's card the old graph takes no input, and the pill scrolls it.
+      final GraphDirection? direction = model.error == null ? model.workingCopyDirection.value : null;
+      return ZsPresence(
+        open: direction != null,
+        exit: ZsMotion.of(context).durExit,
+        builder: (context, closing) =>
+            _PillMotion(closing: closing, direction: direction, onPressed: model.scrollToWorkingCopy),
+      );
+    },
   );
 }
 

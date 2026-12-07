@@ -142,14 +142,14 @@ to the current parents may contain changes from multiple commits.
 ";
 
 /// `jj workspace update-stale`: the CLI's `recover_stale_working_copy` (`cli_util.rs:628-637` @
-/// v0.47.0) — takes the Git import/export lock, loads the [`SnapshotConfig`] the recovery's
-/// snapshots read (`:662`, `:778`) and runs [`recover`] under the lock. The pre-verb
-/// precondition does NOT run: this is the recovery.
+/// v0.47.0) — takes the Git import/export lock, checks the summary templates, loads the
+/// [`SnapshotConfig`] the recovery's snapshots read (`:662`, `:778`) and runs [`recover`] under the
+/// lock. The pre-verb precondition does NOT run: this is the recovery.
 ///
 /// # Errors
 ///
-/// Anything [`SnapshotConfig::load`] or [`recover`] returns, and [`PreconditionError::Backend`]
-/// for the lock.
+/// Anything [`CommandEnv::check_templates`], [`SnapshotConfig::load`] or [`recover`] returns, and
+/// [`PreconditionError::Backend`] for the lock or the operation the check reads.
 pub(crate) fn run(
     workspace: &mut Workspace,
     config: &StackedConfig,
@@ -159,9 +159,8 @@ pub(crate) fn run(
     sink: &mut Warnings,
 ) -> Result<(StaleRecovery, working_copy::SnapshotStats), PreconditionError> {
     let lock = snapshot::lock_git_import_export(workspace, colocated)?;
-    // shortcut: the CLI's lost-operation arm loads the head (reconciling divergent heads) before
-    // its `load_snapshot_config` (`cli_util.rs:777-778` @ v0.47.0), so with divergent heads AND a
-    // bad knob it writes that reconcile first; port the order if that triple fault ever matters.
+    let repo = start_repo(workspace)?;
+    env.check_templates(workspace, config, &repo, sink)?;
     let snapshot = SnapshotConfig::load(workspace, config, colocated, sink)?;
     let ctx = StepCtx {
         snapshot: &snapshot,
@@ -170,6 +169,18 @@ pub(crate) fn run(
         lock: &lock,
     };
     recover(workspace, &ctx, report, sink)
+}
+
+/// The repo the CLI starts the recovery from (`cli_util.rs:659-663`, `:808` @ v0.48.0): at the
+/// working copy's operation, or at the head when that operation is lost.
+fn start_repo(workspace: &mut Workspace) -> Result<Arc<ReadonlyRepo>, PreconditionError> {
+    let op_id = working_copy_operation_id(workspace)?;
+    let loader = workspace.repo_loader();
+    match pollster::block_on(loader.load_operation(&op_id)) {
+        Ok(op) => pollster::block_on(loader.load_at(&op)).map_err(|e| backend(&e)),
+        Err(OpStoreError::ObjectNotFound { .. }) => snapshot::load_head(workspace),
+        Err(e) => Err(backend(&e)),
+    }
 }
 
 /// Port of `recover_stale_working_copy_impl` (`cli/src/cli_util.rs:626-766` @ v0.46.0) under the

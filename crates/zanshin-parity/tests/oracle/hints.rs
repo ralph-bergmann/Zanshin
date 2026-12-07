@@ -766,3 +766,152 @@ fn git_backend_load_fault_is_the_cli_store_load_failure() {
     );
     assert!(hints.is_empty(), "{hints:?}");
 }
+
+// ── The three templates the CLI checks at the start of every workspace command ──
+
+/// A repo-level config that breaks one or more of the three templates, and what the CLI's error
+/// and first hint must contain, so that a row keeps testing the fault it was written for.
+struct BrokenTemplate {
+    toml: &'static str,
+    error: &'static str,
+    hint: &'static str,
+}
+
+const BROKEN_TEMPLATES: &[BrokenTemplate] = &[
+    BrokenTemplate {
+        toml: "templates.op_summary = 'self.id('\n",
+        error: "Failed to parse template: Syntax error",
+        hint: "",
+    },
+    BrokenTemplate {
+        toml: "templates.commit_summary = 'change_id.shorte()'\n",
+        error: "Method `shorte` doesn't exist",
+        hint: "Did you mean `short`",
+    },
+    BrokenTemplate {
+        toml: "templates.commit_summary = 'commit_idd'\n",
+        error: "Keyword `commit_idd` doesn't exist",
+        hint: "Did you mean `commit_id`",
+    },
+    BrokenTemplate {
+        toml: "templates.op_summary = 'separat(\" \", id)'\n",
+        error: "Function `separat` doesn't exist",
+        hint: "Did you mean `separate`",
+    },
+    BrokenTemplate {
+        toml: "[template-aliases]\n'format_short_change_id_with_change_offset(id)' = 'id.change_id().shrt()'\n",
+        error: "In alias `format_short_change_id_with_change_offset(id)`",
+        hint: "Did you mean `short`",
+    },
+    // The source error's own hint: a fileset, a revset that does not parse, one that does not
+    // resolve, a string pattern.
+    BrokenTemplate {
+        toml: "templates.commit_summary = 'self.diff(\"bogus:x\").summary()'\n",
+        error: "Invalid file pattern",
+        hint: "for valid prefixes.",
+    },
+    BrokenTemplate {
+        toml: "templates.commit_summary = 'self.contained_in(\"b-mark(\")'\n",
+        error: "Failed to parse template: In revset expression",
+        hint: "for revsets syntax and how to quote symbols.",
+    },
+    BrokenTemplate {
+        toml: "templates.commit_summary = 'self.contained_in(\"b-mar\")'\n",
+        error: "Revision `b-mar` doesn't exist",
+        hint: "Did you mean `b-mark`?",
+    },
+    BrokenTemplate {
+        toml: "templates.commit_summary = 'description.match(bogus:\"x\")'\n",
+        error: "Invalid string pattern",
+        hint: "Try prefixing with one of",
+    },
+    BrokenTemplate {
+        toml: "templates.op_summary = 1\n",
+        error: "Invalid type or value for templates.op_summary",
+        hint: "Check the config file: ",
+    },
+    // Several broken: both types before either parse, the commit summary's type first; then the
+    // operation summary's parse before the commit summary's.
+    BrokenTemplate {
+        toml: "templates.op_summary = 1\ntemplates.commit_summary = 1\n",
+        error: "Invalid type or value for templates.commit_summary",
+        hint: "Check the config file: ",
+    },
+    BrokenTemplate {
+        toml: "templates.op_summary = 'self.id('\ntemplates.commit_summary = 1\n",
+        error: "Invalid type or value for templates.commit_summary",
+        hint: "Check the config file: ",
+    },
+    BrokenTemplate {
+        toml: "templates.op_summary = 'separat(\" \", id)'\ntemplates.commit_summary = 'commit_idd'\n",
+        error: "Function `separat` doesn't exist",
+        hint: "Did you mean `separate`",
+    },
+];
+
+/// The CLI's refusal of `jj status` under whichever label it prints (a type fault is a
+/// `Config error: `, a parse fault an `Error: `).
+#[track_caller]
+fn cli_status_refusal(root: &Path) -> (String, Vec<String>) {
+    let label = if jj(root, &["status"]).stderr.contains("Config error: ") {
+        "Config error: "
+    } else {
+        "Error: "
+    };
+    cli_error_labeled(label, &["status"], root)
+}
+
+/// Each broken template refuses a write and a read with the CLI's whole text and hints, and
+/// neither records the changed file.
+#[test]
+fn a_broken_template_refuses_with_the_cli_error_and_hint() {
+    test_helpers::pin_test_env();
+    let (_dir, root, path) = repo_with_config_path();
+    let heads = || {
+        std::fs::read_dir(root.join(".jj/repo/op_heads/heads"))
+            .expect("op heads")
+            .map(|entry| entry.expect("op head").file_name())
+            .collect::<Vec<_>>()
+    };
+    let mut repo = Repo::open(&root).expect("open");
+    let b = change(&mut repo, "b-mark");
+    let before = heads();
+    std::fs::write(root.join("c.txt"), "unsnapshotted\n").expect("write");
+    for row in BROKEN_TEMPLATES {
+        std::fs::write(&path, row.toml).expect("break the repo config");
+        let cli = cli_status_refusal(&root);
+        assert!(cli.0.contains(row.error), "{}: {}", row.toml, cli.0);
+        assert!(cli.1.join("\n").contains(row.hint), "{}: {:?}", row.toml, cli.1);
+
+        let err = repo.describe(b.clone(), "B2\n").expect_err(row.toml);
+        assert_eq!(config_refusal(&err.to_string(), err.hints()), cli, "{}", row.toml);
+        let err = repo.op_log(None).expect_err(row.toml);
+        let zanshin_jj::OpLogError::Precondition(err) = &err else {
+            panic!("{}: {err:?}", row.toml);
+        };
+        assert_eq!(config_refusal(&err.to_string(), err.hints()), cli, "{}", row.toml);
+        assert_eq!(heads(), before, "{}", row.toml);
+    }
+}
+
+/// A template that parses with a diagnostic runs the verb and reports the CLI's warning text.
+#[test]
+fn a_diagnosed_op_summary_warns_with_the_cli_text() {
+    test_helpers::pin_test_env();
+    let (_dir, root, path) = repo_with_config_path();
+    std::fs::write(&path, "templates.op_summary = 'self.tags()'\n").expect("repo config");
+    let run = jj(&root, &["status"]).ok();
+    let mut repo = Repo::open(&root).expect("open");
+    repo.status().expect("the template parses");
+    let warnings = repo.take_warnings();
+    let [warning] = warnings.as_slice() else {
+        panic!("one warning expected: {warnings:?}");
+    };
+    assert_eq!(format!("Warning: {}\n", warning.message), run.stderr);
+    assert!(
+        warning
+            .message
+            .contains("operation.tags() is deprecated; use .attributes() instead"),
+        "{warning:?}"
+    );
+}

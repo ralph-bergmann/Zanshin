@@ -672,7 +672,7 @@ pub(crate) fn cfg_text<E: std::fmt::Display>(e: E) -> MutateError {
 /// `jj.config_error` context never depends on the path.
 impl From<crate::ConfigError> for MutateError {
     fn from(e: crate::ConfigError) -> Self {
-        let crate::ConfigError::Load { reason, hints } = e;
+        let crate::ConfigError::Load { reason, hints, .. } = e;
         Self::Config { reason, hints }
     }
 }
@@ -2377,6 +2377,7 @@ mod tests {
         let load = || ConfigError::Load {
             reason: "k".to_owned(),
             hints: carried.clone(),
+            fault: None,
         };
         for typed in [super::cfg(load()), rev(RevsetError::Config(load()))] {
             assert!(
@@ -2436,6 +2437,7 @@ mod tests {
         let from = MutateError::from(crate::ConfigError::Load {
             reason: "Invalid `remotes.o.fetch-tags`: k".to_owned(),
             hints: carried.clone(),
+            fault: None,
         });
         assert!(
             matches!(&from, MutateError::Config { reason, hints }
@@ -2565,7 +2567,7 @@ mod tests {
             MutateError::RevsetResolutionError { reason, hints } if reason == "r" && hints.is_empty()
         ));
         assert!(matches!(
-            rev(RevsetError::Config(ConfigError::Load { reason: "c".to_owned(), hints: Vec::new() })),
+            rev(RevsetError::Config(ConfigError::Load { reason: "c".to_owned(), hints: Vec::new(), fault: None })),
             MutateError::Config { reason, .. } if reason.contains('c')
         ));
         assert!(matches!(

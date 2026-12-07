@@ -3,6 +3,7 @@
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import '../ffi/config_fault.dart' show ConfigFault;
 import '../ffi/precondition.dart' show Precondition;
 import '../ffi/revset_search.dart' show RevsetErrorDetail, RevsetSpan;
 import '../ffi/zanshin_warning.dart' show ZanshinWarning;
@@ -108,7 +109,8 @@ final class ZanshinFfiException implements Exception {
       warnings = const [],
       hints = const [],
       leftBehind = const [],
-      revsetError = null;
+      revsetError = null,
+      configFault = null;
 
   /// An exception with a report — the shape every error envelope decodes to,
   /// the worker-built ones (`ffi.invalid_handle`, `internal.dispatch_error`)
@@ -116,8 +118,8 @@ final class ZanshinFfiException implements Exception {
   /// in wire order (the CLI's print order), empty when there were none, and
   /// the error's [hints] (Story 9.56), empty when it has none, and what a
   /// failed creation left on disk ([leftBehind], Stories 9.57/9.58), empty
-  /// otherwise, and a revset error's structured [revsetError] (Story 9.25),
-  /// `null` otherwise. Keeps the [warnings], [hints] and [leftBehind] lists it
+  /// otherwise, a revset error's structured [revsetError] (Story 9.25) and a
+  /// config error's [configFault], `null` otherwise. Keeps the [warnings], [hints] and [leftBehind] lists it
   /// is given as is.
   const ZanshinFfiException.withReport(
     this.code,
@@ -127,6 +129,7 @@ final class ZanshinFfiException implements Exception {
     this.hints = const [],
     this.leftBehind = const [],
     this.revsetError,
+    this.configFault,
   });
 
   /// Machine-readable error code, e.g. `jj.repo_not_found`.
@@ -176,6 +179,11 @@ final class ZanshinFfiException implements Exception {
   /// symbol and jj-lib's similar names — from `graphTopology`, `findChanges`
   /// and a `revsetCounts` entry's own error; `null` for every other error.
   final RevsetErrorDetail? revsetError;
+
+  /// The setting a `jj.config_error` is about and the file that sets it; `null`
+  /// for every other error, for a file that is no TOML, and for a value of jj's
+  /// own defaults.
+  final ConfigFault? configFault;
 
   @override
   String toString() {

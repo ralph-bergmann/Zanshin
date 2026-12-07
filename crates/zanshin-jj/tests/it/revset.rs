@@ -656,7 +656,7 @@ fn a_non_table_revset_aliases_key_is_a_config_error() {
     let Err(RevsetError::Config(err)) = result else {
         panic!("a non-table `revset-aliases` must yield RevsetError::Config, got: {result:?}");
     };
-    let zanshin_jj::ConfigError::Load { reason, hints } = &err;
+    let zanshin_jj::ConfigError::Load { reason, hints, .. } = &err;
     assert_eq!(
         reason,
         "Invalid type or value for revset-aliases\nCaused by: Expected a table, but is integer"

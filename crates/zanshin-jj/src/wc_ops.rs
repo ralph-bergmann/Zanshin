@@ -55,6 +55,7 @@ use crate::mutate::{self, be, cfg, flatten_chain, MutateError, MutationResult};
 use crate::op_support::start_repo_transaction;
 use crate::snapshot::VerbContext;
 use crate::warning::{self, Load, Warnings};
+use crate::ConfigError;
 
 // ── Result types ─────────────────────────────────────────────────────────────────
 
@@ -206,15 +207,14 @@ pub(crate) fn merge_track_stats(
 ///
 /// # Errors
 ///
-/// - [`MutateError::Config`] — the key is not a string, a `[fileset-aliases]` layer is not a
+/// - [`ConfigError::Load`] — the key is not a string, a `[fileset-aliases]` layer is not a
 ///   table, or the expression does not parse (the reason names `snapshot.auto-track`).
 pub(crate) fn auto_tracking_matcher(
     config: &StackedConfig,
     sink: &mut Warnings,
-) -> Result<Box<dyn Matcher>, MutateError> {
-    let pattern = crate::config::snapshot_auto_track(config).map_err(cfg)?;
-    let (aliases_map, warnings): (FilesetAliasesMap, _) =
-        crate::revset::build_aliases_map(config, "fileset-aliases").map_err(cfg)?;
+) -> Result<Box<dyn Matcher>, ConfigError> {
+    let pattern = crate::config::snapshot_auto_track(config)?;
+    let (aliases_map, warnings): (FilesetAliasesMap, _) = crate::revset::build_aliases_map(config, "fileset-aliases")?;
     sink.record_load(Load::FilesetAliases, warnings);
     let path_converter = RepoPathUiConverter::Fs {
         cwd: PathBuf::new(),
@@ -225,9 +225,10 @@ pub(crate) fn auto_tracking_matcher(
         path_converter: &path_converter,
     };
     let expression =
-        fileset::parse(&mut FilesetDiagnostics::new(), &pattern, &context).map_err(|e| MutateError::Config {
+        fileset::parse(&mut FilesetDiagnostics::new(), &pattern, &context).map_err(|e| ConfigError::Load {
             reason: format!("Invalid `snapshot.auto-track`: {}", flatten_chain(&e)),
             hints: Vec::new(),
+            fault: crate::config_fault::setting(config, "snapshot.auto-track").user_fault(),
         })?;
     Ok(expression.to_matcher())
 }

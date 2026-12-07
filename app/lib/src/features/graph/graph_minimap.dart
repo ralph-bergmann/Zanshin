@@ -14,6 +14,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
+import 'graph_behind_error.dart';
 import 'graph_card.dart' show graphLocalDay;
 import 'graph_day_axis.dart';
 import 'graph_layout.dart';
@@ -1049,9 +1050,13 @@ class _MinimapCard extends StatelessWidget {
               padding: minimapStripInset - const EdgeInsets.all(ZsSurface.borderWidth),
               child: ListenableBuilder(
                 listenable: listenable,
-                builder: (context, _) => LayoutBuilder(
-                  builder: (context, constraints) =>
-                      _MinimapStrip(view: view, model: model, runRaster: runRaster, size: constraints.biggest),
+                // Inside the glass: an opacity above it would switch its blur off.
+                builder: (context, _) => GraphBehindError(
+                  error: model.error,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) =>
+                        _MinimapStrip(view: view, model: model, runRaster: runRaster, size: constraints.biggest),
+                  ),
                 ),
               ),
             ),
@@ -1063,9 +1068,12 @@ class _MinimapCard extends StatelessWidget {
                 padding: minimapStripInset,
                 child: ListenableBuilder(
                   listenable: listenable,
-                  builder: (context, _) => LayoutBuilder(
-                    builder: (context, constraints) =>
-                        _MinimapPills(view: view, model: model, size: constraints.biggest),
+                  builder: (context, _) => GraphBehindError(
+                    error: model.error,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) =>
+                          _MinimapPills(view: view, model: model, size: constraints.biggest),
+                    ),
                   ),
                 ),
               ),

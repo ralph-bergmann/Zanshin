@@ -782,7 +782,7 @@ fn creation_envelope_for(outcome: CreationOutcome, session_id: u64) -> Result<Ve
             .iter()
             .map(|path| path.to_string_lossy().into_owned())
             .collect(),
-        revset: None,
+        ..CallReport::default()
     };
     let armed = outcome
         .result
@@ -2297,6 +2297,7 @@ mod tests {
             MutateError::Precondition(zanshin_jj::PreconditionError::Config {
                 reason: "r".to_owned(),
                 hints: carried.clone(),
+                fault: None,
             }),
         ] {
             let e = map_mutate_err(e);

@@ -279,7 +279,7 @@ fn be<E: std::fmt::Display>(e: E) -> FileError {
 /// Converts a config-stack failure to [`FileError::Config`], keeping its bare reason (no
 /// `config error: ` label) and its hints.
 fn cfg(e: crate::ConfigError) -> FileError {
-    let crate::ConfigError::Load { reason, hints } = e;
+    let crate::ConfigError::Load { reason, hints, .. } = e;
     FileError::Config { reason, hints }
 }
 
@@ -878,6 +878,7 @@ mod tests {
         let converted = super::cfg(crate::ConfigError::Load {
             reason: "k".to_owned(),
             hints: vec!["h".to_owned()],
+            fault: None,
         });
         assert!(
             matches!(&converted, FileError::Config { reason, hints } if reason == "k" && *hints == ["h"]),

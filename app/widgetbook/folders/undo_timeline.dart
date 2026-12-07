@@ -415,6 +415,9 @@ class _DemoActions extends ChangeNotifier implements UndoTimelineActions {
   bool get actionsEnabled => true;
 
   @override
+  ZanshinFfiException? get error => null;
+
+  @override
   Future<GraphActionResult> undoOperation(String head, GraphLoggedOperation of) async =>
       const GraphActionDisabled(GraphDisabledReason.busy);
 

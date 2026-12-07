@@ -19,6 +19,7 @@ import 'package:zanshin/src/features/graph/vertical_layout.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/l10n/strings.dart';
+import 'package:zanshin_core/zanshin_core.dart' show ZanshinFfiException;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/icon_registry.dart';
@@ -299,6 +300,38 @@ void main() {
       await tester.pump();
       expect(frame.horizontal.offset, horizontal);
       expect(model.selected, selected);
+      await finish(tester);
+    });
+
+    testWidgets('behind a failed load the strip is dimmed and scrolls nothing until a load lands', (tester) async {
+      await pump(tester);
+      final ScrollController vertical = model.minimapSource.frame!.vertical;
+      final double before = vertical.offset;
+      // The strip and the day pills above it.
+      Set<double> dim() => tester
+          .widgetList<Opacity>(find.descendant(of: find.byType(GraphMinimap), matching: find.byType(Opacity)))
+          .map((o) => o.opacity)
+          .toSet();
+      Future<void> press() async {
+        await tester.tapAt(strip(tester).topLeft + const Offset(80, 500), kind: PointerDeviceKind.mouse);
+        await tester.pump();
+      }
+
+      source.respond = (_) => throw const ZanshinFfiException('jj.config_error', 'broken');
+      model.reload();
+      await tester.pump();
+      await tester.pump();
+      await press();
+      expect(vertical.offset, before);
+      expect(dim(), <double>{ZsMetrics.standard.disabledOpacity});
+
+      source.respond = (_) => _chain(200);
+      model.reload();
+      await tester.pump();
+      await tester.pump();
+      await press();
+      expect(vertical.offset, isNot(before));
+      expect(dim(), <double>{1});
       await finish(tester);
     });
 

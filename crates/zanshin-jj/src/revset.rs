@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use futures::{StreamExt as _, TryStreamExt as _};
+use jj_cli::revset_util::UserRevsetEvaluationError;
 use jj_lib::backend::CommitId as JjCommitId;
 use jj_lib::config::{ConfigGetError, ConfigSource, StackedConfig};
 use jj_lib::dsl_util::{AliasDeclarationParser, AliasesMap};
@@ -25,8 +26,9 @@ use jj_lib::workspace::Workspace;
 
 use crate::change::change_from_commit;
 use crate::config::ConfigError;
+use crate::config_fault::{self, SettingText};
 use crate::warning::{self, Load, Warning, WarningKind, Warnings};
-use crate::{Change, ChangeId, Repo};
+use crate::{Change, ChangeId, ConfigFault, Repo};
 
 /// The jj CLI's default `revsets.log`, `builtin_log()` (`cli/src/config/revsets.toml` at
 /// v0.47.1) — the revset `jj log` shows without `-r`, and the CLI's fallback for
@@ -620,12 +622,39 @@ pub(crate) fn parse_short_prefixes(
 ///
 /// - [`RevsetError::ParseError`] — syntactically invalid expression or unknown function.
 fn parse_revset_in(
-    (workspace_root, workspace_name): (&Path, &WorkspaceName),
+    workspace: (&Path, &WorkspaceName),
     parse_config: &RevsetConfig,
     expr: &str,
     locals: &[(&str, &str)],
     diagnostics: &mut RevsetDiagnostics,
 ) -> Result<Arc<UserRevsetExpression>, RevsetError> {
+    // The source chain too (`In alias …` → the alias body's own error): the CLI prints it as
+    // "Caused by:" lines; jj-lib's `Display` shows only the outermost error.
+    parse_raw(workspace, parse_config, expr, locals, diagnostics).map_err(|e| RevsetError::ParseError {
+        reason: crate::mutate::flatten_chain(&e),
+        detail: Box::new(parse_detail(expr, &e)),
+    })
+}
+
+/// The fault of the revset `top`, a setting or an alias that did not parse. It parses the text
+/// again, because [`RevsetError`] no longer says which alias the error is in.
+pub(crate) fn parse_fault(
+    workspace: (&Path, &WorkspaceName),
+    parse_config: &RevsetConfig,
+    config: &StackedConfig,
+    top: SettingText,
+) -> Option<Box<ConfigFault>> {
+    let err = parse_raw(workspace, parse_config, &top.text, &[], &mut RevsetDiagnostics::new()).err()?;
+    config_fault::of_revset(config, top, &err)
+}
+
+fn parse_raw(
+    (workspace_root, workspace_name): (&Path, &WorkspaceName),
+    parse_config: &RevsetConfig,
+    expr: &str,
+    locals: &[(&str, &str)],
+    diagnostics: &mut RevsetDiagnostics,
+) -> Result<Arc<UserRevsetExpression>, RevsetParseError> {
     // Parse context — every borrowed local is declared before `context` so it outlives it.
     let extensions = RevsetExtensions::default();
     let path_converter = RepoPathUiConverter::Fs {
@@ -668,13 +697,7 @@ fn parse_revset_in(
     // change 1 is SILENT — same input, different valid answer — which is why only it carries a
     // regression test.
     let context = parse_config.parse_context(locals, &extensions, workspace_ctx);
-
-    // The source chain too (`In alias …` → the alias body's own error): the CLI prints it as
-    // "Caused by:" lines; jj-lib's `Display` shows only the outermost error.
-    revset::parse(diagnostics, expr, &context).map_err(|e| RevsetError::ParseError {
-        reason: crate::mutate::flatten_chain(&e),
-        detail: Box::new(parse_detail(expr, &e)),
-    })
+    revset::parse(diagnostics, expr, &context)
 }
 
 /// The [`RevsetErrorDetail`] of a parse error of `expr`: the top-level error's kind, span and
@@ -740,7 +763,7 @@ fn render_message(syntax: bool, render: &str) -> Option<String> {
 }
 
 /// The message of pest's render: its last ` = ` line.
-fn message_line(render: &str) -> Option<&str> {
+pub(crate) fn message_line(render: &str) -> Option<&str> {
     render.lines().rev().find_map(|l| l.trim_start().strip_prefix("= "))
 }
 
@@ -781,7 +804,7 @@ fn resolution_detail(e: &RevsetResolutionError) -> RevsetErrorDetail {
 /// bytes of `expr`; `None` when the render does not fit `expr`.
 ///
 /// shortcut: parses pest's render because jj-lib 0.46 keeps the span private; replace when jj-lib exposes it
-fn render_span(expr: &str, render: &str) -> Option<RevsetSpan> {
+pub(crate) fn render_span(expr: &str, render: &str) -> Option<RevsetSpan> {
     let mut lines = render.lines();
     let (line, column) = lines.next()?.trim_start().strip_prefix("--> ")?.split_once(':')?;
     let (line, column): (usize, usize) = (line.parse().ok()?, column.parse().ok()?);
@@ -873,16 +896,22 @@ pub(crate) fn parse_hint(err: &RevsetParseError) -> Option<String> {
     }
 }
 
-/// The CLI's `find_source_parse_error_hint` (`cli/src/command_error.rs:789-815` @ v0.46.0) for
-/// the sources a revset parse error carries: a fileset, file-pattern or string-pattern error.
-/// The CLI also checks bookmark-name, config, tag-name, template and resolution sources, which
-/// no revset parse error carries.
-fn source_hint(err: &dyn std::error::Error) -> Option<String> {
+/// The CLI's `find_source_parse_error_hint` (`cli/src/command_error.rs:965-992` @ v0.48.0) for
+/// the sources a revset or a template parse error carries: a config, fileset, file-pattern,
+/// revset or string-pattern error. The CLI also checks bookmark-name, tag-name and template
+/// sources, which neither carries.
+pub(crate) fn source_hint(err: &dyn std::error::Error) -> Option<String> {
     let source = err.source()?;
-    if let Some(e) = source.downcast_ref::<FilePatternParseError>() {
+    if let Some(e) = source.downcast_ref::<ConfigGetError>() {
+        crate::config::value_hint(e)
+    } else if let Some(e) = source.downcast_ref::<FilePatternParseError>() {
         file_pattern_hint(e)
     } else if let Some(e) = source.downcast_ref::<FilesetParseError>() {
         fileset_hint(e)
+    } else if let Some(e) = source.downcast_ref::<RevsetParseError>() {
+        parse_hint(e)
+    } else if let Some(UserRevsetEvaluationError::Resolution(e)) = source.downcast_ref() {
+        resolution_hints(e).into_iter().next()
     } else if let Some(e) = source.downcast_ref::<StringPatternParseError>() {
         matches!(e, StringPatternParseError::InvalidKind(_)).then(|| {
             "Try prefixing with one of `exact:`, `glob:`, `regex:`, `substring:`, or one of these with `-i` suffix \
@@ -1104,16 +1133,12 @@ where
             }
         };
         for (decl, item) in table.iter() {
-            let (definition, doc) = match item.as_table_like() {
-                Some(t) => (
-                    t.get("definition").and_then(jj_lib::config::ConfigItem::as_str),
-                    t.get("doc")
-                        .and_then(jj_lib::config::ConfigItem::as_str)
-                        .map(ToOwned::to_owned),
-                ),
-                None => (item.as_str(), None),
-            };
-            let failure = match definition {
+            let doc = item
+                .as_table_like()
+                .and_then(|t| t.get("doc"))
+                .and_then(jj_lib::config::ConfigItem::as_str)
+                .map(ToOwned::to_owned);
+            let failure = match config_fault::definition(item) {
                 Some(definition) => map.insert(decl, definition, doc).err().map(|e| e.to_string()),
                 None => Some(format!(
                     "Expected a string or a table with a `definition` string key, but is {}",
@@ -1146,9 +1171,10 @@ where
 pub(crate) fn immutable_expression(
     workspace: &Workspace,
     parse_config: &RevsetConfig,
+    config: &StackedConfig,
     sink: &mut Warnings,
 ) -> Result<Arc<UserRevsetExpression>, ConfigError> {
-    Ok(immutable_heads_expression(workspace, parse_config, sink)?.ancestors())
+    Ok(immutable_heads_expression(workspace, parse_config, config, sink)?.ancestors())
 }
 
 /// The CLI's `revset_util::try_resolve_trunk_alias` (`cli/src/revset_util.rs:220-241` @ v0.46.0)
@@ -1197,15 +1223,17 @@ pub(crate) fn trunk_resolution_error(
 pub(crate) fn immutable_heads_expression(
     workspace: &Workspace,
     parse_config: &RevsetConfig,
+    config: &StackedConfig,
     sink: &mut Warnings,
 ) -> Result<Arc<UserRevsetExpression>, ConfigError> {
+    let workspace = (workspace.workspace_root(), workspace.workspace_name());
     let definition = parse_config
         .aliases_map
         .get_function("immutable_heads", 0)
         .map(|(_, _, definition, _)| definition.clone());
     let mut diagnostics = RevsetDiagnostics::new();
     let heads = parse_revset_in(
-        (workspace.workspace_root(), workspace.workspace_name()),
+        workspace,
         parse_config,
         definition.as_deref().unwrap_or("immutable_heads()"),
         &[],
@@ -1217,6 +1245,7 @@ pub(crate) fn immutable_heads_expression(
             crate::template::parse_reason(e)
         ),
         hints: Vec::new(),
+        fault: parse_fault(workspace, parse_config, config, config_fault::immutable_heads(config)),
     })?;
     sink.record_load(
         Load::ImmutableHeads,
@@ -1241,6 +1270,13 @@ mod tests {
 
     /// A fresh repo and the revset config of its effective config with `toml` as a user layer.
     fn repo_with(toml: &str) -> (tempfile::TempDir, crate::Repo, RevsetConfig) {
+        let (tmp, repo, config) = repo_and_config(toml);
+        let parse_config = revset_config(&config, &mut Warnings::default()).expect("revset config");
+        (tmp, repo, parse_config)
+    }
+
+    /// A fresh repo and its effective config with `toml` as a user layer.
+    fn repo_and_config(toml: &str) -> (tempfile::TempDir, crate::Repo, jj_lib::config::StackedConfig) {
         test_helpers::pin_test_env();
         let tmp = tempfile::TempDir::new().expect("tempdir");
         let repo = crate::Repo::init(&crate::InitOptions {
@@ -1251,8 +1287,19 @@ mod tests {
         .expect("init");
         let mut config = crate::config::load(&repo).expect("config");
         config.add_layer(ConfigLayer::parse(ConfigSource::User, toml).expect("toml"));
-        let parse_config = revset_config(&config, &mut Warnings::default()).expect("revset config");
-        (tmp, repo, parse_config)
+        (tmp, repo, config)
+    }
+
+    /// [`immutable_heads_expression`] and [`immutable_expression`] of a fresh repo with `toml` as a
+    /// user layer.
+    fn immutable_errors(toml: &str) -> [Option<ConfigError>; 2] {
+        let (_tmp, repo, config) = repo_and_config(toml);
+        let mut sink = Warnings::default();
+        let parse_config = revset_config(&config, &mut sink).expect("revset config");
+        [
+            immutable_heads_expression(repo.workspace(), &parse_config, &config, &mut sink).err(),
+            immutable_expression(repo.workspace(), &parse_config, &config, &mut sink).err(),
+        ]
     }
 
     fn reason<T>(result: Result<T, ConfigError>) -> String {
@@ -1265,19 +1312,13 @@ mod tests {
     /// `RevsetError`'s own `invalid revset: ` prefix.
     #[test]
     fn an_unparseable_alias_is_the_clis_config_error() {
-        let (_tmp, repo, parse_config) = repo_with("[revset-aliases]\n'immutable_heads()' = 'bogus_function('\n");
-        for reason in [
-            reason(immutable_heads_expression(
-                repo.workspace(),
-                &parse_config,
-                &mut Warnings::default(),
-            )),
-            reason(immutable_expression(
-                repo.workspace(),
-                &parse_config,
-                &mut Warnings::default(),
-            )),
-        ] {
+        for err in immutable_errors("[revset-aliases]\n'immutable_heads()' = 'bogus_function('\n") {
+            let ConfigError::Load { reason, fault, .. } = err.expect("refused");
+            assert_eq!(
+                fault.expect("a fault").setting,
+                "revset-aliases.immutable_heads()",
+                "the alias is named"
+            );
             assert!(reason.starts_with(PREFIX), "{reason}");
             assert!(!reason.contains("invalid revset: "), "{reason}");
             assert!(
@@ -1292,13 +1333,14 @@ mod tests {
     /// `Display` alone shows only the outermost level.
     #[test]
     fn a_parse_error_in_a_nested_alias_keeps_its_cause_chain() {
-        let (_tmp, repo, parse_config) =
-            repo_with("[revset-aliases]\n'immutable_heads()' = 'broken()'\n'broken()' = 'bogus_function('\n");
-        let reason = reason(immutable_heads_expression(
-            repo.workspace(),
-            &parse_config,
-            &mut Warnings::default(),
-        ));
+        let toml = "[revset-aliases]\n'immutable_heads()' = 'broken()'\n'broken()' = 'bogus_function('\n";
+        let [err, _] = immutable_errors(toml);
+        let ConfigError::Load { reason, fault, .. } = err.expect("refused");
+        assert_eq!(
+            fault.expect("a fault").setting,
+            "revset-aliases.broken()",
+            "the fault names the alias to repair, not the one that uses it"
+        );
         assert!(reason.starts_with(PREFIX), "{reason}");
         assert!(reason.contains("In alias `broken()`"), "{reason}");
         assert!(
@@ -1326,7 +1368,7 @@ mod tests {
         let err = revset_config(&from_file, &mut Warnings::default())
             .err()
             .expect("no table");
-        let ConfigError::Load { reason, hints } = &err;
+        let ConfigError::Load { reason, hints, .. } = &err;
         assert_eq!(
             reason,
             "Invalid type or value for revset-aliases\nCaused by: Expected a table, but is integer"
@@ -1383,10 +1425,7 @@ mod tests {
     /// The builtin alias parses, into both the heads and the set.
     #[test]
     fn the_builtin_alias_parses() {
-        let (_tmp, repo, parse_config) = repo_with("");
-        let mut sink = Warnings::default();
-        assert!(immutable_heads_expression(repo.workspace(), &parse_config, &mut sink).is_ok());
-        assert!(immutable_expression(repo.workspace(), &parse_config, &mut sink).is_ok());
+        assert!(immutable_errors("").iter().all(Option::is_none));
     }
 
     // ── Story 9.25: span and hints ───────────────────────────────────────────

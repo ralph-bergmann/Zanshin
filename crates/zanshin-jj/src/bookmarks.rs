@@ -784,7 +784,8 @@ mod tests {
         assert!(matches!(
             rev(R::Config(crate::ConfigError::Load {
                 reason: r(),
-                hints: Vec::new()
+                hints: Vec::new(),
+                fault: None,
             })),
             BookmarkError::Config(_)
         ));

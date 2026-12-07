@@ -16,6 +16,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/config.dart';
+import 'package:zanshin_core/src/ffi/config_fault.dart';
 import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
 import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
@@ -184,6 +185,32 @@ void main() {
       expect(e.code, 'jj.bookmark_exists');
       expect(e.context, 'taken');
       expect(e.hints, ['Use `jj bookmark set` to update it.']);
+      expect(e.configFault, isNull, reason: 'no config error');
+      await handle.close();
+    });
+
+    test('a_broken_template_names_its_setting_file_and_faulty_part', () async {
+      await initGit();
+      final RepoHandle handle = await worker.openRepo(root);
+      await writeRepoConfig("templates.commit_summary = '\"ü\" ++ description.frst_line()'\n");
+      final String path = (await worker.configPath(ConfigScope.repo, workspaceRoot: root)).single;
+
+      final ZanshinFfiException e = await _thrown(handle.status());
+
+      expect(e.code, 'jj.config_error');
+      expect(e.hints, ['Did you mean `first_line`?']);
+      final ConfigFault fault = e.configFault!;
+      expect((fault.setting, fault.path, fault.scope), ('templates.commit_summary', path, ConfigScope.repo));
+      final TemplateFault template = fault.template!;
+      expect((template.before, template.faulty, template.after), ('"ü" ++ description.', 'frst_line', '()'));
+      expect(template.reason, "Method `frst_line` doesn't exist for type `String`");
+
+      // A value that is no string has no template text; the same file repairs it.
+      await writeRepoConfig('templates.op_summary = 1\n');
+      final ConfigFault typed = (await _thrown(handle.status())).configFault!;
+      expect((typed.setting, typed.path, typed.template), ('templates.op_summary', path, null));
+      await writeRepoConfig('');
+      await handle.status();
       await handle.close();
     });
   });

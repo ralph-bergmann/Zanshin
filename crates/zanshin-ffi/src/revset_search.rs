@@ -18,11 +18,11 @@
 
 use flatbuffers::{FlatBufferBuilder, VerifierOptions};
 use tracing::debug;
-use zanshin_jj::{ConfigError, FoundChanges, OperationId, RevsetCounts, RevsetSearchError, Warned};
+use zanshin_jj::{FoundChanges, OperationId, RevsetCounts, RevsetSearchError, Warned};
 
 use crate::envelope::{
-    build_ffi_error, catch, expect_request_kind, finish_envelope, invalid_request, missing_field, reject_null_request,
-    session_from_handle, CallReport, FfiErrorObj, JJ_CONFIG_ERROR, JJ_INVALID_INPUT, JJ_JJ_LIB_ERROR,
+    build_ffi_error, catch, expect_request_kind, finish_envelope, invalid_request, map_config_err, missing_field,
+    reject_null_request, session_from_handle, CallReport, FfiErrorObj, JJ_INVALID_INPUT, JJ_JJ_LIB_ERROR,
     JJ_OPERATION_NOT_FOUND,
 };
 use crate::fbs;
@@ -33,16 +33,16 @@ use crate::graph::map_topology_err;
 /// `jj.operation_not_found` with the CLI's text; `find_changes`' own revset error maps exactly as
 /// the topology's (code, hints, `FfiError.revset`).
 fn map_search_err(e: RevsetSearchError) -> FfiErrorObj {
-    let (code, context, hints) = match e {
-        RevsetSearchError::InvalidInput(reason) => (JJ_INVALID_INPUT, reason, Vec::new()),
-        e @ RevsetSearchError::OperationNotFound(_) => (JJ_OPERATION_NOT_FOUND, e.to_string(), Vec::new()),
-        RevsetSearchError::Config(ConfigError::Load { reason, hints }) => (JJ_CONFIG_ERROR, reason, hints),
-        RevsetSearchError::Backend(reason) => (JJ_JJ_LIB_ERROR, reason, Vec::new()),
+    let (code, context) = match e {
+        RevsetSearchError::InvalidInput(reason) => (JJ_INVALID_INPUT, reason),
+        e @ RevsetSearchError::OperationNotFound(_) => (JJ_OPERATION_NOT_FOUND, e.to_string()),
+        RevsetSearchError::Config(e) => return map_config_err(e),
+        RevsetSearchError::Backend(reason) => (JJ_JJ_LIB_ERROR, reason),
         RevsetSearchError::Revset(e) => return map_topology_err(e),
     };
     FfiErrorObj {
         report: None,
-        hints,
+        hints: Vec::new(),
         code: code.to_owned(),
         context: Some(context),
     }
@@ -140,8 +140,7 @@ fn revset_counts_to_envelope(answer: RevsetCounts) -> Vec<u8> {
             ),
             Err(e) => {
                 let e = map_topology_err(e);
-                let revset = e.report.as_ref().and_then(|r| r.revset.as_ref());
-                let error = build_ffi_error(&mut b, &e.code, e.context.as_deref(), &e.hints, &[], revset);
+                let error = build_ffi_error(&mut b, &e.code, e.context.as_deref(), &e.hints, e.report.as_deref());
                 fbs::RevsetCount::create(
                     &mut b,
                     &fbs::RevsetCountArgs {
@@ -445,6 +444,7 @@ mod tests {
                 RevsetSearchError::Config(ConfigError::Load {
                     reason: "c".to_owned(),
                     hints: Vec::new(),
+                    fault: None,
                 }),
                 JJ_CONFIG_ERROR,
                 "c",
@@ -458,6 +458,7 @@ mod tests {
         let hinted = map_search_err(RevsetSearchError::Config(ConfigError::Load {
             reason: "c".to_owned(),
             hints: vec!["Check the config file: /r/config.toml".to_owned()],
+            fault: None,
         }));
         assert_eq!(hinted.hints, ["Check the config file: /r/config.toml"]);
         let revset = map_search_err(RevsetSearchError::Revset(RevsetError::ParseError {
@@ -479,6 +480,7 @@ mod tests {
             value: RevsetSearchError::Config(ConfigError::Load {
                 reason: "c".to_owned(),
                 hints: Vec::new(),
+                fault: None,
             }),
             warnings: vec![warning()],
         });

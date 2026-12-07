@@ -14,7 +14,7 @@ use jj_lib::op_store::{RefTarget, RemoteRef, RemoteRefState, View};
 use jj_lib::ref_name::{RefNameBuf, RemoteNameBuf, RemoteRefSymbol};
 use jj_lib::repo::Repo as _;
 use test_helpers::extract_fixture;
-use zanshin_jj::{Change, MutateError, Repo, RestoreWhat, WarningKind};
+use zanshin_jj::{Change, MutateError, PreconditionError, Repo, RestoreWhat, WarningKind};
 
 /// The one change `revset` names.
 fn one(repo: &mut Repo, revset: &str) -> Change {
@@ -163,7 +163,7 @@ fn op_restore_with_a_broken_op_summary_refuses_before_the_snapshot() {
         write_repo_config(&fx.path, &format!("templates.op_summary = {value}\n"));
         let err = repo.op_restore("@--", &[]).expect_err("the template is refused");
         assert!(
-            matches!(&err, MutateError::Config { reason, .. } if reason.starts_with(text)),
+            matches!(&err, MutateError::Precondition(PreconditionError::Config { reason, .. }) if reason.starts_with(text)),
             "{err:?}"
         );
         assert_eq!(op_heads(&fx.path), heads, "nothing written");

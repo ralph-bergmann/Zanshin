@@ -22,8 +22,8 @@ use jj_lib::ref_name::{RefName, WorkspaceName};
 use jj_lib::repo::{ReadonlyRepo, Repo as _};
 use tempfile::TempDir;
 use zanshin_jj::{
-    ActionOutcome, ActionStatus, Backend, ChangeId, DropLocation, DropSource, DropVerb, MutateError, Repo,
-    SplitOptions, SquashOptions,
+    ActionOutcome, ActionStatus, Backend, ChangeId, DropLocation, DropSource, DropVerb, MutateError, PreconditionError,
+    Repo, SplitOptions, SquashOptions,
 };
 
 const UNKNOWN: &str = "qpvuntsmwlqtpvuntsmwlqtpvuntsm";
@@ -252,12 +252,15 @@ fn short(fx: &Fx, id: &ChangeId) -> String {
     hex(&fx.root, id)[..12].to_owned()
 }
 
-/// Runs the query, checks it wrote no operation and left no warning, and returns its rows.
+/// Runs the query, checks it wrote no operation and left no warning but those every call starts
+/// with, and returns its rows.
 fn query(fx: &mut Fx, source: &DropSource, locations: &[DropLocation]) -> Vec<(DropVerb, usize, Row)> {
     let before = head_op(&fx.root);
     let actions = fx.repo.drop_actions(source, locations).expect("drop_actions");
     assert_eq!(head_op(&fx.root), before, "the query writes no operation");
-    assert!(fx.repo.take_warnings().is_empty(), "row warnings are discarded");
+    let warnings = fx.repo.take_warnings();
+    fx.repo.status().expect("status");
+    assert_eq!(warnings, fx.repo.take_warnings(), "row warnings are discarded");
     actions
         .actions
         .iter()
@@ -1491,26 +1494,35 @@ fn a_custom_commit_summary_renders_the_immutable_hint() {
     assert_eq!(row_hints[0], expected);
 }
 
-/// An unparsable `templates.commit_summary` turns the immutable refusal into the template's
-/// `Config` refusal ("Failed to parse template: …"), with no operation written — the CLI refuses
-/// that config before any verb runs. The card row refuses alike.
+/// An unparsable `templates.commit_summary` refuses the card's rows as a whole, as it refuses the
+/// verb. Broken for `describe` alone, it refuses that row with what the verb refuses with, and the
+/// other rows stay.
 #[test]
-fn a_broken_commit_summary_refuses_the_immutable_rewrite_as_config() {
-    let mut fx = base(Some(|fx| &fx.b));
-    with_repo_config(&mut fx, "[templates]\ncommit_summary = 'nope('\n");
+fn a_broken_commit_summary_refuses_the_rows_and_the_verb_alike() {
+    let is_refused = |err: &MutateError| {
+        matches!(err, MutateError::Precondition(PreconditionError::Config { reason, .. })
+            if reason.starts_with("Failed to parse template: Syntax error"))
+    };
+    let broken = "[templates]\ncommit_summary = 'nope('\n";
+    let mut fx = base(None);
+    with_repo_config(&mut fx, broken);
+    let b = fx.b.clone();
+    let err = fx.repo.change_actions(&b).expect_err("refused");
+    assert!(is_refused(&err), "{err:?}");
+
+    let mut fx = base(None);
+    with_repo_config(
+        &mut fx,
+        "[[--scope]]\n--when.commands = ['describe']\ntemplates.commit_summary = 'nope('\n",
+    );
     let b = fx.b.clone();
     let actions = fx.repo.change_actions(&b).expect("change_actions");
-    assert!(
-        matches!(&actions.describe.refusal, Some(MutateError::Config { reason, .. }) if reason.starts_with("Failed to parse template: ")),
-        "{:?}",
-        actions.describe
-    );
+    assert_eq!(actions.abandon.status, ActionStatus::Available);
+    let row = actions.describe.refusal.as_ref().expect("the row is refused");
+    assert!(is_refused(row), "{row:?}");
     let before = head_op(&fx.root);
     let err = fx.repo.describe(b, "described\n").expect_err("refused");
-    assert!(
-        matches!(&err, MutateError::Config { reason, .. } if reason.starts_with("Failed to parse template: Syntax error")),
-        "{err:?}"
-    );
+    assert_eq!(format!("{err:?}"), format!("{row:?}"));
     assert_eq!(head_op(&fx.root), before, "no operation");
 }
 

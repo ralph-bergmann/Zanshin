@@ -1,0 +1,84 @@
+<!-- @dsCard group="Components" viewport="1080x1000" name="The graph could not be loaded" subtitle="A card over the dimmed graph: what is broken, where, and the way to repair it. A broken template, another setting, any other failure" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<link rel="stylesheet" href="../../styles.css"/>
+<style>
+body{margin:0;background:var(--canvas);min-height:100vh;color:var(--text);font-family:var(--font-sans)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:22px 26px}
+.lbl{margin-bottom:8px;font:var(--type-secondary);color:var(--text-dim)}
+.lbl b{display:block;font:600 var(--fs-md) var(--font-sans);color:var(--text)}
+.stage{position:relative;height:420px;border-radius:12px;overflow:hidden;background:var(--canvas);color:var(--text);box-shadow:0 0 0 1px var(--border)}
+.behind{position:absolute;inset:0;opacity:var(--disabled-opacity);pointer-events:none}
+.center{position:absolute;inset:16px;display:flex;align-items:center;justify-content:center}
+.err{box-sizing:border-box;width:100%;max-width:460px;padding:20px;border-radius:var(--radius-island);display:flex;flex-direction:column;gap:10px}
+.err-title{display:flex;align-items:center;gap:8px;font:var(--type-dialog-title)}
+.err-title svg{color:var(--error);flex-shrink:0}
+.err-text{font:var(--type-body);color:var(--text-muted)}
+.err-text code{font:var(--type-id);color:var(--text)}
+.err-box{display:flex;flex-direction:column;gap:6px;padding:9px 11px;border:1px solid var(--fl-border);border-radius:var(--radius-md);background:var(--canvas-base);font:var(--type-id);color:var(--text-muted);overflow-wrap:anywhere}
+.err-box .tpl{color:var(--text)}
+.err-box mark{background:none;color:var(--error);text-decoration:underline wavy var(--error);text-decoration-skip-ink:none;text-underline-offset:3px}
+.err-path{font:var(--type-id);color:var(--text-dim);overflow-wrap:anywhere}
+.err-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:6px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js"></script>
+<script type="text/babel">
+(() => {
+  const { ChangeCard, Button, Icon } = window.ZanshinDesignSystem_a33847;
+  const ErrorCard = ({ title, text, path, open, children }) => (
+    <div className="err zs-glass" role="alert">
+      <div className="err-title"><Icon name="alert" size="lg"/>{title}</div>
+      {text && <div className="err-text">{text}</div>}
+      <div className="err-box">{children}</div>
+      {path && <div className="err-path">{path}</div>}
+      <div className="err-actions"><Button size="md">Retry</Button>{open && <Button size="md" variant="primary">Open config file</Button>}</div>
+    </div>
+  );
+  const Stage = ({ name, note, theme, children }) => (
+    <div>
+      <div className="lbl"><b>{name}</b>{note}</div>
+      <div className="stage" data-theme={theme}>
+        <div className="behind">
+          <ChangeCard style={{ position: "absolute", left: 30, top: 30 }} id="ovknlmro" subject="feat(onboarding): swipe gestures" author="Ralph Stein" date="now" workingCopy/>
+          <ChangeCard style={{ position: "absolute", left: 200, top: 170 }} id="xyzrmwpo" subject="feat(onboarding): animated page indicator" author="Ralph Stein" date="5h"/>
+          <ChangeCard style={{ position: "absolute", left: 30, top: 330 }} id="vruxwmqv" subject="chore: release 1.4.2" author="Lena König" date="2d"/>
+        </div>
+        <div className="center">{children}</div>
+      </div>
+    </div>
+  );
+  const Template = () => (
+    <ErrorCard title="A setting in your jj config is broken" open path="/Users/ralph/.config/jj/config.toml"
+      text={<>jj can't read <code>templates.op_summary</code>, so it refuses every command in this repository. Your changes are safe.</>}>
+      <div className="tpl">separate(" ", id.short(), description.<mark>frst_line</mark>())</div>
+      <div>Method `frst_line` doesn't exist for type `String`</div>
+      <div>Did you mean `first_line`?</div>
+    </ErrorCard>
+  );
+  const Demo = () => (
+    <div className="grid">
+      <Stage name="A broken template" note="jj reads it before every command; the faulty part is marked, jj's reason and hint below" theme="night"><Template/></Stage>
+      <Stage name="On paper" note="the same card" theme="paper"><Template/></Stage>
+      <Stage name="Another setting" note="the general title; the setting, its file and the way there" theme="night">
+        <ErrorCard title="The graph could not be loaded" open path="/Users/ralph/.config/jj/config.toml" text={<>jj can't use the setting <code>revsets.log</code>.</>}>
+          <div>Invalid type or value for revsets.log<br/>invalid type: integer `3`, expected a string</div>
+        </ErrorCard>
+      </Stage>
+      <Stage name="Any other failure" note="jj's message and Retry alone; so too for a file Zanshin does not edit: no Open config file" theme="night">
+        <ErrorCard title="The graph could not be loaded"><div>Object 1f3a9c27d04be86512aa of type commit not found</div></ErrorCard>
+      </Stage>
+    </div>
+  );
+  ReactDOM.createRoot(document.getElementById("root")).render(<Demo/>);
+})();
+</script>
+</body>
+</html>

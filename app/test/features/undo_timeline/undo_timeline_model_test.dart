@@ -115,6 +115,27 @@ void main() {
     });
   });
 
+  test('a read refused while the graph could not load runs again once the graph loads', () {
+    fakeAsync((async) {
+      const broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
+      final source = FakeTimelineSource(log(3))..refuse = broken;
+      final graph = FakeTimelineActions(source: source);
+      final model = UndoTimelineModel(source, graph: graph, clock: () => now);
+      graph.error = broken;
+      async.flushMicrotasks();
+      expect((model.error, source.limits.length), (broken, 1));
+
+      source.refuse = null;
+      graph
+        ..error = null
+        ..notifyListeners();
+      async.flushMicrotasks();
+      expect((model.error, model.operations.length, source.limits.length), (null, 3, 2));
+      model.dispose();
+      graph.error = broken;
+    });
+  });
+
   test('a failure after a stale read replaces stale with its error, whatever kind it is', () {
     fakeAsync((async) {
       final source = _ThrowingSource(log(3))..refuse = const ZanshinFfiException('jj.stale_working_copy');

@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 
 import '../worker/worker_response.dart';
 import 'bindings.dart';
+import 'config_fault.dart' show decodeConfigFaultInternal;
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'file_ops.dart' show SnapshotStats, decodeSnapshotStatsInternal;
 import 'git.dart' show GitExportFailure, GitImportResult, decodeExportFailuresInternal, decodeGitImportResultInternal;
@@ -205,6 +206,7 @@ ZanshinFfiException decodeEnvelopeErrorInternal(fbs.Envelope env) {
     hints: decodeErrorHintsInternal(e),
     leftBehind: _decodeStrings(e?.leftBehind),
     revsetError: decodeRevsetErrorDetailInternal(e?.revset),
+    configFault: decodeConfigFaultInternal(e?.configFault),
   );
 }
 

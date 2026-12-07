@@ -12,6 +12,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart';
 import '../graph/graph_drag.dart';
+import '../graph/graph_inspector.dart' show graphBlockedReason;
 import '../graph/graph_view_model.dart' show GraphViewModel;
 import '../graph/project_files.dart' show announceCopied;
 import '../graph/ref_action_tooltips.dart';
@@ -222,7 +223,11 @@ class _RowBody extends StatelessWidget {
     final BookmarkRow row = config.row;
     final ListModel model = config.model;
     final bool pickable = _pickable(row, model);
-    final bool blocked = row.pickable && !pickable;
+    final String? blocked = !row.pickable || pickable
+        ? null
+        : model.graph.error != null
+        ? strings.graphLoadFailed
+        : strings.staleTitle;
     final String state = strings.bookmarksRow(row.display, bookmarkStateLong(strings, row));
     final String label = switch (row.tag) {
       final RefTagTwin tag => '$state ${_tagTwin(strings, row, tag)}',
@@ -237,7 +242,7 @@ class _RowBody extends StatelessWidget {
     return Semantics(
       container: true,
       identifier: '${model.kind.name}-row-${config.index}',
-      label: blocked ? '$label, ${strings.staleTitle}' : label,
+      label: blocked == null ? label : '$label, $blocked',
       button: true,
       enabled: pickable,
       onTap: pickable ? onPick : null,
@@ -245,11 +250,7 @@ class _RowBody extends StatelessWidget {
       customSemanticsActions: _semanticActions(menu),
       child: ExcludeSemantics(
         child: ZsTooltip(
-          message: blocked
-              ? strings.staleTitle
-              : tree
-              ? row.display
-              : label,
+          message: blocked ?? (tree ? row.display : label),
           child: Opacity(
             opacity: opacity,
             child: _RowText(row: row, label: config.label, query: config.query),
@@ -628,7 +629,7 @@ List<ZsMenuEntry> _rowMenu(
   required ValueChanged<BookmarkRow>? onRename,
   required VoidCallback onCopy,
 }) {
-  final String? reason = _reason(strings, model);
+  final String? reason = graphBlockedReason(strings, model.graph);
   final String kind = model.kind.name;
   final List<RefRowAction> actions = _actions(row, model);
   return <ZsMenuEntry>[
@@ -661,16 +662,6 @@ List<ZsMenuEntry> _rowMenu(
   ];
 }
 
-/// Why [model]'s verbs cannot run, or null.
-String? _reason(AppLocalizations strings, ListModel model) {
-  final GraphViewModel graph = model.graph;
-  return graph.actionsEnabled
-      ? null
-      : graph.stale != null
-      ? strings.staleTitle
-      : strings.bookmarksBusy;
-}
-
 /// The row's buttons, in place of the state: icon buttons for New and Delete…, text buttons for Track and Untrack;
 /// each tooltip says what it does over its command, and while the runner cannot run they are disabled with the reason.
 class _RowButtons extends StatelessWidget {
@@ -686,7 +677,7 @@ class _RowButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final String kind = model.kind.name;
-    final String? reason = _reason(strings, model);
+    final String? reason = graphBlockedReason(strings, model.graph);
     final int i = index;
     return Row(
       mainAxisSize: MainAxisSize.min,

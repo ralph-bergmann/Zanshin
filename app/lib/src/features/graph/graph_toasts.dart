@@ -217,20 +217,30 @@ ShellToastEntry? graphOutcomeEntry(GraphOutcome outcome, {required GraphViewMode
   return _successEntry(outcome, action, warnings, model: model, toasts: toasts);
 }
 
-/// The warn toast when a confirmed verb (a delete or rename sheet's) ran nothing: another action runs, or the working
-/// copy is [stale].
-ShellToastEntry nothingRanToast({required bool stale}) => ShellToastEntry(
-  tone: ZsToastTone.warn,
-  build: (context, dismiss) {
-    final AppLocalizations strings = context.l10n;
-    return ZsToast(
-      tone: ZsToastTone.warn,
-      message: TextSpan(text: strings.toastNothingRan(stale ? strings.staleTitle : strings.bookmarksBusy)),
-      onDismiss: dismiss,
-      identifier: 'graph-toast',
-    );
-  },
-);
+/// The warn toast when a confirmed verb (a delete or rename sheet's) ran nothing: the working copy is stale, [graph]'s
+/// load failed, or another action runs.
+ShellToastEntry nothingRanToast(GraphViewModel graph) {
+  // Read now: the toast keeps its reason when the graph recovers while it shows.
+  final stale = graph.stale != null;
+  final failed = graph.error != null;
+  return ShellToastEntry(
+    tone: ZsToastTone.warn,
+    build: (context, dismiss) {
+      final AppLocalizations strings = context.l10n;
+      final String reason = stale
+          ? strings.staleTitle
+          : failed
+          ? strings.graphLoadFailed
+          : strings.bookmarksBusy;
+      return ZsToast(
+        tone: ZsToastTone.warn,
+        message: TextSpan(text: strings.toastNothingRan(reason)),
+        onDismiss: dismiss,
+        identifier: 'graph-toast',
+      );
+    },
+  );
+}
 
 /// The warn toast of jj's refusal [error] of [outcome], or null when the stale notice or the composer shows it.
 ShellToastEntry? _refusalEntry(GraphOutcome outcome, ZanshinFfiException error, GraphViewModel model) {

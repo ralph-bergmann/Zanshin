@@ -44,6 +44,12 @@ class FakeRemoteSync implements RemoteSync {
   /// While set, reading the default fetch remotes waits for it.
   Completer<void>? fetchRemotesGate;
 
+  /// While set, every read of the remotes is refused with it, as jj does for a broken template.
+  ZanshinFfiException? remotesError;
+
+  /// How often the remotes were read.
+  var remoteReads = 0;
+
   /// While set, a poll fails with it.
   Object? changesError;
 
@@ -94,16 +100,17 @@ class FakeRemoteSync implements RemoteSync {
 
   @override
   Future<List<String>> fetchRemotes() async {
+    remoteReads++;
     await fetchRemotesGate?.future;
-    return fetchRemoteNames;
+    return _refusable(fetchRemoteNames);
   }
 
   @override
-  Future<List<String>> pushRemotes() async => pushRemoteNames;
+  Future<List<String>> pushRemotes() async => _refusable(pushRemoteNames);
 
   @override
   Future<List<String>> remoteNames() async {
-    final Object? error = namesError;
+    final Object? error = namesError ?? remotesError;
     if (error != null) {
       throw error;
     }
@@ -190,6 +197,14 @@ class FakeRemoteSync implements RemoteSync {
               failure: const PushFailure(kind: PushFailureKind.cancelled, message: 'Cancelled'),
             ),
     );
+  }
+
+  /// [names], unless [remotesError] refuses the read.
+  List<String> _refusable(List<String> names) {
+    if (remotesError case final error?) {
+      throw error;
+    }
+    return names;
   }
 
   /// A call logged as [entry] that [run] answers. Its cancel logs `cancel <entry>` and, while the call still runs,

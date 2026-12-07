@@ -321,6 +321,7 @@ impl Rows<'_> {
         }
         // The row's start-up warnings are discarded, as every row's are.
         let env = CommandEnv::load(self.workspace, &config, &mut Warnings::default())?;
+        env.check_templates(self.workspace, &config, &self.readonly, &mut Warnings::default())?;
         Ok(Some(VerbContext::new(
             config,
             env,

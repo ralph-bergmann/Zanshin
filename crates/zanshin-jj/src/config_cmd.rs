@@ -362,7 +362,7 @@ impl ConfigCmdError {
 
 impl From<crate::ConfigError> for ConfigCmdError {
     fn from(e: crate::ConfigError) -> Self {
-        let crate::ConfigError::Load { reason, hints } = e;
+        let crate::ConfigError::Load { reason, hints, .. } = e;
         Self::Config { reason, hints }
     }
 }
@@ -1258,6 +1258,7 @@ mod tests {
         let converted = ConfigCmdError::from(crate::ConfigError::Load {
             reason: "r".to_owned(),
             hints: vec!["h".to_owned()],
+            fault: None,
         });
         assert_eq!(converted.hints(), ["h"]);
         assert!(ConfigCmdError::NotFound { reason: String::new() }.hints().is_empty());

@@ -139,7 +139,7 @@ impl RepoError {
 
 impl From<crate::ConfigError> for RepoError {
     fn from(e: crate::ConfigError) -> Self {
-        let crate::ConfigError::Load { reason, hints } = e;
+        let crate::ConfigError::Load { reason, hints, .. } = e;
         Self::Config { reason, hints }
     }
 }
@@ -399,33 +399,37 @@ impl Repo {
     ///
     /// # Errors
     ///
-    /// - [`crate::MutateError::Config`] — the fix-up failed, or the stack (resolved for
+    /// - [`crate::PreconditionError::Config`] — the fix-up failed, or the stack (resolved for
     ///   `command`) no longer reads (the CLI would fail at start-up); the handle keeps its
     ///   previous settings.
-    /// - [`crate::MutateError::Backend`] — the workspace could not be reloaded.
+    /// - [`crate::PreconditionError::Backend`] — the workspace could not be reloaded.
     pub(crate) fn refresh_settings(
         &mut self,
         command: crate::cli_command::CliCommand,
         warnings: &mut Vec<crate::Warning>,
-    ) -> Result<(), crate::MutateError> {
+    ) -> Result<(), crate::PreconditionError> {
         self.command = command;
         let env = crate::config::ConfigEnv::from_env();
         let paths = crate::config::WorkspacePaths {
             repo_path: self.workspace.repo_path(),
             workspace_root: self.workspace.workspace_root(),
         };
-        let raw = crate::config::fix_up_secure_config(&env, paths, warnings).map_err(crate::mutate::cfg)?;
-        let current = crate::config::stack_fingerprint(self.workspace.repo_path(), self.workspace.workspace_root())
-            .map_err(crate::mutate::cfg)?;
+        let raw = crate::config::fix_up_secure_config(&env, paths, warnings)?;
+        let current = crate::config::stack_fingerprint(self.workspace.repo_path(), self.workspace.workspace_root())?;
         let reload =
             current != self.stack_fingerprint || read_git_stamp(self.workspace.repo_path()) != self.git_stamp || {
-                let (resolved, _) =
-                    crate::config::resolve_raw(&env, Some(paths), &raw, command).map_err(crate::mutate::cfg)?;
+                let (resolved, _) = crate::config::resolve_raw(&env, Some(paths), &raw, command)?;
                 !crate::config::same_resolution(&resolved, self.settings.config())
             };
         if reload {
             let root = self.workspace.workspace_root().to_owned();
-            *self = Self::load_effective(&root, command, crate::mutate::cfg, crate::mutate::be, warnings)?;
+            *self = Self::load_effective(
+                &root,
+                command,
+                crate::PreconditionError::from,
+                crate::PreconditionError::Backend,
+                warnings,
+            )?;
         }
         Ok(())
     }
@@ -439,18 +443,17 @@ impl Repo {
     /// 2. The CLI's start-up environment ([`crate::snapshot::CommandEnv`]: the fileset and
     ///    revset alias tables, the `immutable_heads()` parse) is built — BEFORE the lock, as
     ///    `workspace_helper_with_stats` builds it (`cli_util.rs:478`), so a bad
-    ///    `immutable_heads()` alias refuses without waiting and writes nothing. For `op restore`,
-    ///    the one verb that renders `templates.op_summary`, that template is parsed here too: the
-    ///    CLI refuses a broken one before its snapshot (`cli_util.rs:2146` @ v0.48.0).
+    ///    `immutable_heads()` alias refuses without waiting and writes nothing.
     /// 3. Colocated workspaces take jj's `git_import_export.lock` (blocking), then the head is
-    ///    loaded, the snapshot config is read — the snapshot knobs (`snapshot.auto-track`, the
-    ///    ignore files, `snapshot.max-new-file-size`) and, colocated, the Git import options, so
-    ///    a fault in any refuses before an operation is written (`load_snapshot_config`,
-    ///    `cli_util.rs:493`) — and `snapshot_impl` runs: `import git head`, `snapshot working
-    ///    copy`, `import git refs` (or `export git refs` when the import changed nothing but the
-    ///    export does) colocated, or the snapshot alone. `snapshot.auto-update-stale` is read only
-    ///    on a stale working copy, under the lock (`cli_util.rs:500`); `true` recovers
-    ///    the working copy right there and the verb continues (Story 9.23, see
+    ///    loaded, the summary templates are checked
+    ///    ([`crate::template::Templates::check_startup`]), the snapshot config is read — the
+    ///    snapshot knobs (`snapshot.auto-track`, the ignore files, `snapshot.max-new-file-size`)
+    ///    and, colocated, the Git import options, so a fault in any refuses before an operation is
+    ///    written (`load_snapshot_config`, `cli_util.rs:493`) — and `snapshot_impl` runs: `import
+    ///    git head`, `snapshot working copy`, `import git refs` (or `export git refs` when the
+    ///    import changed nothing but the export does) colocated, or the snapshot alone.
+    ///    `snapshot.auto-update-stale` is read only on a stale working copy, under the lock
+    ///    (`cli_util.rs:500`); `true` recovers the working copy right there and the verb continues (Story 9.23, see
     ///    [`crate::Precondition::stale_recovery`]).
     /// 4. The report is stored for [`Repo::take_precondition`] — a PARTIAL one when a later
     ///    step failed — and the lock is released.
@@ -474,10 +477,6 @@ impl Repo {
         warn_stats: bool,
     ) -> Result<crate::snapshot::VerbContext, crate::PreconditionError> {
         let (config, colocated, env) = self.start_call(command)?;
-        if command == cli_command::OPERATION_RESTORE {
-            crate::template::Templates::new(&config, &env.immutable, &env.template_startup, &self.workspace)
-                .parse_op_summary(self.workspace.repo_loader(), None)?;
-        }
         let mut report = crate::Precondition::default();
         let result = crate::snapshot::run(
             &mut self.workspace,
@@ -504,9 +503,26 @@ impl Repo {
         ))
     }
 
+    /// The start of the calls whose CLI command uses `workspace_helper_no_snapshot`
+    /// (`cli/src/cli_util.rs:522-562` @ v0.46.0), [`Repo::op_integrate`] and the named
+    /// [`Repo::resolve_workspace_root`]: [`Repo::start_call`], the head load and the summary
+    /// templates' check.
+    ///
+    /// # Errors
+    ///
+    /// Any [`crate::PreconditionError`] of those steps.
+    fn start_without_snapshot(
+        &mut self,
+        command: crate::cli_command::CliCommand,
+    ) -> Result<(), crate::PreconditionError> {
+        let (config, _colocated, env) = self.start_call(command)?;
+        let head = crate::snapshot::load_head(&self.workspace)?;
+        env.check_templates(&self.workspace, &config, &head, &mut self.pending_warnings)
+    }
+
     /// The start of every call that snapshots — the pre-verb precondition and
-    /// [`Repo::workspace_update_stale`] — and of [`Repo::op_integrate`] and the named
-    /// [`Repo::resolve_workspace_root`]: [`Repo::start_command`], the colocation check, the
+    /// [`Repo::workspace_update_stale`] — and of those that do not
+    /// ([`Repo::start_without_snapshot`]): [`Repo::start_command`], the colocation check, the
     /// start-up environment ([`crate::snapshot::CommandEnv`], built before any lock is taken),
     /// then the `trunk()` fallback ([`Repo::fall_back_on_trunk`]). `command` is the CLI command
     /// the call plays (Story 9.41).
@@ -657,7 +673,7 @@ impl Repo {
         self.pending_precondition = None;
         self.pending_warnings = crate::warning::Warnings::default();
         self.pending_warnings.extend(fix_ups);
-        refreshed
+        Ok(refreshed?)
     }
 
     /// [`Repo::with_verb`] with the precondition's snapshot-stats warnings switched by
@@ -1881,7 +1897,8 @@ impl Repo {
     ///   the current operation <id>"), the root operation, a merge operation, or an operation
     ///   expression that does not resolve to one operation. Nothing is written.
     /// - [`crate::MutateError::OperationNotFound`] — no operation matches an id prefix.
-    /// - [`crate::MutateError::Config`] — the effective config stack no longer reads.
+    /// - [`crate::MutateError::Precondition`] — the effective config stack no longer reads
+    ///   (`Config`), or the workspace could not be reloaded after a config change (`Backend`).
     /// - [`crate::MutateError::Backend`] — an op-store, op-heads or working-copy failure.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn op_abandon(&mut self, operation: &str) -> Result<crate::OpAbandonResult, crate::MutateError> {
@@ -1909,11 +1926,8 @@ impl Repo {
     /// - [`crate::MutateError::OperationNotFound`] — no operation matches the id prefix.
     /// - [`crate::MutateError::InvalidInput`] — the expression is no valid prefix, is ambiguous,
     ///   or resolves to no or several operations (with the CLI's hint naming them).
-    /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed, other than on a
-    ///   config fault.
-    /// - [`crate::MutateError::Config`] — `templates.op_summary` is not a string or does not
-    ///   parse, before anything is written; any other config fault of the start-up or the pre-verb
-    ///   snapshot; or the finish's immutable set does not resolve.
+    /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed.
+    /// - [`crate::MutateError::Config`] — the finish's immutable set does not resolve.
     /// - [`crate::MutateError::Backend`] — an underlying jj-lib failure.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn op_restore(
@@ -1923,12 +1937,6 @@ impl Repo {
     ) -> Result<crate::MutationResult, crate::MutateError> {
         self.with_verb(cli_command::OPERATION_RESTORE, |repo, ctx| {
             crate::op_log::op_restore(repo.workspace_mut(), ctx, operation, what)
-        })
-        .map_err(|e| match e {
-            crate::MutateError::Precondition(crate::PreconditionError::Config { reason, hints }) => {
-                crate::MutateError::Config { reason, hints }
-            }
-            other => other,
         })
     }
 
@@ -1950,8 +1958,7 @@ impl Repo {
     /// - [`crate::MutateError::InvalidInput`] — "Cannot revert root operation", "Cannot revert a
     ///   merge operation" (nothing written by the verb), or an operation expression as in
     ///   [`Repo::op_restore`].
-    /// - Every other error of [`Repo::op_restore`], but `templates.op_summary` is not read and a
-    ///   config fault of the pre-verb snapshot is a [`crate::MutateError::Precondition`].
+    /// - Every other error of [`Repo::op_restore`].
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn op_revert(
         &mut self,
@@ -1974,10 +1981,10 @@ impl Repo {
     /// is already in the log nothing changes. Like the CLI's `workspace_helper_no_snapshot`
     /// (`cli/src/cli_util.rs:522-562` @ v0.46.0) it runs the start-up — the secure-config
     /// fix-up, the effective config and its deprecation warnings, the alias tables, the
-    /// `immutable_heads()` / short-prefixes parse and the `trunk()` fallback — and the CLI's head
-    /// load (which may reconcile divergent heads itself), but NO pre-verb snapshot and no Git
-    /// import; [`Repo::take_precondition`] is `None` afterwards, [`Repo::take_warnings`] holds
-    /// the start-up's warnings.
+    /// `immutable_heads()` / short-prefixes parse and the `trunk()` fallback — the CLI's head
+    /// load (which may reconcile divergent heads itself) and the summary templates' check, but NO
+    /// pre-verb snapshot and no Git import; [`Repo::take_precondition`] is `None` afterwards,
+    /// [`Repo::take_warnings`] holds the start-up's warnings.
     ///
     /// # Errors
     ///
@@ -1986,15 +1993,15 @@ impl Repo {
     /// - [`crate::MutateError::InvalidInput`] — the expression is no valid prefix, is ambiguous,
     ///   or resolves to no or several operations.
     /// - [`crate::MutateError::Precondition`] — the start-up failed (a config that no longer
-    ///   reads, an alias table, `immutable_heads()` or short-prefixes revset that does not
-    ///   parse), or the head could not be loaded; nothing is written.
+    ///   reads, an alias table, `immutable_heads()`, short-prefixes revset or summary template that
+    ///   does not parse), or the head could not be loaded; nothing is written.
     /// - [`crate::MutateError::Backend`] — an op-store or op-heads failure.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn op_integrate(&mut self, operation: &str) -> Result<crate::OpIntegrateResult, crate::MutateError> {
         let result = self
-            .start_call(cli_command::OPERATION_INTEGRATE)
+            .start_without_snapshot(cli_command::OPERATION_INTEGRATE)
             .map_err(crate::MutateError::from)
-            .and_then(|_| crate::op_log::op_integrate(&self.workspace, operation));
+            .and_then(|()| crate::op_log::op_integrate(&self.workspace, operation));
         // No snapshot ran: no report. The `trunk()` fallback is the call's alone, as in
         // `with_verb_stats`.
         self.pending_precondition = None;
@@ -2195,9 +2202,8 @@ impl Repo {
     ///
     /// # Errors
     ///
-    /// - [`crate::MutateError::Config`] — the start-up fix-up failed, the changed config stack no
-    ///   longer reads, `git.executable-path` does not read, or a `remotes.<name>` entry or the
-    ///   remote's `fetch-bookmarks`/`fetch-tags` is malformed.
+    /// - [`crate::MutateError::Config`] — `git.executable-path` does not read, or a `remotes.<name>`
+    ///   entry or the remote's `fetch-bookmarks`/`fetch-tags` is malformed.
     /// - [`crate::MutateError::InvalidInput`] — the remote's Git config does not read.
     /// - [`crate::MutateError::NotAGitRepo`] — the workspace has no Git backend; nothing runs.
     /// - [`crate::MutateError::RemoteNotFound`] — no configured git remote is named `remote_name`
@@ -2206,9 +2212,10 @@ impl Repo {
     ///   authentication, transport); jj-lib's texts, e.g. `External git program failed:\n<stderr>`.
     /// - [`crate::MutateError::Cancelled`] — `cancel`'s token was cancelled before or right after
     ///   the git work, or git failed after the cancel killed it. Never without a token.
-    /// - [`crate::MutateError::Precondition`] — the head could not be loaded.
-    /// - [`crate::MutateError::Backend`] — git's output is not a ref advertisement, or the
-    ///   workspace could not be reloaded after a config change.
+    /// - [`crate::MutateError::Precondition`] — the start-up fix-up failed or the changed config
+    ///   stack no longer reads (`Config`), or the workspace could not be reloaded after a config
+    ///   change or the head not be loaded (`Backend`).
+    /// - [`crate::MutateError::Backend`] — git's output is not a ref advertisement.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn remote_changes(
         &mut self,
@@ -2892,15 +2899,13 @@ impl Repo {
     /// # Errors
     ///
     /// - [`crate::WorkspaceError::Precondition`] — the start-up failed: a config stack that does
-    ///   not resolve (either form); with a name also an alias table, `immutable_heads()` or
-    ///   short-prefixes revset that does not parse (all `Config`), or a jj-lib failure of the
-    ///   colocation check, the start-up environment or the `trunk()` fallback's head load
-    ///   (`Backend`).
+    ///   not resolve (either form); with a name also an alias table, `immutable_heads()`,
+    ///   short-prefixes revset or summary template that does not parse (all `Config`), or a jj-lib
+    ///   failure of the colocation check, the start-up environment or the head load (`Backend`).
     /// - [`crate::WorkspaceError::NotFound`] — no workspace of that name is in the head view.
     /// - [`crate::WorkspaceError::NoRecordedPath`] — the workspace exists but the store holds no
     ///   path for it (it predates jj 0.38.0, or its entry was wiped).
-    /// - [`crate::WorkspaceError::Backend`] — the workspace store could not be loaded or read, or
-    ///   the head load failed.
+    /// - [`crate::WorkspaceError::Backend`] — the workspace store could not be loaded or read.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn resolve_workspace_root(&mut self, name: Option<&str>) -> Result<PathBuf, crate::WorkspaceError> {
         let result = match name {
@@ -2909,9 +2914,9 @@ impl Repo {
                 .map(|_| self.workspace.workspace_root().to_owned())
                 .map_err(crate::WorkspaceError::from),
             Some(name) => self
-                .start_call(cli_command::WORKSPACE_ROOT)
+                .start_without_snapshot(cli_command::WORKSPACE_ROOT)
                 .map_err(crate::WorkspaceError::from)
-                .and_then(|_| crate::workspace::resolve_root(&self.workspace, name, &mut self.pending_warnings)),
+                .and_then(|()| crate::workspace::resolve_root(&self.workspace, name, &mut self.pending_warnings)),
         };
         // No snapshot ran: no report. The `trunk()` fallback is the call's alone, as in
         // `op_integrate`.
@@ -3585,13 +3590,13 @@ impl Repo {
     /// # Errors
     ///
     /// - [`crate::MutateError::InvalidInput`] — `name` is empty (before the snapshot).
-    /// - [`crate::MutateError::Config`] — the config does not read, or `revsets.git-sign-on-push`
-    ///   is not a string.
+    /// - [`crate::MutateError::Config`] — `revsets.git-sign-on-push` is not a string.
     /// - [`crate::MutateError::RevsetParseError`] — `revsets.git-sign-on-push` does not parse.
     /// - [`crate::MutateError::ChangeNotFound`] / [`crate::MutateError::RevsetResolutionError`] —
     ///   with a revset other than `none()`, `revision` does not resolve, or there is no `@` for its
     ///   default, or the revset does not resolve.
-    /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed.
+    /// - [`crate::MutateError::Precondition`] — the config does not read, or the pre-verb snapshot
+    ///   failed.
     /// - [`crate::MutateError::Backend`] — an underlying jj-lib failure.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn tag_unsigned(
@@ -5499,7 +5504,7 @@ mod tests {
     use test_helpers::{extract_fixture, FixtureHandle};
 
     use super::{Repo, RepoError};
-    use crate::{cli_command, MutateError};
+    use crate::{cli_command, PreconditionError};
 
     /// Story 9.56: the `trunk()` fallback lasts one call — a verb that fell back leaves it off
     /// afterwards, so a later config load outside a call (`log_defaults`) sees no override.
@@ -5623,13 +5628,13 @@ mod tests {
         let err = repo
             .refresh_settings(cli_command::NO_COMMAND, &mut Vec::new())
             .expect_err("invalid TOML must refuse");
-        assert!(matches!(err, MutateError::Config { .. }), "got {err:?}");
+        assert!(matches!(err, PreconditionError::Config { .. }), "got {err:?}");
 
         std::fs::write(fx.path.join(".jj").join("repo").join("config-id"), "bad").unwrap();
         let err = repo
             .refresh_settings(cli_command::NO_COMMAND, &mut Vec::new())
             .expect_err("a malformed config-id must refuse");
-        assert!(matches!(err, MutateError::Config { .. }), "got {err:?}");
+        assert!(matches!(err, PreconditionError::Config { .. }), "got {err:?}");
     }
 
     /// Story 9.37: the start-up fix-up runs BEFORE the fingerprint, so after a migration — at
@@ -6049,7 +6054,7 @@ mod tests {
         let err = repo
             .refresh_settings(cli_command::NO_COMMAND, &mut Vec::new())
             .expect_err("an unloadable workspace must refuse");
-        assert!(matches!(err, MutateError::Backend(_)), "got {err:?}");
+        assert!(matches!(err, PreconditionError::Backend(_)), "got {err:?}");
     }
 
     /// A secondary workspace whose `.jj/repo` FILE points nowhere fails in the loader, before

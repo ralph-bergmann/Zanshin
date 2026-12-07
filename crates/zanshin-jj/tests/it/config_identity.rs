@@ -250,7 +250,7 @@ fn every_mutating_verb_refreshes_first(tmp: &Path, user_file: &Path) {
     ];
     for (verb, result) in results {
         assert!(
-            matches!(&result, Err(MutateError::Precondition(zanshin_jj::PreconditionError::Config { reason, hints }))
+            matches!(&result, Err(MutateError::Precondition(zanshin_jj::PreconditionError::Config { reason, hints, .. }))
                 if reason.starts_with("Configuration cannot be parsed as TOML document\nCaused by:") && *hints == hint),
             "{verb} must refuse in the pre-verb snapshot (Story 9.26), got: {result:?}"
         );

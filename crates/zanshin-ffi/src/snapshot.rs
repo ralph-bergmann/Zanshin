@@ -164,14 +164,12 @@ pub unsafe extern "C" fn zanshin_snapshot(handle: u64) -> *mut ZanshinBuf {
             Ok(precondition) => Ok(snapshot_to_envelope(&CallReport {
                 precondition: Some(precondition),
                 warnings,
-                left_behind: Vec::new(),
-                revset: None,
+                ..CallReport::default()
             })),
             Err(e) => Err(map_precondition_err(e).with_report(CallReport {
                 precondition: session.repo.take_precondition(),
                 warnings,
-                left_behind: Vec::new(),
-                revset: None,
+                ..CallReport::default()
             })),
         }
     });
@@ -359,9 +357,7 @@ mod tests {
     fn a_full_precondition_round_trips_through_both_envelope_arms() {
         let report = CallReport {
             precondition: Some(full_precondition()),
-            warnings: Vec::new(),
-            left_behind: Vec::new(),
-            revset: None,
+            ..CallReport::default()
         };
 
         let ok = finish_envelope(FlatBufferBuilder::with_capacity(256), fbs::Payload::NONE, None, &report);

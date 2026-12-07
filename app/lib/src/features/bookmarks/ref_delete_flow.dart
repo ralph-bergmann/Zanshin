@@ -67,7 +67,7 @@ class RefDeleteFlow extends ChangeNotifier {
       if (graph.actionsEnabled) {
         unawaited(run(request, choice));
       } else {
-        toasts?.show(nothingRanToast(stale: graph.stale != null));
+        toasts?.show(nothingRanToast(graph));
       }
     }
   }

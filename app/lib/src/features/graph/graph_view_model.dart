@@ -42,10 +42,10 @@ typedef _HiddenParent = ({String change, String commit});
 /// - **Story 10.6**: [edit] runs `jj edit` for a double-click, [goTo] selects, reveals and [pulse]s a change (10.21),
 ///   and the view publishes where @ lies off screen as [workingCopyDirection] for the @ pill.
 /// - **Story 10.9, the action runner**: [run] runs one action at a time through [GraphActions] — while one runs, or
-///   while [stale], a trigger gets [GraphActionDisabled] and nothing is called. The action's cards are [pendingKeys];
-///   the reload after a success holds [anchorHint] and sets the selection and the reveal per verb from the
-///   `MutationResult`. Every outcome, refusals included, is published as [outcome]; [undoLast] / [redoLast] take back
-///   Zanshin's own latest operation only while it is the op-log head ([undoable], [redoable]).
+///   while [stale] or an [error] stands, a trigger gets [GraphActionDisabled] and nothing is called. The action's cards
+///   are [pendingKeys]; the reload after a success holds [anchorHint] and sets the selection and the reveal per verb
+///   from the `MutationResult`. Every outcome, refusals included, is published as [outcome]; [undoLast] / [redoLast]
+///   take back Zanshin's own latest operation only while it is the op-log head ([undoable], [redoable]).
 /// - **Story 10.20**: a landed layout whose operation differs from the shown one's (both known) and that no revset or
 ///   mode switch asked for is a [transition] when a node's key, column or row changed or a change was
 ///   born — Zanshin's verbs, an external `jj`, undo, redo and op restore alike. Every new operation takes the anchor,
@@ -271,6 +271,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   ZanshinFfiException? get revsetError => _revsetError;
 
   /// Any other failure of the last request; the last layout stays, [retry] requests again.
+  @override
   ZanshinFfiException? get error => _error;
 
   /// The stale working copy, while jj refuses for it.
@@ -321,9 +322,9 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// Whether [init] was given [GraphActions].
   bool get hasActions => _actions != null;
 
-  /// Whether a trigger may run an action now: none runs and the working copy is not stale.
+  /// Whether a trigger may run an action now: none runs, the working copy is not stale and there is no [error].
   @override
-  bool get actionsEnabled => _running == null && _stale == null;
+  bool get actionsEnabled => _disabled == null;
 
   /// The cards of the running action.
   Set<String> get pendingKeys => <String>{
@@ -353,6 +354,8 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
 
   GraphDisabledReason? get _disabled => _stale != null
       ? GraphDisabledReason.stale
+      : _error != null
+      ? GraphDisabledReason.failed
       : _running != null
       ? GraphDisabledReason.busy
       : null;
@@ -447,11 +450,11 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   }
 
   /// Go-to-change (Story 10.6 items 11–12; 10.21 calls it): selects [key], reveals it centred and pulses it; nothing
-  /// when the shown layout lacks it.
+  /// when the shown layout lacks it or an [error] stands.
   void goTo(String key) {
     final GraphLayout? layout = _layout;
     final int? node = layout?.indexOfKey(key);
-    if (node == null) {
+    if (node == null || _error != null) {
       return;
     }
     select(key);
@@ -1492,6 +1495,9 @@ const graphGapFlashCap = 10000;
 abstract interface class UndoTimelineActions implements Listenable {
   /// Whether a trigger may run an action now.
   bool get actionsEnabled;
+
+  /// Why the graph did not load, until it loads again; no action runs meanwhile.
+  ZanshinFfiException? get error;
 
   /// Zanshin's own latest undo while it is the op-log head; [redoLast] takes it back.
   GraphOutcome? get redoable;

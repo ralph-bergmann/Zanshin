@@ -223,8 +223,12 @@ class GraphSearchController extends ChangeNotifier {
   /// Goes to [key] (item 5): a shown one is selected, revealed and pulsed without a request; one beyond the view
   /// switches to `all()` in one request that lands it ([commitId] is its key there when `all()` keys it by commit id).
   /// A bookmark or [tag] go-to keeps the ref's [bookmark] name in Recent; with [recent] false (a rail pick, 10.14)
-  /// nothing enters it.
+  /// nothing enters it. While a failed load stands ([GraphViewModel.error]) it changes nothing: the graph shown is not
+  /// the current one, and the repaired one must load the same view.
   void goTo(String key, {String? bookmark, bool tag = false, String? commitId, bool recent = true}) {
+    if (model.error != null) {
+      return;
+    }
     if (recent) {
       _addRecent(GraphRecentGoTo(key, bookmark: bookmark, tag: tag));
     }

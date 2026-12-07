@@ -521,7 +521,10 @@ fn root_with_a_name_on_a_corrupt_repo_is_a_backend_error() {
 
     let result = repo.resolve_workspace_root(Some("default"));
     assert!(
-        matches!(result, Err(WorkspaceError::Backend(_))),
+        matches!(
+            result,
+            Err(WorkspaceError::Precondition(zanshin_jj::PreconditionError::Backend(_)))
+        ),
         "an unresolvable head must yield Backend, got: {result:?}"
     );
     // The no-name path reads the loader alone, so it is unaffected by a broken op-heads dir.

@@ -17,6 +17,7 @@ import 'package:zanshin/src/features/graph/graph_drag.dart';
 import 'package:zanshin/src/features/graph/graph_name_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_ref_popover.dart';
 import 'package:zanshin/src/features/graph/graph_shown_view.dart';
+import 'package:zanshin/src/features/graph/graph_viewport.dart' show GraphReveal;
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/pinned_panel.dart';
 import 'package:zanshin/src/features/shell/rail_preview.dart';
@@ -455,8 +456,44 @@ void main() {
       expect(track.disabledReason, strings.staleTitle);
       await hover(tester, main);
       expect(tester.widget<ZsIconButton>(_iconButton('bookmark-row-new-2')).disabledReason, strings.staleTitle);
+
+      // A load that fails for another reason: the buttons name it.
+      rig.graphSource.respond = (_) => throw const ZanshinFfiException('jj.config_error', 'broken');
+      rig.graph.reload();
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<ZsIconButton>(_iconButton('bookmark-row-new-2')).disabledReason, strings.graphLoadFailed);
     });
   });
+
+  for (final (String what, String name, int row) in <(String, String, int)>[
+    ('shown', 'main', 2),
+    ('hidden', '1.5.x@origin', 4),
+  ]) {
+    testWidgets('while a failed load stands a pick of a $what row changes nothing and names the reason', (
+      tester,
+    ) async {
+      await withPanel(tester, _rows(), (rig) async {
+        rig.graph.select('k2');
+        rig.graphSource.respond = (_) => throw const ZanshinFfiException('jj.config_error', 'broken');
+        rig.graph.reload();
+        await tester.pump();
+        await tester.pump();
+        expect(rig.graph.error, isNotNull);
+        final int requests = rig.graphSource.requests.length;
+        final GraphReveal? reveal = rig.graph.reveal;
+        await tester.tap(_text(name));
+        await tester.pump();
+        await tester.pump();
+        expect(
+          (rig.graph.selected, rig.graph.reveal, rig.graph.pulse.value, rig.graphSource.requests.length),
+          ('k2', reveal, null, requests),
+        );
+        expect(rig.model.search.view, GraphShownView.defaultSearch);
+        expect(tester.getSemantics(_row(row)).label, endsWith(', ${strings.graphLoadFailed}'));
+      });
+    });
+  }
 
   testWidgets('a bookmark whose name a tag shares ends in the warn tag glyph with the hint; the height stays', (
     tester,
@@ -833,17 +870,18 @@ void main() {
     },
   );
 
-  for (final stale in <bool>[false, true]) {
-    testWidgets('a confirm that cannot run (${stale ? 'stale' : 'busy'}): nothing runs, a warn toast says why', (
-      tester,
-    ) async {
-      final String reason = stale ? strings.staleTitle : strings.bookmarksBusy;
+  for (final (String cause, ZanshinFfiException? loadError, String reason) in <(String, ZanshinFfiException?, String)>[
+    ('busy', null, strings.bookmarksBusy),
+    ('stale', staleError('stale'), strings.staleTitle),
+    ('a failed load', const ZanshinFfiException('jj.config_error', 'broken'), strings.graphLoadFailed),
+  ]) {
+    testWidgets('a confirm that cannot run ($cause): nothing runs, a warn toast says why', (tester) async {
       for (final RefKind kind in RefKind.values) {
         await withPanel(tester, _treeRows(), kind: kind, (rig) async {
-          // Another action starts, or the working copy turns stale, while a sheet is open.
+          // Another action starts, or the graph's load is refused, while a sheet is open.
           Future<int> block() async {
-            if (stale) {
-              rig.graphSource.respond = (_) => throw staleError('stale');
+            if (loadError != null) {
+              rig.graphSource.respond = (_) => throw loadError;
               rig.graph.reload();
             } else {
               rig.actions.gate = Completer<void>();
@@ -893,8 +931,8 @@ void main() {
         final Finder field = find.descendant(of: find.byType(GraphNameSheet), matching: find.byType(EditableText));
         await tester.enterText(field, 'trunk');
         await tester.pump();
-        if (stale) {
-          rig.graphSource.respond = (_) => throw staleError('stale');
+        if (loadError != null) {
+          rig.graphSource.respond = (_) => throw loadError;
           rig.graph.reload();
         } else {
           rig.actions.gate = Completer<void>();

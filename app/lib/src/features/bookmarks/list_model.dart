@@ -27,10 +27,10 @@ const _gitRemote = 'git'; // l10n-ignore: jj's remote name
 const _findLimit = 1000;
 
 /// The bookmark list's state (Story 10.14): `bookmarks()` re-read whenever the graph's landed layout moves to another
-/// operation (and when a stale state cleared), at most one read plus one queued; the targets' commit ids, prefixes and
-/// subjects are looked up at that operation (one `findChanges`, one `content`). [rows] resolve against the shown
-/// layout, so they follow it without a read. A failed read keeps the rows; jj's refusal of a stale working copy sets
-/// [stale].
+/// operation (and when a stale state or a failed load cleared), at most one read plus one queued; the targets' commit
+/// ids, prefixes and subjects are looked up at that operation (one `findChanges`, one `content`). [rows] resolve
+/// against the shown layout, so they follow it without a read. A failed read keeps the rows; jj's refusal of a stale
+/// working copy sets [stale].
 ///
 /// Story 10.44: the [kind] of its refs ([ListModel.bookmark] or [ListModel.tag]), the views' [filter] and folded
 /// folders ([collapsed]) — both session-only — and the rows' verbs: [newHere], [track] and [delete] (through
@@ -112,7 +112,7 @@ class ListModel extends ChangeNotifier {
 
   GraphLayout? _layout;
   List<BookmarkRow>? _rows;
-  var _graphStale = false;
+  var _graphRefused = false;
 
   /// The view's filter text.
   String get filter => _filter;
@@ -157,8 +157,9 @@ class ListModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether picking [row] is disabled: it needs `all()` while the graph is stale.
-  bool pickBlocked(BookmarkRow row) => !row.visible && graph.stale != null;
+  /// Whether picking [row] is disabled: every row while the graph's failed load stands, and one that needs `all()`
+  /// while the graph is stale.
+  bool pickBlocked(BookmarkRow row) => graph.error != null || (!row.visible && graph.stale != null);
 
   /// Goes to [row]'s target: a shown one is selected, revealed and pulsed; one beyond the view switches to `all()`. A
   /// rail pick does not enter Recent.
@@ -214,10 +215,11 @@ class ListModel extends ChangeNotifier {
   void _graphChanged() {
     final GraphLayout? layout = graph.layout;
     final String? op = layout?.operationId;
-    // Once per stale → fresh change of the graph, never on every notify (selection, pulse, reveal).
-    final graphStale = graph.stale != null;
-    final bool cleared = _graphStale && !graphStale;
-    _graphStale = graphStale;
+    // Once when the graph loads again after jj refused it (a stale working copy, a broken config): jj refused this
+    // list too, and a repair writes no operation. Never on every notify (selection, pulse, reveal).
+    final bool refused = graph.stale != null || graph.error != null;
+    final bool cleared = _graphRefused && !refused;
+    _graphRefused = refused;
     if (op != null && (op != _readOp || cleared)) {
       _readOp = op;
       _load();

@@ -39,6 +39,7 @@ mod bookmark_move;
 mod bookmark_ops;
 mod bookmark_tracking;
 mod bookmarks;
+mod broken_templates;
 mod change;
 mod change_id_prefix;
 mod clone_cancel;

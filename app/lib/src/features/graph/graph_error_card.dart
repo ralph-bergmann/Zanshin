@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: MIT
+
+import 'package:flutter/widgets.dart';
+import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart';
+
+import '../../l10n/strings.dart';
+
+/// Why the graph could not be loaded, as a card over the old graph (DS components/overlays/graph-error.card.html):
+/// glass like an island, at most 460 wide. A long message scrolls between the title and the buttons.
+///
+/// A broken template in jj's config gets its own title and shows the template with the faulty part marked; every other
+/// failure shows jj's message, and the setting and its file when jj names them. [onOpenConfigFile] leads to that file.
+///
+/// VoiceOver: a live region that says the title and the reason.
+// WHY: Flutter needs a State for the message's ScrollController.
+// ignore: extra_lints/avoid_stateful_widget
+class GraphErrorCard extends StatefulWidget {
+  /// The card for [error].
+  const GraphErrorCard({required this.error, required this.onRetry, this.onOpenConfigFile, super.key});
+
+  static const double _maxWidth = 460;
+
+  /// What the load failed with.
+  final ZanshinFfiException error;
+
+  /// Loads the graph again.
+  final VoidCallback onRetry;
+
+  /// Opens the file that sets the broken setting; null for a file Zanshin does not edit: no button.
+  final VoidCallback? onOpenConfigFile;
+
+  @override
+  State<GraphErrorCard> createState() => _GraphErrorCardState();
+}
+
+class _GraphErrorCardState extends State<GraphErrorCard> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZanshinFfiException error = widget.error;
+    final ConfigFault? fault = error.configFault;
+    final bool template = fault != null && _isTemplate(fault.setting);
+    final String title = template ? strings.graphSettingBroken : strings.graphLoadFailed;
+    final String reason = fault?.template?.reason ?? error.context ?? error.code;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      liveRegion: true,
+      identifier: 'graph-error',
+      label: '$title. $reason',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: GraphErrorCard._maxWidth),
+        child: ZsGlass(
+          radius: ZsMetrics.of(context).radiusIsland,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: <Widget>[
+              _Title(title),
+              Flexible(
+                child: ZsScrollArea(
+                  controller: _scroll,
+                  label: title,
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    child: _Details(error: error, reason: reason, template: template),
+                  ),
+                ),
+              ),
+              _Buttons(onRetry: widget.onRetry, onOpenConfigFile: widget.onOpenConfigFile),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Whether [setting] holds a template, which jj reads at the start of every command.
+bool _isTemplate(String setting) => setting.startsWith('templates.') || setting.startsWith('template-aliases.');
+
+/// The error mark beside [title].
+class _Title extends StatelessWidget {
+  const _Title(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Row(
+      spacing: 8,
+      children: <Widget>[
+        ZanshinIcon(ZI.alert, size: ZsIconSize.lg, color: colors.error),
+        Expanded(
+          // The card's own label says the title.
+          child: ExcludeSemantics(
+            child: Text(title, style: ZsType.dialogTitle.copyWith(color: colors.text)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The sentence about the setting, the box with jj's words and the file's path.
+class _Details extends StatelessWidget {
+  const _Details({required this.error, required this.reason, required this.template});
+
+  final ZanshinFfiException error;
+  final String reason;
+  final bool template;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final AppLocalizations strings = context.l10n;
+    final ConfigFault? fault = error.configFault;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: <Widget>[
+        if (fault != null)
+          Text.rich(
+            TextSpan(
+              children: slotSpans(
+                template ? strings.graphTemplateFault(slot(0)) : strings.graphSettingFault(slot(0)),
+                <InlineSpan>[
+                  TextSpan(
+                    text: fault.setting,
+                    style: ZsType.id.copyWith(color: colors.text),
+                  ),
+                ],
+              ),
+            ),
+            style: ZsType.body.copyWith(color: colors.textMuted),
+          ),
+        _Message(template: fault?.template, reason: reason, hints: error.hints),
+        if (fault?.path case final path?)
+          Text(
+            path,
+            style: ZsType.id.copyWith(color: colors.textDim),
+          ),
+      ],
+    );
+  }
+}
+
+/// The broken [template] with its faulty part marked, then jj's [reason] and [hints], on the canvas colour.
+class _Message extends StatelessWidget {
+  const _Message({required this.template, required this.reason, required this.hints});
+
+  final TemplateFault? template;
+  final String reason;
+  final List<String> hints;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle muted = ZsType.id.copyWith(color: colors.textMuted);
+    final TemplateFault? template = this.template;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.canvasBase,
+        border: Border.all(color: colors.flBorder),
+        borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusMd),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 11),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: <Widget>[
+            if (template != null)
+              Text.rich(
+                TextSpan(
+                  children: <InlineSpan>[
+                    TextSpan(text: template.before),
+                    TextSpan(
+                      text: template.faulty,
+                      style: TextStyle(
+                        color: colors.error,
+                        decoration: TextDecoration.underline,
+                        decorationStyle: TextDecorationStyle.wavy,
+                        decorationColor: colors.error,
+                      ),
+                    ),
+                    TextSpan(text: template.after),
+                  ],
+                ),
+                style: ZsType.id.copyWith(color: colors.text),
+              ),
+            Text(reason, style: muted),
+            for (final String hint in hints) Text(hint, style: muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Retry and, with a file to open, Open config file.
+class _Buttons extends StatelessWidget {
+  const _Buttons({required this.onRetry, required this.onOpenConfigFile});
+
+  final VoidCallback onRetry;
+  final VoidCallback? onOpenConfigFile;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 8,
+        runSpacing: 8,
+        children: <Widget>[
+          ZsButton(
+            label: strings.graphRetry,
+            size: ZsButtonSize.md,
+            onPressed: onRetry,
+            identifier: 'graph.retry',
+          ),
+          if (onOpenConfigFile != null)
+            ZsButton(
+              label: strings.graphOpenConfigFile,
+              size: ZsButtonSize.md,
+              variant: ZsButtonVariant.primary,
+              onPressed: onOpenConfigFile,
+              identifier: 'graph.open-config-file',
+            ),
+        ],
+      ),
+    );
+  }
+}

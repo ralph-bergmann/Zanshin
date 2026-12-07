@@ -911,6 +911,9 @@ enum GraphDisabledReason {
   /// The working copy is stale; `jj workspace update-stale` recovers it.
   stale,
 
+  /// The graph did not load: what it shows may be old, and jj may refuse every command.
+  failed,
+
   /// No own operation to undo or redo.
   nothingToUndo,
 

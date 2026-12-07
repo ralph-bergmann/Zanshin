@@ -16,10 +16,12 @@
 //!   (rendered and then cleaned up the way a buffer saved unchanged is), the trailer block of
 //!   `combine_messages_for_editing` `:~385-404`; `new.rs:214-230` (`templates.new_description`);
 //!   `git/push.rs:1322-1337` (`templates.git_push_bookmark`);
-//! - the errors — `command_error.rs` `From<TemplateParseError>` `:708-716` ("Failed to parse
-//!   template: {kind}") and `From<TrailerParseError>` `:530`, each a [`MutateError::Config`] with
-//!   the CLI's text: every template here comes from the user's config, and its remedy is a config
-//!   edit.
+//! - the start-up check — `WorkspaceCommandHelper::new` (`cli_util.rs:2121-2150` @ v0.48.0),
+//!   [`Templates::check_startup`]: a broken summary template refuses every workspace command;
+//! - the errors — `command_error.rs` `From<TemplateParseError>` `:884-893` @ v0.48.0 ("Failed to
+//!   parse template: {kind}", with `template_parse_error_hint` `:1169`) and
+//!   `From<TrailerParseError>` `:530`, each a config error with the CLI's text: every template here
+//!   comes from the user's config, and its remedy is a config edit.
 //!
 //! The language is built exactly as the CLI's transaction builds it: over the transaction's repo,
 //! with the verb's workspace name, a path converter rooted at the workspace root (Zanshin's GUI
@@ -48,12 +50,13 @@ use jj_lib::commit_builder::DetachedCommitBuilder;
 use jj_lib::config::StackedConfig;
 use jj_lib::conflicts::ConflictMarkerStyle;
 use jj_lib::id_prefix::IdPrefixContext;
-use jj_lib::op_store::OperationId;
 use jj_lib::operation::Operation;
 use jj_lib::ref_name::{WorkspaceName, WorkspaceNameBuf};
-use jj_lib::repo::{ReadonlyRepo, Repo as JjRepo, RepoLoader};
+use jj_lib::repo::{ReadonlyRepo, Repo as JjRepo};
 use jj_lib::revset::{RevsetExtensions, RevsetWorkspaceContext, UserRevsetExpression};
-use jj_lib::template_parser::{TemplateAliasParser, TemplateAliasesMap, TemplateDiagnostics, TemplateParseError};
+use jj_lib::template_parser::{
+    TemplateAliasParser, TemplateAliasesMap, TemplateDiagnostics, TemplateParseError, TemplateParseErrorKind,
+};
 use jj_lib::trailer::{parse_description_trailers, parse_trailers, Trailer};
 use jj_lib::ui_path::RepoPathUiConverter;
 use jj_lib::workspace::Workspace;
@@ -62,7 +65,7 @@ use crate::mutate::{be, cfg, cfg_text, MutateError, OpSummary};
 use crate::op_support::{apply_trailers, cleanup_description_lines, complete_newline};
 use crate::revset::RevsetConfig;
 use crate::warning::{self, Load, WarningKind, Warnings};
-use crate::ConfigError;
+use crate::{config_fault, ConfigError};
 
 /// The context line the CLI prints above a template's parse diagnostics
 /// (`cli/src/cli_util.rs:1193` @ v0.46.0).
@@ -79,6 +82,8 @@ pub(crate) struct TemplateStartup {
     /// The expression the id-prefix context disambiguates within; `None` when the effective text
     /// is empty.
     pub(crate) short_prefixes: Option<Arc<UserRevsetExpression>>,
+    /// `ui.conflict-marker-style`, which the templates render conflicts in.
+    pub(crate) conflict_marker_style: ConflictMarkerStyle,
 }
 
 impl TemplateStartup {
@@ -126,6 +131,7 @@ pub(crate) fn load_short_prefixes(
         .map_err(|e| ConfigError::Load {
             reason: format!("Invalid `revsets.short-prefixes`: {}", parse_reason(e)),
             hints: Vec::new(),
+            fault: crate::revset::parse_fault(workspace, revset, config, config_fault::short_prefixes(config)),
         })
 }
 
@@ -136,7 +142,7 @@ pub(crate) fn load_short_prefixes(
 pub(crate) struct Templates<'c> {
     config: &'c StackedConfig,
     immutable: &'c Arc<UserRevsetExpression>,
-    aliases: &'c TemplateAliasesMap,
+    startup: &'c TemplateStartup,
     prefixes: IdPrefixContext,
     workspace_name: WorkspaceNameBuf,
     workspace_root: PathBuf,
@@ -148,7 +154,6 @@ struct Env {
     path_converter: RepoPathUiConverter,
     revset: RevsetConfig,
     extensions: Arc<RevsetExtensions>,
-    conflict_marker_style: ConflictMarkerStyle,
 }
 
 impl<'c> Templates<'c> {
@@ -164,7 +169,7 @@ impl<'c> Templates<'c> {
         Self {
             config,
             immutable,
-            aliases: &startup.aliases,
+            startup,
             prefixes: startup.id_prefix_context(),
             workspace_name: workspace.workspace_name().to_owned(),
             workspace_root: workspace.workspace_root().to_owned(),
@@ -191,28 +196,37 @@ impl<'c> Templates<'c> {
     }
 
     /// The environment, loaded on first use: the `[revset-aliases]` and `[fileset-aliases]`
-    /// tables (each table's warnings recorded once per call) and `ui.conflict-marker-style`.
-    fn env(&self, sink: &mut Warnings) -> Result<&Env, MutateError> {
+    /// tables, each table's warnings recorded once per call.
+    fn env(&self, sink: &mut Warnings) -> Result<&Env, ConfigError> {
         if let Some(env) = self.env.get() {
             return Ok(env);
         }
-        let env = self.load(sink)?;
-        Ok(self.env.get_or_init(|| env))
-    }
-
-    fn load(&self, sink: &mut Warnings) -> Result<Env, MutateError> {
-        let revset = crate::revset::revset_config(self.config, sink).map_err(cfg)?;
-        let conflict_marker_style = crate::config::conflict_marker_style(self.config).map_err(cfg)?;
-        let extensions = Arc::new(RevsetExtensions::default());
-        Ok(Env {
+        let env = Env {
             path_converter: RepoPathUiConverter::Fs {
                 cwd: self.workspace_root.clone(),
                 base: self.workspace_root.clone(),
             },
-            revset,
-            extensions,
-            conflict_marker_style,
-        })
+            revset: crate::revset::revset_config(self.config, sink)?,
+            extensions: Arc::new(RevsetExtensions::default()),
+        };
+        Ok(self.env.get_or_init(|| env))
+    }
+
+    /// The check the CLI makes when it starts a workspace command (`WorkspaceCommandHelper::new`,
+    /// `cli_util.rs:2121-2150` @ v0.48.0): the summary templates of its messages and the short
+    /// change id, parsed over `repo`, the operation the command starts from. It runs before the
+    /// call writes anything; the diagnostics land in `sink`.
+    ///
+    /// # Errors
+    ///
+    /// - [`ConfigError::Load`] — `templates.commit_summary` or `templates.op_summary` is not a
+    ///   string, or one of the three templates does not parse; the first in the CLI's order.
+    pub(crate) fn check_startup(&self, repo: &ReadonlyRepo, sink: &mut Warnings) -> Result<(), ConfigError> {
+        let commit_summary = crate::config::templates_commit_summary(self.config)?;
+        self.parse_op_summary(repo, sink)?;
+        self.parse(repo, (Some("templates.commit_summary"), &commit_summary), sink)?;
+        self.parse(repo, (None, "format_short_change_id_with_change_offset(self)"), sink)?;
+        Ok(())
     }
 
     /// Parses `text` as a commit template over `repo` — the CLI's
@@ -222,15 +236,24 @@ impl<'c> Templates<'c> {
     /// # Errors
     ///
     /// - [`MutateError::Config`] — the environment does not load (see [`Templates::env`]), or
-    ///   the template does not parse: "Failed to parse template: {kind}", then the CLI's
-    ///   `Caused by:` chain one entry per line (the error with its position, then every source —
-    ///   e.g. the fault inside an alias expansion).
+    ///   the template does not parse: the CLI's text and hint ([`Templates::parse_error`]).
     pub(crate) fn parse_commit<'a>(
         &'a self,
         repo: &'a dyn JjRepo,
         text: &str,
         sink: &mut Warnings,
     ) -> Result<TemplateRenderer<'a, Commit>, MutateError> {
+        self.parse(repo, (None, text), sink).map_err(cfg)
+    }
+
+    /// [`Templates::parse_commit`] of `text` with the setting it was read from, which the error's
+    /// fault names; `None` where the caller drops the fault or the text is jj's own.
+    fn parse<'a>(
+        &'a self,
+        repo: &'a dyn JjRepo,
+        (setting, text): (Option<&'static str>, &str),
+        sink: &mut Warnings,
+    ) -> Result<TemplateRenderer<'a, Commit>, ConfigError> {
         let env = self.env(sink)?;
         let revset_parse_context = env.revset.parse_context(
             &[],
@@ -247,18 +270,30 @@ impl<'c> Templates<'c> {
             revset_parse_context,
             &self.prefixes,
             Arc::clone(self.immutable),
-            env.conflict_marker_style,
+            self.startup.conflict_marker_style,
             &[] as &[Box<dyn jj_cli::commit_templater::CommitTemplateLanguageExtension>],
         );
         let mut diagnostics = TemplateDiagnostics::new();
-        let renderer = template_builder::parse(&language, &mut diagnostics, text, self.aliases)
-            .map_err(|e| cfg(parse_error(&e)))?;
+        let renderer = template_builder::parse(&language, &mut diagnostics, text, &self.startup.aliases)
+            .map_err(|e| self.parse_error(setting, &e))?;
         sink.extend(warning::parse_diagnostics(
             WarningKind::TemplateDiagnostic,
             IN_TEMPLATE_EXPRESSION,
             &diagnostics,
         ));
         Ok(renderer)
+    }
+
+    /// The template of `setting` that does not parse, as the CLI reports it
+    /// (`From<TemplateParseError>`, `command_error.rs:884-893` @ v0.48.0): its headline, its
+    /// `Caused by:` lines — the error with its position and every source below it, so the fault
+    /// inside an alias expansion is named — and its hint.
+    fn parse_error(&self, setting: Option<&'static str>, e: &TemplateParseError) -> ConfigError {
+        ConfigError::Load {
+            reason: crate::config::message_text(&format!("Failed to parse template: {}", e.kind()), e),
+            hints: parse_hint(e).into_iter().collect(),
+            fault: config_fault::of_template(self.config, setting, e),
+        }
     }
 
     /// `parse_trailers_template` (`description_util.rs:433-446`): `templates.commit_trailers`
@@ -417,13 +452,13 @@ impl<'c> Templates<'c> {
     /// The CLI's `write_commit_summary` (`cli_util.rs:1995-2033` @ v0.46.0) as plain text:
     /// `templates.commit_summary` rendered on `commit` over `repo` — the summary the
     /// "Could not modify commit:" / "Rejected commit:" hints and push's skipped-signing list show.
-    /// Its diagnostics are dropped, as the CLI's `reparse_valid_template` drops them (they come from
-    /// its start-up parse, which Zanshin does not port).
+    /// Its diagnostics are dropped, as the CLI's `reparse_valid_template` drops them:
+    /// [`Templates::check_startup`] reported them.
     ///
     /// # Errors
     ///
-    /// - [`MutateError::Config`] — the key is not a string, or see [`Templates::parse_commit`]:
-    ///   the CLI refuses such a template at start-up, before any verb runs.
+    /// - [`MutateError::Config`] — the key is not a string, or see [`Templates::parse_commit`];
+    ///   [`Templates::check_startup`] refuses both first.
     pub(crate) fn commit_summary(&self, repo: &dyn JjRepo, commit: &Commit) -> Result<String, MutateError> {
         let text = crate::config::templates_commit_summary(self.config).map_err(cfg)?;
         let renderer = self.parse_commit(repo, &text, &mut Warnings::default())?;
@@ -439,35 +474,41 @@ impl<'c> Templates<'c> {
     ///
     /// - [`MutateError::Config`] — see [`Templates::parse_op_summary`].
     pub(crate) fn op_summary(&self, repo: &ReadonlyRepo, op: &Operation) -> Result<OpSummary, MutateError> {
-        let renderer = self.parse_op_summary(repo.loader(), Some(repo.op_id())).map_err(cfg)?;
+        let renderer = self.parse_op_summary(repo, &mut Warnings::default()).map_err(cfg)?;
         Ok(OpSummary {
             text: String::from_utf8_lossy(&renderer.format_plain_text(op)).into_owned(),
             default_template: !crate::config::op_summary_redefined(self.config),
         })
     }
 
-    /// `templates.op_summary` parsed over `loader`, `current` the current operation. The parse
-    /// reads no operation, so the check the CLI makes before its snapshot
-    /// (`WorkspaceCommandHelper::new`, `cli_util.rs:2146` @ v0.48.0) runs without one.
+    /// `templates.op_summary` parsed over `repo`, whose operation is the current one. Its
+    /// diagnostics land in `sink`.
     ///
     /// # Errors
     ///
-    /// - [`ConfigError::Load`] — the key is not a string, or the template does not parse: the text
-    ///   of [`Templates::parse_commit`]'s parse error.
-    pub(crate) fn parse_op_summary(
+    /// - [`ConfigError::Load`] — the key is not a string, or the template does not parse
+    ///   ([`Templates::parse_error`]).
+    fn parse_op_summary(
         &self,
-        loader: &RepoLoader,
-        current: Option<&OperationId>,
+        repo: &ReadonlyRepo,
+        sink: &mut Warnings,
     ) -> Result<TemplateRenderer<'static, Operation>, ConfigError> {
         let text = crate::config::templates_op_summary(self.config)?;
         let language = OperationTemplateLanguage::new(
-            loader,
-            current,
+            repo.loader(),
+            Some(repo.op_id()),
             &self.workspace_root,
             &[] as &[Box<dyn OperationTemplateLanguageExtension>],
         );
-        template_builder::parse(&language, &mut TemplateDiagnostics::new(), &text, self.aliases)
-            .map_err(|e| parse_error(&e))
+        let mut diagnostics = TemplateDiagnostics::new();
+        let renderer = template_builder::parse(&language, &mut diagnostics, &text, &self.startup.aliases)
+            .map_err(|e| self.parse_error(Some("templates.op_summary"), &e))?;
+        sink.extend(warning::parse_diagnostics(
+            WarningKind::TemplateDiagnostic,
+            IN_TEMPLATE_EXPRESSION,
+            &diagnostics,
+        ));
+        Ok(renderer)
     }
 
     /// `jj git push --change`'s bookmark names (`push.rs:1322-1337`): `templates.git_push_bookmark`
@@ -493,15 +534,22 @@ impl<'c> Templates<'c> {
     }
 }
 
-/// A template that does not parse as the CLI reports it: its headline, then its `Caused by:`
-/// chain — the error (with its position) and every source below it, so the fault inside an alias
-/// expansion is named.
-fn parse_error(e: &TemplateParseError) -> ConfigError {
-    let mut lines = vec![format!("Failed to parse template: {}", e.kind())];
-    lines.extend(warning::error_chain_lines(e));
-    ConfigError::Load {
-        reason: lines.join("\n"),
-        hints: Vec::new(),
+/// The CLI's `template_parse_error_hint` (`command_error.rs:1169-1190` @ v0.48.0): only for the
+/// bottom error of the alias chain, usually the root cause. Keywords are neither capped nor
+/// reordered.
+fn parse_hint(err: &TemplateParseError) -> Option<String> {
+    use TemplateParseErrorKind as T;
+    let bottom = std::iter::successors(Some(err), |e| e.origin()).last()?;
+    match bottom.kind() {
+        T::NoSuchKeyword { candidates, .. } => {
+            let quoted: Vec<String> = candidates.iter().map(|c| format!("`{c}`")).collect();
+            (!quoted.is_empty()).then(|| format!("Did you mean {}?", quoted.join(", ")))
+        }
+        T::NoSuchFunction { name, candidates } | T::NoSuchMethod { name, candidates, .. } => {
+            crate::revset::similarity_hint(name, candidates, str::to_owned)
+        }
+        T::InvalidArguments { .. } | T::Expression(_) => crate::revset::source_hint(bottom),
+        _ => None,
     }
 }
 
@@ -646,11 +694,11 @@ mod tests {
         }
     }
 
-    /// An empty `templates.commit_trailers` parses nothing — not even the environment, so a broken
-    /// `ui.conflict-marker-style` does not refuse — and leaves the description as it is.
+    /// An empty `templates.commit_trailers` parses nothing — not even the environment — and leaves
+    /// the description as it is.
     #[test]
     fn an_empty_trailers_key_parses_nothing() {
-        let f = fixture("ui.conflict-marker-style = 1\n");
+        let f = fixture("");
         let head = f.head();
         let (tx, builder) = detached(&head, "T\n");
         let templates = f.templates();
@@ -664,6 +712,7 @@ mod tests {
             .trailers_not_in(tx.repo(), &builder, &[], &mut sink)
             .expect("none")
             .is_empty());
+        assert!(templates.env.get().is_none());
         assert!(sink.take().is_empty());
     }
 
@@ -741,16 +790,18 @@ mod tests {
     /// `templates.new_description`: empty is `""` without a parse, a text is newline-completed.
     #[test]
     fn the_new_description_is_rendered_and_completed() {
-        let f = fixture("ui.conflict-marker-style = 1\n");
+        let f = fixture("");
         let head = f.head();
         let (tx, builder) = detached(&head, "");
         let mut sink = Warnings::default();
+        let templates = f.templates();
         assert_eq!(
-            f.templates()
+            templates
                 .new_description(tx.repo(), &builder, &mut sink)
                 .expect("empty"),
             ""
         );
+        assert!(templates.env.get().is_none());
         let f = fixture("templates.new_description = '\"N\"'\n");
         let head = f.head();
         let (tx, builder) = detached(&head, "");

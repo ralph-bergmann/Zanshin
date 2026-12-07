@@ -242,6 +242,7 @@ mod tests {
         let config = crate::ConfigError::Load {
             reason: "c".to_owned(),
             hints: Vec::new(),
+            fault: None,
         };
         assert!(matches!(
             from_view(crate::ViewError::Config(config)),

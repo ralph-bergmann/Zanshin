@@ -151,7 +151,8 @@ use rand_chacha::rand_core::SeedableRng as _;
 use rand_chacha::ChaCha20Rng;
 
 use crate::cli_command::CliCommand;
-use crate::Repo;
+use crate::config_fault::{self, ConfigFault};
+use crate::{ConfigScope, Repo};
 
 /// Zanshin's builtin default config layer — the lowest layer of the stack, and the one a
 /// user's `[revset-aliases]` or `[revsets]` entry overrides.
@@ -304,6 +305,8 @@ pub enum ConfigError {
         /// (a wrong-typed value, a TOML parse error, a failed migration, a non-table alias
         /// table — "Check the config file: <path>"); empty otherwise.
         hints: Vec<String>,
+        /// The setting at fault, when one is known.
+        fault: Option<Box<ConfigFault>>,
     },
 }
 
@@ -336,7 +339,7 @@ pub(crate) fn error_text(err: &(dyn std::error::Error + 'static)) -> String {
 
 /// `message`, then `err` and its sources as `Caused by:` lines — the body of the CLI's
 /// `*_with_message` errors (`cli/src/command_error.rs` @ v0.47.0).
-fn message_text(message: &str, err: &(dyn std::error::Error + 'static)) -> String {
+pub(crate) fn message_text(message: &str, err: &(dyn std::error::Error + 'static)) -> String {
     let mut lines = vec![message.to_owned()];
     lines.extend(crate::warning::caused_by(Some(err)));
     lines.join("\n")
@@ -367,6 +370,7 @@ fn file_error(err: &ConfigLoadError) -> ConfigError {
     ConfigError::Load {
         reason: error_text(err),
         hints: check_file_hint(source_path),
+        fault: None,
     }
 }
 
@@ -374,13 +378,18 @@ fn file_error(err: &ConfigLoadError) -> ConfigError {
 /// `ConfigGetError`'s Display (it names the config key), then its sources. A wrong-typed value
 /// from a file carries the CLI's hint naming that file.
 pub(crate) fn value_error(err: &ConfigGetError) -> ConfigError {
-    let source_path = match err {
-        ConfigGetError::Type { source_path, .. } => source_path.as_deref(),
-        ConfigGetError::NotFound { .. } => None,
-    };
     ConfigError::Load {
         reason: error_text(err),
-        hints: check_file_hint(source_path),
+        hints: value_hint(err).into_iter().collect(),
+        fault: config_fault::of_type(err),
+    }
+}
+
+/// The CLI's `config_get_error_hint` (`cli/src/command_error.rs:1007-1014` @ v0.48.0).
+pub(crate) fn value_hint(err: &ConfigGetError) -> Option<String> {
+    match err {
+        ConfigGetError::Type { source_path, .. } => check_file_hint(source_path.as_deref()).pop(),
+        ConfigGetError::NotFound { .. } => None,
     }
 }
 
@@ -392,6 +401,7 @@ fn workspace_value_error(err: &ConfigGetError) -> ConfigError {
     ConfigError::Load {
         reason: error_text(err),
         hints: Vec::new(),
+        fault: config_fault::of_type(err),
     }
 }
 
@@ -551,11 +561,13 @@ fn secure_config_path(
                 id_path.display()
             ),
             hints: Vec::new(),
+            fault: None,
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Some(dir.join(legacy_file_name))),
         Err(e) => Err(ConfigError::Load {
             reason: format!("{}: {e}", id_path.display()),
             hints: Vec::new(),
+            fault: None,
         }),
     }
 }
@@ -611,6 +623,17 @@ pub(crate) fn user_config_candidates(env: &ConfigEnv) -> Vec<PathBuf> {
 /// stack load names it.
 pub(crate) fn user_edit_candidates(env: &ConfigEnv) -> Vec<PathBuf> {
     existing_files(env_user_config_paths(env))
+}
+
+/// The scope whose Config file page edits `path`, a file of the loaded stack: the first user file,
+/// or the repository's secure file. `None` for every other file, which no page opens. It picks the
+/// files as `config_cmd`'s `select_file` does, but creates none.
+pub(crate) fn edit_scope(env: &ConfigEnv, path: &Path) -> Option<ConfigScope> {
+    if user_edit_candidates(env).first().is_some_and(|first| first == path) {
+        return Some(ConfigScope::User);
+    }
+    let repos = env.root_config_dir()?.join("repos");
+    path.starts_with(repos).then_some(ConfigScope::Repo)
 }
 
 /// The existing system config FILES, expanded like [`user_edit_candidates`] — the paths of the
@@ -916,6 +939,7 @@ fn secure_config_error(err: &SecureConfigError) -> ConfigError {
     ConfigError::Load {
         reason: message_text(SECURE_CONFIG_FAILED, err),
         hints: Vec::new(),
+        fault: None,
     }
 }
 
@@ -1122,6 +1146,7 @@ fn migrate(config: &mut StackedConfig) -> Result<Deprecations, ConfigError> {
     jj_lib::config::migrate(config, &[line_range_arg_rule(), sign_on_push_rule()]).map_err(|e| ConfigError::Load {
         reason: error_text(&e),
         hints: check_file_hint(e.source_path.as_deref()),
+        fault: None,
     })
 }
 
@@ -1393,21 +1418,22 @@ pub(crate) fn user_settings_for_new_workspace(
     settings_from(&env, load_with(&env, Some(paths), command)?)
 }
 
-/// Whether a `ConfigGetError` is down `err`'s `source()` chain.
+/// The `ConfigGetError` down `err`'s `source()` chain.
 ///
 /// jj-lib reads several keys itself from the settings a workspace is loaded or created with —
 /// the working copy's `ui.conflict-marker-style`, `working-copy.*` and `fsmonitor.*`
 /// (`TreeStateSettings::try_from_user_settings`) among them — and keeps a wrong-typed value's
 /// `ConfigGetError` as a `#[source]` behind its own error.
-fn has_config_get_error(err: &(dyn std::error::Error + 'static)) -> bool {
-    std::iter::successors(Some(err), |e| e.source()).any(<dyn std::error::Error>::is::<ConfigGetError>)
+fn source_config_get_error<'e>(err: &'e (dyn std::error::Error + 'static)) -> Option<&'e ConfigGetError> {
+    std::iter::successors(Some(err), |&e| e.source()).find_map(|e| e.downcast_ref())
 }
 
 /// A workspace load/creation fault: no hint, as the CLI reports its own failure there.
-fn workspace_fault(reason: String) -> ConfigError {
+fn workspace_fault(reason: String, err: &ConfigGetError) -> ConfigError {
     ConfigError::Load {
         reason,
         hints: Vec::new(),
+        fault: config_fault::of_type(err),
     }
 }
 
@@ -1422,14 +1448,11 @@ fn workspace_fault(reason: String) -> ConfigError {
 /// checked by type. The reason is the CLI's load-failure text without its label
 /// (`map_workspace_load_error`, `cli/src/cli_util.rs:3026-3060` @ v0.47.0); no hint.
 pub(crate) fn load_config_fault(err: &WorkspaceLoadError) -> Option<ConfigError> {
-    let git = matches!(
-        err,
-        WorkspaceLoadError::StoreLoadError(StoreLoadError::Backend(BackendLoadError(inner)))
-            if inner.is::<ConfigGetError>()
-    );
-    if !git && !has_config_get_error(err) {
-        return None;
-    }
+    let git = match err {
+        WorkspaceLoadError::StoreLoadError(StoreLoadError::Backend(BackendLoadError(inner))) => inner.downcast_ref(),
+        _ => None,
+    };
+    let source = git.or_else(|| source_config_get_error(err))?;
     let reason = match err {
         WorkspaceLoadError::StoreLoadError(e @ (StoreLoadError::ReadError { .. } | StoreLoadError::Backend(_))) => {
             message_text("The repository appears broken or inaccessible", e)
@@ -1439,7 +1462,7 @@ pub(crate) fn load_config_fault(err: &WorkspaceLoadError) -> Option<ConfigError>
         // `WorkingCopyState` is transparent: its Display and sources are the inner error's.
         _ => error_text(err),
     };
-    Some(workspace_fault(reason))
+    Some(workspace_fault(reason, source))
 }
 
 /// The config fault behind a failed workspace CREATION, if that is what it was — the
@@ -1448,13 +1471,11 @@ pub(crate) fn load_config_fault(err: &WorkspaceLoadError) -> Option<ConfigError>
 /// CLI's creation-failure text without its label (`From<WorkspaceInitError>`,
 /// `cli/src/command_error.rs:501-530` @ v0.47.0); no hint.
 pub(crate) fn init_config_fault(err: &WorkspaceInitError) -> Option<ConfigError> {
-    let git = matches!(
-        err,
-        WorkspaceInitError::Backend(BackendInitError(inner)) if inner.is::<ConfigGetError>()
-    );
-    if !git && !has_config_get_error(err) {
-        return None;
-    }
+    let git = match err {
+        WorkspaceInitError::Backend(BackendInitError(inner)) => inner.downcast_ref(),
+        _ => None,
+    };
+    let source = git.or_else(|| source_config_get_error(err))?;
     let reason = match err {
         // Both variants are transparent: Display and sources are the inner error's.
         WorkspaceInitError::Backend(_) | WorkspaceInitError::WorkingCopyState(_) => {
@@ -1462,7 +1483,7 @@ pub(crate) fn init_config_fault(err: &WorkspaceInitError) -> Option<ConfigError>
         }
         _ => error_text(err),
     };
-    Some(workspace_fault(reason))
+    Some(workspace_fault(reason, source))
 }
 
 /// The effective `user.email` of a loaded stack — the `mine()` revset's input.
@@ -1772,7 +1793,7 @@ fn remote_auto_track_bookmarks(
         let Some(text) = settings.auto_track_bookmarks else {
             continue;
         };
-        let expression = parse_remote_string_expression(&remote, &text, "auto-track-bookmarks")?;
+        let expression = parse_remote_string_expression(config, &remote, &text, "auto-track-bookmarks")?;
         matchers.insert(remote, expression.to_matcher());
     }
     Ok(matchers)
@@ -1800,10 +1821,16 @@ pub(crate) fn remote_auto_track_bookmarks_for_new_bookmarks(
     for (remote, settings) in every_remote_settings(config)? {
         let mut expressions = Vec::new();
         if let Some(text) = &settings.auto_track_bookmarks {
-            expressions.push(parse_remote_string_expression(&remote, text, "auto-track-bookmarks")?);
+            expressions.push(parse_remote_string_expression(
+                config,
+                &remote,
+                text,
+                "auto-track-bookmarks",
+            )?);
         }
         if let Some(text) = &settings.auto_track_created_bookmarks {
             expressions.push(parse_remote_string_expression(
+                config,
                 &remote,
                 text,
                 "auto-track-created-bookmarks",
@@ -1843,9 +1870,11 @@ pub(crate) fn every_remote_settings(
 /// `config_error_with_message` prints it — ``Invalid `remotes.<remote>.<field>`: <kind>`` plus
 /// the parse error's own `Caused by:` lines, its pest caret diagram included — with
 /// `revset_parse_error_hint`'s line as the hint. Its diagnostics sink is dropped — jj-lib emits
-/// none for string patterns (as `bookmark_ops::union_expression` documents). `pub(crate)` for
-/// clone's fetch presets, which the CLI parses with the same function.
+/// none for string patterns (as `bookmark_ops::union_expression` documents). `text` was read from
+/// `config`, which also says what file the error's fault names. `pub(crate)` for clone's fetch
+/// presets, which the CLI parses with the same function.
 pub(crate) fn parse_remote_string_expression(
+    config: &StackedConfig,
     remote: &jj_lib::ref_name::RemoteName,
     text: &str,
     field: &str,
@@ -1860,6 +1889,7 @@ pub(crate) fn parse_remote_string_expression(
         ConfigError::Load {
             reason: lines.join("\n"),
             hints: crate::revset::parse_hint(&e).into_iter().collect(),
+            fault: config_fault::setting(config, ["remotes", remote.as_str(), field]).user_fault(),
         }
     })
 }
@@ -2231,7 +2261,7 @@ pub(crate) fn remote_fetch_expression(
         FetchField::Bookmarks => (settings.fetch_bookmarks, "fetch-bookmarks"),
         FetchField::Tags => (settings.fetch_tags, "fetch-tags"),
     };
-    text.map(|text| parse_remote_string_expression(remote, &text, name))
+    text.map(|text| parse_remote_string_expression(config, remote, &text, name))
         .transpose()
 }
 
@@ -2371,6 +2401,7 @@ fn write_error<E: std::error::Error + 'static>(err: E) -> ConfigError {
     ConfigError::Load {
         reason: error_text(&err),
         hints: Vec::new(),
+        fault: None,
     }
 }
 
@@ -4318,7 +4349,7 @@ fetch-tags = \"none\"
         let (_tmp, path) = repo_config("not = = toml\n");
         let err = load_repo_config_file(Some(&path)).expect_err("invalid TOML must refuse");
         assert!(
-            matches!(&err, super::ConfigError::Load { reason, hints }
+            matches!(&err, super::ConfigError::Load { reason, hints, .. }
                 if reason.contains("TOML parse error") && hints[0].ends_with("config.toml")),
             "the parse position and (in the hint) the file must both be named, got: {err:?}"
         );
@@ -4482,7 +4513,7 @@ fetch-tags = \"none\"
         let err = create_repo_config_file(repo_dir.path(), Some(root.path()), None)
             .expect_err("invalid TOML must refuse before anything is written");
         assert!(
-            matches!(&err, super::ConfigError::Load { reason, hints }
+            matches!(&err, super::ConfigError::Load { reason, hints, .. }
                 if reason.contains("TOML parse error") && hints[0].ends_with("config.toml")),
             "the parse position and (in the hint) the file must both be named, got: {err:?}"
         );
@@ -4890,7 +4921,7 @@ fetch-bookmarks = \"main\"
             .is_none());
 
         let broken = stack_with("[remotes.origin]\nfetch-bookmarks = \"glob:(\"\n");
-        let super::ConfigError::Load { reason, hints } =
+        let super::ConfigError::Load { reason, hints, .. } =
             remote_fetch_expression(&broken, origin, FetchField::Bookmarks).expect_err("a syntax error");
         assert_eq!(
             reason,
@@ -4918,7 +4949,7 @@ fetch-bookmarks = \"main\"
         use jj_lib::ref_name::RemoteName;
 
         let broken = stack_with("[remotes.origin]\nfetch-tags = \"bogus:x\"\n");
-        let super::ConfigError::Load { reason, hints } =
+        let super::ConfigError::Load { reason, hints, .. } =
             remote_fetch_expression(&broken, RemoteName::new("origin"), FetchField::Tags).expect_err("an unknown kind");
         assert_eq!(
             reason,
@@ -4987,7 +5018,7 @@ fetch-bookmarks = \"main\"
             "See https://docs.jj-vcs.dev/latest/revsets/ or use `jj help -k revsets` for revsets \
                                    syntax and how to quote symbols.";
         let created = stack_with("[remotes.origin]\nauto-track-created-bookmarks = \"(\"\n");
-        let crate::ConfigError::Load { reason, hints } =
+        let crate::ConfigError::Load { reason, hints, .. } =
             super::remote_auto_track_bookmarks_for_new_bookmarks(&created).expect_err("a broken field refuses");
         assert_eq!(
             reason,
@@ -5002,7 +5033,7 @@ fetch-bookmarks = \"main\"
         let plain = stack_with("[remotes.origin]\nauto-track-bookmarks = \"(\"\n");
         let result = super::remote_auto_track_bookmarks_for_new_bookmarks(&plain);
         assert!(
-            matches!(&result, Err(crate::ConfigError::Load { reason, hints })
+            matches!(&result, Err(crate::ConfigError::Load { reason, hints, .. })
                 if reason.starts_with("Invalid `remotes.origin.auto-track-bookmarks`: ") && hints == &[SYNTAX_HINT]),
             "a broken auto-track-bookmarks refuses: {result:?}"
         );
@@ -5061,7 +5092,7 @@ fetch-bookmarks = \"main\"
         broken.add_layer(layer(ConfigSource::User, "fix.tools.t.line-range-arg = 1\n"));
         let err = super::migrate(&mut broken).expect_err("a non-string refuses");
         assert!(
-            matches!(&err, crate::ConfigError::Load { reason, hints }
+            matches!(&err, crate::ConfigError::Load { reason, hints, .. }
                 if reason.starts_with("Migration failed\nCaused by:\n1: Invalid type or value for fix.tools.t.line-range-arg\n2: ")
                     && hints.is_empty()),
             "no file, no hint: {err:?}"
@@ -5070,7 +5101,7 @@ fetch-bookmarks = \"main\"
         let mut file_layer = layer(ConfigSource::Repo, "fix.tools.t.line-range-arg = 1\n");
         file_layer.path = Some(std::path::PathBuf::from("/x/config.toml"));
         from_file.add_layer(file_layer);
-        let crate::ConfigError::Load { reason, hints } = super::migrate(&mut from_file).expect_err("refuses");
+        let crate::ConfigError::Load { reason, hints, .. } = super::migrate(&mut from_file).expect_err("refuses");
         assert!(
             reason.starts_with("Migration failed\nCaused by:\n") && !reason.contains("/x/config.toml"),
             "the file moved to the hint: {reason}"

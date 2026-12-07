@@ -370,7 +370,8 @@ class ProjectModule {
   /// Provides the rail's Undo Timeline.
   @provides
   @singleton
-  UndoTimelineModel undoTimeline(ProjectRepo repo) => UndoTimelineModel(RepoUndoTimelineSource(repo));
+  UndoTimelineModel undoTimeline(ProjectRepo repo, GraphViewModel graph) =>
+      UndoTimelineModel(RepoUndoTimelineSource(repo), graph: graph);
 
   /// Provides what the Undo Timeline's Show changes reads.
   @provides

@@ -51,11 +51,12 @@ use jj_lib::op_store::OpStoreError;
 use jj_lib::operation::Operation;
 use jj_lib::ref_name::WorkspaceName;
 use jj_lib::repo::{ReadonlyRepo, Repo as _, RepoLoaderError};
-use jj_lib::revset::{RevsetExpression, UserRevsetExpression};
+use jj_lib::revset::{ResolvedRevsetExpression, RevsetExpression, UserRevsetExpression};
 use jj_lib::rewrite::RebaseOptions;
 use jj_lib::working_copy::{self, LockedWorkingCopy, SnapshotOptions};
 use jj_lib::workspace::{WorkingCopyFreshness, Workspace};
 
+use crate::config_fault::SettingText;
 use crate::git::GitExportFailure;
 use crate::mutate::{self, flatten_chain, MutateError};
 use crate::op_support::start_repo_transaction;
@@ -193,9 +194,10 @@ pub enum PreconditionError {
     /// The effective config could not be read, or a value a step reads has the wrong type (the
     /// key is named). Each is refused where the CLI reads it: the start-up environment (the
     /// fileset, revset and template alias tables, the `immutable_heads()` parse, the
-    /// `revsets.short-prefixes` parse) before the Git import/export lock is taken; the snapshot
-    /// knobs (`snapshot.auto-track`, `snapshot.max-new-file-size`) and a malformed Git import
-    /// option under the lock, before the first step writes. A fault a later step reads (an
+    /// `revsets.short-prefixes` parse) before the Git import/export lock is taken; a broken summary
+    /// template ([`crate::template::Templates::check_startup`]), then the snapshot knobs
+    /// (`snapshot.auto-track`, `snapshot.max-new-file-size`) and a malformed Git import option
+    /// under the lock, before the first step writes. A fault a later step reads (an
     /// unresolvable immutable set) leaves the operations committed before it, as in the CLI, and
     /// the partial [`Precondition`] says so.
     #[error("config error: {reason}")]
@@ -206,6 +208,8 @@ pub enum PreconditionError {
         /// The jj CLI's hint lines — a `remotes.<name>.*` pattern's parse hint, or "Check the
         /// config file: <path>" for a fault in a known file; empty otherwise.
         hints: Vec<String>,
+        /// The setting at fault, when one is known.
+        fault: Option<Box<crate::ConfigFault>>,
     },
     /// The stale-working-copy recovery found the working copy's recorded tree differing from
     /// the stale `@`'s — another writer is at work (Story 9.23): the CLI's "Concurrent working
@@ -279,7 +283,11 @@ fn short_op_id(hex: &str) -> &str {
 impl From<MutateError> for PreconditionError {
     fn from(e: MutateError) -> Self {
         match e {
-            MutateError::Config { reason, hints } => Self::Config { reason, hints },
+            MutateError::Config { reason, hints } => Self::Config {
+                reason,
+                hints,
+                fault: None,
+            },
             MutateError::ConcurrentWorkingCopy => Self::ConcurrentWorkingCopy,
             MutateError::Precondition(inner) => inner,
             MutateError::Backend(reason) => Self::Backend(reason),
@@ -290,8 +298,8 @@ impl From<MutateError> for PreconditionError {
 
 impl From<crate::ConfigError> for PreconditionError {
     fn from(e: crate::ConfigError) -> Self {
-        let crate::ConfigError::Load { reason, hints } = e;
-        Self::Config { reason, hints }
+        let crate::ConfigError::Load { reason, hints, fault } = e;
+        Self::Config { reason, hints, fault }
     }
 }
 
@@ -387,8 +395,9 @@ pub(crate) fn reload_head(workspace: &Workspace) -> Result<Arc<ReadonlyRepo>, St
 
 /// The part of the CLI's `WorkspaceCommandEnvironment::new` (`cli/src/cli_util.rs:961-991` @
 /// v0.46.0) the precondition ports: the `[fileset-aliases]` table, the `[revset-aliases]` table
-/// (with its builtin redefinitions), the `[template-aliases]` table, then the `immutable_heads()`
-/// parse and the `revsets.short-prefixes` parse (`reload_revset_expressions`, `:1083-1087`).
+/// (with its builtin redefinitions), the `[template-aliases]` table, `ui.conflict-marker-style`,
+/// then the `immutable_heads()` parse and the `revsets.short-prefixes` parse
+/// (`reload_revset_expressions`, `:1083-1087`).
 ///
 /// Built BEFORE the Git import/export lock, as `workspace_helper_with_stats` builds it (`:478`),
 /// so a bad alias table, `immutable_heads()` alias or short-prefixes revset refuses without
@@ -398,6 +407,8 @@ pub(crate) struct CommandEnv {
     /// `::(immutable_heads() | root())` as the effective config defines it — parsed here,
     /// resolved only where a step needs it.
     pub(crate) immutable: Arc<UserRevsetExpression>,
+    /// The `immutable_heads()` behind [`Self::immutable`], for the error when it does not resolve.
+    immutable_heads: SettingText,
     /// The template half — the `[template-aliases]` map and the short-prefixes expression the
     /// call's templates render with (Story 9.51).
     pub(crate) template_startup: TemplateStartup,
@@ -416,8 +427,8 @@ impl CommandEnv {
     /// # Errors
     ///
     /// - [`PreconditionError::Config`] — an alias table is not a table, the effective config is
-    ///   malformed, the `immutable_heads()` alias does not parse ("Invalid
-    ///   `revset-aliases.immutable_heads()`: …"), or `revsets.short-prefixes` is
+    ///   malformed, `ui.conflict-marker-style` is no style, the `immutable_heads()` alias does not
+    ///   parse ("Invalid `revset-aliases.immutable_heads()`: …"), or `revsets.short-prefixes` is
     ///   not a string or does not parse ("Invalid `revsets.short-prefixes`: …").
     pub(crate) fn load(
         workspace: &Workspace,
@@ -426,7 +437,8 @@ impl CommandEnv {
     ) -> Result<Self, PreconditionError> {
         let revset = crate::revset::revset_config(config, sink)?;
         let aliases = crate::template::load_aliases(config, sink)?;
-        let immutable = crate::revset::immutable_expression(workspace, &revset, sink)?;
+        let conflict_marker_style = crate::config::conflict_marker_style(config)?;
+        let immutable = crate::revset::immutable_expression(workspace, &revset, config, sink)?;
         let short_prefixes = crate::template::load_short_prefixes(
             (workspace.workspace_root(), workspace.workspace_name()),
             &revset,
@@ -435,10 +447,45 @@ impl CommandEnv {
         )?;
         Ok(Self {
             immutable,
+            immutable_heads: crate::config_fault::immutable_heads(config),
             template_startup: TemplateStartup {
                 aliases,
                 short_prefixes,
+                conflict_marker_style,
             },
+        })
+    }
+
+    /// The CLI's start-up check of its summary templates
+    /// ([`crate::template::Templates::check_startup`]) for a command in `workspace` that starts
+    /// from `repo`. `config` is the one this environment was built from.
+    ///
+    /// # Errors
+    ///
+    /// - [`PreconditionError::Config`] — a template is broken.
+    pub(crate) fn check_templates(
+        &self,
+        workspace: &Workspace,
+        config: &StackedConfig,
+        repo: &ReadonlyRepo,
+        sink: &mut Warnings,
+    ) -> Result<(), PreconditionError> {
+        let templates = crate::template::Templates::new(config, &self.immutable, &self.template_startup, workspace);
+        Ok(templates.check_startup(repo, sink)?)
+    }
+
+    /// [`crate::op_support::resolve_immutable`] for a step of the precondition, the error naming
+    /// the setting.
+    fn resolve_immutable(
+        &self,
+        repo: &dyn jj_lib::repo::Repo,
+    ) -> Result<Arc<ResolvedRevsetExpression>, PreconditionError> {
+        crate::op_support::resolve_immutable(repo, &self.immutable).map_err(|e| {
+            let mut e = PreconditionError::from(e);
+            if let PreconditionError::Config { fault, .. } = &mut e {
+                *fault = self.immutable_heads.clone().user_fault();
+            }
+            e
         })
     }
 }
@@ -491,10 +538,10 @@ impl VerbContext {
 
 // ── The precondition ─────────────────────────────────────────────────────────────
 
-/// Takes the lock, loads the head, loads the [`SnapshotConfig`] and runs [`snapshot_locked`] — the
-/// body of the CLI's `workspace_helper_with_stats` after its start-up environment `env` is built
-/// (`cli_util.rs:473-518` @ v0.47.0: `env` at `:478` before the lock, the snapshot config at
-/// `:493` under it, before any step).
+/// Takes the lock, loads the head, checks the summary templates, loads the [`SnapshotConfig`] and
+/// runs [`snapshot_locked`] — the body of the CLI's `workspace_helper_with_stats` after its
+/// start-up environment `env` is built (`cli_util.rs:473-518` @ v0.47.0: `env` at `:478` before
+/// the lock, the snapshot config at `:493` under it, before any step).
 ///
 /// On a stale working copy it reads `snapshot.auto-update-stale` — there and only there, under
 /// the held lock (`cli_util.rs:497-512`), so a wrong type is a config fault only on a stale
@@ -511,7 +558,8 @@ impl VerbContext {
 ///
 /// # Errors
 ///
-/// Anything [`SnapshotConfig::load`] returns — a wrong-typed snapshot knob or malformed Git
+/// Anything [`CommandEnv::check_templates`] or [`SnapshotConfig::load`] returns — a broken
+/// summary template, a wrong-typed snapshot knob or malformed Git
 /// import option, refused before any step writes — anything [`snapshot_impl`] or
 /// [`crate::stale::recover`] returns, [`PreconditionError::Config`] for a wrong-typed
 /// `snapshot.auto-update-stale`, and [`PreconditionError::Backend`] for the lock or the head load.
@@ -526,6 +574,7 @@ pub(crate) fn run(
     let lock = lock_git_import_export(workspace, colocated)?;
     let repo = load_head(workspace)?;
     let loaded_op_id = repo.op_id().clone();
+    env.check_templates(workspace, config, &repo, sink)?;
     let snapshot = SnapshotConfig::load(workspace, config, colocated, sink)?;
     let ctx = StepCtx {
         snapshot: &snapshot,
@@ -677,7 +726,7 @@ impl SnapshotConfig {
     ) -> Result<Self, PreconditionError> {
         let auto_tracking = wc_ops::auto_tracking_matcher(config, sink)?;
         let base_ignores = wc_ops::base_ignores(workspace)?;
-        let max_new_file_size = crate::config::snapshot_max_new_file_size(config).map_err(mutate::cfg)?;
+        let max_new_file_size = crate::config::snapshot_max_new_file_size(config)?;
         let git_import = colocated
             .then(|| crate::config::git_import_options(config))
             .transpose()?;
@@ -835,7 +884,7 @@ fn commit_snapshot(
     let mut tx = start_repo_transaction(repo, workspace_name);
     tx.set_is_snapshot(true);
     let wc_immutable = {
-        let immutable = crate::op_support::resolve_immutable(tx.repo(), &ctx.env.immutable)?;
+        let immutable = ctx.env.resolve_immutable(tx.repo())?;
         let set = immutable
             .intersection(&RevsetExpression::commit(wc_commit.id().clone()))
             .evaluate(tx.repo())
@@ -955,7 +1004,7 @@ fn import_export_git_refs(
         return Ok(repo);
     }
 
-    let immutable = crate::op_support::resolve_immutable(tx.base_repo().as_ref(), &ctx.env.immutable)?;
+    let immutable = ctx.env.resolve_immutable(tx.base_repo().as_ref())?;
     let mut num_rebased = 0_usize;
     pollster::block_on(
         tx.repo_mut()
@@ -1034,12 +1083,14 @@ mod tests {
         let config = PreconditionError::Config {
             reason: String::new(),
             hints: vec!["h".to_owned()],
+            fault: None,
         };
         assert_eq!(config.hints(), ["h"], "a config fault carries its own hints");
         for e in [
             PreconditionError::Config {
                 reason: String::new(),
                 hints: Vec::new(),
+                fault: None,
             },
             PreconditionError::ConcurrentWorkingCopy,
             PreconditionError::Backend(String::new()),
@@ -1073,6 +1124,7 @@ mod tests {
             PreconditionError::Config {
                 reason: String::new(),
                 hints: Vec::new(),
+                fault: None,
             },
             PreconditionError::ConcurrentWorkingCopy,
             PreconditionError::Backend(String::new()),
@@ -1132,7 +1184,7 @@ mod tests {
     fn mutate_errors_map_onto_the_precondition_taxonomy() {
         assert!(matches!(
             PreconditionError::from(MutateError::Config { reason: "k".to_owned(), hints: vec!["h".to_owned()] }),
-            PreconditionError::Config { reason, hints } if reason == "k" && hints == ["h"]
+            PreconditionError::Config { reason, hints, .. } if reason == "k" && hints == ["h"]
         ));
         assert!(matches!(
             PreconditionError::from(MutateError::Backend("b".to_owned())),
@@ -1151,8 +1203,8 @@ mod tests {
             PreconditionError::Backend(reason) if reason == "not a git repository"
         ));
         assert!(matches!(
-            PreconditionError::from(crate::ConfigError::Load { reason: "c".to_owned(), hints: vec!["h".to_owned()] }),
-            PreconditionError::Config { reason, hints } if reason == "c" && hints == ["h"]
+            PreconditionError::from(crate::ConfigError::Load { reason: "c".to_owned(), hints: vec!["h".to_owned()], fault: None }),
+            PreconditionError::Config { reason, hints, .. } if reason == "c" && hints == ["h"]
         ));
     }
 

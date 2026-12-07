@@ -40,6 +40,7 @@ pub(crate) mod commit_meta;
 pub(crate) mod commit_views;
 pub(crate) mod config;
 pub(crate) mod config_cmd;
+pub(crate) mod config_fault;
 pub(crate) mod convert;
 pub(crate) mod copy_cache;
 pub(crate) mod creation;
@@ -104,6 +105,7 @@ pub use config_cmd::{
     ConfigGcResult, ConfigListQuery, ConfigOutcome, ConfigScope, ConfigSetOutcome, ConfigSetResult, ConfigTarget,
     ConfigValueSource, MissingRepoConfig, WorkingCopyAuthor,
 };
+pub use config_fault::{ConfigFault, TemplateFault};
 pub use convert::{convert_colocated, convert_import};
 pub use creation::{CloneOptions, InitOptions, ObjectHash};
 pub use detect::{detect_repo, find_repo_root, DetectError, RepoKind, RepoRoot};

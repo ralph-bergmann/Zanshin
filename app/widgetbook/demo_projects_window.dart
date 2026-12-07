@@ -80,7 +80,7 @@ class DemoProjectsWindow extends StatelessWidget {
           // Settings… and Set identity… show enabled and open nothing: the catalogue has no Settings window behind
           // them.
           return AppWindowActionsScope(
-            actions: const _NoWindowActions(),
+            actions: const NoWindowActions(),
             child: ProjectsWindow(
               key: model.content,
               session: session,
@@ -332,8 +332,9 @@ class _DemoProjectsModel extends ChangeNotifier {
 }
 
 /// Window actions that open nothing.
-class _NoWindowActions implements AppWindowActions {
-  const _NoWindowActions();
+class NoWindowActions implements AppWindowActions {
+  /// The actions.
+  const NoWindowActions();
 
   @override
   Future<void> openProjects() async {}

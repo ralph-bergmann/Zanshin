@@ -437,12 +437,25 @@ fn sample_workspace_entry() -> zanshin_jj::WorkspaceEntry {
 }
 
 /// The config error and its three `jj.config_error` carriers (Story 4.9; hints since Story 9.60):
-/// each conversion keeps the reason and the CLI's hint lines, and `hints()` returns them.
+/// each conversion keeps the reason and the CLI's hint lines, and `hints()` returns them. The
+/// pre-verb snapshot's error keeps the fault too.
 #[test]
 fn config_error_carriers_keep_their_hints() {
+    let fault = zanshin_jj::ConfigFault {
+        setting: "templates.op_summary".to_owned(),
+        path: Some(std::path::PathBuf::from("/r/config.toml")),
+        scope: Some(zanshin_jj::ConfigScope::User),
+        template: Some(zanshin_jj::TemplateFault {
+            before: String::new(),
+            faulty: String::new(),
+            after: String::new(),
+            reason: String::new(),
+        }),
+    };
     let load = || zanshin_jj::ConfigError::Load {
         reason: "r".to_owned(),
         hints: vec!["h".to_owned()],
+        fault: Some(Box::new(fault.clone())),
     };
     // The variant `zanshin-ffi::map_topology_err` matches on — pin its shape.
     _ = zanshin_jj::RevsetError::Config(load());
@@ -455,10 +468,6 @@ fn config_error_carriers_keep_their_hints() {
         reason: String::new(),
         hints: Vec::new(),
     };
-    _ = zanshin_jj::PreconditionError::Config {
-        reason: String::new(),
-        hints: Vec::new(),
-    };
     let repo = zanshin_jj::RepoError::from(load());
     assert!(matches!(&repo, zanshin_jj::RepoError::Config { reason, .. } if reason == "r"));
     assert_eq!(repo.hints(), ["h"]);
@@ -466,8 +475,12 @@ fn config_error_carriers_keep_their_hints() {
     assert!(matches!(&mutate, zanshin_jj::MutateError::Config { reason, .. } if reason == "r"));
     assert_eq!(mutate.hints(), ["h"]);
     let precondition = zanshin_jj::PreconditionError::from(load());
-    assert!(matches!(&precondition, zanshin_jj::PreconditionError::Config { reason, .. } if reason == "r"));
     assert_eq!(precondition.hints(), ["h"]);
+    assert!(
+        matches!(&precondition, zanshin_jj::PreconditionError::Config { reason, fault: Some(kept), .. }
+            if reason == "r" && **kept == fault),
+        "{precondition:?}"
+    );
 }
 
 #[test]
@@ -1062,7 +1075,8 @@ fn tag_verbs_surface_resolves() {
     assert_eq!(
         zanshin_jj::ViewError::Config(zanshin_jj::ConfigError::Load {
             reason: "k".into(),
-            hints: Vec::new()
+            hints: Vec::new(),
+            fault: None,
         })
         .to_string(),
         "config error: k"
@@ -1139,6 +1153,7 @@ fn bookmark_move_and_list_surface_resolves() {
         zanshin_jj::BookmarkError::Config(zanshin_jj::ConfigError::Load {
             reason: "c".to_owned(),
             hints: Vec::new(),
+            fault: None,
         }),
     ];
     let shown: Vec<String> = errors.iter().map(ToString::to_string).collect();
@@ -1150,7 +1165,8 @@ fn bookmark_move_and_list_surface_resolves() {
             "cannot resolve revset: r",
             &zanshin_jj::ConfigError::Load {
                 reason: "c".to_owned(),
-                hints: Vec::new()
+                hints: Vec::new(),
+                fault: None,
             }
             .to_string(),
         ]
@@ -2348,6 +2364,7 @@ fn snapshot_precondition_surface_resolves() {
     let config = || zanshin_jj::PreconditionError::Config {
         reason: "k".to_owned(),
         hints: Vec::new(),
+        fault: None,
     };
     assert_eq!(config().to_string(), "config error: k");
     assert_eq!(
@@ -2513,7 +2530,8 @@ fn story_9_28_config_cmd_error_display() {
     assert_eq!(
         E::from(zanshin_jj::ConfigError::Load {
             reason: "c".into(),
-            hints: Vec::new()
+            hints: Vec::new(),
+            fault: None,
         })
         .to_string(),
         "config error: c"
@@ -3165,6 +3183,7 @@ fn graph_search_surface_resolves() {
     _ = zanshin_jj::RevsetSearchError::Config(zanshin_jj::ConfigError::Load {
         reason: String::new(),
         hints: Vec::new(),
+        fault: None,
     });
     _ = zanshin_jj::RevsetSearchError::Backend(String::new());
     _ = zanshin_jj::RevsetSearchError::Revset(zanshin_jj::RevsetError::JjLibError(String::new()));

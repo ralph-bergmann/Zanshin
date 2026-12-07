@@ -662,6 +662,8 @@ class _OperationButtons extends StatelessWidget {
         ? strings.undoTimelineNoRunner
         : actions.actionsEnabled
         ? null
+        : actions.error != null
+        ? strings.graphLoadFailed
         : strings.undoTimelineBusy;
     final List<Widget> buttons;
     if (row._newest) {

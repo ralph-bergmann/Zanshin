@@ -375,7 +375,7 @@ ShowEntry testShowEntry(String changeId, String commitId, String description) {
 
 /// A runner recording its calls, in the graph runner's order: a verb it accepts makes it busy (notifying) while [gate]
 /// holds, then lands an operation on top of [source]'s log with an op-heads event, goes idle (notifying) and is done.
-/// While busy, or while [enabled] is false, a verb is refused as busy. [redoable] as set.
+/// While busy, or while [enabled] is false, a verb is refused as busy, while [error] is set as failed. [redoable] as set.
 class FakeTimelineActions extends ChangeNotifier implements UndoTimelineActions {
   /// A runner that lands its operations in [source].
   FakeTimelineActions({required this.source});
@@ -397,6 +397,7 @@ class FakeTimelineActions extends ChangeNotifier implements UndoTimelineActions 
 
   var _running = false;
   var _landed = 0;
+  ZanshinFfiException? _error;
 
   /// How often redoLast ran.
   var redos = 0;
@@ -411,7 +412,16 @@ class FakeTimelineActions extends ChangeNotifier implements UndoTimelineActions 
   bool get running => _running;
 
   @override
-  bool get actionsEnabled => enabled && !_running;
+  ZanshinFfiException? get error => _error;
+
+  /// The graph's load failed with [value], or succeeded again.
+  set error(ZanshinFfiException? value) {
+    _error = value;
+    notifyListeners();
+  }
+
+  @override
+  bool get actionsEnabled => enabled && !_running && _error == null;
 
   @override
   Future<GraphActionResult> undoOperation(String head, GraphLoggedOperation of) async {
@@ -449,7 +459,7 @@ class FakeTimelineActions extends ChangeNotifier implements UndoTimelineActions 
   /// [action] as the graph's runner runs it: busy, the operation [description] (its `args` [args]) lands, idle.
   Future<GraphActionResult> _run(GraphAction action, String description, String args) async {
     if (!actionsEnabled) {
-      return const GraphActionDisabled(GraphDisabledReason.busy);
+      return GraphActionDisabled(_error == null ? GraphDisabledReason.busy : GraphDisabledReason.failed);
     }
     _running = true;
     notifyListeners();

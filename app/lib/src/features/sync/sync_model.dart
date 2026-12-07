@@ -44,7 +44,8 @@ List<String> _bookmarkNames(List<RemoteRefChange> changes) => <String>[
 ///   and changes nothing else. A stale working copy's refusal shows no toast (the stale notice is that surface).
 /// - **Enable rules:** Fetch while the default fetch remotes are not empty, Push while the repository has a remote;
 ///   both never while the working copy is stale ([GraphViewModel.stale]) or a fetch runs. The remotes are read again
-///   when the graph's layout lands at a new operation, so a remote the CLI adds or removes shows without a reload.
+///   when the graph's layout lands at a new operation, so a remote the CLI adds or removes shows without a reload, and
+///   when the graph loads again after a failure or a stale working copy.
 /// - **Poll** (read-only; 9.24): every [remotePollInterval] of the project's setting, and on [poll] (the app turned
 ///   active), each default fetch remote's `remoteChanges`. The [badge] counts the bookmark changes (tags excluded); a
 ///   failed tick is silent and leaves it; ticks never overlap; nothing polls and no badge shows while the working copy
@@ -73,6 +74,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     this._leaving,
   }) {
     _stale = _graph.stale != null;
+    _graphRefused = _stale || _graph.error != null;
     _op = _graph.layout?.operationId;
     _graph.addListener(_graphChanged);
     _pollChanged?.addListener(_schedule);
@@ -114,6 +116,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   Timer? _timer;
   Duration? _interval;
   var _stale = false;
+
+  /// Whether jj refused the graph's last load (a stale working copy or a failed load), as last seen.
+  var _graphRefused = false;
 
   /// The operation the graph's layout was last at; null before its first layout.
   String? _op;
@@ -440,16 +445,22 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _stale = stale;
       _notify();
     }
+    // jj refused the remotes' reads too: without a read once it accepts them, Fetch and Push stay disabled until the
+    // next operation.
+    final bool refused = stale || _graph.error != null;
+    final bool cleared = _graphRefused && !refused;
+    _graphRefused = refused;
     // An operation can add or remove a remote (`jj git remote add`); the first layout follows the constructor's read.
     // The open sheet stays open beside the graph, so its preview reads again at the new operation, keeping its ticks.
     final String? op = _graph.layout?.operationId;
-    if (op != null && op != _op) {
-      final String? was = _op;
-      _op = op;
-      if (was != null) {
-        unawaited(_loadRemotes());
-        unawaited(_push?.replan());
-      }
+    final String? was = _op;
+    final bool moved = was != null && op != null && op != was;
+    _op = op ?? was;
+    if (cleared || moved) {
+      unawaited(_loadRemotes());
+    }
+    if (moved) {
+      unawaited(_push?.replan());
     }
   }
 

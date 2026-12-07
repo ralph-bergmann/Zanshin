@@ -31,6 +31,12 @@ enum SettingsTarget {
 
   /// The Project tab's Immutable commits page (General while no project is open).
   immutableCommits,
+
+  /// The General tab's Config file page: the user's jj config file.
+  userConfigFile,
+
+  /// The Project tab's Config file page: the repository's jj config file (General while no project is open).
+  projectConfigFile,
 }
 
 /// Provides the [AppWindowActions] to a window's content; the window coordinator places one in each root it builds.

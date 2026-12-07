@@ -67,14 +67,15 @@ Envelope {
   warnings:     [Warning]?     // the call's CLI warnings (Story 9.32), ok OR error
 }
 
-FfiError { code: string; context: string?; hints: [string]?; left_behind: [string]?; revset: RevsetErrorDetail?; }
+FfiError { code: string; context: string?; hints: [string]?; left_behind: [string]?; revset: RevsetErrorDetail?; config_fault: ConfigFault?; }
 Warning { code: string; message: string; }
 ```
 
 **Success:** `ok = true`, `data` holds the concrete payload variant.  
 **Error:** `ok = false`, `error.code` holds the dotted AR-P-4 code, `error.context`
 holds human-readable detail, `error.hints` the CLI's hint lines, `error.left_behind` what a
-failed init or conversion left on disk, `error.revset` a revset error's structured detail. See `docs/rust-error-codes.md` for the full registry.
+failed init or conversion left on disk, `error.revset` a revset error's structured detail,
+`error.config_fault` the setting a config error is about. See `docs/rust-error-codes.md` for the full registry.
 
 ### `FfiError.left_behind` — what a failed init or conversion left on disk (Stories 9.57, 9.58)
 
@@ -156,6 +157,30 @@ verbs keep only `context` + `hints`), so every other error and `PANIC_FALLBACK_E
 bytes. It is sourced from the FFI `CallReport.revset`, which `precondition_envelope` keeps when it
 attaches the verb's report. On the Dart side the thrown `ZanshinFfiException.revsetError`
 (`RevsetErrorDetail?`, `null` when absent) carries it; a counts entry's own exception does too.
+
+### `FfiError.config_fault` — the setting a config error is about
+
+jj's text for a broken template names neither the setting nor its file. A `jj.config_error` from a
+call's start (the pre-verb step every workspace call shares), from `zanshin_graph_topology` or from
+`zanshin_log_defaults` therefore carries a `ConfigFault` beside its verbatim `context` and `hints`,
+when it is about one setting. An error raised later in a verb has only `context` and `hints`.
+
+- `setting` — the dotted name as the file writes it: `templates.op_summary`, `revsets.log`, or
+  `template-aliases.<declaration>`. For a fault inside an alias it is the deepest text that the user
+  set: a user's template that calls a built-in alias wrongly is named, not the alias.
+- `path` — the file that sets it; ABSENT for a value that comes from no file.
+- `scope` — `User` or `Repo` when `path` is the file `zanshin_config_file_read` opens for that scope,
+  so the app can edit it. `Unspecified` for every other file (`conf.d`, the system's, the
+  workspace's, a second `JJ_CONFIG` file).
+- `text_before`, `text_faulty`, `text_after` — a template's text cut around the part jj refuses. A
+  position without a width is widened to one visible character.
+- `reason` — jj's reason for a template in one sentence, without its text or a position.
+
+The last four are ABSENT for a setting that is no template, or no string. The table is **absent** on
+every other error, for a fault in no single setting (a file that is no TOML) and for a value of jj's own
+defaults, so those errors and `PANIC_FALLBACK_ENVELOPE` keep their bytes. On the Dart side the thrown
+`ZanshinFfiException.configFault` (`ConfigFault?`, `null` when absent) carries it, the template's
+fields as `ConfigFault.template`.
 
 ### `warnings` — the CLI's `Warning:` blocks as coded facts (Story 9.32)
 
@@ -320,8 +345,8 @@ is `false` and `new_op_id` is the head from before the call.
 both paths: `templates.op_summary` rendered on it as plain text with jj-cli's operation template
 language and the call's `[template-aliases]`, as the CLI prints it after "Restored to operation: "
 (`cli/src/commands/operation/restore.rs:60-66` @ v0.48.0). It is absent for every other verb. A
-`templates.op_summary` that does not parse refuses the restore before anything is written, the
-pre-verb snapshot included (`jj.config_error`, "Failed to parse template: …"). `MutationResult.op_summary_default` is `true`
+`templates.op_summary` that does not parse refuses the restore at its start, as it refuses every
+workspace call (`jj.config_error`). `MutationResult.op_summary_default` is `true`
 when no config layer but jj's own defaults sets `templates.op_summary`; the text then starts with
 the 12-character short op id. It is `false` when `op_summary` is absent.
 
@@ -2356,7 +2381,7 @@ commit, choose one to target" — the prompt's header — when there are several
 `target`), `jj.stale_selection` (`target` is not a current candidate: re-read the targets),
 `jj.no_working_copy`, `jj.immutable` (editing an immutable target, the root included),
 `jj.config_error` (`ui.movement.edit` not a boolean — read before the flags, so `edit` does not
-avoid it — a `templates.commit_summary` that does not parse, an unresolvable `immutable_heads()`).
+avoid it — an unresolvable `immutable_heads()`).
 Dart: `RepoHandle.moveWorkingCopy(direction:, offset:, edit:, noEdit:, conflict:, target:)` and
 `RepoHandle.movementTargets(...)` → `MovementTargets` with `MovementTarget` entries.
 
@@ -2577,8 +2602,7 @@ resolve at the head as in § Operation verbs (`jj.operation_not_found` / `jj.inv
 - **`zanshin_op_restore`** (`OpRestoreRequest { operation, what }`, `operation` REQUIRED — absent
   is `jj.invalid_input` "operation is required", row 4 of the refusal ladder) → `MutationResult`,
   recorded as `restore to operation <hex>`. Its `op_summary` is the text of the CLI's "Restored to
-  operation: …" line; a `templates.op_summary` that does not parse is `jj.config_error`, before the
-  pre-verb snapshot.
+  operation: …" line.
   **`zanshin_op_revert`** (`OpRevertRequest { operation, what }`, absent `operation` = `@`) →
   `MutationResult`, recorded as `revert operation <hex>`: the operation's parent state is merged
   in three-way against its own, so later work stays and descendants of rewritten commits are

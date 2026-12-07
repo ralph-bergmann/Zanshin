@@ -1822,6 +1822,99 @@ pub fn scenarios() -> Vec<Scenario> {
                 |_| args(&["op", "restore", "@--"]),
             )
         },
+        // The CLI checks three templates at the start of every workspace command
+        // (`cli_util.rs:2121-2150` @ v0.48.0), so the changed file is not recorded.
+        // `hints.rs` compares the texts.
+        Scenario {
+            files: &[("c.txt", "unsnapshotted\n")],
+            user_config: Some("templates.op_summary = 'self.id('\n"),
+            extra: Some(op_chain_read_back),
+            ..simple(
+                "describe_broken_op_summary",
+                |repo, _, s| {
+                    let result = repo.describe(s.change("B"), "B2\n");
+                    zanshin_outcome(repo, &result)
+                },
+                |s| args(&["describe", "-r", &s.change_arg("B"), "-m", "B2"]),
+            )
+        },
+        Scenario {
+            files: &[("c.txt", "unsnapshotted\n")],
+            user_config: Some("templates.commit_summary = 'self.id('\n"),
+            extra: Some(op_chain_read_back),
+            ..simple(
+                "new_broken_commit_summary",
+                |repo, _, s| {
+                    let result = repo.new_change(&[s.change("A")], &[], &[]);
+                    zanshin_outcome(repo, &result)
+                },
+                |s| args(&["new", &s.change_arg("A")]),
+            )
+        },
+        Scenario {
+            files: &[("c.txt", "unsnapshotted\n")],
+            user_config: Some(
+                "[template-aliases]\n'format_short_change_id_with_change_offset(id)' = 'id.change_id().shrt()'\n",
+            ),
+            extra: Some(op_chain_read_back),
+            ..simple(
+                "abandon_broken_change_id_alias",
+                |repo, _, s| {
+                    let result = repo.abandon(&[s.change("B")]);
+                    zanshin_outcome(repo, &result)
+                },
+                |s| args(&["abandon", &s.change_arg("B")]),
+            )
+        },
+        Scenario {
+            files: &[("c.txt", "unsnapshotted\n")],
+            user_config: Some("templates.op_summary = 1\n"),
+            extra: Some(op_chain_read_back),
+            ..simple(
+                "status_wrong_typed_op_summary",
+                |repo, _, _| {
+                    let result = repo.status();
+                    zanshin_outcome(repo, &result)
+                },
+                |_| args(&["status"]),
+            )
+        },
+        Scenario {
+            files: &[("c.txt", "unsnapshotted\n")],
+            user_config: Some("templates.op_summary = 'self.id('\n"),
+            extra: Some(op_chain_read_back),
+            ..simple(
+                "op_integrate_broken_op_summary",
+                |repo, _, _| {
+                    let result = repo.op_integrate("@-");
+                    zanshin_outcome(repo, &result)
+                },
+                |_| args(&["op", "integrate", "@-"]),
+            )
+        },
+        Scenario {
+            init: NO_COLOCATE,
+            setup: STALE_FROM_WS2,
+            files: &[("d.txt", "dirty\n")],
+            user_config: Some("templates.commit_summary = 'self.id('\n"),
+            extra: Some(wc_op_read_back),
+            ..simple("update_stale_broken_commit_summary", update_stale, |_| {
+                args(&["workspace", "update-stale"])
+            })
+        },
+        Scenario {
+            // An operation's `tags()` is deprecated: the verb runs and warns once.
+            user_config: Some("templates.op_summary = 'self.tags()'\n"),
+            extra: Some(op_chain_read_back),
+            ..simple(
+                "describe_diagnosed_op_summary",
+                |repo, _, s| {
+                    let result = repo.describe(s.change("B"), "B2\n");
+                    zanshin_outcome(repo, &result)
+                },
+                |s| args(&["describe", "-r", &s.change_arg("B"), "-m", "B2"]),
+            )
+        },
         Scenario {
             // The restored view is the current one: "Nothing changed." (Story 9.40).
             setup: SOME_DESCRIBES,

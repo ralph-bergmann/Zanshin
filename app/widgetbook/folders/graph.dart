@@ -18,6 +18,7 @@ import 'package:zanshin/src/features/graph/graph_card.dart';
 import 'package:zanshin/src/features/graph/graph_card_menu.dart';
 import 'package:zanshin/src/features/graph/graph_drag.dart';
 import 'package:zanshin/src/features/graph/graph_drop_menu.dart';
+import 'package:zanshin/src/features/graph/graph_error_card.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_menu_id.dart';
@@ -55,6 +56,7 @@ import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/sync_island.dart';
+import 'package:zanshin/src/features/window/app_window_actions.dart' show AppWindowActionsScope;
 import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart'
     show
@@ -65,6 +67,8 @@ import 'package:zanshin_core/zanshin_core.dart'
         BookmarkDropSource,
         Change,
         ChangeActions,
+        ConfigFault,
+        ConfigScope,
         ConflictState,
         Diff,
         DiffWhitespace,
@@ -89,13 +93,16 @@ import 'package:zanshin_core/zanshin_core.dart'
         Signature,
         SkippedPath,
         SquashPlan,
+        TemplateFault,
         UnsignedCommit,
+        ZanshinFfiException,
         ZanshinWarning;
 import 'package:zanshin_settings/zanshin_settings.dart'
     show DiffFileListSetting, DiffLayoutSetting, DiffWhitespaceSetting, FileMask, SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../catalogue_view_model.dart';
+import '../demo_projects_window.dart' show NoWindowActions;
 import '../graph/fake_content.dart';
 import '../graph/fake_graph_search_source.dart';
 import '../graph/fake_graph_source.dart';
@@ -114,11 +121,12 @@ import 'projects.dart' show DemoCapsule;
 /// layout of a pair after the other with a `GraphTransition` (Story 10.20; slow it with the TimeDilation addon).
 /// "Card / States" shows one commit card per state (Story 10.3); "Peek / Open" the commit callout and "@ pill /
 /// Directions" the pill (Story 10.6); "Stale notice / Variants" the notice with its action, busy, and with Copy (Story
-/// 10.5), then the graph's out-of-date notice for a failed watcher, plain and busy. "Floating shell / Controls" hosts
-/// the graph's top-bar controls in the floating shell (Story 10.7) and the inspector of the selection, a mutable change
-/// selected when it opens (Story 10.8). "Minimap / Recording" shows the minimap in the floating shell over the
-/// view-model demo's graph (Story 10.16). "Drop menu / Open" and "Inspector diff / Hunk selection" hold the drag's menu
-/// and a partly picked file still for a look (Stories 10.10, 10.26).
+/// 10.5), then the graph's out-of-date notice for a failed watcher, plain and busy. "Load error / Variants" shows the
+/// error card per kind of failure, "Load error / Over the graph" the card over the dimmed graph. "Floating shell /
+/// Controls" hosts the graph's top-bar controls in the floating shell and the inspector of the selection, a mutable
+/// change selected when it opens. "Minimap / Recording" shows the minimap in the floating shell over the view-model
+/// demo's graph. "Drop menu / Open" and "Inspector diff / Hunk selection" hold the drag's menu and a partly picked file
+/// still for a look.
 final graphFolder = WidgetbookFolder(
   name: 'Graph',
   children: <WidgetbookNode>[
@@ -471,6 +479,16 @@ final graphFolder = WidgetbookFolder(
     WidgetbookComponent(
       name: 'Stale notice',
       useCases: <WidgetbookUseCase>[WidgetbookUseCase(name: 'Variants', builder: (context) => const _StaleNotices())],
+    ),
+    WidgetbookComponent(
+      name: 'Load error',
+      useCases: <WidgetbookUseCase>[
+        WidgetbookUseCase(name: 'Variants', builder: (context) => const _LoadErrors()),
+        WidgetbookUseCase(
+          name: 'Over the graph',
+          builder: (context) => _LoadErrorDemo(viewModelFactory: catalogueViewModelFactory(_LoadErrorDemoModel.new)),
+        ),
+      ],
     ),
     WidgetbookComponent(
       name: 'Toast',
@@ -3526,5 +3544,155 @@ class _StaleNotices extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// jj's refusal for a broken `templates.op_summary` in the user's config, as the worker sends it.
+const _brokenTemplate = ZanshinFfiException.withReport(
+  'jj.config_error',
+  "Failed to parse template: Method `frst_line` doesn't exist for type `String`",
+  precondition: null,
+  warnings: <ZanshinWarning>[],
+  hints: <String>['Did you mean `first_line`?'],
+  configFault: ConfigFault(
+    setting: 'templates.op_summary',
+    path: '/Users/ralph/.config/jj/config.toml',
+    scope: ConfigScope.user,
+    template: TemplateFault(
+      before: 'separate(" ", id.short(), description.',
+      faulty: 'frst_line',
+      after: '())',
+      reason: "Method `frst_line` doesn't exist for type `String`",
+    ),
+  ),
+);
+
+/// The error card for a broken template, one in a file Zanshin does not edit, another broken setting, a failure without
+/// a setting, and the card with little room.
+class _LoadErrors extends StatelessWidget {
+  const _LoadErrors();
+
+  static const _errors = <ZanshinFfiException>[
+    _brokenTemplate,
+    ZanshinFfiException.withReport(
+      'jj.config_error',
+      'Failed to parse template: Syntax error: expected <template>',
+      precondition: null,
+      warnings: <ZanshinWarning>[],
+      configFault: ConfigFault(
+        setting: 'templates.commit_summary',
+        path: '/etc/jj/config.toml',
+        template: TemplateFault(
+          before: 'description +',
+          faulty: '+',
+          after: '',
+          reason: 'Syntax error: expected <template>',
+        ),
+      ),
+    ),
+    ZanshinFfiException.withReport(
+      'jj.config_error',
+      'Invalid type or value for revsets.log\ninvalid type: integer `3`, expected a string',
+      precondition: null,
+      warnings: <ZanshinWarning>[],
+      configFault: ConfigFault(
+        setting: 'revsets.log',
+        path: '/Users/ralph/.config/jj/config.toml',
+        scope: ConfigScope.user,
+      ),
+    ),
+    ZanshinFfiException.withReport(
+      'jj.backend_error',
+      'Object 1f3a9c27d04be86512aa of type commit not found',
+      precondition: null,
+      warnings: <ZanshinWarning>[],
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: <Widget>[
+      const ZsCanvas(),
+      SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Wrap(
+          spacing: 24,
+          runSpacing: 24,
+          children: <Widget>[
+            for (final ZanshinFfiException error in _errors)
+              GraphErrorCard(
+                error: error,
+                onRetry: () {},
+                onOpenConfigFile: error.configFault?.scope == null ? null : () {},
+              ),
+            // As wide as in the smallest window with the inspector open, and too low: the message scrolls between the
+            // title and the buttons.
+            SizedBox(
+              width: 296,
+              height: 240,
+              child: GraphErrorCard(error: _brokenTemplate, onRetry: () {}, onOpenConfigFile: () {}),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// The floating shell after its graph loaded once and then failed: the card over the dimmed graph and minimap. Retry
+/// loads the graph.
+class _LoadErrorDemo extends StatelessWidget {
+  const _LoadErrorDemo({required this.viewModelFactory});
+
+  final ViewModelFactory<_LoadErrorDemoModel> viewModelFactory;
+
+  @override
+  Widget build(BuildContext context) => viewModelFactory(
+    builder: (context, demo, _) => AppWindowActionsScope(
+      actions: const NoWindowActions(),
+      child: FloatingShell(
+        controller: demo.shell,
+        canvas: const ZsCanvas(),
+        graph: GraphView(model: demo.graph),
+        minimap: GraphMinimap(model: demo.graph),
+        atPill: GraphAtPill(model: demo.graph),
+      ),
+    ),
+  );
+}
+
+/// [_LoadErrorDemo]'s shell and graph: the second load fails.
+class _LoadErrorDemoModel extends ChangeNotifier {
+  _LoadErrorDemoModel() {
+    final int now = recordedNowMs('design-default');
+    graph
+      ..addListener(_failOnce)
+      ..init(FakeGraphSource(_layout), clock: () => DateTime.fromMillisecondsSinceEpoch(now));
+  }
+
+  /// The demo's shell.
+  final shell = ShellController();
+
+  /// The demo's graph.
+  final graph = GraphViewModel();
+  var _loads = 0;
+
+  @override
+  void dispose() {
+    graph.dispose();
+    shell.dispose();
+    super.dispose();
+  }
+
+  RecordedGraphLayout _layout(GraphRequest request) =>
+      ++_loads == 2 ? throw _brokenTemplate : requestedLayout('design-default', request);
+
+  void _failOnce() {
+    if (graph.layout != null) {
+      graph
+        ..removeListener(_failOnce)
+        ..reload();
+    }
   }
 }

@@ -382,6 +382,24 @@ void main() {
     expect((rig.model.stale, rig.model.error?.code), (false, 'ffi.unknown'));
   });
 
+  test('a read refused with the graph runs again once the graph loads, at the same operation', () async {
+    final BookmarkRig rig = await _rig(_rows());
+    const broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
+    rig.source.error = broken;
+    rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op2');
+    rig.graph.reload();
+    await pumpEventQueue();
+    rig.graphSource.respond = (_) => throw broken;
+    rig.graph.reload();
+    await pumpEventQueue();
+    expect((rig.model.error, rig.graph.error), (broken, broken));
+    rig.source.error = null;
+    rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op2');
+    rig.graph.retry();
+    await pumpEventQueue();
+    expect((rig.model.error, rig.graph.error), (null, null));
+  });
+
   test('another failure keeps the rows with the error; the next operation retries', () async {
     final BookmarkRig rig = await _rig(_rows());
     rig.source.error = const ZanshinFfiException('jj.io_error', 'disk');

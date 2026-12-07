@@ -19,6 +19,7 @@ import 'package:zanshin/src/features/graph/graph_shown_view.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/graph/graph_viewport.dart' show GraphReveal;
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/shell/calm_controller.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
@@ -456,6 +457,39 @@ void main() {
       expect(rig.model.reveal?.key, 'hid1');
       expect(rig.search.view, const GraphAllView());
     });
+
+    for (final (String what, String key) in <(String, String)>[('shown', 'k2'), ('hidden', 'hid1')]) {
+      _testWidgets('while a failed load stands a pick of a $what change changes nothing', (tester) async {
+        final _Rig rig = await _start(tester);
+        rig.searchSource.find = (expression, limit) => FoundChanges(
+          entries: <FoundChange>[
+            if (expression == 'hid1')
+              const FoundChange(commitId: 'chid1', changeId: 'hid1', commitPrefixLen: 2, changePrefixLen: 3),
+          ],
+          truncated: false,
+          warnings: const <ZanshinWarning>[],
+        );
+        rig.model.select('k1');
+        await tester.tap(_field());
+        await _type(tester, 'c: $key');
+        expect(_rows(tester), isNotEmpty);
+        rig.source.respond = (_) => throw const ZanshinFfiException('jj.config_error', 'broken');
+        rig.model.reload();
+        await tester.pump();
+        await tester.pump();
+        expect(rig.model.error, isNotNull);
+        final int requests = rig.source.requests.length;
+        final GraphReveal? reveal = rig.model.reveal;
+        await _key(tester, LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(
+          (rig.model.selected, rig.model.reveal, rig.model.pulse.value, rig.source.requests.length),
+          ('k1', reveal, null, requests),
+        );
+        expect(rig.search.view, GraphShownView.defaultSearch);
+        expect(rig.store.loadRecent(), isEmpty);
+      });
+    }
 
     _testWidgets('an ambiguous prefix is jj\'s refusal row; Enter does nothing', (tester) async {
       final _Rig rig = await _start(tester);
@@ -1015,6 +1049,22 @@ void main() {
       await tester.tap(id('graph-search-track-0'));
       await tester.pump();
       expect(rig.actions.ran.single.command, 'jj tag track v1.5.0@origin');
+    });
+
+    _testWidgets('while a failed load stands the buttons are disabled and name it', (tester) async {
+      final _Rig rig = await _start(tester);
+      rig.searchSource.bookmarkList = features;
+      await tester.tap(_field());
+      await tester.pump();
+      await _type(tester, 'b:feat');
+      rig.source.respond = (_) => throw const ZanshinFfiException('jj.config_error', 'broken');
+      rig.model.reload();
+      await tester.pump();
+      await tester.pump();
+      final ZsIconButton add = tester.widget(
+        find.ancestor(of: id('graph-search-new-0'), matching: find.byType(ZsIconButton)),
+      );
+      expect((add.onPressed, add.disabledReason), (null, 'The graph could not be loaded'));
     });
 
     _testWidgets('while an action runs the buttons are disabled with the reason and ⌘↩ runs nothing', (tester) async {

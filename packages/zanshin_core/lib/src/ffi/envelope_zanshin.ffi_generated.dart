@@ -2606,6 +2606,9 @@ class _PayloadTypeIdReader extends fb.Reader<PayloadTypeId> {
 ///  `jj.revset_resolution_error` from `zanshin_graph_topology`, `zanshin_revset_counts` (per count)
 ///  and `zanshin_find_changes` — see `RevsetErrorDetail`. Absent = none: every other error, and
 ///  those codes from every other symbol, write no field.
+///
+///  config_fault: the setting a `jj.config_error` is about — see `ConfigFault`. Absent = none: the
+///  error is about no single setting (a file that is no TOML), or about a value of jj's own defaults.
 class FfiError {
   FfiError._(this._bc, this._bcOffset);
   factory FfiError(List<int> bytes) {
@@ -2623,10 +2626,11 @@ class FfiError {
   List<String>? get hints => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 8);
   List<String>? get leftBehind => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 10);
   RevsetErrorDetail? get revset => RevsetErrorDetail.reader.vTableGetNullable(_bc, _bcOffset, 12);
+  ConfigFault? get configFault => ConfigFault.reader.vTableGetNullable(_bc, _bcOffset, 14);
 
   @override
   String toString() {
-    return 'FfiError{code: ${code}, context: ${context}, hints: ${hints}, leftBehind: ${leftBehind}, revset: ${revset}}';
+    return 'FfiError{code: ${code}, context: ${context}, hints: ${hints}, leftBehind: ${leftBehind}, revset: ${revset}, configFault: ${configFault}}';
   }
 }
 
@@ -2643,7 +2647,7 @@ class FfiErrorBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(5);
+    fbBuilder.startTable(6);
   }
 
   int addCodeOffset(int? offset) {
@@ -2671,6 +2675,11 @@ class FfiErrorBuilder {
     return fbBuilder.offset;
   }
 
+  int addConfigFaultOffset(int? offset) {
+    fbBuilder.addOffset(5, offset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -2682,6 +2691,7 @@ class FfiErrorObjectBuilder extends fb.ObjectBuilder {
   final List<String>? _hints;
   final List<String>? _leftBehind;
   final RevsetErrorDetailObjectBuilder? _revset;
+  final ConfigFaultObjectBuilder? _configFault;
 
   FfiErrorObjectBuilder({
     String? code,
@@ -2689,11 +2699,13 @@ class FfiErrorObjectBuilder extends fb.ObjectBuilder {
     List<String>? hints,
     List<String>? leftBehind,
     RevsetErrorDetailObjectBuilder? revset,
+    ConfigFaultObjectBuilder? configFault,
   }) : _code = code,
        _context = context,
        _hints = hints,
        _leftBehind = leftBehind,
-       _revset = revset;
+       _revset = revset,
+       _configFault = configFault;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -2705,12 +2717,14 @@ class FfiErrorObjectBuilder extends fb.ObjectBuilder {
         ? null
         : fbBuilder.writeList(_leftBehind!.map(fbBuilder.writeString).toList());
     final int? revsetOffset = _revset?.getOrCreateOffset(fbBuilder);
-    fbBuilder.startTable(5);
+    final int? configFaultOffset = _configFault?.getOrCreateOffset(fbBuilder);
+    fbBuilder.startTable(6);
     fbBuilder.addOffset(0, codeOffset);
     fbBuilder.addOffset(1, contextOffset);
     fbBuilder.addOffset(2, hintsOffset);
     fbBuilder.addOffset(3, leftBehindOffset);
     fbBuilder.addOffset(4, revsetOffset);
+    fbBuilder.addOffset(5, configFaultOffset);
     return fbBuilder.endTable();
   }
 
@@ -10690,6 +10704,156 @@ class WorkspaceRenameRequestObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.startTable(2);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, newNameOffset);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  The setting a `jj.config_error` is about and the file that sets it (`FfiError.config_fault`), so
+///  the UI can lead there: jj's own text often names neither.
+///
+///    setting      the dotted name as the file writes it: `templates.op_summary`, or
+///                 `template-aliases.<declaration>`
+///    path         the file that sets it; ABSENT for a value that comes from no file
+///    scope        `User` or `Repo` when `path` is the file `zanshin_config_file_read` opens for that
+///                 scope, so the app can edit it; `Unspecified` for every other file
+///    text_before, text_faulty, text_after
+///                 a template's text cut around the part jj refuses. All ABSENT for a setting that is
+///                 no template, or no string. Three strings, because a byte offset is no offset in a
+///                 Dart string
+///    reason       jj's reason for a template in one sentence, without its text or a position; ABSENT
+///                 with the three
+class ConfigFault {
+  ConfigFault._(this._bc, this._bcOffset);
+  factory ConfigFault(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<ConfigFault> reader = _ConfigFaultReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  String? get setting => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 4);
+  String? get path => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 6);
+  ConfigScope get scope => ConfigScope.fromValue(const fb.Int8Reader().vTableGet(_bc, _bcOffset, 8, 0));
+  String? get textBefore => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 10);
+  String? get textFaulty => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 12);
+  String? get textAfter => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 14);
+  String? get reason => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 16);
+
+  @override
+  String toString() {
+    return 'ConfigFault{setting: ${setting}, path: ${path}, scope: ${scope}, textBefore: ${textBefore}, textFaulty: ${textFaulty}, textAfter: ${textAfter}, reason: ${reason}}';
+  }
+}
+
+class _ConfigFaultReader extends fb.TableReader<ConfigFault> {
+  const _ConfigFaultReader();
+
+  @override
+  ConfigFault createObject(fb.BufferContext bc, int offset) => ConfigFault._(bc, offset);
+}
+
+class ConfigFaultBuilder {
+  ConfigFaultBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(7);
+  }
+
+  int addSettingOffset(int? offset) {
+    fbBuilder.addOffset(0, offset);
+    return fbBuilder.offset;
+  }
+
+  int addPathOffset(int? offset) {
+    fbBuilder.addOffset(1, offset);
+    return fbBuilder.offset;
+  }
+
+  int addScope(ConfigScope? scope) {
+    fbBuilder.addInt8(2, scope?.value);
+    return fbBuilder.offset;
+  }
+
+  int addTextBeforeOffset(int? offset) {
+    fbBuilder.addOffset(3, offset);
+    return fbBuilder.offset;
+  }
+
+  int addTextFaultyOffset(int? offset) {
+    fbBuilder.addOffset(4, offset);
+    return fbBuilder.offset;
+  }
+
+  int addTextAfterOffset(int? offset) {
+    fbBuilder.addOffset(5, offset);
+    return fbBuilder.offset;
+  }
+
+  int addReasonOffset(int? offset) {
+    fbBuilder.addOffset(6, offset);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class ConfigFaultObjectBuilder extends fb.ObjectBuilder {
+  final String? _setting;
+  final String? _path;
+  final ConfigScope? _scope;
+  final String? _textBefore;
+  final String? _textFaulty;
+  final String? _textAfter;
+  final String? _reason;
+
+  ConfigFaultObjectBuilder({
+    String? setting,
+    String? path,
+    ConfigScope? scope,
+    String? textBefore,
+    String? textFaulty,
+    String? textAfter,
+    String? reason,
+  }) : _setting = setting,
+       _path = path,
+       _scope = scope,
+       _textBefore = textBefore,
+       _textFaulty = textFaulty,
+       _textAfter = textAfter,
+       _reason = reason;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? settingOffset = _setting == null ? null : fbBuilder.writeString(_setting!);
+    final int? pathOffset = _path == null ? null : fbBuilder.writeString(_path!);
+    final int? textBeforeOffset = _textBefore == null ? null : fbBuilder.writeString(_textBefore!);
+    final int? textFaultyOffset = _textFaulty == null ? null : fbBuilder.writeString(_textFaulty!);
+    final int? textAfterOffset = _textAfter == null ? null : fbBuilder.writeString(_textAfter!);
+    final int? reasonOffset = _reason == null ? null : fbBuilder.writeString(_reason!);
+    fbBuilder.startTable(7);
+    fbBuilder.addOffset(0, settingOffset);
+    fbBuilder.addOffset(1, pathOffset);
+    fbBuilder.addInt8(2, _scope?.value);
+    fbBuilder.addOffset(3, textBeforeOffset);
+    fbBuilder.addOffset(4, textFaultyOffset);
+    fbBuilder.addOffset(5, textAfterOffset);
+    fbBuilder.addOffset(6, reasonOffset);
     return fbBuilder.endTable();
   }
 

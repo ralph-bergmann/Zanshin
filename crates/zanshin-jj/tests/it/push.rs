@@ -13,9 +13,9 @@ use std::process::Command;
 
 use tempfile::TempDir;
 use zanshin_jj::{
-    ChangeId, CloneOptions, GitPushArgs, GitPushOutcome, MutateError, ProgressEvent, PushActionKind, PushFailureKind,
-    PushPath, PushRef, PushRefKind, PushRefName, PushRefStatus, PushRefusalKind, PushRejectReason, PushUntracked, Repo,
-    WarningKind,
+    ChangeId, CloneOptions, GitPushArgs, GitPushOutcome, MutateError, PreconditionError, ProgressEvent, PushActionKind,
+    PushFailureKind, PushPath, PushRef, PushRefKind, PushRefName, PushRefStatus, PushRefusalKind, PushRejectReason,
+    PushUntracked, Repo, WarningKind,
 };
 
 /// Runs `git` in `dir`; panics on a non-zero exit. Fixture setup only.
@@ -2043,14 +2043,21 @@ fn the_rejected_commit_hint_renders_the_commit_summary_template() {
     assert_eq!(rejection.reason_kinds, [PushRejectReason::NoDescription]);
 }
 
-/// An unparsable `templates.commit_summary` refuses a push whose rejection hint would render it —
-/// real run and dry run alike — as `Config`, writing nothing (the CLI refuses such a template at
-/// start-up).
+/// An unparsable `templates.commit_summary` refuses the push at start-up — real run and dry run
+/// alike — and writes nothing.
 #[test]
 fn a_broken_commit_summary_template_refuses_the_push() {
     let mut w = world();
     w.add_repo_config("[templates]\ncommit_summary = 'nope('\n");
-    let before = w.head_op();
+    // The op log is refused too, so the operation heads are read from the disk.
+    let heads_dir = w.root.join(".jj/repo/op_heads/heads");
+    let heads = || {
+        fs::read_dir(&heads_dir)
+            .expect("op heads")
+            .map(|entry| entry.expect("op head").file_name())
+            .collect::<Vec<_>>()
+    };
+    let before = heads();
     for dry_run in [false, true] {
         let err = w
             .push(&GitPushArgs {
@@ -2060,10 +2067,11 @@ fn a_broken_commit_summary_template_refuses_the_push() {
             })
             .expect_err("the summary template does not parse");
         assert!(
-            matches!(&err, MutateError::Config { reason, .. } if reason.starts_with("Failed to parse template: ")),
+            matches!(&err, MutateError::Precondition(PreconditionError::Config { reason, .. })
+                if reason.starts_with("Failed to parse template: ")),
             "dry run {dry_run}: {err:?}"
         );
-        assert_eq!(w.head_op(), before, "dry run {dry_run}: nothing written");
+        assert_eq!(heads(), before, "dry run {dry_run}: nothing written");
     }
 }
 

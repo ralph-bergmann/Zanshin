@@ -520,7 +520,7 @@ fn maybe_snapshot(
 /// fails the conversion.
 fn precondition_error(e: crate::PreconditionError) -> RepoError {
     match e {
-        crate::PreconditionError::Config { reason, hints } => RepoError::Config { reason, hints },
+        crate::PreconditionError::Config { reason, hints, .. } => RepoError::Config { reason, hints },
         other => RepoError::ConvertFailed {
             reason: other.to_string(),
         },
@@ -888,7 +888,7 @@ mod tests {
     #[test]
     fn precondition_failures_map_onto_the_repo_error_taxonomy() {
         assert!(matches!(
-            precondition_error(crate::PreconditionError::Config { reason: "k".to_owned(), hints: vec!["h".to_owned()] }),
+            precondition_error(crate::PreconditionError::Config { reason: "k".to_owned(), hints: vec!["h".to_owned()], fault: None }),
             RepoError::Config { reason, hints } if reason == "k" && hints == ["h"]
         ));
         assert!(matches!(

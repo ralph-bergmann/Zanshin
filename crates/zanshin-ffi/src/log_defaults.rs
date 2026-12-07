@@ -12,22 +12,11 @@
 
 use flatbuffers::FlatBufferBuilder;
 use tracing::debug;
-use zanshin_jj::{ConfigError, LogDefaults};
+use zanshin_jj::LogDefaults;
 
-use crate::envelope::{catch, finish_envelope, session_from_handle, FfiErrorObj, JJ_CONFIG_ERROR};
+use crate::envelope::{catch, finish_envelope, map_config_err, session_from_handle};
 use crate::fbs;
 use crate::ffi_strings::{vec_into_token, ZanshinBuf};
-
-fn map_config_err(e: ConfigError) -> FfiErrorObj {
-    match e {
-        ConfigError::Load { reason, hints } => FfiErrorObj {
-            report: None,
-            hints,
-            code: JJ_CONFIG_ERROR.to_owned(),
-            context: Some(reason),
-        },
-    }
-}
 
 /// Serialise a `LogDefaults` into a finished `Envelope<LogDefaults>` buffer.
 ///
@@ -143,6 +132,7 @@ mod tests {
         let obj = map_config_err(ConfigError::Load {
             reason: "/r/.jj/repo/config.toml: bad TOML".to_owned(),
             hints: vec!["Check the config file: /r/.jj/repo/config.toml".to_owned()],
+            fault: None,
         });
         assert_eq!(obj.code, JJ_CONFIG_ERROR);
         assert_eq!(obj.context.as_deref(), Some("/r/.jj/repo/config.toml: bad TOML"));

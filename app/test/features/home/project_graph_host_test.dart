@@ -442,6 +442,31 @@ void main() {
     expect(one.bookmarks.rows.singleWhere((row) => row.display == 'v1').tag?.changeId, 'k0');
   });
 
+  testWidgets("the Undo Timeline reads again when the scope's graph loads after a failed load", (tester) async {
+    final source = ScriptedGraphSource()..respond = (_) => throw const ZanshinFfiException('jj.config_error');
+    final TestComponent component = await testComponent(
+      tester,
+      testModule: TestModule(graphSources: (_) => source),
+    );
+    final toasts = ShellToasts();
+    addTearDown(toasts.dispose);
+    final ProjectScope one = component.projectScopes
+        .create((await tester.runAsync(() => FakeProjectRepos().open('/r/one')))!, '/r/one', toasts)
+        .scope;
+    addTearDown(one.dispose);
+    await tester.runAsync(pumpEventQueue);
+    await tester.pump();
+    expect((one.model.error?.code, one.undoTimeline.loading), ('jj.config_error', false));
+    var reads = 0;
+    one.undoTimeline.addListener(() => reads += one.undoTimeline.loading ? 1 : 0);
+
+    source.respond = (_) => keysLayout(<String>['a'], at: 'a');
+    one.model.retry();
+    await tester.runAsync(pumpEventQueue);
+    await tester.pump();
+    expect((one.model.error, reads), (null, 1));
+  });
+
   testWidgets('a jj config write reaches the inspector once, until the scope is disposed (Story 5.12)', (tester) async {
     final source = ScriptedGraphSource()..respond = (_) => keysLayout(<String>['a'], at: 'a');
     final env = _CountingEnvironment();

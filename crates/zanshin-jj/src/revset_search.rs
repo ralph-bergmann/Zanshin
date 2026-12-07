@@ -321,10 +321,11 @@ mod tests {
         let config = ConfigError::Load {
             reason: "bad".to_owned(),
             hints: vec!["h".to_owned()],
+            fault: None,
         };
         assert!(matches!(
             call_level(RevsetError::Config(config)),
-            RevsetSearchError::Config(ConfigError::Load { reason, hints }) if reason == "bad" && hints == ["h"]
+            RevsetSearchError::Config(ConfigError::Load { reason, hints, .. }) if reason == "bad" && hints == ["h"]
         ));
         assert!(matches!(
             call_level(RevsetError::JjLibError("boom".to_owned())),
@@ -333,6 +334,7 @@ mod tests {
         let precondition = RevsetError::Precondition(PreconditionError::Config {
             reason: "c".to_owned(),
             hints: Vec::new(),
+            fault: None,
         });
         let text = precondition.to_string();
         assert!(matches!(call_level(precondition), RevsetSearchError::Backend(reason) if reason == text));

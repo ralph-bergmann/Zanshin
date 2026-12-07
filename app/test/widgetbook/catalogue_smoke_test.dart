@@ -100,6 +100,8 @@ void main() {
           'graph/peek/open',
           'graph/@-pill/directions',
           'graph/stale-notice/variants',
+          'graph/load-error/variants',
+          'graph/load-error/over-the-graph',
           'graph/floating-shell/controls',
           'undo-timeline/undo-timeline/preview',
           'undo-timeline/undo-timeline/panel',

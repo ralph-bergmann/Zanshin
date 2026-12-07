@@ -149,7 +149,8 @@ final class InspectorPicksCleared {
 ///
 /// - **Fetch.** On every change of the selected key or the layout's operation it reads `show` (the commit id) and,
 ///   for a mutable change, `changeActions`; a reply for an older key or operation is dropped. A refusal is kept as
-///   [error]. While the working copy is stale nothing is read (jj refuses).
+///   [error]; it and a refused file diff are read again once when the graph loads after a failed load. While the
+///   working copy is stale nothing is read (jj refuses).
 /// - **Drafts** live per change key for the session; the form's open state too while the draft differs from the
 ///   description, so a draft survives a selection change and comes back open — an untouched form closes. [save]
 ///   joins the fields as the CLI's `-m` paragraphs and runs `jj describe` through the graph's runner — nothing when
@@ -319,6 +320,7 @@ class InspectorViewModel extends ChangeNotifier {
   String? _key;
   String? _op;
   var _stale = false;
+  var _graphFailed = false;
   var _serial = 0;
   ShowEntry? _entry;
   ChangeActions? _actions;
@@ -1835,7 +1837,11 @@ class InspectorViewModel extends ChangeNotifier {
     final int? node = key == null ? null : layout?.indexOfKey(key);
     final String? op = layout?.operationId;
     final stale = graph.stale != null;
-    if (key == _key && op == _op && stale == _stale) {
+    final failed = graph.error != null;
+    // jj refused these reads with the graph's load, and a repair writes no operation.
+    final bool refusedReads = _graphFailed && !failed && (_error != null || _focusError != null);
+    _graphFailed = failed;
+    if (key == _key && op == _op && stale == _stale && !refusedReads) {
       return;
     }
     if (key != _key) {
@@ -2048,6 +2054,8 @@ class _GraphInspectorState extends State<GraphInspector> {
 /// Why the graph's actions are disabled (the inspector's, the card menu's), or null when they may run.
 String? graphBlockedReason(AppLocalizations strings, GraphViewModel graph) => graph.stale != null
     ? strings.staleTitle
+    : graph.error != null
+    ? strings.graphLoadFailed
     : !graph.actionsEnabled
     ? strings.inspectorBusy
     : null;
@@ -3116,7 +3124,13 @@ class _Title extends StatelessWidget {
         ),
       );
     }
-    final String? reason = model.graph.stale != null ? strings.staleTitle : null;
+    // Not graphBlockedReason: while an action runs the form may open, only its Save waits.
+    final GraphViewModel graph = model.graph;
+    final String? reason = graph.stale != null
+        ? strings.staleTitle
+        : graph.error != null
+        ? strings.graphLoadFailed
+        : null;
     return Padding(
       padding: margin,
       child: _EditableTitle(

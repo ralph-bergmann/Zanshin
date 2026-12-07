@@ -216,6 +216,10 @@ void main() {
       await tester.pump();
       expect(_buttonOf(tester, 'undo-timeline-undo').disabledReason, strings.undoTimelineBusy);
       expect(actions.undone, oneUndo);
+
+      actions.error = const ZanshinFfiException('jj.config_error', 'broken');
+      await tester.pump();
+      expect(_buttonOf(tester, 'undo-timeline-undo').disabledReason, strings.graphLoadFailed);
     });
   });
 

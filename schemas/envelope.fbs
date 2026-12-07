@@ -44,12 +44,16 @@ namespace zanshin.ffi;
 /// `jj.revset_resolution_error` from `zanshin_graph_topology`, `zanshin_revset_counts` (per count)
 /// and `zanshin_find_changes` — see `RevsetErrorDetail`. Absent = none: every other error, and
 /// those codes from every other symbol, write no field.
+///
+/// config_fault: the setting a `jj.config_error` is about — see `ConfigFault`. Absent = none: the
+/// error is about no single setting (a file that is no TOML), or about a value of jj's own defaults.
 table FfiError {
   code: string;
   context: string;
   hints: [string];
   left_behind: [string];
   revset: RevsetErrorDetail;
+  config_fault: ConfigFault;
 }
 
 /// Which jj-lib revset failure a `RevsetErrorDetail` describes (Story 9.25): jj-lib's
@@ -1422,6 +1426,30 @@ table WorkspaceRenameRequest {
 /// and is refused (`jj.invalid_input`) wherever a scope is required.
 /// Member order IS the wire value — APPEND only.
 enum ConfigScope : byte { Unspecified, User, Repo, Workspace }
+
+/// The setting a `jj.config_error` is about and the file that sets it (`FfiError.config_fault`), so
+/// the UI can lead there: jj's own text often names neither.
+///
+///   setting      the dotted name as the file writes it: `templates.op_summary`, or
+///                `template-aliases.<declaration>`
+///   path         the file that sets it; ABSENT for a value that comes from no file
+///   scope        `User` or `Repo` when `path` is the file `zanshin_config_file_read` opens for that
+///                scope, so the app can edit it; `Unspecified` for every other file
+///   text_before, text_faulty, text_after
+///                a template's text cut around the part jj refuses. All ABSENT for a setting that is
+///                no template, or no string. Three strings, because a byte offset is no offset in a
+///                Dart string
+///   reason       jj's reason for a template in one sentence, without its text or a position; ABSENT
+///                with the three
+table ConfigFault {
+  setting: string;
+  path: string;
+  scope: ConfigScope;
+  text_before: string;
+  text_faulty: string;
+  text_after: string;
+  reason: string;
+}
 
 /// Arguments of `zanshin_config_list` — `jj config list [NAME] [--user|--repo|--workspace]
 /// [--include-defaults] [--include-overridden]`. `name` ABSENT lists everything; `scope`

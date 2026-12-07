@@ -276,11 +276,22 @@
   "panelClose": "Close",
   "@panelClose": {"description": "Button that closes the pinned panel."},
 
-  "graphLoadFailed": "The graph could not be loaded ({code}).",
-  "@graphLoadFailed": {
-    "description": "Caption when the commit graph failed to load; code is the error code.",
-    "placeholders": {"code": {"type": "String", "example": "jj.io"}}
+  "graphLoadFailed": "The graph could not be loaded",
+  "@graphLoadFailed": {"description": "Title of the error card when the commit graph failed to load; also why actions are disabled meanwhile."},
+  "graphSettingBroken": "A setting in your jj config is broken",
+  "@graphSettingBroken": {"description": "Title of the error card when jj cannot read a template in its config; jj and config are jj's terms."},
+  "graphTemplateFault": "jj can't read {setting}, so it refuses every command in this repository. Your changes are safe.",
+  "@graphTemplateFault": {
+    "description": "Error card: what a broken template means; setting is the name of the jj setting.",
+    "placeholders": {"setting": {"type": "String", "example": "templates.op_summary"}}
   },
+  "graphSettingFault": "jj can't use the setting {setting}.",
+  "@graphSettingFault": {
+    "description": "Error card: the setting that made the graph's load fail; setting is the name of the jj setting.",
+    "placeholders": {"setting": {"type": "String", "example": "revsets.log"}}
+  },
+  "graphOpenConfigFile": "Open config file",
+  "@graphOpenConfigFile": {"description": "Error card's button: opens the jj config file that holds the broken setting, in Settings."},
   "graphReloadTooltip": "Reads the project and the graph again; your changes stay as they are.",
   "@graphReloadTooltip": {"description": "Tooltip of the top bar's Reload button (the View menu's Reload), shown beside its shortcut ⌘R."},
   "graphRetry": "Retry",

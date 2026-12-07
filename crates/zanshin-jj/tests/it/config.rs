@@ -214,7 +214,7 @@ fn a_malformed_config_file_is_a_config_error_naming_the_file() {
     let repo = Repo::open(&fx.path).unwrap();
 
     write_repo_config(&fx.path, "not = = toml");
-    let ConfigError::Load { reason, hints } = repo.log_defaults().expect_err("malformed TOML must hard-error");
+    let ConfigError::Load { reason, hints, .. } = repo.log_defaults().expect_err("malformed TOML must hard-error");
     assert!(
         reason.starts_with("Configuration cannot be parsed as TOML document\nCaused by: TOML parse error"),
         "the CLI's text, got: {reason}"

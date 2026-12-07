@@ -209,7 +209,7 @@ impl LogParse {
     ) -> Result<Self, RevsetError> {
         let config = crate::config::load(repo)?;
         let parse_config = revset_config(&config, sink)?;
-        let immutable = immutable_expression(repo.workspace(), &parse_config, sink)?;
+        let immutable = immutable_expression(repo.workspace(), &parse_config, &config, sink)?;
         // The effective `revsets.short-prefixes` text is the one the start-up environment parsed
         // (`jj log` prints its diagnostics once): its parse here records under the same once-per-
         // call load. A caller-supplied override that differs warns on its own.

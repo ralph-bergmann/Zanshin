@@ -18,6 +18,7 @@ import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
 import 'graph_actions.dart' show GraphAction, GraphNew, jjLogCommand;
 import 'graph_card.dart' show graphAuthorShort, graphRelativeDate;
+import 'graph_inspector.dart' show graphBlockedReason;
 import 'graph_search_controller.dart';
 import 'graph_search_highlight.dart';
 import 'graph_search_index.dart';
@@ -1933,7 +1934,7 @@ class _MoreRowContent extends StatelessWidget {
 }
 
 /// A ref row's buttons: Track on an untracked remote ref, then New change here; each tooltip carries its command, and
-/// while an action runs both are disabled with the reason. The row shows them only with either action.
+/// while nothing can run both are disabled with the reason. The row shows them only with either action.
 class _RefButtons extends StatelessWidget {
   const _RefButtons({required this.field, required this.row, required this.index});
 
@@ -1947,7 +1948,7 @@ class _RefButtons extends StatelessWidget {
     final GraphAction? track = row.trackAction;
     final GraphNew? add = row.newAction;
     final int i = index;
-    final String? reason = field._model.actionsEnabled ? null : s.bookmarksBusy;
+    final String? reason = graphBlockedReason(s, field._model);
     // A click on a disabled button must not reach the row's pick.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

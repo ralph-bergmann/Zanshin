@@ -468,6 +468,7 @@ class ProjectComponent$Subcomponent implements _i7.ProjectComponent {
     final projectComponent$undoTimelineModel$Provider =
         _ProjectComponent$UndoTimelineModel$Provider(
           _projectComponent$projectRepo$Provider,
+          projectComponent$graphViewModel$Provider,
           projectModule,
         );
     _projectComponent$projectScope$Provider =
@@ -1564,18 +1565,24 @@ class _ProjectComponent$UndoTimelineModel$Provider
     implements _i10.Provider<_i40.UndoTimelineModel> {
   _ProjectComponent$UndoTimelineModel$Provider(
     this._projectComponent$projectRepo$Provider,
+    this._projectComponent$graphViewModel$Provider,
     this._module,
   );
 
   final _ProjectComponent$ProjectRepo$Provider
   _projectComponent$projectRepo$Provider;
 
+  final _ProjectComponent$GraphViewModel$Provider
+  _projectComponent$graphViewModel$Provider;
+
   final _i7.ProjectModule _module;
 
   late final _i40.UndoTimelineModel _singleton = _create();
 
-  _i40.UndoTimelineModel _create() =>
-      _module.undoTimeline(_projectComponent$projectRepo$Provider.get());
+  _i40.UndoTimelineModel _create() => _module.undoTimeline(
+    _projectComponent$projectRepo$Provider.get(),
+    _projectComponent$graphViewModel$Provider.get(),
+  );
 
   @override
   _i40.UndoTimelineModel get() => _singleton;

@@ -24,6 +24,7 @@ import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_toasts.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/graph/graph_viewport.dart' show GraphReveal;
 import 'package:zanshin/src/features/graph/hatch_swatch.dart';
 import 'package:zanshin/src/features/graph/immutable_reasons.dart';
 import 'package:zanshin/src/features/graph/inspector_check_reveal.dart';
@@ -2674,6 +2675,98 @@ void main() {
     expect(tester.widget<ZsControlCore>(_id('inspector-title')).disabledReason, 'Working copy is stale');
     expect(find.text('about $_mutable'), findsOneWidget, reason: 'the title from the view facts');
     await unmount(tester);
+  });
+
+  group('a failed load of the graph', () {
+    const broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
+
+    /// The graph's next load fails, at the operation shown.
+    Future<void> fail(WidgetTester tester) async {
+      source.respond = (_) => throw broken;
+      graph.reload();
+      await tester.pump();
+      await tester.pump();
+      expect(graph.error, broken);
+    }
+
+    /// The graph loads again, at the same operation.
+    Future<void> repair(WidgetTester tester) async {
+      source.respond = (_) => _layout('op${details.ops}');
+      graph.retry();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(graph.error, isNull);
+    }
+
+    testWidgets('a refused show is read again once the graph loads, at the same operation; the draft stays', (
+      tester,
+    ) async {
+      details.refuse = broken;
+      await pump(tester);
+      inspector.updateDraft(_mutable, (summary: 'typed', details: ''));
+      await fail(tester);
+      expect((inspector.error, inspector.entry), (broken, null));
+      details
+        ..refuse = null
+        ..shows.clear();
+      await repair(tester);
+      expect((inspector.error, inspector.entry?.change.id), (null, _mutable));
+      expect(details.shows, hasLength(1));
+      expect(inspector.draftOf(_mutable)?.summary, 'typed');
+      graph.reload();
+      await tester.pump();
+      await tester.pump();
+      expect(details.shows, hasLength(1), reason: 'a later load at the same operation reads nothing');
+      await unmount(tester);
+    });
+
+    testWidgets('a refused file diff is read again once the graph loads; one that was read is not', (tester) async {
+      details.refuseDiff = broken;
+      await pump(tester);
+      await fail(tester);
+      expect(inspector.focusError, broken);
+      details.refuseDiff = null;
+      await repair(tester);
+      expect((inspector.focusError, inspector.focusedDiff?.path), (null, inspector.focusedPath));
+
+      details.shows.clear();
+      await fail(tester);
+      await repair(tester);
+      expect(details.shows, isEmpty, reason: 'nothing was refused');
+      await unmount(tester);
+    });
+
+    testWidgets('the title opens no form and names the reason; a running action leaves it on', (tester) async {
+      await pump(tester);
+      await fail(tester);
+      expect(tester.widget<ZsControlCore>(_id('inspector-title')).disabledReason, 'The graph could not be loaded');
+      await tester.tap(_id('inspector-title'));
+      await tester.pump();
+      expect(inspector.isOpen(_mutable), isFalse);
+
+      await repair(tester);
+      actions.hold = Completer<void>();
+      unawaited(graph.run(const GraphAbandon(<String>[_at])));
+      await tester.pump();
+      expect(graph.actionsEnabled, isFalse);
+      await tester.tap(_id('inspector-title'));
+      await tester.pump();
+      expect(inspector.isOpen(_mutable), isTrue);
+      actions.hold!.complete();
+      await tester.pump();
+      await unmount(tester);
+    });
+
+    testWidgets('a click on the parent link changes nothing', (tester) async {
+      await pump(tester);
+      await fail(tester);
+      final GraphReveal? reveal = graph.reveal;
+      await tester.tap(_id('inspector-parent-0'));
+      await tester.pump();
+      expect((graph.selected, graph.reveal, graph.pulse.value), (_mutable, reveal, null));
+      await unmount(tester);
+    });
   });
 
   testWidgets('a refusal shows its message in the file list', (tester) async {

@@ -571,6 +571,9 @@ pub struct CallReport {
     /// The structured detail of a revset parse or resolution error (Story 9.25), written as
     /// `FfiError.revset` by the error writer only; `None` (no field) everywhere else.
     pub revset: Option<zanshin_jj::RevsetErrorDetail>,
+    /// The setting a config error is about, written as `FfiError.config_fault` by the error writer
+    /// only; `None` (no field) everywhere else.
+    pub config_fault: Option<Box<zanshin_jj::ConfigFault>>,
 }
 
 impl CallReport {
@@ -588,8 +591,7 @@ impl CallReport {
         Self {
             precondition: repo.take_precondition(),
             warnings: repo.take_warnings(),
-            left_behind: Vec::new(),
-            revset: None,
+            ..Self::default()
         }
     }
 
@@ -621,21 +623,39 @@ pub struct FfiErrorObj {
 }
 
 impl FfiErrorObj {
-    /// Attaches the report the failed verb left behind (Stories 9.26 and 9.32). A revset detail
-    /// the error's mapper already set (Story 9.25) is kept.
+    /// Attaches the report the failed verb left behind. A revset detail or a config fault that the
+    /// error's mapper already set is kept.
     #[must_use]
     pub fn with_report(mut self, mut report: CallReport) -> Self {
         if let Some(previous) = self.report.take() {
             report.revset = report.revset.or(previous.revset);
+            report.config_fault = report.config_fault.or(previous.config_fault);
         }
         self.report = Some(Box::new(report));
         self
     }
 }
 
+/// Maps a config error onto [`JJ_CONFIG_ERROR`]: jj's text in `context`, its hints, and the setting
+/// it is about.
+pub(crate) fn map_config_err(e: zanshin_jj::ConfigError) -> FfiErrorObj {
+    let zanshin_jj::ConfigError::Load { reason, hints, fault } = e;
+    FfiErrorObj {
+        code: JJ_CONFIG_ERROR.to_owned(),
+        context: Some(reason),
+        report: fault.map(|fault| {
+            Box::new(CallReport {
+                config_fault: Some(fault),
+                ..CallReport::default()
+            })
+        }),
+        hints,
+    }
+}
+
 /// Maps a failed pre-verb snapshot onto the AR-P-4 taxonomy (Story 9.26): the one NEW code is
-/// [`JJ_STALE_WORKING_COPY`]; a config fault is [`JJ_CONFIG_ERROR`] naming the key, anything
-/// else [`JJ_JJ_LIB_ERROR`] with jj-lib's own message. The stale recovery's concurrent-writer
+/// [`JJ_STALE_WORKING_COPY`]; a config fault goes through [`map_config_err`], anything
+/// else is [`JJ_JJ_LIB_ERROR`] with jj-lib's own message. The stale recovery's concurrent-writer
 /// refusal (Story 9.23) reuses [`JJ_CONCURRENT_WORKING_COPY`], without `context`, as
 /// `map_mutate_err` reports the same condition.
 pub(crate) fn map_precondition_err(e: zanshin_jj::PreconditionError) -> FfiErrorObj {
@@ -655,7 +675,9 @@ pub(crate) fn map_precondition_err(e: zanshin_jj::PreconditionError) -> FfiError
                 message.unwrap_or_default()
             ),
         ),
-        P::Config { reason, .. } => (JJ_CONFIG_ERROR, reason),
+        P::Config { reason, hints, fault } => {
+            return map_config_err(zanshin_jj::ConfigError::Load { reason, hints, fault })
+        }
         P::ConcurrentWorkingCopy => {
             return FfiErrorObj {
                 code: JJ_CONCURRENT_WORKING_COPY.to_owned(),
@@ -1301,7 +1323,7 @@ fn build_action_outcome<'a>(
     let refusal = outcome
         .refusal
         .as_ref()
-        .map(|e| build_ffi_error(b, &e.code, e.context.as_deref(), &e.hints, &[], None));
+        .map(|e| build_ffi_error(b, &e.code, e.context.as_deref(), &e.hints, e.report.as_deref()));
     fbs::ActionOutcome::create(
         b,
         &fbs::ActionOutcomeArgs {
@@ -1462,23 +1484,26 @@ fn build_warnings<'a>(
     Some(b.create_vector(&offsets))
 }
 
-/// Builds one `FfiError` table. `hints` empty writes no `hints` vector (Story 9.56: absent =
-/// none) and `left_behind` empty no `left_behind` vector (Story 9.57), so an error with neither
-/// keeps its pre-9.56 bytes — [`PANIC_FALLBACK_ENVELOPE`] included. `revset` `None` writes no
-/// `revset` table (Story 9.25).
+/// Builds one `FfiError` table with the error details of `report`. What is empty or `None` writes
+/// no field (absent = none), so an error with `code` and `context` alone keeps its bytes —
+/// [`PANIC_FALLBACK_ENVELOPE`] included.
 pub(crate) fn build_ffi_error<'a>(
     b: &mut FlatBufferBuilder<'a>,
     code: &str,
     context: Option<&str>,
     hints: &[String],
-    left_behind: &[String],
-    revset: Option<&zanshin_jj::RevsetErrorDetail>,
+    report: Option<&CallReport>,
 ) -> flatbuffers::WIPOffset<fbs::FfiError<'a>> {
     let code = b.create_string(code);
     let context = context.map(|c| b.create_string(c));
     let hints = build_strings(b, hints);
-    let left_behind = build_strings(b, left_behind);
-    let revset = revset.map(|detail| build_revset_detail(b, detail));
+    let left_behind = report.and_then(|r| build_strings(b, &r.left_behind));
+    let revset = report
+        .and_then(|r| r.revset.as_ref())
+        .map(|detail| build_revset_detail(b, detail));
+    let config_fault = report
+        .and_then(|r| r.config_fault.as_ref())
+        .map(|fault| build_config_fault(b, fault));
     fbs::FfiError::create(
         b,
         &fbs::FfiErrorArgs {
@@ -1487,6 +1512,40 @@ pub(crate) fn build_ffi_error<'a>(
             hints,
             left_behind,
             revset,
+            config_fault,
+        },
+    )
+}
+
+/// Builds one `ConfigFault` table.
+fn build_config_fault<'a>(
+    b: &mut FlatBufferBuilder<'a>,
+    fault: &zanshin_jj::ConfigFault,
+) -> flatbuffers::WIPOffset<fbs::ConfigFault<'a>> {
+    use zanshin_jj::ConfigScope as S;
+    let setting = b.create_string(&fault.setting);
+    let path = fault.path.as_deref().map(|p| b.create_string(&p.to_string_lossy()));
+    let scope = match fault.scope {
+        None => fbs::ConfigScope::Unspecified,
+        Some(S::User) => fbs::ConfigScope::User,
+        Some(S::Repo) => fbs::ConfigScope::Repo,
+        Some(S::Workspace) => fbs::ConfigScope::Workspace,
+    };
+    let template = fault.template.as_ref();
+    let text_before = template.map(|t| b.create_string(&t.before));
+    let text_faulty = template.map(|t| b.create_string(&t.faulty));
+    let text_after = template.map(|t| b.create_string(&t.after));
+    let reason = template.map(|t| b.create_string(&t.reason));
+    fbs::ConfigFault::create(
+        b,
+        &fbs::ConfigFaultArgs {
+            setting: Some(setting),
+            path,
+            scope,
+            text_before,
+            text_faulty,
+            text_after,
+            reason,
         },
     )
 }
@@ -1582,9 +1641,7 @@ pub fn err(code: &str, context: Option<&str>) -> Vec<u8> {
 #[must_use]
 pub fn err_with_report(code: &str, context: Option<&str>, hints: &[String], report: Option<&CallReport>) -> Vec<u8> {
     let mut b = FlatBufferBuilder::with_capacity(256);
-    let left_behind = report.map_or(&[][..], |r| r.left_behind.as_slice());
-    let revset = report.and_then(|r| r.revset.as_ref());
-    let error = build_ffi_error(&mut b, code, context, hints, left_behind, revset);
+    let error = build_ffi_error(&mut b, code, context, hints, report);
     let precondition = report
         .and_then(|r| r.precondition.as_ref())
         .map(|p| crate::snapshot::build_precondition(&mut b, p));
@@ -1677,6 +1734,7 @@ mod tests {
         let e = map_precondition_err(zanshin_jj::PreconditionError::Config {
             reason: "Invalid `remotes.origin.auto-track-bookmarks`: k".to_owned(),
             hints: vec!["h".to_owned()],
+            fault: None,
         });
         assert_eq!(
             (e.code.as_str(), e.context.as_deref(), e.hints.as_slice()),
@@ -1686,6 +1744,67 @@ mod tests {
                 ["h".to_owned()].as_slice()
             )
         );
+    }
+
+    /// The fault of a config error reaches the wire beside the report the verb left, every field in
+    /// its own place; a fault without a template or a file writes none of those.
+    #[test]
+    fn a_config_fault_is_written_with_the_verbs_report() {
+        let written = |fault: zanshin_jj::ConfigFault| {
+            let e = map_precondition_err(zanshin_jj::PreconditionError::Config {
+                reason: "r".to_owned(),
+                hints: Vec::new(),
+                fault: Some(Box::new(fault)),
+            });
+            catch(|| {
+                Err(e.with_report(CallReport::warnings(vec![warning(
+                    zanshin_jj::WarningKind::ConfigDeprecated,
+                    "w",
+                )])))
+            })
+        };
+        let buf = written(zanshin_jj::ConfigFault {
+            setting: "templates.op_summary".to_owned(),
+            path: Some("/r/config.toml".into()),
+            scope: Some(zanshin_jj::ConfigScope::Repo),
+            template: Some(zanshin_jj::TemplateFault {
+                before: "self".to_owned(),
+                faulty: ".nope".to_owned(),
+                after: "()".to_owned(),
+                reason: "why".to_owned(),
+            }),
+        });
+        let env = verified_envelope(&buf);
+        assert_eq!(wire_warnings(&env).len(), 1);
+        let fault = env.error().and_then(|e| e.config_fault()).expect("a fault");
+        assert_eq!(
+            (fault.setting(), fault.path(), fault.scope()),
+            (
+                Some("templates.op_summary"),
+                Some("/r/config.toml"),
+                fbs::ConfigScope::Repo
+            )
+        );
+        assert_eq!(
+            [
+                fault.text_before(),
+                fault.text_faulty(),
+                fault.text_after(),
+                fault.reason()
+            ],
+            [Some("self"), Some(".nope"), Some("()"), Some("why")]
+        );
+
+        let buf = written(zanshin_jj::ConfigFault {
+            setting: "s".to_owned(),
+            path: None,
+            scope: None,
+            template: None,
+        });
+        let env = verified_envelope(&buf);
+        let fault = env.error().and_then(|e| e.config_fault()).expect("a fault");
+        assert_eq!((fault.path(), fault.scope()), (None, fbs::ConfigScope::Unspecified));
+        assert_eq!((fault.text_before(), fault.reason()), (None, None));
     }
 
     #[test]
@@ -1719,8 +1838,7 @@ mod tests {
                 warning(zanshin_jj::WarningKind::SnapshotFilesRefused, "refused"),
                 warning(zanshin_jj::WarningKind::IdentityMissing, "identity"),
             ],
-            left_behind: Vec::new(),
-            revset: None,
+            ..CallReport::default()
         };
         let trackable = ["main@origin".to_owned(), "dev@upstream".to_owned()];
         let buf = ok_repo_handle(1, 2, &trackable, &report);
@@ -1847,8 +1965,7 @@ mod tests {
                 warning(zanshin_jj::WarningKind::ConfigAliasInvalid, "first"),
                 warning(zanshin_jj::WarningKind::IdentityMissing, "second"),
             ],
-            left_behind: Vec::new(),
-            revset: None,
+            ..CallReport::default()
         };
         let buf = ok_mutation_result(&sample_mutation_result(), &report);
         let env = verified_envelope(&buf);

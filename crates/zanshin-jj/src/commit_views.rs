@@ -260,7 +260,7 @@ fn rev(e: crate::RevsetError) -> CommitViewError {
             reason,
             hints: detail.hints,
         },
-        crate::RevsetError::Config(crate::ConfigError::Load { reason, hints }) => {
+        crate::RevsetError::Config(crate::ConfigError::Load { reason, hints, .. }) => {
             CommitViewError::Config { reason, hints }
         }
         crate::RevsetError::JjLibError(reason) => CommitViewError::Backend(reason),
@@ -736,6 +736,7 @@ mod tests {
             rev(RevsetError::Config(ConfigError::Load {
                 reason: "not a table".to_owned(),
                 hints: vec!["h".to_owned()],
+                fault: None,
             })),
             CommitViewError::Config { reason, hints } if reason == "not a table" && hints == ["h"]
         ));

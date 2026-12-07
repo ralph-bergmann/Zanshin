@@ -19,12 +19,12 @@
 
 use flatbuffers::{FlatBufferBuilder, VerifierOptions, WIPOffset};
 use tracing::debug;
-use zanshin_jj::{ConfigError, GraphEdgeKind, GraphTopology, RevsetError, TopologyMeta};
+use zanshin_jj::{GraphEdgeKind, GraphTopology, RevsetError, TopologyMeta};
 
 use crate::envelope::{
-    catch, expect_request_kind, finish_envelope, invalid_request, map_precondition_err, missing_field,
+    catch, expect_request_kind, finish_envelope, invalid_request, map_config_err, map_precondition_err, missing_field,
     precondition_envelope, reject_null_request, session_from_handle, CallReport, FfiErrorObj, GRAPH_DANGLING_EDGE,
-    JJ_CONFIG_ERROR, JJ_JJ_LIB_ERROR, JJ_REVSET_PARSE_ERROR, JJ_REVSET_RESOLUTION_ERROR,
+    JJ_JJ_LIB_ERROR, JJ_REVSET_PARSE_ERROR, JJ_REVSET_RESOLUTION_ERROR,
 };
 use crate::fbs;
 use crate::ffi_strings::{vec_into_token, ZanshinBuf};
@@ -42,7 +42,7 @@ pub(crate) fn map_topology_err(e: RevsetError) -> FfiErrorObj {
         RevsetError::ParseError { reason, detail } => (JJ_REVSET_PARSE_ERROR, reason, Some(*detail)),
         RevsetError::ResolutionError { reason, detail } => (JJ_REVSET_RESOLUTION_ERROR, reason, Some(*detail)),
         RevsetError::JjLibError(reason) => (JJ_JJ_LIB_ERROR, reason, None),
-        RevsetError::Config(ConfigError::Load { reason, .. }) => (JJ_CONFIG_ERROR, reason, None),
+        RevsetError::Config(e) => return map_config_err(e),
         RevsetError::DanglingEdge { target } => (GRAPH_DANGLING_EDGE, target, None),
     };
     FfiErrorObj {
@@ -851,8 +851,7 @@ mod tests {
                 kind: WarningKind::ShortPrefixesFailed,
                 message: "index".to_owned(),
             }],
-            left_behind: Vec::new(),
-            revset: None,
+            ..CallReport::default()
         };
         let buf = envelope(&topology(), false, &report);
         let (env, _) = verified(&buf);
@@ -995,6 +994,7 @@ mod tests {
                 RevsetError::Config(ConfigError::Load {
                     reason: "/r/.jj/repo/config.toml: bad TOML".to_owned(),
                     hints: Vec::new(),
+                    fault: None,
                 }),
                 JJ_CONFIG_ERROR,
                 "/r/.jj/repo/config.toml: bad TOML",
@@ -1024,6 +1024,7 @@ mod tests {
         let config = map_topology_err(RevsetError::Config(ConfigError::Load {
             reason: "r".to_owned(),
             hints: vec!["Check the config file: /r/config.toml".to_owned()],
+            fault: None,
         }));
         assert_eq!(config.hints, ["Check the config file: /r/config.toml"]);
     }

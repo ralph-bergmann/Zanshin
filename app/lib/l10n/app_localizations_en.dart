@@ -376,9 +376,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get panelClose => 'Close';
 
   @override
-  String graphLoadFailed(String code) {
-    return 'The graph could not be loaded ($code).';
+  String get graphLoadFailed => 'The graph could not be loaded';
+
+  @override
+  String get graphSettingBroken => 'A setting in your jj config is broken';
+
+  @override
+  String graphTemplateFault(String setting) {
+    return 'jj can\'t read $setting, so it refuses every command in this repository. Your changes are safe.';
   }
+
+  @override
+  String graphSettingFault(String setting) {
+    return 'jj can\'t use the setting $setting.';
+  }
+
+  @override
+  String get graphOpenConfigFile => 'Open config file';
 
   @override
   String get graphReloadTooltip => 'Reads the project and the graph again; your changes stay as they are.';

@@ -254,6 +254,70 @@ void main() {
       expect(stale.model.canFetch, isFalse);
       expect(stale.model.canPush, isFalse);
     });
+
+    _rigTest('a project opened while jj refuses every command: Fetch and Push come back when the graph loads', (
+      tester,
+    ) async {
+      const broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
+      final rig = _Rig(configure: (sync) => sync.remotesError = broken);
+      final source = ScriptedGraphSource()..respond = (_) => throw broken;
+      rig.graph.init(source);
+      await tester.pump();
+      await tester.pump();
+      expect((rig.graph.error, rig.model.canFetch, rig.model.canPush), (broken, false, false));
+
+      rig.sync.remotesError = null;
+      source.respond = bookmarkLayout;
+      rig.graph.retry();
+      await tester.pump();
+      await tester.pump();
+      expect((rig.graph.error, rig.model.canFetch, rig.model.canPush), (null, true, true));
+    });
+
+    _rigTest('a failed load that turns stale reads no remotes; they are read once the first layout lands', (
+      tester,
+    ) async {
+      const broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
+      final rig = _Rig(configure: (sync) => sync.remotesError = broken);
+      final source = ScriptedGraphSource()..respond = (_) => throw broken;
+      rig.graph.init(source);
+      await tester.pump();
+      await tester.pump();
+      expect((rig.graph.error, rig.sync.remoteReads), (broken, 1));
+
+      rig.sync.remotesError = staleError('stale');
+      source.respond = (_) => throw staleError('stale');
+      rig.graph.retry();
+      await tester.pump();
+      await tester.pump();
+      expect((rig.model.stale, rig.sync.remoteReads), (true, 1), reason: 'jj still refuses the reads');
+
+      rig.sync.remotesError = null;
+      source.respond = bookmarkLayout;
+      rig.graph.retry();
+      await tester.pump();
+      await tester.pump();
+      expect((rig.sync.remoteReads, rig.model.canFetch, rig.model.canPush), (2, true, true));
+    });
+
+    _rigTest('a graph that loads again at a new operation reads the remotes once', (tester) async {
+      final rig = _Rig();
+      final source = ScriptedGraphSource()..respond = bookmarkLayout;
+      rig.graph.init(source);
+      await tester.pump();
+      await tester.pump();
+      source.respond = (_) => throw const ZanshinFfiException('jj.config_error', 'Failed to parse template');
+      rig.graph.reload();
+      await tester.pump();
+      await tester.pump();
+      final int reads = rig.sync.remoteReads;
+
+      source.respond = (request) => bookmarkLayout(request, op: 'op2');
+      rig.graph.retry();
+      await tester.pump();
+      await tester.pump();
+      expect((rig.graph.error, rig.graph.layout?.operationId, rig.sync.remoteReads - reads), (null, 'op2', 1));
+    });
   });
 
   group('reload (Story 10.51)', () {

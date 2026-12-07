@@ -80,6 +80,8 @@ class SettingsWindowState extends ChangeNotifier {
     final (SettingsTab tab, SettingsPage? page) = switch (target) {
       SettingsTarget.project when _projectOpen => (SettingsTab.project, null),
       SettingsTarget.immutableCommits when _projectOpen => (SettingsTab.project, SettingsPage.immutableCommits),
+      SettingsTarget.projectConfigFile when _projectOpen => (SettingsTab.project, SettingsPage.configFile),
+      SettingsTarget.userConfigFile => (SettingsTab.general, SettingsPage.configFile),
       _ => (SettingsTab.general, _pages[SettingsTab.general]),
     };
     if (tab == _tab && page == this.page) {

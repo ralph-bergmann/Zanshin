@@ -614,6 +614,13 @@ parity!(
     describe_when_commands_trailers => Done,
     op_restore_custom_summary => Done,
     op_restore_broken_summary => Refused,
+    describe_broken_op_summary => Refused,
+    new_broken_commit_summary => Refused,
+    abandon_broken_change_id_alias => Refused,
+    status_wrong_typed_op_summary => Refused,
+    op_integrate_broken_op_summary => Refused,
+    update_stale_broken_commit_summary => Refused,
+    describe_diagnosed_op_summary => Done,
     convert_colocated_when_commands_refs_fault => Refused,
     convert_import_when_commands_refs_fault => Refused,
 );
@@ -641,7 +648,7 @@ fn assert_one_test_per_scenario(tests: &[&str], defined: &[&str]) {
 fn every_scenario_has_a_test() {
     let tests: Vec<&str> = SCENARIO_IDS.iter().map(|(id, _)| *id).collect();
     assert_one_test_per_scenario(&tests, &defined_id_list());
-    assert_eq!(SCENARIO_IDS.len(), 547);
+    assert_eq!(SCENARIO_IDS.len(), 554);
 }
 
 #[test]
@@ -747,7 +754,7 @@ fn a_ledgered_aspect_with_other_values_fails() {
         zanshin: "a different Zanshin value".to_owned(),
         cli: "a different CLI value".to_owned(),
     }];
-    ledger::assert_matches_ledger("new_unresolvable_immutable", &found);
+    ledger::assert_matches_ledger("convert_import_unresolvable_immutable", &found);
 }
 
 #[test]

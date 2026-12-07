@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:zanshin_core/zanshin_core.dart' show ConfigFault, ConfigScope, ZanshinFfiException;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
@@ -12,11 +13,14 @@ import '../shell/calm_controller.dart';
 import '../shell/graph_insets.dart';
 import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
+import '../window/app_window_actions.dart';
 import 'graph_at_pill.dart';
+import 'graph_behind_error.dart';
 import 'graph_canvas.dart';
 import 'graph_card.dart';
 import 'graph_card_menu.dart';
 import 'graph_drag.dart';
+import 'graph_error_card.dart';
 import 'graph_inspector.dart';
 import 'graph_layout.dart';
 import 'graph_search_controller.dart';
@@ -28,8 +32,8 @@ import 'stale_notice.dart';
 /// active), and the shell's [GraphInsets] as the viewport's insets — so the visible rect the reveals centre in is the
 /// rect the chrome leaves free — or [insets] outside a shell. Pans and flings go to the shell's calm scrolling.
 ///
-/// The empty state and a failed load show a caption centred in the visible rect, the failure with a quiet Retry
-/// (Claude's proposal for design question (d)); loading shows nothing, and the stale state is [StaleNotice]'s.
+/// The empty state shows a caption centred in the visible rect, a failed load a [GraphErrorCard] there, over the old
+/// graph, which is dimmed and takes no input; loading shows nothing, and the stale state is [StaleNotice]'s.
 ///
 /// Story 10.6: the graph is one Tab stop; while it has focus the selection (else @) carries the keyboard ring, Enter
 /// or Space selects it, and Esc closes an open card menu, then clears the selection (no window-level listener). A
@@ -168,6 +172,9 @@ class _GraphViewController extends ChangeNotifier {
 
   /// The focus came from a press: no focus card (no ring, no reveal) until Enter or Space, or focus leaves.
   var _pointerFocus = false;
+
+  /// Whether the last load failed, to close the menus once when it does.
+  var _failed = false;
   bool? _inactive;
   Size? _windowSize;
   ValueListenable<CalmPhase>? _calm;
@@ -182,8 +189,8 @@ class _GraphViewController extends ChangeNotifier {
   /// Notifies when the model's drag changes; the view's listener then calls [dragChanged].
   Listenable get dragTicks => _dragTicks;
 
-  /// Whether the visible rect shows a caption: a failed load, or an empty graph without a revset error.
-  bool get showsCaption => _model.error != null || (_model.empty && _model.revsetError == null);
+  /// Whether the visible rect shows the empty graph's words: not over a revset error or a failed load.
+  bool get showsCaption => _model.error == null && _model.empty && _model.revsetError == null;
 
   /// Starts following the model, the selection and the focus.
   void attach() {
@@ -306,9 +313,10 @@ class _GraphViewController extends ChangeNotifier {
     super.dispose();
   }
 
-  /// No hover while calm scrolling runs, the window is not key or a drag runs; turning it off clears the hover.
-  void _hoverGate() =>
-      cards.hoverEnabled = !(_inactive ?? false) && !(_calm?.value.calm ?? false) && _model.drag.payload == null;
+  /// No hover while calm scrolling runs, the window is not key, a drag runs or a failed load stands; turning it off
+  /// clears the hover.
+  void _hoverGate() => cards.hoverEnabled =
+      !(_inactive ?? false) && !(_calm?.value.calm ?? false) && _model.drag.payload == null && _model.error == null;
 
   void _dragTick() => _dragTicks.value++;
 
@@ -465,6 +473,15 @@ class _GraphViewController extends ChangeNotifier {
     cards
       ..selected.value = _model.selected
       ..actionsEnabled.value = _model.actionsEnabled;
+    final failed = _model.error != null;
+    if (failed && !_failed) {
+      // The old graph takes no more input, so nothing that floats over it may stay open.
+      cards
+        ..viewMoved()
+        ..cancelClick();
+    }
+    _failed = failed;
+    _hoverGate();
     _focusChanged();
     notifyListeners();
   }
@@ -477,7 +494,7 @@ class _GraphViewController extends ChangeNotifier {
   }
 }
 
-/// The graph's focus, pointer handling, canvas, card menus and caption, as the view's state lays them out.
+/// The graph's focus and pointer handling around its layers, and the error card over them.
 class _GraphBody extends StatelessWidget {
   const _GraphBody({required this.graph, required this.view});
 
@@ -491,48 +508,99 @@ class _GraphBody extends StatelessWidget {
     final EdgeInsets insets = shell == null
         ? graph.insets
         : EdgeInsets.fromLTRB(shell.left, shell.top, shell.right, shell.bottom);
-    final GraphLayout? layout = model.layout;
-    final GraphCardController cards = view.cards;
-    return Focus(
-      focusNode: view.focus,
-      onKeyEvent: view.onKey,
-      child: Listener(
-        onPointerDown: view.pointerDown,
-        // A wheel or trackpad scroll over the graph closes an open card menu or bookmark popover (Story 10.15), and a
-        // name popover beside a card.
-        onPointerSignal: view.closeMenus,
-        onPointerPanZoomStart: view.closeMenus,
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            if (layout != null)
-              _GraphCanvasLayer(
+    final ZanshinFfiException? error = model.error;
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        GraphBehindError(
+          error: error,
+          child: Focus(
+            focusNode: view.focus,
+            onKeyEvent: view.onKey,
+            child: Listener(
+              onPointerDown: view.pointerDown,
+              // A wheel or trackpad scroll over the graph closes an open card menu or bookmark popover, and a name
+              // popover beside a card.
+              onPointerSignal: view.closeMenus,
+              onPointerPanZoomStart: view.closeMenus,
+              child: _GraphLayers(
                 graph: graph,
-                layout: layout,
-                cards: cards,
+                view: view,
                 insets: insets,
                 inspectorOpen: (shell?.inspectorWidth ?? 0) > 0,
               ),
-            if (layout != null)
-              GraphCardMenu(
-                cards: cards,
-                model: model,
-                inspector: graph.inspectorModel,
-                bookmarks: graph.bookmarks,
-                deleteBookmark: graph.deleteBookmark,
-                tags: graph.tags,
-                deleteTag: graph.deleteTag,
-                tagUnsigned: graph.tagUnsigned,
-              ),
-            if (view.showsCaption)
-              Padding(
-                key: const ValueKey<String>('graph-caption'),
-                padding: insets,
-                child: Center(child: _GraphCaption(model: model)),
-              ),
-          ],
+            ),
+          ),
         ),
-      ),
+        // Outside the graph's focus and pointer handling: its keys and presses are the card's own.
+        if (error != null)
+          Padding(
+            padding: insets + const EdgeInsets.all(12),
+            child: Center(
+              child: GraphErrorCard(
+                error: error,
+                onRetry: model.retry,
+                onOpenConfigFile: _openConfigFile(context, error.configFault),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Opens Settings on the file that sets [fault]'s setting; null without a fault or for a file Settings does not edit.
+VoidCallback? _openConfigFile(BuildContext context, ConfigFault? fault) {
+  final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
+  final SettingsTarget? target = switch (fault?.scope) {
+    ConfigScope.user => SettingsTarget.userConfigFile,
+    ConfigScope.repo => SettingsTarget.projectConfigFile,
+    ConfigScope.workspace || null => null,
+  };
+  return windows == null || target == null ? null : () => unawaited(windows.openSettings(target: target));
+}
+
+/// The canvas, the card menus over it and the empty graph's caption.
+class _GraphLayers extends StatelessWidget {
+  const _GraphLayers({required this.graph, required this.view, required this.insets, required this.inspectorOpen});
+
+  final GraphView graph;
+  final _GraphViewController view;
+  final EdgeInsets insets;
+  final bool inspectorOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphLayout? layout = graph.model.layout;
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        if (layout != null)
+          _GraphCanvasLayer(
+            graph: graph,
+            layout: layout,
+            cards: view.cards,
+            insets: insets,
+            inspectorOpen: inspectorOpen,
+          ),
+        if (layout != null)
+          GraphCardMenu(
+            cards: view.cards,
+            model: graph.model,
+            inspector: graph.inspectorModel,
+            bookmarks: graph.bookmarks,
+            deleteBookmark: graph.deleteBookmark,
+            tags: graph.tags,
+            deleteTag: graph.deleteTag,
+            tagUnsigned: graph.tagUnsigned,
+          ),
+        if (view.showsCaption)
+          Padding(
+            key: const ValueKey<String>('graph-caption'),
+            padding: insets,
+            child: const Center(child: _GraphCaption()),
+          ),
+      ],
     );
   }
 }
@@ -584,35 +652,13 @@ class _GraphCanvasLayer extends StatelessWidget {
   }
 }
 
-/// The caption centred in the visible rect: a failed load with a quiet Retry, else the empty graph's words.
+/// The empty graph's words, centred in the visible rect.
 class _GraphCaption extends StatelessWidget {
-  const _GraphCaption({required this.model});
-
-  final GraphViewModel model;
+  const _GraphCaption();
 
   @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final AppLocalizations l10n = context.l10n;
-    if (model.error case final error?) {
-      return ZsGlass(
-        radius: ZsMetrics.of(context).radiusIsland,
-        padding: const EdgeInsets.fromLTRB(16, 7, 7, 7),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              l10n.graphLoadFailed(error.code),
-              style: ZsType.control.copyWith(color: colors.text),
-            ),
-            const SizedBox(width: 13),
-            ZsButton(label: l10n.graphRetry, onPressed: model.retry, identifier: 'graph.retry'),
-          ],
-        ),
-      );
-    }
-    return Text(l10n.graphEmpty, style: ZsType.control.copyWith(color: colors.textMuted));
-  }
+  Widget build(BuildContext context) =>
+      Text(context.l10n.graphEmpty, style: ZsType.control.copyWith(color: ZsColors.of(context).textMuted));
 }
 
 /// The drag's ghost on the root overlay, above the islands (Story 10.10): at the pointer + [graphGhostOffset], at the

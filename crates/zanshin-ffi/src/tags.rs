@@ -11,12 +11,12 @@
 
 use flatbuffers::{FlatBufferBuilder, VerifierOptions};
 use tracing::debug;
-use zanshin_jj::{ChangeId, ConfigError, Tag, TagKind, UnsignedCommit, ViewError};
+use zanshin_jj::{ChangeId, Tag, TagKind, UnsignedCommit, ViewError};
 
 use crate::bookmark_ops::strings;
 use crate::envelope::{
-    catch, expect_request_kind, finish_envelope, invalid_request, map_precondition_err, ok_mutation_result,
-    precondition_envelope, reject_null_request, session_from_handle, FfiErrorObj, JJ_CONFIG_ERROR, JJ_JJ_LIB_ERROR,
+    catch, expect_request_kind, finish_envelope, invalid_request, map_config_err, map_precondition_err,
+    ok_mutation_result, precondition_envelope, reject_null_request, session_from_handle, FfiErrorObj, JJ_JJ_LIB_ERROR,
 };
 use crate::fbs;
 use crate::ffi_strings::{vec_into_token, ZanshinBuf};
@@ -120,7 +120,7 @@ fn read_tag_track_request(
 fn map_view_err(e: ViewError) -> FfiErrorObj {
     let (code, reason, hints) = match e {
         ViewError::Precondition(e) => return map_precondition_err(e),
-        ViewError::Config(ConfigError::Load { reason, hints }) => (JJ_CONFIG_ERROR, reason, hints),
+        ViewError::Config(e) => return map_config_err(e),
         ViewError::Backend(reason) => (JJ_JJ_LIB_ERROR, reason, Vec::new()),
     };
     FfiErrorObj {
@@ -486,6 +486,7 @@ mod tests {
         let config = map_view_err(ViewError::Config(ConfigError::Load {
             reason: "c".into(),
             hints: vec!["Check the config file: /r/config.toml".into()],
+            fault: None,
         }));
         assert_eq!(
             (config.code.as_str(), config.context.as_deref()),

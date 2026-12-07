@@ -46,7 +46,8 @@ const _fullScreen = 'toggleFullScreen:'; // l10n-ignore: an AppKit selector
 ///   its red button does ([AppWindows.requestClose]); grey before the first focus event and while a sheet shows there.
 /// - **Project window items** (Close Window there, Open Recent, Reload, Find there, Undo/Redo, View-graph, Change, Go)
 ///   are grey while a sheet shows in the project window (I3). The graph items are also grey while no graph is bound,
-///   while the runner is busy and while the working copy is stale ([GraphViewModel.actionsEnabled]).
+///   while the runner is busy, while the working copy is stale and while a failed load stands
+///   ([GraphViewModel.actionsEnabled]).
 /// - **Change items** act on [GraphViewModel.actionTarget] (the selection, else @), pass its id in full and name it:
 ///   "@", else max(prefix, 8) characters of the change id. Edit and Revert are grey while the target is @.
 /// - **Text first:** Undo and Redo act on a focused text field before the graph; Cut, Copy, Paste and Select All send
@@ -459,7 +460,8 @@ class AppMenuModel extends ChangeNotifier {
 
   bool get _projectSheet => _sheetIn(mainWindowKey);
 
-  /// The bound graph while its items may act: no sheet in the project window, no action running, not stale.
+  /// The bound graph while its items may act: no sheet in the project window, no action running, not stale, no failed
+  /// load.
   GraphMenuBinding? get _ready {
     final GraphMenuBinding? bound = graph.value;
     return bound != null && !_projectSheet && bound.model.actionsEnabled ? bound : null;

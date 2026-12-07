@@ -325,7 +325,7 @@ class _BookmarkListPanelController extends ChangeNotifier {
       if (graph.actionsEnabled) {
         unawaited(graph.run(GraphBookmarkRename(row.bookmark.name, text)));
       } else {
-        model.deletes?.toasts?.show(nothingRanToast(stale: graph.stale != null));
+        model.deletes?.toasts?.show(nothingRanToast(graph));
       }
     }
     close();

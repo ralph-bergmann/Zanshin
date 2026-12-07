@@ -9,15 +9,13 @@
 
 use flatbuffers::{FlatBufferBuilder, VerifierOptions, WIPOffset};
 use tracing::debug;
-use zanshin_jj::{
-    Bookmark, BookmarkError, BookmarkKind, BookmarkListOptions, BookmarkSortKey, ConfigError, RefDistance,
-};
+use zanshin_jj::{Bookmark, BookmarkError, BookmarkKind, BookmarkListOptions, BookmarkSortKey, RefDistance};
 
 use crate::bookmark_ops::strings;
 use crate::envelope::{
-    catch, expect_request_kind, finish_envelope, invalid_request, map_precondition_err, precondition_envelope,
-    reject_null_request, session_from_handle, FfiErrorObj, FFI_INVALID_ARGUMENT, JJ_CONFIG_ERROR, JJ_INVALID_INPUT,
-    JJ_JJ_LIB_ERROR, JJ_REVSET_PARSE_ERROR, JJ_REVSET_RESOLUTION_ERROR,
+    catch, expect_request_kind, finish_envelope, invalid_request, map_config_err, map_precondition_err,
+    precondition_envelope, reject_null_request, session_from_handle, FfiErrorObj, FFI_INVALID_ARGUMENT,
+    JJ_INVALID_INPUT, JJ_JJ_LIB_ERROR, JJ_REVSET_PARSE_ERROR, JJ_REVSET_RESOLUTION_ERROR,
 };
 use crate::fbs;
 use crate::ffi_strings::{vec_into_token, ZanshinBuf};
@@ -32,7 +30,7 @@ fn map_bookmarks_err(e: BookmarkError) -> FfiErrorObj {
         BookmarkError::InvalidInput { reason, hints } => (JJ_INVALID_INPUT, reason, hints),
         BookmarkError::RevsetParseError { reason, hints } => (JJ_REVSET_PARSE_ERROR, reason, hints),
         BookmarkError::RevsetResolutionError { reason, hints } => (JJ_REVSET_RESOLUTION_ERROR, reason, hints),
-        BookmarkError::Config(ConfigError::Load { reason, hints }) => (JJ_CONFIG_ERROR, reason, hints),
+        BookmarkError::Config(e) => return map_config_err(e),
         BookmarkError::Backend(reason) => (JJ_JJ_LIB_ERROR, reason, Vec::new()),
     };
     FfiErrorObj {
@@ -389,6 +387,7 @@ mod tests {
                 BookmarkError::Config(ConfigError::Load {
                     reason: "r".into(),
                     hints: vec!["Check the config file: /r/config.toml".into()],
+                    fault: None,
                 }),
                 JJ_CONFIG_ERROR,
                 vec!["Check the config file: /r/config.toml".into()],

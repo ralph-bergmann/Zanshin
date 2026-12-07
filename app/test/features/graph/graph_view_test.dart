@@ -539,12 +539,9 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a failed load shows the caption with Retry, which requests again; an empty one its caption', (
-    tester,
-  ) async {
+  testWidgets("a failed load's Retry requests again; an empty graph shows its caption", (tester) async {
     source.respond = (_) => throw const ZanshinFfiException('jj.io_error');
     await pump(tester);
-    expect(find.text('The graph could not be loaded (jj.io_error).'), findsOneWidget);
     source.respond = (_) => chainAt(0, at: '');
     await tester.tap(find.text('Retry'));
     await tester.pump();

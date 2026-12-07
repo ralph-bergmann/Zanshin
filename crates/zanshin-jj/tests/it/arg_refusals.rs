@@ -184,7 +184,13 @@ fn a_config_that_no_longer_reads_refuses_before_a_clap_refusal() {
         .repo
         .rebase(&RebaseOptions::default())
         .expect_err("broken config refuses first");
-    assert!(matches!(err, MutateError::Config { .. }), "{err:?}");
+    assert!(
+        matches!(
+            err,
+            MutateError::Precondition(zanshin_jj::PreconditionError::Config { .. })
+        ),
+        "{err:?}"
+    );
 }
 
 /// Forgets the default workspace's working-copy commit (as `jj workspace forget` from another

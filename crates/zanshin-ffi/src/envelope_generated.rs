@@ -5721,6 +5721,9 @@ pub mod zanshin {
         /// `jj.revset_resolution_error` from `zanshin_graph_topology`, `zanshin_revset_counts` (per count)
         /// and `zanshin_find_changes` — see `RevsetErrorDetail`. Absent = none: every other error, and
         /// those codes from every other symbol, write no field.
+        ///
+        /// config_fault: the setting a `jj.config_error` is about — see `ConfigFault`. Absent = none: the
+        /// error is about no single setting (a file that is no TOML), or about a value of jj's own defaults.
         pub struct FfiError<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -5741,6 +5744,7 @@ pub mod zanshin {
             pub const VT_HINTS: ::flatbuffers::VOffsetT = 8;
             pub const VT_LEFT_BEHIND: ::flatbuffers::VOffsetT = 10;
             pub const VT_REVSET: ::flatbuffers::VOffsetT = 12;
+            pub const VT_CONFIG_FAULT: ::flatbuffers::VOffsetT = 14;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -5752,6 +5756,9 @@ pub mod zanshin {
                 args: &'args FfiErrorArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<FfiError<'bldr>> {
                 let mut builder = FfiErrorBuilder::new(_fbb);
+                if let Some(x) = args.config_fault {
+                    builder.add_config_fault(x);
+                }
                 if let Some(x) = args.revset {
                     builder.add_revset(x);
                 }
@@ -5822,6 +5829,16 @@ pub mod zanshin {
                         .get::<::flatbuffers::ForwardsUOffset<RevsetErrorDetail>>(FfiError::VT_REVSET, None)
                 }
             }
+            #[inline]
+            pub fn config_fault(&self) -> Option<ConfigFault<'a>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<ConfigFault>>(FfiError::VT_CONFIG_FAULT, None)
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for FfiError<'_> {
@@ -5836,6 +5853,7 @@ pub mod zanshin {
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("hints", Self::VT_HINTS, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("left_behind", Self::VT_LEFT_BEHIND, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<RevsetErrorDetail>>("revset", Self::VT_REVSET, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<ConfigFault>>("config_fault", Self::VT_CONFIG_FAULT, false)?
      .finish();
                 Ok(())
             }
@@ -5848,6 +5866,7 @@ pub mod zanshin {
             pub left_behind:
                 Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
             pub revset: Option<::flatbuffers::WIPOffset<RevsetErrorDetail<'a>>>,
+            pub config_fault: Option<::flatbuffers::WIPOffset<ConfigFault<'a>>>,
         }
         impl<'a> Default for FfiErrorArgs<'a> {
             #[inline]
@@ -5858,6 +5877,7 @@ pub mod zanshin {
                     hints: None,
                     left_behind: None,
                     revset: None,
+                    config_fault: None,
                 }
             }
         }
@@ -5901,6 +5921,11 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<RevsetErrorDetail>>(FfiError::VT_REVSET, revset);
             }
             #[inline]
+            pub fn add_config_fault(&mut self, config_fault: ::flatbuffers::WIPOffset<ConfigFault<'b>>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<ConfigFault>>(FfiError::VT_CONFIG_FAULT, config_fault);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> FfiErrorBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 FfiErrorBuilder {
@@ -5923,6 +5948,7 @@ pub mod zanshin {
                 ds.field("hints", &self.hints());
                 ds.field("left_behind", &self.left_behind());
                 ds.field("revset", &self.revset());
+                ds.field("config_fault", &self.config_fault());
                 ds.finish()
             }
         }
@@ -19277,6 +19303,261 @@ pub mod zanshin {
                 let mut ds = f.debug_struct("WorkspaceRenameRequest");
                 ds.field("kind", &self.kind());
                 ds.field("new_name", &self.new_name());
+                ds.finish()
+            }
+        }
+        pub enum ConfigFaultOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// The setting a `jj.config_error` is about and the file that sets it (`FfiError.config_fault`), so
+        /// the UI can lead there: jj's own text often names neither.
+        ///
+        ///   setting      the dotted name as the file writes it: `templates.op_summary`, or
+        ///                `template-aliases.<declaration>`
+        ///   path         the file that sets it; ABSENT for a value that comes from no file
+        ///   scope        `User` or `Repo` when `path` is the file `zanshin_config_file_read` opens for that
+        ///                scope, so the app can edit it; `Unspecified` for every other file
+        ///   text_before, text_faulty, text_after
+        ///                a template's text cut around the part jj refuses. All ABSENT for a setting that is
+        ///                no template, or no string. Three strings, because a byte offset is no offset in a
+        ///                Dart string
+        ///   reason       jj's reason for a template in one sentence, without its text or a position; ABSENT
+        ///                with the three
+        pub struct ConfigFault<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for ConfigFault<'a> {
+            type Inner = ConfigFault<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> ConfigFault<'a> {
+            pub const VT_SETTING: ::flatbuffers::VOffsetT = 4;
+            pub const VT_PATH: ::flatbuffers::VOffsetT = 6;
+            pub const VT_SCOPE: ::flatbuffers::VOffsetT = 8;
+            pub const VT_TEXT_BEFORE: ::flatbuffers::VOffsetT = 10;
+            pub const VT_TEXT_FAULTY: ::flatbuffers::VOffsetT = 12;
+            pub const VT_TEXT_AFTER: ::flatbuffers::VOffsetT = 14;
+            pub const VT_REASON: ::flatbuffers::VOffsetT = 16;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                ConfigFault { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args ConfigFaultArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<ConfigFault<'bldr>> {
+                let mut builder = ConfigFaultBuilder::new(_fbb);
+                if let Some(x) = args.reason {
+                    builder.add_reason(x);
+                }
+                if let Some(x) = args.text_after {
+                    builder.add_text_after(x);
+                }
+                if let Some(x) = args.text_faulty {
+                    builder.add_text_faulty(x);
+                }
+                if let Some(x) = args.text_before {
+                    builder.add_text_before(x);
+                }
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                if let Some(x) = args.setting {
+                    builder.add_setting(x);
+                }
+                builder.add_scope(args.scope);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn setting(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(ConfigFault::VT_SETTING, None)
+                }
+            }
+            #[inline]
+            pub fn path(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(ConfigFault::VT_PATH, None)
+                }
+            }
+            #[inline]
+            pub fn scope(&self) -> ConfigScope {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<ConfigScope>(ConfigFault::VT_SCOPE, Some(ConfigScope::Unspecified))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn text_before(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(ConfigFault::VT_TEXT_BEFORE, None)
+                }
+            }
+            #[inline]
+            pub fn text_faulty(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(ConfigFault::VT_TEXT_FAULTY, None)
+                }
+            }
+            #[inline]
+            pub fn text_after(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(ConfigFault::VT_TEXT_AFTER, None)
+                }
+            }
+            #[inline]
+            pub fn reason(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(ConfigFault::VT_REASON, None)
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for ConfigFault<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("setting", Self::VT_SETTING, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("path", Self::VT_PATH, false)?
+                    .visit_field::<ConfigScope>("scope", Self::VT_SCOPE, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("text_before", Self::VT_TEXT_BEFORE, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("text_faulty", Self::VT_TEXT_FAULTY, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("text_after", Self::VT_TEXT_AFTER, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("reason", Self::VT_REASON, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct ConfigFaultArgs<'a> {
+            pub setting: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub path: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub scope: ConfigScope,
+            pub text_before: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub text_faulty: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub text_after: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub reason: Option<::flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for ConfigFaultArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                ConfigFaultArgs {
+                    setting: None,
+                    path: None,
+                    scope: ConfigScope::Unspecified,
+                    text_before: None,
+                    text_faulty: None,
+                    text_after: None,
+                    reason: None,
+                }
+            }
+        }
+
+        pub struct ConfigFaultBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ConfigFaultBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_setting(&mut self, setting: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(ConfigFault::VT_SETTING, setting);
+            }
+            #[inline]
+            pub fn add_path(&mut self, path: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(ConfigFault::VT_PATH, path);
+            }
+            #[inline]
+            pub fn add_scope(&mut self, scope: ConfigScope) {
+                self.fbb_
+                    .push_slot::<ConfigScope>(ConfigFault::VT_SCOPE, scope, ConfigScope::Unspecified);
+            }
+            #[inline]
+            pub fn add_text_before(&mut self, text_before: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(ConfigFault::VT_TEXT_BEFORE, text_before);
+            }
+            #[inline]
+            pub fn add_text_faulty(&mut self, text_faulty: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(ConfigFault::VT_TEXT_FAULTY, text_faulty);
+            }
+            #[inline]
+            pub fn add_text_after(&mut self, text_after: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(ConfigFault::VT_TEXT_AFTER, text_after);
+            }
+            #[inline]
+            pub fn add_reason(&mut self, reason: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(ConfigFault::VT_REASON, reason);
+            }
+            #[inline]
+            pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ConfigFaultBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ConfigFaultBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<ConfigFault<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for ConfigFault<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("ConfigFault");
+                ds.field("setting", &self.setting());
+                ds.field("path", &self.path());
+                ds.field("scope", &self.scope());
+                ds.field("text_before", &self.text_before());
+                ds.field("text_faulty", &self.text_faulty());
+                ds.field("text_after", &self.text_after());
+                ds.field("reason", &self.reason());
                 ds.finish()
             }
         }

@@ -7,20 +7,24 @@ import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../../clock.dart';
+import '../graph/graph_view_model.dart' show UndoTimelineActions;
 import '../projects/project_repos.dart';
 
 final _log = Logger('zanshin.undo_timeline');
 
 /// The Undo Timeline's state (Story 11.9): the newest [operations] of the op log, read in pages of [pageSize] — the
 /// bridge has no offset, so [loadMore] re-reads from the head with a larger limit — and reloaded with the current limit
-/// on every `OpHeadsChangedEvent` (and, while [stale], every `WorkingCopyHeartbeatEvent`). At most one read runs; a
-/// read asked for meanwhile runs once after it. A failed read keeps the rows shown; jj's refusal of a stale working
-/// copy sets [stale]. [now] is fresh on every read and ticks each minute, for the relative times.
+/// on every `OpHeadsChangedEvent` (and, while [stale], every `WorkingCopyHeartbeatEvent`), and once when the graph
+/// loads again after a failure. At most one read runs; a read asked for meanwhile runs once after it. A failed read
+/// keeps the rows shown; jj's refusal of a stale working copy sets [stale]. [now] is fresh on every read and ticks each
+/// minute, for the relative times.
 class UndoTimelineModel extends ChangeNotifier {
-  /// A model over [_source]; [clock] gives "now".
-  UndoTimelineModel(this._source, {Clock? clock}) : _clock = clock ?? DateTime.now {
+  /// A model over [_source] beside [_graph], whose failed load tells when jj refuses every read; [clock] gives "now".
+  UndoTimelineModel(this._source, {this._graph, Clock? clock}) : _clock = clock ?? DateTime.now {
     _now = _clock();
     _events = _source.events.listen(_event);
+    _graphFailed = _graph?.error != null;
+    _graph?.addListener(_graphChanged);
     _tick = Timer.periodic(const Duration(minutes: 1), (_) {
       _now = _clock();
       notifyListeners();
@@ -32,6 +36,7 @@ class UndoTimelineModel extends ChangeNotifier {
   static const pageSize = 50;
 
   final UndoTimelineSource _source;
+  final UndoTimelineActions? _graph;
   final Clock _clock;
   late final StreamSubscription<RepoEvent> _events;
   late final Timer _tick;
@@ -41,6 +46,9 @@ class UndoTimelineModel extends ChangeNotifier {
   var _loading = true;
   var _stale = false;
   ZanshinFfiException? _error;
+
+  /// Whether the graph's last load failed, as last seen.
+  var _graphFailed = false;
 
   /// The limit of the rows shown.
   int _limit = pageSize;
@@ -114,6 +122,7 @@ class UndoTimelineModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _tick.cancel();
+    _graph?.removeListener(_graphChanged);
     unawaited(_events.cancel());
     super.dispose();
   }
@@ -165,6 +174,15 @@ class UndoTimelineModel extends ChangeNotifier {
     if (event is OpHeadsChangedEvent || (event is WorkingCopyHeartbeatEvent && _stale)) {
       _load();
     }
+  }
+
+  /// Reads again once when the graph's failed load is over: a repaired config writes no operation, so no event comes.
+  void _graphChanged() {
+    final failed = _graph!.error != null;
+    if (_graphFailed && !failed) {
+      _load();
+    }
+    _graphFailed = failed;
   }
 
   void _load() {

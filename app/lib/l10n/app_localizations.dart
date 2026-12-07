@@ -694,11 +694,35 @@ abstract class AppLocalizations {
   /// **'Close'**
   String get panelClose;
 
-  /// Caption when the commit graph failed to load; code is the error code.
+  /// Title of the error card when the commit graph failed to load; also why actions are disabled meanwhile.
   ///
   /// In en, this message translates to:
-  /// **'The graph could not be loaded ({code}).'**
-  String graphLoadFailed(String code);
+  /// **'The graph could not be loaded'**
+  String get graphLoadFailed;
+
+  /// Title of the error card when jj cannot read a template in its config; jj and config are jj's terms.
+  ///
+  /// In en, this message translates to:
+  /// **'A setting in your jj config is broken'**
+  String get graphSettingBroken;
+
+  /// Error card: what a broken template means; setting is the name of the jj setting.
+  ///
+  /// In en, this message translates to:
+  /// **'jj can\'t read {setting}, so it refuses every command in this repository. Your changes are safe.'**
+  String graphTemplateFault(String setting);
+
+  /// Error card: the setting that made the graph's load fail; setting is the name of the jj setting.
+  ///
+  /// In en, this message translates to:
+  /// **'jj can\'t use the setting {setting}.'**
+  String graphSettingFault(String setting);
+
+  /// Error card's button: opens the jj config file that holds the broken setting, in Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open config file'**
+  String get graphOpenConfigFile;
 
   /// Tooltip of the top bar's Reload button (the View menu's Reload), shown beside its shortcut ⌘R.
   ///

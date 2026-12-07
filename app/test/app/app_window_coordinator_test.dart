@@ -309,6 +309,18 @@ void main() {
       expect(settingsRequests(rig).single.title, 'Config file');
     });
 
+    test("a target names the user's or the project's Config file page", () async {
+      final _Rig rig = await launched();
+      final SettingsWindowState settingsState = rig.coordinator.settingsState;
+
+      await rig.coordinator.openSettings(target: SettingsTarget.projectConfigFile);
+      expect(settingsRequests(rig).single.title, 'Config file');
+      expect((settingsState.tab, settingsState.page), (SettingsTab.project, SettingsPage.configFile));
+
+      await rig.coordinator.openSettings(target: SettingsTarget.userConfigFile);
+      expect((settingsState.tab, settingsState.page), (SettingsTab.general, SettingsPage.configFile));
+    });
+
     test('no project open: ⌘, on the Project tab shown last opens General, Project disabled', () async {
       final _Rig rig = await launched(project: false);
       final SettingsWindowState settingsState = rig.coordinator.settingsState
