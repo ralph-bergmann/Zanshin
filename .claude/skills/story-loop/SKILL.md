@@ -186,8 +186,10 @@ run. Verify with targeted checks instead, as far as the change reaches: `cargo t
 affected tests, `cargo clippy -p <crate>
 --all-targets -- -D warnings`, `cargo fmt --all --check`, `cargo make codegen` when the FFI or the schema
 changed (commit what it generates), the parity oracle (`cargo test -p zanshin-parity --test oracle`) when a
-jj verb changed, and `flutter test` / the gate's analyze step / `dart format --set-exit-if-changed` for each
-touched Dart package. The analyze step is `cargo make --allow-private test-<pkg>-analyze`, `<pkg>` = `dart` for
+jj verb changed, and the tests / the gate's analyze step / `dart format --set-exit-if-changed` for each
+touched Dart package. The tests are `cargo make test-app <path>` for `app` and `cargo make test-core <path>` for
+`packages/zanshin_core` (paths relative to the package; a plain `flutter test` or `dart test` there fails every test
+that starts a real worker), and `flutter test` for the other Dart packages. The analyze step is `cargo make --allow-private test-<pkg>-analyze`, `<pkg>` = `dart` for
 `app`, `core`, `ui`, `settings`, `shell`, `shell-pi` or `shell-macos`; it runs the analyzer plugins and fails on
 every finding.
 Coverage is not measured here: still add the tests a new or changed line needs. Record every
