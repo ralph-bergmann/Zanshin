@@ -24,6 +24,8 @@ deferred:
     location: >-
       packages/zanshin_core/test/worker/git_test.dart:19
     severity: low
+    resolved: >-
+      2026-12-07 — fixed (plan-14-59-closing-run, commit d322f200): the nine header comments name test-core and coverage.
 ---
 
 <intent-contract>
