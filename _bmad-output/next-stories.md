@@ -115,6 +115,8 @@ Stories und in den Notes des Epics.
   Executable-Bit, fehlende Verben). Braucht 14.1 und 14.2.
 - [ ] **14.58** Ein Test findet jedes Bedienelement ohne VoiceOver-Namen. Zeilen in Bookmarks, Tags und Projects
   verlieren ihr zweites, namenloses Element.
+- [ ] **14.59** Ein direktes `flutter test` schreibt nicht mehr in die echte jj-Config. Am besten vor dem nächsten
+  großen Loop, weil jeder Lauf dort Ordner hinterlässt.
 
 ### Block 5: Umbauten ohne Verhaltensänderung
 

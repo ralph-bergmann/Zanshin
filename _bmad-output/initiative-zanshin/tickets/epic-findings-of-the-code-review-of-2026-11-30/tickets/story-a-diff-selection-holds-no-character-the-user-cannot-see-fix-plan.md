@@ -46,6 +46,9 @@ deferred:
       copy, holds only characters shown"; the items name gestures in the blank, and the non-goals name copy rules
       and drags inside the shown text. Raised by all four review lenses.
     severity: low
+    resolved: >-
+      2026-12-07 — decided (Ralph): it stays as it is; such a selection copies the whole word or line, as in a text
+      editor.
   - summary: >-
       Check for Ralph after the loop (the story is [UI]): in the running app, scroll a diff sideways and, in both
       layouts, drag to the numbers or a cell's padding, drag from a cell's right padding, and double click in the

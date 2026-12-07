@@ -1857,3 +1857,16 @@ hitl = false
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-07): make a ticket; no accessibility_tools package."]
 refine = true
+
+[[entry]]
+id = 59
+type = "story"
+title = "A Dart test run never writes into the developer's jj config [test]"
+description = "\n*(Added 2026-12-07, Ralph — found while looking for open points after the loop 14.51–14.54.)*\n\n**Motivation.** On 2026-12-07 `~/.config/jj/repos` held 1,052 folders; 17 belonged to real projects, the rest to repositories in temp folders. jj keeps a repository's config there unless `XDG_CONFIG_HOME` points elsewhere. The gate pins it to `target/test-xdg-config` (`cargo make test-app`, `test-core`, `coverage`); a plain `flutter test <file>`, which the story loop's gate rule asks for, does not. Some tests then skip or fail (`unpinnedJjConfigSkip` in `app/test/helpers/pinned_jj_config.dart`; `fail('XDG_CONFIG_HOME is not pinned …')` in `packages/zanshin_core/test/worker/`). These have no such guard, or not for every test. New folders of one plain run each on 2026-12-07:\n- `app/test/features/settings/settings_real_worker_test.dart`: 2\n- `app/test/features/settings/repo_settings_reads_test.dart`: 1\n- `app/test/features/projects/worker_project_repos_test.dart`: 2\n- `packages/zanshin_core/test/worker/metaedit_duplicate_fix_test.dart`: 8\n- `packages/zanshin_core/test/worker/select_tree_test.dart`: 2\n- `packages/zanshin_core/test/worker/movement_test.dart`: 1\n- `packages/zanshin_core/test/worker/mutate_test.dart`: 1\n\nOther test files were not tried. Such a run also reads the developer's own jj config.\n\n**Scope.**\n1. Find every Dart test file that writes there: run each file of `app/test` and `packages/zanshin_core/test` that starts a real worker without the pin, and count the folders.\n2. None of them writes into the developer's jj config. Without the pin such a test skips or fails before its first write.\n3. A new test cannot bring this back unseen.\n4. A single test file of `packages/zanshin_core` can be run with the pin, as `cargo make test-app <path>` does for `app`; `test-core` takes no path today. A targeted check then does not skip what it is meant to check.\n\n**For the refine.** Item 2: skip or fail. Item 3: one shared way to open a real worker in tests that checks the pin, or a guard test that reads the sources. Item 4: the story loop's gate rule says `flutter test` for each touched Dart package (`.claude/skills/story-loop/SKILL.md`); whether it names the two pinned commands instead is Ralph's word.\n\n**Witnesses.**\n- A plain `flutter test` of `app` and of `packages/zanshin_core` adds no folder to `~/.config/jj/repos`. Seen adding folders before the change.\n- The guard of item 3 is seen failing on a test without the pin check.\n- Under the gate the same number of tests runs as before.\n\n**Non-goals.** Rust tests, which pin their environment in `test_helpers`. Deleting the old folders, which was done by hand.\n\n**Related:** 14.24.\n"
+verify = "A plain flutter test of app and of packages/zanshin_core adds no folder to ~/.config/jj/repos, and a single test file of either package can be run with the pinned config."
+covers = ["R22"]
+after = []
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-07): make a ticket, and delete the leftover folders of temp repositories now."]
+refine = true
