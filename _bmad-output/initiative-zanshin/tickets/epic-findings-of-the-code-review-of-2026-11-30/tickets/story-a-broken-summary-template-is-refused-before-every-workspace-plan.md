@@ -56,6 +56,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_search_controller.dart
     severity: low
+    resolved: >-
+      2026-12-07 — record: fixed in the follow-up review pass (commit c610ce9e).
 ---
 
 <intent-contract>
