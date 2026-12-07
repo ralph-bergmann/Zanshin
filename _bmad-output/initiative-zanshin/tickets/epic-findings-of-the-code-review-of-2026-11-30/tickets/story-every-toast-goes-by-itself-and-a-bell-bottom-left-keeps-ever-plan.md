@@ -3,7 +3,7 @@ title: 'Every toast goes by itself, and a bell bottom left keeps every message'
 type: feature
 ticket: '54'
 created: '2026-12-07'
-status: in-review
+status: built
 baseline_revision: '80199cad98219509ba23687abb8749bd522e3265'
 route: full
 route_source: auto
@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-every-toast-goes-by-itself-and-a-bell-bottom-left-keeps-ever.md
@@ -125,7 +125,7 @@ Design system (`_bmad-output/implementation-artifacts/design_system/`): `compone
 
 - **Resume state.** The first implementing subagent was cut off by a server error (HTTP 529) without a report. Its work is in the working tree, uncommitted, and belongs to this plan: continue from it, do not start over. Read `git status` and `git diff` first. Judged by the files, the UI package, `shell_toasts.dart`, `project_toasts.dart`, the home wiring and the sources are written, with the witnesses listed under Verification. Nothing of it was verified as a whole, so check it before building on it. Not started: the corner item in the shell, `features/notifications/`, the catalogue, and most of the design system. The task checkboxes were not kept; tick each task once it is checked.
 - A second implementing subagent continued from there and finished every task.
-- The orchestrating session applied the review's patches itself: the subagent had ended and could only be resumed detached, which an unattended run must not do.
+- The orchestrating session applied the review's patches itself: the subagent had ended and could only be resumed detached, which an unattended run must not do. The follow-up pass did the same.
 
 ## Plan Change Log
 
@@ -187,6 +187,85 @@ Design system (`_bmad-output/implementation-artifacts/design_system/`): `compone
     - `[false]` `[reject]` The look is compared by values and by eye — no bad outcome named.
     - `[false]` `[reject]` The DS component has no test — DS files have none; the card and the kit were looked at in the browser.
 
+### 2026-12-07 — Review pass (follow-up)
+- verdicts: 70 findings — high 0, medium 24, low 30, false 16, maybe-false 0
+- findings:
+  - Blind Hunter
+    - `[medium]` `[patch]` A fetch or push cancelled by a switch that then does not happen says nothing — `ProjectSession.leaving` fires before it is known whether the project goes. `SyncModel` now waits for the session's next read and shows the cancelled call if the project is still open.
+    - `[medium]` `[patch]` A partial push from the sheet that ends after leaving is listed as a plain success — `SyncModel._pushed` now also lists the failure once the project was left.
+    - `[medium]` `[patch]` A push from the sheet that fails as a whole after leaving is lost — the same defect and fix. A push jj refuses before the network throws at once, while the sheet is there, so that branch stays.
+    - `[medium]` `[patch]` Retry of a failed update-stale never ends in the list, and on a fresh working copy it clears Undo — Retry now shows only while the working copy is stale and no update runs, and the entry follows the model.
+    - `[low]` `[patch]` jj's errors of several lines lose their mono in the list — a row whose tooltip would only repeat its text now draws the text in the tooltip's mono.
+    - `[false]` `[reject]` carried: replacing by kind merges different failures — as criterion 9 says.
+    - `[low]` `[patch]` The docs of two `ShellToastKind` values describe other events — corrected.
+    - `[false]` `[reject]` A new repository at an old path gets the old messages — the intent ties the list to the root path until Zanshin quits.
+    - `[false]` `[reject]` A pinned list in an inactive window marks messages as seen — the matrix says a message while the list is open counts as seen.
+    - `[low]` `[reject]` Focus after Clear or an action of a row is not placed — Flutter's focus scope puts it on an earlier node; the fix needs focus management.
+    - `[low]` `[reject]` The footer of a row is tight in a narrow panel — at the least width of 240 the buttons still fit and the time wraps, as in the DS.
+    - `[false]` `[reject]` Rows measure their text on every build — no noticeable delay named or found; the list is lazy.
+    - `[low]` `[reject]` Line numbers of DS citations are off — they were off before this change too, in 116 places; a sweep of its own.
+  - Edge Case Hunter
+    - `[medium]` `[patch]` The DS `bookmark` glyph does not draw: `<gfill=` in `Icon.jsx` and the bundle — this change lost the space; restored, with the bundle's source hash. `ds_parity_test.dart` now compares both files with every glyph.
+    - `[medium]` `[patch]` A refused leave swallows the cancelled call — the same defect as the first row, one fix.
+    - `[medium]` `[patch]` The stale Retry — the same defect as above, one fix.
+    - `[low]` `[reject]` Undo and Redo show while the graph is stale, failed or busy — as in the toast before this change; the stale notice says why nothing runs, and criterion 7 asks only for "current".
+    - `[low]` `[reject]` carried: a hold of no length can end during a build — rare sequence, a debug assertion, the fix is a guard.
+    - `[false]` `[reject]` carried: the same entry shown again after its hold — no source shows one entry twice.
+    - `[low]` `[reject]` carried: a late repeat replaces a live message — needs leaving, coming back and a new failure within one call.
+    - `[low]` `[reject]` carried: sources without `live: false` — their messages have no actions and land in the right list.
+    - `[low]` `[reject]` A project left while the Push sheet shows a failed push leaves no message — the user has read that result in the sheet.
+    - `[medium]` `[patch]` A sheet's push that fails after leaving — the same defect as above, one fix.
+  - Verification Gap
+    - `[medium]` `[patch]` No test that an "Opened" message with jj's warning counts — added in `home_page_test.dart`.
+    - `[medium]` `[patch]` No test that "Reload could not read…" counts — added in `sync_model_test.dart`.
+    - `[medium]` `[patch]` No test that the older of two cleared picks loses its Undo and follows the inspector — added in `graph_inspector_test.dart`.
+    - `[medium]` `[patch]` No test of a sheet's push that fails outright after leaving — added with the fix.
+    - `[false]` `[reject]` No test that an owner change drops the callout — four cases of `home_page_test.dart` turn red without that line; now under Witnesses.
+    - `[low]` `[patch]` No test that a disposed minimap source lets its frame go — added in `graph_minimap_test.dart`.
+    - `[medium]` `[patch]` "a binding built on a model that already has a stale result or failure…" can no longer fail — it now runs an update that ends without a result, which reaches the rule.
+    - `[medium]` `[patch]` Other finding: the sheet's lost failure — the same defect as above, one fix.
+  - Intent Alignment
+    - `[false]` `[reject]` A study file and sync entry #43 were edited — Ralph's decision of 2026-12-07, in the Plan Change Log; the entry's own lines are unchanged.
+    - `[false]` `[reject]` carried: "worked on retry" does not exist — no criterion asks for it.
+    - `[false]` `[reject]` carried: the wording of times — meets criterion 6.
+    - `[low]` `[reject]` carried: `live` is passed by some sources only — their messages have no actions.
+    - `[false]` `[reject]` carried: pin, Tab and Esc are tested with a stand-in item — the shell treats every corner item alike.
+    - `[false]` `[reject]` carried: callout and list are tested with made-up messages — no bad outcome named.
+    - `[false]` `[reject]` carried: Undo in the list is tested in two halves — both read the same entry.
+    - `[low]` `[patch]` Retry of update-stale is tested from the toast only — the new test follows the entry's listenable, which the row follows too.
+    - `[false]` `[reject]` carried: nothing after coming back is tested per action — leaving drops every action in one place.
+    - `[low]` `[patch]` Cleared picks are tested through `entry.build` only — the test now also listens to the entry.
+    - `[low]` `[patch]` The matrix's own example, a failed start of the editor after leaving, has no test — added in `project_files_test.dart`.
+    - `[false]` `[reject]` carried: VoiceOver is tested through semantics — the usual level here.
+    - `[false]` `[reject]` carried: the DS files have no behaviour tests — they have none anywhere; the glyphs of `Icon.jsx` now have one.
+    - `[false]` `[reject]` No test runs against a real worker — the change is UI state and no jj call changed. The stand-in's cancel now refuses with `jj.cancelled`, as the FFI does.
+  - Witness audit (extra pass over the "Witnesses" entries: 75 read, 72 sound)
+    - `[medium]` `[patch]` "a row offers the toast's actions…; one marks the message seen" cannot fail on "seen" — the callout test now expects badge 0 after Retry.
+    - `[medium]` `[patch]` "…those unseen are semibold" cannot fail on the variable font's weight — the helper now reads it too.
+    - `[medium]` `[patch]` "the badge has the error colour…" reads the widget, not what is painted — covered by the next test.
+    - `[medium]` `[patch]` No test that a badge which appears later takes its tone — added in `zs_badge_test.dart`.
+    - `[medium]` `[patch]` No test that the toast view starts afresh for another project — added in `home_page_test.dart`.
+    - `[medium]` `[patch]` No test that the callout's arrow moves from a rail item to the bell — added in `zs_menu_material_test.dart`.
+    - `[medium]` `[patch]` The "Opened" warning in the badge — the same gap as above, one test.
+    - `[medium]` `[patch]` The reload message in the badge — the same gap as above, one test.
+    - `[medium]` `[patch]` No test that a toast's time runs on once focus leaves — added to the F6 test in `shell_toasts_test.dart`; its check of where focus returns to is a test of its own now.
+    - `[medium]` `[patch]` Cleared picks: which Undo, the listenable, seen or unseen — the same gap as above, one test for all three.
+    - `[low]` `[patch]` No test that the bell is outside the VoiceOver group "Panels" — added in `corner_item_test.dart`.
+    - `[low]` `[patch]` No test that a left project's model lets go of more than the layout — added for the transition, the card content and the minimap frame. `_gap`, `_queued` and `_extentLayout` cannot be read from outside and stay untested.
+    - `[low]` `[patch]` No test of a refusal reported after leaving — added to the late-result test in `graph_toasts_test.dart`.
+    - `[low]` `[patch]` No test that the empty callout says so — added.
+    - `[low]` `[patch]` No test that the callout's times follow the minutes — added. That the home page passes the model's clock has no test: it is the only clock there.
+    - `[low]` `[patch]` "Show more" may report the wrong expanded state — the VoiceOver test now reads it before and after the press.
+    - `[low]` `[reject]` No test that the hold keeps its length with the system's animations off — the macOS embedder never sets that flag.
+    - `[low]` `[patch]` No test of the tooltip's mono and of hover colours — the mono has one now; the colours are values from the DS and stay without.
+    - `[low]` `[patch]` No entry for Undo of cleared picks without a condition — seen red, entry added.
+    - `[low]` `[patch]` No entry for the layout a disposed model drops — seen red, entry added.
+    - `[low]` `[patch]` No entry for a list still on screen when its project comes back — seen red, entry added.
+    - `[low]` `[patch]` No entry for the callout of an old owner — seen red, entry added.
+    - `[low]` `[patch]` No entry for a success with warnings and a warning-only message — seen red, entry added.
+    - `[low]` `[patch]` No entry for a stale recovery with warnings — seen red, entry added.
+    - `[low]` `[patch]` No entry for a fetch and a push with warnings — seen red, entry added.
+
 ## Design Notes
 
 - **One `ShellToasts` per project, not one per window with a switchable list.** It holds the shown toasts and the messages. Sources keep the object they were given, so a late result needs no check of which project is open. The view is keyed by it, so a switch shows no toast of the old project.
@@ -211,6 +290,15 @@ Design system (`_bmad-output/implementation-artifacts/design_system/`): `compone
 **Manual checks (if no CLI):**
 - The bell, its badge tones, the callout, the list and three toasts beside the DS card and the study, in Paper and Night: run the catalogue or render the use cases to images and look at them.
 - `git grep` finds no "Dismiss all", "N more" or `zs-toasts-hd` outside the studies, old sync entries and dated readme entries.
+
+### Results after the follow-up review's patches (2026-12-07)
+
+- `cargo make test-app` in the same four parts: 3665 tests pass (graph 1696; bookmarks, home, notifications, shell and sync 534; projects, settings, undo timeline and window 608; the rest 827).
+- `flutter test` in `packages/zanshin_ui/`: 592 pass.
+- `test-dart-analyze`, `test-ui-analyze`: 0 findings. `test-dart-format`, `test-ui-format`: 0 changed.
+- `node --check _ds_bundle.js` passes, and its source hash of `Icon.jsx` matches the file.
+- Not repeated: the look at the catalogue and the DS card. The mono text of a row and the restored `bookmark` glyph were not looked at on screen.
+- Not run, by the gate rule: `cargo make test`, `test-full`, `coverage`. No Rust file changed.
 
 ### Results after the review's patches (2026-12-07)
 
@@ -296,6 +384,45 @@ Tests added for rules that were already there, each rule taken back for one run:
 
 The token sizes, the comments, the test name and the DS texts change no behaviour.
 
+The follow-up review's patches (red before the change, or with it taken back):
+
+- `sync_model_test.dart` "what the Push sheet's push ends with after the project was left joins the list, its failure too": Expected `['The push failed: no route to host']`, Actual `[]`.
+- `sync_model_test.dart` "a fetch and a push it stopped are reported once the project turns out to stay open, else never": Expected `[syncFetchFailed]`, Actual `[]`.
+- `home_page_test.dart` "a fetch stopped by a switch that does not happen says so; the project stays open": no toast within the time (Expected true, Actual false).
+- `graph_toasts_test.dart` "the message of a failed update-stale has Retry only while the working copy is stale and no update runs": Expected no "Retry", found 1; seen without each half of the condition and without the listenable.
+- `notifications_rail_item_test.dart` "jj's own lines stay in mono…": Expected `JetBrainsMono`, Actual `Inter`; without the tooltip's mono, the tooltip's pair differs.
+- `ds_parity_test.dart` "the DS Icon component and its bundle draw each glyph with its file's markup": Expected empty, Actual `['bookmark', 'merge']`. `merge` only lacked a space after its key, which the test now allows.
+
+Tests this pass added or made able to fail, each rule taken back for one run:
+
+- `notifications_rail_item_test.dart`:
+  - "its buttons work by pointer…", with `hide` for `dismiss` in the row: Expected 0, Actual 1.
+  - "shows every message with its time…" and "a failure reported again…", without the row's font variation: Expected `wght` 400 and 600, Actual 500.
+  - "says so without a message; its times follow the minutes": no "No messages yet." without the note, no "3m ago" without the clock.
+  - "VoiceOver reads…", with `expanded: true`: the semantics of "Show more" differ.
+- `zs_badge_test.dart` "a badge that comes later has the tone it comes with, and follows it": the expected painting was not found.
+- `zs_menu_material_test.dart` "the arrow and its gap in the shadow follow a changed arrowFromBottom": the expected painting was not found, for the shadow and for the box.
+- `home_page_test.dart` "a switch straight to a project whose own toast shows at once keeps no toast of the one before": Bad state: No element, without the view's key; Expected 1, Actual 0, without `warned` on the open report.
+- `sync_model_test.dart` "a failed project or remote read warns and names it…", without `warned`: Expected 1, Actual 0.
+- `shell_toasts_test.dart` "F6 then Tab reaches every button; focus inside stops the time of every toast", without the restart: Expected empty, Actual two toasts. "toasts that go while focus is inside give it back…" is the old end of that test, moved.
+- `graph_inspector_test.dart` "a second switch that clears picks leaves one toast, the newer one…": Expected empty, Actual `['Undo']`, with any cleared picks enough; Expected a positive value, Actual 0, without the listenable; Expected true, Actual false, with `dismiss` for `hide`.
+- `corner_item_test.dart` "its button shows the badge in its tone…": Expected one "Panels", found 2.
+- `graph_toasts_test.dart`:
+  - "a kept message names its changes once the model is gone…": Expected null, Actual a `GraphTransition`.
+  - "a verb, a refused commit and an update-stale that end after the project was left…", with `reportRefusal` silent after dispose: Bad state: No element.
+  - "a binding built on a model that already has a stale result or failure…": Expected null, Actual a `ShellToastEntry`, without each of the two start values.
+- `graph_content_test.dart` "a disposed cache keeps no content": Expected null, Actual a `GraphCommitContent`. `graph_minimap_test.dart` "a disposed source keeps no graph": Expected null, Actual a `GraphMinimapFrame`.
+- `project_files_test.dart` "a start that fails after the project was left joins its messages, without a toast", with late messages dropped: Bad state: No element.
+
+Rules of the story whose tests had no entry, each taken back for one run:
+
+- `graph_inspector_test.dart` "selecting another change takes the toast away; Undo then restores nothing", with Undo always offered: Expected empty, Actual `['Undo']`.
+- `graph_toasts_test.dart` "a kept message names its changes once the model is gone…", with the layout kept: Expected null, Actual a `RecordedGraphLayout`.
+- `shell_toasts_test.dart` "a list still on screen when its project comes back is open again": Expected 0, Actual 1.
+- `home_page_test.dart` "a switch to another project with the rail preview shown…", also "fading" and "open", with the old callout kept: Expected no `RailPreview`, found 1.
+- `graph_toasts_test.dart` without `warned`: "a success with warnings adds a warn clause" and "a success without warnings never counts; a warning-only toast does once it went": Expected 1, Actual 0. "stale recovery: jj's sentences…": Expected `[false, false, true]`, Actual `[false, false, false]`.
+- `sync_model_test.dart` without `warned`: "a fetched toast with jj's warning counts…" and "a pushed toast with jj's warning counts…": Expected true, Actual false.
+
 ## Auto Run Result
 
 Status: built
@@ -313,9 +440,19 @@ Status: built
 - `app/lib/l10n/`, `app/widgetbook/`, `app/test/`, `packages/zanshin_ui/test/`: strings, catalogue and tests; the `.inject.dart` and `.factory.dart` files are generated.
 - `_bmad-output/implementation-artifacts/design_system/`, `design/`: sync #43 and the label "Show more".
 
-**Review findings.** 46 findings from four reviewers: 6 medium, 19 low, 21 false. 13 entries were patched (5 medium, 8 low), none deferred. The triage log has a reason for every rejected finding. These are real but were rejected as low:
+**Review findings, first pass.** 46 findings from four reviewers: 6 medium, 19 low, 21 false. 13 entries were patched (5 medium, 8 low), none deferred.
 
-- A push to several remotes that is cancelled by leaving the project does not report the remotes that already took it: rare, not shown before either, needs a new branch.
+**Review findings, follow-up pass.** 70 findings from the four reviewers and an audit of the "Witnesses" entries: 24 medium, 30 low, 16 false. 24 entries were patched (0 high, 14 medium, 10 low), none deferred. Four of the medium ones were defects:
+
+- A fetch or push stopped by a switch that then did not happen said nothing. It is reported now.
+- A push from the sheet that failed after its project was left was lost, or listed as a success when a part was pushed. Its failure joins the list now.
+- Retry of a failed update-stale stayed in the list forever. It shows only while the working copy is stale.
+- The design system's `bookmark` glyph did not draw. A test now compares the DS `Icon` with every glyph.
+
+The other ten medium entries were tests that were missing or could not fail. The low ones were mono text in the list, two doc comments and further tests.
+
+**Rejected findings.** The triage log has the reason for every one. These are real but were rejected as low:
+
 - A late failure of a left project can replace a newer one of its kind: needs leaving, coming back and a new failure within one call; needs a guard. (two reviewers)
 - A few sources report after leaving without `live: false`: their messages have no actions. (two reviewers)
 - The text of an old message can change in a rare fallback: as before this change.
@@ -324,16 +461,25 @@ Status: built
 - Track is not offered again after it failed: as before.
 - "Happened {count} times" has no plural form: it shows from 2 on.
 - A hold of no length can end during a build: a debug assertion after a rare sequence; needs a guard.
+- Focus after Clear or an action of a row is left to Flutter: needs focus management.
+- The footer of a row is tight in the narrowest panel: the buttons fit, the time wraps.
+- Line numbers of DS citations are off: they were before this change, in 116 places.
+- Undo and Redo show while the graph is stale, failed or busy: as before this change, and the stale notice says why nothing runs.
+- A project left while the Push sheet shows a failed push leaves no message: the user has read it in the sheet.
+- The hold with the system's animations off has no test: the macOS embedder never sets that flag.
 
-The 21 false findings describe what the criteria or the approved study ask for, name no bad outcome, or do not happen in the code.
+A push to several remotes that leaving cancels part way, rejected in the first pass, now lists what was pushed.
 
-**Follow-up review: recommended.** Patched: 0 high, 5 medium, 8 low. Two of the medium patches change behaviour, and no reviewer has seen them: Retry now follows `SyncModel.canFetch` in toast and list, and the Push sheet now reports a partial push after its project was left. The risk is a Retry that is missing when it should show, or a push reported twice or not at all.
+The false findings (21 and 16) describe what the criteria, the approved study or Ralph's decision ask for, name no bad outcome, or do not happen in the code.
 
-**Verification.** 3654 app tests and 589 tests of `zanshin_ui` pass; analyze and format are clean for both packages. Details and witnesses are under Verification. The full gate did not run, by the gate rule.
+**Follow-up review: not recommended.** This pass patched 0 high, 14 medium, 10 low.
+
+**Verification.** 3665 app tests and 592 tests of `zanshin_ui` pass; analyze and format are clean for both packages. Details and witnesses are under Verification. The full gate did not run, by the gate rule.
 
 **Residual risks**
 
 - The motion was not watched in the running app, and VoiceOver was not tried by ear.
 - The design system is not published to claude.ai; that is Ralph's.
-- The disk has about 5 GB free. One run of the whole app suite stopped with "No space left on device", so the loop's final gate may too.
+- The mono text of a row in the list and the restored `bookmark` glyph were not looked at on screen.
+- The disk has about 9 GB free. One run of the whole app suite stopped with "No space left on device", so the loop's final gate may too.
 - `_ds_bundle.js` has outdated source hashes for 13 files this change does not touch, such as `StaleNotice.jsx` and `PushDialog.jsx`. Nothing in the repo reads the hashes; whether the bundled code of those files is outdated too was not checked.
