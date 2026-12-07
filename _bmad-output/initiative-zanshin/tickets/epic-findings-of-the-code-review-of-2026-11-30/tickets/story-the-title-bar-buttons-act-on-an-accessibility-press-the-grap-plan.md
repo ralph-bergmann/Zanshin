@@ -27,6 +27,9 @@ deferred:
     location: >-
       app/lib/src/features/notifications/notifications_rail_item.dart, _DiagramText
     severity: medium
+    resolved: >-
+      2026-12-07 — fixed (plan-14-57-closing-run, commit 0e55860b): the list says jj's reason in words, folded and
+      unfolded.
   - summary: >-
       Other views of jj's error text, such as the push sheet, may wrap a diagram, so its marker points at nothing.
     evidence: |-
@@ -36,6 +39,9 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet.dart
     severity: medium (unverified)
+    resolved: >-
+      2026-12-07 — fixed (plan-14-57-closing-run, commit 0e55860b): real with `git.private-commits`, `revsets.git-push`
+      and `templates.git_push_bookmark`. The push sheet and the other views that wrapped jj's text scroll the diagram.
   - summary: >-
       The resting title-bar buttons still need a look in the running app, in Night and Paper.
     evidence: |-
