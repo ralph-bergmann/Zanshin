@@ -153,6 +153,16 @@ void main() {
     await rig.finish();
   });
 
+  testWidgets("a broken alias is a broken template: the template's title and sentence", (tester) async {
+    final rig = _Rig(tester);
+    rig.source.respond = (_) => throw _broken(setting: 'template-aliases.f(x)');
+    await rig.pump();
+
+    expect(_text('A setting in your jj config is broken'), findsOneWidget);
+    expect(_text("jj can't read template-aliases.f(x), so it refuses every command"), findsOneWidget);
+    await rig.finish();
+  });
+
   testWidgets("a template setting that is no string shows jj's message in place of the template", (tester) async {
     final rig = _Rig(tester);
     const message = 'Invalid type or value for templates.op_summary';
@@ -257,6 +267,21 @@ void main() {
     expect(rig.model.actionsEnabled, isTrue);
     await click();
     expect(rig.model.selected, 'c');
+    await rig.finish();
+  });
+
+  testWidgets('a click still waiting for its double click selects nothing once the load failed', (tester) async {
+    final rig = _Rig(tester);
+    await rig.pump();
+    await tester.tap(rig.cardOf('c'), kind: PointerDeviceKind.mouse);
+    rig.source
+      ..respond = ((_) => throw _broken())
+      ..emit(const OpHeadsChangedEvent(0, <String>[]));
+    await tester.pump();
+    await tester.pump();
+    expect((rig.model.error?.code, rig.model.selected), ('jj.config_error', null));
+    await tester.pump(graphDoubleClickWindow * 2);
+    expect(rig.model.selected, isNull);
     await rig.finish();
   });
 
@@ -380,6 +405,7 @@ Finder get _open => find.text('Open config file');
 /// jj's refusal for a broken `templates.op_summary`, as the worker sends it.
 ZanshinFfiException _broken({
   ConfigScope? scope = ConfigScope.user,
+  String setting = 'templates.op_summary',
   String path = _userPath,
   String after = '()',
   String reason = "Method `frst_line` doesn't exist for type `String`",
@@ -390,7 +416,7 @@ ZanshinFfiException _broken({
   warnings: const <ZanshinWarning>[],
   hints: const <String>['Did you mean `first_line`?'],
   configFault: ConfigFault(
-    setting: 'templates.op_summary',
+    setting: setting,
     path: path,
     scope: scope,
     template: TemplateFault(before: 'description.', faulty: 'frst_line', after: after, reason: reason),

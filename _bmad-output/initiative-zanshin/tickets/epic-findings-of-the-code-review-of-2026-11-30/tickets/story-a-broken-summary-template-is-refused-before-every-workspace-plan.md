@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-a-broken-summary-template-is-refused-before-every-workspace.md
@@ -52,6 +52,7 @@ deferred:
       Search suggestions that were read while a template was broken stay empty after the repair until the next operation.
     evidence: |-
       `graph_search_controller.dart` keeps a failed read per operation, and repairing a config writes no operation.
+      Fixed in the follow-up review pass of 2026-12-07: nothing is left to do for this item.
     location: >-
       app/lib/src/features/graph/graph_search_controller.dart
     severity: low
@@ -175,13 +176,10 @@ CLI sources at v0.48.0: `git -C ../jj show v0.48.0:cli/src/{cli_util,command_err
   | `get_change`, packed | 4.236 / 4.402 | 6.122 / 6.449 | 6.494 / 6.771 |
 
 - **While the card shows**, the minimap and its day labels are dimmed too and scroll nothing, and the @ pill hides. Disabled actions name "The graph could not be loaded" as their reason, where they said "Another action is running". No go-to (search, rail, parent link) changes the selection, the scroll position, the view or Recent; the rail's rows and the inspector's title are off with the same reason.
-- **After the repair** the lists, the undo timeline, Fetch / Push and an inspector that holds an error read again once, because a repaired config writes no operation.
+- **After the repair** the lists, the undo timeline, Fetch / Push, an open Push sheet, an open Settings window, the search suggestions and an inspector that holds an error read again, because a repaired config writes no operation.
 - **A fault on white space** marks the last visible character before it: the catalogue showed that Flutter draws no underline under a space at the end of a line, and the card does not show a marked blank inside the text either.
 - **A broken `remotes.<name>.*` pattern** from the config carries its fault too. Clone's own `-b` and `-t` arguments are parsed elsewhere and carry none.
 - **Design system:** a card page from existing parts, no new component, as sync #45 says. Not published.
-
-Known limit, not changed here:
-- Search suggestions read while the template was broken stay empty until the next operation (`graph_search_controller.dart` keeps a failed read per operation).
 
 ## Plan Change Log
 
@@ -227,6 +225,74 @@ Known limit, not changed here:
     - `[low]` `[reject]` Fetch and Push do not follow the block — as above.
     - `[low]` `[reject]` Init and clone follow the boundary, not the CLI — as above.
     - `[low]` `[reject]` Some expectations are tested on assembled surfaces, not in the running app — a description. The real-worker test joins card, file page and graph; the coordinator test covers the window.
+
+### 2026-12-07 — Follow-up review pass
+- verdicts: 58 findings — high 0, medium 11, low 43, false 4, maybe-false 0
+- findings:
+  - Blind Hunter
+    - `[medium]` `[defer]` carried — a config file that is no TOML gets the hint with its path, but no "Open config file". Already in `deferred`, not added again.
+    - `[medium]` `[patch]` An open Push sheet stays refused after the repair — real: only a new operation re-planned it, and a repair writes none. It plans again when the graph loads again; a sheet whose remotes were refused reads them too.
+    - `[low]` `[reject]` carried — Fetch, Push and the poll stay enabled when the remotes were read before the failure.
+    - `[low]` `[reject]` A search pick during a failed load closes the list and drops the typed text without a word — real, but it needs a search behind the error card, and it costs a few typed characters. The fix adds disabled rows with a reason.
+    - `[low]` `[reject]` carried — the path shows twice for a wrong type.
+    - `[low]` `[reject]` carried — non-template settings get the general text.
+    - `[low]` `[reject]` carried — `snapshot.auto-track` is named although the fault is in a fileset alias.
+    - `[low]` `[reject]` For an `immutable_heads()` that does not resolve, the fault names the top definition, not the alias below it — jj's resolution error has no alias chain to follow, and its message names the missing revision. Needs a nested user alias, or a redefined `builtin_immutable_heads()`, which jj warns against.
+    - `[false]` `[reject]` carried — the cost of the check is not measured; it is, under Implementation Notes.
+    - `[low]` `[patch]` The schema and `configFault` say too little about when the fault is absent, and `docs/ffi-abi.md` names too few calls — all three corrected, bindings generated again.
+    - `[low]` `[reject]` carried — path and message cannot be copied.
+    - `[low]` `[reject]` VoiceOver hears the reason in the card's label and again at its text — the criterion asks for title and reason in the announcement. Without the text's own node, the reason would be missing between the template and the hint.
+    - `[low]` `[reject]` carried — Retry gives no feedback when the load fails again.
+    - `[low]` `[reject]` The reason for the block is chosen in five places — they differ: each has its own words for a running action, and two leave that case out. A shared getter would need all of these as options.
+  - Edge Case Hunter
+    - `[low]` `[reject]` A template that fails in a revset alias names the template, not the alias — jj's reason on the card shows the alias. Needs an own summary with `contained_in` or `immutable` over a broken own alias; the fix adds a second error chain.
+    - `[medium]` `[patch]` An open Push sheet keeps the refusal — fixed with the Push sheet above.
+    - `[low]` `[reject]` The inspector does not read its summary diff or previews again when only these were refused — the config would have to break between two reads of one refresh. The fix adds a flag to both.
+    - `[low]` `[reject]` A search pick closes the list and reverts the text — as above.
+    - `[low]` `[reject]` carried — init, clone, conversion and the second helper of `workspace add` do not check: excluded by the ticket.
+    - `[low]` `[reject]` carried — `template-aliases = 1` gets the general title.
+    - `[low]` `[reject]` With divergent operation heads a refused call still writes jj's reconcile operation — true, and the CLI does the same: the intent puts the check after the head load.
+  - Verification Gap Reviewer
+    - `[medium]` `[patch]` Search suggestions refused during a failed load stay empty after the repair — the known limit of the first pass. The fix is one condition, so it is made: `prepare` reads nothing while the failed load stands.
+    - `[medium]` `[patch]` An open Settings window keeps "No remotes yet" after the graph recovers — the project's reads now run again once the graph loads.
+    - `[medium]` `[patch]` No test pins the templates before the snapshot settings — an oracle row and a check of `update-stale`.
+    - `[medium]` `[patch]` The third template never refuses alone in a test — an oracle row and a fault row whose commit summary does not call the alias.
+    - `[low]` `[patch]` The hint of a template that fails on another setting is untested — an oracle row with `diff.git.context`.
+    - `[medium]` `[patch]` No test runs an action, undo or redo on the real view model during a failed load — the stale test now runs for both causes.
+  - Intent Alignment Auditor, behaviour
+    - `[low]` `[reject]` carried — reads pinned to an operation are not refused.
+    - `[low]` `[reject]` The reconcile operation on divergent heads — as above.
+    - `[low]` `[patch]` Errors raised later in a verb drop the fault, and the schema does not say so — fixed with the texts above.
+    - `[false]` `[reject]` A `conf.d` file that is the only user file gets the button — `edit_scope` takes the first of `user_edit_candidates`, as `select_file` does, so the Config file page opens exactly this file and can repair it.
+    - `[low]` `[reject]` carried — every failed load disables all actions.
+    - `[low]` `[reject]` carried — Fetch and Push do not follow the block.
+    - `[low]` `[reject]` carried — `template-aliases = 1` gets the general title.
+    - `[false]` `[reject]` More warnings on valid configs — they are the CLI's own, and matching the CLI is decided.
+  - Intent Alignment Auditor, surfaces
+    - `[false]` `[reject]` Message and hint are compared with the CLI for `describe` and `op log` only — every snapshotting verb gets them from the same call in `snapshot::run`; six verbs are compared by outcome.
+    - `[low]` `[reject]` The graph's log and `workspace root NAME` are not compared with the CLI — they call the check that the oracle compares.
+    - `[low]` `[reject]` Stale plus broken is checked on the API only — the order is the code's; the API test now covers `update-stale` too.
+    - `[low]` `[reject]` "Nothing written" is checked in a repository that is not colocated — the check runs before every Git step.
+    - `[low]` `[patch]` The diagnostic's kind is not asserted — now it is.
+    - `[low]` `[reject]` The system's file has no test — `edit_scope` compares with two files, and the test shows three others without a scope.
+    - `[low]` `[reject]` carried — the button and the Settings window are tested in two halves.
+    - `[low]` `[reject]` carried — the save is tested with the repository's file only.
+    - `[low]` `[reject]` carried — the insets at 880 × 560 are written in the test, not taken from the shell.
+    - `[low]` `[reject]` carried — the card's tests use scripted errors.
+    - `[low]` `[reject]` carried — VoiceOver is checked in the semantics tree, not by ear.
+  - Witness audit (this run's extra task: the Witnesses entries against their tests)
+    - `[medium]` `[patch]` The alias tests cannot fail without the third parse — confirmed by a run without it. Fixed with the rows above.
+    - `[low]` `[patch]` The minimap test cannot fail without the dimmed day labels, because it put the opacities in a set — now a list of two.
+    - `[low]` `[patch]` The last line of the undo timeline's test checks nothing — it now fails and repairs the graph after the dispose and counts the reads.
+    - `[medium]` `[patch]` The fault from `zanshin_log_defaults` has no test, although a wrong-typed `revsets.log` reaches the card only there — a real-worker test, which also covers `zanshin_bookmarks` and `zanshin_tags`.
+    - `[low]` `[patch]` The fault of `snapshot.max-new-file-size` has no test — a row.
+    - `[low]` `[patch]` The fault of `immutable_heads()` at the Git import has no test — a test with a branch made by Git.
+    - `[medium]` `[patch]` The template card for a broken alias has no test — added.
+    - `[low]` `[patch]` A click that waits for its double click when the load fails has no test — added.
+    - `[low]` `[patch]` The empty graph's words behind the card have no test — added.
+    - `[low]` `[patch]` The fault's wire format is tested, but not listed — listed.
+    - `[low]` `[patch]` The start-up warnings of an unresolvable `immutable_heads()` are tested, but not listed — listed.
+    - `[low]` `[patch]` Config faults at the refresh and a head-load failure for the named root are tested, but not listed — listed.
 
 ## Design Notes
 
@@ -293,6 +359,33 @@ After the review, written first unless noted:
 - `config_fault::tests::the_cut_marks_at_least_one_character`, the row `description.match(regex: "x")`: left `" "`, right `":"`.
 - `broken_templates::a_broken_setting_that_is_no_template_is_named_with_its_file`: the row `remotes."my.fork".auto-track-bookmarks`, in a colocated repository, was red first (fault `None`). The rows `revsets.log`, `revsets.short-prefixes`, `snapshot.auto-track`, `ui.conflict-marker-style` and `immutable_heads()` were each seen with fault `None` while their fault was taken back.
 
+Follow-up review, defects, written first:
+- `sync_model_test`, "a Push sheet opened while jj refuses every command reads its remotes and plan once the graph loads": expected (null, null), actual (null, jj.config_error…).
+- `settings_remotes_group_test`, "remotes refused while the graph could not load show once it loads, at whatever operation": found 0 widgets `settings-remote-origin`.
+- `graph_search_controller_test`, "a field opened while the graph could not load has its suggestions once it loads, at the same operation": expected length 1, actual `[]`.
+
+Follow-up review, tests for changes that had none or a test that could not fail. Each was seen red with its change taken back, then the change was put back:
+- `hints::a_broken_template_refuses_with_the_cli_error_and_hint`, three rows:
+  - the broken alias with `templates.commit_summary = 'commit_id'`, without the third parse: `expect_err` got `MutationResult { … committed: true … }`. The older alias rows stayed green in that run.
+  - `diff.git.context = 'x'`, without the config branch of `source_hint`: left no hint, right "Check the config file: …".
+  - a broken `op_summary` beside `snapshot.max-new-file-size = true`, with the order swapped in `snapshot::run`: left "Invalid type or value for snapshot.max-new-file-size…", right "Failed to parse template: Syntax error…".
+- `hints::a_diagnosed_op_summary_warns_with_the_cli_text`, the kind: left `ConfigAliasInvalid`, right `TemplateDiagnostic`.
+- `broken_templates::the_fault_names_the_setting_and_its_faulty_part`, the same alias row, without the third parse: "expected a config fault, got Ok(MutationResult …)".
+- `broken_templates::a_broken_template_wins_over_a_stale_working_copy`, now with a broken snapshot setting: left `"snapshot.max-new-file-size"` with the order swapped in `snapshot::run`; no template fault from `workspace_update_stale` with it swapped in `stale::run`.
+- `broken_templates::a_broken_setting_that_is_no_template_is_named_with_its_file`, the row `snapshot.max-new-file-size`: fault `None`.
+- `broken_templates::an_unresolvable_immutable_heads_is_named_at_the_git_import_too`: "expected a config fault, got Err(… fault: None)".
+- `error_reports_test`, `a_broken_template_names_its_setting_file_and_faulty_part`, its parts for `logDefaults()`, `bookmarks()` and `tags()`: "Null check operator used on a null value", each with its mapper taken back.
+- `graph_view_model_test`, "failed: run, undoLast and redoLast are disabled with the reason and touch no port": expected `GraphActionDisabled`, actual `GraphActionDone`.
+- `graph_error_card_test`, "a broken alias is a broken template…": found 0 widgets with the title. "a click still waiting for its double click selects nothing once the load failed": expected null, actual 'c'.
+- `graph_view_test`, "a failed load's Retry requests again; an empty graph shows its caption": found 1 widget "No changes match this revset.".
+- `graph_minimap_test`, "behind a failed load the strip is dimmed…", for the day labels: expected [0.4, 0.4], actual [0.4].
+- `undo_timeline_model_test`, "a read refused while the graph could not load…", for the dispose: "A UndoTimelineModel was used after being disposed".
+
+Tests of the first pass that this list did not name (found by the follow-up review, which did not run them against the old code):
+- The fault on the wire beside the verb's report: `zanshin-ffi`, `a_config_fault_is_written_with_the_verbs_report`.
+- The start-up warnings with an `immutable_heads()` that does not resolve: oracle `new_`, `bookmark_create_` and `undo_unresolvable_immutable`, which were ledger entries before.
+- Config faults at the refresh and a head-load failure for the named root arrive as `Precondition`: `arg_refusals::a_config_that_no_longer_reads_refuses_before_a_clap_refusal`, `workspace::root_with_a_name_on_a_corrupt_repo_is_a_backend_error`.
+
 **Checks** (2026-12-07, before the review)
 - `cargo test -p zanshin-jj`: 478 unit and 1656 integration tests pass, 1 ignored. `cargo test -p zanshin-ffi`: 250 and 421 pass.
 - `cargo test -p zanshin-parity --test oracle`: 640 pass.
@@ -307,6 +400,14 @@ After the review, written first unless noted:
 - Clippy for the three crates, `cargo fmt --all --check` and `cargo make codegen` (no change): clean.
 - `cargo make test-app`: 3509 pass. `cargo make --allow-private test-core`: 1253 pass. Both analyze steps: 0 findings. Format clean.
 
+**Checks** (2026-12-07, after the follow-up review)
+- `cargo test -p zanshin-jj`: 478 and 1658 pass, 1 ignored. `cargo test -p zanshin-ffi`: 250 and 421 pass. Parity oracle: 640 pass.
+- Clippy for `zanshin-jj`, `zanshin-ffi` and `zanshin-parity`, and `cargo fmt --all --check`: clean. `cargo make codegen`: a second run changes nothing.
+- `cargo make test-app`: 3515 pass. `cargo make --allow-private test-core`: 1253 pass.
+- `test-dart-analyze` had 4 findings in `settings_view_model.dart` (a doc comment at the wrong method, a repeated expression). After their fix: 0 findings, and the tests of Settings and sync with the real-worker test pass again (332). The whole app suite did not run again after that fix. `test-core-analyze`: 0 findings. Format clean in both packages.
+- No visual check: the follow-up changes no pixel.
+- Not run, by the gate rule: `cargo make test`, `test-full`, `coverage`.
+
 **Visual check.** The running catalogue, "Load error / Variants" and "Load error / Over the graph", in Paper and Night, against sync #45 and the rendered card page. It led to two changes: the sentence takes the body type, since the control type set its two lines too close, and the mark at the end of a template. The smallest size was seen as a card with little room in the catalogue; the whole view at 880 × 560 is covered by the widget test in both themes, not by a look at the app's window.
 
 ## Auto Run Result
@@ -319,11 +420,28 @@ Status: built
 - `crates/zanshin-jj/src/`: `template.rs` (the check and the hint), `config_fault.rs` (new: setting, file, faulty part), `snapshot.rs`, `stale.rs`, `repo.rs`, `drop_actions.rs` (where the check runs), `config.rs`, `revset.rs`, `wc_ops.rs` (the faults of other settings); the other files follow the new error field.
 - `schemas/envelope.fbs`, `crates/zanshin-ffi/src/`, `packages/zanshin_core/lib/`: `FfiError.config_fault`, read in Dart as `ZanshinFfiException.configFault`.
 - `app/lib/src/features/graph/`: `graph_error_card.dart` and `graph_behind_error.dart` (new), the view, its model, search, inspector, minimap, @ pill and toasts.
-- `app/lib/src/features/`: Settings targets for the two Config file pages; lists, sync and undo timeline read again after the repair.
+- `app/lib/src/features/`: Settings targets for the two Config file pages; lists, sync, undo timeline, and since the follow-up review the Push sheet, Settings and the search suggestions read again after the repair.
 - Tests: `broken_templates.rs`, oracle scenarios and hints, `graph_error_card_test.dart`, `graph_error_real_worker_test.dart` and the tests of the touched app models. Catalogue: "Load error".
 - `docs/rust-error-codes.md`, `docs/ffi-abi.md`, the design system's readme, card page and manifest.
 
-**Review.** 33 findings from four reviewers. Patched: 9 entries (high 0, medium 5, low 4). Deferred: 3 from the review and the known limit on search suggestions, in the frontmatter. Rejected, each with its reason in the triage log:
+**Follow-up review.** 58 findings from the four reviewers and an audit of the Witnesses entries. Patched: 18 entries (high 0, medium 8, low 10).
+- Three defects, all reads that stayed refused after the repair: an open Push sheet, an open Settings window and the search suggestions.
+- Two listed tests could not fail on their change (the third template, the minimap's day labels), and one assertion checked nothing. They can fail now.
+- Ten new checks for behaviour without a test, among them the order before the snapshot settings, the card for a broken alias and the fault from `zanshin_log_defaults`.
+- The texts about when `config_fault` is absent, and three tests missing from the Witnesses list.
+
+Nothing new is deferred; the deferred item on search suggestions is done. Rejected, besides the findings carried over from the first pass:
+- A search pick behind the card drops the typed text: rare, and it costs a few characters.
+- A fault below `immutable_heads()` or in a revset alias that a template uses names the outer setting: rare, and jj's message shows the cause.
+- VoiceOver can read the reason a second time at its place in the card: the announcement needs it, and so does the reading order.
+- The block's reason is chosen in five places: their words and cases differ.
+- The inspector's summary diff refused alone: the config would have to break between two reads.
+- A reconcile operation on divergent heads before the refusal: as in the CLI, and in the order the intent sets.
+- The button for a `conf.d` file that is the only user file: correct, the page opens that file.
+- The CLI's additional warnings on valid configs: matching the CLI is decided.
+- Calls not compared with the CLI one by one, no colocated repository for "nothing written", no system file: the same shared check covers them.
+
+**First review.** 33 findings from four reviewers. Patched: 9 entries (high 0, medium 5, low 4). Deferred: 3 from the review and the known limit on search suggestions, in the frontmatter. Rejected, each with its reason in the triage log:
 - Fetch and Push stay enabled (two reports): jj's own refusal answers the click.
 - Undo is off after any load error: no verb acts on a graph that may be old.
 - A repair outside Zanshin needs Retry: as the ticket says.
@@ -336,12 +454,13 @@ Status: built
 - The cost was said to be unmeasured: it is measured.
 - Tests on assembled surfaces: a description, not a defect.
 
-**Follow-up review recommended:** true. Five medium entries were patched. The unverified risk: the fixes block every go-to while a failed load stands and make the inspector read again after it; no second reviewer read them, and nobody saw them in the running app.
+**Follow-up review recommended:** false. The follow-up pass patched no high entry (medium 8, low 10).
 
-**Verification.** See the verification notes: all targeted checks pass after the review fixes. By the gate rule the full gate and coverage did not run.
+**Verification.** See the verification notes: all targeted checks pass after the follow-up fixes. By the gate rule the full gate and coverage did not run.
 
 **Residual risks**
+- The fault from `zanshin_graph_topology`, `zanshin_revset_counts` and `zanshin_find_changes` beyond a call's start has no test with a real fault. They use the same mapper as the tested calls.
 - About 2 ms more per verb on the 10k-commit fixture.
-- A search pick or a click on the parent link does nothing during a failed load and says nothing.
+- A search pick or a click on the parent link does nothing during a failed load and says nothing; the pick also closes the list and drops the typed text.
 - The app's real window at 880 × 560 and real VoiceOver speech were not checked.
 - During the verification one run of the app's tests went without the pinned environment. It left four config folders of deleted test repositories in `~/.config/jj/repos` (`9da291d3d27bc1bb75f5`, `76eb64ab028343b0dc5d`, `9071909ec1fb94c542fd`, `57309407a27cc3bbb5df`). They are harmless and were not deleted; `jj config gc` finds them.

@@ -194,6 +194,32 @@ void main() {
     }
   });
 
+  testWidgets('remotes refused while the graph could not load show once it loads, at whatever operation', (
+    tester,
+  ) async {
+    const broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
+    final source = ScriptedGraphSource(respond: (_) => throw broken);
+    final SettingsRig rig = await _pump(
+      tester,
+      configure: (rig) {
+        rig.model.init(source);
+        rig.reads.readError = broken;
+      },
+    );
+    try {
+      expect(rig.id('settings-remote-origin'), findsNothing);
+
+      // The file is repaired in an editor, then Retry: no operation is written.
+      rig.reads.readError = null;
+      source.respond = bookmarkLayout;
+      rig.model.retry();
+      await rig.settle();
+      expect(rig.id('settings-remote-origin'), findsOneWidget);
+    } finally {
+      rig.model.dispose();
+    }
+  });
+
   testWidgets('a closed Settings window no longer follows the graph', (tester) async {
     final source = ScriptedGraphSource(respond: bookmarkLayout);
     final SettingsRig rig = await _pump(tester, configure: (rig) => rig.model.init(source));

@@ -308,10 +308,10 @@ void main() {
       final ScrollController vertical = model.minimapSource.frame!.vertical;
       final double before = vertical.offset;
       // The strip and the day pills above it.
-      Set<double> dim() => tester
+      List<double> dim() => tester
           .widgetList<Opacity>(find.descendant(of: find.byType(GraphMinimap), matching: find.byType(Opacity)))
           .map((o) => o.opacity)
-          .toSet();
+          .toList();
       Future<void> press() async {
         await tester.tapAt(strip(tester).topLeft + const Offset(80, 500), kind: PointerDeviceKind.mouse);
         await tester.pump();
@@ -323,7 +323,7 @@ void main() {
       await tester.pump();
       await press();
       expect(vertical.offset, before);
-      expect(dim(), <double>{ZsMetrics.standard.disabledOpacity});
+      expect(dim(), <double>[ZsMetrics.standard.disabledOpacity, ZsMetrics.standard.disabledOpacity]);
 
       source.respond = (_) => _chain(200);
       model.reload();
@@ -331,7 +331,7 @@ void main() {
       await tester.pump();
       await press();
       expect(vertical.offset, isNot(before));
-      expect(dim(), <double>{1});
+      expect(dim(), <double>[1, 1]);
       await finish(tester);
     });
 

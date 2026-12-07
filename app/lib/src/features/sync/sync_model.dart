@@ -458,8 +458,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _op = op ?? was;
     if (cleared || moved) {
       unawaited(_loadRemotes());
-    }
-    if (moved) {
       unawaited(_push?.replan());
     }
   }

@@ -557,6 +557,14 @@ void main() {
     await tester.pump();
     expect(model.revsetError, isNotNull);
     expect(emptyCaption, findsNothing);
+
+    // Nor does it show behind the error card.
+    source.respond = (_) => throw const ZanshinFfiException('jj.io_error');
+    model.reload();
+    await tester.pump();
+    await tester.pump();
+    expect((model.error?.code, model.revsetError, model.empty), ('jj.io_error', null, true));
+    expect(emptyCaption, findsNothing);
     await finish(tester);
   });
 

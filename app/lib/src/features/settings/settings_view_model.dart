@@ -59,6 +59,8 @@ class SettingsViewModel extends ChangeNotifier {
     required this._readsOf,
   });
 
+  static bool _refuses(GraphViewModel? graph) => graph?.error != null || graph?.stale != null;
+
   /// Add's duplicate-URL warning from jj's [warnings], with jj's hint; null for another [op] or without one.
   static RemoteWarning? _duplicateUrlWarning(RemoteOp op, List<ZanshinWarning> warnings) {
     final messages = <String>[
@@ -169,6 +171,9 @@ class SettingsViewModel extends ChangeNotifier {
 
   /// The operation the bound graph's layout was last at; null before its first layout.
   String? _op;
+
+  /// Whether jj refused the bound graph's last load, as last seen.
+  var _graphRefused = false;
 
   /// The remotes' names.
   List<String> get remotes => <String>[for (final Remote remote in remoteList) remote.name];
@@ -518,13 +523,23 @@ class SettingsViewModel extends ChangeNotifier {
     _model?.removeListener(_graphChanged);
     _model = model;
     _op = model?.layout?.operationId;
+    _graphRefused = _refuses(model);
     model?.addListener(_graphChanged);
   }
 
   /// An operation can add or remove a remote (`jj git remote add`): the remotes are read again when the graph's layout
-  /// lands at a new one; the first layout after a bind follows the load's read.
+  /// lands at a new one; the first layout after a bind follows the load's read. What refuses the graph's load (a broken
+  /// template) refuses the project's reads too, so they run again once the graph loads, at whatever operation.
   void _graphChanged() {
+    final bool refused = _refuses(_model);
+    final bool cleared = _graphRefused && !refused;
+    _graphRefused = refused;
     final String? op = _model?.layout?.operationId;
+    if (cleared) {
+      _op = op ?? _op;
+      unawaited(_readProject(_generation));
+      return;
+    }
     if (op == null || op == _op) {
       return;
     }

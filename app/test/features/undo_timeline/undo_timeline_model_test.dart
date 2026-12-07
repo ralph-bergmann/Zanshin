@@ -132,7 +132,11 @@ void main() {
       async.flushMicrotasks();
       expect((model.error, model.operations.length, source.limits.length), (null, 3, 2));
       model.dispose();
-      graph.error = broken;
+      graph
+        ..error = broken
+        ..error = null;
+      async.flushMicrotasks();
+      expect(source.limits.length, 2, reason: 'a disposed model follows no graph');
     });
   });
 

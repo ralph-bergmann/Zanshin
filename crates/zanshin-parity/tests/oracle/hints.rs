@@ -803,8 +803,19 @@ const BROKEN_TEMPLATES: &[BrokenTemplate] = &[
         error: "In alias `format_short_change_id_with_change_offset(id)`",
         hint: "Did you mean `short`",
     },
-    // The source error's own hint: a fileset, a revset that does not parse, one that does not
-    // resolve, a string pattern.
+    // The alias alone: jj's default commit summary calls it, this one does not.
+    BrokenTemplate {
+        toml: "templates.commit_summary = 'commit_id'\n[template-aliases]\n'format_short_change_id_with_change_offset(id)' = 'id.change_id().shrt()'\n",
+        error: "In alias `format_short_change_id_with_change_offset(id)`",
+        hint: "Did you mean `short`",
+    },
+    // The source error's own hint: a config value, a fileset, a revset that does not parse, one
+    // that does not resolve, a string pattern.
+    BrokenTemplate {
+        toml: "templates.commit_summary = 'self.diff().git()'\ndiff.git.context = 'x'\n",
+        error: "Failed to load diff settings",
+        hint: "Check the config file: ",
+    },
     BrokenTemplate {
         toml: "templates.commit_summary = 'self.diff(\"bogus:x\").summary()'\n",
         error: "Invalid file pattern",
@@ -846,6 +857,12 @@ const BROKEN_TEMPLATES: &[BrokenTemplate] = &[
         toml: "templates.op_summary = 'separat(\" \", id)'\ntemplates.commit_summary = 'commit_idd'\n",
         error: "Function `separat` doesn't exist",
         hint: "Did you mean `separate`",
+    },
+    // The templates before the snapshot settings.
+    BrokenTemplate {
+        toml: "templates.op_summary = 'self.id('\nsnapshot.max-new-file-size = true\n",
+        error: "Failed to parse template: Syntax error",
+        hint: "",
     },
 ];
 
@@ -907,6 +924,7 @@ fn a_diagnosed_op_summary_warns_with_the_cli_text() {
     let [warning] = warnings.as_slice() else {
         panic!("one warning expected: {warnings:?}");
     };
+    assert_eq!(warning.kind, zanshin_jj::WarningKind::TemplateDiagnostic);
     assert_eq!(format!("Warning: {}\n", warning.message), run.stderr);
     assert!(
         warning

@@ -688,6 +688,37 @@ void main() {
     expect(sheet.sent((kind: PushRefKind.bookmark, name: 'main')), isTrue);
   });
 
+  _rigTest('a Push sheet opened while jj refuses every command reads its remotes and plan once the graph loads', (
+    tester,
+  ) async {
+    const broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
+    final rig = _Rig();
+    final source = ScriptedGraphSource(respond: bookmarkLayout);
+    rig.graph.init(source);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    rig.sync.remotesError = broken;
+    source.respond = (_) => throw broken;
+    rig.graph.reload();
+    rig.model.openPush();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    final PushSheetModel sheet = rig.model.pushSheet!;
+    expect((rig.graph.error, sheet.planError, sheet.remoteNames.length), (broken, broken, 0));
+
+    rig.sync.remotesError = null;
+    source.respond = bookmarkLayout;
+    rig.graph.retry();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    expect((rig.graph.error, sheet.planError), (null, null));
+    expect(sheet.remoteNames, <String>['origin']);
+    expect(sheet.chosen, <String>['origin']);
+  });
+
   _rigTest('with the Push sheet open, Fetch and Push stay enabled; Push again keeps the sheet and counts it', (
     tester,
   ) async {

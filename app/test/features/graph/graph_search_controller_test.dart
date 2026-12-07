@@ -2,6 +2,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_search_controller.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
 import 'package:zanshin/src/features/graph/graph_shown_view.dart';
@@ -79,6 +80,38 @@ void main() {
       expect(search.recentFor(GraphSearchScope.bookmark), <GraphRecent>[const GraphRecentGoTo('b', bookmark: 'main')]);
       expect(search.recentFor(GraphSearchScope.change), <GraphRecent>[const GraphRecentGoTo('a')]);
       expect(search.recentFor(GraphSearchScope.any), hasLength(3));
+    },
+  );
+
+  test(
+    'a field opened while the graph could not load has its suggestions once it loads, at the same operation',
+    () async {
+      const broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
+      GraphLayout layout(GraphRequest _) => handLayout(<(String, int, int)>[('a', 0, 0)], operationId: 'op1');
+      final source = ScriptedGraphSource(respond: layout);
+      final model = GraphViewModel();
+      final searchSource = FakeGraphSearchSource()..bookmarkList = <Bookmark>[localBookmark('main', 'a')];
+      final search = GraphSearchController(model: model, source: searchSource, store: MemoryGraphSearchStore());
+      addTearDown(() {
+        search.dispose();
+        model.dispose();
+      });
+      model.init(source, revset: search.revset);
+      await pumpEventQueue();
+      searchSource.bookmarkFailure = broken;
+      source.respond = (_) => throw broken;
+      model.reload();
+      await pumpEventQueue();
+      await search.prepare();
+      expect((model.error, search.index(GraphSearchScope.bookmark, 'm').bookmarks.length), (broken, 0));
+
+      searchSource.bookmarkFailure = null;
+      source.respond = layout;
+      model.retry();
+      await pumpEventQueue();
+      await search.prepare();
+      expect((model.error, model.layout?.operationId), (null, 'op1'));
+      expect(search.index(GraphSearchScope.bookmark, 'm').bookmarks, hasLength(1));
     },
   );
 

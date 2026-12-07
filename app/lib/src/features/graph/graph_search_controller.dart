@@ -285,8 +285,9 @@ class GraphSearchController extends ChangeNotifier {
   /// opened).
   Future<void> prepare() async {
     final String? op = model.layout?.operationId;
-    // No layout yet: nothing to pin the reads to; the landing layout's notify asks again.
-    if (op == null || op == _preparedOp) {
+    // No layout yet: nothing to pin the reads to; the landing layout's notify asks again. Behind a failed load jj may
+    // refuse the reads too, and the repaired graph can land at the same operation.
+    if (op == null || op == _preparedOp || model.error != null) {
       return;
     }
     _preparedOp = op;

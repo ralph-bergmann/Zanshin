@@ -1324,26 +1324,31 @@ void main() {
       });
     });
 
-    test('stale: run, undoLast and redoLast are disabled with the reason and touch no port', () {
-      fakeAsync((async) {
-        source.respond = (_) => throw staleError('stale');
-        final GraphViewModel model = start(async, actions: actions);
-        expect(model.actionsEnabled, isFalse);
-        for (final trigger in <AsyncValueGetter<GraphActionResult>>[
-          () => model.run(const GraphEdit('b')),
-          model.undoLast,
-          model.redoLast,
-        ]) {
-          GraphActionResult? result;
-          unawaited(trigger().then((r) => result = r));
-          async.flushMicrotasks();
-          expect(result, isA<GraphActionDisabled>().having((r) => r.reason, 'reason', GraphDisabledReason.stale));
-        }
-        expect(actions.ran, isEmpty);
-        expect(actions.headReads, 0);
-        model.dispose();
+    for (final (GraphDisabledReason reason, ZanshinFfiException error) in <(GraphDisabledReason, ZanshinFfiException)>[
+      (GraphDisabledReason.stale, staleError('stale')),
+      (GraphDisabledReason.failed, const ZanshinFfiException('jj.config_error', 'broken')),
+    ]) {
+      test('${reason.name}: run, undoLast and redoLast are disabled with the reason and touch no port', () {
+        fakeAsync((async) {
+          source.respond = (_) => throw error;
+          final GraphViewModel model = start(async, actions: actions);
+          expect(model.actionsEnabled, isFalse);
+          for (final trigger in <AsyncValueGetter<GraphActionResult>>[
+            () => model.run(const GraphEdit('b')),
+            model.undoLast,
+            model.redoLast,
+          ]) {
+            GraphActionResult? result;
+            unawaited(trigger().then((r) => result = r));
+            async.flushMicrotasks();
+            expect(result, isA<GraphActionDisabled>().having((r) => r.reason, 'reason', reason));
+          }
+          expect(actions.ran, isEmpty);
+          expect(actions.headReads, 0);
+          model.dispose();
+        });
       });
-    });
+    }
 
     test('undo while the head is the own operation: jj undo of that action, then redo is offered', () {
       fakeAsync((async) {

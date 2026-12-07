@@ -2608,7 +2608,8 @@ class _PayloadTypeIdReader extends fb.Reader<PayloadTypeId> {
 ///  those codes from every other symbol, write no field.
 ///
 ///  config_fault: the setting a `jj.config_error` is about — see `ConfigFault`. Absent = none: the
-///  error is about no single setting (a file that is no TOML), or about a value of jj's own defaults.
+///  error is about no single setting (a file that is no TOML) or about a value of jj's own defaults,
+///  or a verb raised it after its start (docs/ffi-abi.md names the calls that carry one).
 class FfiError {
   FfiError._(this._bc, this._bcOffset);
   factory FfiError(List<int> bytes) {

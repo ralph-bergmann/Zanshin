@@ -86,8 +86,15 @@ fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 /// The fault of a verb the start-up check refuses.
+#[track_caller]
 fn fault(repo: &mut Repo, change: &ChangeId) -> ConfigFault {
-    match repo.describe(change.clone(), "described\n") {
+    fault_of(repo.describe(change.clone(), "described\n"))
+}
+
+/// The fault a refused call carries.
+#[track_caller]
+fn fault_of<T: std::fmt::Debug>(result: Result<T, MutateError>) -> ConfigFault {
+    match result {
         Err(MutateError::Precondition(PreconditionError::Config { fault: Some(fault), .. })) => *fault,
         other => panic!("expected a config fault, got {other:?}"),
     }
@@ -181,16 +188,24 @@ fn config_calls_succeed_and_repair_the_template() {
         .expect("the repaired template");
 }
 
-/// A stale working copy is reported only once the templates are read, as in the CLI; repaired, the
-/// call refuses as stale.
+/// A stale working copy and the snapshot settings are reported only once the templates are read, as
+/// in the CLI, and so in its recovery; repaired, the call refuses as stale.
 #[test]
 fn a_broken_template_wins_over_a_stale_working_copy() {
     test_helpers::own_process!("a_broken_template_wins_over_a_stale_working_copy");
     let mut fx = fx();
     let commit = fx.repo.get_change(&fx.at).expect("@").commit_id.0;
     let _ = test_helpers::rewrite_commit_files(&fx.root, &commit, &[("elsewhere.txt", "x")]);
-    fs::write(&fx.user, "templates.op_summary = 1\n").expect("break the user config");
+    fs::write(
+        &fx.user,
+        "templates.op_summary = 1\nsnapshot.max-new-file-size = true\n",
+    )
+    .expect("break the user config");
     assert_eq!(fault(&mut fx.repo, &fx.at).setting, "templates.op_summary");
+    assert_eq!(
+        fault_of(fx.repo.workspace_update_stale()).setting,
+        "templates.op_summary"
+    );
 
     fs::write(&fx.user, "").expect("repair");
     let err = fx.repo.snapshot().expect_err("stale");
@@ -224,6 +239,12 @@ fn the_fault_names_the_setting_and_its_faulty_part() {
         ),
         (
             format!("[template-aliases]\n'{CHANGE_ID_ALIAS}' = 'id.nope()'\n"),
+            format!("template-aliases.{CHANGE_ID_ALIAS}"),
+            cut("id.", "nope", "()", "Method `nope` doesn't exist for type `Commit`"),
+        ),
+        // No template of the user's calls the alias: jj's own check of it does.
+        (
+            format!("templates.commit_summary = 'commit_id'\n[template-aliases]\n'{CHANGE_ID_ALIAS}' = 'id.nope()'\n"),
             format!("template-aliases.{CHANGE_ID_ALIAS}"),
             cut("id.", "nope", "()", "Method `nope` doesn't exist for type `Commit`"),
         ),
@@ -284,6 +305,11 @@ fn a_broken_setting_that_is_no_template_is_named_with_its_file() {
         (false, "revsets.log = '('\n", "revsets.log"),
         (false, "revsets.short-prefixes = '('\n", "revsets.short-prefixes"),
         (false, "snapshot.auto-track = 'all('\n", "snapshot.auto-track"),
+        (
+            false,
+            "snapshot.max-new-file-size = true\n",
+            "snapshot.max-new-file-size",
+        ),
         (false, "ui.conflict-marker-style = 1\n", "ui.conflict-marker-style"),
         (
             false,
@@ -316,6 +342,24 @@ fn a_broken_setting_that_is_no_template_is_named_with_its_file() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// With nothing to snapshot, a branch made by Git is what resolves `immutable_heads()`.
+#[test]
+fn an_unresolvable_immutable_heads_is_named_at_the_git_import_too() {
+    test_helpers::own_process!("an_unresolvable_immutable_heads_is_named_at_the_git_import_too");
+    let mut fx = fx_with(true);
+    let commit = fx.repo.get_change(&fx.at).expect("@").commit_id.0;
+    let git = std::process::Command::new("git")
+        .args(["branch", "made-by-git", &commit])
+        .current_dir(&fx.root)
+        .status()
+        .expect("git spawns");
+    assert!(git.success());
+    fs::write(&fx.user, "revset-aliases.'immutable_heads()' = 'nope'\n").expect("break the user config");
+    let found = fault(&mut fx.repo, &fx.at);
+    assert_eq!(found.setting, "revset-aliases.immutable_heads()");
+    assert_eq!(found.path.as_ref(), Some(&fx.user));
 }
 
 /// The scope is the one whose Config file page opens the file. No page opens a second user file, a

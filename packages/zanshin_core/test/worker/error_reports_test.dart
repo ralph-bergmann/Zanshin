@@ -209,6 +209,18 @@ void main() {
       await writeRepoConfig('templates.op_summary = 1\n');
       final ConfigFault typed = (await _thrown(handle.status())).configFault!;
       expect((typed.setting, typed.path, typed.template), ('templates.op_summary', path, null));
+
+      // The graph reads its defaults first, without the start every workspace call shares.
+      await writeRepoConfig('revsets.log = 3\n');
+      final ConfigFault log = (await _thrown(handle.logDefaults())).configFault!;
+      expect((log.setting, log.path, log.scope), ('revsets.log', path, ConfigScope.repo));
+
+      // The lists read a setting of their own after that start.
+      await writeRepoConfig('ui.bookmark-list-sort-keys = 1\nui.tag-list-sort-keys = 1\n');
+      final ConfigFault bookmarks = (await _thrown(handle.bookmarks())).configFault!;
+      expect((bookmarks.setting, bookmarks.path), ('ui.bookmark-list-sort-keys', path));
+      final ConfigFault tags = (await _thrown(handle.tags())).configFault!;
+      expect((tags.setting, tags.path), ('ui.tag-list-sort-keys', path));
       await writeRepoConfig('');
       await handle.status();
       await handle.close();

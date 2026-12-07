@@ -161,9 +161,11 @@ attaches the verb's report. On the Dart side the thrown `ZanshinFfiException.rev
 ### `FfiError.config_fault` — the setting a config error is about
 
 jj's text for a broken template names neither the setting nor its file. A `jj.config_error` from a
-call's start (the pre-verb step every workspace call shares), from `zanshin_graph_topology` or from
-`zanshin_log_defaults` therefore carries a `ConfigFault` beside its verbatim `context` and `hints`,
-when it is about one setting. An error raised later in a verb has only `context` and `hints`.
+call's start (the pre-verb step every workspace call shares), and any from `zanshin_graph_topology`,
+`zanshin_log_defaults`, `zanshin_bookmarks`, `zanshin_tags`, `zanshin_revset_counts` or
+`zanshin_find_changes`, therefore carries a `ConfigFault` beside its verbatim `context` and `hints`,
+when it is about one setting. An error that another verb raises after its start has only `context`
+and `hints`.
 
 - `setting` — the dotted name as the file writes it: `templates.op_summary`, `revsets.log`, or
   `template-aliases.<declaration>`. For a fault inside an alias it is the deepest text that the user
