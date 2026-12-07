@@ -22,7 +22,7 @@ risk: medium
 1. Every toast goes by itself: after `--dur-toast-hold` (6.5 s) plus 1.5 s for each further line, at most 15 s. Hover or focus pauses the time. The newest three show, each with its own time. × sends a toast away sooner and counts as seen. "N more" and "Dismiss all" go.
 2. A bell in an island of its own, bottom left, apart from the rail: the rail is for the repository, the bell for what the app reported. Hover opens a callout with the newest three messages; a click pins the list in the place of the rail's panels.
 3. A badge counts the unseen jj warnings and failures whose toast is gone, in the warning colour, or in the error colour when a failure is among them. Opening the list clears it.
-4. The list holds every message, newest first, until Zanshin quits. Unseen ones are semibold; more than two lines fold behind "Show all". Retry works from the list, and Undo while its operation is the current one. "Clear" empties the list.
+4. The list holds every message, newest first, until Zanshin quits. Unseen ones are semibold; more than two lines fold behind "Show more". Retry works from the list, and Undo while its operation is the current one. "Clear" empties the list.
 5. The design system follows: the `bell` glyph, the bell with its badge and list, `Toast.prompt.md`, the tokens for the hold (sync #43).
 
 **For the refine.** What happens to the list when another project opens: its Undo and Retry belong to the project that reported them. Keyboard and VoiceOver: how the bell is reached, and that a failure is still announced. Whether a repeated failure (a second failed fetch) adds an entry or replaces its earlier one.
@@ -75,7 +75,7 @@ The look and the motion are those of variant A with the bell bottom left in `des
    **Given** messages since the app started
    **When** the list opens
    **Then** it shows every one, newest first, with its time; the ones unseen until then are semibold
-   **And** more than two lines fold behind "Show all", which shows the whole text, also beyond a toast's 12 lines
+   **And** more than two lines fold behind "Show more", which shows the whole text, also beyond a toast's 12 lines; "Show less" folds it again
    **And** "Clear" empties the list
    **And** an empty list says so
 
@@ -125,4 +125,5 @@ The look and the motion are those of variant A with the bell bottom left in `des
 
 - Decided (Ralph, 2026-12-06): variant A of the Notifications Study with the bell bottom left, because repository things and notifications are better kept apart; make a ticket.
 - Decision: 2026-12-06 (Ralph) — each project has its own list; a repeated failure replaces its earlier entry and counts how often it happened. Messages of a project that was closed and opened again have no Undo, Redo or Retry. Criteria 1–11 approved.
+- Decision: 2026-12-07 (Ralph) — the button under a folded message reads "Show more" / "Show less", as under the inspector's description, not "Show all" as in the study and sync #43: in a list, "all" reads as all messages.
 - Three toasts of many lines can be higher than half the window; the stack then paints them unclipped over the row below, and the × of the topmost takes no click. If the three toasts of this story can still be that high, it needs a rule for it. — deferred by Story 14.51: `_ToastColumn` (shell_toasts.dart) limits the stack to half the height, but a stack that is not expanded has `Clip.none`; read in the code, not reproduced.
