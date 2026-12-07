@@ -206,15 +206,16 @@ void main() {
         commitIds: const <String>['ckc', 'cdv1'],
         parentCounts: const <int>[2, 0],
       );
-      final List<String> hidden = await graphGapHiddenParents(
+      final List<ZsChangeId> hidden = await graphGapHiddenParents(
         layout,
         const GraphGap(kind: GraphGapKind.missing, node: 0, edges: <int>[], x: 0, y: 0),
-        (commitId) async => showEntryOf(commitId, <(String, String)>[
-          ('dv', 'cdv1'),
-          ('hidden0123456789', 'chidden0123456789'),
-        ]),
+        (commitId) async => showEntryOf(
+          commitId,
+          <(String, String)>[('dv', 'cdv1'), ('hidden0123456789', 'chidden0123456789')],
+          looks: <(int, int?)>[(1, 0), (3, 2)],
+        ),
       );
-      expect(hidden, <String>['hidden0123456789']);
+      expect(hidden, const <ZsChangeId>[ZsChangeId('hidden0123456789', prefix: 3, offset: 2)]);
     });
 
     test('a node without a parent edge gets its stub centred, the glyph 16 px under the card, the label right', () {
@@ -620,7 +621,7 @@ void main() {
         final int rows = find.descendant(of: callout, matching: find.text('parent, not in revset')).evaluate().length;
         final ids = <String>[
           for (final Element row in find.descendant(of: callout, matching: find.text('pchangei')).evaluate())
-            (row.widget as Text).data!,
+            (row.widget as Text).textSpan!.toPlainText(),
         ];
         expect(ids, hasLength(rows), reason: 'one id per row');
         await mouse.moveTo(away);
@@ -750,7 +751,7 @@ void main() {
       final GraphGap stub = gaps.firstWhere((g) => g.isStub);
       final GraphGap marker = gaps.firstWhere((g) => !g.isStub);
       final Finder callout = find.byType(GraphGapCallout);
-      Future<List<String>>? hiddenShown() => tester.widget<GraphGapCallout>(callout).hidden;
+      Future<List<ZsChangeId>>? hiddenShown() => tester.widget<GraphGapCallout>(callout).hidden;
       final TestGesture mouse = await mouseAt(tester, away);
 
       await mouse.moveTo(stub.point);
@@ -759,7 +760,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 20));
       await tester.pump();
       expect(firstReads, <String>['s']);
-      final Future<List<String>>? hidden = hiddenShown();
+      final Future<List<ZsChangeId>>? hidden = hiddenShown();
       expect(hidden, isNotNull);
 
       // Another show function while open: the callout keeps its read, nothing is read again.

@@ -14,7 +14,7 @@ use tracing::debug;
 use zanshin_jj::{Change, ChangeError, ChangeId, ConflictState, Signature};
 
 use crate::envelope::{
-    catch, finish_envelope, map_precondition_err, precondition_envelope, session_from_handle, FfiErrorObj,
+    catch, finish_envelope, map_precondition_err, precondition_envelope, session_from_handle, wire_offset, FfiErrorObj,
     JJ_CHANGE_NOT_FOUND, JJ_JJ_LIB_ERROR, JJ_REVSET_RESOLUTION_ERROR,
 };
 use crate::fbs;
@@ -90,6 +90,9 @@ pub(crate) fn change_offset<'a>(
     let parents_vec = b.create_vector(&parent_offs);
     let parent_commit_offs: Vec<_> = change.parent_commit_ids.iter().map(|p| b.create_string(&p.0)).collect();
     let parent_commit_ids_vec = b.create_vector(&parent_commit_offs);
+    let parent_prefix_lens = b.create_vector(&change.parent_prefix_lens);
+    let parent_offsets: Vec<i32> = change.parent_offsets.iter().copied().map(wire_offset).collect();
+    let parent_offsets = b.create_vector(&parent_offsets);
 
     // 3) Conflict state + conflicted_paths vector (if any).
     let (conflict, conflicted_paths_vec) = match &change.conflict {
@@ -124,6 +127,10 @@ pub(crate) fn change_offset<'a>(
             is_anonymous: change.is_anonymous,
             divergent: change.divergent,
             parent_commit_ids: Some(parent_commit_ids_vec),
+            change_prefix_len: change.change_prefix_len,
+            change_offset: wire_offset(change.change_offset),
+            parent_prefix_lens: Some(parent_prefix_lens),
+            parent_offsets: Some(parent_offsets),
         },
     )
 }
@@ -201,7 +208,11 @@ mod tests {
         Change {
             id: ChangeId("qpvuntsm".to_owned()),
             commit_id: CommitId("aabbccdd1122".to_owned()),
+            change_prefix_len: 3,
+            change_offset: Some(0),
             parents: vec![ChangeId("parent111".to_owned()), ChangeId("parent222".to_owned())],
+            parent_prefix_lens: vec![4, 5],
+            parent_offsets: vec![None, Some(2)],
             parent_commit_ids: vec![CommitId("c0ffee111".to_owned()), CommitId("c0ffee222".to_owned())],
             description: "my feature".to_owned(),
             author: Signature {
@@ -277,6 +288,11 @@ mod tests {
         assert_eq!(parent_commit_ids.len(), 2);
         assert_eq!(parent_commit_ids.get(0), "c0ffee111");
         assert_eq!(parent_commit_ids.get(1), "c0ffee222");
+        assert_eq!((payload.change_prefix_len(), payload.change_offset()), (3, 0));
+        let prefix_lens: Vec<u32> = payload.parent_prefix_lens().expect("present").iter().collect();
+        assert_eq!(prefix_lens, [4, 5]);
+        let offsets: Vec<i32> = payload.parent_offsets().expect("present").iter().collect();
+        assert_eq!(offsets, [-1, 2], "-1 = no offset");
 
         let author = payload.author().expect("author must be present");
         assert_eq!(author.name(), Some("Alice"));

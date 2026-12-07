@@ -28,6 +28,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_bookmark_list.dart' show RecordingGraphActions;
 import '../../helpers/fake_graph_search_source.dart';
 import '../../helpers/icon_registry.dart';
@@ -656,7 +657,13 @@ void main() {
       rig.source.respond = rig.respond;
       rig.searchSource.find = (expression, limit) => found(<FoundChange>[
         if (expression == 'hid1')
-          const FoundChange(commitId: 'chid1', changeId: 'hid1', commitPrefixLen: 2, changePrefixLen: 3),
+          const FoundChange(
+            commitId: 'chid1',
+            changeId: 'hid1',
+            commitPrefixLen: 2,
+            changePrefixLen: 3,
+            changeOffset: 1,
+          ),
       ]);
       await tester.tap(_field());
       await _type(tester, 'c: hid1');
@@ -959,6 +966,8 @@ void main() {
         name: name,
         target: shapes.changeIdOf(node),
         targetCommitId: shapes.commitIdOf(node),
+        targetPrefixLen: shapes.changeIdPrefixLengthOf(node),
+        targetOffset: shapes.changeOffsetOf(node),
         kind: const LocalBookmark(),
         conflicted: false,
         synced: true,
@@ -1001,6 +1010,201 @@ void main() {
       expect(action.command, 'jj new v1');
       expect(action.pendingKeys, <String>{shapes.keyOf(tagV1)});
     });
+
+    _testWidgets('a row shows its change id with the bold prefix and /n, and finds a divergent change by it', (
+      tester,
+    ) async {
+      final RecordedGraphLayout shapes = recordedFixtureLayout('real-shapes');
+      final rig = _Rig()..source.respond = (_) => shapes;
+      _rigs.add(rig);
+      useShellWindow(tester);
+      await tester.pumpWidget(rig.host());
+      await tester.pump();
+      const change = 'xsytzwlpqyyrxxymnunsotsyzwqylrpm';
+      const second = '6f0da20758eb351bc9bc22c5fd04eb23042f0595';
+      rig.searchSource
+        ..bookmarkList = <Bookmark>[
+          const Bookmark(
+            name: 'again',
+            target: change,
+            targetCommitId: second,
+            targetPrefixLen: 2,
+            targetOffset: 1,
+            kind: LocalBookmark(),
+            conflicted: false,
+            synced: true,
+          ),
+          const Bookmark(
+            name: 'beyond',
+            target: 'qqonrsvtpmwl',
+            targetCommitId: 'beyond1',
+            targetPrefixLen: 3,
+            targetOffset: 0,
+            kind: LocalBookmark(),
+            conflicted: false,
+            synced: true,
+          ),
+        ]
+        ..tagList = <Tag>[
+          const Tag(
+            name: 'again',
+            target: change,
+            targetCommitId: second,
+            targetPrefixLen: 2,
+            targetOffset: 1,
+            kind: LocalTag(),
+            conflicted: false,
+            synced: true,
+          ),
+        ]
+        ..find = (expression, limit) => FoundChanges(
+          entries: <FoundChange>[
+            if (expression.contains('twins'))
+              for (final (int offset, String commit) in <(int, String)>[(0, 'beyond1'), (1, 'beyond2')])
+                FoundChange(
+                  commitId: commit,
+                  changeId: 'qqonrsvtpmwl',
+                  commitPrefixLen: 2,
+                  changePrefixLen: 3,
+                  changeOffset: offset,
+                ),
+          ],
+          truncated: false,
+          warnings: const <ZanshinWarning>[],
+        );
+      List<String> marks(int row) => paintedMarks(tester, of: id('graph-search-row-$row'));
+
+      await tester.tap(_field());
+      await tester.pump();
+      await _type(tester, 'c:xsy');
+      expect(
+        <String>[marks(0).first, marks(1).first],
+        unorderedEquals(<String>['*xs*ytzwlp*/0*', '*xs*ytzwlp*/1*']),
+      );
+
+      await _type(tester, 'b:again');
+      expect(marks(0), contains('*xs*ytzwlp*/1*'));
+      final ZsTooltip hint = tester.widget<ZsTooltip>(
+        find
+            .ancestor(
+              of: find.byKey(const ValueKey<String>('graph-search-tag-0')),
+              matching: find.byType(ZsTooltip),
+            )
+            .first,
+      );
+      expect(hint.message, endsWith('commit, xsytzwlp/1.'));
+      expect(hint.changeId, const ZsChangeId(change, prefix: 2, offset: 1));
+      expect(tester.getSemantics(id('graph-search-row-0')).label, contains('commit, xsytzwlp/1.'));
+
+      await _type(tester, 'b:beyond');
+      expect(marks(0), contains('*qqo*nrsvt*/0*'));
+
+      await _type(tester, 'd:twins');
+      expect(
+        <String>[marks(1).first, marks(2).first],
+        unorderedEquals(<String>['*qqo*nrsvt*/0*', '*qqo*nrsvt*/1*']),
+        reason: 'both commits of a divergent change beyond the view',
+      );
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(tester.getSemantics(_field()).hint, startsWith('qqonrsvt/'), reason: 'VoiceOver reads the keyboard row');
+    });
+
+    for (final inView in <bool>[true, false]) {
+      _testWidgets('a remote bookmark and a hit on a commit rewritten since show its /n and go to the card of its '
+          'change, ${inView ? 'in' : 'beyond'} the view', (tester) async {
+        const change = 'qqonrsvtpmwl';
+        for (final query in <String>['b:feature', 'c:old1']) {
+          final rig = _Rig()
+            ..source.respond = (request) => _layout(extra: inView || request.revset == 'all()', hidden: change);
+          _rigs.add(rig);
+          rig.searchSource
+            ..bookmarkList = <Bookmark>[
+              const Bookmark(
+                name: 'feature',
+                target: change,
+                targetCommitId: 'old1',
+                targetPrefixLen: 3,
+                targetOffset: 1,
+                kind: RemoteBookmark('origin', tracked: true),
+                conflicted: false,
+                synced: false,
+              ),
+            ]
+            ..find = (expression, limit) => FoundChanges(
+              entries: <FoundChange>[
+                // jj resolves the commit id of a hidden commit.
+                if (expression == 'old1')
+                  const FoundChange(
+                    commitId: 'old1',
+                    changeId: change,
+                    commitPrefixLen: 2,
+                    changePrefixLen: 3,
+                    changeOffset: 1,
+                  ),
+              ],
+              truncated: false,
+              warnings: const <ZanshinWarning>[],
+            );
+          useShellWindow(tester);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(rig.host());
+          await tester.pump();
+          await tester.tap(_field());
+          await tester.pump();
+          await _type(tester, query);
+          if (query.startsWith('b:')) {
+            expect(paintedMarks(tester, of: id('graph-search-row-0')), contains('*qqo*nrsvt*/1*'));
+          }
+          await _key(tester, LogicalKeyboardKey.enter);
+          await tester.pump();
+          expect(rig.model.selected, change, reason: query);
+          expect(rig.search.view, inView ? GraphShownView.defaultSearch : isA<GraphAllView>());
+        }
+      });
+    }
+
+    _testWidgets(
+      'a Recent go-to of a divergent commit beyond the view shows its change id with /n, never its commit id',
+      (
+        tester,
+      ) async {
+        const change = 'qqonrsvtpmwlqqonrsvtpmwlqqonrsvt';
+        const commit = '6f0da20758eb351bc9bc22c5fd04eb23042f0595';
+        const gone = 'd08c542fd08c542fd08c542fd08c542fd08c542f';
+        final _Rig rig = await _start(
+          tester,
+          recent: <GraphRecent>[
+            const GraphRecentGoTo(commit),
+            const GraphRecentGoTo(commit, bookmark: 'deleted'),
+            const GraphRecentGoTo(gone),
+            const GraphRecentGoTo('k2'),
+          ],
+        );
+        rig.searchSource.find = (expression, limit) => FoundChanges(
+          entries: <FoundChange>[
+            if (expression.contains('commit_id($commit)'))
+              const FoundChange(
+                commitId: commit,
+                changeId: change,
+                commitPrefixLen: 2,
+                changePrefixLen: 3,
+                changeOffset: 1,
+              ),
+          ],
+          truncated: false,
+          warnings: const <ZanshinWarning>[],
+        );
+        await tester.tap(_field());
+        await tester.pump();
+        expect(find.byType(ZsFieldListRow), findsOneWidget, reason: 'the commit ids are not named yet');
+        await tester.pump(_pause);
+        await tester.pump();
+        expect(find.byType(ZsFieldListRow), findsNWidgets(3), reason: 'jj no longer knows one of the four');
+        expect(paintedMarks(tester, of: id('graph-search-row-0')), contains('*qqo*nrsvt*/1*'));
+        expect(paintedMarks(tester, of: id('graph-search-row-1')), contains('*qqo*nrsvt*/1*'));
+        expect(paintedMarks(tester).join(), isNot(contains(commit.substring(0, 8))));
+      },
+    );
 
     _testWidgets('⌘↩ on a row without New does nothing; plain ↩ still picks', (tester) async {
       final _Rig rig = await _start(tester);

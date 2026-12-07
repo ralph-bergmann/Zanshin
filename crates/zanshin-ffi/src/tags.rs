@@ -149,6 +149,8 @@ fn tags_to_envelope(tags: &[Tag], report: &crate::envelope::CallReport) -> Vec<u
             synced: tag.synced,
             tracked: false,
             target_commit_id,
+            target_prefix_len: tag.target_prefix_len,
+            target_change_offset: crate::envelope::wire_offset(tag.target_offset),
         };
         if let TagKind::Remote { remote_name, tracked } = &tag.kind {
             args.kind = fbs::TagKind::Remote;
@@ -444,6 +446,8 @@ mod tests {
             name: "v1".to_owned(),
             target: None,
             target_commit_id: None,
+            target_prefix_len: 0,
+            target_offset: None,
             conflicted: false,
             synced: true,
             kind: TagKind::Local,
@@ -452,6 +456,8 @@ mod tests {
             name: "v2".to_owned(),
             target: Some(ChangeId("qpmxrolk".to_owned())),
             target_commit_id: Some(zanshin_jj::CommitId("0a1b".to_owned())),
+            target_prefix_len: 2,
+            target_offset: Some(0),
             conflicted: true,
             synced: false,
             kind: TagKind::Remote {
@@ -471,6 +477,7 @@ mod tests {
             (Some("v1"), None, fbs::TagKind::Local, None)
         );
         assert_eq!(first.target_commit_id(), None);
+        assert_eq!((first.target_prefix_len(), first.target_change_offset()), (0, -1));
         assert!(first.synced() && !first.conflicted() && !first.tracked());
         let second = tags.get(1);
         assert_eq!(
@@ -479,6 +486,7 @@ mod tests {
         );
         assert!(!second.synced() && second.conflicted() && second.tracked());
         assert_eq!(second.target_commit_id(), Some("0a1b"));
+        assert_eq!((second.target_prefix_len(), second.target_change_offset()), (2, 0));
     }
 
     #[test]

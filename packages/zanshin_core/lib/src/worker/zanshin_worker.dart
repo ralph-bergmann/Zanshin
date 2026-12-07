@@ -2932,7 +2932,8 @@ class ZanshinWorker {
   /// List at most [limit] commits [expression] denotes at the PINNED operation
   /// [operationId], in the revset's iteration order, in the repo identified by
   /// [handleId] (Story 9.25). [shortPrefixes] disambiguates the symbols and
-  /// gives the prefix lengths; empty = none.
+  /// gives the prefix lengths; empty = none. [since] is the earlier operation
+  /// [expression] is evaluated at, see `RepoHandle.findChanges`.
   ///
   /// Runs no pre-verb snapshot (so `lastPrecondition` is untouched) and writes
   /// no operation.
@@ -2948,10 +2949,12 @@ class ZanshinWorker {
     required String expression,
     required int limit,
     required String shortPrefixes,
+    String? since,
   }) async {
     rejectInteriorNul(operationId, 'operationId');
     rejectInteriorNul(expression, 'expression');
     rejectInteriorNul(shortPrefixes, 'shortPrefixes');
+    rejectInteriorNul(since, 'since');
     RangeError.checkNotNegative(limit, 'limit');
     final Uint8List bytes = await send(
       FindChangesCommand(
@@ -2961,6 +2964,7 @@ class ZanshinWorker {
         expression: expression,
         limit: limit,
         shortPrefixes: shortPrefixes,
+        since: since,
       ),
     );
     return repo_ffi_revset_search.decodeFoundChangesEnvelopeInternal(bytes);
@@ -4983,6 +4987,7 @@ final class _WorkerDispatcher {
       expression: c.expression,
       limit: c.limit,
       shortPrefixes: c.shortPrefixes,
+      since: c.since,
     ),
   );
 

@@ -37,6 +37,7 @@ class ViewStateCleanup {
 
   static String _idOf(String viewedKey) {
     final int colon = viewedKey.indexOf(':');
+    // change-id-ignore: a stored key's whole id, never shown
     return colon < 0 ? viewedKey : viewedKey.substring(0, colon);
   }
 

@@ -19,6 +19,7 @@ import '../graph/file_mask_matcher.dart';
 import '../graph/file_masks_anchor.dart';
 import '../graph/file_masks_hint.dart';
 import '../graph/graph_actions.dart' show jjOpShowCommand, shortOperationId;
+import '../graph/graph_change_id.dart';
 import '../graph/inspector_check_reveal.dart';
 import '../graph/inspector_diff_view.dart';
 import '../graph/inspector_file_row.dart';
@@ -73,7 +74,8 @@ class OperationChangesModel extends ChangeNotifier {
   static OpRefTarget commitTarget(String? id) =>
       OpRefTarget(adds: <String>[?id], removes: const <String>[], conflicted: false);
 
-  static String _short(String id) => id.length <= 8 ? id : id.substring(0, 8);
+  // change-id-ignore: a commit id
+  static String _shortCommit(String id) => id.length <= 8 ? id : id.substring(0, 8);
 
   final OperationChangesSource _source;
 
@@ -102,6 +104,7 @@ class OperationChangesModel extends ChangeNotifier {
   ZanshinFfiException? _error;
   var _closed = false;
   var _summaries = const <String, ShowEntry>{};
+  var _names = const <String, ZsChangeId>{};
   int? _selected;
   Diff? _files;
   ZanshinFfiException? _filesError;
@@ -244,22 +247,28 @@ class OperationChangesModel extends ChangeNotifier {
     );
   }
 
-  /// [commitId]'s summary as jj's `commit_summary` starts it: the change id and commit id (8 each) and the
-  /// description's first line or `(no description set)`; the commit id alone when the `show` read gave none.
-  String summaryOf(String commitId) {
+  /// The line of [commitId] as jj's `commit_summary` starts it: the change id and commit id (8 each) and the
+  /// description's first line or `(no description set)`; the commit id alone when the `show` read gave none. [lead] goes
+  /// before it.
+  OperationChangeLine lineOf(String commitId, {required bool added, String lead = ''}) {
     final Change? change = _summaries[commitId]?.change;
     if (change == null) {
-      return commitId;
+      return (added: added, lead: lead, changeId: null, text: commitId);
     }
     final String line = change.description.split('\n').first;
     final description = line.isEmpty ? '(no description set)' : line; // l10n-ignore: jj's own words
-    return '${_short(change.id)} ${_short(change.commitId)} $description'; // l10n-ignore: ids and jj's text
+    return (
+      added: added,
+      lead: lead,
+      changeId: _names[commitId] ?? change.shownId,
+      text: ' ${_shortCommit(change.commitId)} $description', // l10n-ignore: an id and jj's text
+    );
   }
 
   /// [change]'s lines: its new commit `+`, then its predecessors (or the abandoned commit) `−`.
   List<OperationChangeLine> linesOf(OpChangedCommit change) => <OperationChangeLine>[
-    for (final String id in change.addedCommitIds) (added: true, text: summaryOf(id)),
-    for (final String id in change.removedCommitIds) (added: false, text: summaryOf(id)),
+    for (final String id in change.addedCommitIds) lineOf(id, added: true),
+    for (final String id in change.removedCommitIds) lineOf(id, added: false),
   ];
 
   /// [target]'s lines as `jj op show` writes a ref target (`write_ref_target_summary`): `(absent)`, a conflict's
@@ -267,16 +276,17 @@ class OperationChangesModel extends ChangeNotifier {
   List<OperationChangeLine> targetLines(OpRefTarget target, {required bool added, String? prefix}) {
     final lead = prefix == null ? '' : '$prefix ';
     if (target.isAbsent) {
-      return <OperationChangeLine>[(added: added, text: '$lead(absent)')]; // l10n-ignore: jj's own words
+      return <OperationChangeLine>[
+        (added: added, lead: lead, changeId: null, text: '(absent)'), // l10n-ignore: jj's own words
+      ];
     }
     if (target.conflicted) {
       return <OperationChangeLine>[
-        for (final String id in target.adds) (added: added, text: '$lead(added) ${summaryOf(id)}'), // l10n-ignore: jj's
-        for (final String id in target.removes)
-          (added: added, text: '$lead(removed) ${summaryOf(id)}'), // l10n-ignore: jj's
+        for (final String id in target.adds) lineOf(id, added: added, lead: '$lead(added) '), // l10n-ignore: jj's
+        for (final String id in target.removes) lineOf(id, added: added, lead: '$lead(removed) '), // l10n-ignore: jj's
       ];
     }
-    return <OperationChangeLine>[(added: added, text: '$lead${summaryOf(target.adds.first)}')];
+    return <OperationChangeLine>[lineOf(target.adds.first, added: added, lead: lead)];
   }
 
   /// The unchanged lines a gap row of [path] opens (Story 10.43): the selected change's lines in the revision form
@@ -534,8 +544,10 @@ class OperationChangesModel extends ChangeNotifier {
     if (ids.isEmpty) {
       return;
     }
+    final Future<Map<String, ZsChangeId>> names = _readNames(ids);
     try {
       final List<ShowEntry> entries = await _source.show(ids.join(' | '));
+      _names = await names;
       _summaries = <String, ShowEntry>{for (final ShowEntry entry in entries) entry.change.commitId: entry};
       _notify();
     } on ZanshinFfiException catch (error) {
@@ -544,6 +556,21 @@ class OperationChangesModel extends ChangeNotifier {
     } on RepoHandleClosedError {
       // The project closed: the rows keep their commit ids.
     }
+  }
+
+  /// The change ids of [commitIds] by commit id, as `jj op show` prints them: `show` reads the head, where a later
+  /// operation may have moved `/n`. Empty after a refusal.
+  Future<Map<String, ZsChangeId>> _readNames(Set<String> commitIds) async {
+    try {
+      final List<FoundChange> found = await _source.names(operation, commitIds);
+      return <String, ZsChangeId>{for (final FoundChange each in found) each.commitId: each.shownId};
+    } on ZanshinFfiException catch (error) {
+      _log.warning('the change ids at the operation refused: ${error.code}');
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      // The project closed: the rows keep what they have.
+    }
+    return const <String, ZsChangeId>{};
   }
 
   /// `jj op show --patch`'s diff of [change] (`show_change_diff`, cli/src/commands/operation/diff.rs:845 @ v0.46.0):
@@ -639,6 +666,10 @@ abstract interface class OperationChangesSource {
   /// `jj show <revset>`'s entries.
   Future<List<ShowEntry>> show(String revset);
 
+  /// The commits [commitIds] (full ids) with their change ids as they are at [operation] (a full id); one that operation
+  /// does not know is left out.
+  Future<List<FoundChange>> names(String operation, Set<String> commitIds);
+
   /// `jj diff -r <revision>`, or `--from` / `--to` read as `jj interdiff` when [interdiff]; [revision] with
   /// [interdiff] is a created commit's inter-diff (no predecessors).
   Future<Diff> diff({
@@ -698,6 +729,19 @@ class RepoOperationChangesSource implements OperationChangesSource {
   Future<List<ShowEntry>> show(String revset) => _repo.handle.show(revset: revset);
 
   @override
+  Future<List<FoundChange>> names(String operation, Set<String> commitIds) async {
+    final RepoHandle handle = _repo.handle;
+    final LogDefaults defaults = await handle.logDefaults();
+    final FoundChanges found = await handle.findChanges(
+      operation,
+      commitIds.map((id) => 'commit_id($id)').join(' | '),
+      limit: commitIds.length,
+      shortPrefixes: defaults.shortPrefixes,
+    );
+    return found.entries;
+  }
+
+  @override
   Future<Diff> diff({
     String? revision,
     String? from,
@@ -738,8 +782,9 @@ class RepoOperationChangesSource implements OperationChangesSource {
   );
 }
 
-/// One line of a changed commit or ref: jj's `+` / `−` marker and its text.
-typedef OperationChangeLine = ({bool added, String text});
+/// One line of a changed commit or ref: jj's `+` / `−` marker, jj's words before the commit, its change id (null without
+/// a commit, or when its summary is unknown) and the text after it.
+typedef OperationChangeLine = ({bool added, String lead, ZsChangeId? changeId, String text});
 
 /// The elided counts' line as `jj op show` writes it (`write_elided_commit_counts`), or null when none was elided.
 String? elidedLine(OpCommitsDiff commits) {
@@ -1082,14 +1127,17 @@ class _Line extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
+    final TextStyle style = ZsType.id.copyWith(color: colors.textMuted);
     return Text.rich(
       TextSpan(
-        style: ZsType.id.copyWith(color: colors.textMuted),
+        style: style,
         children: <InlineSpan>[
           TextSpan(
             text: line.added ? '+ ' : '− ', // l10n-ignore: jj's markers
             style: TextStyle(color: line.added ? colors.add : colors.rem),
           ),
+          TextSpan(text: line.lead),
+          ?line.changeId?.span(style, strong: colors.text),
           TextSpan(text: line.text),
         ],
       ),
@@ -1121,7 +1169,9 @@ class _CommitRow extends StatelessWidget {
       semantics: SemanticsProperties(
         button: true,
         selected: selected,
-        label: lines.map((l) => '${l.added ? '+' : '−'} ${l.text}').join('\n'), // l10n-ignore: jj's lines
+        label: lines
+            .map((l) => '${l.added ? '+' : '−'} ${l.lead}${l.changeId?.short() ?? ''}${l.text}') // l10n-ignore: jj's
+            .join('\n'),
       ),
       builder: (context, status) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

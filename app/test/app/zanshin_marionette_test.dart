@@ -35,8 +35,11 @@ void main() {
     for (final WidgetbookUseCase useCase in WidgetbookRoot(
       children: catalogueDirectories,
     ).leaves.whereType<WidgetbookUseCase>())
-      // ZsPresence only keeps a leaving child mounted; it is a helper, no control.
-      if (useCase.path.startsWith('controls/') && !useCase.path.startsWith('controls/presence/')) useCase.path,
+      // ZsPresence only keeps a leaving child mounted and ZsChangeIdText is plain text; neither is a control.
+      if (useCase.path.startsWith('controls/') &&
+          !useCase.path.startsWith('controls/presence/') &&
+          !useCase.path.startsWith('controls/change-id/'))
+        useCase.path,
   ];
 
   for (final path in controls) {

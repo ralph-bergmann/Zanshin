@@ -111,8 +111,8 @@
         "message": "<ChangeCard> dragging must be one of 'src' | 'from'."
       },
       {
-        "selector": "JSXOpeningElement[name.name='ChangeId'] > JSXAttribute > JSXIdentifier[name!=/^(?:id|length|prefix|key|ref|className|style|children)$/]",
-        "message": "<ChangeId> doesn't accept that prop. Declared props: id, length, prefix."
+        "selector": "JSXOpeningElement[name.name='ChangeId'] > JSXAttribute > JSXIdentifier[name!=/^(?:id|length|prefix|offset|link|key|ref|className|style|children)$/]",
+        "message": "<ChangeId> doesn't accept that prop. Declared props: id, length, prefix, offset, link."
       },
       {
         "selector": "JSXOpeningElement[name.name='Checkbox'] > JSXAttribute > JSXIdentifier[name!=/^(?:checked|mixed|onChange|label|disabled|size|tone|presentational|key|ref|className|style|children)$/]",

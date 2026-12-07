@@ -421,7 +421,7 @@ class _CanvasController extends ChangeNotifier {
   var _inGapCallout = false;
 
   // The open stub's hidden parents: one `jj show` per open, kept while it stays open.
-  Future<List<String>>? _gapHidden;
+  Future<List<ZsChangeId>>? _gapHidden;
 
   // The gap reveal's last flash, which _flash animates, and the keys it flashes.
   GraphFlash? _lastFlash;

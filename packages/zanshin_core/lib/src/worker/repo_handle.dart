@@ -511,8 +511,8 @@ final class RepoHandle {
 
   /// List at most [limit] commits [expression] denotes at the PINNED
   /// [operationId], in the revset's iteration order (`jj log --no-graph`'s),
-  /// each with its commit and change id and both shortest-prefix lengths
-  /// (Story 9.25) — the graph search's go-to beyond the view.
+  /// each with its commit and change id, both shortest-prefix lengths and the
+  /// change id's offset — the graph search's go-to beyond the view.
   ///
   /// [shortPrefixes] is a pass-through: it disambiguates the expression's
   /// symbols AND gives the prefix lengths; empty disables disambiguation (the
@@ -520,6 +520,11 @@ final class RepoHandle {
   /// [limit]. An ambiguous prefix throws `jj.revset_resolution_error`; an
   /// unmatched one finds nothing. Runs no pre-verb snapshot, so
   /// [lastPrecondition] is left unchanged.
+  ///
+  /// With [since], [expression] is evaluated at that earlier operation and each
+  /// commit found is answered as [operationId] has it: itself while visible
+  /// there, else the visible commit of the same change it was rewritten into,
+  /// else itself, now hidden. `FoundChange.sinceCommitId` names the commit found.
   ///
   /// Throws [StateError] synchronously if the handle is already [_closed].
   /// Throws [ArgumentError] if a string contains an interior NUL (U+0000) or
@@ -532,6 +537,7 @@ final class RepoHandle {
     String expression, {
     required int limit,
     required String shortPrefixes,
+    String? since,
   }) {
     if (_closed) {
       throw RepoHandleClosedError();
@@ -542,6 +548,7 @@ final class RepoHandle {
       expression: expression,
       limit: limit,
       shortPrefixes: shortPrefixes,
+      since: since,
     );
   }
 

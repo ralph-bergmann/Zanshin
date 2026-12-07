@@ -16,12 +16,12 @@ import 'package:zanshin/src/features/graph/graph_at_pill.dart';
 import 'package:zanshin/src/features/graph/graph_canvas.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
 import 'package:zanshin/src/features/graph/graph_card_menu.dart';
+import 'package:zanshin/src/features/graph/graph_change_id.dart';
 import 'package:zanshin/src/features/graph/graph_drag.dart';
 import 'package:zanshin/src/features/graph/graph_drop_menu.dart';
 import 'package:zanshin/src/features/graph/graph_error_card.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
-import 'package:zanshin/src/features/graph/graph_menu_id.dart';
 import 'package:zanshin/src/features/graph/graph_metrics.dart';
 import 'package:zanshin/src/features/graph/graph_minimap.dart';
 import 'package:zanshin/src/features/graph/graph_move_sheet.dart';
@@ -65,6 +65,7 @@ import 'package:zanshin_core/zanshin_core.dart'
         ActionStatus,
         Bookmark,
         BookmarkDropSource,
+        BookmarkKind,
         Change,
         ChangeActions,
         ConfigFault,
@@ -2343,6 +2344,8 @@ typedef _PopoverAt = Widget Function(BuildContext context, GraphRefAnchor anchor
 /// The demo change's subject, in the popovers' heads.
 const _popoverSubject = 'feat(onboarding): swipe between steps'; // l10n-ignore: demo data
 
+const _popoverId = ZsChangeId('srkvzmop', prefix: 2); // l10n-ignore: demo data
+
 /// A demo card on the window canvas with the popover [popover] builds at its anchor beside it, as the graph shows a
 /// ref popover (Story 11.31): at the bookmark circle on the card's top edge with [chip], else at the card's top.
 // WHY: Flutter needs a State to measure the card's global rect after its first frame; the popover hangs at it.
@@ -2433,7 +2436,7 @@ class _NameSheet extends StatelessWidget {
         action: (text, id) => GraphBookmarkCreate(<String>[text], revision: id),
       ),
       anchor: anchor,
-      id: 'srkvzmop',
+      id: _popoverId,
       subject: _popoverSubject,
       initialText: text,
       onConfirm: (_) {},
@@ -2462,7 +2465,7 @@ class _TagSheet extends StatelessWidget {
         tag: true,
       ),
       anchor: anchor,
-      id: 'srkvzmop',
+      id: _popoverId,
       subject: _popoverSubject,
       initialText: text,
       unsigned: (_) async => _unsignedDemo(2),
@@ -2482,30 +2485,29 @@ List<UnsignedCommit> _unsignedDemo(int count) => <UnsignedCommit>[
     ),
 ];
 
-/// The demo refs the move picker lists: bookmarks, or tags with one on origin.
-List<Bookmark> _moveRefs({required bool tag}) => tag
-    ? const <Bookmark>[
-        Bookmark(name: 'v1.5.0-rc1', target: 'tnoyqlsv', kind: LocalBookmark(), conflicted: false, synced: true),
-        Bookmark(
-          name: 'v1.5.0-rc1',
-          target: 'tnoyqlsv',
-          kind: RemoteBookmark('origin', tracked: true),
-          conflicted: false,
-          synced: true,
-        ),
-        Bookmark(name: 'v1.4.2', target: 'wkqmlxvo', kind: LocalBookmark(), conflicted: false, synced: true),
-      ]
-    : const <Bookmark>[
-        Bookmark(name: 'feature/auth-flow', target: 'kmwnqzlt', kind: LocalBookmark(), conflicted: false, synced: true),
-        Bookmark(
-          name: 'feature/onboarding/pager',
-          target: 'lmnuoyrw',
-          kind: LocalBookmark(),
-          conflicted: false,
-          synced: true,
-        ),
-        Bookmark(name: 'main', target: 'tnoyqlsv', kind: LocalBookmark(), conflicted: false, synced: true),
-      ];
+/// The demo refs the move picker lists: bookmarks (the pager one on a divergent commit), or tags with one on origin.
+List<Bookmark> _moveRefs({required bool tag}) {
+  Bookmark ref(String name, String target, {BookmarkKind kind = const LocalBookmark(), int? offset}) => Bookmark(
+    name: name,
+    target: target,
+    targetPrefixLen: 2,
+    targetOffset: offset,
+    kind: kind,
+    conflicted: false,
+    synced: true,
+  );
+  return tag
+      ? <Bookmark>[
+          ref('v1.5.0-rc1', 'tnoyqlsv'),
+          ref('v1.5.0-rc1', 'tnoyqlsv', kind: const RemoteBookmark('origin', tracked: true)),
+          ref('v1.4.2', 'wkqmlxvo'),
+        ]
+      : <Bookmark>[
+          ref('feature/auth-flow', 'kmwnqzlt'),
+          ref('feature/onboarding/pager', 'lmnuoyrw', offset: 1),
+          ref('main', 'tnoyqlsv'),
+        ];
+}
 
 /// The move picker on `srkvzmop` (Story 10.46); for bookmarks the pager one moves backwards. With [unsigned]
 /// (Story 11.30) the picked tag would make three commits immutable that sign-on-push has not signed.
@@ -2522,7 +2524,7 @@ class _MoveSheet extends StatelessWidget {
     tag: tag,
     anchor: anchor,
     targetKey: 'srkvzmop',
-    short: 'srkvzmop',
+    id: _popoverId,
     subject: _popoverSubject,
     drops: const _MoveDrops(),
     read: () async => _moveRefs(tag: tag),
@@ -3252,7 +3254,7 @@ class _CardMenuOpen extends StatelessWidget {
             controller: model.menu,
             maxWidth: 360,
             cmdMaxWidth: 200,
-            headLeading: GraphMenuId(changeId: layout.changeIdOf(0), prefix: layout.changeIdPrefixLengthOf(0)),
+            headLeading: ZsChangeIdText(graphChangeId(layout, 0)),
             subject: tags ? null : _subject.subject,
             entries: tags
                 ? graphTagMenuEntries(

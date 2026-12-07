@@ -14,6 +14,7 @@ import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/stale_notice.dart';
 import 'package:zanshin/src/features/home/project_graph_host.dart';
 import 'package:zanshin/src/features/home/project_scope.dart';
@@ -26,7 +27,7 @@ import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart'
 import 'package:zanshin_core/zanshin_core.dart'
     show Bookmark, LocalBookmark, OpHeadsChangedEvent, RemoteBookmark, WatchErrorEvent, ZanshinFfiException;
 import 'package:zanshin_settings/zanshin_settings.dart';
-import 'package:zanshin_ui/zanshin_ui.dart' show ZsButton, ZsIconButton, ZsTooltip;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsButton, ZsChangeId, ZsIconButton, ZsTooltip;
 
 import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/fake_projects.dart';
@@ -36,6 +37,7 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/test_component.dart';
+import '../graph/graph_harness.dart' show handLayout;
 
 void main() {
   setUpIconRegistry();
@@ -439,7 +441,7 @@ void main() {
     // The two lists read once the graph has an operation.
     await tester.runAsync(pumpEventQueue);
     await tester.pump();
-    expect(one.bookmarks.rows.singleWhere((row) => row.display == 'v1').tag?.changeId, 'k0');
+    expect(one.bookmarks.rows.singleWhere((row) => row.display == 'v1').tag?.changeId.id, 'k0');
   });
 
   testWidgets("the Undo Timeline reads again when the scope's graph loads after a failed load", (tester) async {
@@ -503,14 +505,15 @@ void main() {
   });
 
   group('sync wiring (Story 11.8)', () {
-    /// The host over an open `/r/zanshin` at [poll], its sync over [remotes].
+    /// The host over an open `/r/zanshin` at [poll], its sync over [remotes]; [layout] replaces the three plain cards.
     Future<(ProjectSession, ActiveGraph)> mount(
       WidgetTester tester,
       FakeRemoteSync remotes, {
       RemotePollSetting poll = RemotePollSetting.fiveMinutes,
+      RecordedGraphLayout? layout,
     }) async {
       useShellWindow(tester);
-      final source = ScriptedGraphSource()..respond = (_) => keysLayout(<String>['a', 'b', 'c'], at: 'a');
+      final source = ScriptedGraphSource()..respond = (_) => layout ?? keysLayout(<String>['a', 'b', 'c'], at: 'a');
       final TestComponent component = await testComponent(
         tester,
         testModule: TestModule(graphSources: (_) => source, remoteSyncs: (_, _) => remotes),
@@ -591,13 +594,39 @@ void main() {
       final GraphViewModel model = activeGraph.value!.model;
 
       sync.openPush();
-      expect(sync.pushSheet?.change, (id: 'a', rev: '@'));
+      expect(sync.pushSheet?.change, (shown: const ZsChangeId('@'), rev: '@'));
       sync.pushSheetClosed();
 
       model.select('b');
       sync.openPush();
       final PushChangeTarget? changeAfterSelect = sync.pushSheet?.change;
-      expect(changeAfterSelect, (id: 'b', rev: 'b'));
+      expect(changeAfterSelect, (shown: const ZsChangeId('b', prefix: 1), rev: 'b'));
+      sync.pushSheetClosed();
+      await unmount(tester);
+    });
+
+    testWidgets("a divergent selection's change row shows its change id with /n and runs with its commit id", (
+      tester,
+    ) async {
+      const commit = '6f0da20758eb351bc9bc22c5fd04eb23042f0595';
+      final (_, ActiveGraph activeGraph) = await mount(
+        tester,
+        FakeRemoteSync(),
+        poll: RemotePollSetting.off,
+        layout: handLayout(
+          const <(String, int, int)>[('a', 1, 0), (commit, 0, 0)],
+          workingCopy: 0,
+          changeIds: const <String>['a', 'xsytzwlpqyyrxxymnunsotsyzwqylrpm'],
+          flags: const <int>[0, RecordedGraphLayout.flagDivergent],
+          offsets: const <int?>[null, 1],
+          prefixLengths: const <int>[1, 2],
+        ),
+      );
+      final sync = activeGraph.value!.sync! as SyncModel;
+      activeGraph.value!.model.select(commit);
+      sync.openPush();
+      final PushChangeTarget? change = sync.pushSheet?.change;
+      expect(change, (shown: const ZsChangeId('xsytzwlpqyyrxxymnunsotsyzwqylrpm', prefix: 2, offset: 1), rev: commit));
       sync.pushSheetClosed();
       await unmount(tester);
     });

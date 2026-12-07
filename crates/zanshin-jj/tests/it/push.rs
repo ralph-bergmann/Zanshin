@@ -883,6 +883,39 @@ fn add_backward_and_sideways_moves_carry_their_kind() {
     }
 }
 
+/// A row and the sign plan carry the offset `jj log` prints after a divergent change's id, and none
+/// for a change with one visible commit.
+#[test]
+fn a_row_and_the_sign_plan_carry_the_offset_of_a_divergent_commit() {
+    let mut w = world();
+    w.add_repo_config(SIGN_ON_PUSH);
+    let third = advance_main(&mut w);
+    let _twin = test_helpers::add_divergent_twin(&w.root, &third, "twin");
+    w.reopen();
+    let mut look = (0, None);
+    let flow = w.repo.eval_revset(&third, |change| {
+        look = (change.change_prefix_len, change.change_offset);
+        ControlFlow::Continue(())
+    });
+    assert!(flow.expect("revset").is_continue());
+    assert!(look.0 > 0 && look.1.is_some(), "{look:?}");
+
+    let plan = w
+        .push(&GitPushArgs {
+            bookmarks: vec!["main".to_owned()],
+            dry_run: true,
+            ..Default::default()
+        })
+        .expect("plans");
+    let row = &plan.remotes[0].refs[0];
+    assert_eq!((row.after_change_prefix_len, row.after_change_offset), look);
+    assert!(row.before_change_id.is_some());
+    assert_eq!(row.before_change_offset, None);
+    let to_sign = plan.sign_plan.expect("planned").to_sign;
+    assert_eq!(to_sign[0].commit_id, third);
+    assert_eq!((to_sign[0].change_prefix_len, to_sign[0].change_offset), look);
+}
+
 /// A `--named` revision resolving to several commits: `resolve_single_rev`'s refusal with its
 /// summary hint (`revset_util.rs:303-331` @ v0.46.0), one line per commit.
 #[test]

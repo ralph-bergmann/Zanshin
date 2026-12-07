@@ -10,9 +10,11 @@ import 'package:zanshin/src/features/graph/graph_card_menu.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_move_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_unsigned_notice.dart';
+import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/shell_host.dart';
@@ -122,7 +124,7 @@ void main() {
                   tag: tag,
                   anchor: (card: const Rect.fromLTWH(40, 100, 300, 80), chip: const Rect.fromLTWH(300, 90, 20, 20)),
                   targetKey: target,
-                  short: target.substring(0, 8),
+                  id: ZsChangeId(target, prefix: 2),
                   layout: layout ?? _layout,
                   drops: drops,
                   read: read,
@@ -201,6 +203,8 @@ void main() {
         changeIds: const <String>[_t, _y, _y],
         commitIds: const <String>['c$_t', first, second],
         prefixLengths: const <int>[2, 2, 2],
+        flags: const <int>[0, RecordedGraphLayout.flagDivergent, RecordedGraphLayout.flagDivergent],
+        offsets: const <int?>[null, 0, 1],
         contents: const <GraphCommitContent?>[
           GraphCommitContent(subject: 'about t'),
           GraphCommitContent(subject: 'first'),
@@ -211,9 +215,17 @@ void main() {
         tester,
         target: _t,
         layout: divergent,
-        read: () async => <Bookmark>[localRow('refactor', _y, commit: second)],
+        read: () async => <Bookmark>[
+          localRow('refactor', _y, commit: second, offset: 1),
+          localRow('elsewhere', _w, offset: 3),
+        ],
       );
-      expect(find.text('now on bbbbbbbbbbbb second'), findsOneWidget);
+      expect(paintedMarks(tester, of: row('refactor')), contains('now on *yy*yyyyyy*/1* second'));
+      expect(
+        paintedMarks(tester, of: row('elsewhere')),
+        contains('now on *ww*wwwwww*/3*'),
+        reason: "outside the layout the row's own fields name its commit",
+      );
     });
 
     testWidgets('on a divergent @ (its card keyed by its commit id) Move runs `--to @`', (tester) async {
@@ -223,6 +235,8 @@ void main() {
         edges: const <(int, int)>[(0, 1)],
         workingCopy: 0,
         changeIds: const <String>['dddddddddddd', _y],
+        flags: const <int>[RecordedGraphLayout.flagDivergent, 0],
+        offsets: const <int?>[0, null],
       );
       await pump(tester, target: wcKey, layout: divergentAt, read: () async => <Bookmark>[localRow('main', _y)]);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);

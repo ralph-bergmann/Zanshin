@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../graph/graph_actions.dart';
-import '../graph/graph_card.dart' show graphShortIdOf;
+import '../graph/graph_change_id.dart';
 import '../graph/graph_layout.dart';
 import '../graph/graph_search_controller.dart';
 import '../graph/graph_source.dart';
@@ -22,15 +22,16 @@ final _log = Logger('zanshin.bookmarks');
 /// remote, so its rows are left out, as the CLI's `--tracked` leaves them out.
 const _gitRemote = 'git'; // l10n-ignore: jj's remote name
 
-/// How many commits one lookup of the rows' targets asks for.
-// shortcut: targets beyond 1000 commits get no subject or commit id; page the lookup if a repository needs more.
+/// How many commits the lookup of the divergent targets asks for.
+// shortcut: beyond 1000 commits a divergent target outside the graph reads as not divergent; page the lookup if a
+// repository needs more.
 const _findLimit = 1000;
 
-/// The bookmark list's state (Story 10.14): `bookmarks()` re-read whenever the graph's landed layout moves to another
-/// operation (and when a stale state or a failed load cleared), at most one read plus one queued; the targets' commit
-/// ids, prefixes and subjects are looked up at that operation (one `findChanges`, one `content`). [rows] resolve
-/// against the shown layout, so they follow it without a read. A failed read keeps the rows; jj's refusal of a stale
-/// working copy sets [stale].
+/// The bookmark list's state: `bookmarks()` re-read whenever the graph's landed layout moves to another operation (and
+/// when a stale state or a failed load cleared), at most one read plus one queued; the targets' subjects are looked up
+/// at that operation (one `content`), and which of them are divergent (one `findChanges`, when a target has a `/n`).
+/// [rows] resolve against the shown layout, so they follow it without a read. A failed read keeps the rows; jj's
+/// refusal of a stale working copy sets [stale].
 ///
 /// Story 10.44: the [kind] of its refs ([ListModel.bookmark] or [ListModel.tag]), the views' [filter] and folded
 /// folders ([collapsed]) — both session-only — and the rows' verbs: [newHere], [track] and [delete] (through
@@ -76,7 +77,7 @@ class ListModel extends ChangeNotifier {
       ],
       // The layout key: a divergent change's nodes are keyed by commit id, not by the change id. jj reads a name a tag
       // shares as the tag, so the new change lands on the tag's commit.
-      revsetTarget: tag != null ? tag.key ?? tag.changeId : row.key ?? target,
+      revsetTarget: tag != null ? tag.key ?? tag.changeId.id : row.key ?? target,
     );
   }
 
@@ -100,8 +101,8 @@ class ListModel extends ChangeNotifier {
 
   var _bookmarks = const <Bookmark>[];
   var _tagRows = const <Bookmark>[];
-  var _found = const <String, List<FoundChange>>{};
   var _subjects = const <String, String>{};
+  var _divergent = const <String>{};
   var _loaded = false;
   var _stale = false;
   ZanshinFfiException? _error;
@@ -171,7 +172,7 @@ class ListModel extends ChangeNotifier {
     if (row.key case final String key) {
       search.goTo(key, bookmark: row.display, recent: false);
     } else {
-      search.goTo(target, commitId: row.commitId, recent: false);
+      search.goTo(target, otherKey: row.commitId, recent: false);
     }
   }
 
@@ -247,10 +248,10 @@ class ListModel extends ChangeNotifier {
       final List<Bookmark> bookmarks = (await _source.bookmarks())
           .where((b) => b.kind is! RemoteBookmark || (b.kind as RemoteBookmark).remoteName != _gitRemote)
           .toList();
-      final (Map<String, List<FoundChange>> found, Map<String, String> subjects) = await _targets(op, bookmarks);
+      final (Map<String, String> subjects, Set<String> divergent) = await _targets(op, bookmarks);
       _bookmarks = List<Bookmark>.unmodifiable(bookmarks);
-      _found = found;
       _subjects = subjects;
+      _divergent = divergent;
       _loaded = true;
       _stale = false;
       _error = null;
@@ -280,41 +281,38 @@ class ListModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The targets' commits by change id and their subjects by commit id, at [op]; a failure leaves them empty (the
+  /// The targets' subjects by commit id and the divergent ones' change ids, at [op]; a failure leaves them empty (the
   /// rows show the id only).
-  Future<(Map<String, List<FoundChange>>, Map<String, String>)> _targets(String op, List<Bookmark> bookmarks) async {
-    final targets = <String>{for (final Bookmark b in bookmarks) ?b.target};
-    final found = <String, List<FoundChange>>{};
-    if (targets.isEmpty) {
-      return (found, const <String, String>{});
-    }
+  Future<(Map<String, String>, Set<String>)> _targets(String op, List<Bookmark> bookmarks) async {
+    final commits = <String>{for (final Bookmark b in bookmarks) ?b.targetCommitId};
+    // A /n stands on a divergent commit and on a hidden one (a remote bookmark's, once its commit was rewritten).
+    final numbered = <String>{
+      for (final Bookmark b in bookmarks)
+        if (b.targetOffset != null) ?b.target,
+    };
+    final divergent = <String>{};
     try {
-      final FoundChanges changes = await _source.findChanges(
-        op,
-        targets.map((t) => 'change_id($t)').join(' | '), // l10n-ignore: jj revset
-        limit: _findLimit,
-        shortPrefixes: graph.logDefaults?.shortPrefixes ?? '',
-      );
-      for (final FoundChange change in changes.entries) {
-        found.putIfAbsent(change.changeId, () => <FoundChange>[]).add(change);
+      if (numbered.isNotEmpty) {
+        final FoundChanges visible = await _source.findChanges(
+          op,
+          numbered.map((t) => 'change_id($t)').join(' | '), // l10n-ignore: jj revset
+          limit: _findLimit,
+          shortPrefixes: graph.logDefaults?.shortPrefixes ?? '',
+        );
+        final seen = <String>{};
+        divergent.addAll(visible.entries.map((each) => each.changeId).where((id) => !seen.add(id)));
       }
-      // A row's subject is its target commit's; a divergent change's first commit stands in only when the row
-      // carries no commit id.
-      final Map<String, GraphCommitContent> content = await _source.content(
-        op,
-        <String>{
-          for (final Bookmark b in bookmarks)
-            if (b.targetCommitId ?? found[b.target]?.first.commitId case final String commit) commit,
-        }.toList(),
-      );
-      return (found, <String, String>{for (final MapEntry(:key, :value) in content.entries) key: value.subject});
+      final Map<String, GraphCommitContent> content = commits.isEmpty
+          ? const <String, GraphCommitContent>{}
+          : await _source.content(op, commits.toList());
+      return (<String, String>{for (final MapEntry(:key, :value) in content.entries) key: value.subject}, divergent);
     } on ZanshinFfiException catch (error) {
       _log.warning('looking up the bookmark targets failed: ${error.code}');
-      return (found, const <String, String>{});
+      return (const <String, String>{}, divergent);
     } catch (error) {
       // Not jj's refusal (a closed handle): the bookmarks read still lands, without subjects.
       _log.warning('looking up the bookmark targets failed: ${error.runtimeType}');
-      return (found, const <String, String>{});
+      return (const <String, String>{}, divergent);
     }
   }
 
@@ -342,12 +340,9 @@ class ListModel extends ChangeNotifier {
   }
 
   BookmarkRow _row(Bookmark bookmark, GraphLayout? layout, _RefNode nodeOf) {
-    final String? target = bookmark.target;
     final int? node = nodeOf(bookmark);
-    final List<FoundChange>? found = target == null ? null : _found[target];
-    final FoundChange? first = found?.first;
-    final String? commitId = bookmark.targetCommitId ?? first?.commitId;
-    final bool divergent = (found?.length ?? 0) > 1 || (node != null && layout!.isDivergent(node));
+    final String? commitId = bookmark.targetCommitId;
+    final bool divergent = node == null ? _divergent.contains(bookmark.target) : layout!.isDivergent(node);
     final String? subject = _subjects[commitId] ?? (node == null ? null : graph.content.of(layout!, node)?.subject);
     final (BookmarkRowState state, String? count, String? other) = bookmarkRowState(
       bookmark,
@@ -359,7 +354,6 @@ class ListModel extends ChangeNotifier {
       kind: kind,
       key: node == null ? null : layout!.keyOf(node),
       commitId: commitId,
-      prefix: node != null ? layout!.changeIdPrefixLengthOf(node) : first?.changePrefixLen ?? 2,
       subject: subject,
       state: state,
       count: count,
@@ -382,24 +376,13 @@ class ListModel extends ChangeNotifier {
       if (tag.name != bookmark.name || tagRemote != remote) {
         continue;
       }
-      final String? changeId = tag.target;
+      final ZsChangeId? changeId = tag.shownTarget;
       // jj refuses a conflicted tag as a revision (v0.48.0 `lib/src/revset.rs`, `to_resolved_ref`): no commit to name.
       if (changeId == null || tag.conflicted) {
         return null;
       }
       final int? node = nodeOf(tag);
-      return RefTagTwin(
-        changeId: changeId,
-        key: node == null ? null : layout!.keyOf(node),
-        // shortcut: a tag outside the layout shows 8 letters of its change id, not jj's unique prefix.
-        shortId: node == null
-            ? changeId.substring(0, math.min(8, changeId.length))
-            : graphShortIdOf(
-                key: layout!.keyOf(node),
-                changeId: changeId,
-                prefix: layout.changeIdPrefixLengthOf(node),
-              ),
-      );
+      return RefTagTwin(changeId: changeId, key: node == null ? null : layout!.keyOf(node));
     }
     return null;
   }
@@ -410,7 +393,7 @@ abstract interface class BookmarkListSource {
   /// `jj bookmark list --all-remotes`: every row, in the CLI's order.
   Future<List<Bookmark>> bookmarks();
 
-  /// At most [limit] commits [expression] denotes at [operationId] (9.25).
+  /// At most [limit] commits [expression] denotes at [operationId].
   Future<FoundChanges> findChanges(
     String operationId,
     String expression, {
@@ -472,6 +455,8 @@ Bookmark tagRow(Tag tag) => Bookmark(
   name: tag.name,
   target: tag.target,
   targetCommitId: tag.targetCommitId,
+  targetPrefixLen: tag.targetPrefixLen,
+  targetOffset: tag.targetOffset,
   conflicted: tag.conflicted,
   synced: tag.synced,
   kind: switch (tag.kind) {
@@ -526,7 +511,6 @@ class BookmarkRow {
   const BookmarkRow({
     required this.bookmark,
     required this.state,
-    required this.prefix,
     this.kind = RefKind.bookmark,
     this.key,
     this.commitId,
@@ -545,11 +529,8 @@ class BookmarkRow {
   /// The layout key of the target's first node, or null when the layout lacks it (the row is dimmed).
   final String? key;
 
-  /// The target's first commit at the read's operation, when found.
+  /// The target's commit; null without a target.
   final String? commitId;
-
-  /// The length of the target's shortest unique change-id prefix.
-  final int prefix;
 
   /// The target's subject (`''` = no description), null while unknown.
   final String? subject;
@@ -622,17 +603,14 @@ typedef _RefNode = int? Function(Bookmark ref);
 /// A tag that shares a bookmark row's name: where jj's reading of the name lands.
 @immutable
 class RefTagTwin {
-  /// The tag on [changeId], shown as [key] (null when the layout lacks it) under [shortId].
-  const RefTagTwin({required this.changeId, required this.shortId, this.key});
+  /// The tag on [changeId], shown as [key] (null when the layout lacks it).
+  const RefTagTwin({required this.changeId, this.key});
 
-  /// The tag's target change id.
-  final String changeId;
+  /// The change id of the tag's target.
+  final ZsChangeId changeId;
 
   /// The layout key of the tag's commit, or null when the layout lacks it.
   final String? key;
-
-  /// The id of the tag's card as the graph shows it ([graphShortIdOf]).
-  final String shortId;
 }
 
 /// A row's verb (Story 10.44).

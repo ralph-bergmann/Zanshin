@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 
 import '../worker/worker_response.dart';
 import 'bindings.dart';
+import 'change.dart' show decodeChangeOffsetInternal;
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'git_push_result.dart' show UnsignedCommit, decodeUnsignedCommitsInternal;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
@@ -102,6 +103,8 @@ final class Tag {
     required this.conflicted,
     required this.synced,
     this.targetCommitId,
+    this.targetPrefixLen = 0,
+    this.targetOffset,
   });
 
   /// Tag name (UTF-8).
@@ -115,6 +118,12 @@ final class Tag {
   /// The hex id of the commit [target] names, read from the same ref target;
   /// null when [target] is null.
   final String? targetCommitId;
+
+  /// The length of [target]'s shortest unique prefix; 0 when unknown or without a [target].
+  final int targetPrefixLen;
+
+  /// The `/n` jj prints after [target]: only when [targetCommitId] is divergent or hidden.
+  final int? targetOffset;
 
   /// The target is an unresolved conflict.
   final bool conflicted;
@@ -198,6 +207,8 @@ Tag _mapTag(fbs.Tag t) => Tag(
   name: t.name ?? (throw const ZanshinFfiException('ffi.unknown', 'Tag missing name')),
   target: t.target,
   targetCommitId: t.targetCommitId,
+  targetPrefixLen: t.targetPrefixLen,
+  targetOffset: decodeChangeOffsetInternal(t.targetChangeOffset),
   conflicted: t.conflicted,
   synced: t.synced,
   kind: switch (t.kind) {

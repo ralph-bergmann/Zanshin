@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 
 import '../worker/worker_response.dart';
 import 'bindings.dart';
+import 'change.dart' show decodeChangeOffsetInternal;
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
@@ -25,6 +26,8 @@ final class Bookmark {
     required this.conflicted,
     required this.synced,
     this.targetCommitId,
+    this.targetPrefixLen = 0,
+    this.targetOffset,
   });
 
   /// Bookmark name (UTF-8).
@@ -41,6 +44,12 @@ final class Bookmark {
   /// null when [target] is null. A divergent change has several commits, so
   /// only this id finds the card the bookmark points at.
   final String? targetCommitId;
+
+  /// The length of [target]'s shortest unique prefix; 0 when unknown or without a [target].
+  final int targetPrefixLen;
+
+  /// The `/n` jj prints after [target]: only when [targetCommitId] is divergent or hidden.
+  final int? targetOffset;
 
   /// The target is an unresolved conflict (`!RefTarget::is_resolved`).
   final bool conflicted;
@@ -224,6 +233,8 @@ Bookmark _mapBookmark(fbs.Bookmark b) => Bookmark(
   name: b.name ?? '',
   target: b.target,
   targetCommitId: b.targetCommitId,
+  targetPrefixLen: b.targetPrefixLen,
+  targetOffset: decodeChangeOffsetInternal(b.targetChangeOffset),
   conflicted: b.conflicted,
   synced: b.synced,
   kind: _mapKind(b),

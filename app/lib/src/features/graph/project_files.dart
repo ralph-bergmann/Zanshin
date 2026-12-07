@@ -107,6 +107,7 @@ List<String> splitCommandLine(String command) {
   final word = StringBuffer();
   var started = false;
   String? quote;
+  // change-id-ignore: a command line
   for (final String char in command.split('')) {
     if (quote != null) {
       if (char == quote) {

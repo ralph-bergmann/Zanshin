@@ -7,7 +7,9 @@ import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
+import 'graph_change_id.dart';
 import 'graph_layout.dart';
+import 'graph_outcome_names.dart' show graphFullChangeId, graphFullCommitId, graphKeysLookup;
 import 'graph_search_index.dart';
 import 'graph_search_store.dart';
 import 'graph_shown_view.dart';
@@ -171,6 +173,19 @@ class GraphSearchController extends ChangeNotifier {
   /// `user.email`, once [prepare] read it.
   String? get userEmail => _email;
 
+  /// The lookup of the Recent go-tos beyond the view; null without one.
+  ({String expression, int limit})? get _recentLookup {
+    final GraphLayout? layout = model.layout;
+    final keys = <String>{
+      for (final GraphRecent r in _recent)
+        if (r case GraphRecentGoTo(changeId: final String key)
+            when layout?.indexOfKey(key) == null &&
+                (graphFullChangeId.hasMatch(key) || graphFullCommitId.hasMatch(key)))
+          key,
+    };
+    return keys.isEmpty ? null : graphKeysLookup(keys);
+  }
+
   /// The revset [view] sends: null for `jj log` (the effective `revsets.log`); the default search and a configuration
   /// resolve through [configurations] — a vanished configuration reads as the default search.
   String? revsetOf(GraphShownView view) => switch (view) {
@@ -221,11 +236,11 @@ class GraphSearchController extends ChangeNotifier {
   }
 
   /// Goes to [key] (item 5): a shown one is selected, revealed and pulsed without a request; one beyond the view
-  /// switches to `all()` in one request that lands it ([commitId] is its key there when `all()` keys it by commit id).
+  /// switches to `all()` in one request that lands it, or [otherKey] when `all()` lacks [key].
   /// A bookmark or [tag] go-to keeps the ref's [bookmark] name in Recent; with [recent] false (a rail pick, 10.14)
   /// nothing enters it. While a failed load stands ([GraphViewModel.error]) it changes nothing: the graph shown is not
   /// the current one, and the repaired one must load the same view.
-  void goTo(String key, {String? bookmark, bool tag = false, String? commitId, bool recent = true}) {
+  void goTo(String key, {String? bookmark, bool tag = false, String? otherKey, bool recent = true}) {
     if (model.error != null) {
       return;
     }
@@ -238,7 +253,7 @@ class GraphSearchController extends ChangeNotifier {
       return;
     }
     _setView(const GraphAllView());
-    model.goToHidden(key, commitId: commitId == null || commitId.isEmpty ? null : commitId);
+    model.goToHidden(key, otherKey: otherKey);
   }
 
   /// A gap's "Show in `all()`" (Story 10.19): [GraphViewModel.showGap]'s one `show` and one request; once that is
@@ -351,22 +366,22 @@ class GraphSearchController extends ChangeNotifier {
 
   /// Asks `findChanges` over `all()` for [query] in [scope] (the input as a revset symbol; its text in descriptions),
   /// after the next pause in typing.
-  void lookup(GraphSearchScope scope, String query) {
-    final String? op = model.layout?.operationId;
-    if (op == null) {
-      return;
-    }
-    _sync(op);
-    var added = false;
-    for (final ({String expression, int limit}) l in _lookupsFor(scope, query)) {
-      if (_lookupsAsked.add(_cacheKey(op, l.expression))) {
-        _pendingLookups.add(l);
-        added = true;
-      }
-    }
-    if (added) {
-      _schedule();
-    }
+  void lookup(GraphSearchScope scope, String query) => _ask(_lookupsFor(scope, query));
+
+  /// Asks `findChanges` for the changes of the Recent go-tos beyond the view, which [recentChange] answers.
+  void lookupRecent() => _ask(<({String expression, int limit})>[?_recentLookup]);
+
+  /// The change of the Recent go-to to [key] beyond the view, as [lookupRecent] found it; null before it answered, and
+  /// when jj no longer knows it.
+  GraphSearchChange? recentChange(String key) {
+    final GraphLayout? layout = model.layout;
+    final String? op = layout?.operationId;
+    final String? expression = _recentLookup?.expression;
+    final Object? result = op == null || expression == null ? null : _lookups[_cacheKey(op, expression)];
+    final FoundChange? found = result is FoundChanges
+        ? result.entries.where((f) => f.commitId == key || f.changeId == key).firstOrNull
+        : null;
+    return found == null ? null : _change(layout!, found, symbol: false);
   }
 
   /// What the lookups for [query] in [scope] found so far; null before any answered.
@@ -444,6 +459,25 @@ class GraphSearchController extends ChangeNotifier {
     _notify();
   }
 
+  /// Asks for those of [lookups] not yet asked at this operation, after the next pause in typing.
+  void _ask(List<({String expression, int limit})> lookups) {
+    final String? op = model.layout?.operationId;
+    if (op == null) {
+      return;
+    }
+    _sync(op);
+    var added = false;
+    for (final l in lookups) {
+      if (_lookupsAsked.add(_cacheKey(op, l.expression))) {
+        _pendingLookups.add(l);
+        added = true;
+      }
+    }
+    if (added) {
+      _schedule();
+    }
+  }
+
   void _addRecent(GraphRecent entry) {
     _recent = <GraphRecent>[entry, ..._recent.where((r) => r != entry)].take(maxRecent).toList();
     _store.saveRecent(_recent);
@@ -465,16 +499,16 @@ class GraphSearchController extends ChangeNotifier {
   }
 
   GraphSearchChange _change(GraphLayout layout, FoundChange f, {required bool symbol}) {
-    final int? node = layout.indexOfKey(f.changeId) ?? layout.indexOfKey(f.commitId);
+    final String key = graphGoToKey(layout, f.shownId, f.commitId);
     final GraphCommitContent? content = _foundContent[f.commitId];
     return GraphSearchChange(
-      key: node == null ? f.changeId : layout.keyOf(node),
+      key: key,
       commitId: f.commitId,
-      prefixLength: f.changePrefixLen,
+      changeId: f.shownId,
       subject: content?.subject,
       authorName: content?.authorName ?? '',
       authorEmail: content?.authorEmail ?? '',
-      inView: node != null,
+      inView: layout.indexOfKey(key) != null,
       timestampMs: content?.timestampMs,
       symbolMatch: symbol,
       bodyMatch: !symbol,
@@ -573,8 +607,7 @@ class GraphSearchController extends ChangeNotifier {
       _lookups[_cacheKey(op, l.expression)] = result;
       final GraphLayout? layout = model.layout;
       for (final FoundChange f in result.entries) {
-        if (layout?.indexOfKey(f.changeId) == null &&
-            layout?.indexOfKey(f.commitId) == null &&
+        if (layout?.indexOfKey(graphGoToKey(layout, f.shownId, f.commitId)) == null &&
             !_foundContent.containsKey(f.commitId)) {
           hidden.add(f.commitId);
         }

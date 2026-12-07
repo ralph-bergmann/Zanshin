@@ -12,8 +12,9 @@ import 'package:flutter/widgets.dart';
   if (slash < 0) {
     return (name: path, head: '', tail: '');
   }
-  final String folder = path.substring(0, slash + 1);
+  final String folder = path.substring(0, slash + 1); // change-id-ignore: a path
   final int cut = folder.lastIndexOf('/', folder.length - 2);
+  // change-id-ignore: a path
   return (name: path.substring(slash + 1), head: folder.substring(0, cut + 1), tail: folder.substring(cut + 1));
 }
 

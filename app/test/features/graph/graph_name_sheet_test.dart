@@ -29,7 +29,7 @@ void main() {
             proposed: proposed,
           ),
           anchor: (card: const Rect.fromLTWH(200, 200, 240, 40), chip: null),
-          id: '',
+          id: null,
           onConfirm: confirmed.add,
           onCancel: () {},
         ),

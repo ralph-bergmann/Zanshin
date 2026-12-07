@@ -35,6 +35,7 @@ import 'file_masks_button.dart';
 import 'file_masks_hint.dart';
 import 'graph_actions.dart';
 import 'graph_card.dart';
+import 'graph_change_id.dart';
 import 'graph_content.dart';
 import 'graph_drag.dart';
 import 'graph_layout.dart';
@@ -225,6 +226,7 @@ class InspectorViewModel extends ChangeNotifier {
       return (summary: description, details: '');
     }
     final String rest = description.substring(newline).replaceFirst(RegExp(r'^\n+'), '');
+    // change-id-ignore: a description's first line
     return (summary: description.substring(0, newline), details: rest.replaceFirst(RegExp(r'\n+$'), ''));
   }
 
@@ -2060,14 +2062,6 @@ String? graphBlockedReason(AppLocalizations strings, GraphViewModel graph) => gr
     ? strings.inspectorBusy
     : null;
 
-/// [node]'s id as a command shows it: max(jj's unique prefix, 8) of the change id; a hidden or divergent node's key is
-/// its commit id.
-String graphShortId(GraphLayout layout, int node) => graphShortIdOf(
-  key: layout.keyOf(node),
-  changeId: layout.changeIdOf(node),
-  prefix: layout.changeIdPrefixLengthOf(node),
-);
-
 /// What the inspector does beside showing itself: the top part's scroll, the inspector's and composer's focus, the
 /// split's layout and Esc.
 class _InspectorController {
@@ -2640,36 +2634,30 @@ class _Flag extends StatelessWidget {
   }
 }
 
-/// An id that copies itself (Story 10.30): [full] cut to [shown] chars, the first [prefix] bold in `--text`, an
-/// optional [subscript] (`jj` / `git`) lowered in `--text-faint`. "Click to copy" over the full id is its tooltip; a
-/// click writes [full] to the clipboard and shows "Copied" briefly; a failed write opens a popover with [full] as
-/// selectable text until a tap outside or Esc. A Tab stop: ↩ / Space copy too, and the result is announced.
+/// An id that copies itself: the short [id], which VoiceOver reads as [label], and a [subscript] (`jj` / `git`) lowered
+/// in `--text-faint`. "Click to copy" over the full id is its tooltip; a click writes [full] to the clipboard and shows
+/// "Copied" briefly; a failed write opens a popover with [full] as selectable text until a tap outside or Esc. A Tab
+/// stop: ↩ / Space copy too, and the result is announced.
 // WHY: Flutter needs a State for the bubble's AnimationController (vsync) and the id's and popover's FocusNodes.
 // ignore: extra_lints/avoid_stateful_widget
 class _CopyId extends StatefulWidget {
   const _CopyId({
+    required this.id,
+    required this.label,
     required this.full,
-    required this.shown,
-    required this.style,
-    this.prefix = 0,
-    this.bold,
-    this.subscript,
-    this.identifier,
+    required this.subscript,
+    required this.identifier,
     super.key,
   });
 
   /// How long "Copied" shows.
   static const _copiedFor = Duration(milliseconds: 1300);
 
+  final TextSpan id;
+  final String label;
   final String full;
-  final int shown;
-  final int prefix;
-  final TextStyle style;
-
-  /// The prefix's colour; [style]'s when null.
-  final Color? bold;
-  final String? subscript;
-  final String? identifier;
+  final String subscript;
+  final String identifier;
 
   @override
   State<_CopyId> createState() => _CopyIdState();
@@ -2697,14 +2685,7 @@ class _CopyIdState extends State<_CopyId> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final String full = widget.full;
     final AppLocalizations l10n = context.l10n;
-    final Widget text = _CopyIdText(
-      full: full,
-      shown: widget.shown,
-      prefix: widget.prefix,
-      style: widget.style,
-      bold: widget.bold,
-      subscript: widget.subscript,
-    );
+    final Widget text = _CopyIdText(id: widget.id, subscript: widget.subscript);
     return OverlayPortal(
       controller: _id.failed,
       overlayChildBuilder: (context) => _CopyIdPopover(controller: _id, full: full, identifier: widget.identifier),
@@ -2735,7 +2716,7 @@ class _CopyIdState extends State<_CopyId> with SingleTickerProviderStateMixin {
               cursor: SystemMouseCursors.click,
               ring: ZsRingPlacement.outside,
               ringRadius: 3,
-              semantics: SemanticsProperties(button: true, label: full, hint: l10n.inspectorCopyIdHint),
+              semantics: SemanticsProperties(button: true, label: widget.label, hint: l10n.inspectorCopyIdHint),
               builder: (context, status) => text,
             ),
           ),
@@ -2745,63 +2726,36 @@ class _CopyIdState extends State<_CopyId> with SingleTickerProviderStateMixin {
   }
 }
 
-/// A copy id's text: [full] cut to [shown] chars, the first [prefix] bold in [bold] (or [style]'s colour), an optional
-/// [subscript] lowered in `--text-faint`.
+/// A copy id's text: [id], then [subscript] lowered in `--text-faint`.
 class _CopyIdText extends StatelessWidget {
-  const _CopyIdText({
-    required this.full,
-    required this.shown,
-    required this.prefix,
-    required this.style,
-    required this.bold,
-    required this.subscript,
-  });
+  const _CopyIdText({required this.id, required this.subscript});
 
-  final String full;
-  final int shown;
-  final int prefix;
-  final TextStyle style;
-  final Color? bold;
-  final String? subscript;
+  final TextSpan id;
+  final String subscript;
 
   @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final int shown = this.shown.clamp(0, full.length);
-    final int prefix = this.prefix.clamp(0, shown);
-    final String? subscript = this.subscript;
-    return Text.rich(
-      TextSpan(
-        style: style,
-        children: <InlineSpan>[
-          if (prefix > 0)
-            TextSpan(
-              text: full.substring(0, prefix),
-              style: style.copyWith(
-                fontWeight: FontWeight.w600,
-                fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                color: bold,
-              ),
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      children: <InlineSpan>[
+        id,
+        WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: Transform.translate(
+            offset: const Offset(1, 3),
+            child: Text(
+              subscript,
+              style: ZsType.id.copyWith(fontSize: ZsType.fs2xs, color: ZsColors.of(context).textFaint),
             ),
-          TextSpan(text: full.substring(prefix, shown)),
-          if (subscript != null)
-            WidgetSpan(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: Transform.translate(
-                offset: const Offset(1, 3),
-                child: Text(
-                  subscript,
-                  style: ZsType.id.copyWith(fontSize: ZsType.fs2xs, color: colors.textFaint),
-                ),
-              ),
-            ),
-        ],
-      ),
-      maxLines: 1,
-      softWrap: false,
-    );
-  }
+          ),
+        ),
+      ],
+    ),
+    // The line's own style, so that the subscript sits on the id's baseline.
+    style: id.style,
+    maxLines: 1,
+    softWrap: false,
+  );
 }
 
 /// What a copy id does beside showing itself: the copy, the "Copied" bubble with its fade and timer, the failure
@@ -2994,6 +2948,27 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// [commit] cut to max([prefix], 8) characters in [style], its unique prefix in weight 600 and [strong].
+TextSpan _commitIdSpan(String commit, int prefix, TextStyle style, {required Color strong}) {
+  final int shown = math.min(commit.length, math.max(prefix, 8));
+  final int bold = math.min(prefix, shown);
+  return TextSpan(
+    style: style,
+    children: <InlineSpan>[
+      if (bold > 0)
+        TextSpan(
+          text: commit.substring(0, bold), // change-id-ignore: a commit id.
+          style: style.copyWith(
+            fontWeight: FontWeight.w600,
+            fontVariations: const <FontVariation>[FontVariation.weight(600)],
+            color: strong,
+          ),
+        ),
+      TextSpan(text: commit.substring(bold, shown)),
+    ],
+  );
+}
+
 /// The header's short change id of [data] and [commit] id as the card's (max(prefix, 8)), each copying its full id.
 class _HeaderIds extends StatelessWidget {
   const _HeaderIds({required this.data, required this.commit});
@@ -3005,27 +2980,24 @@ class _HeaderIds extends StatelessWidget {
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final TextStyle idStyle = ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textFaint);
+    final ZsChangeId id = data.id;
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 8,
       children: <Widget>[
         _CopyId(
           key: const ValueKey<String>('inspector-id'),
-          full: data.changeId,
-          prefix: data.prefixLength,
-          shown: math.max(data.prefixLength, 8),
-          style: idStyle,
-          bold: colors.text,
+          id: id.span(idStyle, strong: colors.text),
+          label: id.short(),
+          full: id.full,
           subscript: 'jj', // l10n-ignore: the tool's name
           identifier: 'inspector-change-id',
         ),
         _CopyId(
           key: const ValueKey<String>('inspector-commit-id'),
+          id: _commitIdSpan(commit, data.commitPrefixLength, idStyle, strong: colors.text),
+          label: commit,
           full: commit,
-          prefix: data.commitPrefixLength,
-          shown: math.max(data.commitPrefixLength, 8),
-          style: idStyle,
-          bold: colors.text,
           subscript: 'git', // l10n-ignore: the tool's name
           identifier: 'inspector-commit-id',
         ),
@@ -3739,9 +3711,7 @@ class _Meta extends StatelessWidget {
     final TextStyle style = ZsType.secondary.copyWith(fontSize: ZsType.fsControl, color: colors.textDim);
     final String name = _metaAuthor(data, entry);
     final int? ts = data.timestampMs;
-    final List<({String short, String full, int prefix, String? key})> parents = data.isRoot
-        ? const <({String short, String full, int prefix, String? key})>[]
-        : _metaParents(layout, node, entry);
+    final List<_MetaParent> parents = data.isRoot ? const <_MetaParent>[] : _metaParents(layout, node, entry);
     final parts = <InlineSpan>[
       if (name.isNotEmpty) TextSpan(text: name),
       if (ts != null)
@@ -3791,7 +3761,7 @@ String _metaAuthor(GraphCardData data, ShowEntry? entry) {
 /// outside it; [model] and [nowMs] as for [_ParentLink].
 InlineSpan _metaParentsSpan(
   AppLocalizations strings,
-  List<({String short, String full, int prefix, String? key})> parents, {
+  List<_MetaParent> parents, {
   required InspectorViewModel model,
   required GraphLayout layout,
   required int node,
@@ -3810,17 +3780,11 @@ InlineSpan _metaParentsSpan(
             layout: layout,
             node: node,
             parentKey: key,
-            short: parents[i].short,
-            prefix: parents[i].prefix,
+            id: parents[i].id,
             nowMs: nowMs,
             identifier: 'inspector-parent-$i',
           ),
-          null => _AbsentParent(
-            model: model,
-            full: parents[i].full,
-            short: parents[i].short,
-            identifier: 'inspector-parent-$i',
-          ),
+          null => _AbsentParent(model: model, id: parents[i].id, identifier: 'inspector-parent-$i'),
         },
       ),
     ],
@@ -3843,77 +3807,56 @@ InlineSpan _metaParentsSpan(
   return (subject: parts.summary, body: parts.details);
 }
 
-/// A parent's short id, the full id it copies, its bold prefix and its layout key (null outside the layout).
-({String short, String full, int prefix, String? key}) _parentInLayout(GraphLayout layout, int parent) {
-  final String key = layout.keyOf(parent);
-  return (
-    short: graphShortId(layout, parent),
-    full: key,
-    prefix: key == layout.changeIdOf(parent)
-        ? layout.changeIdPrefixLengthOf(parent)
-        : layout.commitIdPrefixLengthOf(parent),
-    key: key,
-  );
-}
+/// A parent's change id and its layout key (null outside the layout).
+typedef _MetaParent = ({ZsChangeId id, String? key});
+
+_MetaParent _parentInLayout(GraphLayout layout, int parent) =>
+    (id: graphChangeId(layout, parent), key: layout.keyOf(parent));
 
 /// [node]'s parents: [entry]'s from `show` while it is of [node]'s commit, else the layout's direct parents (the stale
-/// state, or a rewrite whose re-read is pending). A layout node's full id is its key, the id its short one is cut from.
-List<({String short, String full, int prefix, String? key})> _metaParents(
-  GraphLayout layout,
-  int node,
-  ShowEntry? entry,
-) {
+/// state, or a rewrite whose re-read is pending).
+List<_MetaParent> _metaParents(GraphLayout layout, int node, ShowEntry? entry) {
+  final Change? change = entry?.change;
   // An entry of an older commit (an operation rewrote it, the re-read is pending) names parent commits that are gone.
-  if (entry?.change
-      case Change(
-        :final String commitId,
-        :final List<String> parents,
-        :final List<String> parentCommitIds,
-      )
-      when commitId == layout.commitIdOf(node)) {
+  if (change != null && change.commitId == layout.commitIdOf(node)) {
+    final List<ZsChangeId> ids = change.shownParents;
     // A parent's change id may name another commit of its change; its commit id names exactly the parent.
-    return <({String short, String full, int prefix, String? key})>[
-      for (var i = 0; i < parents.length; i++)
-        switch (layout.indexOfCommitId(parentCommitIds[i])) {
+    return <_MetaParent>[
+      for (var i = 0; i < ids.length; i++)
+        switch (layout.indexOfCommitId(change.parentCommitIds[i])) {
           final int parent => _parentInLayout(layout, parent),
-          null => (
-            short: parents[i].substring(0, math.min(8, parents[i].length)),
-            full: parents[i],
-            prefix: 0,
-            key: null,
-          ),
+          null => (id: ids[i], key: null),
         },
     ];
   }
   final ({int start, int end}) edges = layout.parentEdges(node);
-  return <({String short, String full, int prefix, String? key})>[
+  return <_MetaParent>[
     for (var e = edges.start; e < edges.end; e++)
       if (layout.kindOf(e) == GraphEdgeKind.direct) _parentInLayout(layout, layout.parentOf(e)),
   ];
 }
 
-/// A parent outside the shown graph: its short id as plain text in `--text-muted` with "Parent ‹id› is not in the
-/// shown graph" as tooltip, no peek; a right-click, the keyboard's right-click or VoiceOver's "Show menu" offers only
-/// Copy change id, which copies [full].
+/// A parent outside the shown graph: its short id in `--text-muted` with "Parent ‹id› is not in the shown graph" as
+/// tooltip, no link and no peek; a right-click, the keyboard's right-click or VoiceOver's "Show menu" offers only Copy
+/// change id.
 class _AbsentParent extends StatelessWidget {
-  const _AbsentParent({required this.model, required this.full, required this.short, required this.identifier});
+  const _AbsentParent({required this.model, required this.id, required this.identifier});
 
   final InspectorViewModel model;
-  final String full;
-  final String short;
+  final ZsChangeId id;
   final String identifier;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
+    final String short = id.short();
     return ZsMenuAnchor(
       controller: model.chipMenu('parent:$identifier'),
       entries: <ZsMenuEntry>[
         ZsMenuItem(
           label: strings.inspectorParentCopy,
           identifier: 'inspector-parent-menu-copy',
-          onSelected: () => _copyFromMenu(context, full),
+          onSelected: () => _copyFromMenu(context, id.full),
         ),
       ],
       semanticLabel: short,
@@ -3925,12 +3868,11 @@ class _AbsentParent extends StatelessWidget {
           onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
           child: ZsTooltip(
             message: strings.inspectorParentAbsent(short),
-            child: Text(
-              short,
+            changeId: id,
+            child: ZsChangeIdText(
+              id,
               key: ValueKey<String>(identifier),
-              maxLines: 1,
-              softWrap: false,
-              style: ZsType.id.copyWith(color: colors.textMuted),
+              style: ZsType.id.copyWith(color: ZsColors.of(context).textMuted),
             ),
           ),
         ),
@@ -3961,8 +3903,7 @@ class _ParentLink extends StatefulWidget {
     required this.layout,
     required this.node,
     required this.parentKey,
-    required this.short,
-    required this.prefix,
+    required this.id,
     required this.nowMs,
     required this.identifier,
   });
@@ -3975,8 +3916,7 @@ class _ParentLink extends StatefulWidget {
 
   /// The parent's layout key.
   final String parentKey;
-  final String short;
-  final int prefix;
+  final ZsChangeId id;
   final int nowMs;
   final String identifier;
 
@@ -4039,7 +3979,7 @@ class _ParentLinkBody extends StatelessWidget {
     if (parent == null) {
       return const SizedBox.shrink();
     }
-    final String changeId = layout.changeIdOf(parent);
+    final String changeId = link.id.full;
     final _CopyIdController copyId = peek.copyId;
     void select() {
       peek.dismiss();
@@ -4124,7 +4064,7 @@ class _ParentLinkMenu extends StatelessWidget {
             onSelected: onSelect,
           ),
         ],
-        semanticLabel: link.short,
+        semanticLabel: link.id.short(),
         identifier: '$identifier-menu',
         onOpen: peek.menuOpened,
         onClose: peek.menuClosed,
@@ -4166,13 +4106,11 @@ class _ParentLinkId extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String short = link.short;
     final String label = _parentLinkLabel(
       context.l10n,
-      short,
+      link.id.short(),
       link.model.graph.content.of(link.layout, parent)?.subject,
     );
-    final int prefix = link.prefix.clamp(0, short.length);
     return ZsControlCore(
       identifier: link.identifier,
       focusNode: peek.copyId.idFocus,
@@ -4192,25 +4130,7 @@ class _ParentLinkId extends StatelessWidget {
           decorationStyle: lit ? TextDecorationStyle.solid : TextDecorationStyle.dotted,
           decorationColor: lit ? colors.accent : faint.withValues(alpha: faint.a * .7),
         );
-        return Text.rich(
-          TextSpan(
-            style: style,
-            children: <InlineSpan>[
-              if (prefix > 0)
-                TextSpan(
-                  text: short.substring(0, prefix),
-                  style: style.copyWith(
-                    fontWeight: FontWeight.w600,
-                    fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                    color: colors.text,
-                  ),
-                ),
-              TextSpan(text: short.substring(prefix)),
-            ],
-          ),
-          maxLines: 1,
-          softWrap: false,
-        );
+        return ZsChangeIdText(link.id, style: style);
       },
     );
   }

@@ -50,8 +50,8 @@ class GraphNameSheet extends StatefulWidget {
   /// The field's text at open, as if typed (the catalogue's states).
   final String initialText;
 
-  /// The change id the shown command names (the short id).
-  final String id;
+  /// The change id the head and the shown command name; null when the sheet names none.
+  final ZsChangeId? id;
 
   /// Runs with the typed text.
   final ValueChanged<String> onConfirm;
@@ -107,6 +107,7 @@ class _NameSheetBody extends StatelessWidget {
     final bool refName = request.refName;
     final String? error = sheet.error(strings, text, refName: refName);
     final String title = request.title;
+    final String shown = config.id?.short() ?? '';
     final int? unsigned = text.isEmpty || error != null ? null : sheet.unsigned.countFor(text, config.unsigned);
     final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim);
     void confirm() => sheet.confirm(
@@ -122,7 +123,7 @@ class _NameSheetBody extends StatelessWidget {
       title: title,
       id: config.id,
       subject: config.subject,
-      command: text.isEmpty ? _emptyCommand(request, config.id) : request.action(text, config.id).command,
+      command: text.isEmpty ? _emptyCommand(request, shown) : request.action(text, shown).command,
       confirmLabel: request.confirm,
       onConfirm: text.isEmpty || error != null || sheet.unchanged(text) ? null : confirm,
       onCancel: config.onCancel,

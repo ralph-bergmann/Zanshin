@@ -12560,6 +12560,8 @@ class RevsetCountsRequestObjectBuilder extends fb.ObjectBuilder {
 ///  `operation_id`, `expression` and `short_prefixes` are required (absent = `jj.invalid_input`
 ///  "<field> is required"); an empty `short_prefixes` disables disambiguation, as in
 ///  `GraphTopologyRequest`. `limit` bounds the answer (at most `limit + 1` commits are read).
+///  `since` is optional: an earlier operation the expression is evaluated at instead; each commit
+///  found there is answered as `operation_id` has it (`FoundChange.since_commit_id`).
 class FindChangesRequest {
   FindChangesRequest._(this._bc, this._bcOffset);
   factory FindChangesRequest(List<int> bytes) {
@@ -12577,10 +12579,11 @@ class FindChangesRequest {
   String? get expression => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 8);
   int get limit => const fb.Uint64Reader().vTableGet(_bc, _bcOffset, 10, 0);
   String? get shortPrefixes => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 12);
+  String? get since => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 14);
 
   @override
   String toString() {
-    return 'FindChangesRequest{kind: ${kind}, operationId: ${operationId}, expression: ${expression}, limit: ${limit}, shortPrefixes: ${shortPrefixes}}';
+    return 'FindChangesRequest{kind: ${kind}, operationId: ${operationId}, expression: ${expression}, limit: ${limit}, shortPrefixes: ${shortPrefixes}, since: ${since}}';
   }
 }
 
@@ -12597,7 +12600,7 @@ class FindChangesRequestBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(5);
+    fbBuilder.startTable(6);
   }
 
   int addKind(RequestKind? kind) {
@@ -12625,6 +12628,11 @@ class FindChangesRequestBuilder {
     return fbBuilder.offset;
   }
 
+  int addSinceOffset(int? offset) {
+    fbBuilder.addOffset(5, offset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -12636,6 +12644,7 @@ class FindChangesRequestObjectBuilder extends fb.ObjectBuilder {
   final String? _expression;
   final int? _limit;
   final String? _shortPrefixes;
+  final String? _since;
 
   FindChangesRequestObjectBuilder({
     RequestKind? kind,
@@ -12643,11 +12652,13 @@ class FindChangesRequestObjectBuilder extends fb.ObjectBuilder {
     String? expression,
     int? limit,
     String? shortPrefixes,
+    String? since,
   }) : _kind = kind,
        _operationId = operationId,
        _expression = expression,
        _limit = limit,
-       _shortPrefixes = shortPrefixes;
+       _shortPrefixes = shortPrefixes,
+       _since = since;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -12655,12 +12666,14 @@ class FindChangesRequestObjectBuilder extends fb.ObjectBuilder {
     final int? operationIdOffset = _operationId == null ? null : fbBuilder.writeString(_operationId!);
     final int? expressionOffset = _expression == null ? null : fbBuilder.writeString(_expression!);
     final int? shortPrefixesOffset = _shortPrefixes == null ? null : fbBuilder.writeString(_shortPrefixes!);
-    fbBuilder.startTable(5);
+    final int? sinceOffset = _since == null ? null : fbBuilder.writeString(_since!);
+    fbBuilder.startTable(6);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, operationIdOffset);
     fbBuilder.addOffset(2, expressionOffset);
     fbBuilder.addUint64(3, _limit);
     fbBuilder.addOffset(4, shortPrefixesOffset);
+    fbBuilder.addOffset(5, sinceOffset);
     return fbBuilder.endTable();
   }
 
@@ -13190,6 +13203,9 @@ class SignatureObjectBuilder extends fb.ObjectBuilder {
 
 ///  Full metadata for one change (FR-JJ-6). Authored/committed times live on the
 ///  author/committer signatures (authored_at == author.timestamp_millis, etc.).
+///
+///  An offset is the number `jj log` prints after a change id (`/n`), here and in every other table:
+///  -1 = none, for a commit that is neither hidden nor divergent. 0 is a valid offset.
 class Change {
   Change._(this._bc, this._bcOffset);
   factory Change(List<int> bytes) {
@@ -13216,10 +13232,14 @@ class Change {
   bool get divergent => const fb.BoolReader().vTableGet(_bc, _bcOffset, 24, false);
   List<String>? get parentCommitIds =>
       const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 26);
+  int get changePrefixLen => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 28, 0);
+  int get changeOffset => const fb.Int32Reader().vTableGet(_bc, _bcOffset, 30, -1);
+  List<int>? get parentPrefixLens => const fb.ListReader<int>(fb.Uint32Reader()).vTableGetNullable(_bc, _bcOffset, 32);
+  List<int>? get parentOffsets => const fb.ListReader<int>(fb.Int32Reader()).vTableGetNullable(_bc, _bcOffset, 34);
 
   @override
   String toString() {
-    return 'Change{id: ${id}, commitId: ${commitId}, parents: ${parents}, description: ${description}, author: ${author}, committer: ${committer}, isSigned: ${isSigned}, conflict: ${conflict}, conflictedPaths: ${conflictedPaths}, isAnonymous: ${isAnonymous}, divergent: ${divergent}, parentCommitIds: ${parentCommitIds}}';
+    return 'Change{id: ${id}, commitId: ${commitId}, parents: ${parents}, description: ${description}, author: ${author}, committer: ${committer}, isSigned: ${isSigned}, conflict: ${conflict}, conflictedPaths: ${conflictedPaths}, isAnonymous: ${isAnonymous}, divergent: ${divergent}, parentCommitIds: ${parentCommitIds}, changePrefixLen: ${changePrefixLen}, changeOffset: ${changeOffset}, parentPrefixLens: ${parentPrefixLens}, parentOffsets: ${parentOffsets}}';
   }
 }
 
@@ -13236,7 +13256,7 @@ class ChangeBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(12);
+    fbBuilder.startTable(16);
   }
 
   int addIdOffset(int? offset) {
@@ -13299,6 +13319,26 @@ class ChangeBuilder {
     return fbBuilder.offset;
   }
 
+  int addChangePrefixLen(int? changePrefixLen) {
+    fbBuilder.addUint32(12, changePrefixLen);
+    return fbBuilder.offset;
+  }
+
+  int addChangeOffset(int? changeOffset) {
+    fbBuilder.addInt32(13, changeOffset);
+    return fbBuilder.offset;
+  }
+
+  int addParentPrefixLensOffset(int? offset) {
+    fbBuilder.addOffset(14, offset);
+    return fbBuilder.offset;
+  }
+
+  int addParentOffsetsOffset(int? offset) {
+    fbBuilder.addOffset(15, offset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -13317,6 +13357,10 @@ class ChangeObjectBuilder extends fb.ObjectBuilder {
   final bool? _isAnonymous;
   final bool? _divergent;
   final List<String>? _parentCommitIds;
+  final int? _changePrefixLen;
+  final int? _changeOffset;
+  final List<int>? _parentPrefixLens;
+  final List<int>? _parentOffsets;
 
   ChangeObjectBuilder({
     String? id,
@@ -13331,6 +13375,10 @@ class ChangeObjectBuilder extends fb.ObjectBuilder {
     bool? isAnonymous,
     bool? divergent,
     List<String>? parentCommitIds,
+    int? changePrefixLen,
+    int? changeOffset,
+    List<int>? parentPrefixLens,
+    List<int>? parentOffsets,
   }) : _id = id,
        _commitId = commitId,
        _parents = parents,
@@ -13342,7 +13390,11 @@ class ChangeObjectBuilder extends fb.ObjectBuilder {
        _conflictedPaths = conflictedPaths,
        _isAnonymous = isAnonymous,
        _divergent = divergent,
-       _parentCommitIds = parentCommitIds;
+       _parentCommitIds = parentCommitIds,
+       _changePrefixLen = changePrefixLen,
+       _changeOffset = changeOffset,
+       _parentPrefixLens = parentPrefixLens,
+       _parentOffsets = parentOffsets;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -13361,7 +13413,11 @@ class ChangeObjectBuilder extends fb.ObjectBuilder {
     final int? parentCommitIdsOffset = _parentCommitIds == null
         ? null
         : fbBuilder.writeList(_parentCommitIds!.map(fbBuilder.writeString).toList());
-    fbBuilder.startTable(12);
+    final int? parentPrefixLensOffset = _parentPrefixLens == null
+        ? null
+        : fbBuilder.writeListUint32(_parentPrefixLens!);
+    final int? parentOffsetsOffset = _parentOffsets == null ? null : fbBuilder.writeListInt32(_parentOffsets!);
+    fbBuilder.startTable(16);
     fbBuilder.addOffset(0, idOffset);
     fbBuilder.addOffset(1, commitIdOffset);
     fbBuilder.addOffset(2, parentsOffset);
@@ -13374,6 +13430,10 @@ class ChangeObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addBool(9, _isAnonymous);
     fbBuilder.addBool(10, _divergent);
     fbBuilder.addOffset(11, parentCommitIdsOffset);
+    fbBuilder.addUint32(12, _changePrefixLen);
+    fbBuilder.addInt32(13, _changeOffset);
+    fbBuilder.addOffset(14, parentPrefixLensOffset);
+    fbBuilder.addOffset(15, parentOffsetsOffset);
     return fbBuilder.endTable();
   }
 
@@ -15618,10 +15678,12 @@ class Bookmark {
   ///  The full hex id of the commit `target` names (the same first added commit); ABSENT exactly
   ///  when `target` is. One commit of a divergent change, where `target` names them all.
   String? get targetCommitId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 22);
+  int get targetPrefixLen => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 24, 0);
+  int get targetChangeOffset => const fb.Int32Reader().vTableGet(_bc, _bcOffset, 26, -1);
 
   @override
   String toString() {
-    return 'Bookmark{name: ${name}, target: ${target}, kind: ${kind}, remoteName: ${remoteName}, conflicted: ${conflicted}, synced: ${synced}, tracked: ${tracked}, ahead: ${ahead}, behind: ${behind}, targetCommitId: ${targetCommitId}}';
+    return 'Bookmark{name: ${name}, target: ${target}, kind: ${kind}, remoteName: ${remoteName}, conflicted: ${conflicted}, synced: ${synced}, tracked: ${tracked}, ahead: ${ahead}, behind: ${behind}, targetCommitId: ${targetCommitId}, targetPrefixLen: ${targetPrefixLen}, targetChangeOffset: ${targetChangeOffset}}';
   }
 }
 
@@ -15638,7 +15700,7 @@ class BookmarkBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(10);
+    fbBuilder.startTable(12);
   }
 
   int addNameOffset(int? offset) {
@@ -15691,6 +15753,16 @@ class BookmarkBuilder {
     return fbBuilder.offset;
   }
 
+  int addTargetPrefixLen(int? targetPrefixLen) {
+    fbBuilder.addUint32(10, targetPrefixLen);
+    return fbBuilder.offset;
+  }
+
+  int addTargetChangeOffset(int? targetChangeOffset) {
+    fbBuilder.addInt32(11, targetChangeOffset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -15707,6 +15779,8 @@ class BookmarkObjectBuilder extends fb.ObjectBuilder {
   final RefDistanceObjectBuilder? _ahead;
   final RefDistanceObjectBuilder? _behind;
   final String? _targetCommitId;
+  final int? _targetPrefixLen;
+  final int? _targetChangeOffset;
 
   BookmarkObjectBuilder({
     String? name,
@@ -15719,6 +15793,8 @@ class BookmarkObjectBuilder extends fb.ObjectBuilder {
     RefDistanceObjectBuilder? ahead,
     RefDistanceObjectBuilder? behind,
     String? targetCommitId,
+    int? targetPrefixLen,
+    int? targetChangeOffset,
   }) : _name = name,
        _target = target,
        _kind = kind,
@@ -15728,7 +15804,9 @@ class BookmarkObjectBuilder extends fb.ObjectBuilder {
        _tracked = tracked,
        _ahead = ahead,
        _behind = behind,
-       _targetCommitId = targetCommitId;
+       _targetCommitId = targetCommitId,
+       _targetPrefixLen = targetPrefixLen,
+       _targetChangeOffset = targetChangeOffset;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -15739,7 +15817,7 @@ class BookmarkObjectBuilder extends fb.ObjectBuilder {
     final int? aheadOffset = _ahead?.getOrCreateOffset(fbBuilder);
     final int? behindOffset = _behind?.getOrCreateOffset(fbBuilder);
     final int? targetCommitIdOffset = _targetCommitId == null ? null : fbBuilder.writeString(_targetCommitId!);
-    fbBuilder.startTable(10);
+    fbBuilder.startTable(12);
     fbBuilder.addOffset(0, nameOffset);
     fbBuilder.addOffset(1, targetOffset);
     fbBuilder.addInt8(2, _kind?.value);
@@ -15750,6 +15828,8 @@ class BookmarkObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addOffset(7, aheadOffset);
     fbBuilder.addOffset(8, behindOffset);
     fbBuilder.addOffset(9, targetCommitIdOffset);
+    fbBuilder.addUint32(10, _targetPrefixLen);
+    fbBuilder.addInt32(11, _targetChangeOffset);
     return fbBuilder.endTable();
   }
 
@@ -15869,10 +15949,12 @@ class Tag {
   ///  The full hex id of the commit `target` names; ABSENT exactly when `target` is (as
   ///  `Bookmark.target_commit_id`).
   String? get targetCommitId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 18);
+  int get targetPrefixLen => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 20, 0);
+  int get targetChangeOffset => const fb.Int32Reader().vTableGet(_bc, _bcOffset, 22, -1);
 
   @override
   String toString() {
-    return 'Tag{name: ${name}, target: ${target}, kind: ${kind}, remoteName: ${remoteName}, conflicted: ${conflicted}, synced: ${synced}, tracked: ${tracked}, targetCommitId: ${targetCommitId}}';
+    return 'Tag{name: ${name}, target: ${target}, kind: ${kind}, remoteName: ${remoteName}, conflicted: ${conflicted}, synced: ${synced}, tracked: ${tracked}, targetCommitId: ${targetCommitId}, targetPrefixLen: ${targetPrefixLen}, targetChangeOffset: ${targetChangeOffset}}';
   }
 }
 
@@ -15889,7 +15971,7 @@ class TagBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(8);
+    fbBuilder.startTable(10);
   }
 
   int addNameOffset(int? offset) {
@@ -15932,6 +16014,16 @@ class TagBuilder {
     return fbBuilder.offset;
   }
 
+  int addTargetPrefixLen(int? targetPrefixLen) {
+    fbBuilder.addUint32(8, targetPrefixLen);
+    return fbBuilder.offset;
+  }
+
+  int addTargetChangeOffset(int? targetChangeOffset) {
+    fbBuilder.addInt32(9, targetChangeOffset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -15946,6 +16038,8 @@ class TagObjectBuilder extends fb.ObjectBuilder {
   final bool? _synced;
   final bool? _tracked;
   final String? _targetCommitId;
+  final int? _targetPrefixLen;
+  final int? _targetChangeOffset;
 
   TagObjectBuilder({
     String? name,
@@ -15956,6 +16050,8 @@ class TagObjectBuilder extends fb.ObjectBuilder {
     bool? synced,
     bool? tracked,
     String? targetCommitId,
+    int? targetPrefixLen,
+    int? targetChangeOffset,
   }) : _name = name,
        _target = target,
        _kind = kind,
@@ -15963,7 +16059,9 @@ class TagObjectBuilder extends fb.ObjectBuilder {
        _conflicted = conflicted,
        _synced = synced,
        _tracked = tracked,
-       _targetCommitId = targetCommitId;
+       _targetCommitId = targetCommitId,
+       _targetPrefixLen = targetPrefixLen,
+       _targetChangeOffset = targetChangeOffset;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -15972,7 +16070,7 @@ class TagObjectBuilder extends fb.ObjectBuilder {
     final int? targetOffset = _target == null ? null : fbBuilder.writeString(_target!);
     final int? remoteNameOffset = _remoteName == null ? null : fbBuilder.writeString(_remoteName!);
     final int? targetCommitIdOffset = _targetCommitId == null ? null : fbBuilder.writeString(_targetCommitId!);
-    fbBuilder.startTable(8);
+    fbBuilder.startTable(10);
     fbBuilder.addOffset(0, nameOffset);
     fbBuilder.addOffset(1, targetOffset);
     fbBuilder.addInt8(2, _kind?.value);
@@ -15981,6 +16079,8 @@ class TagObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addBool(5, _synced);
     fbBuilder.addBool(6, _tracked);
     fbBuilder.addOffset(7, targetCommitIdOffset);
+    fbBuilder.addUint32(8, _targetPrefixLen);
+    fbBuilder.addInt32(9, _targetChangeOffset);
     return fbBuilder.endTable();
   }
 
@@ -19426,9 +19526,10 @@ class PushCommitRejectionObjectBuilder extends fb.ObjectBuilder {
 ///  `refusal` is the mode's refusal (Skip / Abort), `explicit_refusal` the one the ref would get if
 ///  named explicitly (ABSENT = it could be), `rejection` the commit the push refuses to send.
 ///  `status` / `status_reason` after a real push.
-///  Story 11.22: `before_change_id` / `after_change_id` are the change ids (reverse hex) of
-///  `before` / `after` — ABSENT with them — and the `*_change_prefix_len`s their shortest unique
-///  prefixes (0 without an id). `action_kind` = which move `action` names (`None` without one).
+///  `before_change_id` / `after_change_id` are the change ids (reverse hex) of `before` / `after` —
+///  ABSENT with them — the `*_change_prefix_len`s their shortest unique prefixes (0 without an id)
+///  and the `*_change_offset`s their offsets (as `Change.change_offset`). `action_kind` = which move
+///  `action` names (`None` without one).
 class PushRef {
   PushRef._(this._bc, this._bcOffset);
   factory PushRef(List<int> bytes) {
@@ -19458,10 +19559,12 @@ class PushRef {
   int get afterChangePrefixLen => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 32, 0);
   PushUntracked get untracked => PushUntracked.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 34, 0));
   PushActionKind get actionKind => PushActionKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 36, 0));
+  int get beforeChangeOffset => const fb.Int32Reader().vTableGet(_bc, _bcOffset, 38, -1);
+  int get afterChangeOffset => const fb.Int32Reader().vTableGet(_bc, _bcOffset, 40, -1);
 
   @override
   String toString() {
-    return 'PushRef{kind: ${kind}, name: ${name}, before: ${before}, after: ${after}, action: ${action}, path: ${path}, refusal: ${refusal}, explicitRefusal: ${explicitRefusal}, rejection: ${rejection}, status: ${status}, statusReason: ${statusReason}, beforeChangeId: ${beforeChangeId}, beforeChangePrefixLen: ${beforeChangePrefixLen}, afterChangeId: ${afterChangeId}, afterChangePrefixLen: ${afterChangePrefixLen}, untracked: ${untracked}, actionKind: ${actionKind}}';
+    return 'PushRef{kind: ${kind}, name: ${name}, before: ${before}, after: ${after}, action: ${action}, path: ${path}, refusal: ${refusal}, explicitRefusal: ${explicitRefusal}, rejection: ${rejection}, status: ${status}, statusReason: ${statusReason}, beforeChangeId: ${beforeChangeId}, beforeChangePrefixLen: ${beforeChangePrefixLen}, afterChangeId: ${afterChangeId}, afterChangePrefixLen: ${afterChangePrefixLen}, untracked: ${untracked}, actionKind: ${actionKind}, beforeChangeOffset: ${beforeChangeOffset}, afterChangeOffset: ${afterChangeOffset}}';
   }
 }
 
@@ -19478,7 +19581,7 @@ class PushRefBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(17);
+    fbBuilder.startTable(19);
   }
 
   int addKind(PushRefKind? kind) {
@@ -19566,6 +19669,16 @@ class PushRefBuilder {
     return fbBuilder.offset;
   }
 
+  int addBeforeChangeOffset(int? beforeChangeOffset) {
+    fbBuilder.addInt32(17, beforeChangeOffset);
+    return fbBuilder.offset;
+  }
+
+  int addAfterChangeOffset(int? afterChangeOffset) {
+    fbBuilder.addInt32(18, afterChangeOffset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -19589,6 +19702,8 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
   final int? _afterChangePrefixLen;
   final PushUntracked? _untracked;
   final PushActionKind? _actionKind;
+  final int? _beforeChangeOffset;
+  final int? _afterChangeOffset;
 
   PushRefObjectBuilder({
     PushRefKind? kind,
@@ -19608,6 +19723,8 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
     int? afterChangePrefixLen,
     PushUntracked? untracked,
     PushActionKind? actionKind,
+    int? beforeChangeOffset,
+    int? afterChangeOffset,
   }) : _kind = kind,
        _name = name,
        _before = before,
@@ -19624,7 +19741,9 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
        _afterChangeId = afterChangeId,
        _afterChangePrefixLen = afterChangePrefixLen,
        _untracked = untracked,
-       _actionKind = actionKind;
+       _actionKind = actionKind,
+       _beforeChangeOffset = beforeChangeOffset,
+       _afterChangeOffset = afterChangeOffset;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -19639,7 +19758,7 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
     final int? statusReasonOffset = _statusReason == null ? null : fbBuilder.writeString(_statusReason!);
     final int? beforeChangeIdOffset = _beforeChangeId == null ? null : fbBuilder.writeString(_beforeChangeId!);
     final int? afterChangeIdOffset = _afterChangeId == null ? null : fbBuilder.writeString(_afterChangeId!);
-    fbBuilder.startTable(17);
+    fbBuilder.startTable(19);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, nameOffset);
     fbBuilder.addOffset(2, beforeOffset);
@@ -19657,6 +19776,8 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addUint32(14, _afterChangePrefixLen);
     fbBuilder.addUint8(15, _untracked?.value);
     fbBuilder.addUint8(16, _actionKind?.value);
+    fbBuilder.addInt32(17, _beforeChangeOffset);
+    fbBuilder.addInt32(18, _afterChangeOffset);
     return fbBuilder.endTable();
   }
 
@@ -20327,7 +20448,8 @@ class GitPushResultObjectBuilder extends fb.ObjectBuilder {
 }
 
 ///  A commit `revsets.git-sign-on-push` names that is, or would stay, unsigned. `commit_id` is
-///  the full hex, `change_id` reverse hex, `change_prefix_len` its shortest unique prefix's length.
+///  the full hex, `change_id` reverse hex, `change_prefix_len` its shortest unique prefix's length,
+///  `change_offset` its offset (as `Change.change_offset`).
 class UnsignedCommit {
   UnsignedCommit._(this._bc, this._bcOffset);
   factory UnsignedCommit(List<int> bytes) {
@@ -20343,10 +20465,11 @@ class UnsignedCommit {
   String? get commitId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 4);
   String? get changeId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 6);
   int get changePrefixLen => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 8, 0);
+  int get changeOffset => const fb.Int32Reader().vTableGet(_bc, _bcOffset, 10, -1);
 
   @override
   String toString() {
-    return 'UnsignedCommit{commitId: ${commitId}, changeId: ${changeId}, changePrefixLen: ${changePrefixLen}}';
+    return 'UnsignedCommit{commitId: ${commitId}, changeId: ${changeId}, changePrefixLen: ${changePrefixLen}, changeOffset: ${changeOffset}}';
   }
 }
 
@@ -20363,7 +20486,7 @@ class UnsignedCommitBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(3);
+    fbBuilder.startTable(4);
   }
 
   int addCommitIdOffset(int? offset) {
@@ -20381,6 +20504,11 @@ class UnsignedCommitBuilder {
     return fbBuilder.offset;
   }
 
+  int addChangeOffset(int? changeOffset) {
+    fbBuilder.addInt32(3, changeOffset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -20390,24 +20518,28 @@ class UnsignedCommitObjectBuilder extends fb.ObjectBuilder {
   final String? _commitId;
   final String? _changeId;
   final int? _changePrefixLen;
+  final int? _changeOffset;
 
   UnsignedCommitObjectBuilder({
     String? commitId,
     String? changeId,
     int? changePrefixLen,
+    int? changeOffset,
   }) : _commitId = commitId,
        _changeId = changeId,
-       _changePrefixLen = changePrefixLen;
+       _changePrefixLen = changePrefixLen,
+       _changeOffset = changeOffset;
 
   /// Finish building, and store into the [fbBuilder].
   @override
   int finish(fb.Builder fbBuilder) {
     final int? commitIdOffset = _commitId == null ? null : fbBuilder.writeString(_commitId!);
     final int? changeIdOffset = _changeId == null ? null : fbBuilder.writeString(_changeId!);
-    fbBuilder.startTable(3);
+    fbBuilder.startTable(4);
     fbBuilder.addOffset(0, commitIdOffset);
     fbBuilder.addOffset(1, changeIdOffset);
     fbBuilder.addUint32(2, _changePrefixLen);
+    fbBuilder.addInt32(3, _changeOffset);
     return fbBuilder.endTable();
   }
 
@@ -25983,8 +26115,10 @@ class RevsetCountsObjectBuilder extends fb.ObjectBuilder {
   }
 }
 
-///  One change `zanshin_find_changes` found (Story 9.25): the full hex commit id, the change id
-///  (jj reverse hex) and both shortest-prefix lengths within the call's `short_prefixes`.
+///  One change `zanshin_find_changes` found: the full hex commit id, the change id (jj reverse hex),
+///  both shortest-prefix lengths within the call's `short_prefixes` and the change id's offset (as
+///  `Change.change_offset`). `since_commit_id` is the commit the expression found; it differs from
+///  `commit_id` only for a request with `since`, when the commit was rewritten after that operation.
 class FoundChange {
   FoundChange._(this._bc, this._bcOffset);
   factory FoundChange(List<int> bytes) {
@@ -26001,10 +26135,12 @@ class FoundChange {
   String? get changeId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 6);
   int get commitPrefixLen => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 8, 0);
   int get changePrefixLen => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 10, 0);
+  int get changeOffset => const fb.Int32Reader().vTableGet(_bc, _bcOffset, 12, -1);
+  String? get sinceCommitId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 14);
 
   @override
   String toString() {
-    return 'FoundChange{commitId: ${commitId}, changeId: ${changeId}, commitPrefixLen: ${commitPrefixLen}, changePrefixLen: ${changePrefixLen}}';
+    return 'FoundChange{commitId: ${commitId}, changeId: ${changeId}, commitPrefixLen: ${commitPrefixLen}, changePrefixLen: ${changePrefixLen}, changeOffset: ${changeOffset}, sinceCommitId: ${sinceCommitId}}';
   }
 }
 
@@ -26021,7 +26157,7 @@ class FoundChangeBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(4);
+    fbBuilder.startTable(6);
   }
 
   int addCommitIdOffset(int? offset) {
@@ -26044,6 +26180,16 @@ class FoundChangeBuilder {
     return fbBuilder.offset;
   }
 
+  int addChangeOffset(int? changeOffset) {
+    fbBuilder.addInt32(4, changeOffset);
+    return fbBuilder.offset;
+  }
+
+  int addSinceCommitIdOffset(int? offset) {
+    fbBuilder.addOffset(5, offset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -26054,27 +26200,36 @@ class FoundChangeObjectBuilder extends fb.ObjectBuilder {
   final String? _changeId;
   final int? _commitPrefixLen;
   final int? _changePrefixLen;
+  final int? _changeOffset;
+  final String? _sinceCommitId;
 
   FoundChangeObjectBuilder({
     String? commitId,
     String? changeId,
     int? commitPrefixLen,
     int? changePrefixLen,
+    int? changeOffset,
+    String? sinceCommitId,
   }) : _commitId = commitId,
        _changeId = changeId,
        _commitPrefixLen = commitPrefixLen,
-       _changePrefixLen = changePrefixLen;
+       _changePrefixLen = changePrefixLen,
+       _changeOffset = changeOffset,
+       _sinceCommitId = sinceCommitId;
 
   /// Finish building, and store into the [fbBuilder].
   @override
   int finish(fb.Builder fbBuilder) {
     final int? commitIdOffset = _commitId == null ? null : fbBuilder.writeString(_commitId!);
     final int? changeIdOffset = _changeId == null ? null : fbBuilder.writeString(_changeId!);
-    fbBuilder.startTable(4);
+    final int? sinceCommitIdOffset = _sinceCommitId == null ? null : fbBuilder.writeString(_sinceCommitId!);
+    fbBuilder.startTable(6);
     fbBuilder.addOffset(0, commitIdOffset);
     fbBuilder.addOffset(1, changeIdOffset);
     fbBuilder.addUint32(2, _commitPrefixLen);
     fbBuilder.addUint32(3, _changePrefixLen);
+    fbBuilder.addInt32(4, _changeOffset);
+    fbBuilder.addOffset(5, sinceCommitIdOffset);
     return fbBuilder.endTable();
   }
 

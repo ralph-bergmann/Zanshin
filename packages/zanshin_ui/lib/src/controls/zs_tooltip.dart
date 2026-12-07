@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../design/zs_appearance.dart';
 import '../design/zs_motion.dart';
+import 'zs_change_id.dart';
 import 'zs_control.dart';
 import 'zs_tooltip_bubble.dart';
 
@@ -46,6 +47,7 @@ class ZsTooltip extends StatefulWidget implements ZsControl {
     this.placement = ZsTooltipPlacement.below,
     this.mono = false,
     this.identifier,
+    this.changeId,
     super.key,
   });
 
@@ -102,6 +104,9 @@ class ZsTooltip extends StatefulWidget implements ZsControl {
 
   /// A plain-text shortcut right of the label ("⌘N").
   final String? shortcut;
+
+  /// A change id that [message] names as [ZsChangeId.short]; the bubble shows it with its bold parts.
+  final ZsChangeId? changeId;
 
   /// The preferred side.
   final ZsTooltipPlacement placement;
@@ -185,6 +190,7 @@ class _ZsTooltipState extends State<ZsTooltip> {
           placement: widget.placement,
           mono: widget.mono,
           identifier: widget.identifier,
+          changeId: widget.changeId,
         ),
         child: child!,
       ),

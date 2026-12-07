@@ -2,6 +2,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show TopologyRef, TopologyRefKind;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../graph/graph_layout.dart' show jjRevsetSymbol;
 import '../graph/immutable_reasons.dart' show builtinImmutableHeads, immutableBuiltins, splitRevsetUnion;
@@ -125,14 +126,14 @@ class ImmutableHeads {
 /// One commit a revset denotes, as the Immutable commits page names it.
 @immutable
 class RevsetMember {
-  /// A member with its [refs], the shortest unique [changeIdPrefix] and whether it [isRoot].
-  const RevsetMember({this.refs = const <TopologyRef>[], this.changeIdPrefix = '', this.isRoot = false});
+  /// A member with its [refs], its [changeId] and whether it [isRoot].
+  const RevsetMember({this.refs = const <TopologyRef>[], this.changeId = const ZsChangeId(''), this.isRoot = false});
 
   /// Its bookmarks then tags, local and remote.
   final List<TopologyRef> refs;
 
-  /// The shortest unique prefix of its change id.
-  final String changeIdPrefix;
+  /// Its change id.
+  final ZsChangeId changeId;
 
   /// Whether it is the root commit.
   final bool isRoot;
@@ -155,20 +156,24 @@ List<String> matchNames(List<RevsetMember> members, String term) => <String>{
         if (ref.remote == null) ref.name else _remoteName(ref),
 }.toList();
 
+/// One label of the heads line: a name, or the change id of a commit without one.
+typedef HeadLabel = ({String name, ZsChangeId? changeId});
+
 /// The heads line's labels: each member as its local refs' names, else its remote refs (`name@remote`, not `git`), else
-/// `root()` for the root, else its shortest unique change id prefix; deduplicated.
-List<String> headLabels(List<RevsetMember> members) {
-  final labels = <String>{};
+/// `root()` for the root, else its change id; deduplicated.
+List<HeadLabel> headLabels(List<RevsetMember> members) {
+  final labels = <HeadLabel>{};
   for (final member in members) {
     final List<String> local = _localNames(member);
-    final List<String> remote = _remoteNames(member);
-    labels.addAll(
-      local.isNotEmpty
-          ? local
-          : remote.isNotEmpty
-          ? remote
-          : <String>[if (member.isRoot) 'root()' else member.changeIdPrefix], // l10n-ignore: jj's revset
-    );
+    final List<String> names = local.isNotEmpty ? local : _remoteNames(member);
+    if (names.isEmpty && !member.isRoot) {
+      labels.add((name: member.changeId.short(), changeId: member.changeId));
+    } else {
+      labels.addAll(<HeadLabel>[
+        for (final String name in names.isEmpty ? const <String>['root()'] : names) // l10n-ignore: jj's revset
+          (name: name, changeId: null),
+      ]);
+    }
   }
   return labels.toList();
 }

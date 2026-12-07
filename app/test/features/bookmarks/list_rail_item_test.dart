@@ -27,6 +27,7 @@ import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
@@ -517,6 +518,42 @@ void main() {
         );
         expect(find.byKey(const ValueKey<String>('bookmark-row-tag-0')), findsNothing, reason: 'no tag is named main');
         expect(tester.getSize(_tileOf('v1')).height, tester.getSize(_tileOf('main')).height);
+      },
+    );
+  });
+
+  testWidgets('a row, its tag hint and its rename head show the bold prefix and /n of a divergent commit', (
+    tester,
+  ) async {
+    await withPanel(
+      tester,
+      <Bookmark>[localRow('v1', 'xsytzwlpqyyr', offset: 1), localRow('plain', 'ytoumxusxxoy')],
+      tags: <Bookmark>[localRow('v1', 'mtvmklpoqrst', offset: 0)],
+      (rig) async {
+        expect(paintedMarks(tester, of: _tileOf('v1')), contains('*xs*ytzwlp*/1* · about cxsytzwlpqyyr'));
+        expect(paintedMarks(tester, of: _tileOf('plain')), contains('*yt*oumxus · about cytoumxusxxoy'));
+        expect(rig.model.rows.first.state, BookmarkRowState.divergent, reason: 'outside the layout too');
+        final ZsTooltip hint = _tooltipOf(tester, find.byKey(const ValueKey<String>('bookmark-row-tag-0')));
+        expect(hint.message, endsWith('commit, mtvmklpo/0.'));
+        expect(hint.changeId, const ZsChangeId('mtvmklpoqrst', prefix: 2, offset: 0));
+        expect(tester.getSemantics(_row(0)).label, contains('mtvmklpo/0'));
+
+        final TestGesture right = await tester.startGesture(
+          tester.getCenter(_text('v1')),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await right.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text('Rename…'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(paintedMarks(tester, of: find.byKey(const ValueKey<String>('name-sheet-on'))), <String>[
+          'on *xs*ytzwlp*/1* about cxsytzwlpqyyr',
+        ]);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump(const Duration(milliseconds: 400));
       },
     );
   });

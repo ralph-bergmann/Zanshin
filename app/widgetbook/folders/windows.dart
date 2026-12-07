@@ -623,7 +623,8 @@ class _DemoSettingsReads implements SettingsRepoReads {
     const <ZanshinWarning>[],
   );
 
-  // The DS card's matches: tags v1.0.0 and v1.4.2, release/1.5.x@origin untracked, heads main · v1.0.0 · v1.4.2.
+  // The DS card's matches: tags v1.0.0 and v1.4.2, release/1.5.x@origin untracked, heads main · v1.0.0 · v1.4.2; then
+  // a divergent head without a name.
   @override
   Future<List<RevsetMember>> revsetMembers(String revset) async => switch (revset) {
     'tags()' => <RevsetMember>[_tag('v1.0.0'), _tag('v1.4.2')],
@@ -658,6 +659,7 @@ class _DemoSettingsReads implements SettingsRepoReads {
       ),
       _tag('v1.0.0'),
       _tag('v1.4.2'),
+      const RevsetMember(changeId: ZsChangeId('xsytzwlpqyyrxxym', prefix: 2, offset: 1)), // l10n-ignore: demo data
     ],
     _ => const <RevsetMember>[],
   };
@@ -947,7 +949,7 @@ class _DemoPushModel extends ChangeNotifier {
       graph: _model,
       toasts: _toasts,
       pollSetting: () => RemotePollSetting.off,
-      changeTarget: () => (id: 'ovknlmro', rev: '@'), // l10n-ignore: demo data
+      changeTarget: () => (shown: const ZsChangeId('@'), rev: '@'),
     );
     _preferences = preferences;
     _sync = sync;

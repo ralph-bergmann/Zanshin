@@ -10,6 +10,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import 'graph_card.dart';
+import 'graph_change_id.dart';
 import 'graph_content.dart';
 import 'graph_gaps.dart';
 import 'graph_layout.dart';
@@ -39,21 +40,19 @@ typedef GraphShowChange = Future<ShowEntry> Function(String commitId);
 
 /// A stub [gap]'s hidden parents' change ids in [layout]: one [show] of its commit, keeping the parents whose commit
 /// [layout] does not show.
-Future<List<String>> graphGapHiddenParents(
+Future<List<ZsChangeId>> graphGapHiddenParents(
   GraphLayout layout,
   GraphGap gap,
   GraphShowChange show,
 ) {
   final int commit = graphGapCommitNode(layout, gap.node);
-  final Future<List<String>> hidden = show(layout.commitIdOf(commit)).then(
-    (entry) {
-      final Change(:List<String> parents, :List<String> parentCommitIds) = entry.change;
-      return <String>[
-        for (var i = 0; i < parents.length; i++)
-          if (layout.indexOfCommitId(parentCommitIds[i]) == null) parents[i],
-      ];
-    },
-  );
+  final Future<List<ZsChangeId>> hidden = show(layout.commitIdOf(commit)).then((entry) {
+    final Change change = entry.change;
+    return <ZsChangeId>[
+      for (final (int i, ZsChangeId parent) in change.shownParents.indexed)
+        if (layout.indexOfCommitId(change.parentCommitIds[i]) == null) parent,
+    ];
+  });
   // A failed read shows no rows; the future's error is consumed here.
   unawaited(hidden.then((_) {}, onError: (Object _) {}));
   return hidden;
@@ -78,7 +77,7 @@ class GraphGapCallout extends StatelessWidget {
   final GraphContent? content;
 
   /// A Missing edge's hidden parents, from one [graphGapHiddenParents] read per open; null shows none.
-  final Future<List<String>>? hidden;
+  final Future<List<ZsChangeId>>? hidden;
 
   /// "Show in `all()`"; null disables it.
   final VoidCallback? onShow;
@@ -134,7 +133,7 @@ class _Chain extends StatelessWidget {
   final GraphLayout layout;
   final GraphGap gap;
   final GraphContent? content;
-  final Future<List<String>>? hidden;
+  final Future<List<ZsChangeId>>? hidden;
 
   @override
   Widget build(BuildContext context) {
@@ -181,10 +180,10 @@ class _Chain extends StatelessWidget {
 class _HiddenParents extends StatelessWidget {
   const _HiddenParents({required this.hidden});
 
-  final Future<List<String>>? hidden;
+  final Future<List<ZsChangeId>>? hidden;
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<String>>(
+  Widget build(BuildContext context) => FutureBuilder<List<ZsChangeId>>(
     future: hidden,
     builder: (context, snapshot) {
       if (hidden != null && snapshot.connectionState != ConnectionState.done) {
@@ -193,7 +192,7 @@ class _HiddenParents extends StatelessWidget {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[for (final String id in snapshot.data ?? const <String>[]) _HiddenRow(id: id)],
+        children: <Widget>[for (final ZsChangeId id in snapshot.data ?? const <ZsChangeId>[]) _HiddenRow(id: id)],
       );
     },
   );
@@ -241,32 +240,13 @@ class _NodeRow extends StatelessWidget {
     final int? run = layout.isStackNode(node) ? layout.runOf(node) : null;
     final List<int>? members = run == null ? null : layout.runMembersOf(run);
     final d = GraphCardData.of(layout, members?.last ?? node, content: content);
-    final String changeId = d.changeId;
-    final int idLength = changeId.length;
-    final int prefix = d.prefixLength.clamp(0, idLength);
-    final int shown = math.max(prefix, 8).clamp(0, idLength);
     final String subject = d.content?.subject ?? '';
     return SizedBox(
       height: 22,
       child: Row(
         spacing: 8,
         children: <Widget>[
-          Text.rich(
-            TextSpan(
-              style: ZsType.id.copyWith(color: colors.textDim),
-              children: <InlineSpan>[
-                TextSpan(
-                  text: changeId.substring(0, prefix),
-                  style: ZsType.id.copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontVariations: const <FontVariation>[FontVariation.weight(700)],
-                    color: colors.text,
-                  ),
-                ),
-                TextSpan(text: changeId.substring(prefix, shown)),
-              ],
-            ),
-          ),
+          ZsChangeIdText(d.id, style: ZsType.id.copyWith(color: colors.textDim)),
           Expanded(
             child: Text(
               subject,
@@ -286,11 +266,11 @@ class _NodeRow extends StatelessWidget {
   }
 }
 
-/// A hidden parent's row: its change id, max(8) characters without a bold prefix (its prefix length is unknown).
+/// A hidden parent's row: its change id.
 class _HiddenRow extends StatelessWidget {
   const _HiddenRow({required this.id});
 
-  final String id;
+  final ZsChangeId id;
 
   @override
   Widget build(BuildContext context) {
@@ -300,7 +280,7 @@ class _HiddenRow extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: <Widget>[
-          Text(id.substring(0, math.min(8, id.length)), style: ZsType.id.copyWith(color: colors.textDim)),
+          ZsChangeIdText(id, style: ZsType.id.copyWith(color: colors.textDim)),
           Expanded(
             child: Text(
               context.l10n.gapParentNotInRevset,

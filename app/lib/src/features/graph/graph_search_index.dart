@@ -2,9 +2,10 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import 'graph_actions.dart';
-import 'graph_card.dart' show graphShortIdOf;
+import 'graph_change_id.dart';
 import 'graph_content.dart';
 import 'graph_layout.dart';
 import 'graph_shown_view.dart';
@@ -65,7 +66,7 @@ class GraphSearchIndex {
         changes[key] = GraphSearchChange(
           key: key,
           commitId: layout.commitIdOf(node),
-          prefixLength: layout.changeIdPrefixLengthOf(node),
+          changeId: graphChangeId(layout, node),
           subject: c?.subject,
           authorName: c?.authorName ?? '',
           authorEmail: c?.authorEmail ?? '',
@@ -87,7 +88,7 @@ class GraphSearchIndex {
           : GraphSearchChange(
               key: shown.key,
               commitId: shown.commitId,
-              prefixLength: shown.prefixLength,
+              changeId: shown.changeId,
               subject: shown.subject ?? change.subject,
               authorName: shown.authorName,
               authorEmail: shown.authorEmail,
@@ -114,7 +115,7 @@ class GraphSearchIndex {
   static List<GraphSearchRef> _bookmarkRefs(List<Bookmark> bookmarks, List<Tag> tags, _RefCards cards) =>
       _refs(<GraphSearchRef?>[
         for (final Bookmark b in bookmarks)
-          if (b.target case final String target)
+          if (b.shownTarget case final ZsChangeId target)
             switch (b.kind) {
               RemoteBookmark(:final String remoteName, :final bool tracked) =>
                 remoteName == _gitRemote || b.synced
@@ -122,6 +123,7 @@ class GraphSearchIndex {
                     : GraphSearchRef(
                         b.name,
                         cards.key(target, b.targetCommitId),
+                        changeId: target,
                         remote: remoteName,
                         tracked: tracked,
                         tagTwin: cards.tagTwin(tags, b.name, remoteName),
@@ -129,6 +131,7 @@ class GraphSearchIndex {
               LocalBookmark() => GraphSearchRef(
                 b.name,
                 cards.key(target, b.targetCommitId),
+                changeId: target,
                 tagTwin: cards.tagTwin(tags, b.name, null),
               ),
             },
@@ -137,13 +140,19 @@ class GraphSearchIndex {
   /// The rows of [tags].
   static List<GraphSearchRef> _tagRefs(List<Tag> tags, _RefCards cards) => _refs(<GraphSearchRef?>[
     for (final Tag t in tags)
-      if (t.target case final String target)
+      if (t.shownTarget case final ZsChangeId target)
         switch (t.kind) {
           RemoteTag(:final String remoteName, :final bool tracked) =>
             remoteName == _gitRemote || t.synced
                 ? null
-                : GraphSearchRef(t.name, cards.key(target, t.targetCommitId), remote: remoteName, tracked: tracked),
-          LocalTag() => GraphSearchRef(t.name, cards.key(target, t.targetCommitId)),
+                : GraphSearchRef(
+                    t.name,
+                    cards.key(target, t.targetCommitId),
+                    changeId: target,
+                    remote: remoteName,
+                    tracked: tracked,
+                  ),
+          LocalTag() => GraphSearchRef(t.name, cards.key(target, t.targetCommitId), changeId: target),
         },
   ]);
 
@@ -185,7 +194,7 @@ class GraphSearchChange {
   const GraphSearchChange({
     required this.key,
     required this.commitId,
-    required this.prefixLength,
+    required this.changeId,
     this.subject,
     this.authorName = '',
     this.authorEmail = '',
@@ -202,8 +211,8 @@ class GraphSearchChange {
   /// The full commit id.
   final String commitId;
 
-  /// jj's shortest unique change-id prefix length.
-  final int prefixLength;
+  /// The change id, as its row shows it.
+  final ZsChangeId changeId;
 
   /// The description's first line; null while its content is not loaded.
   final String? subject;
@@ -234,24 +243,14 @@ class GraphSearchChange {
 /// its rows are left out, as the Bookmarks view leaves them out.
 const _gitRemote = 'git'; // l10n-ignore: jj's remote name
 
-/// The cards of [layout] that refs sit on, found by commit id: a divergent change has a card per commit, so only the
-/// commit id finds the one a ref names.
+/// The cards of [layout] that refs sit on.
 class _RefCards {
-  _RefCards(this.layout)
-    : _nodes = <String, int>{
-        if (layout != null)
-          for (var node = 0; node < layout.nodeCount; node++)
-            if (!layout.isStackNode(node)) layout.commitIdOf(node): node,
-      };
+  const _RefCards(this.layout);
 
   final GraphLayout? layout;
-  final Map<String, int> _nodes;
 
-  /// The layout key of the card of [commitId]; [changeId] when the layout lacks it.
-  String key(String changeId, String? commitId) => switch (_nodes[commitId]) {
-    final int node => layout!.keyOf(node),
-    null => changeId,
-  };
+  /// [graphGoToKey] in [layout].
+  String key(ZsChangeId changeId, String? commitId) => graphGoToKey(layout, changeId, commitId);
 
   /// The tag of [tags] named [name] on [remote] (null: a local tag), as the Bookmarks view finds it; null without one,
   /// or when it has no target or a conflicted one (jj refuses a conflicted tag as a revision, v0.48.0
@@ -265,35 +264,32 @@ class _RefCards {
       if (tag.name != name || tagRemote != remote) {
         continue;
       }
-      final String? changeId = tag.target;
-      if (changeId == null || tag.conflicted) {
-        return null;
-      }
-      final int? node = _nodes[tag.targetCommitId];
-      final String key = this.key(changeId, tag.targetCommitId);
-      final int prefix = node == null ? 2 : layout!.changeIdPrefixLengthOf(node);
-      return (key: key, shortId: graphShortIdOf(key: key, changeId: changeId, prefix: prefix));
+      final ZsChangeId? changeId = tag.shownTarget;
+      return changeId == null || tag.conflicted ? null : (key: key(changeId, tag.targetCommitId), changeId: changeId);
     }
     return null;
   }
 }
 
-/// The tag that shares a bookmark's name, which jj reads the name as: the layout `key` of the tag's commit and its id
-/// as the graph shows it ([graphShortIdOf]).
-typedef GraphSearchTagTwin = ({String key, String shortId});
+/// The tag that shares a bookmark's name, which jj reads the name as: the layout `key` of the tag's commit and its
+/// change id.
+typedef GraphSearchTagTwin = ({String key, ZsChangeId changeId});
 
-/// A bookmark or tag the search can go to (Story 10.47): its bare [name], its target's [key], its [remote] (null for
-/// the local ref), whether a remote ref is [tracked] and, for a bookmark, its [tagTwin].
+/// A bookmark or tag the search can go to: its bare [name], its target's [key] and [changeId], its
+/// [remote] (null for the local ref), whether a remote ref is [tracked] and, for a bookmark, its [tagTwin].
 @immutable
 class GraphSearchRef {
   /// A ref.
-  const GraphSearchRef(this.name, this.key, {this.remote, this.tracked = true, this.tagTwin});
+  const GraphSearchRef(this.name, this.key, {this.changeId, this.remote, this.tracked = true, this.tagTwin});
 
   /// The ref's name, without the remote.
   final String name;
 
-  /// The layout key of its target commit's card; the target's change id when the layout lacks that commit.
+  /// The key a go-to of it selects ([graphGoToKey]).
   final String key;
+
+  /// Its target's change id, as its row shows it; null shows [key].
+  final ZsChangeId? changeId;
 
   /// The remote, or null for the local ref.
   final String? remote;
@@ -312,13 +308,14 @@ class GraphSearchRef {
   };
 
   @override
-  int get hashCode => Object.hash(name, key, remote, tracked, tagTwin);
+  int get hashCode => Object.hash(name, key, changeId, remote, tracked, tagTwin);
 
   @override
   bool operator ==(Object other) =>
       other is GraphSearchRef &&
       other.name == name &&
       other.key == key &&
+      other.changeId == changeId &&
       other.remote == remote &&
       other.tracked == tracked &&
       other.tagTwin == tagTwin;
@@ -427,6 +424,9 @@ final class GraphBookmarkRow extends GraphSearchRow {
 
   /// The input's range in [name].
   final (int, int)? match;
+
+  /// The target's change id; the bare [key] for a Recent entry whose ref and change are gone.
+  ZsChangeId get changeId => ref?.changeId ?? change?.changeId ?? ZsChangeId(key);
 
   /// `jj new <name>` (or `<name>@<remote>`): jj resolves the symbol, as the CLI does; null without a [ref].
   GraphNew? get newAction => switch (ref) {
@@ -626,7 +626,7 @@ GraphChangeRow? _changeRow(GraphSearchChange c, String q, {required bool boost})
   final GraphChangeMatch how;
   final double score;
   final String subject = c.subject ?? '';
-  if (c.key.startsWith(q)) {
+  if (c.changeId.id.startsWith(q)) {
     (how, score) = (GraphChangeMatch.id, 100);
   } else if (q.length >= 3 && c.commitId.startsWith(q)) {
     (how, score) = (GraphChangeMatch.hash, 96);

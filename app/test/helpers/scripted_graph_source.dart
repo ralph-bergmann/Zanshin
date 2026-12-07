@@ -46,6 +46,9 @@ class ScriptedGraphSource implements GraphSource {
   /// Every `show`, oldest first.
   final shows = <String>[];
 
+  /// Every `findChanges`, oldest first.
+  final finds = <({String operationId, String expression, String? since})>[];
+
   /// The answer to a request.
   GraphLayoutReply respond;
 
@@ -96,6 +99,15 @@ class ScriptedGraphSource implements GraphSource {
 
   /// While set, every `show` throws it.
   Object? showFailure;
+
+  /// The commits `findChanges` knows, each as the verb left it; a `commit_id()` term finds one by its `sinceCommitId`.
+  var commits = const <FoundChange>[];
+
+  /// While set, every `findChanges` throws it.
+  Object? findFailure;
+
+  /// While set, every `findChanges` waits for it.
+  Completer<void>? findGate;
 
   @override
   Stream<RepoEvent> get events => _events.stream;
@@ -150,10 +162,37 @@ class ScriptedGraphSource implements GraphSource {
     }
     return showEntryOf(commitId, parents);
   }
+
+  @override
+  Future<FoundChanges> findChanges(
+    String operationId,
+    String expression, {
+    required int limit,
+    required String shortPrefixes,
+    String? since,
+  }) async {
+    finds.add((operationId: operationId, expression: expression, since: since));
+    await findGate?.future;
+    if (findFailure case final error?) {
+      throw error;
+    }
+    final all = <FoundChange>[
+      for (final FoundChange each in commits)
+        if (expression.contains('commit_id(${each.sinceCommitId})') ||
+            expression.contains('change_id(${each.changeId})'))
+          each,
+    ];
+    return FoundChanges(
+      entries: all.take(limit).toList(),
+      truncated: all.length > limit,
+      warnings: const <ZanshinWarning>[],
+    );
+  }
 }
 
-/// A `show` answer for [commitId] with [parents], each as (change id, commit id), and nothing else.
-ShowEntry showEntryOf(String commitId, List<(String, String)> parents) {
+/// A `show` answer for [commitId] with [parents], each as (change id, commit id), and nothing else; [looks] gives each
+/// parent's unique prefix length and its offset (a divergent or hidden one's), as jj sends them.
+ShowEntry showEntryOf(String commitId, List<(String, String)> parents, {List<(int, int?)>? looks}) {
   const nobody = Signature(name: '', email: '', timestampMillis: 0, tzOffsetMinutes: 0);
   return ShowEntry(
     change: Change(
@@ -161,6 +200,8 @@ ShowEntry showEntryOf(String commitId, List<(String, String)> parents) {
       commitId: commitId,
       parents: <String>[for (final (String change, _) in parents) change],
       parentCommitIds: <String>[for (final (_, String commit) in parents) commit],
+      parentPrefixLens: <int>[for (final (int prefix, _) in looks ?? const <(int, int?)>[]) prefix],
+      parentOffsets: <int?>[for (final (_, int? offset) in looks ?? const <(int, int?)>[]) offset],
       description: '',
       author: nobody,
       committer: nobody,

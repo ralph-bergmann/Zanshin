@@ -744,24 +744,17 @@ class _GraphDragGhostChip extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     final GraphDragPayload payload = this.payload;
     return switch (payload) {
-      GraphChangeDrag(
-        :final String changeId,
-        :final int prefix,
-        :final String subject,
-        :final bool workingCopy,
-      ) =>
-        ZsDragGhost(
-          chipKey: drag.ghostKey,
-          kind: ZsDragGhostKind.change,
-          label: subject,
-          changeId: changeId,
-          prefix: prefix,
-          workingCopy: workingCopy,
-          command: command,
-          hint: hint,
-          hideWords: drag.menuOpen || drag.running,
-          muted: drag.overMenu,
-        ),
+      GraphChangeDrag(:final ZsChangeId id, :final String subject, :final bool workingCopy) => ZsDragGhost(
+        chipKey: drag.ghostKey,
+        kind: ZsDragGhostKind.change,
+        label: subject,
+        changeId: id,
+        workingCopy: workingCopy,
+        command: command,
+        hint: hint,
+        hideWords: drag.menuOpen || drag.running,
+        muted: drag.overMenu,
+      ),
       GraphBookmarkDrag(:final String name) => ZsDragGhost(
         chipKey: drag.ghostKey,
         kind: ZsDragGhostKind.bookmark,

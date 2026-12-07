@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../graph/graph_actions.dart' show jjCommand, remoteBookmarkSymbol;
 import 'remote_sync.dart';
@@ -158,22 +159,10 @@ class PushSheetModel extends ChangeNotifier {
   bool get changeTickable => change != null && changeRefusal == null && _allows(changeRejection);
 
   /// The push the sheet would run.
-  PushRequest get request {
-    final Set<PushAllow> needed = _neededAllows;
-    final PushChangeTarget? target = change;
-    final bool withChange = _changeOn && target != null;
-    return PushRequest(
-      remotes: _remotesArg,
-      mode: _mode,
-      bookmarks: _customNames(PushRefKind.bookmark),
-      tags: _customNames(PushRefKind.tag),
-      changes: <String>[if (withChange && !named) target.rev],
-      named: <String>[if (withChange && named) '${changeName.trim()}=${target.rev}'],
-      allowEmptyDescription: needed.contains(PushAllow.emptyDescription),
-      allowPrivate: needed.contains(PushAllow.private),
-      allowConflicts: needed.contains(PushAllow.conflicts),
-    );
-  }
+  PushRequest get request => _requestOf(change?.rev);
+
+  /// [request]'s command, naming the change as the sheet shows it.
+  String get command => _requestOf(change?.shown.short()).command;
 
   /// The tracking [push] runs before the push: for each sent row, every remote whose same-name ref it does not track
   /// and that is equal to or behind the local ref — one `jj bookmark track` / `jj tag track` each, in row order. Only
@@ -566,6 +555,23 @@ class PushSheetModel extends ChangeNotifier {
     }
   }
 
+  /// The push the sheet would run, naming the change as [rev].
+  PushRequest _requestOf(String? rev) {
+    final Set<PushAllow> needed = _neededAllows;
+    final bool withChange = _changeOn && rev != null;
+    return PushRequest(
+      remotes: _remotesArg,
+      mode: _mode,
+      bookmarks: _customNames(PushRefKind.bookmark),
+      tags: _customNames(PushRefKind.tag),
+      changes: <String>[if (withChange && !named) rev],
+      named: <String>[if (withChange && named) '${changeName.trim()}=$rev'],
+      allowEmptyDescription: needed.contains(PushAllow.emptyDescription),
+      allowPrivate: needed.contains(PushAllow.private),
+      allowConflicts: needed.contains(PushAllow.conflicts),
+    );
+  }
+
   /// Starts [request], kept in [_running] until it ends.
   NetworkOperation<GitPushResult> _push(PushRequest request) {
     final NetworkOperation<GitPushResult> operation = _sync.push(request);
@@ -874,5 +880,6 @@ enum PushSheetPhase {
   done,
 }
 
-/// The change row's target: the change `id` and how the command names it, `rev` (`@`, else the short id).
-typedef PushChangeTarget = ({String id, String rev});
+/// The change row's target: what the push runs with, `rev` (`@`, else the card's key), and the id the window shows for
+/// it, `shown`: `/n` moves when the change is edited, so it never runs.
+typedef PushChangeTarget = ({ZsChangeId shown, String rev});

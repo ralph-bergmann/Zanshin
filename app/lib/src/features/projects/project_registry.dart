@@ -140,7 +140,7 @@ class ProjectRegistry implements ValueListenable<ProjectsSettings> {
     final String? parent = deleting.parent;
     final List<_Member> siblings = _siblings(registry, parent);
     final int at = siblings.indexOf(_Member.group(id));
-    siblings.replaceRange(at, at + 1, _siblings(registry, id));
+    siblings.replaceRange(at, at + 1, _siblings(registry, id)); // change-id-ignore: a list
     final orders = <_Member, int>{for (final (int i, _Member member) in siblings.indexed) member: i};
     return registry.copyWith(
       projects: <ProjectEntry>[

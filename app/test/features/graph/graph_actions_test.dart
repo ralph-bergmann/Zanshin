@@ -9,13 +9,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show SizedBox;
+import 'package:flutter/widgets.dart' show BackdropGroup, SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/bookmarks/list_model.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_card_menu.dart' show graphCardMenuEntries;
 import 'package:zanshin/src/features/graph/graph_layout.dart' show GraphCommitContent, GraphEdgeKind, GraphLayout;
 import 'package:zanshin/src/features/graph/graph_source.dart';
+import 'package:zanshin/src/features/graph/graph_toasts.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart'
     show DiffBlock, DiffGapRow, DiffLineRow, DiffRow, diffBlockRows, diffBlocks, exactRows, ignoringOf;
@@ -26,6 +27,7 @@ import 'package:zanshin/src/features/graph/view_state_cleanup.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/projects_environment.dart' show diffContextKey;
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart' show RepoOperationChangesSource;
 import 'package:zanshin/src/features/undo_timeline/undo_timeline_model.dart';
 import 'package:zanshin/src/l10n/strings.dart' show platformStrings;
@@ -33,6 +35,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsMenuItem, ZsTooltip;
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_projects_environment.dart';
 import '../../helpers/fake_undo_timeline.dart' show testOperation;
 import '../../helpers/icon_registry.dart';
@@ -67,6 +70,15 @@ class _Counting implements GraphSource {
 
   @override
   Future<ShowEntry> show(String commitId) => _source.show(commitId);
+
+  @override
+  Future<FoundChanges> findChanges(
+    String operationId,
+    String expression, {
+    required int limit,
+    required String shortPrefixes,
+    String? since,
+  }) => _source.findChanges(operationId, expression, limit: limit, shortPrefixes: shortPrefixes, since: since);
 }
 
 /// Waits (real time) until [done] holds, at most 10 s.
@@ -296,6 +308,29 @@ void main() {
     expect(await source.diffContext(), (lines: 4, fromRepo: true));
     env.configEntries[diffContextKey] = <ConfigEntry>[entry('5', ConfigValueSource.user)];
     expect(await source.diffContext(), (lines: 5, fromRepo: false));
+  });
+
+  test('the operation view names each commit as it was at the shown operation, not as a later one left it', () async {
+    final ProjectRepo repo = await openRepo('op-names');
+    final source = RepoOperationChangesSource(repo, environment: FakeProjectsEnvironment(), root: pathOf('op-names'));
+    final Change empty = (await repo.handle.show(revset: '@')).single.change;
+    final String first = (await repo.handle.describe(changeId: empty.id, description: 'first')).newOpId;
+    final Change described = (await repo.handle.show(revset: '@')).single.change;
+    await repo.handle.describe(changeId: empty.id, description: 'second');
+
+    Map<String, int?> offsets(Iterable<(String, int?)> rows) => <String, int?>{for (final (id, n) in rows) id: n};
+    final ids = <String>{empty.commitId, described.commitId};
+    final List<FoundChange> names = await source.names(first, ids);
+    expect(offsets(names.map((n) => (n.commitId, n.changeOffset))), <String, int?>{
+      described.commitId: null,
+      empty.commitId: 1,
+    });
+    expect(names.map((n) => n.changePrefixLen), everyElement(1));
+    final List<ShowEntry> atHead = await source.show(ids.join(' | '));
+    expect(offsets(atHead.map((e) => (e.change.commitId, e.change.changeOffset))), <String, int?>{
+      described.commitId: 1,
+      empty.commitId: 2,
+    }, reason: 'the second describe hid the first one');
   });
 
   test("Story 10.24: RepoGraphDetails.diff reads the summary and a focused file's hunks", () async {
@@ -1583,7 +1618,7 @@ void main() {
     expect((await origin())?.tracked, isFalse);
 
     final String op = (await repo.handle.opLog(limit: 1)).single.id;
-    final FoundChanges found = await source.findChanges(
+    final FoundChanges found = await repo.handle.findChanges(
       op,
       'change_id(${row.target})',
       limit: 10,
@@ -1710,7 +1745,7 @@ void main() {
         blocked: null,
         run: (action) => unawaited(model.run(action)),
       ).whereType<ZsMenuItem>().singleWhere((item) => item.identifier == 'card-menu-new');
-      expect(newOnTop.cmd, 'jj new ${hidden.substring(0, 12)}');
+      expect(newOnTop.cmd, 'jj new mtvmklpo/1');
       newOnTop.onSelected!();
       await until(() => model.actionsEnabled);
       final ShowEntry parent = (await repo.handle.show(revset: '@-')).single;
@@ -1753,6 +1788,35 @@ void main() {
       expect(await tester.runAsync(() => repo.handle.show(revset: 'children($before)')), isEmpty);
       expect(shown, 'jj new @', reason: 'the shown command is the one that ran');
       await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the toast of a rebase names the divergent commit with the /n it has after the rebase', (tester) async {
+      final (_, GraphViewModel model, _, _) = (await tester.runAsync(divergentAt))!;
+      await tester.runAsync(() async {
+        model.setRevset('all()');
+        await model.reloaded();
+      });
+      final GraphLayout layout = model.layout!;
+      // /1 is the commit that was @ before the snapshot.
+      final int older = <int>[
+        for (var node = 0; node < layout.nodeCount; node++)
+          if (layout.isDivergent(node) && layout.changeOffsetOf(node) == 2) node,
+      ].single;
+      final toasts = ShellToasts();
+      final binding = GraphToasts(model, toasts);
+      const onto = 'youmxusxxoylmuqpnwzkttrouoqlnkwm';
+      await tester.runAsync(
+        () => model.run(GraphRebase(revisions: <String>[layout.keyOf(older)], onto: const <String>[onto])),
+      );
+      await tester.pumpWidget(
+        shellHost(BackdropGroup(child: ShellToastView(toasts: toasts))),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      // The rebase made the change's older commit its newest.
+      expect(paintedMarks(tester), contains('Moved *xs*ytzwlp*/0* onto *y*oumxusx'));
+      await tester.pumpWidget(const SizedBox());
+      binding.dispose();
+      toasts.dispose();
     });
 
     test('Revert lands before @ and New without a target is a child of @, neither refused', () async {

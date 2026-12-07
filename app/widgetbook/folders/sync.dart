@@ -19,6 +19,7 @@ import 'package:zanshin/src/features/sync/sync_island.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../catalogue_view_model.dart';
 import '../graph/fake_graph_source.dart';
@@ -473,6 +474,8 @@ final _signPlan = PushSignPlan(
         commitId: '${'9e8f7a6b5c4d'.substring(i % 6)}${'0123456789ab' * 4}'.substring(0, 40),
         changeId: '${'kpqxywzsvrtm'[i]}${'tnvoyqrwpmlk' * 3}'.substring(0, 32), // l10n-ignore: demo data
         changePrefixLen: i.isEven ? 3 : 4,
+        // The first is one of two visible commits of its change.
+        changeOffset: i == 0 ? 1 : null,
       ),
   ],
 );
@@ -626,7 +629,7 @@ class _SheetModel extends ChangeNotifier {
           signSkips: sheet == _Sheet.signSkips,
           untracked: sheet == _Sheet.untracked,
         ),
-        change: (id: 'ovknlmro', rev: '@'),
+        change: (shown: const ZsChangeId('@'), rev: '@'),
         onPushed: (_) {},
         fetch: () async {},
       );

@@ -228,7 +228,7 @@ fn the_log_reads_resolve_for_log_whatever_ran_before() {
     );
     let counts = repo.revset_counts(&op, &expressions, 10).expect("counts").counts;
     assert!(counts[0].is_err(), "not `revset_counts`' either: {counts:?}");
-    let found = repo.find_changes(&op, "scoped_at()", 10, "").map_err(|w| w.value);
+    let found = repo.find_changes(&op, "scoped_at()", 10, "", None).map_err(|w| w.value);
     assert!(
         matches!(found, Err(RevsetSearchError::Revset(_))),
         "nor `find_changes`': {found:?}"
@@ -243,7 +243,7 @@ fn the_log_reads_resolve_for_log_whatever_ran_before() {
     let counts = repo.revset_counts(&op, &expressions, 10).expect("counts").counts;
     assert_eq!(counts[0].as_ref().expect("the log-scoped alias").n, 1);
     let found = repo
-        .find_changes(&op, "scoped_at()", 10, "")
+        .find_changes(&op, "scoped_at()", 10, "", None)
         .expect("the log-scoped alias");
     assert_eq!(
         found.entries.iter().map(|e| e.change_id.clone()).collect::<Vec<_>>(),

@@ -8,6 +8,7 @@ import '../design/zs_metrics.dart';
 import '../design/zs_motion.dart';
 import '../design/zs_type.dart';
 import '../materials/zs_surface.dart';
+import 'zs_change_id.dart';
 import 'zs_control_text.dart';
 import 'zs_tooltip.dart';
 
@@ -25,6 +26,7 @@ class ZsTooltipBubble extends StatelessWidget {
     this.placement = ZsTooltipPlacement.below,
     this.mono = false,
     this.identifier,
+    this.changeId,
     super.key,
   });
 
@@ -55,6 +57,9 @@ class ZsTooltipBubble extends StatelessWidget {
   /// The bubble's identifier.
   final String? identifier;
 
+  /// A change id that [message] names as [ZsChangeId.short]; it shows with its bold parts.
+  final ZsChangeId? changeId;
+
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
@@ -81,7 +86,7 @@ class ZsTooltipBubble extends StatelessWidget {
                 shadow: ZsElevation.of(context).shadowTooltip,
                 radius: ZsMetrics.of(context).radiusChip,
                 padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
-                child: _BubbleLines(message: message, shortcut: shortcut, cmd: cmd, mono: mono),
+                child: _BubbleLines(message: message, shortcut: shortcut, cmd: cmd, mono: mono, changeId: changeId),
               ),
             ),
           ),
@@ -93,12 +98,19 @@ class ZsTooltipBubble extends StatelessWidget {
 
 /// The bubble's label with its shortcut, and the command under it.
 class _BubbleLines extends StatelessWidget {
-  const _BubbleLines({required this.message, required this.shortcut, required this.cmd, required this.mono});
+  const _BubbleLines({
+    required this.message,
+    required this.shortcut,
+    required this.cmd,
+    required this.mono,
+    required this.changeId,
+  });
 
   final String message;
   final String? shortcut;
   final String? cmd;
   final bool mono;
+  final ZsChangeId? changeId;
 
   @override
   Widget build(BuildContext context) {
@@ -109,6 +121,7 @@ class _BubbleLines extends StatelessWidget {
     );
     final String? shortcut = this.shortcut;
     final String? cmd = this.cmd;
+    final ZsChangeId? changeId = this.changeId;
     // `width:max-content` with `.zs-tip-l{justify-content:space-between}`: the bubble is as wide as its widest line,
     // and the shortcut keeps to its right edge (DS components/controls/controls.css:38, :44).
     return IntrinsicWidth(
@@ -124,7 +137,18 @@ class _BubbleLines extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             spacing: 14,
             children: <Widget>[
-              Flexible(child: Text(message, style: label)),
+              Flexible(
+                child: changeId == null
+                    ? Text(message, style: label)
+                    : Text.rich(
+                        changeId.within(
+                          message,
+                          zsMono(ZsType.fsId, height: 1.35).copyWith(color: colors.text),
+                          strong: colors.text,
+                        ),
+                        style: label,
+                      ),
+              ),
               if (shortcut != null)
                 Text(
                   shortcut,

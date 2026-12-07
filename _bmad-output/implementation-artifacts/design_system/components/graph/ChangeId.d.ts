@@ -7,6 +7,8 @@ export interface ChangeIdProps {
   length?: number;
   /** characters set bold, default 2; a search row bolds what was typed (e.g. 4 for "plkm") */
   prefix?: number;
+  /** jj's `/n` of a divergent or hidden change (0 is its newest commit), bold like the prefix; omit it for any other change */
+  offset?: number;
   /** the inspector's parent id: reads as a link (dotted underline; solid --accent on hover or with .is-open while its parent peek shows) */
   link?: boolean;
 }

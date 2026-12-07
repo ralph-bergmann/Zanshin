@@ -19,6 +19,7 @@ import '../shell/shell_scope.dart';
 import 'graph_actions.dart' show GraphAction, GraphNew, jjLogCommand;
 import 'graph_card.dart' show graphAuthorShort, graphRelativeDate;
 import 'graph_inspector.dart' show graphBlockedReason;
+import 'graph_outcome_names.dart' show graphFullCommitId;
 import 'graph_search_controller.dart';
 import 'graph_search_highlight.dart';
 import 'graph_search_index.dart';
@@ -459,8 +460,11 @@ class _SearchFieldController extends ChangeNotifier {
     final String q = _text.text.trim();
     if (q.isEmpty) {
       suggestions = null;
+      _search.lookupRecent();
       final GraphSearchIndex index = _search.index(_scope, '');
-      _rows = <GraphSearchRow>[for (final GraphRecent r in _search.recentFor(_scope)) _recentRow(index, r)];
+      _rows = <GraphSearchRow>[
+        for (final GraphRecent r in _search.recentFor(_scope)) ?_recentRow(index, r, _search),
+      ];
     } else {
       _search.lookup(_scope, q);
       final GraphSearchFinds? finds = _search.finds(_scope, q);
@@ -579,7 +583,7 @@ class _SearchFieldController extends ChangeNotifier {
     }
     if (_popup == _Popup.suggestions && active >= 0 && active < _rows.length) {
       return switch (_rows[active]) {
-        GraphChangeRow(:final GraphSearchChange change) => '${change.key} ${change.subject ?? ''}'.trim(),
+        GraphChangeRow(:final GraphSearchChange change) => '${change.changeId.short()} ${change.subject ?? ''}'.trim(),
         GraphBookmarkRow(:final String name) => name,
         GraphFilterRow(:final GraphFilter filter) => filter.command,
         GraphMoreRow(:final GraphSearchScope scope, :final int count) => s.graphSearchMore(
@@ -651,9 +655,9 @@ class _SearchFieldController extends ChangeNotifier {
         _scope = scope;
         _refresh(reset: true);
       case GraphChangeRow(:final GraphSearchChange change):
-        _goTo(change.key, commitId: change.commitId);
-      case GraphBookmarkRow(:final String name, :final String key, :final bool tag, :final GraphSearchChange? change):
-        _goTo(key, bookmark: name, tag: tag, commitId: change?.commitId);
+        _goTo(change.key, otherKey: change.changeId.id);
+      case GraphBookmarkRow(:final String name, :final String key, :final bool tag, :final ZsChangeId changeId):
+        _goTo(key, bookmark: name, tag: tag, otherKey: changeId.id);
       case GraphFilterRow(:final GraphFilter filter):
         _search.apply(filter);
         _scope = filter.scope;
@@ -664,8 +668,8 @@ class _SearchFieldController extends ChangeNotifier {
     }
   }
 
-  void _goTo(String key, {String? bookmark, bool tag = false, String? commitId}) {
-    _search.goTo(key, bookmark: bookmark, tag: tag, commitId: commitId);
+  void _goTo(String key, {required String otherKey, String? bookmark, bool tag = false}) {
+    _search.goTo(key, bookmark: bookmark, tag: tag, otherKey: otherKey);
     _close();
     _revert();
     _focus.unfocus();
@@ -1724,9 +1728,14 @@ class _ChangeRowMain extends StatelessWidget {
       children: <Widget>[
         if (change.workingCopy)
           Text('@', style: _weight(ZsType.id, 600).copyWith(color: colors.text)), // l10n-ignore: jj symbol
-        if (change.key.isNotEmpty) _ChangeId(change.key, change.prefixLength),
+        if (change.key.isNotEmpty)
+          ZsChangeIdText(
+            change.changeId,
+            style: ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
+          ),
         if (how == GraphChangeMatch.hash)
           Text(
+            // change-id-ignore: a commit id.
             commitId.substring(0, math.min(8, commitId.length)),
             style: ZsType.id.copyWith(color: colors.textFaint),
           ),
@@ -1765,12 +1774,13 @@ class _BookmarkRowContent extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final GraphBookmarkRow(
       :String name,
-      :String key,
       :GraphSearchRef? ref,
       :GraphSearchChange? change,
       :(int, int)? match,
     ) = row;
     final int i = index;
+    final ZsChangeId? twin = ref?.tagTwin?.changeId;
+    final String twinText = twin == null ? '' : s.bookmarksTagTwin(name, twin.short());
     final Widget label = GraphSearchHighlight(name, match, base.copyWith(color: colors.text));
     return _SuggestionContent(
       main: ref != null && !ref.tracked
@@ -1786,12 +1796,13 @@ class _BookmarkRowContent extends StatelessWidget {
         if (change == null || !change.inView) _Tag(s.graphSearchNotInView),
         if (i == field._buttonRow && (row.trackAction != null || row.newAction != null))
           _RefButtons(field: field, row: row, index: i),
-        if (ref?.tagTwin case final GraphSearchTagTwin twin)
+        if (twin != null)
           ZsTooltip(
-            message: s.bookmarksTagTwin(name, twin.shortId),
+            message: twinText,
+            changeId: twin,
             // The row's VoiceOver label reads the sentence, not the glyph.
             child: Semantics(
-              label: s.bookmarksTagTwin(name, twin.shortId),
+              label: twinText,
               child: ExcludeSemantics(
                 child: ZanshinIcon(
                   ZI.tag,
@@ -1802,7 +1813,7 @@ class _BookmarkRowContent extends StatelessWidget {
               ),
             ),
           ),
-        _ChangeId(key, change?.prefixLength ?? 2, small: true),
+        ZsChangeIdText(row.changeId, style: ZsType.id.copyWith(color: colors.textMuted)),
       ],
     );
   }
@@ -2083,6 +2094,7 @@ class _ErrorFooter extends StatelessWidget {
       final (:int start, :int end) = revsetSpanUtf16(expression, span);
       final int stop = math.min(expression.length, math.max(end, start + 1));
       parts = <InlineSpan>[
+        // change-id-ignore: the revset up to its error.
         TextSpan(text: expression.substring(0, start), style: code),
         TextSpan(
           text: expression.substring(start, stop),
@@ -2118,18 +2130,30 @@ class _ErrorFooter extends StatelessWidget {
 }
 
 /// A Recent row; a bookmark or tag go-to goes where the ref points now, else (the ref is gone) to the change it was
-/// recorded on.
-GraphSearchRow _recentRow(GraphSearchIndex index, GraphRecent recent) => switch (recent) {
-  GraphRecentGoTo(:final String changeId, :final String bookmark, :final bool tag) => () {
-    final GraphSearchRef? ref = (tag ? index.tags : index.bookmarks).where((r) => r.display == bookmark).firstOrNull;
-    final String key = ref?.key ?? changeId;
-    return GraphBookmarkRow(bookmark, key, ref: ref, tag: tag, change: index.change(key), score: 0);
+/// recorded on. A change beyond the view comes from [search]'s lookup; null while only its commit id is known, which
+/// must not stand in the change id's place.
+GraphSearchRow? _recentRow(
+  GraphSearchIndex index,
+  GraphRecent recent,
+  GraphSearchController search,
+) => switch (recent) {
+  GraphRecentGoTo(changeId: final String recorded, :final String? bookmark, :final bool tag) => () {
+    final GraphSearchRef? ref = bookmark == null
+        ? null
+        : (tag ? index.tags : index.bookmarks).where((r) => r.display == bookmark).firstOrNull;
+    final String key = ref?.key ?? recorded;
+    final GraphSearchChange? change = index.change(key) ?? search.recentChange(key);
+    if (change == null && ref == null && graphFullCommitId.hasMatch(key)) {
+      return null;
+    }
+    return bookmark == null
+        ? GraphChangeRow(
+            change ?? GraphSearchChange(key: key, commitId: '', changeId: ZsChangeId(key), inView: false),
+            GraphChangeMatch.recent,
+            score: 0,
+          )
+        : GraphBookmarkRow(bookmark, ref?.key ?? change?.key ?? key, ref: ref, tag: tag, change: change, score: 0);
   }(),
-  GraphRecentGoTo(:final String changeId) => GraphChangeRow(
-    index.change(changeId) ?? GraphSearchChange(key: changeId, commitId: '', prefixLength: 2, inView: false),
-    GraphChangeMatch.recent,
-    score: 0,
-  ),
   GraphRecentFilter(:final GraphFilter filter) => GraphFilterRow(
     filter,
     GraphFilterRowKind.recent,
@@ -2236,38 +2260,6 @@ class _PlainText extends StatelessWidget {
       Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: style);
 }
 
-/// A change id with jj's shortest unique prefix bold, max(prefix, 8) characters, one text (decision 16.35).
-class _ChangeId extends StatelessWidget {
-  const _ChangeId(this.id, this.prefix, {this.small = false});
-
-  final String id;
-  final int prefix;
-  final bool small;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final int shown = math.min(id.length, math.max(prefix, 8));
-    final int bold = math.min(prefix, shown);
-    final TextStyle style = (small ? ZsType.id : ZsType.id.copyWith(fontSize: ZsType.fsMd)).copyWith(
-      color: colors.textMuted,
-    );
-    return Text.rich(
-      TextSpan(
-        children: <TextSpan>[
-          TextSpan(
-            text: id.substring(0, bold),
-            style: _weight(style, 600).copyWith(color: colors.text),
-          ),
-          TextSpan(text: id.substring(bold, shown), style: style),
-        ],
-      ),
-      maxLines: 1,
-      softWrap: false,
-    );
-  }
-}
-
 /// `$`: a variant that draws the graph (DS search.css:22).
 class _Dollar extends StatelessWidget {
   const _Dollar({required this.color});
@@ -2311,6 +2303,7 @@ class _Avatar extends StatelessWidget {
           border: active ? Border.all(color: colors.accentRing) : null,
         ),
         child: Text(
+          // change-id-ignore: an author's initial.
           name.trim().characters.take(1).toString(),
           style: _weight(
             ZsType.body,

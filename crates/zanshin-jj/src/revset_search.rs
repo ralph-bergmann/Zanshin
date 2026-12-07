@@ -17,13 +17,17 @@
 //! call-level fault — everything collected before it, in order, as the CLI prints them before
 //! it fails.
 
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::slice;
+
 use futures::{StreamExt as _, TryStreamExt as _};
 use jj_lib::backend::{ChangeId as JjChangeId, CommitId as JjCommitId};
 use jj_lib::id_prefix::IdPrefixContext;
 use jj_lib::object_id::ObjectId as _;
+use jj_lib::operation::Operation;
 
 use crate::commit_content::load_pinned;
-use crate::commit_meta::prefix_len;
+use crate::commit_meta::{change_id_look, prefix_len};
 use crate::config::ConfigError;
 use crate::graph::{prefix_context, short_prefix_index};
 use crate::revset::{
@@ -64,6 +68,12 @@ pub struct FoundChange {
     pub commit_prefix_len: u32,
     /// The shortest unique change id prefix length within the call's `short_prefixes`.
     pub change_prefix_len: u32,
+    /// The offset `jj log` prints after the change id (`/n`); `None` unless the commit is hidden or
+    /// divergent.
+    pub change_offset: Option<u32>,
+    /// The commit the expression found. It differs from [`Self::commit_id`] only for a call with
+    /// `since`, when the commit was rewritten after that operation.
+    pub since_commit_id: CommitId,
 }
 
 /// The answer of [`crate::Repo::find_changes`].
@@ -220,21 +230,81 @@ pub(crate) fn revset_counts(
     finish(result, sink, |counts, warnings| RevsetCounts { counts, warnings })
 }
 
-/// [`crate::Repo::find_changes`]: loads the pinned operation, then parses `short_prefixes` and the
-/// expression, resolves it within the prefix context and reads at most `limit + 1` entries.
+/// Each commit rewritten between two operations → the commits it was rewritten into.
+type Successors = HashMap<JjCommitId, Vec<JjCommitId>>;
+
+/// The rewrites the operations after `since` up to `operation` recorded.
+///
+/// Not `jj_lib::evolution::accumulate_predecessors`: over several operations it starts only from
+/// the commits the LAST one wrote, so it misses a commit an earlier one rewrote (a snapshot of `@`
+/// before a verb that leaves `@` alone).
+fn successors(operation: &Operation, since: &Operation) -> Result<Successors, RevsetSearchError> {
+    let operations: Vec<Operation> = pollster::block_on(
+        jj_lib::op_walk::walk_ancestors_range(slice::from_ref(operation), slice::from_ref(since)).try_collect(),
+    )
+    .map_err(|e| RevsetSearchError::Backend(e.to_string()))?;
+    let mut successors = Successors::new();
+    for operation in &operations {
+        for (new, old_ids) in operation.store_operation().commit_predecessors.iter().flatten() {
+            for old in old_ids {
+                successors.entry(old.clone()).or_default().push(new.clone());
+            }
+        }
+    }
+    Ok(successors)
+}
+
+/// The commit that stands at `repo_dyn` for `commit_id`: itself while visible, else the visible
+/// commit of its change it was rewritten into, else itself.
+fn standing_for(
+    repo_dyn: &dyn jj_lib::repo::Repo,
+    successors: &Successors,
+    (commit_id, change_id): (&JjCommitId, &JjChangeId),
+) -> Result<JjCommitId, RevsetSearchError> {
+    if successors.is_empty() {
+        return Ok(commit_id.clone());
+    }
+    let targets = pollster::block_on(repo_dyn.resolve_change_id(change_id))
+        .map_err(|e| RevsetSearchError::Backend(e.to_string()))?;
+    let visible = |id: &JjCommitId| targets.as_ref().is_some_and(|targets| targets.has_visible(id));
+    let mut seen = HashSet::from([commit_id]);
+    let mut queue = VecDeque::from([commit_id]);
+    while let Some(id) = queue.pop_front() {
+        if visible(id) {
+            return Ok(id.clone());
+        }
+        queue.extend(
+            successors
+                .get(id)
+                .into_iter()
+                .flatten()
+                .filter(|next| seen.insert(*next)),
+        );
+    }
+    Ok(commit_id.clone())
+}
+
+/// [`crate::Repo::find_changes`]: loads the pinned operation (and `since`'s), then parses
+/// `short_prefixes` and the expression, resolves it within the prefix context and reads at most
+/// `limit + 1` entries.
 ///
 /// # Errors
 ///
 /// See [`crate::Repo::find_changes`].
 pub(crate) fn find_changes(
     repo: &Repo,
-    operation_id: &OperationId,
+    (operation_id, since): (&OperationId, Option<&OperationId>),
     expression: &str,
     limit: u64,
     short_prefixes: &str,
 ) -> Result<FoundChanges, Warned<RevsetSearchError>> {
     let readonly = load_pinned(repo.workspace(), operation_id).map_err(unwarned)?;
     let repo_dyn: &dyn jj_lib::repo::Repo = readonly.as_ref();
+    let earlier = since
+        .map(|since| load_pinned(repo.workspace(), since))
+        .transpose()
+        .map_err(unwarned)?;
+    let searched = earlier.as_ref().unwrap_or(&readonly);
     let mut sink = Warnings::default();
     let result = (|| -> Result<_, RevsetSearchError> {
         let config = crate::config::load_for(repo, crate::cli_command::LOG)?;
@@ -248,8 +318,8 @@ pub(crate) fn find_changes(
             .map_err(|e| call_level(e.without_span()))?;
         let parsed = parse_diagnosed(workspace, &parse_config, (expression, IN_REVSET_EXPRESSION), &mut sink)
             .map_err(call_level)?;
-        let prefixes = prefix_context(short.as_ref());
-        let set = resolve_for_evaluation(repo_dyn, &parsed, Some(&prefixes))
+        let search_prefixes = prefix_context(short.as_ref());
+        let set = resolve_for_evaluation(searched.as_ref(), &parsed, Some(&search_prefixes))
             .map_err(call_level)?
             .evaluate()
             .map_err(|e| RevsetSearchError::Backend(e.to_string()))?;
@@ -257,25 +327,34 @@ pub(crate) fn find_changes(
             pollster::block_on(set.commit_change_ids().take(past(limit)).try_collect())
                 .map_err(|e| RevsetSearchError::Backend(e.to_string()))?;
         let truncated = u64::try_from(ids.len()).unwrap_or(u64::MAX) > limit;
-        // The same index resolved the symbols; a load failure warns and degrades, as the topology.
+        let successors = earlier.as_ref().map_or_else(
+            || Ok(Successors::new()),
+            |earlier| successors(readonly.operation(), earlier.operation()),
+        )?;
+        // A context keeps the index of the first repo it loads, so the lengths at `operation_id` need
+        // one of their own. A load failure warns and degrades, as the topology.
+        let prefixes = prefix_context(short.as_ref());
         let index = short_prefix_index(&prefixes, repo_dyn, &mut sink);
         let entries = ids
             .iter()
             .take(usize::try_from(limit).unwrap_or(usize::MAX))
-            .map(|(commit_id, change_id)| {
+            .map(|(found_id, change_id)| {
+                let commit_id = &standing_for(repo_dyn, &successors, (found_id, change_id))?;
+                let (change_prefix_len, change_offset) =
+                    change_id_look(repo_dyn, &index, (commit_id, change_id)).map_err(RevsetSearchError::Backend)?;
                 Ok(FoundChange {
                     commit_id: CommitId(commit_id.hex()),
                     change_id: ChangeId(change_id.reverse_hex()),
                     commit_prefix_len: prefix_len(pollster::block_on(
                         index.shortest_commit_prefix_len(repo_dyn, commit_id),
-                    ))?,
-                    change_prefix_len: prefix_len(pollster::block_on(
-                        index.shortest_change_prefix_len(repo_dyn, change_id),
-                    ))?,
+                    ))
+                    .map_err(call_level)?,
+                    change_prefix_len,
+                    change_offset,
+                    since_commit_id: CommitId(found_id.hex()),
                 })
             })
-            .collect::<Result<Vec<_>, RevsetError>>()
-            .map_err(call_level)?;
+            .collect::<Result<Vec<_>, RevsetSearchError>>()?;
         Ok((entries, truncated))
     })();
     finish(result, sink, |(entries, truncated), warnings| FoundChanges {

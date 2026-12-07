@@ -19,7 +19,8 @@ use std::collections::HashMap;
 
 use jj_lib::backend::{ChangeId as JjChangeId, CommitId as JjCommitId};
 use jj_lib::commit::Commit;
-use jj_lib::id_prefix::IdPrefixIndex;
+use jj_lib::id_prefix::{IdPrefixContext, IdPrefixIndex};
+use jj_lib::index::ResolvedChangeTargets;
 use jj_lib::object_id::ObjectId;
 use jj_lib::op_store::LocalRemoteRefTarget;
 use jj_lib::ref_name::{RefName, WorkspaceName};
@@ -312,6 +313,48 @@ impl CommitMeta {
             description_first_line,
         }
     }
+}
+
+/// The offset `jj log` prints after a change id (`/n`): only a hidden or a divergent commit has
+/// one (`format_short_change_id_with_change_offset`, `cli/src/config/templates.toml:484-500` @
+/// v0.48.0). `targets` is what the commit's change id resolves to.
+pub(crate) fn shown_offset(targets: Option<&ResolvedChangeTargets>, commit_id: &JjCommitId) -> Option<u32> {
+    let targets = targets?;
+    if targets.has_visible(commit_id) && !targets.is_divergent() {
+        return None;
+    }
+    targets
+        .find_offset(commit_id)
+        .and_then(|offset| u32::try_from(offset).ok())
+}
+
+/// What `jj log` prints a commit's change id with: the shortest unique prefix length within
+/// `prefixes`, and [`shown_offset`].
+///
+/// # Errors
+///
+/// The jj-lib reason when the change-id resolution or the prefix lookup fails.
+pub(crate) fn change_id_look(
+    repo_dyn: &dyn jj_lib::repo::Repo,
+    prefixes: &IdPrefixIndex<'_>,
+    (commit_id, change_id): (&JjCommitId, &JjChangeId),
+) -> Result<(u32, Option<u32>), String> {
+    let targets = pollster::block_on(repo_dyn.resolve_change_id(change_id)).map_err(|e| e.to_string())?;
+    let len = pollster::block_on(prefixes.shortest_change_prefix_len(repo_dyn, change_id));
+    Ok((
+        prefix_len(len).map_err(|e| e.to_string())?,
+        shown_offset(targets.as_ref(), commit_id),
+    ))
+}
+
+/// The prefix index of `prefixes` for showing ids. The lengths are a display aid, so a
+/// `revsets.short-prefixes` that does not load falls back to whole-repo prefixes instead of failing
+/// the read.
+pub(crate) fn display_prefix_index<'c>(
+    repo_dyn: &dyn jj_lib::repo::Repo,
+    prefixes: &'c IdPrefixContext,
+) -> IdPrefixIndex<'c> {
+    pollster::block_on(prefixes.populate(repo_dyn)).unwrap_or_else(|_| IdPrefixIndex::empty())
 }
 
 /// Narrows a jj-lib prefix length to the wire's `u32`.

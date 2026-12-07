@@ -5,7 +5,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/features/settings/immutable_heads.dart' show trunkKey;
+import 'package:zanshin/src/features/settings/immutable_heads.dart' show HeadLabel, trunkKey;
 import 'package:zanshin/src/features/settings/settings_project_tab.dart' show SettingsProjectTab;
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
@@ -409,7 +409,7 @@ void main() {
     final SettingsViewModel vm = tester.widget<SettingsProjectTab>(find.byType(SettingsProjectTab)).vm;
     expect(await vm.revsetError('main'), isNull);
     final RevsetCount? count = vm.immutableCount;
-    final List<String>? labels = vm.immutableHeadLabels;
+    final List<HeadLabel>? labels = vm.immutableHeadLabels;
     await vm.recountImmutable();
     expect(vm.immutableCount, same(count), reason: 'a closed count read keeps what shows');
     expect(vm.immutableHeadLabels, same(labels));

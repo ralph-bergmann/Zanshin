@@ -22,7 +22,7 @@ use zanshin_jj::{FoundChanges, OperationId, RevsetCounts, RevsetSearchError, War
 
 use crate::envelope::{
     build_ffi_error, catch, expect_request_kind, finish_envelope, invalid_request, map_config_err, missing_field,
-    reject_null_request, session_from_handle, CallReport, FfiErrorObj, JJ_INVALID_INPUT, JJ_JJ_LIB_ERROR,
+    reject_null_request, session_from_handle, wire_offset, CallReport, FfiErrorObj, JJ_INVALID_INPUT, JJ_JJ_LIB_ERROR,
     JJ_OPERATION_NOT_FOUND,
 };
 use crate::fbs;
@@ -92,6 +92,7 @@ struct FindChangesRequestOwned {
     expression: String,
     limit: u64,
     short_prefixes: String,
+    since: Option<OperationId>,
 }
 
 /// Parse a `FindChangesRequest` buffer into an owned [`FindChangesRequestOwned`].
@@ -117,6 +118,7 @@ fn read_find_changes_request(data: *const u8, len: usize) -> Result<FindChangesR
         expression: expression.to_owned(),
         limit: req.limit(),
         short_prefixes: short_prefixes.to_owned(),
+        since: req.since().map(|id| OperationId(id.to_owned())),
     })
 }
 
@@ -171,6 +173,7 @@ fn found_changes_to_envelope(answer: FoundChanges) -> Vec<u8> {
         .map(|entry| {
             let commit_id = b.create_string(&entry.commit_id.0);
             let change_id = b.create_string(&entry.change_id.0);
+            let since_commit_id = b.create_string(&entry.since_commit_id.0);
             fbs::FoundChange::create(
                 &mut b,
                 &fbs::FoundChangeArgs {
@@ -178,6 +181,8 @@ fn found_changes_to_envelope(answer: FoundChanges) -> Vec<u8> {
                     change_id: Some(change_id),
                     commit_prefix_len: entry.commit_prefix_len,
                     change_prefix_len: entry.change_prefix_len,
+                    change_offset: wire_offset(entry.change_offset),
+                    since_commit_id: Some(since_commit_id),
                 },
             )
         })
@@ -254,8 +259,11 @@ pub unsafe extern "C" fn zanshin_revset_counts(handle: u64, data: *const u8, len
 }
 
 /// List the commits `expression` denotes at the PINNED operation `operation_id`, at most `limit`,
-/// in the revset's iteration order (`jj log --no-graph`'s), each with its commit and change id and
-/// both shortest-prefix lengths (Story 9.25) — the graph search's go-to beyond the view.
+/// in the revset's iteration order (`jj log --no-graph`'s), each with its commit and change id,
+/// both shortest-prefix lengths and the change id's offset — the graph search's go-to beyond the
+/// view. With `since`, `expression` is evaluated at that earlier operation and each commit found is
+/// answered as `operation_id` has it: itself while visible there, else the visible commit of the same
+/// change it was rewritten into, else itself, now hidden; `since_commit_id` names the commit found.
 ///
 /// A pinned read like `zanshin_revset_counts`. `short_prefixes` is a caller pass-through: its
 /// index disambiguates the expression's symbols AND gives the prefix lengths; empty disables
@@ -273,8 +281,8 @@ pub unsafe extern "C" fn zanshin_revset_counts(handle: u64, data: *const u8, len
 /// - `ffi.invalid_argument` — `data` does not verify as a `FindChangesRequest` buffer, or its
 ///   `kind` is not `FindChanges`.
 /// - `jj.invalid_input` — `operation_id`, `expression` or `short_prefixes` is absent, or
-///   `operation_id` is empty, not hex or not a full id.
-/// - `jj.operation_not_found` — the operation is not in the operation store; `context` is the
+///   `operation_id` or `since` is empty, not hex or not a full id.
+/// - `jj.operation_not_found` — either operation is not in the operation store; `context` is the
 ///   CLI's `No operation ID matching "<id>"`.
 /// - `jj.revset_parse_error` — `short_prefixes` or `expression` does not parse; `hints` and
 ///   `revset` are set.
@@ -302,7 +310,13 @@ pub unsafe extern "C" fn zanshin_find_changes(handle: u64, data: *const u8, len:
         let session = unsafe { session_from_handle(handle) }?;
         let answer = session
             .repo
-            .find_changes(&req.operation_id, &req.expression, req.limit, &req.short_prefixes)
+            .find_changes(
+                &req.operation_id,
+                &req.expression,
+                req.limit,
+                &req.short_prefixes,
+                req.since.as_ref(),
+            )
             .map_err(map_warned_err)?;
         Ok(found_changes_to_envelope(answer))
     });
@@ -406,6 +420,8 @@ mod tests {
             change_id: ChangeId(format!("k{id}")),
             commit_prefix_len: 2,
             change_prefix_len: 3,
+            change_offset: (id == "bb").then_some(0),
+            since_commit_id: CommitId(format!("old-{id}")),
         };
         let buf = found_changes_to_envelope(FoundChanges {
             entries: vec![entry("bb"), entry("aa")],
@@ -423,6 +439,11 @@ mod tests {
         assert_eq!(
             (entries.get(0).commit_prefix_len(), entries.get(0).change_prefix_len()),
             (2, 3)
+        );
+        assert_eq!(entries.get(0).since_commit_id(), Some("old-bb"));
+        assert_eq!(
+            (entries.get(0).change_offset(), entries.get(1).change_offset()),
+            (0, -1)
         );
         assert_eq!(entries.get(1).commit_id(), Some("aa"));
     }

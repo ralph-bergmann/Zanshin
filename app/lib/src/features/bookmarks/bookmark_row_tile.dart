@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +10,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart';
+import '../graph/graph_change_id.dart';
 import '../graph/graph_drag.dart';
 import '../graph/graph_inspector.dart' show graphBlockedReason;
 import '../graph/graph_view_model.dart' show GraphViewModel;
@@ -191,6 +191,7 @@ class _RowContent extends StatelessWidget {
         if (row.tag case final RefTagTwin tag)
           ZsTooltip(
             message: _tagTwin(context.l10n, row, tag),
+            changeId: tag.changeId,
             // The row's VoiceOver label reads the sentence.
             child: ExcludeSemantics(
               child: ZanshinIcon(
@@ -404,7 +405,7 @@ List<InlineSpan> rowHighlighted(String text, String query, Color accent) {
 
 /// The hint of a bookmark [row] whose name [tag] shares.
 String _tagTwin(AppLocalizations strings, BookmarkRow row, RefTagTwin tag) =>
-    strings.bookmarksTagTwin(row.display, tag.shortId);
+    strings.bookmarksTagTwin(row.display, tag.changeId.short());
 
 /// Whether a pick of [row] can go anywhere now.
 bool _pickable(BookmarkRow row, ListModel model) => row.pickable && !model.pickBlocked(row);
@@ -710,27 +711,17 @@ class _RowButtons extends StatelessWidget {
   }
 }
 
-/// "id · subject": the change id with jj's shortest prefix bold, max(prefix, 8) characters (decision 16.35), then the
-/// subject or jj's "(no description set)"; the id alone while the subject is unknown.
+/// "id · subject": the change id, then the subject or jj's "(no description set)"; the id alone while the subject is
+/// unknown.
 InlineSpan _sub(ZsColors colors, BookmarkRow row, TextStyle mono) {
-  final String? target = row.bookmark.target;
+  final ZsChangeId? target = row.bookmark.shownTarget;
   if (target == null) {
     return const TextSpan();
   }
-  final int shown = math.min(target.length, math.max(row.prefix, 8));
-  final int bold = math.min(row.prefix, shown);
   final String? subject = row.subject;
   return TextSpan(
     children: <InlineSpan>[
-      TextSpan(
-        text: target.substring(0, bold),
-        style: mono.copyWith(
-          fontWeight: FontWeight.w600,
-          fontVariations: const <FontVariation>[FontVariation.weight(600)],
-          color: colors.textMuted,
-        ),
-      ),
-      TextSpan(text: target.substring(bold, shown), style: mono),
+      target.span(mono, strong: colors.textMuted),
       if (subject != null) TextSpan(text: ' · ${subject.isEmpty ? _noDescription : subject}'),
     ],
   );

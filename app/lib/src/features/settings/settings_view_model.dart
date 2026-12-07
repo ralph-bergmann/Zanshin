@@ -8,7 +8,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
-import 'package:zanshin_ui/zanshin_ui.dart' show ZsMenuController;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId, ZsMenuController;
 
 import '../graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
 import '../graph/graph_actions.dart' show jjCommand;
@@ -149,7 +149,7 @@ class SettingsViewModel extends ChangeNotifier {
   var builtinMatches = <String, List<String>>{};
 
   /// `immutable_heads()` as [headLabels], or null before or without an answer; re-read with every recount.
-  List<String>? immutableHeadLabels;
+  List<HeadLabel>? immutableHeadLabels;
 
   /// `@`'s author after the last identity write that differs from it, else null.
   WorkingCopyAuthor? workingCopyAuthor;
@@ -264,7 +264,7 @@ class SettingsViewModel extends ChangeNotifier {
     _notify();
     try {
       const heads = 'immutable_heads()'; // l10n-ignore: jj's revset
-      final List<String> labels = headLabels(await reads.revsetMembers(heads));
+      final List<HeadLabel> labels = headLabels(await reads.revsetMembers(heads));
       if (!identical(reads, _reads)) {
         return;
       }
@@ -786,7 +786,7 @@ abstract interface class SettingsRepoReads {
   /// How many commits each of [expressions] denotes at the head operation, at most [cap] each.
   Future<RevsetCounts> revsetCounts(List<String> expressions, {required int cap});
 
-  /// The commits [revset] denotes, each with its refs, shortest change id prefix and root flag.
+  /// The commits [revset] denotes, each with its refs, change id and root flag.
   Future<List<RevsetMember>> revsetMembers(String revset);
 }
 
@@ -845,8 +845,11 @@ class RepoSettingsReads implements SettingsRepoReads {
 
   @override
   Future<List<RevsetMember>> revsetMembers(String revset) async {
-    final GraphTopologyView view = await _repo.handle.graphTopology(
+    final RepoHandle handle = _repo.handle;
+    final LogDefaults defaults = await handle.logDefaults();
+    final GraphTopologyView view = await handle.graphTopology(
       revset: revset,
+      shortPrefixes: defaults.shortPrefixes,
       anchors: const <String>[],
       withTimestamps: false,
     );
@@ -854,7 +857,11 @@ class RepoSettingsReads implements SettingsRepoReads {
       for (var i = 0; i < view.nodeCount; i++)
         RevsetMember(
           refs: view.refsOf(i),
-          changeIdPrefix: view.changeId(i).substring(0, view.changeIdPrefixLength(i)),
+          changeId: ZsChangeId(
+            view.changeId(i),
+            prefix: view.changeIdPrefixLength(i),
+            offset: view.isHidden(i) || view.isDivergent(i) ? view.changeOffset(i) : null,
+          ),
           isRoot: view.isRoot(i),
         ),
     ];

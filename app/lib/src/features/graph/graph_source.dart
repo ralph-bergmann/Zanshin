@@ -33,6 +33,16 @@ abstract interface class GraphSource {
 
   /// `jj show <commitId>` (Story 9.6): a gap's real parents (Story 10.19).
   Future<ShowEntry> show(String commitId);
+
+  /// `RepoHandle.findChanges`: at most [limit] commits [expression] denotes at [since], as they are at [operationId];
+  /// what a toast names after its verb.
+  Future<FoundChanges> findChanges(
+    String operationId,
+    String expression, {
+    required int limit,
+    required String shortPrefixes,
+    String? since,
+  });
 }
 
 /// Answers a layout [request] with its layout; tests and the catalogue pass one in place of the worker.
@@ -351,6 +361,15 @@ class RepoGraphSource implements GraphSource {
 
   @override
   Future<ShowEntry> show(String commitId) async => (await _repo.handle.show(revset: commitId)).single;
+
+  @override
+  Future<FoundChanges> findChanges(
+    String operationId,
+    String expression, {
+    required int limit,
+    required String shortPrefixes,
+    String? since,
+  }) => _repo.handle.findChanges(operationId, expression, limit: limit, shortPrefixes: shortPrefixes, since: since);
 }
 
 /// A broken layout-input contract as the model's error caption shows it (`ffi.unknown`, Story 10.12): the engine
@@ -363,6 +382,7 @@ ZanshinFfiException layoutContractFailure(LayoutContractException error) =>
 GraphCommitContent graphCommitContentOf(CommitContent content) {
   final String description = content.description;
   final int newline = description.indexOf('\n');
+  // change-id-ignore: a description's first line
   final String line = newline < 0 ? description : description.substring(0, newline);
   return GraphCommitContent(
     // Rust's `lines()` drops a CRLF's `\r` too.

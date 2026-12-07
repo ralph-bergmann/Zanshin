@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../projects/project_repos.dart';
 
@@ -807,6 +808,7 @@ final class GraphOpRestore extends GraphAction {
 }
 
 /// [id] as jj shows and takes an operation id: its first 12 hex digits (`format_short_operation_id`).
+// change-id-ignore: an operation id
 String shortOperationId(String id) => id.substring(0, math.min(12, id.length));
 
 /// `jj op show <operation>`, as the Undo Timeline's disabled Show changes names it (Story 11.9).
@@ -937,6 +939,7 @@ class GraphOutcome {
     this.anchor,
     this.flash = const <String>[],
     this.workingCopyKey,
+    this.names = const <String, ZsChangeId>{},
   });
 
   /// The action; a [GraphUndo] or [GraphRedo] names the action it undid or redid.
@@ -960,11 +963,21 @@ class GraphOutcome {
   /// The working-copy card's key before it ran: the card an action argument `@` named.
   final String? workingCopyKey;
 
+  /// What a toast calls the commits of [action], by their keys (`graphOutcomeNames`).
+  final Map<String, ZsChangeId> names;
+
   /// The changes it created, from [result].
   List<String> get born => result?.newChangeIds ?? const <String>[];
 
   /// jj's warnings, on success and on a refusal.
   List<ZanshinWarning> get warnings => result?.warnings ?? error?.warnings ?? const <ZanshinWarning>[];
+
+  /// The name of [key], a commit's key or a change id from [result], which knows no commit: that one has a name only
+  /// when one commit of the change is named.
+  ZsChangeId? nameOf(String key) {
+    final Iterable<ZsChangeId> ofChange = names.values.where((name) => name.id == key);
+    return names[key] ?? (ofChange.length == 1 ? ofChange.single : null);
+  }
 }
 
 /// jj's revision symbol of this workspace's working-copy commit.

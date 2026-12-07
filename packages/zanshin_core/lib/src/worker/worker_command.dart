@@ -1601,6 +1601,7 @@ final class FindChangesCommand extends RepoViewCommand implements HandleScopedCo
     required this.expression,
     required this.limit,
     required this.shortPrefixes,
+    this.since,
   });
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1618,6 +1619,9 @@ final class FindChangesCommand extends RepoViewCommand implements HandleScopedCo
 
   /// The disambiguation revset; empty = none (the full index).
   final String shortPrefixes;
+
+  /// The FULL hex id of the earlier operation [expression] is evaluated at; `null` = [operationId].
+  final String? since;
 }
 
 /// Create local bookmarks pointing at one revision, in the repo identified by

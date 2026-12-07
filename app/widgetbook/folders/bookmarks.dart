@@ -104,6 +104,7 @@ List<Bookmark> _bookmarks() {
     name: name,
     target: target,
     targetCommitId: target == null ? null : 'c$target',
+    targetPrefixLen: target == null ? 0 : 2,
     kind: const LocalBookmark(),
     conflicted: conflicted,
     synced: synced,
@@ -113,6 +114,7 @@ List<Bookmark> _bookmarks() {
         name: name,
         target: target,
         targetCommitId: target == null ? null : 'c$target',
+        targetPrefixLen: target == null ? 0 : 2,
         kind: RemoteBookmark(
           'origin',
           tracked: tracked,
@@ -143,6 +145,7 @@ List<Bookmark> _tags() {
       name: name,
       target: target,
       targetCommitId: 'c$target',
+      targetPrefixLen: 2,
       kind: remote == null ? const LocalTag() : RemoteTag(remote, tracked: tracked),
       conflicted: false,
       synced: synced,
@@ -167,6 +170,7 @@ List<Bookmark> _twinTags() => <Bookmark>[
       name: 'main',
       target: 'ovknlmro',
       targetCommitId: 'covknlmro',
+      targetPrefixLen: 2,
       kind: LocalTag(),
       conflicted: false,
       synced: true,
@@ -360,14 +364,7 @@ class _DemoSource implements BookmarkListSource {
     String expression, {
     required int limit,
     required String shortPrefixes,
-  }) async => FoundChanges(
-    entries: <FoundChange>[
-      for (final Match m in RegExp(r'change_id\(([^)]*)\)').allMatches(expression))
-        FoundChange(commitId: 'c${m[1]}', changeId: m[1]!, commitPrefixLen: 4, changePrefixLen: 2),
-    ],
-    truncated: false,
-    warnings: const <ZanshinWarning>[],
-  );
+  }) async => const FoundChanges(entries: <FoundChange>[], truncated: false, warnings: <ZanshinWarning>[]);
 
   @override
   Future<Map<String, GraphCommitContent>> content(String operationId, List<String> commitIds) async =>

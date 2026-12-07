@@ -13,11 +13,11 @@ import '../../l10n/strings.dart';
 import '../window/app_window_actions.dart';
 import 'graph_actions.dart';
 import 'graph_card.dart';
+import 'graph_change_id.dart';
 import 'graph_content.dart';
 import 'graph_drag.dart';
 import 'graph_inspector.dart';
 import 'graph_layout.dart';
-import 'graph_menu_id.dart';
 import 'graph_move_sheet.dart';
 import 'graph_name_sheet.dart';
 import 'graph_ref_popover.dart';
@@ -618,7 +618,7 @@ class _CardMenu {
         ZsMenuItem(
           label: strings.cardMenuCopyChangeId,
           identifier: 'card-menu-copy-change-id',
-          onSelected: () => _copy(data.changeId),
+          onSelected: () => _copy(data.id.full),
         ),
         ZsMenuItem(
           label: strings.cardMenuCopyDescription,
@@ -1072,9 +1072,9 @@ class _MenuAnchor extends StatelessWidget {
         subject: node == null ? null : host.subject?.call(context, layout!, node),
         headLeading: node == null
             ? null
-            : GraphMenuId(
-                changeId: layout!.changeIdOf(node),
-                prefix: layout.changeIdPrefixLengthOf(node),
+            : ZsChangeIdText(
+                graphChangeId(layout!, node),
+                style: ZsType.id.copyWith(fontSize: ZsType.fsMd, color: ZsColors.of(context).textFaint),
               ),
         semanticLabel: host.semanticLabel,
         identifier: host.identifier,
@@ -1101,8 +1101,8 @@ GraphUnsignedRead? _unsignedOn(GraphTagUnsigned? tagUnsigned, String key, {requi
   _ => null,
 };
 
-/// One shown popover: what it asks for, the change it acts on, that change's short id and subject, and where it hangs.
-typedef _SheetAsk = ({GraphSheetRequest request, String key, String short, String? subject, GraphRefAnchor anchor});
+/// One shown popover: what it asks for, the change it acts on, that change's id and subject, and where it hangs.
+typedef _SheetAsk = ({GraphSheetRequest request, String key, ZsChangeId id, String? subject, GraphRefAnchor anchor});
 
 /// The name popover and the move picker in the root overlay (Story 11.31: beside the card, nothing dimmed), shared by
 /// the card menu and both popovers: [popover]'s `askFor` shows one; a confirmed action runs through [model]'s runner.
@@ -1129,7 +1129,7 @@ class _NameSheetHost extends StatelessWidget {
         }
         // A divergent @ runs as `@`, and the command shows it, as the card menu's rows do.
         final String run = _runKeyIn(model.layout, ask.key);
-        final String shown = run == ask.key ? ask.short : run;
+        final ZsChangeId shown = run == ask.key ? ask.id : ZsChangeId(run);
         // Each confirm is bound to this request rather than the one showing when it runs.
         return Positioned.fill(
           child: switch (ask.request) {
@@ -1148,7 +1148,7 @@ class _NameSheetHost extends StatelessWidget {
               tag: tag,
               anchor: ask.anchor,
               targetKey: ask.key,
-              short: shown,
+              id: shown,
               subject: ask.subject,
               layout: model.layout,
               content: model.layout == null ? null : model.content,
@@ -1260,15 +1260,15 @@ class _PopoverController extends ChangeNotifier {
     }
   }
 
-  /// Shows the popover for [request] on the change [key] (its [short] id and [subject] shown) at [anchor].
+  /// Shows the popover for [request] on the change [key] (its [id] and [subject] shown) at [anchor].
   void askFor(
     String key,
-    String short,
+    ZsChangeId id,
     GraphSheetRequest request, {
     required GraphRefAnchor anchor,
     required String? subject,
   }) {
-    ask = (request: request, key: key, short: short, subject: subject, anchor: anchor);
+    ask = (request: request, key: key, id: id, subject: subject, anchor: anchor);
     closing = false;
     notifyListeners();
     portal.show();
@@ -1576,7 +1576,7 @@ class _CardMenuHostState extends State<_CardMenuHost> {
             final Rect card = cards.cardRect?.call(key) ?? popover.at ?? Rect.zero;
             popover.askFor(
               key,
-              graphShortId(layout, node),
+              graphChangeId(layout, node),
               request,
               anchor: (card: card, chip: null),
               subject: _cardMenuSubject(strings, model, layout, node),
@@ -1824,7 +1824,7 @@ class _RefMenuHostState extends State<_RefMenuHost> {
           final Rect? chip = _popover.at;
           _popover.askFor(
             key,
-            graphShortId(layout, node),
+            graphChangeId(layout, node),
             request,
             anchor: (card: widget.cardRect(key) ?? chip ?? Rect.zero, chip: chip),
             subject: _cardMenuSubject(context.l10n, widget.model, layout, node),

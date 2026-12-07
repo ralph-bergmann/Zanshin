@@ -373,7 +373,7 @@ void main() {
       expect(jjRevsetSymbol('q"b\\s\t\r\n\u0000\u0001\u007f'), r'"q\"b\\s\t\r\n\0\x01\x7f"');
     });
 
-    test("idParts: jj's shortest(n) — max(prefix, 8) detailed, max(prefix, 5) on @ and compact, then /offset", () {
+    test("the id: jj's shortest(n) — max(prefix, 8) detailed, max(prefix, 5) on @ and compact, then /offset", () {
       GraphCardData data({int prefix = 3, bool wc = false, int? offset}) => GraphCardData(
         key: 'k',
         changeId: 'kxwsnptmqrvlzz',
@@ -381,12 +381,12 @@ void main() {
         isWorkingCopy: wc,
         changeOffset: offset,
       );
-      final GraphCardData defaults = data();
-      expect(defaults.idParts(detailed: true), (prefix: 'kxw', rest: 'snptm', offset: ''));
-      expect(data(prefix: 2, wc: true).idParts(detailed: true), (prefix: 'kx', rest: 'wsn', offset: ''));
-      expect(defaults.idParts(detailed: false), (prefix: 'kxw', rest: 'sn', offset: ''));
-      expect(data(prefix: 10).idParts(detailed: true), (prefix: 'kxwsnptmqr', rest: '', offset: ''));
-      expect(data(offset: 1).idParts(detailed: true).offset, '/1');
+      String shown(GraphCardData data, {bool detailed = true}) => data.id.short(data.idLength(detailed: detailed));
+      expect(shown(data()), 'kxwsnptm');
+      expect(shown(data(prefix: 2, wc: true)), 'kxwsn');
+      expect(shown(data(), detailed: false), 'kxwsn');
+      expect(shown(data(prefix: 10)), 'kxwsnptmqr');
+      expect(shown(data(offset: 1)), 'kxwsnptm/1');
     });
 
     test('the author: the first word of the name, else the email local part, else nothing', () {
@@ -451,7 +451,7 @@ void main() {
       expect(
         graphCardLabel(
           _en,
-          of(one(flags: RecordedGraphLayout.flagDivergent | RecordedGraphLayout.flagHidden)),
+          of(one(offset: 2, flags: RecordedGraphLayout.flagDivergent | RecordedGraphLayout.flagHidden)),
           nowMs: _now,
         ),
         endsWith(', hidden'),

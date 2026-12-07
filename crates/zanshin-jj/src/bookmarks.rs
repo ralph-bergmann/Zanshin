@@ -28,7 +28,7 @@ use std::sync::Arc;
 use futures::TryStreamExt as _;
 use jj_lib::backend::{self, CommitId};
 use jj_lib::config::StackedConfig;
-use jj_lib::id_prefix::IdPrefixContext;
+use jj_lib::id_prefix::{IdPrefixContext, IdPrefixIndex};
 use jj_lib::op_store::{LocalRemoteRefTarget, RefTarget, RemoteRef};
 use jj_lib::ref_name::{RefName, RemoteName};
 use jj_lib::repo::Repo as _;
@@ -94,6 +94,11 @@ pub struct Bookmark {
     /// exactly when `target` is. A divergent change has several commits, so only this names the
     /// one the bookmark points at.
     pub target_commit_id: Option<crate::CommitId>,
+    /// The length of [`Self::target`]'s shortest unique prefix (0 without a target).
+    pub target_prefix_len: u32,
+    /// The offset `jj log` prints after [`Self::target`] (`/n`); `None` unless its commit is hidden
+    /// or divergent.
+    pub target_offset: Option<u32>,
     /// The target is an unresolved conflict (`!RefTarget::is_resolved`).
     pub conflicted: bool,
     /// Local row: every tracked remote bookmark of this name points where the local one does
@@ -492,7 +497,8 @@ pub(crate) fn warn_unmatched(sink: &mut Warnings, view: &jj_lib::view::View, exp
 /// order (each name's local item, then its untracked remote items), then sorted by `sort` or
 /// `ui.bookmark-list-sort-keys` (read from `config`). An exact name that matches no local or
 /// remote bookmark warns `jj.bookmark_names_unmatched` into `sink`, after the rows. `revisions`
-/// resolve through `prefixes`, the call's start-up id-prefix context.
+/// resolve through `prefixes`, the call's start-up id-prefix context, which also gives the rows'
+/// change-id prefix lengths.
 ///
 /// Re-resolves to the head operation every call (ADR-0002). Read-only.
 ///
@@ -567,7 +573,10 @@ pub(crate) fn list_bookmarks(
     };
     sort(readonly.store(), &mut items, &sort_keys).map_err(be)?;
 
-    let lister = Lister { repo: &readonly };
+    let lister = Lister {
+        repo: &readonly,
+        prefixes: crate::commit_meta::display_prefix_index(readonly.as_ref(), prefixes),
+    };
     let mut out = Vec::new();
     for item in &items {
         lister.push_rows(item, &mut out)?;
@@ -576,18 +585,45 @@ pub(crate) fn list_bookmarks(
     Ok(out)
 }
 
-/// The full hex id of `target`'s first present add, `None` when absent — the commit a bookmark or
-/// tag row's `target` change id is read from. Shared with the tag list.
-pub(crate) fn target_commit_of(target: &RefTarget) -> Option<crate::CommitId> {
-    target
-        .present_adds()
-        .next()
-        .map(|commit_id| crate::CommitId(jj_lib::object_id::ObjectId::hex(commit_id)))
+/// The commit a bookmark or tag row names: its target's first present add; all empty when absent.
+#[derive(Default)]
+pub(crate) struct RowTarget {
+    pub(crate) change_id: Option<ChangeId>,
+    pub(crate) commit_id: Option<crate::CommitId>,
+    pub(crate) prefix_len: u32,
+    pub(crate) offset: Option<u32>,
 }
 
-/// The head repo one listing reads.
+impl RowTarget {
+    /// Reads `target` at `repo`, the change-id prefix length within `prefixes`. Shared with the tag
+    /// list.
+    ///
+    /// # Errors
+    ///
+    /// The jj-lib reason when the store read or a change-id lookup fails.
+    pub(crate) fn of(
+        repo: &dyn jj_lib::repo::Repo,
+        prefixes: &IdPrefixIndex<'_>,
+        target: &RefTarget,
+    ) -> Result<Self, String> {
+        let Some(commit_id) = target.present_adds().next() else {
+            return Ok(Self::default());
+        };
+        let commit = repo.store().get_commit(commit_id).map_err(|e| e.to_string())?;
+        let (prefix_len, offset) = crate::commit_meta::change_id_look(repo, prefixes, (commit_id, commit.change_id()))?;
+        Ok(Self {
+            change_id: Some(ChangeId(commit.change_id().reverse_hex())),
+            commit_id: Some(crate::CommitId(jj_lib::object_id::ObjectId::hex(commit_id))),
+            prefix_len,
+            offset,
+        })
+    }
+}
+
+/// The head repo one listing reads, with the index its change-id prefixes are unique in.
 struct Lister<'a> {
     repo: &'a jj_lib::repo::ReadonlyRepo,
+    prefixes: IdPrefixIndex<'a>,
 }
 
 impl Lister<'_> {
@@ -595,16 +631,21 @@ impl Lister<'_> {
     fn push_rows(&self, item: &Item<'_>, out: &mut Vec<Bookmark>) -> Result<(), BookmarkError> {
         let name = item.name.as_str();
         match &item.primary {
-            Primary::Local { remote_refs } => out.push(Bookmark {
-                name: name.to_owned(),
-                target: self.change_of(item.local_target)?,
-                target_commit_id: target_commit_of(item.local_target),
-                conflicted: !item.local_target.is_resolved(),
-                synced: remote_refs
-                    .iter()
-                    .all(|(_, remote_ref)| !remote_ref.is_tracked() || remote_ref.target == *item.local_target),
-                kind: BookmarkKind::Local,
-            }),
+            Primary::Local { remote_refs } => {
+                let target = RowTarget::of(self.repo, &self.prefixes, item.local_target).map_err(be)?;
+                out.push(Bookmark {
+                    name: name.to_owned(),
+                    target: target.change_id,
+                    target_commit_id: target.commit_id,
+                    target_prefix_len: target.prefix_len,
+                    target_offset: target.offset,
+                    conflicted: !item.local_target.is_resolved(),
+                    synced: remote_refs
+                        .iter()
+                        .all(|(_, remote_ref)| !remote_ref.is_tracked() || remote_ref.target == *item.local_target),
+                    kind: BookmarkKind::Local,
+                });
+            }
             Primary::Untracked { remote, remote_ref } => {
                 out.push(self.remote_row(name, remote.as_str(), remote_ref, item.local_target)?);
             }
@@ -640,10 +681,13 @@ impl Lister<'_> {
             None
         };
         let (ahead, behind) = distances.unzip();
+        let target = RowTarget::of(self.repo, &self.prefixes, &remote_ref.target).map_err(be)?;
         Ok(Bookmark {
             name: name.to_owned(),
-            target: self.change_of(&remote_ref.target)?,
-            target_commit_id: target_commit_of(&remote_ref.target),
+            target: target.change_id,
+            target_commit_id: target.commit_id,
+            target_prefix_len: target.prefix_len,
+            target_offset: target.offset,
             conflicted: !remote_ref.target.is_resolved(),
             synced,
             kind: BookmarkKind::Remote {
@@ -653,19 +697,6 @@ impl Lister<'_> {
                 behind,
             },
         })
-    }
-
-    /// The change id of `target`'s first present add, `None` when absent ([`target_commit_of`]
-    /// names the same commit).
-    fn change_of(&self, target: &RefTarget) -> Result<Option<ChangeId>, BookmarkError> {
-        target
-            .present_adds()
-            .next()
-            .map(|commit_id| {
-                let commit = self.repo.store().get_commit(commit_id).map_err(be)?;
-                Ok(ChangeId(commit.change_id().reverse_hex()))
-            })
-            .transpose()
     }
 
     /// `count_estimate` of `unwanted..wanted` (jj-lib `walk_revs`), as the CLI counts.

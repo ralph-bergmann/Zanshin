@@ -2,10 +2,12 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart' show GraphNew;
+import 'package:zanshin/src/features/graph/graph_change_id.dart';
 import 'package:zanshin/src/features/graph/graph_search_index.dart';
 import 'package:zanshin/src/features/graph/graph_shown_view.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../../helpers/fake_graph_search_source.dart';
 import '../../helpers/recorded_fixture_layout.dart';
@@ -84,15 +86,17 @@ void main() {
         localTag('deleted', null),
       ],
     );
+    const k1 = ZsChangeId('k1');
+    const k2 = ZsChangeId('k2');
     expect(index.bookmarks, <GraphSearchRef>[
-      const GraphSearchRef('main', 'k1'),
-      const GraphSearchRef('main', 'k2', remote: 'origin'),
-      const GraphSearchRef('rel', 'k3', remote: 'origin', tracked: false),
+      const GraphSearchRef('main', 'k1', changeId: k1),
+      const GraphSearchRef('main', 'k2', changeId: k2, remote: 'origin'),
+      const GraphSearchRef('rel', 'k3', changeId: ZsChangeId('k3'), remote: 'origin', tracked: false),
     ]);
     expect(index.bookmarks.map((r) => r.display), <String>['main', 'main@origin', 'rel@origin']);
     expect(index.tags, <GraphSearchRef>[
-      const GraphSearchRef('v1.4.2', 'k1'),
-      const GraphSearchRef('v1.5.0', 'k2', remote: 'origin', tracked: false),
+      const GraphSearchRef('v1.4.2', 'k1', changeId: k1),
+      const GraphSearchRef('v1.5.0', 'k2', changeId: k2, remote: 'origin', tracked: false),
     ]);
   });
 
@@ -123,6 +127,8 @@ void main() {
       name: name,
       target: shapes.changeIdOf(node),
       targetCommitId: shapes.commitIdOf(node),
+      targetPrefixLen: shapes.changeIdPrefixLengthOf(node),
+      targetOffset: shapes.changeOffsetOf(node),
       kind: kind,
       conflicted: false,
       synced: kind is LocalBookmark,
@@ -131,6 +137,8 @@ void main() {
       name: name,
       target: shapes.changeIdOf(node),
       targetCommitId: shapes.commitIdOf(node),
+      targetPrefixLen: shapes.changeIdPrefixLengthOf(node),
+      targetOffset: shapes.changeOffsetOf(node),
       kind: kind,
       conflicted: conflicted,
       synced: kind is LocalTag,
@@ -150,7 +158,7 @@ void main() {
         bookmarks: <Bookmark>[bookmarkOn('v1', bookmarkV1)],
         tags: <Tag>[tagOn('v1', tagV1)],
       );
-      expect(index.bookmarks.single.tagTwin, (key: shapes.keyOf(tagV1), shortId: 'pxnqtknr'));
+      expect(index.bookmarks.single.tagTwin, (key: shapes.keyOf(tagV1), changeId: graphChangeId(shapes, tagV1)));
       expect(index.tags.single.tagTwin, isNull, reason: 'a tag ref has no twin');
       final GraphNew add = row(index, 'v1').newAction!;
       expect(add.command, 'jj new v1');
@@ -183,7 +191,7 @@ void main() {
         bookmarks: <Bookmark>[bookmarkOn('v1', bookmarkV1, kind: const RemoteBookmark('origin', tracked: true))],
         tags: <Tag>[tagOn('v1', tagV1, kind: const RemoteTag('origin', tracked: true))],
       );
-      expect(index.bookmarks.single.tagTwin, (key: shapes.keyOf(tagV1), shortId: 'pxnqtknr'));
+      expect(index.bookmarks.single.tagTwin, (key: shapes.keyOf(tagV1), changeId: graphChangeId(shapes, tagV1)));
       expect(row(index, 'v1@origin').newAction!.pendingKeys, <String>{shapes.keyOf(tagV1)});
     });
 
@@ -352,7 +360,7 @@ List<GraphSearchChange> _changes(int n, {String subject = 'fix cache'}) => <Grap
     GraphSearchChange(
       key: 'kx${String.fromCharCode(0x6b + i)}zzzzzz',
       commitId: 'c$i${'0' * 39}',
-      prefixLength: 3,
+      changeId: ZsChangeId('kx${String.fromCharCode(0x6b + i)}zzzzzz', prefix: 3),
       subject: '$subject $i',
       authorName: 'Author $i',
       authorEmail: 'a$i@x.org',

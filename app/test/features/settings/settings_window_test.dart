@@ -24,8 +24,9 @@ import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart'
-    show ZI, ZanshinIcon, ZsAppearance, ZsDensity, ZsNamiMark, ZsRoot, ZsSwitch, ZsTooltip;
+    show ZI, ZanshinIcon, ZsAppearance, ZsChangeId, ZsDensity, ZsNamiMark, ZsRoot, ZsSwitch, ZsTooltip;
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/settings_rig.dart';
 import '../../helpers/shell_host.dart';
@@ -1178,21 +1179,26 @@ void main() {
             ],
           ),
           RevsetMember(refs: <TopologyRef>[v100]),
-          const RevsetMember(changeIdPrefix: 'kxyz'),
+          const RevsetMember(changeId: ZsChangeId('kxyzlmnopqrs', prefix: 2, offset: 1)),
         ];
       await rig.pump(target: SettingsTarget.immutableCommits);
 
       expect(find.text('Released versions: v1.0.0, v1.4.2.'), findsOneWidget);
       expect(find.text('Fetched, but not yours to rewrite: none here.'), findsOneWidget);
       expect(find.text('None in this repository.'), findsOneWidget);
-      expect(find.text('main · v1.0.0 · kxyz'), findsOneWidget);
+      final Finder heads = find.byKey(const ValueKey<String>('settings-immutable-heads'));
+      expect(paintedMarks(tester, of: heads), <String>['main · v1.0.0 · *kx*yzlmno*/1*']);
 
       members['immutable_heads()'] = <RevsetMember>[
         RevsetMember(refs: <TopologyRef>[main]),
+        for (var i = 0; i < 9; i++) RevsetMember(changeId: ZsChangeId('${'klmnopqrs'[i]}xyzxyzxyz', prefix: 1)),
       ];
       await rig.tap('settings-immutable-tags');
-      final Finder heads = find.byKey(const ValueKey<String>('settings-immutable-heads'));
-      expect(tester.widget<Text>(heads).data, 'main', reason: 'the heads line is read again with the count');
+      expect(
+        paintedMarks(tester, of: heads).single,
+        allOf(startsWith('main · *k*xyzxyzx · '), endsWith(' · *q*xyzxyzx · 2 more')),
+        reason: 'the heads line is read again with the count',
+      );
 
       members.remove('immutable_heads()');
       await rig.tap('settings-immutable-tags');

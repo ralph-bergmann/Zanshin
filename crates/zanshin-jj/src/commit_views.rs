@@ -498,6 +498,7 @@ pub(crate) fn show(
     let repo_dyn: &dyn jj_lib::repo::Repo = readonly.as_ref();
     let store = readonly.store();
     let set = crate::revset::evaluate_revset(repo_dyn, &parsed, Some(prefixes)).map_err(rev)?;
+    let index = crate::commit_meta::display_prefix_index(repo_dyn, prefixes);
 
     let mut out = Vec::new();
     pollster::block_on(async {
@@ -507,7 +508,7 @@ pub(crate) fn show(
         let mut stream = std::pin::pin!(set.stream().commits(store).take(limit.unwrap_or(usize::MAX)));
         while let Some(item) = stream.next().await {
             let commit = item.map_err(be)?;
-            let change = change_from_commit(repo_dyn, &commit).map_err(CommitViewError::Backend)?;
+            let change = change_from_commit(repo_dyn, &index, &commit).map_err(CommitViewError::Backend)?;
             let after = commit.tree();
             // Merges ALL parents (root-safe): for a merge commit this is what the merge
             // itself changed. It short-circuits to the commit's own tree for an index-empty
@@ -571,6 +572,7 @@ pub(crate) fn evolog(
         let set = crate::revset::evaluate_revset(repo_dyn, &parsed, Some(prefixes)).map_err(rev)?;
         pollster::block_on(set.stream().try_collect()).map_err(be)?
     };
+    let index = crate::commit_meta::display_prefix_index(readonly.as_ref(), prefixes);
 
     let mut out = Vec::new();
     pollster::block_on(async {
@@ -580,7 +582,8 @@ pub(crate) fn evolog(
         let mut stream = std::pin::pin!(stream.take(limit.unwrap_or(usize::MAX)));
         while let Some(item) = stream.next().await {
             let entry = item.map_err(be)?;
-            let change = change_from_commit(readonly.as_ref(), &entry.commit).map_err(CommitViewError::Backend)?;
+            let change =
+                change_from_commit(readonly.as_ref(), &index, &entry.commit).map_err(CommitViewError::Backend)?;
             out.push(EvologEntry {
                 change,
                 // `&[]` exactly when `operation` is `None` (`evolution.rs:55-60`).

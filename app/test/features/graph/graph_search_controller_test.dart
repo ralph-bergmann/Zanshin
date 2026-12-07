@@ -32,7 +32,7 @@ void main() {
     expect(model.selected, 'b');
     expect(search.recent, isEmpty);
     expect(store.loadRecent(), isEmpty);
-    search.goTo('zzz', commitId: 'czzz', recent: false);
+    search.goTo('zzz', otherKey: 'czzz', recent: false);
     expect(search.recent, isEmpty);
     final Matcher allView = isA<GraphAllView>();
     expect(search.view, allView, reason: 'a hidden one still switches to all(), persisted');

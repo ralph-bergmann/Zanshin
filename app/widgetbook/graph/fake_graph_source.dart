@@ -129,8 +129,12 @@ class FakeGraphSource implements GraphSource {
       change: Change(
         id: layout.changeIdOf(node),
         commitId: commitId,
+        changePrefixLen: layout.changeIdPrefixLengthOf(node),
+        changeOffset: layout.changeOffsetOf(node),
         parents: parents.map(layout.changeIdOf).toList(),
         parentCommitIds: parents.map(layout.commitIdOf).toList(),
+        parentPrefixLens: parents.map(layout.changeIdPrefixLengthOf).toList(),
+        parentOffsets: parents.map(layout.changeOffsetOf).toList(),
         description: '',
         author: nobody,
         committer: nobody,
@@ -143,4 +147,14 @@ class FakeGraphSource implements GraphSource {
       fileChanges: const <FileChange>[],
     );
   }
+
+  /// The catalogue's verbs rewrite nothing: a toast names what the layout knows.
+  @override
+  Future<FoundChanges> findChanges(
+    String operationId,
+    String expression, {
+    required int limit,
+    required String shortPrefixes,
+    String? since,
+  }) async => const FoundChanges(entries: <FoundChange>[], truncated: false, warnings: <ZanshinWarning>[]);
 }

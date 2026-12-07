@@ -6,6 +6,7 @@ use jj_lib::object_id::ObjectId as _;
 use jj_lib::repo::Repo as _;
 use jj_lib::workspace::Workspace;
 
+use crate::commit_meta::{change_id_look, display_prefix_index, prefix_len, shown_offset};
 use crate::ChangeId;
 
 /// Git-backend commit hash (changes on rebase, unlike [`ChangeId`]).
@@ -82,8 +83,17 @@ pub struct Change {
     pub id: ChangeId,
     /// Git-backend commit hash in hex form (changes on rebase).
     pub commit_id: CommitId,
+    /// The length of [`Self::id`]'s shortest unique prefix.
+    pub change_prefix_len: u32,
+    /// The offset `jj log` prints after [`Self::id`] (`/n`); `None` unless the commit is hidden or
+    /// divergent.
+    pub change_offset: Option<u32>,
     /// Parent change ids in jj order; empty for the root change.
     pub parents: Vec<ChangeId>,
+    /// [`Self::change_prefix_len`] of each parent, in the order of [`Self::parents`].
+    pub parent_prefix_lens: Vec<u32>,
+    /// [`Self::change_offset`] of each parent, in the order of [`Self::parents`].
+    pub parent_offsets: Vec<Option<u32>>,
     /// Parent commit ids in hex form, in the order of [`Self::parents`]. A parent's change id
     /// may name more than one commit (a divergent or rewritten change); its commit id names
     /// exactly the parent.
@@ -202,7 +212,8 @@ pub(crate) fn get_change(
     let commit = readonly.store().get_commit(commit_id).map_err(be)?;
 
     // 4-8. Shared with `eval_revset` — one construction site for `Change`.
-    change_from_commit(repo_dyn, &commit).map_err(ChangeError::Backend)
+    let index = display_prefix_index(repo_dyn, prefixes);
+    change_from_commit(repo_dyn, &index, &commit).map_err(ChangeError::Backend)
 }
 
 /// Converts a shared [`crate::op_support::ResolveError`] for `id` to this module's taxonomy: an
@@ -233,14 +244,16 @@ fn res(e: crate::op_support::ResolveError, id: &ChangeId) -> ChangeError {
 /// `divergent` in — would put the D4 rule back at every call site.
 ///
 /// `store` and `view` are taken from `repo_dyn` rather than as parameters, so they cannot come
-/// from a different head resolution than the repo the divergence probe runs against.
+/// from a different head resolution than the repo the divergence probe runs against. `prefixes`
+/// gives the shortest change-id prefix lengths; a caller with several commits builds it once.
 ///
 /// # Errors
 ///
-/// Returns the jj-lib reason string when a parent commit read or the change-id resolution
-/// fails.
+/// Returns the jj-lib reason string when a parent commit read, a prefix lookup or the change-id
+/// resolution fails.
 pub(crate) fn change_from_commit(
     repo_dyn: &dyn jj_lib::repo::Repo,
+    prefixes: &jj_lib::id_prefix::IdPrefixIndex<'_>,
     commit: &jj_lib::commit::Commit,
 ) -> Result<Change, String> {
     let store = repo_dyn.store();
@@ -249,10 +262,15 @@ pub(crate) fn change_from_commit(
     // 4. Parents: their CommitIds, and each one's reverse-hex ChangeId (mirrors status.rs:105-107).
     let mut parents = Vec::with_capacity(commit.parent_ids().len());
     let mut parent_commit_ids = Vec::with_capacity(commit.parent_ids().len());
+    let mut parent_prefix_lens = Vec::with_capacity(commit.parent_ids().len());
+    let mut parent_offsets = Vec::with_capacity(commit.parent_ids().len());
     for pid in commit.parent_ids() {
         let parent = store.get_commit(pid).map_err(reason)?;
+        let (prefix_len, offset) = change_id_look(repo_dyn, prefixes, (pid, parent.change_id()))?;
         parents.push(ChangeId(parent.change_id().reverse_hex()));
         parent_commit_ids.push(CommitId(pid.hex()));
+        parent_prefix_lens.push(prefix_len);
+        parent_offsets.push(offset);
     }
 
     // 5. Signatures + timestamps (raw — D2). Timestamp is Copy so author.timestamp
@@ -279,15 +297,20 @@ pub(crate) fn change_from_commit(
 
     // 8. Divergence (D4): more than one VISIBLE commit carries this change id. A complete
     //    change id is unambiguous, so `resolve_change_id` cannot hit its ambiguity panic.
-    let divergent = pollster::block_on(repo_dyn.resolve_change_id(commit.change_id()))
-        .map_err(reason)?
+    let targets = pollster::block_on(repo_dyn.resolve_change_id(commit.change_id())).map_err(reason)?;
+    let divergent = targets
         .as_ref()
         .is_some_and(jj_lib::index::ResolvedChangeTargets::is_divergent);
+    let change_prefix_len = pollster::block_on(prefixes.shortest_change_prefix_len(repo_dyn, commit.change_id()));
 
     Ok(Change {
         id: ChangeId(commit.change_id().reverse_hex()),
         commit_id: CommitId(commit.id().hex()),
+        change_prefix_len: prefix_len(change_prefix_len).map_err(reason)?,
+        change_offset: shown_offset(targets.as_ref(), commit.id()),
         parents,
+        parent_prefix_lens,
+        parent_offsets,
         parent_commit_ids,
         description: commit.description().to_owned(),
         author,

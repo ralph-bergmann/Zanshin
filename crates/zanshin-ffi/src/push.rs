@@ -222,6 +222,8 @@ fn build_ref<'b>(b: &mut FlatBufferBuilder<'b>, row: &PushRef) -> WIPOffset<fbs:
             after_change_prefix_len: row.after_change_prefix_len,
             untracked: untracked_of(row.untracked),
             action_kind: action_kind_of(row.action_kind),
+            before_change_offset: crate::envelope::wire_offset(row.before_change_offset),
+            after_change_offset: crate::envelope::wire_offset(row.after_change_offset),
         },
     )
 }
@@ -358,6 +360,7 @@ pub(crate) fn unsigned_commits_vector<'b>(
                     commit_id: Some(commit_id),
                     change_id: Some(change_id),
                     change_prefix_len: commit.change_prefix_len,
+                    change_offset: crate::envelope::wire_offset(commit.change_offset),
                 },
             )
         })
@@ -463,8 +466,10 @@ mod tests {
                     after: Some("ab".repeat(20)),
                     before_change_id: None,
                     before_change_prefix_len: 0,
+                    before_change_offset: None,
                     after_change_id: Some("kz".repeat(16)),
                     after_change_prefix_len: 3,
+                    after_change_offset: Some(0),
                     action: Some("add to abababababab".to_owned()),
                     action_kind: Some(PushActionKind::Add),
                     path: PushPath::Skip,
@@ -507,6 +512,7 @@ mod tests {
                     commit_id: "cd".repeat(20),
                     change_id: "kx".repeat(16),
                     change_prefix_len: 4,
+                    change_offset: Some(2),
                 }],
                 skipped: Vec::new(),
             }),
@@ -541,6 +547,7 @@ mod tests {
             (to_sign.commit_id(), to_sign.change_id(), to_sign.change_prefix_len()),
             (Some(expected.0.as_str()), Some(expected.1.as_str()), 4)
         );
+        assert_eq!(to_sign.change_offset(), 2);
         assert!(plan.skipped().expect("skipped").is_empty());
         let failure = result.failure().expect("failure");
         assert_eq!(failure.kind(), fbs::PushFailureKind::CommitRejected);
@@ -586,6 +593,7 @@ mod tests {
         assert_eq!(row.before_change_prefix_len(), 0);
         assert_eq!(row.after_change_id(), Some("kz".repeat(16).as_str()));
         assert_eq!(row.after_change_prefix_len(), 3);
+        assert_eq!((row.before_change_offset(), row.after_change_offset()), (-1, 0));
     }
 
     /// No sign plan (a real push, or a sign-on-push revset that does not read) is an ABSENT field

@@ -25,6 +25,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting, DiffWhitespaceSetting, SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_undo_timeline.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/settle_settings.dart';
@@ -159,6 +160,69 @@ void main() {
       expect(tester.widget<InspectorDiffView>(diffView).path, 'b.txt');
     });
   });
+
+  testWidgets(
+    'a row and a ref line show the bold prefix and the /n of the shown operation, read out the same; a refused '
+    "read leaves the commit's own",
+    (tester) async {
+      const changeId = 'xsytzwlpqyyrxxymnunsotsyzwqylrpm';
+      FakeOperationChangesSource source() => FakeOperationChangesSource(
+        OpShow(
+          operation: testOperation(1, now: _now),
+          diff: OpDiff(
+            commits: OpCommitsDiff(
+              changes: <OpChangedCommit>[_rewritten()],
+              elidedNewlyVisible: const RefDistance(lower: 0, upper: 0),
+              elidedNewlyHidden: const RefDistance(lower: 0, upper: 0),
+            ),
+            workingCopies: const <OpWorkingCopyChange>[],
+            localBookmarks: const <OpRefChange>[],
+            localTags: const <OpRefChange>[],
+            remoteBookmarks: <OpRemoteRefChange>[
+              OpRemoteRefChange(
+                name: 'main',
+                remote: 'origin',
+                from: const OpRefTarget(adds: <String>[], removes: <String>[], conflicted: false),
+                to: OpRefTarget(adds: <String>[_x, _p], removes: const <String>[], conflicted: true),
+                fromTracked: false,
+                toTracked: true,
+              ),
+            ],
+            remoteTags: const <OpRemoteRefChange>[],
+          ),
+        ),
+        entries: <ShowEntry>[
+          testShowEntry(changeId, _x, 'New', prefix: 3, offset: 4),
+          testShowEntry(changeId, _p, 'Old', prefix: 3, offset: 5),
+        ],
+      );
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final FakeOperationChangesSource changes = source()
+        ..foundNames = <FoundChange>[
+          // Later operations wrote more commits of this change; at the shown one it had two.
+          FoundChange(commitId: _x, changeId: changeId, commitPrefixLen: 1, changePrefixLen: 2),
+          FoundChange(commitId: _p, changeId: changeId, commitPrefixLen: 1, changePrefixLen: 2, changeOffset: 1),
+        ];
+      await withView(tester, changes, () async {
+        final Finder row = _id('operation-changes-commit-0');
+        expect(paintedMarks(tester, of: row), <String>['+ *xs*ytzwlp aaaaaaaa New', '− *xs*ytzwlp*/1* bbbbbbbb Old']);
+        expect(tester.getSemantics(row).label, '+ xsytzwlp aaaaaaaa New\n− xsytzwlp/1 bbbbbbbb Old');
+        expect(paintedMarks(tester), contains('+ tracked (added) *xs*ytzwlp*/1* bbbbbbbb Old'));
+        expect(changes.nameReads.single.operation, opId(1));
+        expect(changes.nameReads.single.commitIds, <String>{_x, _p});
+      });
+
+      final FakeOperationChangesSource refused = source()..refuseNames = const ZanshinFfiException('jj.jj_lib_error');
+      // Row 0 needs no second mouse pointer.
+      await withView(tester, refused, row: 0, () async {
+        expect(paintedMarks(tester, of: _id('operation-changes-commit-0')), <String>[
+          '+ *xsy*tzwlp*/4* aaaaaaaa New',
+          '− *xsy*tzwlp*/5* bbbbbbbb Old',
+        ]);
+      });
+      semantics.dispose();
+    },
+  );
 
   testWidgets('an abandoned commit: − row; its files are diff(revision: A)', (tester) async {
     final changes = FakeOperationChangesSource(
@@ -1180,14 +1244,19 @@ void main() {
     final String operation = opId(1);
     final model = OperationChangesModel(changes, operation: operation, settings: settings);
     await pumpEventQueue();
-    expect(model.summaryOf(_x), 'kxyzkxyz aaaaaaaa New');
+    expect(model.lineOf(_x, added: true), (
+      added: true,
+      lead: '',
+      changeId: ZsChangeId('kxyz' * 8),
+      text: ' aaaaaaaa New',
+    ));
     model.dispose();
 
     final FakeOperationChangesSource refused = rewriteSource()
       ..refuseShow = const ZanshinFfiException('jj.jj_lib_error');
     final fallback = OperationChangesModel(refused, operation: operation, settings: settings);
     await pumpEventQueue();
-    expect(fallback.summaryOf(_x), _x);
+    expect(fallback.lineOf(_x, added: true), (added: true, lead: '', changeId: null, text: _x));
     fallback.dispose();
   });
 

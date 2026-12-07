@@ -2,12 +2,14 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin_ui/src/controls/zs_change_id.dart';
 import 'package:zanshin_ui/src/controls/zs_drag_ghost.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/icons/zanshin_icon.dart';
 import 'package:zanshin_ui/src/materials/zs_surface.dart';
 
+import '../helpers/bold_marks.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/zs_host.dart';
 
@@ -98,16 +100,13 @@ void main() {
     expect(reducedMotion, Matrix4.identity());
   });
 
-  testWidgets('a change (Story 10.10): @ badge, the id bold to its prefix and max(prefix, 8) long, the subject', (
-    tester,
-  ) async {
+  testWidgets('a change: @ badge, the id with its bold prefix and /n, the subject', (tester) async {
     await tester.pumpWidget(
       _ghost(
         const ZsDragGhost(
           kind: ZsDragGhostKind.change,
           label: 'Fix the parser',
-          changeId: 'ovknlmrowxyzqpst',
-          prefix: 3,
+          changeId: ZsChangeId('ovknlmrowxyzqpst', prefix: 3, offset: 1),
           workingCopy: true,
           command: 'jj rebase -s ovknlmro -o vruxwmqv',
         ),
@@ -115,17 +114,10 @@ void main() {
     );
     expect(find.text('@'), findsOneWidget);
     expect(find.text('Fix the parser'), findsOneWidget);
-    final RichText id = tester.widget<RichText>(
-      find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == 'ovknlmro'),
+    expect(
+      [for (final RichText text in tester.widgetList<RichText>(find.byType(RichText))) boldMarks(text.text)],
+      contains('*ovk*nlmro*/1*'),
     );
-    TextSpan? bold;
-    id.text.visitChildren((span) {
-      if (span is TextSpan && span.text == 'ovk') {
-        bold = span;
-      }
-      return bold == null;
-    });
-    expect(bold?.style?.fontWeight, FontWeight.w600);
     // The command words: mono, --accent-line border, --text.
     final Finder words = find.text('jj rebase -s ovknlmro -o vruxwmqv');
     expect(_surfaceAround(tester, 'jj rebase -s ovknlmro -o vruxwmqv').border, night.accentLine);

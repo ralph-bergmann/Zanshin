@@ -8,11 +8,12 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import '../shell/shell_toasts.dart' show toastSlot, toastSpan;
 import 'graph_actions.dart';
 import 'graph_card.dart' show graphRunKey;
 import 'graph_card_menu.dart';
+import 'graph_change_id.dart';
 import 'graph_content.dart';
-import 'graph_inspector.dart' show graphShortId;
 import 'graph_layout.dart';
 import 'graph_ref_popover.dart';
 import 'graph_search_highlight.dart';
@@ -38,7 +39,7 @@ typedef _CheckState = ({bool done, GraphMoveCheck? check});
 /// row with its current change; ↑ ↓ move the keyboard row, ↩ confirms; the first Esc detaches the list, the next one
 /// or a click outside cancels. A bookmark row that is not a fast-forward ([drops]' preview, [graphBookmarkMoveCheck])
 /// carries a backwards or sideways pill (jj moves it and warns); a refused one shows jj's reason in the footer. A tag
-/// on a remote warns that it is published. [onConfirm] gets the action on [targetKey]; the command shows it on [short].
+/// on a remote warns that it is published. [onConfirm] gets the action on [targetKey]; the command shows it on [id].
 // WHY: Flutter needs a State for the field's text controller and FocusNode and the list's ScrollController.
 // ignore: extra_lints/avoid_stateful_widget
 class GraphMoveSheet extends StatefulWidget {
@@ -47,7 +48,7 @@ class GraphMoveSheet extends StatefulWidget {
     required this.tag,
     required this.anchor,
     required this.targetKey,
-    required this.short,
+    required this.id,
     required this.onConfirm,
     required this.onCancel,
     this.subject,
@@ -77,8 +78,8 @@ class GraphMoveSheet extends StatefulWidget {
   /// The node key of the change the ref moves to.
   final String targetKey;
 
-  /// That change's id as a command shows it.
-  final String short;
+  /// That change's id, for the head and the shown command.
+  final ZsChangeId id;
 
   /// The graph's layout, for the rows' current changes and the moves' direction.
   final GraphLayout? layout;
@@ -169,9 +170,9 @@ class _MoveSheetBody extends StatelessWidget {
       anchor: config.anchor,
       width: GraphRefPopover.moveWidth,
       title: title,
-      id: config.short,
+      id: config.id,
       subject: config.subject,
-      command: picked == null ? '' : sheet.action(picked, config.short).command,
+      command: picked == null ? '' : sheet.action(picked, config.id.short()).command,
       confirmLabel: strings.nameSheetMove,
       onConfirm: picked == null || blocked != null ? null : confirm,
       // The blocking reason takes the hint's place; a pending check (no text yet) keeps the hint.
@@ -617,11 +618,7 @@ class _MoveRow extends StatelessWidget {
     final int at = query.isEmpty ? -1 : row.name.toLowerCase().indexOf(query.toLowerCase());
     final GraphMoveCheck? check = sheet.checkOf(row)?.check;
     final GraphLayout? layout = this.layout;
-    final String target = row.target!;
     final int? node = layout == null ? null : _nodeOf(layout, row);
-    final String id = layout != null && node != null
-        ? graphShortId(layout, node)
-        : target.substring(0, target.length < 8 ? target.length : 8);
     final String subject = layout != null && node != null
         ? (content?.of(layout, node) ?? layout.contentOf(node))?.subject ?? ''
         : '';
@@ -648,7 +645,7 @@ class _MoveRow extends StatelessWidget {
             ),
           // The 360-wide popover shares the row between the name and its change.
           Flexible(
-            child: _NowOn(text: strings.moveSheetNowOn(id, subject).trimRight(), color: colors.textFaint),
+            child: _NowOn(id: row.shownTarget!, subject: subject),
           ),
         ],
       ),
@@ -667,22 +664,31 @@ int? _nodeOf(GraphLayout layout, Bookmark row) =>
 
 /// The change a row's ref is on now, at most 200 wide, one line.
 class _NowOn extends StatelessWidget {
-  const _NowOn({required this.text, required this.color});
+  const _NowOn({required this.id, required this.subject});
 
-  final String text;
-  final Color color;
+  final ZsChangeId id;
+  final String subject;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 200),
-    child: Text(
-      text,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      softWrap: false,
-      style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: color),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final Color color = colors.textFaint;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 200),
+      child: Text.rich(
+        toastSpan(context.l10n.moveSheetNowOn(toastSlot(0), subject).trimRight(), <InlineSpan>[
+          id.span(
+            ZsType.id.copyWith(fontSize: ZsType.fsMd, color: color),
+            strong: colors.text,
+          ),
+        ]),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        softWrap: false,
+        style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: color),
+      ),
+    );
+  }
 }
 
 /// The search's small tag (DS search.css:72) in the warn colours: a move that is not a fast-forward.

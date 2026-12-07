@@ -351,11 +351,12 @@ pub(crate) fn eval_revset(
     // 4. Drive the lazy stream into the visitor; stop at the first `Break`. The order is the
     //    RAW revset order (topological, children before parents) — `jj log`'s printed order is
     //    `walk_graph`'s job, not this primitive's.
+    let index = crate::commit_meta::display_prefix_index(repo_dyn, prefixes);
     pollster::block_on(async {
         let mut stream = std::pin::pin!(set.stream().commits(store));
         while let Some(item) = stream.next().await {
             let commit = item.map_err(|e| RevsetError::JjLibError(e.to_string()))?;
-            let change = change_from_commit(repo_dyn, &commit).map_err(RevsetError::JjLibError)?;
+            let change = change_from_commit(repo_dyn, &index, &commit).map_err(RevsetError::JjLibError)?;
             if visit(change).is_break() {
                 return Ok(ControlFlow::Break(()));
             }

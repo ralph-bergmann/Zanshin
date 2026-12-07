@@ -796,6 +796,12 @@ pub(crate) fn missing_field(field: &str) -> FfiErrorObj {
     }
 }
 
+/// A change id's offset (`/n`) on the wire: -1 for none. 0 is a valid offset, and flatc's Dart has
+/// no optional scalars.
+pub(crate) fn wire_offset(offset: Option<u32>) -> i32 {
+    offset.and_then(|offset| i32::try_from(offset).ok()).unwrap_or(-1)
+}
+
 // ── Shared handle borrow ─────────────────────────────────────────────────────
 //
 // The crate's one spelling of the unbounded-lifetime contract: 32 call sites across 13

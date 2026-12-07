@@ -8,7 +8,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import 'graph_actions.dart';
 import 'graph_card.dart' show graphRunKey;
-import 'graph_inspector.dart' show graphShortId;
+import 'graph_change_id.dart';
 import 'graph_layout.dart';
 import 'graph_view_model.dart';
 

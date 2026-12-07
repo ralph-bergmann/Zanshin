@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show Bookmark, UnsignedCommit;
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting, SettingsStore;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../bookmarks/list_model.dart';
 import '../bookmarks/ref_delete_flow.dart';
@@ -329,7 +330,10 @@ class ProjectModule {
     pollSetting: () => session.current?.remotePoll ?? RemotePollSetting.fifteenMinutes,
     pollChanged: session,
     changeTarget: () => switch (model.actionTarget) {
-      final String id => (id: id, rev: targetName(model, id)),
+      final String key => switch (targetName(model, key)) {
+        final ZsChangeId at when at.id == graphWorkingCopySymbol => (shown: at, rev: graphWorkingCopySymbol),
+        final ZsChangeId shown => (shown: shown, rev: key),
+      },
       null => null,
     },
     syncing: session.syncing,

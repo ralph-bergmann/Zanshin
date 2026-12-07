@@ -59,6 +59,7 @@ use jj_lib::str_util::{StringExpression, StringMatcher};
 use jj_lib::transaction::Transaction;
 use jj_lib::view::View;
 
+use crate::commit_meta::{change_id_look, display_prefix_index};
 use crate::mutate::{be, cfg, rev, MutateError};
 use crate::revset::RevsetConfig;
 use crate::snapshot::VerbContext;
@@ -284,10 +285,16 @@ pub struct PushRef {
     pub before_change_id: Option<String>,
     /// The length of `before_change_id`'s shortest unique prefix (0 without one).
     pub before_change_prefix_len: u32,
+    /// The offset `jj log` prints after `before_change_id` (`/n`); `None` unless `before` is hidden
+    /// or divergent.
+    pub before_change_offset: Option<u32>,
     /// The change id of `after` (reverse hex); `None` with `after`.
     pub after_change_id: Option<String>,
     /// The length of `after_change_id`'s shortest unique prefix (0 without one).
     pub after_change_prefix_len: u32,
+    /// The offset `jj log` prints after `after_change_id` (`/n`); `None` unless `after` is hidden
+    /// or divergent.
+    pub after_change_offset: Option<u32>,
     /// The move in jj's words — "move forward|backward|sideways from <old> to <new>", "add to
     /// <new>", "delete from <old>" (12-hex ids, `cli/src/commands/git/push.rs:1090-1108` @
     /// v0.47.1); `None` for a conflicted ref.
@@ -358,6 +365,9 @@ pub struct UnsignedCommit {
     pub change_id: String,
     /// The length of the change id's shortest unique prefix.
     pub change_prefix_len: u32,
+    /// The offset `jj log` prints after the change id (`/n`); `None` unless the commit is hidden or
+    /// divergent.
+    pub change_offset: Option<u32>,
 }
 
 /// What a real push would sign, computed by the same function the real push signs from: the commits to push that `revsets.git-sign-on-push` names.
@@ -1953,17 +1963,17 @@ pub(crate) fn unsigned_commits(
     prefixes: &IdPrefixContext,
     commits: &[Commit],
 ) -> Result<Vec<UnsignedCommit>, MutateError> {
-    // A display aid, as in `render`: a broken `revsets.short-prefixes` falls back to whole-repo
-    // prefixes.
-    let index = pollster::block_on(prefixes.populate(repo)).unwrap_or_else(|_| IdPrefixIndex::empty());
+    let index = display_prefix_index(repo, prefixes);
     commits
         .iter()
         .map(|commit| {
-            let len = pollster::block_on(index.shortest_change_prefix_len(repo, commit.change_id())).map_err(be)?;
+            let (change_prefix_len, change_offset) =
+                change_id_look(repo, &index, (commit.id(), commit.change_id())).map_err(be)?;
             Ok(UnsignedCommit {
                 commit_id: commit.id().hex(),
                 change_id: commit.change_id().reverse_hex(),
-                change_prefix_len: u32::try_from(len).unwrap_or(u32::MAX),
+                change_prefix_len,
+                change_offset,
             })
         })
         .collect()
@@ -2130,19 +2140,16 @@ fn push_error(e: &GitPushError) -> PushFailure {
     }
 }
 
-/// The change id of commit `id` and the length of its shortest unique prefix (Story 11.22).
+/// The change id of commit `id`, the length of its shortest unique prefix and its shown offset.
 fn change_of(
     repo: &dyn jj_lib::repo::Repo,
     prefixes: &IdPrefixIndex<'_>,
     id: Option<&JjCommitId>,
-) -> Result<(Option<String>, u32), MutateError> {
-    let Some(id) = id else { return Ok((None, 0)) };
+) -> Result<(Option<String>, u32, Option<u32>), MutateError> {
+    let Some(id) = id else { return Ok((None, 0, None)) };
     let commit = repo.store().get_commit(id).map_err(be)?;
-    let len = pollster::block_on(prefixes.shortest_change_prefix_len(repo, commit.change_id())).map_err(be)?;
-    Ok((
-        Some(commit.change_id().reverse_hex()),
-        u32::try_from(len).unwrap_or(u32::MAX),
-    ))
+    let (prefix_len, offset) = change_id_look(repo, prefixes, (id, commit.change_id())).map_err(be)?;
+    Ok((Some(commit.change_id().reverse_hex()), prefix_len, offset))
 }
 
 /// A row rendered for the outcome; `action` in jj's words against `repo`'s index.
@@ -2172,8 +2179,9 @@ fn render_row(repo: &dyn jj_lib::repo::Repo, prefixes: &IdPrefixIndex<'_>, row: 
         (None, Some(new)) => (Some(format!("add to {}", short_hash(new))), Some(PushActionKind::Add)),
         (None, None) => (None, None),
     };
-    let (before_change_id, before_change_prefix_len) = change_of(repo, prefixes, before.as_ref())?;
-    let (after_change_id, after_change_prefix_len) = change_of(repo, prefixes, after.as_ref())?;
+    let (before_change_id, before_change_prefix_len, before_change_offset) =
+        change_of(repo, prefixes, before.as_ref())?;
+    let (after_change_id, after_change_prefix_len, after_change_offset) = change_of(repo, prefixes, after.as_ref())?;
     Ok(PushRef {
         kind: row.kind,
         name: row.name.as_str().to_owned(),
@@ -2181,8 +2189,10 @@ fn render_row(repo: &dyn jj_lib::repo::Repo, prefixes: &IdPrefixIndex<'_>, row: 
         after: after.as_ref().map(JjCommitId::hex),
         before_change_id,
         before_change_prefix_len,
+        before_change_offset,
         after_change_id,
         after_change_prefix_len,
+        after_change_offset,
         action,
         action_kind,
         path: row.path,
@@ -2203,9 +2213,7 @@ fn render(
     plans: Vec<RemotePlan>,
     results: &HashMap<RemoteNameBuf, Result<GitPushStats, String>>,
 ) -> Result<Vec<PushRemote>, MutateError> {
-    // A broken `revsets.short-prefixes` falls back to whole-repo prefixes here: the ids are a
-    // display aid, and the push's own text never depends on them.
-    let prefixes = pollster::block_on(prefixes.populate(repo)).unwrap_or_else(|_| IdPrefixIndex::empty());
+    let prefixes = display_prefix_index(repo, prefixes);
     plans
         .into_iter()
         .map(|plan| {

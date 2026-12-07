@@ -24,6 +24,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
@@ -33,14 +34,18 @@ import '../../helpers/shell_host.dart';
 
 /// Story 11.8's island and sheet in a floating shell over a fake port.
 class _Rig {
-  _Rig({ValueChanged<FakeRemoteSync>? configure, RemotePollSetting poll = RemotePollSetting.off}) {
+  _Rig({
+    ValueChanged<FakeRemoteSync>? configure,
+    RemotePollSetting poll = RemotePollSetting.off,
+    PushChangeTarget change = const (shown: ZsChangeId('@'), rev: '@'),
+  }) {
     configure?.call(sync);
     model = SyncModel(
       sync: sync,
       graph: graph,
       toasts: toasts,
       pollSetting: () => poll,
-      changeTarget: () => (id: 'ovknlmro', rev: '@'),
+      changeTarget: () => change,
     );
   }
 
@@ -112,9 +117,14 @@ class _PushWindowStandIn extends StatelessWidget {
 void main() {
   setUpIconRegistry();
 
-  Future<_Rig> open(WidgetTester tester, {ValueChanged<FakeRemoteSync>? configure}) async {
+  Future<_Rig> open(
+    WidgetTester tester, {
+    ValueChanged<FakeRemoteSync>? configure,
+    PushChangeTarget change = const (shown: ZsChangeId('@'), rev: '@'),
+  }) async {
     useShellWindow(tester);
     final rig = _Rig(
+      change: change,
       configure: (sync) {
         sync.pushAnswer = _bare;
         configure?.call(sync);
@@ -590,18 +600,83 @@ void main() {
       final Finder moveLine = find.text(line);
       expect(moveLine, findsOneWidget);
       final Text text = tester.widget<Text>(moveLine);
+      expect(
+        boldMarks(text.textSpan!),
+        'move forward from *qp*vuntsm aaaaaaaaaaaa to *ks*xypqwm bbbbbbbbbbbb',
+      );
       final List<TextSpan> spans = (text.textSpan! as TextSpan).children!.cast<TextSpan>();
       final ZsColors colors = ZsColors.of(tester.element(moveLine));
-      TextSpan span(String s) => spans.singleWhere((span) => span.text == s);
-      for (final prefix in <String>['qp', 'ks']) {
-        expect(span(prefix).style?.fontWeight, FontWeight.w600, reason: prefix);
-      }
       for (final commit in <String>['a' * 12, 'b' * 12]) {
-        expect(span(commit).style?.color, colors.textDim, reason: commit);
+        expect(spans.singleWhere((span) => span.text == commit).style?.color, colors.textDim, reason: commit);
       }
-      expect(spans.indexOf(span('qp')), lessThan(spans.indexOf(span('a' * 12))));
-      expect(spans.indexOf(span('ks')), lessThan(spans.indexOf(span('b' * 12))));
       rig.dispose();
+    });
+
+    testWidgets('a divergent commit shows its /n in the move, the skipped commits and the change row, which runs with '
+        'its commit id', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      const change = 'xsytzwlpqyyrxxymnunsotsyzwqylrpm';
+      final commit = '6f0da20758eb${'0' * 28}';
+      final _Rig rig = await open(
+        tester,
+        change: (shown: const ZsChangeId(change, prefix: 2, offset: 1), rev: commit),
+        configure: (sync) => sync
+          ..config = const PushConfig(signOnPushRevset: '~signed() & mine()')
+          ..pushAnswer = (request) => pushResult(
+            <String, List<PushRef>>{
+              'origin': <PushRef>[
+                pushRef(
+                  'main',
+                  before: 'a' * 40,
+                  after: 'b' * 40,
+                  beforeChangeId: change,
+                  afterChangeId: change,
+                  changePrefixLen: 2,
+                  beforeChangeOffset: 1,
+                  afterChangeOffset: 0,
+                ),
+              ],
+            },
+            created: <PushCreatedBookmark>[
+              if (request.changes.isNotEmpty) const PushCreatedBookmark(name: 'push-x', changeId: change),
+            ],
+            signPlan: PushSignPlan(
+              toSign: const <UnsignedCommit>[],
+              skipped: <UnsignedCommit>[
+                UnsignedCommit(commitId: commit, changeId: change, changePrefixLen: 2, changeOffset: 1),
+              ],
+            ),
+          ),
+      );
+      expect(
+        paintedMarks(tester),
+        containsAll(<String>[
+          'move forward from *xs*ytzwlp*/1* aaaaaaaaaaaa to *xs*ytzwlp*/0* bbbbbbbbbbbb',
+          '*xs*ytzwlp*/1* 6f0da20758eb',
+          'Push *xs*ytzwlp*/1* as a new bookmark',
+        ]),
+      );
+      expect(
+        tester.getSemantics(_id('push-change-check')).getSemanticsData().label,
+        'Push xsytzwlp/1 as a new bookmark',
+      );
+      await tester.tap(_id('push-change-check'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey<String>('push-command-text'))).data,
+        endsWith('--change xsytzwlp/1'),
+      );
+      expect(rig.model.pushSheet!.request.changes, <String>[commit]);
+      rig.model.pushSheet!.setName('mine');
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey<String>('push-command-text'))).data,
+        endsWith('--named mine=xsytzwlp/1'),
+      );
+      expect(rig.model.pushSheet!.request.named, <String>['mine=$commit']);
+      rig.dispose();
+      semantics.dispose();
     });
 
     testWidgets('the revsets.git-sign-on-push note explains signing in Git terms', (tester) async {
@@ -648,9 +723,9 @@ void main() {
       for (final (String change, String commit) in <(String, String)>[('q', 'c'), ('r', 'd'), ('s', 'e')]) {
         final Finder row = find.descendant(of: skipped, matching: find.text('${change * 8} ${commit * 12}'));
         expect(row, findsOneWidget, reason: change);
-        final List<TextSpan> spans = ((tester.widget<Text>(row).textSpan! as TextSpan).children!).cast<TextSpan>();
-        expect(spans.first.text, change * 2);
-        expect(spans.first.style?.fontWeight, FontWeight.w600);
+        final InlineSpan shown = tester.widget<Text>(row).textSpan!;
+        expect(boldMarks(shown), '*${change * 2}*${change * 6} ${commit * 12}');
+        final List<TextSpan> spans = ((shown as TextSpan).children!).cast<TextSpan>();
         expect(spans.last.text, commit * 12);
         expect(spans.last.style?.color, ZsColors.of(tester.element(row)).textDim);
       }
@@ -898,7 +973,7 @@ void main() {
       ],
     });
     String text(WidgetTester tester, String id) =>
-        tester.widget<Text>(find.descendant(of: _id(id), matching: find.byType(Text)).first).data!;
+        tester.widget<RichText>(find.descendant(of: _id(id), matching: find.byType(RichText)).first).text.toPlainText();
 
     /// The message and the command of [child]'s tooltip.
     (String, String?) tipOf(WidgetTester tester, Finder child) {
@@ -1146,6 +1221,28 @@ void main() {
       expect(find.text('Nothing changed.'), findsNothing);
       rig.dispose();
       semantics.dispose();
+    });
+
+    testWidgets('nothing to push names a divergent change with its /n, and the check of its row runs with the commit '
+        'id', (tester) async {
+      final commit = '6f0da20758eb${'0' * 28}';
+      final checked = <List<String>>[];
+      final _Rig rig = await open(
+        tester,
+        change: (shown: const ZsChangeId('xsytzwlpqyyrxxymnunsotsyzwqylrpm', prefix: 2, offset: 1), rev: commit),
+        configure: (sync) => sync.pushAnswer = (request) {
+          if (request.dryRun) {
+            checked.add(request.changes);
+          }
+          return pushResult(const <String, List<PushRef>>{});
+        },
+      );
+      expect(
+        paintedMarks(tester, of: _id('push-nothing')),
+        contains('Nothing to push. Tick a bookmark, or push *xs*ytzwlp*/1* as a new one.'),
+      );
+      expect(checked.expand((changes) => changes).toSet(), <String>{commit});
+      rig.dispose();
     });
 
     testWidgets('nothing to push with a change that cannot be pushed offers no change', (tester) async {

@@ -92,7 +92,7 @@ final class ConfigParseFailure {
     }
     final int start = _utf16At(draft, int.parse(span[1]!));
     final int end = math.max(start, _utf16At(draft, int.parse(span[2]!)));
-    final String before = draft.substring(0, start);
+    final String before = draft.substring(0, start); // change-id-ignore: a config file's text
     final int lineStart = before.lastIndexOf('\n') + 1;
     return ConfigParseFailure(
       message: context.substring(span.end),

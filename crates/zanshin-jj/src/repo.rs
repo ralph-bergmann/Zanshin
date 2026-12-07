@@ -882,7 +882,7 @@ impl Repo {
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn list_tags(&mut self) -> Result<Vec<crate::Tag>, crate::ViewError> {
         self.with_verb(cli_command::TAG_LIST, |repo, ctx| {
-            crate::view::list_tags(repo.workspace(), &ctx.config)
+            crate::view::list_tags(repo.workspace(), &ctx.config, &ctx.template_startup.id_prefix_context())
         })
     }
 
@@ -1457,7 +1457,14 @@ impl Repo {
     /// empty means no disambiguation (the full index), as in [`Repo::graph_topology`]. At most
     /// `limit + 1` entries are read; `truncated` says there were more. An ambiguous prefix is a
     /// resolution error; an unmatched one finds nothing. Like [`Repo::commit_contents`] it reads
-    /// through the Git directory on disk now (Story 9.45 closing run).
+    /// through the Git directory on disk now.
+    ///
+    /// With `since`, `expression` is evaluated at that earlier operation, and each commit it finds
+    /// is answered as `operation_id` has it: itself while it is visible there, else the visible
+    /// commit of the same change it was rewritten into, else itself, now hidden. Every entry names
+    /// the commit it stands for ([`crate::FoundChange::since_commit_id`]). A verb's caller names a
+    /// rewritten commit this way: its change id alone does not say which commit of a divergent
+    /// change it became.
     ///
     /// # Errors
     ///
@@ -1477,12 +1484,13 @@ impl Repo {
         expression: &str,
         limit: u64,
         short_prefixes: &str,
+        since: Option<&crate::OperationId>,
     ) -> Result<crate::FoundChanges, crate::Warned<crate::RevsetSearchError>> {
         self.follow_git_target().map_err(|reason| crate::Warned {
             value: crate::RevsetSearchError::Backend(reason),
             warnings: Vec::new(),
         })?;
-        crate::revset_search::find_changes(self, operation_id, expression, limit, short_prefixes)
+        crate::revset_search::find_changes(self, (operation_id, since), expression, limit, short_prefixes)
     }
 
     /// Streams the commits `revset` denotes through `visit`, one [`crate::Change`] per commit

@@ -42,7 +42,7 @@ const _covered = <String, String>{
   'WorkspaceTag': 'graph/card/states',
   'BookmarkChip': 'graph/card/states',
   'ChangeCard': 'graph/card/states',
-  'ChangeId': 'graph/card/states',
+  'ChangeId': 'controls/change-id/state-matrix',
   'DayLabel': 'graph/viewport/recording',
   'DayAxis': 'graph/viewport/recording',
   'Flag': 'graph/card/states',

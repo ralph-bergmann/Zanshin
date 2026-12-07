@@ -142,6 +142,8 @@ fn bookmarks_to_envelope(bookmarks: &[Bookmark], report: &crate::envelope::CallR
             ahead: None,
             behind: None,
             target_commit_id,
+            target_prefix_len: bm.target_prefix_len,
+            target_change_offset: crate::envelope::wire_offset(bm.target_offset),
         };
         if let BookmarkKind::Remote {
             remote_name,
@@ -236,6 +238,8 @@ mod tests {
             name: name.to_owned(),
             target: target.map(|t| zanshin_jj::ChangeId(t.to_owned())),
             target_commit_id: target.map(|t| zanshin_jj::CommitId(format!("{t}-commit"))),
+            target_prefix_len: if target.is_some() { 3 } else { 0 },
+            target_offset: target.map(|_| 1),
             conflicted: false,
             synced: false,
             kind,
@@ -285,6 +289,10 @@ mod tests {
             fbs_local.target_commit_id(),
             Some("zxqpvuts-commit"),
             "local target commit"
+        );
+        assert_eq!(
+            (fbs_local.target_prefix_len(), fbs_local.target_change_offset()),
+            (3, 1)
         );
         assert_eq!(fbs_local.kind(), fbs::BookmarkKind::Local, "local kind");
         assert_eq!(

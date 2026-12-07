@@ -11,6 +11,7 @@ import '../design/zs_motion.dart';
 import '../design/zs_type.dart';
 import '../icons/zanshin_icon.dart';
 import '../materials/zs_surface.dart';
+import 'zs_change_id.dart';
 import 'zs_control_text.dart';
 
 /// The chip that follows the pointer while a row is dragged (Story 11.15 item 8; DS
@@ -21,9 +22,8 @@ import 'zs_control_text.dart';
 /// `--accent-ring`), the [label] in `--fs-control` 500 `--text`, ellipsized; tilted −1.5° × `--motion`, so it is
 /// upright under Reduce motion. A [ZsDragGhostKind.project] leads with its 7 px status [dot] (none when null), a
 /// [ZsDragGhostKind.group] with the md folder in `--text-dim`. A [ZsDragGhostKind.change] (Story 10.10) leads with the
-/// `@` badge when [workingCopy], then [changeId] — its first [prefix] characters bold, max([prefix], 8) shown, one
-/// `Text.rich` — then the subject [label]; a [ZsDragGhostKind.bookmark] is the pill (`.is-bm`, overlays.css:48-50): 28
-/// high, padding 0 12 0 9, gap 6, the bookmark glyph in `--text-muted`, the name in 600 `--fs-md` mono. A
+/// `@` badge when [workingCopy], then [changeId], then the subject [label]; a [ZsDragGhostKind.bookmark] is the pill
+/// (`.is-bm`, overlays.css:48-50): 28 high, padding 0 12 0 9, gap 6, the bookmark glyph in `--text-muted`, the name in 600 `--fs-md` mono. A
 /// [ZsDragGhostKind.diff] (Story 10.27; DragGhost.jsx:28-35, overlays.css:60-63, content.css:9-12) has gap 9: the 17 px
 /// [status] box (radius 4, 700 10 px mono; `M`/`R` on `--accent-soft` in `--accent`, `A`/`C` on `--add-bg` in `--add`,
 /// `D` on `--rem-bg` in `--rem`) when set, the [label] (`--fs-md` mono when [status] is set), then `+[added]
@@ -48,7 +48,6 @@ class ZsDragGhost extends StatelessWidget {
     this.command,
     this.warning,
     this.changeId,
-    this.prefix = 0,
     this.workingCopy = false,
     this.status,
     this.added = 0,
@@ -105,11 +104,8 @@ class ZsDragGhost extends StatelessWidget {
   /// backwards bookmark move). Hidden with the words.
   final String? warning;
 
-  /// A change's full id ([ZsDragGhostKind.change]).
-  final String? changeId;
-
-  /// jj's shortest unique prefix length of [changeId].
-  final int prefix;
+  /// A change's id ([ZsDragGhostKind.change]).
+  final ZsChangeId? changeId;
 
   /// Whether the change is the working copy: the `@` badge leads.
   final bool workingCopy;
@@ -218,7 +214,7 @@ class _GhostChipRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ZsDragGhostKind kind = ghost.kind;
     final Color? dot = ghost.dot;
-    final String? changeId = ghost.changeId;
+    final ZsChangeId? changeId = ghost.changeId;
     final bookmark = kind == ZsDragGhostKind.bookmark;
     final diff = kind == ZsDragGhostKind.diff;
     final String? status = diff ? ghost.status : null;
@@ -239,7 +235,7 @@ class _GhostChipRow extends StatelessWidget {
           ),
         if (kind == ZsDragGhostKind.change && ghost.workingCopy) _AtBadge(colors: colors, radius: metrics.radiusXs),
         if (kind == ZsDragGhostKind.change && changeId != null)
-          _ChangeId(colors: colors, id: changeId, prefix: ghost.prefix),
+          ZsChangeIdText(changeId, style: zsMono(ZsType.fsId, height: 1.2).copyWith(color: colors.textFaint)),
         if (status != null) _FileStatus(colors: colors, status: status),
         Flexible(
           child: Text(
@@ -380,36 +376,6 @@ class _DiffStat extends StatelessWidget {
         Text('+$added', style: style.copyWith(color: colors.add)), // l10n-ignore: a line count
         Text('−$removed', style: style.copyWith(color: colors.rem)), // l10n-ignore: a line count
       ],
-    );
-  }
-}
-
-/// The id as menus and the card show it: the prefix bold, max(prefix, 8) characters, one `Text.rich`.
-class _ChangeId extends StatelessWidget {
-  const _ChangeId({required this.colors, required this.id, required this.prefix});
-
-  final ZsColors colors;
-  final String id;
-  final int prefix;
-
-  @override
-  Widget build(BuildContext context) {
-    final int bold = prefix.clamp(0, id.length);
-    final int shown = math.max(bold, 8).clamp(0, id.length);
-    final TextStyle style = zsMono(ZsType.fsId, height: 1.2).copyWith(color: colors.textFaint);
-    return Text.rich(
-      TextSpan(
-        style: style,
-        children: <InlineSpan>[
-          TextSpan(
-            text: id.substring(0, bold),
-            style: style.copyWith(fontWeight: FontWeight.w600, color: colors.text),
-          ),
-          TextSpan(text: id.substring(bold, shown)),
-        ],
-      ),
-      maxLines: 1,
-      softWrap: false,
     );
   }
 }

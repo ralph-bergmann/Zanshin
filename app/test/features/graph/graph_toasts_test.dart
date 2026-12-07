@@ -15,6 +15,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_undo_timeline.dart' show testOperation;
 import '../../helpers/icon_registry.dart';
@@ -31,6 +32,7 @@ const _c = 'kxqpsytnzzkkkkkkkkkkkkkkkkkkkkkk';
 // A divergent change's card and a hidden commit's card, keyed by their commit ids.
 const _d = 'd0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0';
 const _h = 'e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0';
+const _dChange = 'nnnnnnnnzzkkkkkkkkkkkkkkkkkkkkkk';
 
 void main() {
   setUpIconRegistry();
@@ -113,10 +115,9 @@ void main() {
     expect(undo.tooltip, 'Takes back the last operation.');
     expect(undo.cmd, 'jj undo');
     expect(undo.tooltip, isNot(contains(undo.label)));
+    expect(boldMarks(shown(tester)!.message), 'Abandoned *ovk*nlmro');
     final TextSpan bold = leaves(tester).firstWhere((span) => span.text == 'ovk');
-    expect(bold.style?.fontWeight, FontWeight.w600);
     expect(bold.style?.fontFamily, ZsType.monoFamily);
-    expect(leaves(tester).map((span) => span.text), contains('nlmro'));
   });
 
   toastTest('dispose hides its own toast (its Undo names the disposed model), never a later one', (tester) async {
@@ -137,10 +138,9 @@ void main() {
     expect(toasts.current, same(other));
   });
 
-  toastTest('a prefix longer than 8 shows in full; an id the layout lacks takes prefix 2', (tester) async {
+  toastTest('a prefix longer than 8 shows in full; of an id the layout lacks nothing is bold', (tester) async {
     await run(tester, const GraphAbandon(<String>[_b, 'zzzzzzzzzzzz']));
-    expect(text(tester), 'Abandoned vruxwmqvz and zzzzzzzz');
-    expect(leaves(tester).map((span) => span.text), containsAll(<String>['vruxwmqvz', 'zz', 'zzzzzz']));
+    expect(boldMarks(shown(tester)!.message), 'Abandoned *vruxwmqvz* and zzzzzzzz');
   });
 
   toastTest('several: a localized list', (tester) async {
@@ -185,21 +185,166 @@ void main() {
     expect(buttons(tester), <String>['Undo']);
   });
 
-  toastTest('the divergent and the hidden card (keyed by commit id) read as 12 hex; a squash -r of the hidden one, '
-      'whose parent sits behind an indirect edge, goes "into its parent"', (tester) async {
+  toastTest('the divergent and the hidden card (keyed by commit id) read as their change id with /n; a squash -r of '
+      'the hidden one, whose parent sits behind an indirect edge, goes "into its parent"', (tester) async {
     await tester.runAsync(model.reloaded);
     expect(model.layout?.indexOfKey(_h), isNotNull);
     await run(tester, const GraphSquash(revision: _d));
-    expect(text(tester), 'Squashed d0d0d0d0d0d0 into kxqpsytn', reason: "the divergent card's parent edge is direct");
+    expect(
+      boldMarks(shown(tester)!.message),
+      'Squashed *nn*nnnnnn*/1* into *kx*qpsytn',
+      reason: "the divergent card's parent edge is direct",
+    );
     await run(tester, const GraphSquash(revision: _h));
-    expect(text(tester), 'Squashed e0e0e0e0e0e0 into its parent');
+    expect(boldMarks(shown(tester)!.message), 'Squashed *qq*qqqqqq*/2* into its parent');
     await run(tester, const GraphRebase(source: <String>[_h], onto: <String>[_d]));
-    expect(text(tester), 'Moved e0e0e0e0e0e0 onto d0d0d0d0d0d0');
+    expect(boldMarks(shown(tester)!.message), 'Moved *qq*qqqqqq*/2* onto *nn*nnnnnn*/1*');
     expect(buttons(tester), <String>['Undo']);
   });
 
+  group('a toast names a commit as it is after the verb:', () {
+    /// The rig with a layout at a known operation, which [GraphViewModel] asks jj about after a verb.
+    Future<void> at(WidgetTester tester, List<FoundChange> commits) async {
+      source
+        ..respond = ((_) => _layout(operationId: 'before'))
+        ..commits = commits;
+      await tester.runAsync(model.reloaded);
+      await tester.pump();
+      expect(model.layout?.operationId, 'before');
+    }
+
+    const moved = FoundChange(
+      commitId: 'd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1',
+      sinceCommitId: _d,
+      changeId: _dChange,
+      commitPrefixLen: 1,
+      changePrefixLen: 3,
+      changeOffset: 0,
+    );
+
+    toastTest('the offset the verb moved, in one read of the verb\'s operation', (tester) async {
+      await at(tester, const <FoundChange>[moved]);
+      await run(tester, const GraphRebase(source: <String>[_d], onto: <String>[_c]));
+      expect(boldMarks(shown(tester)!.message), 'Moved *nnn*nnnnn*/0* onto *kx*qpsytn');
+      final ({String operationId, String expression, String? since}) read = source.finds.single;
+      expect((read.operationId, read.since), (actions.head, 'before'));
+    });
+
+    toastTest('a read jj refuses leaves the success, with what the layout knew', (tester) async {
+      await at(tester, const <FoundChange>[moved]);
+      for (final failure in <Object>[
+        const ZanshinFfiException('jj.io_error', 'disk full'),
+        RepoHandleClosedError(),
+      ]) {
+        source.findFailure = failure;
+        await run(tester, const GraphRebase(source: <String>[_d], onto: <String>[_c]));
+        expect(boldMarks(shown(tester)!.message), 'Moved *nn*nnnnnn*/1* onto *kx*qpsytn');
+        expect(buttons(tester), <String>['Undo']);
+        expect(model.actionsEnabled, isTrue);
+      }
+    });
+
+    toastTest('an abandoned commit keeps its name from before, also once the graph lacks its card', (tester) async {
+      await at(tester, const <FoundChange>[moved]);
+      source.respond = (_) => handLayout(const <(String, int, int)>[(_c, 0, 0)], operationId: 'after');
+      await run(tester, const GraphAbandon(<String>[_d, _a]));
+      await tester.runAsync(model.reloaded);
+      await tester.pump();
+      expect(model.layout?.indexOfKey(_d), isNull);
+      expect(boldMarks(shown(tester)!.message), 'Abandoned *nn*nnnnnn*/1* and *ovk*nlmro');
+      expect(source.finds, isEmpty);
+    });
+
+    toastTest('of the targets the ones jj abandoned, when it skipped hidden ones', (tester) async {
+      await at(tester, const <FoundChange>[]);
+      actions
+        ..abandoned = const <String>[_dChange]
+        ..skippedHidden = 1;
+      await run(tester, const GraphAbandon(<String>[_d, _h]));
+      expect(boldMarks(shown(tester)!.message), endsWith('Abandoned *nn*nnnnnn*/1*'));
+    });
+
+    toastTest('a squashed source that jj abandoned keeps its name too, not the /n of a hidden commit', (tester) async {
+      await at(tester, const <FoundChange>[
+        FoundChange(commitId: 'c$_a', changeId: _a, commitPrefixLen: 1, changePrefixLen: 3, changeOffset: 0),
+      ]);
+      actions.abandoned = const <String>[_a];
+      await run(tester, const GraphSquash(from: <String>[_a], into: _c));
+      expect(boldMarks(shown(tester)!.message), 'Squashed *ovk*nlmro into *kx*qpsytn');
+    });
+
+    toastTest('the change a revert made, which no layout has yet', (tester) async {
+      const inverse = 'ttttttttzzkkkkkkkkkkkkkkkkkkkkkk';
+      await at(tester, const <FoundChange>[
+        FoundChange(commitId: 'ct', changeId: inverse, commitPrefixLen: 1, changePrefixLen: 2),
+      ]);
+      actions.born = const <String>[inverse];
+      await run(tester, const GraphRevert(_b));
+      expect(boldMarks(shown(tester)!.message), 'Reverted *vruxwmqvz* — *tt*tttttt undoes it');
+    });
+
+    toastTest('an absorb\'s emptied source too, which jj\'s answer does not list as abandoned', (tester) async {
+      await at(tester, const <FoundChange>[
+        FoundChange(commitId: 'c$_a', changeId: _a, commitPrefixLen: 1, changePrefixLen: 3, changeOffset: 0),
+      ]);
+      actions.absorbedInto = const <String>[_c];
+      await run(tester, const GraphAbsorb(_a));
+      expect(boldMarks(shown(tester)!.message), 'Absorbed *ovk*nlmro into 1 change');
+    });
+
+    toastTest('the divergent @ a verb ran on as `@`', (tester) async {
+      source
+        ..respond = ((_) => handLayout(
+          const <(String, int, int)>[(_d, 1, 0), (_c, 0, 0)],
+          edges: const <(int, int)>[(0, 1)],
+          workingCopy: 0,
+          changeIds: const <String>[_dChange, _c],
+          flags: const <int>[RecordedGraphLayout.flagDivergent, 0],
+          offsets: const <int?>[1, null],
+          prefixLengths: const <int>[2, 2],
+          operationId: 'before',
+        ))
+        ..commits = const <FoundChange>[moved];
+      model.reload();
+      await tester.runAsync(model.reloaded);
+      await run(tester, const GraphRebase(source: <String>['@'], onto: <String>[_c]));
+      expect(boldMarks(shown(tester)!.message), 'Moved *nnn*nnnnn*/0* onto *kx*qpsytn');
+    });
+
+    toastTest('verbs whose toast names no change read only a /n that may move, for the menu\'s Undo', (tester) async {
+      await at(tester, const <FoundChange>[moved]);
+      await run(tester, const GraphNew(parents: <String>[_a]));
+      await run(tester, const GraphEdit(_a));
+      await run(tester, const GraphDescribe(_a, 'x'));
+      await run(tester, const GraphBookmarkDelete(<String>['main']));
+      expect(source.finds, isEmpty);
+      for (final action in const <GraphAction>[
+        GraphNew(parents: <String>[_d]),
+        GraphEdit(_d),
+        GraphDescribe(_d, 'x'),
+      ]) {
+        await run(tester, action);
+        expect(model.undoable?.nameOf(_d)?.short(), 'nnnnnnnn/0', reason: action.command);
+      }
+    });
+
+    toastTest('Undo and Redo show a commit id in the command as its change id with /n', (tester) async {
+      await at(tester, const <FoundChange>[
+        FoundChange(commitId: _d, changeId: _dChange, commitPrefixLen: 1, changePrefixLen: 2, changeOffset: 3),
+      ]);
+      await run(tester, const GraphAbandon(<String>[_d]));
+      await tester.runAsync(model.undoLast);
+      await tester.pump();
+      expect(text(tester), 'Undid jj abandon nnnnnnnn/3');
+      await tester.runAsync(model.redoLast);
+      await tester.pump();
+      expect(text(tester), 'Redid jj abandon nnnnnnnn/3');
+      expect(source.finds.map((read) => read.since), <String?>[null, null]);
+    });
+  });
+
   toastTest(
-    'a commit-id key shows 12 hex digits, in the verb and in its Undo and Redo; a full change id its graph id',
+    'a commit id jj does not find stays 12 digits, in the verb and in its Undo and Redo; a full change id its graph id',
     (
       tester,
     ) async {
@@ -279,7 +424,7 @@ void main() {
     expect(buttons(tester), <String>['Undo']);
   });
 
-  toastTest('a verb run as `@` from a divergent @ (keyed by its commit id) names that card by its short commit id', (
+  toastTest('a verb run as `@` from a divergent @ (keyed by its commit id) names that card by its change id and /n', (
     tester,
   ) async {
     const wcKey = '0123456789abcdef0123456789abcdef01234567';
@@ -288,15 +433,21 @@ void main() {
       edges: <(int, int)>[(0, 1), (1, 2)],
       workingCopy: 0,
       changeIds: const <String>[_a, _b, _c],
+      flags: const <int>[RecordedGraphLayout.flagDivergent, 0, 0],
+      offsets: const <int?>[1, null, null],
+      prefixLengths: const <int>[3, 9, 2],
       operationId: 'op1',
     );
     await run(tester, const GraphAbandon(<String>[_c]));
     await tester.runAsync(model.reloaded);
     await tester.pump();
     await run(tester, const GraphAbandon(<String>['@']));
-    expect(text(tester), 'Abandoned 0123456789ab');
+    expect(boldMarks(shown(tester)!.message), 'Abandoned *ovk*nlmro*/1*');
     await run(tester, const GraphBookmarkMove(<String>['main'], to: '@'));
-    expect(text(tester), 'Moved main to 0123456789ab', reason: 'Move existing here… on that card sends `@`');
+    expect(text(tester), 'Moved main to ovknlmro/1', reason: 'Move existing here… on that card sends `@`');
+    actions.at = _a;
+    await run(tester, const GraphBookmarkCreate(<String>['main']));
+    expect(text(tester), 'Created main on ovknlmro/1', reason: 'without a revision jj takes @');
   });
 
   toastTest('track / untrack: "Started tracking ‹name@remote›", "Stopped tracking ‹…›", with Undo', (tester) async {
@@ -1241,7 +1392,8 @@ RecordedGraphLayout _layout({String? operationId, Set<int> indirect = const <int
   workingCopy: 0,
   flags: const <int>[0, 0, 0, RecordedGraphLayout.flagDivergent, RecordedGraphLayout.flagHidden],
   prefixLengths: <int>[3, 9, 2, 2, 2],
+  offsets: const <int?>[null, null, null, 1, 2],
   commitIds: const <String>['c$_a', 'c$_b', 'c$_c', _d, _h],
-  changeIds: const <String>[_a, _b, _c, 'nnnnnnnnzzkkkkkkkkkkkkkkkkkkkkkk', 'qqqqqqqqzzkkkkkkkkkkkkkkkkkkkkkk'],
+  changeIds: const <String>[_a, _b, _c, _dChange, 'qqqqqqqqzzkkkkkkkkkkkkkkkkkkkkkk'],
   operationId: operationId,
 );

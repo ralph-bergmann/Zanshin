@@ -83,11 +83,11 @@ class AppMenuModel extends ChangeNotifier {
     _graphChanged();
   }
 
-  /// "‹verb› ‹target›" of [action], for Undo and Redo.
+  /// "‹verb› ‹target›" of [action], for Undo and Redo; [outcome], what it did, names the cards the graph lacks since.
   // WHY: exhaustive switch over a sealed type: one case per subtype keeps the compile-time check.
   // ignore: extra_lints/avoid_long_functions, extra_lints/avoid_high_cyclomatic_complexity
-  static String actionName(AppLocalizations s, GraphViewModel model, GraphAction action) {
-    String name(String id) => targetName(model, id);
+  static String actionName(AppLocalizations s, GraphViewModel model, GraphAction action, {GraphOutcome? outcome}) {
+    String name(String key) => targetName(model, key, outcome: outcome).short();
     String names(List<String> ids) => ids.map(name).join(', ');
     return switch (action) {
       GraphAbandon(:final List<String> ids) => s.menuAbandonTarget(names(ids)),
@@ -140,7 +140,7 @@ class AppMenuModel extends ChangeNotifier {
       GraphUndo() ||
       GraphRedo() ||
       GraphLoggedOperation() ||
-      GraphOpRestore() => _refOrOperationName(s, model, action),
+      GraphOpRestore() => _refOrOperationName(s, model, action, outcome),
     };
   }
 
@@ -178,7 +178,12 @@ class AppMenuModel extends ChangeNotifier {
   }
 
   /// [actionName] of the bookmark, tag and operation actions; the change verbs never reach here.
-  static String _refOrOperationName(AppLocalizations s, GraphViewModel model, GraphAction action) => switch (action) {
+  static String _refOrOperationName(
+    AppLocalizations s,
+    GraphViewModel model,
+    GraphAction action,
+    GraphOutcome? outcome,
+  ) => switch (action) {
     GraphBookmarkCreate(:final List<String> names) => s.menuBookmarkCreate(names.join(', ')),
     GraphBookmarkDelete(:final List<String> names) => s.menuBookmarkDelete(names.join(', ')),
     GraphBookmarkMove(:final List<String> names) => s.menuBookmarkMove(names.join(', ')),
@@ -198,7 +203,7 @@ class AppMenuModel extends ChangeNotifier {
     GraphTagUntrack(:final String name, :final String remote) => s.menuTagUntrack(
       '$name@$remote', // l10n-ignore: symbol
     ),
-    GraphUndo(:final GraphAction of) || GraphRedo(:final GraphAction of) => actionName(s, model, of),
+    GraphUndo(:final GraphAction of) || GraphRedo(:final GraphAction of) => actionName(s, model, of, outcome: outcome),
     GraphLoggedOperation(:final String command) => command,
     GraphOpRestore(:final String operation) => s.menuRestoreOperation(operation),
     // actionName sends only the ref and operation verbs here.
@@ -274,7 +279,7 @@ class AppMenuModel extends ChangeNotifier {
         PlatformMenuItem(
           label: text != null || undoable == null
               ? s.menuUndoPlain
-              : s.menuUndo(actionName(s, model!, undoable.action)),
+              : s.menuUndo(actionName(s, model!, undoable.action, outcome: undoable)),
           shortcut: const SingleActivator(LogicalKeyboardKey.keyZ, meta: true),
           onSelected: text != null
               ? () => Actions.maybeInvoke(text, const UndoTextIntent(SelectionChangedCause.keyboard))
@@ -285,7 +290,7 @@ class AppMenuModel extends ChangeNotifier {
         PlatformMenuItem(
           label: text != null || redoable == null
               ? s.menuRedoPlain
-              : s.menuRedo(actionName(s, model!, redoable.action)),
+              : s.menuRedo(actionName(s, model!, redoable.action, outcome: redoable)),
           shortcut: const SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true),
           onSelected: text != null
               ? () => Actions.maybeInvoke(text, const RedoTextIntent(SelectionChangedCause.keyboard))
@@ -613,7 +618,7 @@ class AppMenuModel extends ChangeNotifier {
       target: target,
       atNode: atNode,
       targetIsAt: target != null && atNode != null && layout!.keyOf(atNode) == target,
-      named: target == null ? null : targetName(model!, target),
+      named: target == null ? null : targetName(model!, target).short(),
       // Undo and Redo: Zanshin's own operation, unless a text field has focus.
       undoable: model != null && model.hasActions ? model.undoable : null,
       redoable: model != null && model.hasActions ? model.redoable : null,

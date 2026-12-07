@@ -53,6 +53,7 @@ final controlsFolder = WidgetbookFolder(
     _family('Skeleton', _skeletonMatrix, _skeletonInteractive),
     _family('Presence', _presenceMatrix, _presenceInteractive),
     _family('Kbd', _kbdMatrix, _kbdInteractive),
+    _family('Change id', _changeIdMatrix, _changeIdInteractive),
   ],
 );
 
@@ -2198,4 +2199,24 @@ Widget _kbdMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 Widget _kbdInteractive(BuildContext context) {
   final String label = context.knobs.string(label: 'key', initialValue: '⌘K');
   return _Live(ZsKbd(label, identifier: 'kbd'));
+}
+
+// ---- Change id ----
+
+const _changeId = 'xsytzwlpqyyrxxymnunsotsyzwqylrpm';
+
+Widget _changeIdMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
+  for (final (String variant, ZsChangeId id) in const <(String, ZsChangeId)>[
+    ('plain', ZsChangeId(_changeId, prefix: 2)),
+    ('divergent or hidden', ZsChangeId(_changeId, prefix: 2, offset: 1)),
+    ('prefix longer than 8', ZsChangeId(_changeId, prefix: 10, offset: 0)),
+    ('prefix unknown', ZsChangeId(_changeId, offset: 1)),
+  ])
+    MatrixRow('Change id', variant, const <MatrixState>[MatrixState.rest], (cell) => ZsChangeIdText(id)),
+]);
+
+Widget _changeIdInteractive(BuildContext context) {
+  final int prefix = context.knobs.int.slider(label: 'prefix', initialValue: 2, max: 12);
+  final bool offset = context.knobs.boolean(label: 'divergent or hidden', initialValue: true);
+  return _Live(ZsChangeIdText(ZsChangeId(_changeId, prefix: prefix, offset: offset ? 1 : null)));
 }

@@ -400,10 +400,6 @@ class _StackRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final String changeId = data.changeId;
-    final int idLength = changeId.length;
-    final int prefix = data.prefixLength.clamp(0, idLength);
-    final int shown = math.max(prefix, 8).clamp(0, idLength);
     final GraphCommitContent? content = data.content;
     final bool noDescription = content != null && content.subject.isEmpty;
     final TextStyle text = ZsType.control.copyWith(fontSize: ZsType.fsMd, color: colors.text);
@@ -413,7 +409,7 @@ class _StackRow extends StatelessWidget {
       child: Row(
         spacing: 10,
         children: <Widget>[
-          _StackRowId(data: data, prefix: prefix, shown: shown),
+          ZsChangeIdText(data.id),
           Expanded(
             child: content == null
                 ? const SizedBox.shrink()
@@ -429,38 +425,6 @@ class _StackRow extends StatelessWidget {
               graphRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: data.utcOffsetMinutes),
               style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textFaint),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A member row's change id: the bold unique prefix, the rest up to [shown] and the offset.
-class _StackRowId extends StatelessWidget {
-  const _StackRowId({required this.data, required this.prefix, required this.shown});
-
-  final GraphCardData data;
-  final int prefix;
-  final int shown;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final String changeId = data.changeId;
-    return Text.rich(
-      TextSpan(
-        style: ZsType.id.copyWith(color: colors.textFaint),
-        children: <InlineSpan>[
-          TextSpan(
-            text: changeId.substring(0, prefix),
-            style: ZsType.id.copyWith(
-              fontWeight: FontWeight.w700,
-              fontVariations: const <FontVariation>[FontVariation.weight(700)],
-              color: colors.text,
-            ),
-          ),
-          TextSpan(text: changeId.substring(prefix, shown)),
-          if (data.changeOffset != null) TextSpan(text: '/${data.changeOffset}'),
         ],
       ),
     );

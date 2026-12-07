@@ -1806,21 +1806,48 @@ the request, the operation (`jj.invalid_input`, `jj.operation_not_found`), the c
 (`jj.config_error`) or the backend (`jj.jj_lib_error`).
 
 **`zanshin_find_changes`** — `FindChangesRequest { kind: FindChanges, operation_id, expression,
-limit, short_prefixes }`, all strings required. `short_prefixes` is a pass-through: its index
+limit, short_prefixes, since }`, all strings but `since` required. `short_prefixes` is a pass-through: its index
 disambiguates the expression's symbols AND gives the prefix lengths; empty disables
 disambiguation (the full index), as in `zanshin_graph_topology`. It reads at most `limit + 1`
 commits in the revset's iteration order (`jj log --no-graph`'s) and answers `FoundChanges {
-entries: [FoundChange { commit_id, change_id, commit_prefix_len, change_prefix_len }], truncated
-}`. An ambiguous prefix refuses `jj.revset_resolution_error` (``Change ID prefix `k` is
-ambiguous``); an unmatched one finds nothing. A bad `short_prefixes` or `expression` refuses
-`jj.revset_parse_error`.
+entries: [FoundChange { commit_id, change_id, commit_prefix_len, change_prefix_len, change_offset,
+since_commit_id }], truncated }`. An ambiguous prefix refuses `jj.revset_resolution_error`
+(``Change ID prefix `k` is ambiguous``); an unmatched one finds nothing. A bad `short_prefixes` or
+`expression` refuses `jj.revset_parse_error`.
+
+`since` is the FULL hex id of an earlier operation; ABSENT is the read above, where
+`since_commit_id` equals `commit_id`. With it, `expression` is evaluated at `since`, and each commit
+found is answered as `operation_id` has it: itself while it is visible there, else the visible commit
+of the same change it was rewritten into (the rewrites of every operation in between count), else
+itself, now hidden. `since_commit_id` names the commit found at `since`. A verb's caller reads with
+it what became of the commits it named. `since` refuses as `operation_id` does (`jj.invalid_input`,
+`jj.operation_not_found`).
 
 **Dart worker integration:** `RevsetCountsCommand` / `FindChangesCommand` →
 `zanshinRevsetCounts` / `zanshinFindChanges` (`lib/src/ffi/revset_search.dart`) →
 `RepoHandle.revsetCounts(operationId, expressions, cap:)` (a `WarnedList<RevsetCount>`, each
 `RevsetCount { n, capped, error }` with `error` a `ZanshinFfiException?`) and
-`RepoHandle.findChanges(operationId, expression, limit:, shortPrefixes:)` (`FoundChanges {
+`RepoHandle.findChanges(operationId, expression, limit:, shortPrefixes:, since:)` (`FoundChanges {
 entries, truncated, warnings }`). Interior-NUL guards run on the calling side (`ArgumentError`).
+
+## Prefix length and offset of a change id
+
+A payload whose change id the app shows also carries what `jj log` prints it with
+(`format_short_change_id_with_change_offset`, `cli/src/config/templates.toml` @ v0.48.0): the length
+of its shortest unique prefix (`uint`, 0 = unknown or no id) and its offset, the `/n` of a divergent
+or hidden commit (`int`, -1 = none; 0 is the change's newest commit, and flatc's Dart has no optional
+scalars). In Dart an offset is `int?`.
+
+| Table | Prefix length | Offset |
+|-------|---------------|--------|
+| `Change` | `change_prefix_len` | `change_offset` |
+| `Change`, per parent in the order of `parents` | `parent_prefix_lens` | `parent_offsets` |
+| `Bookmark`, `Tag` | `target_prefix_len` | `target_change_offset` |
+| `FoundChange`, `UnsignedCommit` | `change_prefix_len` | `change_offset` |
+| `PushRef` | `before_change_prefix_len`, `after_change_prefix_len` | `before_change_offset`, `after_change_offset` |
+
+`GraphTopology.change_offset` differs: it is jj-lib's raw offset and is also set for an ordinary
+commit, so its reader applies the divergent-or-hidden rule with the node's flags.
 
 ## `Bookmarks` payload and `zanshin_bookmarks` (Stories 9.29 and 9.19)
 
@@ -1852,6 +1879,7 @@ An exact name with neither a local nor a remote bookmark warns `jj.bookmark_name
 |-------|------|---------|
 | `target` | all | Change id (reverse-hex) of the target's first present add; ABSENT (null-for-absence) when the target is absent. |
 | `target_commit_id` | all | Full commit hex of the same first present add; ABSENT exactly when `target` is. For a divergent change it names the one commit the ref points at, where `target` names them all. |
+| `target_prefix_len` / `target_change_offset` | all | Prefix length and offset of `target` (§ Prefix length and offset of a change id); 0 and -1 without one. |
 | `conflicted` | all | The target is an unresolved conflict (`!RefTarget::is_resolved`). |
 | `synced` | all | `Local`: every TRACKED remote ref points where the local does (true with none). `Remote`: tracked AND pointing where the local does; untracked → false. |
 | `remote_name` | `Remote` | The remote, never fabricated (absent on a `Remote` row is corruption → `ffi.unknown` in Dart). |
@@ -1899,8 +1927,8 @@ payload above — a `Local` row when the local target is present or the name has
 (`target` ABSENT for the CLI's deleted row), a `Remote` row for every tracked and every untracked
 remote ref — in the same order, sorted by `ui.tag-list-sort-keys` (default `["name"]`; malformed →
 `jj.config_error`). The `git` rows are dropped after collecting, so a local row's `synced` still sees
-the `git` ref. Each `Tag` table carries `name`, `target`, `target_commit_id`, `kind`, `conflicted`
-and `synced` as a `Bookmark` row does, and on a `Remote` row `remote_name` and `tracked`; there are no ahead/behind
+the `git` ref. Each `Tag` table carries `name`, `target`, `target_commit_id`,
+`target_prefix_len`, `target_change_offset`, `kind`, `conflicted` and `synced` as a `Bookmark` row does, and on a `Remote` row `remote_name` and `tracked`; there are no ahead/behind
 distances. Dart: `Tag.target` and `Tag.targetCommitId` are `String?`, `tracked` sits on `RemoteTag`
 (`packages/zanshin_core/lib/src/ffi/tag.dart`).
 
@@ -1931,8 +1959,8 @@ DECODED, `revision` absent = `tag set`'s `-r` default `@`) returns `UnsignedComm
 bookmark (jj's `git` pseudo-remote counts as none, as in jj's revsets), that
 `revsets.git-sign-on-push` names, so a later push would skip signing them. jj-lib decides: its
 immutable set on an uncommitted transaction with the tag set, minus the immutable set at head.
-`UnsignedCommit` is `commit_id` (full hex), `change_id` (reverse hex) and `change_prefix_len`
-(shortest unique prefix).
+`UnsignedCommit` is `commit_id` (full hex), `change_id` (reverse hex), `change_prefix_len`
+(shortest unique prefix) and `change_offset`.
 
 The name check and the effective `revsets.git-sign-on-push` come BEFORE the snapshot: an empty or
 absent `name` is `jj.invalid_input`, a revset that is not a string is `jj.config_error`, one that does
@@ -2333,7 +2361,7 @@ envelope:
 | Field | Meaning |
 |-------|---------|
 | `remotes` | `PushRemote` per matched remote, sorted: `name`, `refs`, `already_matches` (explicit refs already where the push would put them — the CLI's "Bookmark N@R already matches N"), `finished` (the push to it ran), `error` (the CLI's `GitPushError` text that stopped the push there). |
-| `PushRef` | `kind` (`Bookmark`/`Tag`), `name`, `before` / `after` (full hex, ABSENT when absent there, or for a ref refused as conflicted or untracked), `action` (jj's words: "move forward/backward/sideways from <old> to <new>", "add to <new>", "delete from <old>"), `path` (`Push`, `Skip` — the mode refused it and warned —, `Abort` — an explicit ref refused, dry run only), `refusal` / `explicit_refusal` (`PushRefusal { message, hint, kind }` verbatim; the second is what `-b`/`-t` would get — ABSENT = tickable), `rejection` (`PushCommitRejection { commit_id, reasons, message, hints, reason_kinds, working_copy }`), `status` (`NotReached`, `Pushed`, `LeaseRejected`, `RemoteRejected`) and `status_reason`. Story 11.22 appends `before_change_id` / `after_change_id` (reverse hex, ABSENT with `before` / `after`) and `before_change_prefix_len` / `after_change_prefix_len` (shortest unique prefix, 0 without an id). |
+| `PushRef` | `kind` (`Bookmark`/`Tag`), `name`, `before` / `after` (full hex, ABSENT when absent there, or for a ref refused as conflicted or untracked), `action` (jj's words: "move forward/backward/sideways from <old> to <new>", "add to <new>", "delete from <old>"), `path` (`Push`, `Skip` — the mode refused it and warned —, `Abort` — an explicit ref refused, dry run only), `refusal` / `explicit_refusal` (`PushRefusal { message, hint, kind }` verbatim; the second is what `-b`/`-t` would get — ABSENT = tickable), `rejection` (`PushCommitRejection { commit_id, reasons, message, hints, reason_kinds, working_copy }`), `status` (`NotReached`, `Pushed`, `LeaseRejected`, `RemoteRejected`) and `status_reason`. Story 11.22 appends `before_change_id` / `after_change_id` (reverse hex, ABSENT with `before` / `after`) and `before_change_prefix_len` / `after_change_prefix_len` (shortest unique prefix, 0 without an id); `before_change_offset` / `after_change_offset` are their offsets (-1 = none). |
 | `PushRefusalKind` (Story 11.22) | `PushRefusal.kind`, which case of the CLI's `classify_*_update` refused the ref: `LocalConflicted` (0), `RemoteConflicted` (1), `RemoteUntracked` (2), `NewRemote` (3), `Deleted` (4). Append-only; a consumer explains a refusal by its kind, never by its text. |
 | `PushRejectReason` (Story 11.22) | `PushCommitRejection.reason_kinds`, parallel to `reasons`: `NoDescription` (0), `NoAuthor` (1), `Conflicts` (2), `Private` (3). Append-only. `working_copy` = the rejected commit is the workspace's `@`. |
 | `created_bookmarks` | The bookmarks `--change` created (`name`, `change_id`). |

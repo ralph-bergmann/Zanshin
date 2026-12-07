@@ -47,6 +47,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/immutable_refusal.dart';
@@ -203,6 +204,10 @@ class _Details implements GraphDetails {
   /// Per-key overrides of the parents `show` answers, each as (change id, commit id).
   final parents = <String, List<(String, String)>>{};
 
+  /// The offset `show` sends for a divergent or hidden parent, by its commit id; each parent's unique prefix is one
+  /// character.
+  final offsets = <String, int>{_div: 1};
+
   /// Every `diff` call's whitespace mode, in call order.
   final modes = <DiffWhitespace>[];
 
@@ -292,6 +297,8 @@ class _Details implements GraphDetails {
         commitId: commitId ?? (_commitKeyed.containsKey(key) ? key : '$_commit$key'),
         parents: <String>[for (final (String change, _) in parentIds) change],
         parentCommitIds: <String>[for (final (_, String commit) in parentIds) commit],
+        parentPrefixLens: <int>[for (final _ in parentIds) 1],
+        parentOffsets: <int?>[for (final (_, String commit) in parentIds) offsets[commit]],
         description: descriptions[key]!,
         author: author,
         committer: author,
@@ -641,21 +648,17 @@ void main() {
   testWidgets('Story 10.30: the header reads the short change id ʲʲ and the short commit id ᵍⁱᵗ, '
       '"Click to copy" over each full id', (tester) async {
     await pump(tester);
-    List<InlineSpan> spansOf(String key) =>
-        (tester
-                    .widget<Text>(
-                      find.descendant(of: find.byKey(ValueKey<String>(key)), matching: find.byType(Text)).first,
-                    )
-                    .textSpan!
-                as TextSpan)
-            .children!;
-    final List<InlineSpan> change = spansOf('inspector-id');
-    expect((change.first as TextSpan).text, 'mmm');
-    expect((change.first as TextSpan).style!.fontWeight, FontWeight.w600);
-    expect((change[1] as TextSpan).text, 'mmmmm', reason: 'max(prefix, 8)');
+    expect(
+      paintedMarks(tester, of: find.byKey(const ValueKey<String>('inspector-id'))).first,
+      '*mmm*mmmmm',
+      reason: 'max(prefix, 8)',
+    );
     expect(find.text('jj'), findsOneWidget);
-    final List<InlineSpan> commit = spansOf('inspector-commit-id');
-    expect((commit.first as TextSpan).text, 'cmmmmmmm', reason: 'max(commit prefix, 8); no prefix in this layout');
+    expect(
+      paintedMarks(tester, of: find.byKey(const ValueKey<String>('inspector-commit-id'))).first,
+      'cmmmmmmm',
+      reason: 'max(commit prefix, 8); no prefix in this layout',
+    );
     final Finder git = find.text('git');
     expect(git, findsOneWidget);
     final ZsColors colors = ZsColors.of(tester.element(git));
@@ -714,6 +717,35 @@ void main() {
       await tester.pump();
       expect(copiedTexts.last, _mutable);
       await tester.pump(const Duration(seconds: 2));
+      await unmount(tester);
+    });
+
+    testWidgets("a divergent or hidden commit's change id shows, reads out and copies its /n", (tester) async {
+      final copiedTexts = <String>[];
+      clipboard(tester, copiedTexts.add);
+      addTearDown(() => clipboard(tester, null));
+      await pump(tester, select: _div);
+      final Finder id = find.byKey(const ValueKey<String>('inspector-id'));
+      expect(paintedMarks(tester, of: id).first, '*v*vvvvvvv*/1*');
+      expect(tester.getSemantics(_id('inspector-change-id')).label, 'vvvvvvvv/1');
+      expect(
+        tester.widget<ZsTooltip>(find.descendant(of: id, matching: find.byType(ZsTooltip))).cmd,
+        'vvvvvvvvvvvv/1',
+      );
+      await tester.tap(id);
+      await tester.pump();
+      expect(copiedTexts, <String>['vvvvvvvvvvvv/1']);
+      await tester.pump(const Duration(seconds: 2));
+      graph.select(_hid);
+      await tester.pump();
+      expect(paintedMarks(tester, of: id).first, '*h*hhhhhhh*/2*');
+
+      clipboard(tester, (_) => throw PlatformException(code: 'clipboard'));
+      await tester.tap(id);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(SelectionArea), findsWidgets);
+      expect(find.text('hhhhhhhhhhhh/2'), findsOneWidget, reason: 'the popover offers what the copy would give');
       await unmount(tester);
     });
 
@@ -1199,7 +1231,7 @@ void main() {
               as TextSpan;
       expect(
         (prefix.text, prefix.style!.fontWeight, prefix.style!.color),
-        (i == 0 ? 'pp' : 'qq', FontWeight.w600, colors.text),
+        (i == 0 ? 'pp' : 'qq', FontWeight.w700, colors.text),
       );
       expect(tester.widget<ZsControlCore>(_id('inspector-parent-$i')).onActivate, isNotNull, reason: 'its own link');
     }
@@ -1640,24 +1672,30 @@ void main() {
         'a right-click offers only Copy change id', (tester) async {
       const outside = 'zzzzzzzzzzzzzzzz';
       details.parents[_mutable] = <(String, String)>[(outside, 'c$outside')];
+      details.offsets['c$outside'] = 3;
       final copiedTexts = <String>[];
       clipboard(tester, copiedTexts.add);
       addTearDown(() => clipboard(tester, null));
       await pump(tester);
       final Finder plain = find.byKey(const ValueKey<String>('inspector-parent-0'));
-      expect(tester.widget<Text>(plain).data, 'zzzzzzzz', reason: 'cut to 8');
+      expect(paintedMarks(tester, of: plain), <String>['*z*zzzzzzz*/3*'], reason: 'cut to 8');
       expect(link, findsNothing, reason: 'no link');
       expect(
         tester.widget<ZsTooltip>(find.ancestor(of: plain, matching: find.byType(ZsTooltip)).first).message,
-        'Parent zzzzzzzz is not in the shown graph',
+        'Parent zzzzzzzz/3 is not in the shown graph',
       );
       await rest(tester, plain);
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump();
+      expect(
+        paintedMarks(tester, of: find.byType(ZsTooltipBubble)),
+        contains('Parent *z*zzzzzzz*/3* is not in the shown graph'),
+      );
       expect(peek, findsNothing);
       await rightClick(tester, plain);
       expect(find.text('Select parent'), findsNothing);
       await choose(tester, 'Copy change id');
-      expect(copiedTexts, <String>[outside]);
+      expect(copiedTexts, <String>['$outside/3']);
       await unmount(tester);
     });
 
@@ -1671,7 +1709,7 @@ void main() {
       details.held.single.$2.complete(details.entryOf(_hid));
       await tester.pump();
       await tester.pump();
-      expect(tester.widget<Text>(parent).data, 'xxxxxxxx');
+      expect(paintedMarks(tester, of: parent), <String>['*x*xxxxxxx']);
       expect(link, findsNothing, reason: 'the divergent card behind the edge is not its parent');
       expect(
         tester.widget<ZsTooltip>(find.ancestor(of: parent, matching: find.byType(ZsTooltip)).first).message,
@@ -1684,14 +1722,16 @@ void main() {
       tester,
     ) async {
       // The hidden card's parent: an older commit of p's change; p's card shows its newer commit `c<p>`.
-      details.parents[_hid] = <(String, String)>[(_left, 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0')];
+      const older = 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0';
+      details.parents[_hid] = <(String, String)>[(_left, older)];
+      details.offsets[older] = 1;
       await pump(tester, select: _hid);
       final Finder plain = find.byKey(const ValueKey<String>('inspector-parent-0'));
       expect(link, findsNothing, reason: "p's card is another commit");
-      expect(tester.widget<Text>(plain).data, 'pppppppp');
+      expect(paintedMarks(tester, of: plain), <String>['*p*ppppppp*/1*']);
       expect(
         tester.widget<ZsTooltip>(find.ancestor(of: plain, matching: find.byType(ZsTooltip)).first).message,
-        'Parent pppppppp is not in the shown graph',
+        'Parent pppppppp/1 is not in the shown graph',
       );
       await unmount(tester);
     });
@@ -1700,15 +1740,17 @@ void main() {
         'card, the hidden one is plain text', (tester) async {
       // The divergent change v: its shown commit is the card keyed by its commit id [_div].
       final String v = _commitKeyed[_div]!;
-      details.parents[_mutable] = <(String, String)>[(v, _div), (v, 'b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1')];
+      const other = 'b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1';
+      details.parents[_mutable] = <(String, String)>[(v, _div), (v, other)];
+      details.offsets[other] = 0;
       await pump(tester);
       expect(tester.widget<ZsControlCore>(link).onActivate, isNotNull, reason: 'the shown commit links its card');
       expect(_id('inspector-parent-1'), findsNothing, reason: 'the hidden commit is no link');
       final Finder plain = find.byKey(const ValueKey<String>('inspector-parent-1'));
-      expect(tester.widget<Text>(plain).data, 'vvvvvvvv');
+      expect(paintedMarks(tester, of: plain), <String>['*v*vvvvvvv*/0*']);
       expect(
         tester.widget<ZsTooltip>(find.ancestor(of: plain, matching: find.byType(ZsTooltip)).first).message,
-        'Parent vvvvvvvv is not in the shown graph',
+        'Parent vvvvvvvv/0 is not in the shown graph',
       );
       await unmount(tester);
     });
@@ -1725,18 +1767,31 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('a parent shown under its commit id (a divergent one) links its card with its shown id', (
+    testWidgets('a divergent parent links its card with the change id and /n its card shows, and copies it whole', (
       tester,
     ) async {
+      final copiedTexts = <String>[];
+      clipboard(tester, copiedTexts.add);
+      addTearDown(() => clipboard(tester, null));
       // The divergent card [_div] is keyed by its commit id; `jj show` names the parent by its change id as well.
       details.parents[_mutable] = <(String, String)>[(_commitKeyed[_div]!, _div)];
       await pump(tester);
       expect(link, findsOneWidget);
-      // The id its card shows: 12 hex of the key, as a commit-id key is shown.
+      expect(paintedMarks(tester, of: link), <String>['*v*vvvvvvv*/1*']);
       expect(
         tester.getSemantics(link),
-        isSemantics(label: 'Parent d0d0d0d0d0d0, about $_div. Press to select it.', isButton: true),
+        isSemantics(label: 'Parent vvvvvvvv/1, about $_div. Press to select it.', isButton: true),
       );
+      await rightClick(tester, link);
+      await choose(tester, 'Copy change id');
+      final TestGesture mouse = await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      await mouse.moveTo(tester.getCenter(copyButton));
+      await tester.pump();
+      await tester.tap(copyButton);
+      await tester.pump();
+      expect(copiedTexts, <String>['vvvvvvvvvvvv/1', 'vvvvvvvvvvvv/1'], reason: 'the menu, then the peek');
+      await tester.pump(const Duration(seconds: 2));
       await unmount(tester);
     });
 
@@ -1795,27 +1850,6 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(link, findsOneWidget, reason: "the new entry's parent commit is on screen");
-      await unmount(tester);
-    });
-
-    testWidgets("a parent keyed by its commit id takes the commit id's prefix, not the change id's", (tester) async {
-      source.respond = (_) => _layout(
-        'op0',
-        changeIds: <String>[
-          for (final String key in _keys)
-            if (key == _merge) 'dddddddddddd' else key,
-        ],
-      );
-      await pump(tester);
-      final List<InlineSpan> spans =
-          (tester
-                      .widget<Text>(find.descendant(of: _id('inspector-parent-0'), matching: find.byType(Text)).first)
-                      .textSpan!
-                  as TextSpan)
-              .children!;
-      // The recorded layout has no commit prefixes, so nothing is bold; the change id's would bold 2 characters.
-      expect(spans.whereType<TextSpan>().map((s) => s.style?.fontWeight), isNot(contains(FontWeight.w600)));
-      expect(tester.widget<ZsControlCore>(_id('inspector-parent-0')).onActivate, isNotNull, reason: 'still a link');
       await unmount(tester);
     });
 
@@ -8684,19 +8718,7 @@ RecordedGraphLayout _layout(
   // The new working copy goes on top: every other node moves one down.
   final s = _newAt == null ? 0 : 1;
   return handLayout(
-    _onTop(
-      (_bornAt, 6, 0),
-      const <(String, int, int)>[
-        (_at, 5, 0),
-        (_mutable, 4, 0),
-        (_merge, 3, 0),
-        (_left, 2, 0),
-        (_right, 1, 1),
-        (_root, 0, 0),
-        (_div, 4, 1),
-        (_hid, 5, 1),
-      ],
-    ),
+    _onTop((_bornAt, 6, 0), _cells),
     edges: _onTop((0, 1), <(int, int)>[for (final (int from, int to) in _edges) (from + s, to + s)]),
     // The hidden card's edge: the commit between it and the divergent card is not shown.
     indirect: <int>{7 + s},
@@ -8705,6 +8727,7 @@ RecordedGraphLayout _layout(
     parentCounts: _onTop(1, const <int>[1, 1, 2, 1, 1, 0, 1, 1]),
     flags: _onTop(0, const <int>[0, 0, 0, _imm, _imm, _imm, RecordedGraphLayout.flagDivergent, _hidden]),
     prefixLengths: _onTop(1, <int>[1, mutablePrefix, 2, 2, 2, 1, 1, 1]),
+    offsets: _onTop(null, const <int?>[null, null, null, null, null, null, 1, 2]),
     commitIds: <String>[
       for (final key in keys)
         if (_commitKeyed.containsKey(key)) key else '$_commit$key',
@@ -8725,6 +8748,18 @@ RecordedGraphLayout _layout(
     operationId: op,
   );
 }
+
+/// The nodes of [_layout] without the working copy a commit or a split starts.
+const _cells = <(String, int, int)>[
+  (_at, 5, 0),
+  (_mutable, 4, 0),
+  (_merge, 3, 0),
+  (_left, 2, 0),
+  (_right, 1, 1),
+  (_root, 0, 0),
+  (_div, 4, 1),
+  (_hid, 5, 1),
+];
 
 /// The edges of [_layout] without the working copy a commit or a split starts.
 const _edges = <(int, int)>[(0, 1), (1, 2), (2, 3), (2, 4), (3, 5), (4, 5), (6, 2), (7, 6)];

@@ -341,6 +341,8 @@ PushRef pushRef(
   String? beforeChangeId,
   String? afterChangeId,
   int changePrefixLen = 0,
+  int? beforeChangeOffset,
+  int? afterChangeOffset,
 }) => PushRef(
   untracked: untracked,
   kind: kind,
@@ -354,7 +356,9 @@ PushRef pushRef(
   beforeChangeId: beforeChangeId,
   beforeChangePrefixLen: beforeChangeId == null ? 0 : changePrefixLen,
   afterChangeId: afterChangeId,
+  beforeChangeOffset: beforeChangeOffset,
   afterChangePrefixLen: afterChangeId == null ? 0 : changePrefixLen,
+  afterChangeOffset: afterChangeOffset,
   refusal: refusal,
   explicitRefusal: explicitRefusal,
   rejection: rejection,

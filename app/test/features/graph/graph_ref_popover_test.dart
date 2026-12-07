@@ -30,7 +30,7 @@ class _Host extends StatelessWidget {
               anchor: (card: const Rect.fromLTWH(40, 100, 300, 80), chip: null),
               width: GraphRefPopover.nameWidth,
               title: 'Rename',
-              id: 'srkvzmop',
+              id: const ZsChangeId('srkvzmop'),
               command: '',
               confirmLabel: 'Rename',
               onConfirm: () {},

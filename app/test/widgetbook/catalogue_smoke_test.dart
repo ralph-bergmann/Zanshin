@@ -328,7 +328,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     final Finder parent = find.byKey(const ValueKey<String>('inspector-parent-0'));
-    expect(tester.widget<Text>(parent).data, 'rtmswzvk');
+    expect(tester.widget<ZsChangeIdText>(parent).changeId.short(), 'rtmswzvk');
     expect(
       tester.widget<ZsTooltip>(find.ancestor(of: parent, matching: find.byType(ZsTooltip)).first).message,
       'Parent rtmswzvk is not in the shown graph',

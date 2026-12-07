@@ -105,11 +105,6 @@ class GraphStackData {
     );
   }
 
-  static String _id(GraphCardData data) {
-    final (:String prefix, :String rest, :String offset) = data.idParts(detailed: false);
-    return '$prefix$rest$offset';
-  }
-
   /// The stack node's key.
   final String key;
 
@@ -136,7 +131,7 @@ class GraphStackData {
 
   /// The id range as the card shows it: oldest‥newest, the way its dates run (2026-11-07, Ralph), each id
   /// max(prefix, 5) long.
-  String get range => '${_id(oldest)}‥${_id(newest)}';
+  String get range => '${oldest.id.short(ZsChangeId.cardLength)}‥${newest.id.short(ZsChangeId.cardLength)}';
 
   /// The date range in [strings] against [nowMs]: oldest – newest, one date when both read the same; null without
   /// timestamps.
@@ -417,6 +412,10 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
           (kind: kind, rect: rect, text: text?.plainText),
       ];
 
+  /// The id range's paragraph, for the witnesses of its bold parts.
+  @visibleForTesting
+  InlineSpan get debugRange => _slots.firstWhere((slot) => slot.$1 == GraphStackSlot.range).$3!.text!;
+
   /// The card rect in local coordinates.
   Rect get cardRect => _card;
 
@@ -619,19 +618,12 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     ),
   );
 
-  /// A [member]'s short id: the bold unique prefix, then the rest and the offset.
-  InlineSpan _idSpan(GraphCardData member) {
-    final (:String prefix, :String rest, :String offset) = member.idParts(detailed: false);
-    return TextSpan(
-      children: <InlineSpan>[
-        TextSpan(
-          text: prefix,
-          style: _weight(ZsType.id, FontWeight.w700).copyWith(color: _theme.cardText),
-        ),
-        TextSpan(text: '$rest$offset'),
-      ],
-    );
-  }
+  /// A [member]'s short id.
+  InlineSpan _idSpan(GraphCardData member) => member.id.span(
+    ZsType.id.copyWith(color: _theme.cardTextFaint),
+    strong: _theme.cardText,
+    length: ZsChangeId.cardLength,
+  );
 
   /// Two lines: the badge and the subject, then the range, the authors, the dates and the conflict glyph.
   void _layoutDetailed({

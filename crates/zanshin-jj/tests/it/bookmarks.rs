@@ -212,13 +212,14 @@ fn bookmarks_list_untracked_remotes_and_never_an_unstored_ghost() {
         !bms.iter().any(|b| b.name == "ghost"),
         "'ghost' (absent-tracked, no local) is never stored by jj-lib; full list: {bms:?}"
     );
-    let untracked: Vec<_> = bms.iter().filter(|b| b.name == "untracked").collect();
     assert_eq!(
-        untracked,
-        vec![&Bookmark {
+        rows(&fx.path, "untracked"),
+        vec![Bookmark {
             name: "untracked".to_owned(),
             target: Some(zanshin_jj::ChangeId(expected_change)),
             target_commit_id: Some(zanshin_jj::CommitId(commit_hex)),
+            target_prefix_len: 0,
+            target_offset: None,
             conflicted: false,
             synced: false,
             kind: remote("origin", false, None, None),
@@ -420,7 +421,18 @@ fn rows(root: &Path, name: &str) -> Vec<Bookmark> {
         .unwrap()
         .into_iter()
         .filter(|b| b.name == name)
+        .map(without_look)
         .collect()
+}
+
+/// `row` without its change id's prefix length and offset: which commits a repo holds decides them,
+/// not the row rules these tests compare (`change_id_look.rs` pins both).
+fn without_look(row: Bookmark) -> Bookmark {
+    Bookmark {
+        target_prefix_len: 0,
+        target_offset: None,
+        ..row
+    }
 }
 
 /// A row's target: the change id and the commit id of one commit.
@@ -438,6 +450,8 @@ fn local_row(name: &str, target: impl Into<Target>, synced: bool) -> Bookmark {
         name: name.to_owned(),
         target,
         target_commit_id,
+        target_prefix_len: 0,
+        target_offset: None,
         conflicted: false,
         synced,
         kind: BookmarkKind::Local,
@@ -457,6 +471,8 @@ fn origin_row(
         name: name.to_owned(),
         target,
         target_commit_id,
+        target_prefix_len: 0,
+        target_offset: None,
         conflicted: false,
         synced,
         kind: remote("origin", true, ahead, behind),
@@ -581,6 +597,8 @@ fn an_untracked_remote_without_a_local_is_one_remote_row_without_distances() {
             name: "r".to_owned(),
             target: Some(change_of(&fx.path, &commit)),
             target_commit_id: Some(zanshin_jj::CommitId(commit.clone())),
+            target_prefix_len: 0,
+            target_offset: None,
             conflicted: false,
             synced: false,
             kind: remote("origin", false, None, None),
@@ -606,6 +624,8 @@ fn an_untracked_remote_next_to_a_local_leaves_the_local_synced() {
                 name: "u".to_owned(),
                 target: Some(change_of(&fx.path, &child)),
                 target_commit_id: Some(zanshin_jj::CommitId(child.clone())),
+                target_prefix_len: 0,
+                target_offset: None,
                 conflicted: false,
                 synced: false,
                 kind: remote("origin", false, None, None),
@@ -635,6 +655,8 @@ fn a_local_with_one_synced_and_one_unsynced_tracked_remote_is_unsynced() {
                 name: "m".to_owned(),
                 target: Some(change_of(&fx.path, &child)),
                 target_commit_id: Some(zanshin_jj::CommitId(child.clone())),
+                target_prefix_len: 0,
+                target_offset: None,
                 conflicted: false,
                 synced: false,
                 kind: remote("upstream", true, Some(exact(1)), Some(exact(0))),
@@ -708,6 +730,8 @@ fn a_conflicted_local_reports_its_first_add_and_conflicted() {
             name: "c".to_owned(),
             target: Some(change_of(&fx.path, &a)),
             target_commit_id: Some(zanshin_jj::CommitId(a.clone())),
+            target_prefix_len: 0,
+            target_offset: None,
             conflicted: true,
             synced: true,
             kind: BookmarkKind::Local,
@@ -768,6 +792,7 @@ fn a_colocated_bookmark_has_a_synced_git_row() {
         .unwrap()
         .into_iter()
         .filter(|b| b.name == "feature")
+        .map(without_look)
         .collect();
     let target = listed[0].target.clone().zip(listed[0].target_commit_id.clone());
     assert!(target.is_some(), "{listed:?}");
@@ -780,6 +805,8 @@ fn a_colocated_bookmark_has_a_synced_git_row() {
                 name: "feature".to_owned(),
                 target: change,
                 target_commit_id: commit,
+                target_prefix_len: 0,
+                target_offset: None,
                 conflicted: false,
                 synced: true,
                 kind: remote("git", true, Some(exact(0)), Some(exact(0))),

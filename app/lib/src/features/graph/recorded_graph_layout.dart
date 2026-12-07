@@ -64,6 +64,7 @@ class RecordedGraphLayout extends GraphLayout {
        version = nextGraphLayoutVersion() {
     assert(_nodeLengthsMatch(this));
     assert(_edgeLengthsMatch(this));
+    assert(_offsetsMatchFlags(this), 'exactly the hidden and the divergent nodes have an offset, as in jj');
     _buildIndexes();
   }
 
@@ -167,6 +168,16 @@ class RecordedGraphLayout extends GraphLayout {
         layout._bucketFirstRows.length == b &&
         layout._bucketLastRows.length == b &&
         layout._runStackNodes.length == layout._runMembers.length;
+  }
+
+  /// Whether [layout] gives an offset to its hidden and its divergent nodes, and to no other.
+  static bool _offsetsMatchFlags(RecordedGraphLayout layout) {
+    for (var node = 0; node < layout.nodeCount; node++) {
+      if ((layout.changeOffsetOf(node) != null) != (layout.isHidden(node) || layout.isDivergent(node))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Whether [list] is absent or holds [n] entries.

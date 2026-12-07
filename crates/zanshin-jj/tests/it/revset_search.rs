@@ -148,7 +148,7 @@ fn counts_resolve_with_the_effective_short_prefixes_context() {
     // change id, as the CLI does: within the context it is unique, in the full index ambiguous.
     let (fx, mut repo) = medium();
     let op = topology(&mut repo, "@", DEFAULT_LOG_REVSET).operation_id;
-    let tip = repo.find_changes(&op, "tip", 1, "").unwrap().entries.remove(0);
+    let tip = repo.find_changes(&op, "tip", 1, "", None).unwrap().entries.remove(0);
     let prefix = &tip.change_id.0[..1];
     let ambiguous = counts(&mut repo, &op, &[prefix], CAP);
     assert!(
@@ -227,7 +227,7 @@ fn both_searches_on_a_dirty_working_copy_write_nothing() {
     let operations = listing(&fx.path, &["op_store", "operations"]);
 
     let counted = repo.revset_counts(&op, &["all()".to_owned()], CAP).unwrap();
-    let found = repo.find_changes(&op, "@", 10, DEFAULT_LOG_REVSET).unwrap();
+    let found = repo.find_changes(&op, "@", 10, DEFAULT_LOG_REVSET, None).unwrap();
 
     assert_eq!(
         counted.counts[0].as_ref().unwrap().n,
@@ -263,7 +263,7 @@ fn an_unknown_or_malformed_operation_is_a_call_level_fault() {
         "{err:?}"
     );
     assert_eq!(err.to_string(), format!(r#"No operation ID matching "{}""#, unknown.0));
-    let err = repo.find_changes(&unknown, "all()", 1, "").unwrap_err().value;
+    let err = repo.find_changes(&unknown, "all()", 1, "", None).unwrap_err().value;
     assert!(matches!(err, RevsetSearchError::OperationNotFound(_)), "{err:?}");
 
     let err = repo
@@ -275,7 +275,7 @@ fn an_unknown_or_malformed_operation_is_a_call_level_fault() {
         "{err:?}"
     );
     let err = repo
-        .find_changes(&OperationId("abc".to_owned()), "all()", 1, "")
+        .find_changes(&OperationId("abc".to_owned()), "all()", 1, "", None)
         .unwrap_err()
         .value;
     assert!(matches!(err, RevsetSearchError::InvalidInput(_)), "{err:?}");
@@ -297,7 +297,7 @@ fn find_keeps_the_iteration_order_truncates_and_matches_the_topology() {
     assert_eq!(flow, ControlFlow::Continue(()));
 
     let found = repo
-        .find_changes(&topology.operation_id, "all()", 3, DEFAULT_LOG_REVSET)
+        .find_changes(&topology.operation_id, "all()", 3, DEFAULT_LOG_REVSET, None)
         .unwrap();
 
     assert!(found.truncated);
@@ -312,7 +312,7 @@ fn find_keeps_the_iteration_order_truncates_and_matches_the_topology() {
     }
 
     let whole = repo
-        .find_changes(&topology.operation_id, "all()", CAP, DEFAULT_LOG_REVSET)
+        .find_changes(&topology.operation_id, "all()", CAP, DEFAULT_LOG_REVSET, None)
         .unwrap();
     assert!(!whole.truncated);
     assert_eq!(whole.entries.len(), topology.nodes.len());
@@ -323,7 +323,7 @@ fn find_without_short_prefixes_uses_the_full_index() {
     let (_fx, mut repo) = medium();
     let topology = topology(&mut repo, "all()", "");
 
-    let found = repo.find_changes(&topology.operation_id, "tip", 1, "").unwrap();
+    let found = repo.find_changes(&topology.operation_id, "tip", 1, "", None).unwrap();
 
     let node = topology
         .nodes
@@ -340,15 +340,15 @@ fn find_without_short_prefixes_uses_the_full_index() {
 fn find_resolves_a_prefix_within_its_short_prefixes() {
     let (_fx, mut repo) = medium();
     let op = topology(&mut repo, "@", DEFAULT_LOG_REVSET).operation_id;
-    let tip = repo.find_changes(&op, "tip", 1, "").unwrap().entries.remove(0);
+    let tip = repo.find_changes(&op, "tip", 1, "", None).unwrap().entries.remove(0);
     let prefix = &tip.change_id.0[..1];
 
-    let err = repo.find_changes(&op, prefix, 10, "").unwrap_err().value;
+    let err = repo.find_changes(&op, prefix, 10, "", None).unwrap_err().value;
     assert!(
         matches!(&err, RevsetSearchError::Revset(e) if detail(e).kind == RevsetErrorKind::AmbiguousChangeIdPrefix),
         "{err:?}"
     );
-    let found = repo.find_changes(&op, prefix, 10, "tip").unwrap();
+    let found = repo.find_changes(&op, prefix, 10, "tip", None).unwrap();
     assert_eq!(found.entries.len(), 1);
     assert_eq!(found.entries[0].commit_id, tip.commit_id);
     assert_eq!(found.entries[0].change_prefix_len, 1, "unique within the context");
@@ -387,7 +387,7 @@ fn an_ambiguous_prefix_is_a_resolution_error_and_an_unmatched_one_finds_nothing(
     let (_fx, mut repo) = medium();
     let op = topology(&mut repo, "@", DEFAULT_LOG_REVSET).operation_id;
 
-    let err = repo.find_changes(&op, "change_id(k)", 10, "").unwrap_err().value;
+    let err = repo.find_changes(&op, "change_id(k)", 10, "", None).unwrap_err().value;
     let RevsetSearchError::Revset(e @ RevsetError::ResolutionError { reason, .. }) = &err else {
         panic!("{err:?}");
     };
@@ -397,7 +397,7 @@ fn an_ambiguous_prefix_is_a_resolution_error_and_an_unmatched_one_finds_nothing(
     assert!(detail(e).span.is_none());
 
     let found = repo
-        .find_changes(&op, "commit_id(0123456789abcdef0123456789abcdef)", 10, "")
+        .find_changes(&op, "commit_id(0123456789abcdef0123456789abcdef)", 10, "", None)
         .unwrap();
     assert!(found.entries.is_empty());
     assert!(!found.truncated);
@@ -411,14 +411,16 @@ fn find_reports_a_bad_short_prefixes_or_expression_as_its_revset_error() {
     // Only the expression's own error carries a span: one in `short_prefixes` would point into
     // the other text.
     for (expression, short, has_span) in [("all()", "bogus(", false), ("bogus(", "", true)] {
-        let err = repo.find_changes(&op, expression, 1, short).unwrap_err().value;
+        let err = repo.find_changes(&op, expression, 1, short, None).unwrap_err().value;
         let RevsetSearchError::Revset(e @ RevsetError::ParseError { .. }) = &err else {
             panic!("{err:?}");
         };
         assert_eq!(detail(e).span.is_some(), has_span, "{expression} / {short}");
         assert_eq!(detail(e).kind, RevsetErrorKind::SyntaxError);
     }
-    let found = repo.find_changes(&op, "all()", 1, r#"diff_contains("x")"#).unwrap();
+    let found = repo
+        .find_changes(&op, "all()", 1, r#"diff_contains("x")"#, None)
+        .unwrap();
     assert_eq!(found.warnings.len(), 1);
     assert!(
         found.warnings[0].message.starts_with("In `revsets.short-prefixes`\n"),
@@ -428,7 +430,7 @@ fn find_reports_a_bad_short_prefixes_or_expression_as_its_revset_error() {
 
     // A bad expression after a warning keeps it on the error (Story 9.25 closing run).
     let err = repo
-        .find_changes(&op, "bogus(", 1, r#"diff_contains("x")"#)
+        .find_changes(&op, "bogus(", 1, r#"diff_contains("x")"#, None)
         .unwrap_err();
     assert!(
         matches!(err.value, RevsetSearchError::Revset(RevsetError::ParseError { .. })),
@@ -441,7 +443,7 @@ fn find_reports_a_bad_short_prefixes_or_expression_as_its_revset_error() {
 
 /// The parse error of `expr` from find, counts and the topology — the three must agree.
 fn parse_detail(repo: &mut Repo, op: &OperationId, expr: &str) -> zanshin_jj::RevsetErrorDetail {
-    let RevsetSearchError::Revset(found) = repo.find_changes(op, expr, 1, "").unwrap_err().value else {
+    let RevsetSearchError::Revset(found) = repo.find_changes(op, expr, 1, "", None).unwrap_err().value else {
         panic!("find: not a revset error");
     };
     let counted = repo

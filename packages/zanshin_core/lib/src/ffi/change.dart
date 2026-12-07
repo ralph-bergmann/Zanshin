@@ -57,6 +57,10 @@ final class Change {
     required this.conflictedPaths,
     required this.isAnonymous,
     required this.divergent,
+    this.changePrefixLen = 0,
+    this.changeOffset,
+    this.parentPrefixLens = const [],
+    this.parentOffsets = const [],
     this.warnings = const [],
   });
 
@@ -72,6 +76,18 @@ final class Change {
   /// Parent commit ids in hex form, in the order of [parents]. A parent's change id may name more than one commit (a
   /// divergent or rewritten change); its commit id names exactly the parent.
   final List<String> parentCommitIds;
+
+  /// The length of [id]'s shortest unique prefix; 0 when unknown.
+  final int changePrefixLen;
+
+  /// The `/n` jj prints after [id]: only for a divergent or hidden commit, 0 is the change's newest.
+  final int? changeOffset;
+
+  /// [changePrefixLen] of each parent, in the order of [parents].
+  final List<int> parentPrefixLens;
+
+  /// [changeOffset] of each parent, in the order of [parents].
+  final List<int?> parentOffsets;
 
   /// Commit description; always present but may be empty (jj convention).
   final String description;
@@ -172,8 +188,16 @@ Change mapChangeTable(fbs.Change payload, {List<ZanshinWarning> warnings = const
   conflictedPaths: payload.conflictedPaths?.toList() ?? const [],
   isAnonymous: payload.isAnonymous,
   divergent: payload.divergent,
+  changePrefixLen: payload.changePrefixLen,
+  changeOffset: decodeChangeOffsetInternal(payload.changeOffset),
+  parentPrefixLens: payload.parentPrefixLens?.toList() ?? const [],
+  parentOffsets: payload.parentOffsets?.map(decodeChangeOffsetInternal).toList() ?? const [],
   warnings: warnings,
 );
+
+/// A change id's offset off the wire, where -1 is none: 0 is a valid offset, and flatc's Dart has no
+/// optional scalars.
+int? decodeChangeOffsetInternal(int offset) => offset < 0 ? null : offset;
 
 Change _decodeChangeEnvelope(Uint8List bytes) {
   final env = fbs.Envelope(bytes);

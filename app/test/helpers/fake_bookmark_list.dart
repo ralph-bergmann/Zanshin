@@ -19,7 +19,7 @@ import 'fake_graph_search_source.dart';
 import 'scripted_graph_source.dart';
 
 /// A [BookmarkListSource] a test scripts: [list] answers `bookmarks()` (or [error] is thrown), finds resolve
-/// `change_id(x)` through [commits], and every call is recorded.
+/// `change_id(x)` to x's visible commits, and every find and content call is recorded.
 class FakeBookmarkListSource implements BookmarkListSource {
   FakeBookmarkListSource(this.list);
 
@@ -29,6 +29,10 @@ class FakeBookmarkListSource implements BookmarkListSource {
   /// Every content call's operation and commit ids.
   final contents = <({String operationId, List<String> commitIds})>[];
 
+  /// The change ids whose commits with a `/n` in [list] are hidden: one other commit is visible. A `/n` of any other
+  /// change means it is divergent, with two visible commits.
+  var rewritten = const <String>{};
+
   /// The rows `bookmarks()` answers.
   List<Bookmark> list;
 
@@ -37,9 +41,6 @@ class FakeBookmarkListSource implements BookmarkListSource {
 
   /// While set, `bookmarks()` waits on it.
   Completer<void>? gate;
-
-  /// The commits of each change id at any operation; a change id not listed has `c<id>`.
-  var commits = <String, List<String>>{};
 
   /// How many times `bookmarks()` was read.
   var reads = 0;
@@ -65,8 +66,17 @@ class FakeBookmarkListSource implements BookmarkListSource {
     return FoundChanges(
       entries: <FoundChange>[
         for (final Match m in RegExp(r'change_id\(([^)]*)\)').allMatches(expression))
-          for (final String commit in commits[m[1]!] ?? <String>['c${m[1]}'])
-            FoundChange(commitId: commit, changeId: m[1]!, commitPrefixLen: 4, changePrefixLen: 3),
+          if (rewritten.contains(m[1]))
+            FoundChange(commitId: 'new-${m[1]}', changeId: m[1]!, commitPrefixLen: 4, changePrefixLen: 2)
+          else
+            for (final n in <int>[0, 1])
+              FoundChange(
+                commitId: 'c${m[1]}-$n',
+                changeId: m[1]!,
+                commitPrefixLen: 4,
+                changePrefixLen: 2,
+                changeOffset: n,
+              ),
       ],
       truncated: false,
       warnings: const <ZanshinWarning>[],
@@ -83,16 +93,24 @@ class FakeBookmarkListSource implements BookmarkListSource {
 }
 
 /// A local row [name] on [target]; its commit is [commit], else `c<target>` (the fake's and [bookmarkLayout]'s rule),
-/// as the worker fills it from the same ref target.
-Bookmark localRow(String name, String? target, {bool synced = true, bool conflicted = false, String? commit}) =>
-    Bookmark(
-      name: name,
-      target: target,
-      targetCommitId: target == null ? null : commit ?? 'c$target',
-      kind: const LocalBookmark(),
-      conflicted: conflicted,
-      synced: synced,
-    );
+/// as the worker fills it from the same ref target. [offset] is that commit's `/n`, for a divergent or hidden one.
+Bookmark localRow(
+  String name,
+  String? target, {
+  bool synced = true,
+  bool conflicted = false,
+  String? commit,
+  int? offset,
+}) => Bookmark(
+  name: name,
+  target: target,
+  targetCommitId: target == null ? null : commit ?? 'c$target',
+  targetPrefixLen: target == null ? 0 : 2,
+  targetOffset: offset,
+  kind: const LocalBookmark(),
+  conflicted: conflicted,
+  synced: synced,
+);
 
 /// A remote row [name]@[remote] on [target]; its commit as [localRow]'s.
 Bookmark remoteRow(
@@ -104,10 +122,13 @@ Bookmark remoteRow(
   RefDistance? ahead,
   RefDistance? behind,
   String? commit,
+  int? offset,
 }) => Bookmark(
   name: name,
   target: target,
   targetCommitId: target == null ? null : commit ?? 'c$target',
+  targetPrefixLen: target == null ? 0 : 2,
+  targetOffset: offset,
   kind: RemoteBookmark(remote, tracked: tracked, ahead: ahead, behind: behind),
   conflicted: false,
   synced: synced,

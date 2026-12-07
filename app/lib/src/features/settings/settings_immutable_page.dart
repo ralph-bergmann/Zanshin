@@ -295,12 +295,8 @@ class _ResultWell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final String? headsLine = switch (vm.immutableHeadLabels) {
-      null || [] => null,
-      final List<String> labels => nameList(labels, 8, s.settingsImmutableMore).join(' · '),
-    };
+    final List<HeadLabel> labels = vm.immutableHeadLabels ?? const <HeadLabel>[];
     final String expr = heads.compose();
     final RevsetCount? count = vm.immutableCount;
     final TextStyle toml = ZsType.command.copyWith(height: 1.6, color: colors.textMuted);
@@ -331,14 +327,38 @@ class _ResultWell extends StatelessWidget {
               ),
             ),
             if (count != null) _ResultCount(count: count),
-            if (count != null && headsLine != null)
-              Text(
-                headsLine,
-                key: const ValueKey<String>('settings-immutable-heads'),
-                style: ZsType.id.copyWith(color: colors.textMuted),
-              ),
+            if (count != null && labels.isNotEmpty) _HeadsLine(labels),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The heads of `immutable_heads()`, at most [_cap] of them, then the count of the rest.
+class _HeadsLine extends StatelessWidget {
+  const _HeadsLine(this.labels);
+
+  static const _cap = 8;
+
+  final List<HeadLabel> labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle style = ZsType.id.copyWith(color: colors.textMuted);
+    final int rest = labels.length - _cap;
+    return Text.rich(
+      key: const ValueKey<String>('settings-immutable-heads'),
+      TextSpan(
+        style: style,
+        children: <InlineSpan>[
+          for (final (int i, HeadLabel label) in labels.take(_cap).indexed) ...<InlineSpan>[
+            if (i > 0) const TextSpan(text: ' · '),
+            label.changeId?.span(style, strong: colors.text) ?? TextSpan(text: label.name),
+          ],
+          if (rest > 0) TextSpan(text: ' · ${context.l10n.settingsImmutableMore(rest)}'),
+        ],
       ),
     );
   }

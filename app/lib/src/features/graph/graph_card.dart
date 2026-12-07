@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -316,16 +315,6 @@ class GraphCardController {
   }
 }
 
-/// A node's id as a command shows it (`graphShortId`): max(jj's unique [prefix], 8) of the [changeId]; a hidden or
-/// divergent node's [key] is its commit id.
-String graphShortIdOf({required String key, required String changeId, required int prefix}) {
-  if (key != changeId) {
-    // shortcut: 12 hex digits as jj's `commit_id.short()`, not the commit's unique prefix (the layout has none).
-    return key.substring(0, math.min(12, key.length));
-  }
-  return changeId.substring(0, math.min(changeId.length, math.max(prefix, 8)));
-}
-
 /// The id a verb on the card [key] runs with: `@` for the working-copy card of a divergent change, whose key is the
 /// commit id the pre-verb snapshot may replace (jj resolves `@` after it), else [key].
 String graphRunKey(GraphLayout layout, String key) {
@@ -459,12 +448,13 @@ class GraphCardData {
       if (!isWorkingCopy || name != workspaceName) name,
   ]..sort();
 
-  /// The drag of this change (Story 10.10): its key, id, subject and @, and its id as a command shows it.
+  /// The change id as every place that names this change shows it.
+  ZsChangeId get id => ZsChangeId(changeId, prefix: prefixLength, offset: changeOffset);
+
+  /// The drag of this change: its key, id, subject and @.
   GraphChangeDrag get drag => GraphChangeDrag(
     key: key,
-    changeId: changeId,
-    prefix: prefixLength,
-    short: graphShortIdOf(key: key, changeId: changeId, prefix: prefixLength),
+    id: id,
     subject: content?.subject ?? '',
     workingCopy: isWorkingCopy,
   );
@@ -479,18 +469,8 @@ class GraphCardData {
     return graphAuthorShort(content.authorName, content.authorEmail);
   }
 
-  /// The id as the card shows it (jj's `shortest(n)`, commit_templater.rs:2295-2321 @ v0.46.0): the bold prefix, the
-  /// dim rest up to max(prefix, 8) on a detailed non-@ card and max(prefix, 5) otherwise, then jj's `/offset`.
-  ({String prefix, String rest, String offset}) idParts({required bool detailed}) {
-    final shown = detailed && !isWorkingCopy ? 8 : 5;
-    final int prefix = prefixLength.clamp(0, changeId.length);
-    final int total = (prefix > shown ? prefix : shown).clamp(0, changeId.length);
-    return (
-      prefix: changeId.substring(0, prefix),
-      rest: changeId.substring(prefix, total),
-      offset: changeOffset == null ? '' : '/$changeOffset',
-    );
-  }
+  /// How many characters of [id] the card shows at least: the full length on a [detailed] card without the @ badge.
+  int idLength({required bool detailed}) => detailed && !isWorkingCopy ? ZsChangeId.length : ZsChangeId.cardLength;
 }
 
 /// An author's short form (cards, search suggestions): the first word of [name] — of the part after the comma for a
@@ -563,7 +543,7 @@ int graphLocalDay(int tsMs, {required int utcOffsetMinutes}) {
   final int slash = base.lastIndexOf('/');
   if (slash >= 0) {
     return (
-      prefix: base.substring(0, slash + 1),
+      prefix: base.substring(0, slash + 1), // change-id-ignore: a ref name
       main: base.substring(slash + 1),
       remote: remote,
       sigil: sigil,
@@ -579,12 +559,11 @@ int graphLocalDay(int tsMs, {required int utcOffsetMinutes}) {
 /// are left out. The date is spoken ("40 minutes ago", not the card's "40m"), then ", day label" unless the spoken
 /// text is the day label.
 String graphCardLabel(AppLocalizations strings, GraphCardData data, {required int nowMs, bool detailed = true}) {
-  final (:String prefix, :String rest, :String offset) = data.idParts(detailed: detailed);
   final String? author = data.author;
   final String? date = _spokenCardDate(strings, data, nowMs: nowMs);
   return <String>[
     ..._cardLabelHead(strings, data),
-    '$prefix$rest$offset',
+    data.id.short(data.idLength(detailed: detailed)),
     ?author,
     ?date,
     ..._cardLabelFlags(strings, data),

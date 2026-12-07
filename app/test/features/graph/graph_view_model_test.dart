@@ -15,6 +15,7 @@ import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/graph_viewport.dart' show GraphRevealAlignment, GraphTransition;
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../../helpers/fake_undo_timeline.dart' show testOperation;
 import '../../helpers/immutable_refusal.dart';
@@ -22,7 +23,7 @@ import '../../helpers/recorded_fixture_layout.dart';
 import '../../helpers/scripted_graph_source.dart';
 import 'graph_harness.dart';
 
-const _dragged = GraphChangeDrag(key: 'b', changeId: 'b', prefix: 1, short: 'b');
+const _dragged = GraphChangeDrag(key: 'b', id: ZsChangeId('b', prefix: 1));
 
 /// Story 10.5's view model on fake ports: the I/O matrix and the epic's witnesses.
 void main() {
@@ -700,7 +701,7 @@ void main() {
   test('Story 10.21: goToHidden lands on the commit-id key when all() keys the change by its commit id', () {
     fakeAsync((async) {
       source.respond = (request) => keysLayout(<String>['a', 'b', if (request.revset == 'all()') 'cid'], at: 'a');
-      final GraphViewModel model = start(async)..goToHidden('h', commitId: 'cid');
+      final GraphViewModel model = start(async)..goToHidden('h', otherKey: 'cid');
       async.flushMicrotasks();
       expect(model.selected, 'cid');
       expect(model.reveal?.key, 'cid');
@@ -1971,6 +1972,75 @@ void main() {
       });
     });
 
+    test("the watcher's layout waits while the toast's names are read, so the outcome's hints ride with it", () {
+      fakeAsync((async) {
+        final GraphViewModel model = opModel(async)..select('b');
+        final GraphLayout? before = model.layout;
+        actions.abandoned = <String>['b'];
+        source
+          ..respond = ((_) => opLayout(<String>['a', 'c'], 'op1'))
+          ..findGate = Completer<void>();
+        run(async, model, const GraphSquash(revision: 'b'));
+        heads(async);
+        var reloaded = false;
+        unawaited(model.reloaded().then((_) => reloaded = true));
+        async.flushMicrotasks();
+        expect(model.outcome.value, isNull, reason: 'the names are still being read');
+        expect(model.layout, same(before));
+        expect(reloaded, isFalse);
+
+        source.findGate!.complete();
+        async.flushMicrotasks();
+        expect(model.layout?.operationId, 'op1');
+        expect(model.selected, 'c');
+        expect(model.transition?.anchor, 'c');
+        expect(model.transition?.flash, <String>{'c'});
+        expect(reloaded, isTrue);
+        model.dispose();
+      });
+    });
+
+    test("a layout asked for before the verb waits too when it answers while the toast's names are read", () {
+      fakeAsync((async) {
+        final GraphViewModel model = opModel(async)..select('b');
+        final GraphLayout? before = model.layout;
+        actions.abandoned = <String>['b'];
+        source
+          ..hold = true
+          ..findGate = Completer<void>();
+        heads(async);
+        run(async, model, const GraphSquash(revision: 'b'));
+        source.held.single.complete(GraphLoad(opLayout(<String>['a', 'c'], 'op1')));
+        async.flushMicrotasks();
+        expect(model.layout, same(before));
+
+        source
+          ..hold = false
+          ..respond = ((_) => opLayout(<String>['a', 'c'], 'op1'));
+        source.findGate!.complete();
+        async.flushMicrotasks();
+        expect(model.layout?.operationId, 'op1');
+        expect(model.transition?.anchor, 'c');
+        expect(model.transition?.flash, <String>{'c'});
+        model.dispose();
+      });
+    });
+
+    test('the outcome of a verb on `@` names the @ it ran on, not the one of a layout that landed meanwhile', () {
+      fakeAsync((async) {
+        final GraphViewModel model = opModel(async);
+        final Completer<MutationResult> gate = actions.gate = Completer<MutationResult>();
+        run(async, model, const GraphBookmarkCreate(<String>['main'], revision: '@'));
+        source.respond = (_) => opLayout(<String>['n', 'a', 'b', 'c'], 'ext', at: 'n');
+        heads(async);
+        expect(model.layout?.operationId, 'ext');
+        gate.complete(_result('op1'));
+        async.flushMicrotasks();
+        expect(model.outcome.value?.workingCopyKey, 'a');
+        model.dispose();
+      });
+    });
+
     test('an external operation and an undo animate with no hints', () {
       fakeAsync((async) {
         final GraphViewModel model = opModel(async);
@@ -2244,4 +2314,13 @@ class _FailingDefaults implements GraphSource {
 
   @override
   Future<ShowEntry> show(String commitId) => source.show(commitId);
+
+  @override
+  Future<FoundChanges> findChanges(
+    String operationId,
+    String expression, {
+    required int limit,
+    required String shortPrefixes,
+    String? since,
+  }) => source.findChanges(operationId, expression, limit: limit, shortPrefixes: shortPrefixes, since: since);
 }

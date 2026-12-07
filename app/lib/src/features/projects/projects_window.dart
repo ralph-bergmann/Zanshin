@@ -1145,7 +1145,7 @@ String _nameOf(String path) {
 
 String _parentOf(String path) {
   final int cut = path.lastIndexOf('/');
-  return cut <= 0 ? '/' : path.substring(0, cut);
+  return cut <= 0 ? '/' : path.substring(0, cut); // change-id-ignore: a path
 }
 
 /// The group [item] sits in now; null for the top level.

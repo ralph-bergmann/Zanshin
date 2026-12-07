@@ -10,6 +10,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart';
 import '../graph/graph_card_menu.dart' show GraphNameRequest;
+import '../graph/graph_change_id.dart';
 import '../graph/graph_name_sheet.dart';
 import '../graph/graph_toasts.dart' show nothingRanToast;
 import '../graph/graph_view_model.dart' show GraphViewModel;
@@ -207,7 +208,6 @@ class _RenameOverlay extends StatelessWidget {
     }
     final Bookmark bookmark = row.bookmark;
     final String name = bookmark.name;
-    final String? target = bookmark.target;
     return Positioned.fill(
       child: GraphNameSheet(
         request: GraphNameRequest(
@@ -219,7 +219,7 @@ class _RenameOverlay extends StatelessWidget {
         ),
         // Beside the row it was asked from.
         anchor: (card: at, chip: null),
-        id: target == null ? '' : target.substring(0, math.min(target.length, math.max(row.prefix, 8))),
+        id: bookmark.shownTarget,
         subject: row.subject,
         closing: panel.closing,
         onClosed: panel.closed,

@@ -10,6 +10,7 @@ import 'package:zanshin/src/features/graph/graph_shown_view.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/scripted_graph_source.dart';
@@ -35,14 +36,11 @@ void main() {
       expect(main.key, 'k1');
       expect(main.visible, isTrue);
       expect(release.visible, isFalse);
-      // One lookup and one content page, both at the layout's operation.
-      expect(rig.source.finds.single.operationId, 'op1');
-      expect(rig.source.finds.single.expression, 'change_id(k2) | change_id(k1) | change_id(hid)');
+      // One content page at the layout's operation.
+      expect(rig.source.contents.single.operationId, 'op1');
       expect(rig.source.contents.single.commitIds, <String>['ck2', 'ck1', 'chid']);
       expect(release.subject, 'about chid');
       expect(release.commitId, 'chid');
-      expect(release.prefix, 3, reason: 'a hidden target takes the lookup\'s prefix');
-      expect(main.prefix, 2, reason: 'a shown one the layout\'s');
     },
   );
 
@@ -195,13 +193,14 @@ void main() {
       changeIds: const <String>['k0', 'dv', 'dv'],
       commitIds: const <String>['ck0', 'cdv1', 'cdv2'],
       flags: const <int>[0, RecordedGraphLayout.flagDivergent, RecordedGraphLayout.flagDivergent],
+      offsets: const <int?>[null, 0, 1],
       operationId: 'op1',
     );
-    final rig = BookmarkRig(FakeBookmarkListSource(<Bookmark>[localRow('dv', 'dv', commit: 'cdv1')]), respond: layout);
+    final rig = BookmarkRig(
+      FakeBookmarkListSource(<Bookmark>[localRow('dv', 'dv', commit: 'cdv1', offset: 0)]),
+      respond: layout,
+    );
     addTearDown(rig.dispose);
-    rig.source.commits = <String, List<String>>{
-      'dv': <String>['cdv1', 'cdv2'],
-    };
     await pumpEventQueue();
     final BookmarkRow row = rig.model.rows.single;
     expect(row.state, BookmarkRowState.divergent);
@@ -223,13 +222,14 @@ void main() {
       changeIds: const <String>['k0', 'dv', 'dv'],
       commitIds: const <String>['ck0', 'cdv1', 'cdv2'],
       flags: const <int>[0, RecordedGraphLayout.flagDivergent, RecordedGraphLayout.flagDivergent],
+      offsets: const <int?>[null, 0, 1],
       operationId: 'op1',
     );
-    final rig = BookmarkRig(FakeBookmarkListSource(<Bookmark>[localRow('dv', 'dv', commit: 'cdv2')]), respond: layout);
+    final rig = BookmarkRig(
+      FakeBookmarkListSource(<Bookmark>[localRow('dv', 'dv', commit: 'cdv2', offset: 1)]),
+      respond: layout,
+    );
     addTearDown(rig.dispose);
-    rig.source.commits = <String, List<String>>{
-      'dv': <String>['cdv1', 'cdv2'],
-    };
     await pumpEventQueue();
     final BookmarkRow row = rig.model.rows.single;
     expect((row.key, row.commitId, row.subject), ('cdv2', 'cdv2', 'about cdv2'));
@@ -239,6 +239,32 @@ void main() {
     final action = rig.actions.ran.single as GraphNew;
     expect(action.command, 'jj new dv');
     expect(action.pendingKeys, <String>{'cdv2'});
+  });
+
+  test('a remote bookmark on a commit rewritten since keeps its distance, not "divergent", and its pick lands on the '
+      'card of the change', () async {
+    const one = RefDistance(lower: 1, upper: 1);
+    final source = FakeBookmarkListSource(<Bookmark>[
+      localRow('feature', 'hid', synced: false),
+      remoteRow('feature', 'origin', 'hid', commit: 'cold', offset: 1, synced: false, ahead: one, behind: one),
+      localRow('dv', 'xsyt', offset: 0),
+      localRow('main', 'k1'),
+    ])..rewritten = const <String>{'hid'};
+    final rig = BookmarkRig(source);
+    addTearDown(rig.dispose);
+    await pumpEventQueue();
+    expect(
+      <BookmarkRowState>[for (final BookmarkRow row in rig.model.rows.take(3)) row.state],
+      <BookmarkRowState>[
+        BookmarkRowState.diverged,
+        BookmarkRowState.diverged,
+        BookmarkRowState.divergent,
+      ],
+    );
+    expect(source.finds.single, (operationId: 'op1', expression: 'change_id(hid) | change_id(xsyt)'));
+    rig.model.pick(rig.model.rows[1]);
+    await pumpEventQueue();
+    expect(rig.graph.selected, 'hid');
   });
 
   test('a bookmark whose name a tag shares hints at the tag, and New hangs on the tag\'s card', () async {
@@ -259,7 +285,7 @@ void main() {
     addTearDown(rig.dispose);
     await pumpEventQueue();
     final RefTagTwin? v1 = _row(rig, 'v1').tag;
-    expect((v1?.key, v1?.changeId, v1?.shortId), ('k0', 'k0', 'k0'));
+    expect((v1?.key, v1?.changeId), ('k0', const ZsChangeId('k0', prefix: 2)));
     expect(_row(rig, 'main').tag, isNull);
     expect(_row(rig, 'name@origin').tag?.key, 'k2');
     expect(_row(rig, 'solo@origin').tag, isNull);
@@ -465,7 +491,7 @@ void main() {
   group('Story 10.44', () {
     /// A row of [b] in the flat list, kind [kind].
     BookmarkRow row(Bookmark b, {RefKind kind = RefKind.bookmark}) =>
-        BookmarkRow(bookmark: b, state: BookmarkRowState.local, prefix: 2, kind: kind);
+        BookmarkRow(bookmark: b, state: BookmarkRowState.local, kind: kind);
 
     String show(RefTreeRow r) => switch (r) {
       RefFolderRow(:final String name, :final bool open, :final int depth) => '${'  ' * depth}$name${open ? '' : ' +'}',
@@ -612,9 +638,19 @@ void main() {
 
     test('a tag row maps jj tag list --all-remotes: a remote tag is a remote row without distances', () {
       final Bookmark local = tagRow(
-        const Tag(name: 'v1', target: 'k1', targetCommitId: 'c1', kind: LocalTag(), conflicted: false, synced: true),
+        const Tag(
+          name: 'v1',
+          target: 'k1',
+          targetCommitId: 'c1',
+          targetPrefixLen: 2,
+          targetOffset: 1,
+          kind: LocalTag(),
+          conflicted: false,
+          synced: true,
+        ),
       );
       expect((local.name, local.target, local.targetCommitId, local.synced), ('v1', 'k1', 'c1', true));
+      expect((local.targetPrefixLen, local.targetOffset), (2, 1));
       expect(local.kind, isA<LocalBookmark>());
       final Bookmark remote = tagRow(
         const Tag(name: 'v1', target: 'k2', kind: RemoteTag('origin', tracked: true), conflicted: true, synced: false),

@@ -1630,12 +1630,15 @@ table RevsetCountsRequest {
 /// `operation_id`, `expression` and `short_prefixes` are required (absent = `jj.invalid_input`
 /// "<field> is required"); an empty `short_prefixes` disables disambiguation, as in
 /// `GraphTopologyRequest`. `limit` bounds the answer (at most `limit + 1` commits are read).
+/// `since` is optional: an earlier operation the expression is evaluated at instead; each commit
+/// found there is answered as `operation_id` has it (`FoundChange.since_commit_id`).
 table FindChangesRequest {
   kind: RequestKind;
   operation_id: string;
   expression: string;
   limit: ulong;
   short_prefixes: string;
+  since: string;
 }
 
 // ── Payload union ─────────────────────────────────────────────────────────────
@@ -1740,6 +1743,9 @@ enum ConflictState : byte { Clean, Conflicted }
 
 /// Full metadata for one change (FR-JJ-6). Authored/committed times live on the
 /// author/committer signatures (authored_at == author.timestamp_millis, etc.).
+///
+/// An offset is the number `jj log` prints after a change id (`/n`), here and in every other table:
+/// -1 = none, for a commit that is neither hidden nor divergent. 0 is a valid offset.
 table Change {
   id: string;                  // ChangeId reverse-hex (stable across rebases)
   commit_id: string;           // CommitId hex (Git SHA; changes on rebase)
@@ -1753,6 +1759,10 @@ table Change {
   is_anonymous: bool;
   divergent: bool;             // change id resolved to >1 visible commit (2.6 D4)
   parent_commit_ids: [string]; // parent CommitIds hex, in the order of `parents`
+  change_prefix_len: uint;     // length of `id`'s shortest unique prefix
+  change_offset: int = -1;     // offset of `id`
+  parent_prefix_lens: [uint];  // `change_prefix_len` per parent, in the order of `parents`
+  parent_offsets: [int];       // `change_offset` per parent, in the order of `parents`
 }
 
 /// One tag of an operation (Story 9.21): jj's `OperationMetadata.attributes` entry.
@@ -2014,6 +2024,10 @@ table Bookmark {
   /// The full hex id of the commit `target` names (the same first added commit); ABSENT exactly
   /// when `target` is. One commit of a divergent change, where `target` names them all.
   target_commit_id: string;
+  target_prefix_len: uint;   // length of `target`'s shortest unique prefix; 0 without a target
+  // Offset of `target` (as `Change.change_offset`). Not `target_offset`: flatc's Dart builder names
+  // the setter of the string `target` that way too.
+  target_change_offset: int = -1;
 }
 
 /// The bookmark list: the rows the CLI prints for the request's arguments, in its order — each
@@ -2046,6 +2060,10 @@ table Tag {
   /// The full hex id of the commit `target` names; ABSENT exactly when `target` is (as
   /// `Bookmark.target_commit_id`).
   target_commit_id: string;
+  target_prefix_len: uint;   // length of `target`'s shortest unique prefix; 0 without a target
+  // Offset of `target` (as `Change.change_offset`). Not `target_offset`: flatc's Dart builder names
+  // the setter of the string `target` that way too.
+  target_change_offset: int = -1;
 }
 
 /// The tag list (Story 9.59), returned by `zanshin_tags`: the rows `jj tag list --all-remotes`
@@ -2594,9 +2612,10 @@ table PushCommitRejection {
 /// `refusal` is the mode's refusal (Skip / Abort), `explicit_refusal` the one the ref would get if
 /// named explicitly (ABSENT = it could be), `rejection` the commit the push refuses to send.
 /// `status` / `status_reason` after a real push.
-/// Story 11.22: `before_change_id` / `after_change_id` are the change ids (reverse hex) of
-/// `before` / `after` — ABSENT with them — and the `*_change_prefix_len`s their shortest unique
-/// prefixes (0 without an id). `action_kind` = which move `action` names (`None` without one).
+/// `before_change_id` / `after_change_id` are the change ids (reverse hex) of `before` / `after` —
+/// ABSENT with them — the `*_change_prefix_len`s their shortest unique prefixes (0 without an id)
+/// and the `*_change_offset`s their offsets (as `Change.change_offset`). `action_kind` = which move
+/// `action` names (`None` without one).
 table PushRef {
   kind: PushRefKind;
   name: string;
@@ -2615,6 +2634,8 @@ table PushRef {
   after_change_prefix_len: uint;
   untracked: PushUntracked;
   action_kind: PushActionKind;
+  before_change_offset: int = -1;
+  after_change_offset: int = -1;
 }
 
 /// A ref and its kind — an explicitly named ref that already matches (the CLI's "Bookmark
@@ -2679,11 +2700,13 @@ table GitPushResult {
 }
 
 /// A commit `revsets.git-sign-on-push` names that is, or would stay, unsigned. `commit_id` is
-/// the full hex, `change_id` reverse hex, `change_prefix_len` its shortest unique prefix's length.
+/// the full hex, `change_id` reverse hex, `change_prefix_len` its shortest unique prefix's length,
+/// `change_offset` its offset (as `Change.change_offset`).
 table UnsignedCommit {
   commit_id: string;
   change_id: string;
   change_prefix_len: uint;
+  change_offset: int = -1;
 }
 
 /// What a push would sign: of the commits to push that `revsets.git-sign-on-push` names, `to_sign`
@@ -3368,13 +3391,17 @@ table RevsetCounts {
   counts: [RevsetCount];
 }
 
-/// One change `zanshin_find_changes` found (Story 9.25): the full hex commit id, the change id
-/// (jj reverse hex) and both shortest-prefix lengths within the call's `short_prefixes`.
+/// One change `zanshin_find_changes` found: the full hex commit id, the change id (jj reverse hex),
+/// both shortest-prefix lengths within the call's `short_prefixes` and the change id's offset (as
+/// `Change.change_offset`). `since_commit_id` is the commit the expression found; it differs from
+/// `commit_id` only for a request with `since`, when the commit was rewritten after that operation.
 table FoundChange {
   commit_id: string;
   change_id: string;
   commit_prefix_len: uint;
   change_prefix_len: uint;
+  change_offset: int = -1;
+  since_commit_id: string;
 }
 
 /// `zanshin_find_changes`' answer (Story 9.25): at most `limit` entries in the revset's iteration

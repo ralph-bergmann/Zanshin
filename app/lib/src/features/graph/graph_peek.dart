@@ -391,10 +391,11 @@ class _PeekMeta extends StatelessWidget {
       runSpacing: 4,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: <Widget>[
-        _PeekChangeId(data: d),
+        ZsChangeIdText(d.id, style: ZsType.id.copyWith(color: colors.textDim)),
         // A layout without commit prefixes (prefix 0) shows none: a spec recording's key stands in for its commit id.
         if (commitId != null && !d.isRoot && d.commitPrefixLength > 0)
           Text(
+            // change-id-ignore: a commit id.
             commitId.substring(0, math.max(d.commitPrefixLength, 8).clamp(0, commitId.length)),
             key: const ValueKey<String>('peek-commit'),
             style: faintId,
@@ -410,39 +411,6 @@ class _PeekMeta extends StatelessWidget {
             style: faintId,
           ),
       ],
-    );
-  }
-}
-
-/// The change id: jj's prefix bold, then the rest up to max(prefix, 8), and the offset of a divergent change.
-class _PeekChangeId extends StatelessWidget {
-  const _PeekChangeId({required this.data});
-
-  final GraphCardData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final String changeId = data.changeId;
-    final int idLength = changeId.length;
-    final int prefix = data.prefixLength.clamp(0, idLength);
-    final int shown = math.max(prefix, 8).clamp(0, idLength);
-    return Text.rich(
-      TextSpan(
-        style: ZsType.id.copyWith(color: colors.textDim),
-        children: <InlineSpan>[
-          TextSpan(
-            text: changeId.substring(0, prefix),
-            style: ZsType.id.copyWith(
-              fontWeight: FontWeight.w700,
-              fontVariations: const <FontVariation>[FontVariation.weight(700)],
-              color: colors.text,
-            ),
-          ),
-          TextSpan(text: changeId.substring(prefix, shown)),
-          if (data.changeOffset != null) TextSpan(text: '/${data.changeOffset}'),
-        ],
-      ),
     );
   }
 }

@@ -346,7 +346,11 @@ fn sample_change() -> zanshin_jj::Change {
     zanshin_jj::Change {
         id: zanshin_jj::ChangeId(String::new()),
         commit_id: zanshin_jj::CommitId(String::new()),
+        change_prefix_len: 0u32,
+        change_offset: Some(0u32),
         parents: vec![],
+        parent_prefix_lens: vec![0u32],
+        parent_offsets: vec![Some(0u32)],
         parent_commit_ids: vec![],
         description: String::new(),
         author: signature.clone(),
@@ -408,6 +412,8 @@ fn sample_tag() -> zanshin_jj::Tag {
         name: String::new(),
         target: Some(zanshin_jj::ChangeId(String::new())),
         target_commit_id: Some(zanshin_jj::CommitId(String::new())),
+        target_prefix_len: 0u32,
+        target_offset: Some(0u32),
         conflicted: false,
         synced: false,
         kind: zanshin_jj::TagKind::Remote {
@@ -2966,8 +2972,10 @@ fn story_9_20_push_outcome_resolves() {
         after: None,
         before_change_id: None,
         before_change_prefix_len: 0,
+        before_change_offset: Some(0u32),
         after_change_id: None,
         after_change_prefix_len: 0,
+        after_change_offset: Some(0u32),
         action: None,
         action_kind: None,
         path: zanshin_jj::PushPath::Skip,
@@ -3174,6 +3182,8 @@ fn graph_search_surface_resolves() {
             change_id: zanshin_jj::ChangeId(String::new()),
             commit_prefix_len: 0u32,
             change_prefix_len: 0u32,
+            change_offset: Some(0u32),
+            since_commit_id: zanshin_jj::CommitId(String::new()),
         }],
         truncated: false,
         warnings: Vec::<zanshin_jj::Warning>::new(),
@@ -3201,6 +3211,7 @@ fn graph_search_surface_resolves() {
             &str,
             u64,
             &str,
+            Option<&zanshin_jj::OperationId>,
         ) -> Result<zanshin_jj::FoundChanges, zanshin_jj::Warned<zanshin_jj::RevsetSearchError>>;
 }
 
@@ -3211,6 +3222,7 @@ fn story_11_30_sign_on_push_warnings_resolve() {
         commit_id: String::new(),
         change_id: String::new(),
         change_prefix_len: 0u32,
+        change_offset: Some(0u32),
     };
     let _ = zanshin_jj::PushSignPlan {
         to_sign: vec![commit.clone()],

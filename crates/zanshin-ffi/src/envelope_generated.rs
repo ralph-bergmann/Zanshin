@@ -22465,6 +22465,8 @@ pub mod zanshin {
         /// `operation_id`, `expression` and `short_prefixes` are required (absent = `jj.invalid_input`
         /// "<field> is required"); an empty `short_prefixes` disables disambiguation, as in
         /// `GraphTopologyRequest`. `limit` bounds the answer (at most `limit + 1` commits are read).
+        /// `since` is optional: an earlier operation the expression is evaluated at instead; each commit
+        /// found there is answered as `operation_id` has it (`FoundChange.since_commit_id`).
         pub struct FindChangesRequest<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -22485,6 +22487,7 @@ pub mod zanshin {
             pub const VT_EXPRESSION: ::flatbuffers::VOffsetT = 8;
             pub const VT_LIMIT: ::flatbuffers::VOffsetT = 10;
             pub const VT_SHORT_PREFIXES: ::flatbuffers::VOffsetT = 12;
+            pub const VT_SINCE: ::flatbuffers::VOffsetT = 14;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -22497,6 +22500,9 @@ pub mod zanshin {
             ) -> ::flatbuffers::WIPOffset<FindChangesRequest<'bldr>> {
                 let mut builder = FindChangesRequestBuilder::new(_fbb);
                 builder.add_limit(args.limit);
+                if let Some(x) = args.since {
+                    builder.add_since(x);
+                }
                 if let Some(x) = args.short_prefixes {
                     builder.add_short_prefixes(x);
                 }
@@ -22558,6 +22564,16 @@ pub mod zanshin {
                         .get::<::flatbuffers::ForwardsUOffset<&str>>(FindChangesRequest::VT_SHORT_PREFIXES, None)
                 }
             }
+            #[inline]
+            pub fn since(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(FindChangesRequest::VT_SINCE, None)
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for FindChangesRequest<'_> {
@@ -22576,6 +22592,7 @@ pub mod zanshin {
                         Self::VT_SHORT_PREFIXES,
                         false,
                     )?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("since", Self::VT_SINCE, false)?
                     .finish();
                 Ok(())
             }
@@ -22586,6 +22603,7 @@ pub mod zanshin {
             pub expression: Option<::flatbuffers::WIPOffset<&'a str>>,
             pub limit: u64,
             pub short_prefixes: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub since: Option<::flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for FindChangesRequestArgs<'a> {
             #[inline]
@@ -22596,6 +22614,7 @@ pub mod zanshin {
                     expression: None,
                     limit: 0,
                     short_prefixes: None,
+                    since: None,
                 }
             }
         }
@@ -22632,6 +22651,11 @@ pub mod zanshin {
                 );
             }
             #[inline]
+            pub fn add_since(&mut self, since: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(FindChangesRequest::VT_SINCE, since);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> FindChangesRequestBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 FindChangesRequestBuilder {
@@ -22654,6 +22678,7 @@ pub mod zanshin {
                 ds.field("expression", &self.expression());
                 ds.field("limit", &self.limit());
                 ds.field("short_prefixes", &self.short_prefixes());
+                ds.field("since", &self.since());
                 ds.finish()
             }
         }
@@ -23494,6 +23519,9 @@ pub mod zanshin {
 
         /// Full metadata for one change (FR-JJ-6). Authored/committed times live on the
         /// author/committer signatures (authored_at == author.timestamp_millis, etc.).
+        ///
+        /// An offset is the number `jj log` prints after a change id (`/n`), here and in every other table:
+        /// -1 = none, for a commit that is neither hidden nor divergent. 0 is a valid offset.
         pub struct Change<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -23521,6 +23549,10 @@ pub mod zanshin {
             pub const VT_IS_ANONYMOUS: ::flatbuffers::VOffsetT = 22;
             pub const VT_DIVERGENT: ::flatbuffers::VOffsetT = 24;
             pub const VT_PARENT_COMMIT_IDS: ::flatbuffers::VOffsetT = 26;
+            pub const VT_CHANGE_PREFIX_LEN: ::flatbuffers::VOffsetT = 28;
+            pub const VT_CHANGE_OFFSET: ::flatbuffers::VOffsetT = 30;
+            pub const VT_PARENT_PREFIX_LENS: ::flatbuffers::VOffsetT = 32;
+            pub const VT_PARENT_OFFSETS: ::flatbuffers::VOffsetT = 34;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -23532,6 +23564,14 @@ pub mod zanshin {
                 args: &'args ChangeArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<Change<'bldr>> {
                 let mut builder = ChangeBuilder::new(_fbb);
+                if let Some(x) = args.parent_offsets {
+                    builder.add_parent_offsets(x);
+                }
+                if let Some(x) = args.parent_prefix_lens {
+                    builder.add_parent_prefix_lens(x);
+                }
+                builder.add_change_offset(args.change_offset);
+                builder.add_change_prefix_len(args.change_prefix_len);
                 if let Some(x) = args.parent_commit_ids {
                     builder.add_parent_commit_ids(x);
                 }
@@ -23682,6 +23722,46 @@ pub mod zanshin {
                     >>(Change::VT_PARENT_COMMIT_IDS, None)
                 }
             }
+            #[inline]
+            pub fn change_prefix_len(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(Change::VT_CHANGE_PREFIX_LEN, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn change_offset(&self) -> i32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<i32>(Change::VT_CHANGE_OFFSET, Some(-1)).unwrap() }
+            }
+            #[inline]
+            pub fn parent_prefix_lens(&self) -> Option<::flatbuffers::Vector<'a, u32>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u32>>>(
+                            Change::VT_PARENT_PREFIX_LENS,
+                            None,
+                        )
+                }
+            }
+            #[inline]
+            pub fn parent_offsets(&self) -> Option<::flatbuffers::Vector<'a, i32>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, i32>>>(
+                            Change::VT_PARENT_OFFSETS,
+                            None,
+                        )
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for Change<'_> {
@@ -23703,6 +23783,10 @@ pub mod zanshin {
      .visit_field::<bool>("is_anonymous", Self::VT_IS_ANONYMOUS, false)?
      .visit_field::<bool>("divergent", Self::VT_DIVERGENT, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("parent_commit_ids", Self::VT_PARENT_COMMIT_IDS, false)?
+     .visit_field::<u32>("change_prefix_len", Self::VT_CHANGE_PREFIX_LEN, false)?
+     .visit_field::<i32>("change_offset", Self::VT_CHANGE_OFFSET, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u32>>>("parent_prefix_lens", Self::VT_PARENT_PREFIX_LENS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, i32>>>("parent_offsets", Self::VT_PARENT_OFFSETS, false)?
      .finish();
                 Ok(())
             }
@@ -23723,6 +23807,10 @@ pub mod zanshin {
             pub divergent: bool,
             pub parent_commit_ids:
                 Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
+            pub change_prefix_len: u32,
+            pub change_offset: i32,
+            pub parent_prefix_lens: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u32>>>,
+            pub parent_offsets: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, i32>>>,
         }
         impl<'a> Default for ChangeArgs<'a> {
             #[inline]
@@ -23740,6 +23828,10 @@ pub mod zanshin {
                     is_anonymous: false,
                     divergent: false,
                     parent_commit_ids: None,
+                    change_prefix_len: 0,
+                    change_offset: -1,
+                    parent_prefix_lens: None,
+                    parent_offsets: None,
                 }
             }
         }
@@ -23821,6 +23913,31 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<_>>(Change::VT_PARENT_COMMIT_IDS, parent_commit_ids);
             }
             #[inline]
+            pub fn add_change_prefix_len(&mut self, change_prefix_len: u32) {
+                self.fbb_
+                    .push_slot::<u32>(Change::VT_CHANGE_PREFIX_LEN, change_prefix_len, 0);
+            }
+            #[inline]
+            pub fn add_change_offset(&mut self, change_offset: i32) {
+                self.fbb_.push_slot::<i32>(Change::VT_CHANGE_OFFSET, change_offset, -1);
+            }
+            #[inline]
+            pub fn add_parent_prefix_lens(
+                &mut self,
+                parent_prefix_lens: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, u32>>,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(Change::VT_PARENT_PREFIX_LENS, parent_prefix_lens);
+            }
+            #[inline]
+            pub fn add_parent_offsets(
+                &mut self,
+                parent_offsets: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, i32>>,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(Change::VT_PARENT_OFFSETS, parent_offsets);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ChangeBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 ChangeBuilder {
@@ -23850,6 +23967,10 @@ pub mod zanshin {
                 ds.field("is_anonymous", &self.is_anonymous());
                 ds.field("divergent", &self.divergent());
                 ds.field("parent_commit_ids", &self.parent_commit_ids());
+                ds.field("change_prefix_len", &self.change_prefix_len());
+                ds.field("change_offset", &self.change_offset());
+                ds.field("parent_prefix_lens", &self.parent_prefix_lens());
+                ds.field("parent_offsets", &self.parent_offsets());
                 ds.finish()
             }
         }
@@ -27477,6 +27598,8 @@ pub mod zanshin {
             pub const VT_AHEAD: ::flatbuffers::VOffsetT = 18;
             pub const VT_BEHIND: ::flatbuffers::VOffsetT = 20;
             pub const VT_TARGET_COMMIT_ID: ::flatbuffers::VOffsetT = 22;
+            pub const VT_TARGET_PREFIX_LEN: ::flatbuffers::VOffsetT = 24;
+            pub const VT_TARGET_CHANGE_OFFSET: ::flatbuffers::VOffsetT = 26;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -27488,6 +27611,8 @@ pub mod zanshin {
                 args: &'args BookmarkArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<Bookmark<'bldr>> {
                 let mut builder = BookmarkBuilder::new(_fbb);
+                builder.add_target_change_offset(args.target_change_offset);
+                builder.add_target_prefix_len(args.target_prefix_len);
                 if let Some(x) = args.target_commit_id {
                     builder.add_target_commit_id(x);
                 }
@@ -27607,6 +27732,24 @@ pub mod zanshin {
                         .get::<::flatbuffers::ForwardsUOffset<&str>>(Bookmark::VT_TARGET_COMMIT_ID, None)
                 }
             }
+            #[inline]
+            pub fn target_prefix_len(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(Bookmark::VT_TARGET_PREFIX_LEN, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn target_change_offset(&self) -> i32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<i32>(Bookmark::VT_TARGET_CHANGE_OFFSET, Some(-1))
+                        .unwrap()
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for Bookmark<'_> {
@@ -27630,6 +27773,8 @@ pub mod zanshin {
                         Self::VT_TARGET_COMMIT_ID,
                         false,
                     )?
+                    .visit_field::<u32>("target_prefix_len", Self::VT_TARGET_PREFIX_LEN, false)?
+                    .visit_field::<i32>("target_change_offset", Self::VT_TARGET_CHANGE_OFFSET, false)?
                     .finish();
                 Ok(())
             }
@@ -27645,6 +27790,8 @@ pub mod zanshin {
             pub ahead: Option<::flatbuffers::WIPOffset<RefDistance<'a>>>,
             pub behind: Option<::flatbuffers::WIPOffset<RefDistance<'a>>>,
             pub target_commit_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub target_prefix_len: u32,
+            pub target_change_offset: i32,
         }
         impl<'a> Default for BookmarkArgs<'a> {
             #[inline]
@@ -27660,6 +27807,8 @@ pub mod zanshin {
                     ahead: None,
                     behind: None,
                     target_commit_id: None,
+                    target_prefix_len: 0,
+                    target_change_offset: -1,
                 }
             }
         }
@@ -27717,6 +27866,16 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<_>>(Bookmark::VT_TARGET_COMMIT_ID, target_commit_id);
             }
             #[inline]
+            pub fn add_target_prefix_len(&mut self, target_prefix_len: u32) {
+                self.fbb_
+                    .push_slot::<u32>(Bookmark::VT_TARGET_PREFIX_LEN, target_prefix_len, 0);
+            }
+            #[inline]
+            pub fn add_target_change_offset(&mut self, target_change_offset: i32) {
+                self.fbb_
+                    .push_slot::<i32>(Bookmark::VT_TARGET_CHANGE_OFFSET, target_change_offset, -1);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> BookmarkBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 BookmarkBuilder {
@@ -27744,6 +27903,8 @@ pub mod zanshin {
                 ds.field("ahead", &self.ahead());
                 ds.field("behind", &self.behind());
                 ds.field("target_commit_id", &self.target_commit_id());
+                ds.field("target_prefix_len", &self.target_prefix_len());
+                ds.field("target_change_offset", &self.target_change_offset());
                 ds.finish()
             }
         }
@@ -27894,6 +28055,8 @@ pub mod zanshin {
             pub const VT_SYNCED: ::flatbuffers::VOffsetT = 14;
             pub const VT_TRACKED: ::flatbuffers::VOffsetT = 16;
             pub const VT_TARGET_COMMIT_ID: ::flatbuffers::VOffsetT = 18;
+            pub const VT_TARGET_PREFIX_LEN: ::flatbuffers::VOffsetT = 20;
+            pub const VT_TARGET_CHANGE_OFFSET: ::flatbuffers::VOffsetT = 22;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -27905,6 +28068,8 @@ pub mod zanshin {
                 args: &'args TagArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<Tag<'bldr>> {
                 let mut builder = TagBuilder::new(_fbb);
+                builder.add_target_change_offset(args.target_change_offset);
+                builder.add_target_prefix_len(args.target_prefix_len);
                 if let Some(x) = args.target_commit_id {
                     builder.add_target_commit_id(x);
                 }
@@ -27994,6 +28159,20 @@ pub mod zanshin {
                         .get::<::flatbuffers::ForwardsUOffset<&str>>(Tag::VT_TARGET_COMMIT_ID, None)
                 }
             }
+            #[inline]
+            pub fn target_prefix_len(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(Tag::VT_TARGET_PREFIX_LEN, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn target_change_offset(&self) -> i32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<i32>(Tag::VT_TARGET_CHANGE_OFFSET, Some(-1)).unwrap() }
+            }
         }
 
         impl ::flatbuffers::Verifiable for Tag<'_> {
@@ -28015,6 +28194,8 @@ pub mod zanshin {
                         Self::VT_TARGET_COMMIT_ID,
                         false,
                     )?
+                    .visit_field::<u32>("target_prefix_len", Self::VT_TARGET_PREFIX_LEN, false)?
+                    .visit_field::<i32>("target_change_offset", Self::VT_TARGET_CHANGE_OFFSET, false)?
                     .finish();
                 Ok(())
             }
@@ -28028,6 +28209,8 @@ pub mod zanshin {
             pub synced: bool,
             pub tracked: bool,
             pub target_commit_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub target_prefix_len: u32,
+            pub target_change_offset: i32,
         }
         impl<'a> Default for TagArgs<'a> {
             #[inline]
@@ -28041,6 +28224,8 @@ pub mod zanshin {
                     synced: false,
                     tracked: false,
                     target_commit_id: None,
+                    target_prefix_len: 0,
+                    target_change_offset: -1,
                 }
             }
         }
@@ -28087,6 +28272,16 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<_>>(Tag::VT_TARGET_COMMIT_ID, target_commit_id);
             }
             #[inline]
+            pub fn add_target_prefix_len(&mut self, target_prefix_len: u32) {
+                self.fbb_
+                    .push_slot::<u32>(Tag::VT_TARGET_PREFIX_LEN, target_prefix_len, 0);
+            }
+            #[inline]
+            pub fn add_target_change_offset(&mut self, target_change_offset: i32) {
+                self.fbb_
+                    .push_slot::<i32>(Tag::VT_TARGET_CHANGE_OFFSET, target_change_offset, -1);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> TagBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 TagBuilder {
@@ -28112,6 +28307,8 @@ pub mod zanshin {
                 ds.field("synced", &self.synced());
                 ds.field("tracked", &self.tracked());
                 ds.field("target_commit_id", &self.target_commit_id());
+                ds.field("target_prefix_len", &self.target_prefix_len());
+                ds.field("target_change_offset", &self.target_change_offset());
                 ds.finish()
             }
         }
@@ -33884,9 +34081,10 @@ pub mod zanshin {
         /// `refusal` is the mode's refusal (Skip / Abort), `explicit_refusal` the one the ref would get if
         /// named explicitly (ABSENT = it could be), `rejection` the commit the push refuses to send.
         /// `status` / `status_reason` after a real push.
-        /// Story 11.22: `before_change_id` / `after_change_id` are the change ids (reverse hex) of
-        /// `before` / `after` — ABSENT with them — and the `*_change_prefix_len`s their shortest unique
-        /// prefixes (0 without an id). `action_kind` = which move `action` names (`None` without one).
+        /// `before_change_id` / `after_change_id` are the change ids (reverse hex) of `before` / `after` —
+        /// ABSENT with them — the `*_change_prefix_len`s their shortest unique prefixes (0 without an id)
+        /// and the `*_change_offset`s their offsets (as `Change.change_offset`). `action_kind` = which move
+        /// `action` names (`None` without one).
         pub struct PushRef<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -33919,6 +34117,8 @@ pub mod zanshin {
             pub const VT_AFTER_CHANGE_PREFIX_LEN: ::flatbuffers::VOffsetT = 32;
             pub const VT_UNTRACKED: ::flatbuffers::VOffsetT = 34;
             pub const VT_ACTION_KIND: ::flatbuffers::VOffsetT = 36;
+            pub const VT_BEFORE_CHANGE_OFFSET: ::flatbuffers::VOffsetT = 38;
+            pub const VT_AFTER_CHANGE_OFFSET: ::flatbuffers::VOffsetT = 40;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -33930,6 +34130,8 @@ pub mod zanshin {
                 args: &'args PushRefArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<PushRef<'bldr>> {
                 let mut builder = PushRefBuilder::new(_fbb);
+                builder.add_after_change_offset(args.after_change_offset);
+                builder.add_before_change_offset(args.before_change_offset);
                 builder.add_after_change_prefix_len(args.after_change_prefix_len);
                 if let Some(x) = args.after_change_id {
                     builder.add_after_change_id(x);
@@ -34147,6 +34349,24 @@ pub mod zanshin {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn before_change_offset(&self) -> i32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<i32>(PushRef::VT_BEFORE_CHANGE_OFFSET, Some(-1))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn after_change_offset(&self) -> i32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<i32>(PushRef::VT_AFTER_CHANGE_OFFSET, Some(-1)).unwrap() }
+            }
         }
 
         impl ::flatbuffers::Verifiable for PushRef<'_> {
@@ -34193,6 +34413,8 @@ pub mod zanshin {
                     .visit_field::<u32>("after_change_prefix_len", Self::VT_AFTER_CHANGE_PREFIX_LEN, false)?
                     .visit_field::<PushUntracked>("untracked", Self::VT_UNTRACKED, false)?
                     .visit_field::<PushActionKind>("action_kind", Self::VT_ACTION_KIND, false)?
+                    .visit_field::<i32>("before_change_offset", Self::VT_BEFORE_CHANGE_OFFSET, false)?
+                    .visit_field::<i32>("after_change_offset", Self::VT_AFTER_CHANGE_OFFSET, false)?
                     .finish();
                 Ok(())
             }
@@ -34215,6 +34437,8 @@ pub mod zanshin {
             pub after_change_prefix_len: u32,
             pub untracked: PushUntracked,
             pub action_kind: PushActionKind,
+            pub before_change_offset: i32,
+            pub after_change_offset: i32,
         }
         impl<'a> Default for PushRefArgs<'a> {
             #[inline]
@@ -34237,6 +34461,8 @@ pub mod zanshin {
                     after_change_prefix_len: 0,
                     untracked: PushUntracked::None,
                     action_kind: PushActionKind::None,
+                    before_change_offset: -1,
+                    after_change_offset: -1,
                 }
             }
         }
@@ -34336,6 +34562,16 @@ pub mod zanshin {
                     .push_slot::<PushActionKind>(PushRef::VT_ACTION_KIND, action_kind, PushActionKind::None);
             }
             #[inline]
+            pub fn add_before_change_offset(&mut self, before_change_offset: i32) {
+                self.fbb_
+                    .push_slot::<i32>(PushRef::VT_BEFORE_CHANGE_OFFSET, before_change_offset, -1);
+            }
+            #[inline]
+            pub fn add_after_change_offset(&mut self, after_change_offset: i32) {
+                self.fbb_
+                    .push_slot::<i32>(PushRef::VT_AFTER_CHANGE_OFFSET, after_change_offset, -1);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> PushRefBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 PushRefBuilder {
@@ -34370,6 +34606,8 @@ pub mod zanshin {
                 ds.field("after_change_prefix_len", &self.after_change_prefix_len());
                 ds.field("untracked", &self.untracked());
                 ds.field("action_kind", &self.action_kind());
+                ds.field("before_change_offset", &self.before_change_offset());
+                ds.field("after_change_offset", &self.after_change_offset());
                 ds.finish()
             }
         }
@@ -35477,7 +35715,8 @@ pub mod zanshin {
         #[derive(Copy, Clone, PartialEq)]
 
         /// A commit `revsets.git-sign-on-push` names that is, or would stay, unsigned. `commit_id` is
-        /// the full hex, `change_id` reverse hex, `change_prefix_len` its shortest unique prefix's length.
+        /// the full hex, `change_id` reverse hex, `change_prefix_len` its shortest unique prefix's length,
+        /// `change_offset` its offset (as `Change.change_offset`).
         pub struct UnsignedCommit<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -35496,6 +35735,7 @@ pub mod zanshin {
             pub const VT_COMMIT_ID: ::flatbuffers::VOffsetT = 4;
             pub const VT_CHANGE_ID: ::flatbuffers::VOffsetT = 6;
             pub const VT_CHANGE_PREFIX_LEN: ::flatbuffers::VOffsetT = 8;
+            pub const VT_CHANGE_OFFSET: ::flatbuffers::VOffsetT = 10;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -35507,6 +35747,7 @@ pub mod zanshin {
                 args: &'args UnsignedCommitArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<UnsignedCommit<'bldr>> {
                 let mut builder = UnsignedCommitBuilder::new(_fbb);
+                builder.add_change_offset(args.change_offset);
                 builder.add_change_prefix_len(args.change_prefix_len);
                 if let Some(x) = args.change_id {
                     builder.add_change_id(x);
@@ -35548,6 +35789,17 @@ pub mod zanshin {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn change_offset(&self) -> i32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<i32>(UnsignedCommit::VT_CHANGE_OFFSET, Some(-1))
+                        .unwrap()
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for UnsignedCommit<'_> {
@@ -35560,6 +35812,7 @@ pub mod zanshin {
                     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("commit_id", Self::VT_COMMIT_ID, false)?
                     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("change_id", Self::VT_CHANGE_ID, false)?
                     .visit_field::<u32>("change_prefix_len", Self::VT_CHANGE_PREFIX_LEN, false)?
+                    .visit_field::<i32>("change_offset", Self::VT_CHANGE_OFFSET, false)?
                     .finish();
                 Ok(())
             }
@@ -35568,6 +35821,7 @@ pub mod zanshin {
             pub commit_id: Option<::flatbuffers::WIPOffset<&'a str>>,
             pub change_id: Option<::flatbuffers::WIPOffset<&'a str>>,
             pub change_prefix_len: u32,
+            pub change_offset: i32,
         }
         impl<'a> Default for UnsignedCommitArgs<'a> {
             #[inline]
@@ -35576,6 +35830,7 @@ pub mod zanshin {
                     commit_id: None,
                     change_id: None,
                     change_prefix_len: 0,
+                    change_offset: -1,
                 }
             }
         }
@@ -35601,6 +35856,11 @@ pub mod zanshin {
                     .push_slot::<u32>(UnsignedCommit::VT_CHANGE_PREFIX_LEN, change_prefix_len, 0);
             }
             #[inline]
+            pub fn add_change_offset(&mut self, change_offset: i32) {
+                self.fbb_
+                    .push_slot::<i32>(UnsignedCommit::VT_CHANGE_OFFSET, change_offset, -1);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> UnsignedCommitBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 UnsignedCommitBuilder {
@@ -35621,6 +35881,7 @@ pub mod zanshin {
                 ds.field("commit_id", &self.commit_id());
                 ds.field("change_id", &self.change_id());
                 ds.field("change_prefix_len", &self.change_prefix_len());
+                ds.field("change_offset", &self.change_offset());
                 ds.finish()
             }
         }
@@ -44710,8 +44971,10 @@ pub mod zanshin {
         pub enum FoundChangeOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
-        /// One change `zanshin_find_changes` found (Story 9.25): the full hex commit id, the change id
-        /// (jj reverse hex) and both shortest-prefix lengths within the call's `short_prefixes`.
+        /// One change `zanshin_find_changes` found: the full hex commit id, the change id (jj reverse hex),
+        /// both shortest-prefix lengths within the call's `short_prefixes` and the change id's offset (as
+        /// `Change.change_offset`). `since_commit_id` is the commit the expression found; it differs from
+        /// `commit_id` only for a request with `since`, when the commit was rewritten after that operation.
         pub struct FoundChange<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -44731,6 +44994,8 @@ pub mod zanshin {
             pub const VT_CHANGE_ID: ::flatbuffers::VOffsetT = 6;
             pub const VT_COMMIT_PREFIX_LEN: ::flatbuffers::VOffsetT = 8;
             pub const VT_CHANGE_PREFIX_LEN: ::flatbuffers::VOffsetT = 10;
+            pub const VT_CHANGE_OFFSET: ::flatbuffers::VOffsetT = 12;
+            pub const VT_SINCE_COMMIT_ID: ::flatbuffers::VOffsetT = 14;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -44742,6 +45007,10 @@ pub mod zanshin {
                 args: &'args FoundChangeArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<FoundChange<'bldr>> {
                 let mut builder = FoundChangeBuilder::new(_fbb);
+                if let Some(x) = args.since_commit_id {
+                    builder.add_since_commit_id(x);
+                }
+                builder.add_change_offset(args.change_offset);
                 builder.add_change_prefix_len(args.change_prefix_len);
                 builder.add_commit_prefix_len(args.commit_prefix_len);
                 if let Some(x) = args.change_id {
@@ -44795,6 +45064,23 @@ pub mod zanshin {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn change_offset(&self) -> i32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<i32>(FoundChange::VT_CHANGE_OFFSET, Some(-1)).unwrap() }
+            }
+            #[inline]
+            pub fn since_commit_id(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(FoundChange::VT_SINCE_COMMIT_ID, None)
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for FoundChange<'_> {
@@ -44808,6 +45094,12 @@ pub mod zanshin {
                     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("change_id", Self::VT_CHANGE_ID, false)?
                     .visit_field::<u32>("commit_prefix_len", Self::VT_COMMIT_PREFIX_LEN, false)?
                     .visit_field::<u32>("change_prefix_len", Self::VT_CHANGE_PREFIX_LEN, false)?
+                    .visit_field::<i32>("change_offset", Self::VT_CHANGE_OFFSET, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>(
+                        "since_commit_id",
+                        Self::VT_SINCE_COMMIT_ID,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -44817,6 +45109,8 @@ pub mod zanshin {
             pub change_id: Option<::flatbuffers::WIPOffset<&'a str>>,
             pub commit_prefix_len: u32,
             pub change_prefix_len: u32,
+            pub change_offset: i32,
+            pub since_commit_id: Option<::flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for FoundChangeArgs<'a> {
             #[inline]
@@ -44826,6 +45120,8 @@ pub mod zanshin {
                     change_id: None,
                     commit_prefix_len: 0,
                     change_prefix_len: 0,
+                    change_offset: -1,
+                    since_commit_id: None,
                 }
             }
         }
@@ -44856,6 +45152,16 @@ pub mod zanshin {
                     .push_slot::<u32>(FoundChange::VT_CHANGE_PREFIX_LEN, change_prefix_len, 0);
             }
             #[inline]
+            pub fn add_change_offset(&mut self, change_offset: i32) {
+                self.fbb_
+                    .push_slot::<i32>(FoundChange::VT_CHANGE_OFFSET, change_offset, -1);
+            }
+            #[inline]
+            pub fn add_since_commit_id(&mut self, since_commit_id: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(FoundChange::VT_SINCE_COMMIT_ID, since_commit_id);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> FoundChangeBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 FoundChangeBuilder {
@@ -44877,6 +45183,8 @@ pub mod zanshin {
                 ds.field("change_id", &self.change_id());
                 ds.field("commit_prefix_len", &self.commit_prefix_len());
                 ds.field("change_prefix_len", &self.change_prefix_len());
+                ds.field("change_offset", &self.change_offset());
+                ds.field("since_commit_id", &self.since_commit_id());
                 ds.finish()
             }
         }

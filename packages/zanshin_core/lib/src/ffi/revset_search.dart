@@ -11,6 +11,7 @@ import 'package:meta/meta.dart';
 
 import '../worker/worker_response.dart';
 import 'bindings.dart';
+import 'change.dart' show decodeChangeOffsetInternal;
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal, decodeErrorHintsInternal;
 import 'request_bytes.dart';
@@ -58,16 +59,19 @@ Uint8List zanshinFindChanges(
   required String expression,
   required int limit,
   required String shortPrefixes,
+  String? since,
 }) {
   rejectInteriorNul(operationId, 'operationId');
   rejectInteriorNul(expression, 'expression');
   rejectInteriorNul(shortPrefixes, 'shortPrefixes');
+  rejectInteriorNul(since, 'since');
   final Uint8List request = fbs.FindChangesRequestObjectBuilder(
     kind: fbs.RequestKind.FindChanges,
     operationId: operationId,
     expression: expression,
     limit: limit,
     shortPrefixes: shortPrefixes,
+    since: since,
   ).toBytes();
   return callWithRequest(request, (ptr, len) => zanshin_find_changes(rawHandle, ptr, len));
 }
@@ -178,7 +182,9 @@ final class FoundChange {
     required this.changeId,
     required this.commitPrefixLen,
     required this.changePrefixLen,
-  });
+    this.changeOffset,
+    String? sinceCommitId,
+  }) : sinceCommitId = sinceCommitId ?? commitId;
 
   /// The commit's full hex id.
   final String commitId;
@@ -193,6 +199,14 @@ final class FoundChange {
   /// The shortest unique change id prefix length within the call's
   /// `shortPrefixes`.
   final int changePrefixLen;
+
+  /// The `/n` jj prints after the change id: only for a divergent or hidden
+  /// commit, 0 is the change's newest.
+  final int? changeOffset;
+
+  /// The commit the expression found: [commitId], except in a call with `since`
+  /// when that commit was rewritten after that operation.
+  final String sinceCommitId;
 }
 
 /// `RepoHandle.findChanges`' answer.
@@ -334,4 +348,6 @@ FoundChange _found(fbs.FoundChange entry) => FoundChange(
   changeId: entry.changeId ?? (throw const ZanshinFfiException('ffi.unknown', 'FoundChange is missing its change_id')),
   commitPrefixLen: entry.commitPrefixLen,
   changePrefixLen: entry.changePrefixLen,
+  changeOffset: decodeChangeOffsetInternal(entry.changeOffset),
+  sinceCommitId: entry.sinceCommitId,
 );

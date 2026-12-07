@@ -289,6 +289,23 @@ class _DemoChanges implements OperationChangesSource {
   ];
 
   @override
+  Future<List<FoundChange>> names(String operation, Set<String> commitIds) async => <FoundChange>[
+    for (final (String change, String commit, int prefix, int? offset) in <(String, String, int, int?)>[
+      ('qpvuntsmwlqt', _new, 2, null),
+      // The describe hid it.
+      ('qpvuntsmwlqt', _old, 2, 1),
+      ('zzmrkyvlxnop', _wcOld, 3, null),
+    ])
+      FoundChange(
+        commitId: commit,
+        changeId: change,
+        commitPrefixLen: 2,
+        changePrefixLen: prefix,
+        changeOffset: offset,
+      ),
+  ];
+
+  @override
   Future<Diff> diff({
     String? revision,
     String? from,

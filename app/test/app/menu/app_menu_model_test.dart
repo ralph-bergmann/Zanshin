@@ -19,6 +19,7 @@ import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLayoutReply;
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
@@ -454,6 +455,8 @@ void main() {
         edges: <(int, int)>[(0, 1), (1, 2)],
         workingCopy: 0,
         changeIds: const <String>[_wc, _mid, _base],
+        flags: const <int>[RecordedGraphLayout.flagDivergent, 0, 0],
+        offsets: const <int?>[0, null, null],
       ),
     );
     rig.select('New Change');
@@ -461,6 +464,57 @@ void main() {
     expect(rig.graphActions!.ran.single, isA<GraphNew>().having((a) => a.parents, 'parents', <String>['@']));
     rig.unbindGraph();
   });
+
+  testWidgets(
+    'a divergent selection: the Change items and Undo name its change id with /n, the verb gets its commit id; after a '
+    'describe Undo names the /n that moved',
+    (
+      tester,
+    ) async {
+      const commit = '0123456789abcdef0123456789abcdef01234567';
+      const described = 'fedcba9876543210fedcba9876543210fedcba98';
+      final rig = _Rig();
+      await rig.setUp(tester);
+      // A describe rewrites the commit: its card has a new key, and the newest commit of a change is /0.
+      bool rewritten() => rig.graphActions?.ran.any((action) => action is GraphDescribe) ?? false;
+      await rig.bindGraph(
+        tester,
+        respond: (_) => handLayout(
+          <(String, int, int)>[(_wc, 1, 0), (rewritten() ? described : commit, 0, 0)],
+          edges: <(int, int)>[(0, 1)],
+          workingCopy: 0,
+          changeIds: const <String>[_wc, _mid],
+          flags: const <int>[0, RecordedGraphLayout.flagDivergent],
+          offsets: <int?>[null, if (rewritten()) 0 else 1],
+          operationId: rig.graphActions?.head ?? 'op0',
+        ),
+      );
+      rig.model!.select(commit);
+      expect(rig.enabled('Abandon kmnvxoqp/1'), isTrue);
+      rig.select('Edit kmnvxoqp/1');
+      await tester.runAsync(rig.model!.reloaded);
+      await tester.pump();
+      expect(rig.graphActions!.ran.single.command, 'jj edit $commit');
+      expect(rig.enabled('Undo Edit kmnvxoqp/1'), isTrue);
+
+      rig.source!.commits = const <FoundChange>[
+        FoundChange(
+          commitId: described,
+          sinceCommitId: commit,
+          changeId: _mid,
+          commitPrefixLen: 1,
+          changePrefixLen: 2,
+          changeOffset: 0,
+        ),
+      ];
+      await tester.runAsync(() => rig.model!.run(const GraphDescribe(commit, 'x')));
+      await tester.runAsync(rig.model!.reloaded);
+      await tester.pump();
+      expect(rig.model!.layout?.indexOfKey(commit), isNull);
+      expect(rig.enabled('Undo Describe kmnvxoqp/0'), isTrue);
+      rig.unbindGraph();
+    },
+  );
 
   testWidgets('Squash into Parent goes through the bound squash callback (the inspector) when there is one', (
     tester,

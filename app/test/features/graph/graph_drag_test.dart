@@ -967,10 +967,10 @@ void main() {
       model.dispose();
     });
 
-    for (final (String key, String short) in <(String, String)>[(_div, 'd0d0d0d0d0d0'), (_hid, 'e0e0e0e0e0e0')]) {
+    for (final (String key, String short) in <(String, String)>[(_div, 'vvvvvvvv/1'), (_hid, 'hhhhhhhh/2')]) {
       // b descends from the commit-keyed card, so jj accepts moving it there.
       testWidgets('a card dropped on a card keyed by its commit id ($short) runs on its full key; the command shows '
-          '12 hex', (tester) async {
+          'its change id with /n', (tester) async {
         useShellWindow(tester);
         final source = ScriptedGraphSource(respond: (_) => _opLayout(<String>['a', 'b', 'c'], 'op1'));
         final actions = _Actions();
@@ -1819,7 +1819,7 @@ DropActions _changeRows(ActionOutcome outcome, {Map<(DropVerb, int), ActionOutco
   );
 }
 
-const _source = GraphChangeDrag(key: 'kmnvxoqpzz', changeId: 'kmnvxoqpzz', prefix: 2, short: 'kmnvxoqp');
+const _source = GraphChangeDrag(key: 'kmnvxoqpzz', id: ZsChangeId('kmnvxoqpzz', prefix: 2));
 
 DropActions _bookmarkRows(ActionOutcome outcome) => DropActions(
   actions: <DropAction>[DropAction(verb: DropVerb.bookmarkMove, location: 0, outcome: outcome)],
@@ -1916,6 +1916,7 @@ RecordedGraphLayout _opLayout(List<String> keys, String op) {
     indirect: <int>{n - 1},
     workingCopy: keys.indexOf('a'),
     flags: <int>[for (final _ in keys) 0, RecordedGraphLayout.flagDivergent, RecordedGraphLayout.flagHidden],
+    offsets: <int?>[for (final _ in keys) null, 1, 2],
     commitIds: <String>[...keys, _div, _hid],
     changeIds: <String>[...keys, 'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv', 'hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh'],
     operationId: op,

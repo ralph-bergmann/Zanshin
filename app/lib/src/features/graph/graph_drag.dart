@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
-import 'package:zanshin_ui/zanshin_ui.dart' show ZI;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZI, ZsChangeId;
 
 import '../../l10n/strings.dart';
 import 'graph_actions.dart';
@@ -562,30 +562,17 @@ sealed class GraphDragPayload {
   String? get key;
 }
 
-/// A change card: its [key] (the change id, a hidden or divergent one's commit id), what the ghost shows, and the
-/// [short] id a command shows.
+/// A change card: its [key] (the change id, a hidden or divergent one's commit id), which the verb runs with, and the
+/// [id] the ghost and a command show.
 final class GraphChangeDrag extends GraphDragPayload {
   /// A dragged change.
-  const GraphChangeDrag({
-    required this.key,
-    required this.changeId,
-    required this.prefix,
-    required this.short,
-    this.subject = '',
-    this.workingCopy = false,
-  });
+  const GraphChangeDrag({required this.key, required this.id, this.subject = '', this.workingCopy = false});
 
   @override
   final String key;
 
-  /// The full change id.
-  final String changeId;
-
-  /// jj's shortest unique prefix length.
-  final int prefix;
-
-  /// The id as a command shows it (`graphShortId`).
-  final String short;
+  /// The change id.
+  final ZsChangeId id;
 
   /// The subject, '' while unknown.
   final String subject;
@@ -929,11 +916,11 @@ GraphDropRow _dropRow(
   required String targetShort,
 }) {
   final ({GraphAction run, GraphAction shown}) action = switch (payload) {
-    GraphChangeDrag(:final String key, :final String short) => _changeAction(
+    GraphChangeDrag(:final String key, :final ZsChangeId id) => _changeAction(
       kind,
       key,
       targetKey,
-      short,
+      id.short(),
       targetShort,
     ),
     GraphBookmarkDrag(:final String name) => (

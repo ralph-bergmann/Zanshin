@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin_ui/src/controls/zs_change_id.dart';
 import 'package:zanshin_ui/src/controls/zs_control_core.dart';
 import 'package:zanshin_ui/src/controls/zs_control_text.dart';
 import 'package:zanshin_ui/src/controls/zs_tooltip.dart';
@@ -12,6 +13,7 @@ import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
 import 'package:zanshin_ui/src/design/zs_type.dart';
 
+import '../helpers/bold_marks.dart';
 import '../helpers/controls.dart';
 import '../helpers/zs_host.dart';
 
@@ -64,6 +66,16 @@ void main() {
 
     await tester.pumpWidget(zsHost(const ZsTooltipBubble(animation: kAlwaysCompleteAnimation, message: 'New change')));
     expect(tester.widget<Text>(find.text('New change')).style!.fontFamily, isNot(mono.fontFamily));
+  });
+
+  testWidgets('a change id in the sentence shows its bold prefix and /n', (tester) async {
+    const id = ZsChangeId('xsytzwlpqrst', prefix: 2, offset: 1);
+    final message = 'It starts on ${id.short()}.';
+    await tester.pumpWidget(
+      zsHost(ZsTooltipBubble(animation: kAlwaysCompleteAnimation, message: message, changeId: id)),
+    );
+    final RichText text = tester.widget(find.byType(RichText));
+    expect(boldMarks(text.text), 'It starts on *xs*ytzwlp*/1*.');
   });
 
   testWidgets('within the warm window the next one shows at once', (tester) async {

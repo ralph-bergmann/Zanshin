@@ -131,7 +131,7 @@ class _RenameOverlay extends StatelessWidget {
           ),
           // Beside the row it was asked from.
           anchor: (card: at, chip: null),
-          id: '',
+          id: null,
           closing: rename.closing,
           onClosed: rename.closed,
           onCancel: rename.close,
@@ -482,17 +482,13 @@ class _NothingToPush extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
+    final ZsChangeId? change = model.changeTickable ? model.change?.shown : null;
+    final String kinds = (hasTags ? PushRefKind.tag : PushRefKind.bookmark).name;
     return _Quiet(
-      text: switch ((
-        model.changeTickable ? model.change : null,
-        (hasTags ? PushRefKind.tag : PushRefKind.bookmark).name,
-      )) {
-        (null, final String kinds) => strings.pushSheetNothingToPush(kinds),
-        (final PushChangeTarget change, final String kinds) => strings.pushSheetNothingToPushOrChange(
-          kinds,
-          change.rev,
-        ),
-      },
+      text: change == null
+          ? strings.pushSheetNothingToPush(kinds)
+          : strings.pushSheetNothingToPushOrChange(kinds, change.short()),
+      changeId: change,
       identifier: 'push-nothing',
     );
   }
@@ -1099,7 +1095,7 @@ class _ChangeRow extends StatelessWidget {
             children: <Widget>[
               ZsCheckbox(
                 value: model.changeOn,
-                label: strings.pushSheetChange(target.rev),
+                label: strings.pushSheetChange(target.shown.short()),
                 onChanged: model.ready && open ? model.setChange : null,
                 disabledReason: open ? null : refusal ?? rejection?.message,
                 identifier: 'push-change-check',
@@ -1148,7 +1144,6 @@ class _ChangeDetails extends StatelessWidget {
     final PushCommitRejection? rejection = this.rejection;
     final String? refusal = this.refusal;
     final PushAllow? inlineAllow = rejection == null ? null : _inlineAllow(rejection);
-    final Widget? inline = inlineAllow == null ? null : _AllowChip(model: model, flag: inlineAllow, short: true);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 7,
@@ -1157,12 +1152,13 @@ class _ChangeDetails extends StatelessWidget {
           spacing: 10,
           children: <Widget>[
             Expanded(
-              child: Text(
-                strings.pushSheetChange(target.rev),
+              child: _Sentence(
+                text: strings.pushSheetChange(target.shown.short()),
+                changeId: target.shown,
                 style: ZsType.body.copyWith(fontSize: ZsType.fsBase, color: ZsColors.of(context).text),
               ),
             ),
-            ?inline,
+            if (inlineAllow != null) _AllowChip(model: model, flag: inlineAllow, short: true),
           ],
         ),
         if (refusal != null) _Sub(text: refusal, tone: _Tone.warn),
@@ -1369,7 +1365,7 @@ class _Command extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Text(
             // One line per operation, the tracking first.
-            <String>[for (final PushTrack track in model.tracks) track.command, model.request.command].join('\n'),
+            <String>[for (final PushTrack track in model.tracks) track.command, model.command].join('\n'),
             key: const ValueKey<String>('push-command-text'),
             style: ZsType.id.copyWith(color: colors.text, height: 1.55),
           ),
@@ -1482,53 +1478,45 @@ String _rejectionHelp(AppLocalizations strings, PushCommitRejection rejection) =
     },
 ].join(' ');
 
-/// jj's [action] verbatim, with the change id (its unique prefix bold) inserted before each 12-hex commit id of
-/// [ref]'s `before` / `after` and that commit id dimmed (Story 11.22); a side without its change id stays as it is.
+/// jj's [action] verbatim, with the change id inserted before each 12-hex commit id of [ref]'s `before` / `after` and
+/// that commit id dimmed; a side without its change id stays as it is.
 List<InlineSpan> _actionSpans(String action, PushRef ref, TextStyle style, ZsColors colors) {
   final spans = <InlineSpan>[];
   var rest = action;
-  for (final (String? commit, String? change, int prefix) in <(String?, String?, int)>[
-    (ref.before, ref.beforeChangeId, ref.beforeChangePrefixLen),
-    (ref.after, ref.afterChangeId, ref.afterChangePrefixLen),
+  for (final (String? commit, String? change, int prefix, int? offset) in <(String?, String?, int, int?)>[
+    (ref.before, ref.beforeChangeId, ref.beforeChangePrefixLen, ref.beforeChangeOffset),
+    (ref.after, ref.afterChangeId, ref.afterChangePrefixLen, ref.afterChangeOffset),
   ]) {
     if (commit == null || change == null || commit.length < 12) {
       continue;
     }
-    final String short = commit.substring(0, 12);
+    final String short = _shortCommit(commit);
     final int at = rest.indexOf(short);
     if (at < 0) {
       continue;
     }
     spans
+      // change-id-ignore: jj's sentence
       ..add(TextSpan(text: rest.substring(0, at)))
-      ..addAll(_idSpans(change, prefix, short, style, colors));
+      ..addAll(_idSpans(ZsChangeId(change, prefix: prefix, offset: offset), short, style, colors));
     rest = rest.substring(at + short.length);
   }
   spans.add(TextSpan(text: rest));
   return spans;
 }
 
-/// A commit as the sheet names it: the change id (its unique [prefix] bold, at least 8 shown), then the [commit] id's
-/// first 12 hex digits dimmed (Story 11.22).
-List<InlineSpan> _idSpans(String change, int prefix, String commit, TextStyle style, ZsColors colors) {
-  final String short = commit.substring(0, math.min(12, commit.length));
-  final String shown = change.substring(0, math.min(change.length, math.max(prefix, 8)));
-  final int bold = math.min(prefix, shown.length);
-  return <InlineSpan>[
-    TextSpan(
-      text: shown.substring(0, bold),
-      style: style.copyWith(
-        fontWeight: FontWeight.w600,
-        fontVariations: const <FontVariation>[FontVariation.weight(600)],
-      ),
-    ),
-    TextSpan(text: '${shown.substring(bold)} '),
-    TextSpan(
-      text: short,
-      style: style.copyWith(color: colors.textDim),
-    ),
-  ];
-}
+/// A commit as the sheet names it: its [change] id, then the [commit] id's first 12 hex digits dimmed.
+List<InlineSpan> _idSpans(ZsChangeId change, String commit, TextStyle style, ZsColors colors) => <InlineSpan>[
+  change.span(style, strong: style.color ?? colors.text),
+  const TextSpan(text: ' '),
+  TextSpan(
+    text: _shortCommit(commit),
+    style: style.copyWith(color: colors.textDim),
+  ),
+];
+
+// change-id-ignore: a commit id
+String _shortCommit(String commit) => commit.substring(0, math.min(12, commit.length));
 
 /// The commits sign-on-push skips, one line each (Story 11.30): at most [_skippedShown], then "and N more".
 class _SkippedCommits extends StatelessWidget {
@@ -1551,8 +1539,7 @@ class _SkippedCommits extends StatelessWidget {
           Text.rich(
             TextSpan(
               children: _idSpans(
-                commit.changeId,
-                commit.changePrefixLen,
+                ZsChangeId(commit.changeId, prefix: commit.changePrefixLen, offset: commit.changeOffset),
                 commit.commitId,
                 style,
                 colors,
@@ -1773,9 +1760,12 @@ class _Sub extends StatelessWidget {
 
 /// A centred quiet sentence (DS push.css:66).
 class _Quiet extends StatelessWidget {
-  const _Quiet({required this.text, this.identifier});
+  const _Quiet({required this.text, this.changeId, this.identifier});
 
   final String text;
+
+  /// The change [text] names.
+  final ZsChangeId? changeId;
   final String? identifier;
 
   @override
@@ -1784,12 +1774,35 @@ class _Quiet extends StatelessWidget {
     liveRegion: true,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-      child: Text(
-        text,
+      child: _Sentence(
+        text: text,
+        changeId: changeId,
         textAlign: TextAlign.center,
         style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: ZsColors.of(context).textDim),
       ),
     ),
+  );
+}
+
+/// [text] in [style], the id of [changeId] in it as jj shows it.
+class _Sentence extends StatelessWidget {
+  const _Sentence({required this.text, required this.changeId, required this.style, this.textAlign});
+
+  final String text;
+  final ZsChangeId? changeId;
+  final TextStyle style;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    changeId?.within(
+          text,
+          ZsType.id.copyWith(fontSize: style.fontSize, color: style.color),
+          strong: ZsColors.of(context).text,
+        ) ??
+        TextSpan(text: text),
+    textAlign: textAlign,
+    style: style,
   );
 }
 

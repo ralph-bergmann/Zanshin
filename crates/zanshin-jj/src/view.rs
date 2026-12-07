@@ -11,13 +11,14 @@
 use std::collections::HashSet;
 
 use jj_lib::config::StackedConfig;
+use jj_lib::id_prefix::IdPrefixContext;
 use jj_lib::object_id::ObjectId as _;
 use jj_lib::op_store::RefTarget;
 use jj_lib::repo::Repo as _;
 use jj_lib::str_util::StringMatcher;
 use jj_lib::workspace::Workspace;
 
-use crate::bookmarks::{collect_items, Include, Item, Predicates, Primary};
+use crate::bookmarks::{collect_items, Include, Item, Predicates, Primary, RowTarget};
 use crate::{ChangeId, CommitId, ConfigError};
 
 /// Whether a tag row is the local tag or a remote one, with the remote-only facts.
@@ -49,6 +50,11 @@ pub struct Tag {
     /// The full hex id of the commit [`Self::target`] names — the same first added commit, `None`
     /// exactly when `target` is ([`crate::Bookmark::target_commit_id`]).
     pub target_commit_id: Option<crate::CommitId>,
+    /// The length of [`Self::target`]'s shortest unique prefix (0 without a target).
+    pub target_prefix_len: u32,
+    /// The offset `jj log` prints after [`Self::target`] (`/n`); `None` unless its commit is hidden
+    /// or divergent.
+    pub target_offset: Option<u32>,
     /// The target is an unresolved conflict (`!RefTarget::is_resolved`).
     pub conflicted: bool,
     /// Local row: every tracked remote tag of this name points where the local one does (true when
@@ -101,7 +107,8 @@ fn be<E: std::fmt::Display>(e: E) -> ViewError {
 /// The rows come from the bookmark list's `collect_items` over every tag name: each local row, then
 /// its tracked remote rows, then the name's untracked remote rows, in name order; then sorted by
 /// `ui.tag-list-sort-keys` (read from `config`, default `["name"]`). The `git` rows are dropped
-/// AFTER collecting, so a local row's `synced` still sees the `git` ref as the CLI does.
+/// AFTER collecting, so a local row's `synced` still sees the `git` ref as the CLI does. `prefixes`
+/// gives the rows' change-id prefix lengths.
 ///
 /// # Errors
 ///
@@ -109,7 +116,11 @@ fn be<E: std::fmt::Display>(e: E) -> ViewError {
 /// - [`ViewError::Backend`] — the head load or a store read failed; the jj-lib reason is
 ///   forwarded as a string.
 #[must_use = "the Result must be used; drop it explicitly if intentional"]
-pub(crate) fn list_tags(workspace: &Workspace, config: &StackedConfig) -> Result<Vec<Tag>, ViewError> {
+pub(crate) fn list_tags(
+    workspace: &Workspace,
+    config: &StackedConfig,
+    prefixes: &IdPrefixContext,
+) -> Result<Vec<Tag>, ViewError> {
     let readonly = crate::snapshot::reload_head(workspace).map_err(be)?;
     let predicates = Predicates {
         name_matcher: StringMatcher::all(),
@@ -128,16 +139,8 @@ pub(crate) fn list_tags(workspace: &Workspace, config: &StackedConfig) -> Result
 
     let ignored =
         crate::bookmark_ops::default_ignored_remote(readonly.store()).map(jj_lib::ref_name::RemoteName::as_str);
-    let change_of = |target: &RefTarget| -> Result<Option<ChangeId>, ViewError> {
-        target
-            .present_adds()
-            .next()
-            .map(|commit_id| {
-                let commit = readonly.store().get_commit(commit_id).map_err(be)?;
-                Ok(ChangeId(commit.change_id().reverse_hex()))
-            })
-            .transpose()
-    };
+    let index = crate::commit_meta::display_prefix_index(readonly.as_ref(), prefixes);
+    let read = |target: &RefTarget| RowTarget::of(readonly.as_ref(), &index, target).map_err(be);
     let mut out = Vec::new();
     for item in &items {
         let Item {
@@ -147,10 +150,13 @@ pub(crate) fn list_tags(workspace: &Workspace, config: &StackedConfig) -> Result
             tracked,
         } = item;
         let remote_row = |remote: &str, target: &RefTarget, is_tracked: bool| -> Result<Tag, ViewError> {
+            let row = read(target)?;
             Ok(Tag {
                 name: name.as_str().to_owned(),
-                target: change_of(target)?,
-                target_commit_id: crate::bookmarks::target_commit_of(target),
+                target: row.change_id,
+                target_commit_id: row.commit_id,
+                target_prefix_len: row.prefix_len,
+                target_offset: row.offset,
                 conflicted: !target.is_resolved(),
                 synced: is_tracked && target == *local_target,
                 kind: TagKind::Remote {
@@ -160,16 +166,21 @@ pub(crate) fn list_tags(workspace: &Workspace, config: &StackedConfig) -> Result
             })
         };
         match primary {
-            Primary::Local { remote_refs } => out.push(Tag {
-                name: name.as_str().to_owned(),
-                target: change_of(local_target)?,
-                target_commit_id: crate::bookmarks::target_commit_of(local_target),
-                conflicted: !local_target.is_resolved(),
-                synced: remote_refs
-                    .iter()
-                    .all(|(_, remote_ref)| !remote_ref.is_tracked() || remote_ref.target == **local_target),
-                kind: TagKind::Local,
-            }),
+            Primary::Local { remote_refs } => {
+                let row = read(local_target)?;
+                out.push(Tag {
+                    name: name.as_str().to_owned(),
+                    target: row.change_id,
+                    target_commit_id: row.commit_id,
+                    target_prefix_len: row.prefix_len,
+                    target_offset: row.offset,
+                    conflicted: !local_target.is_resolved(),
+                    synced: remote_refs
+                        .iter()
+                        .all(|(_, remote_ref)| !remote_ref.is_tracked() || remote_ref.target == **local_target),
+                    kind: TagKind::Local,
+                });
+            }
             Primary::Untracked { remote, remote_ref } => {
                 if Some(remote.as_str()) != ignored {
                     out.push(remote_row(remote.as_str(), &remote_ref.target, false)?);

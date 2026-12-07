@@ -290,6 +290,10 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
         if (_tagAdd != null) (kind: GraphCardSlot.addTag, rect: _tagAdd!, text: null, style: null),
       ];
 
+  /// The id's paragraph, for the witnesses of its bold parts.
+  @visibleForTesting
+  InlineSpan get debugId => _items.firstWhere((item) => item.kind == GraphCardSlot.id).text!.text!;
+
   /// The legend pill's texts in render order, for the legend witnesses.
   @visibleForTesting
   List<String> get debugLegendTexts => <String>[for (final _Item item in _legendItems) item.text!.plainText];
@@ -890,28 +894,17 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     deco: _Deco.tag,
   );
 
-  /// The id (graph.css:34-35; commit_templater.rs:2316-2321 @ v0.46.0): one paragraph, no gap between the spans.
-  _Item _idItem() {
-    final GraphTheme t = _theme;
-    final (:String prefix, :String rest, :String offset) = _data.idParts(detailed: _detailed);
-    return _Item.text(
-      GraphCardSlot.id,
-      _paragraph(
-        TextSpan(
-          style: ZsType.id.copyWith(color: t.cardTextFaint),
-          children: <InlineSpan>[
-            if (prefix.isNotEmpty)
-              TextSpan(
-                text: prefix,
-                style: _weight(ZsType.id, FontWeight.w700).copyWith(color: t.cardText),
-              ),
-            if (rest.isNotEmpty) TextSpan(text: rest),
-            if (offset.isNotEmpty) TextSpan(text: offset),
-          ],
-        ),
+  /// The id: one paragraph, no gap between its parts.
+  _Item _idItem() => _Item.text(
+    GraphCardSlot.id,
+    _paragraph(
+      _data.id.span(
+        ZsType.id.copyWith(color: _theme.cardTextFaint),
+        strong: _theme.cardText,
+        length: _data.idLength(detailed: _detailed),
       ),
-    );
-  }
+    ),
+  );
 
   /// A detailed card's [text] in the [kind] slot (the author, the date); null on a compact card or without text.
   _Item? _metaItem(GraphCardSlot kind, String? text, TextStyle meta) =>

@@ -97,14 +97,26 @@ fn counts_request(operation_id: Option<&str>, expressions: &[&str], cap: u64) ->
     b.finished_data().to_vec()
 }
 
-/// A `FindChangesRequest` buffer; a `None` field is left ABSENT.
+/// A `FindChangesRequest` buffer without `since`; a `None` field is left ABSENT.
 fn find_request(
     operation_id: Option<&str>,
     expression: Option<&str>,
     limit: u64,
     short_prefixes: Option<&str>,
 ) -> Vec<u8> {
+    find_request_since(operation_id, expression, limit, short_prefixes, None)
+}
+
+/// [`find_request`] with `since`.
+fn find_request_since(
+    operation_id: Option<&str>,
+    expression: Option<&str>,
+    limit: u64,
+    short_prefixes: Option<&str>,
+    since: Option<&str>,
+) -> Vec<u8> {
     let mut b = flatbuffers::FlatBufferBuilder::with_capacity(256);
+    let since = since.map(|s| b.create_string(s));
     let op = operation_id.map(|s| b.create_string(s));
     let expression = expression.map(|s| b.create_string(s));
     let short_prefixes = short_prefixes.map(|s| b.create_string(s));
@@ -116,6 +128,7 @@ fn find_request(
             expression,
             limit,
             short_prefixes,
+            since,
         },
     );
     b.finish(req, None);
@@ -318,5 +331,45 @@ fn find_answers_in_order_truncates_and_refuses_its_own_revset_errors() {
     let found = parse_envelope(&bytes).data_as_found_changes().expect("payload");
     assert_eq!(found.entries().map(|e| e.len()), Some(0));
     assert!(!found.truncated());
+    close(handle);
+}
+
+#[test]
+fn find_since_names_the_rewritten_commit_and_refuses_an_unknown_operation() {
+    test_helpers::pin_test_env();
+    let (fixture, handle) = open_fixture("real-shapes");
+    let since = head(&fixture.path);
+    let bytes = find(handle, &find_request(Some(&since), Some("refactor"), 3, Some("")));
+    let entries = parse_envelope(&bytes)
+        .data_as_found_changes()
+        .and_then(|found| found.entries())
+        .expect("entries");
+    let before = entries.get(0).commit_id().expect("commit id").to_owned();
+    assert_eq!(entries.get(0).since_commit_id(), Some(before.as_str()));
+    let rewritten = test_helpers::describe_commit(&fixture.path, &before, "again");
+    let at = head(&fixture.path);
+
+    let request = |since: &str| find_request_since(Some(&at), Some(&before), 3, Some(""), Some(since));
+    let bytes = find(handle, &request(&since));
+    let env = parse_envelope(&bytes);
+    assert!(env.ok(), "{:?}", env.error().and_then(|e| e.context()));
+    let entries = env
+        .data_as_found_changes()
+        .and_then(|found| found.entries())
+        .expect("entries");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries.get(0).commit_id(), Some(rewritten.as_str()));
+    assert_eq!(entries.get(0).since_commit_id(), Some(before.as_str()));
+    assert_eq!(
+        (entries.get(0).change_prefix_len(), entries.get(0).change_offset()),
+        (2, 0)
+    );
+
+    assert_refused(
+        &find(handle, &request(&"f".repeat(since.len()))),
+        JJ_OPERATION_NOT_FOUND,
+        "since",
+    );
+    assert_refused(&find(handle, &request("")), JJ_INVALID_INPUT, "empty since");
     close(handle);
 }

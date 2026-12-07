@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/push_answers.dart';
@@ -290,7 +291,7 @@ void main() {
         ..dryRunGate = Completer<void>();
       final model = PushSheetModel(
         sync: sync,
-        change: (id: 'ovknlmro', rev: '@'),
+        change: (shown: const ZsChangeId('@'), rev: '@'),
         onPushed: (_) {},
         fetch: () async {},
       );
@@ -924,7 +925,7 @@ Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> _sheet({
   final pushed = <GitPushResult>[];
   final model = PushSheetModel(
     sync: sync,
-    change: (id: 'ovknlmro', rev: '@'),
+    change: (shown: const ZsChangeId('@'), rev: '@'),
     onPushed: pushed.add,
     // The project's fetch, as `SyncModel.fetch` runs it.
     fetch: () => sync.fetch().result,

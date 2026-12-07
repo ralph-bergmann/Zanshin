@@ -4127,8 +4127,11 @@ ZanshinBuf *zanshin_revset_counts(uint64_t handle, const uint8_t *data, uintptr_
 
 /**
  * List the commits `expression` denotes at the PINNED operation `operation_id`, at most `limit`,
- * in the revset's iteration order (`jj log --no-graph`'s), each with its commit and change id and
- * both shortest-prefix lengths (Story 9.25) — the graph search's go-to beyond the view.
+ * in the revset's iteration order (`jj log --no-graph`'s), each with its commit and change id,
+ * both shortest-prefix lengths and the change id's offset — the graph search's go-to beyond the
+ * view. With `since`, `expression` is evaluated at that earlier operation and each commit found is
+ * answered as `operation_id` has it: itself while visible there, else the visible commit of the same
+ * change it was rewritten into, else itself, now hidden; `since_commit_id` names the commit found.
  *
  * A pinned read like `zanshin_revset_counts`. `short_prefixes` is a caller pass-through: its
  * index disambiguates the expression's symbols AND gives the prefix lengths; empty disables
@@ -4146,8 +4149,8 @@ ZanshinBuf *zanshin_revset_counts(uint64_t handle, const uint8_t *data, uintptr_
  * - `ffi.invalid_argument` — `data` does not verify as a `FindChangesRequest` buffer, or its
  *   `kind` is not `FindChanges`.
  * - `jj.invalid_input` — `operation_id`, `expression` or `short_prefixes` is absent, or
- *   `operation_id` is empty, not hex or not a full id.
- * - `jj.operation_not_found` — the operation is not in the operation store; `context` is the
+ *   `operation_id` or `since` is empty, not hex or not a full id.
+ * - `jj.operation_not_found` — either operation is not in the operation store; `context` is the
  *   CLI's `No operation ID matching "<id>"`.
  * - `jj.revset_parse_error` — `short_prefixes` or `expression` does not parse; `hints` and
  *   `revset` are set.
@@ -4167,7 +4170,9 @@ ZanshinBuf *zanshin_revset_counts(uint64_t handle, const uint8_t *data, uintptr_
  * duration of the call. The request is read BEFORE the handle is borrowed.
  * The returned token must be freed exactly once via `zanshin_buffer_free_token`.
  */
-ZanshinBuf *zanshin_find_changes(uint64_t handle, const uint8_t *data, uintptr_t len);
+ZanshinBuf *zanshin_find_changes(uint64_t handle,
+                                 const uint8_t *data,
+                                 uintptr_t len);
 
 /**
  * Write the tree a hunk selection yields, in the repo identified by `handle` — the CLI's builtin

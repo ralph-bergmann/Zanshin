@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import '../shell/shell_toasts.dart' show toastSlot, toastSpan;
 
 /// Where a ref popover hangs (Story 11.31), in global coordinates: the `card` it acts on (or a Bookmarks list row) and
 /// the `chip` it came from — the bookmark circle, the tag pill — or null from the card menu.
@@ -86,8 +87,8 @@ class GraphRefPopover extends StatefulWidget {
   /// The title, also its VoiceOver name.
   final String title;
 
-  /// The change id of the head's "on" line; empty for none.
-  final String id;
+  /// The change id of the head's "on" line; null for none.
+  final ZsChangeId? id;
 
   /// The change's subject after the id; null for none.
   final String? subject;
@@ -277,7 +278,7 @@ class _Head extends StatelessWidget {
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final String? subject = popover.subject;
-    final String id = popover.id;
+    final ZsChangeId? id = popover.id;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 2,
@@ -293,11 +294,16 @@ class _Head extends StatelessWidget {
             ),
           ),
         ),
-        if (id.isNotEmpty)
+        if (id != null)
           Text.rich(
             TextSpan(
               children: <InlineSpan>[
-                TextSpan(text: context.l10n.nameSheetOn(id)),
+                toastSpan(context.l10n.nameSheetOn(toastSlot(0)), <InlineSpan>[
+                  id.span(
+                    ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
+                    strong: colors.text,
+                  ),
+                ]),
                 if (subject != null && subject.isNotEmpty) TextSpan(text: ' $subject'),
               ],
             ),

@@ -36,7 +36,7 @@
 .zs-card.is-stack:hover .zs-stack-n{border-color:var(--edge-hov)}
 .zs-range-sep{color:var(--text-faint);padding:0 1px}
 
-/* ChangeId — first two characters carry the identity */
+/* ChangeId — the unique prefix and a divergent or hidden change's /n carry the identity: both are <b> */
 .zs-cid{display:inline-flex;align-items:center;flex-shrink:0;font:var(--type-id);color:var(--text-faint);letter-spacing:.01em}
 .zs-cid b{color:var(--text);font-weight:700}
 .zs-cid.is-link{cursor:pointer;text-decoration:underline dotted color-mix(in oklch,var(--text-faint) 70%,transparent);text-underline-offset:3px}

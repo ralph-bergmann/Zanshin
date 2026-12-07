@@ -12,9 +12,11 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../shell/shell_toasts.dart';
 import 'graph_actions.dart';
+import 'graph_change_id.dart';
 import 'graph_drag.dart';
 import 'graph_inspector.dart' show InspectorPicksCleared, InspectorViewModel;
 import 'graph_layout.dart';
+import 'graph_outcome_names.dart' show graphFullChangeId, graphFullCommitId;
 import 'graph_view_model.dart';
 
 /// The graph's toasts (Story 10.23): every published [GraphViewModel.outcome] that toasts per [graphOutcomeEntry], and
@@ -136,8 +138,7 @@ class GraphToasts {
     build: (context, dismiss) {
       final ZsColors colors = ZsColors.of(context);
       // jj's `short_commit_hash`: 12 hex digits.
-      final String full = recovery.commitId ?? '';
-      final String commit = full.substring(0, math.min(12, full.length));
+      final String commit = _shortCommit(recovery.commitId ?? '');
       // jj's own sentences (`cli_util.rs:678`, `:723`, `:1557` @ v0.46.0).
       final InlineSpan text = switch (recovery.outcome) {
         StaleRecoveryOutcome.notStale => const TextSpan(
@@ -199,8 +200,8 @@ class GraphToasts {
 /// in the past tense, with Undo while it is [GraphViewModel.undoable] (Redo while [GraphViewModel.redoable]) and its
 /// warnings as warn clauses; `new`, `edit` and `describe` toast only their warnings; a refusal shows jj's message in
 /// the warn tone, a stale working copy's none (the stale notice is that surface), a composer run's (commit / split)
-/// none while its change is still selected (the composer shows it). The ids are jj's shortest unique
-/// prefix bold, max(prefix, 8) characters, the prefix from [GraphViewModel.layout] (2 when it lacks the id).
+/// none while its change is still selected (the composer shows it). A commit has the name [GraphOutcome.names] gives it,
+/// else the one [GraphViewModel.layout] does.
 ShellToastEntry? graphOutcomeEntry(GraphOutcome outcome, {required GraphViewModel model, required ShellToasts toasts}) {
   final ZanshinFfiException? error = outcome.error;
   if (error != null) {
@@ -491,12 +492,32 @@ class _OutcomeText {
   List<String> get flash => outcome.flash;
 
   InlineSpan id(String id) {
-    // A verb run as `@` from a divergent working-copy card names that card, as before it ran.
+    // A verb run as `@` from a divergent working-copy card names that card.
     final String key = id == graphWorkingCopySymbol ? outcome.workingCopyKey ?? id : id;
-    return _commitIdKey.hasMatch(key)
-        ? _changeId(colors, key, _commitPrefix(layout, key), length: _commitShown)
-        : _changeId(colors, key, _prefix(layout, key));
+    final TextStyle style = ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted);
+    return switch (nameOf(key)) {
+      final ZsChangeId name => name.span(style, strong: colors.text),
+      null when _commitIdKey.hasMatch(key) => TextSpan(text: _shortCommit(key), style: style),
+      null => ZsChangeId(key).span(style, strong: colors.text),
+    };
   }
+
+  /// What the outcome calls the commit [key], else what the graph shows now; null when neither knows it.
+  ZsChangeId? nameOf(String key) =>
+      outcome.nameOf(key) ??
+      switch (layout?.indexOfKey(key)) {
+        final int node => graphChangeId(layout!, node),
+        null => null,
+      };
+
+  /// [command] (an op log entry's, which names full ids) with each full id as the graph shows the commit. A change id
+  /// in it names its change, so it gets no `/n`; a commit id nobody knows stays its first 12 digits.
+  String shortIds(String command) => command
+      .replaceAllMapped(graphFullChangeId, (match) {
+        final String id = match[0]!;
+        return ZsChangeId(id, prefix: nameOf(id)?.prefix ?? 0).short();
+      })
+      .replaceAllMapped(graphFullCommitId, (match) => nameOf(match[0]!)?.short() ?? _shortCommit(match[0]!));
 
   InlineSpan ids(List<String> changeIds) => toastList(strings, <InlineSpan>[for (final String c in changeIds) id(c)]);
 
@@ -512,7 +533,7 @@ class _OutcomeText {
     final String message;
     switch (outcome.action) {
       case GraphAbandon(ids: final List<String> targets):
-        // Which of the targets were hidden only jj knows: both a hidden and a divergent one are named by commit id.
+        // Which of the targets were hidden only jj knows.
         final bool skipped = (result?.skippedHidden ?? 0) > 0;
         message = strings.toastAbandoned(s0);
         parts = <InlineSpan>[ids(skipped ? result!.abandonedChangeIds : targets)];
@@ -617,7 +638,7 @@ class _OutcomeText {
         // Move to… sends typed revset text: a card key or `@` reads as an id, other text as typed.
         parts = <InlineSpan>[
           names(moved),
-          if (to != null && to != graphWorkingCopySymbol && layout?.indexOfKey(to) == null)
+          if (to != null && to != graphWorkingCopySymbol && nameOf(to) == null)
             toastMono(colors, to)
           else
             target(to ?? result?.workingCopyChangeId),
@@ -670,10 +691,10 @@ class _OutcomeText {
     switch (outcome.action) {
       case GraphUndo(:final GraphAction of):
         message = strings.toastUndid(s0);
-        parts = <InlineSpan>[toastMono(colors, _shortIds(of.command, layout))];
+        parts = <InlineSpan>[toastMono(colors, shortIds(of.command))];
       case GraphRedo(:final GraphAction of):
         message = strings.toastRedid(s0);
-        parts = <InlineSpan>[toastMono(colors, _shortIds(of.command, layout))];
+        parts = <InlineSpan>[toastMono(colors, shortIds(of.command))];
       case GraphOpRestore(:final String operation):
         // jj's own template starts with the short id, which keeps the id style; a user's template is plain text.
         final String? summary = result?.opSummary;
@@ -690,55 +711,9 @@ class _OutcomeText {
   }
 }
 
-/// A full change id: jj's 32 letters k–z.
-final _fullChangeId = RegExp(r'\b[k-z]{32}\b');
-
-/// A full commit id: 40 hex digits, the key of a hidden or divergent card.
-final _fullCommitId = RegExp(r'\b[0-9a-f]{40}\b');
-
 /// A card key that is a commit id: hex digits, which a change id (letters k–z) never has.
 final _commitIdKey = RegExp(r'^[0-9a-f]+$');
 
-/// How many hex digits a commit id shows, as jj's `commit_id.short()` and a command show it (`graphShortIdOf`).
-const _commitShown = 12;
-
-/// [command] (an op log entry's, which names full ids) with each full change id cut to the id the graph shows,
-/// max(prefix, 8) characters, and each full commit id to its first 12 hex digits.
-String _shortIds(String command, GraphLayout? layout) => command
-    .replaceAllMapped(_fullChangeId, (match) {
-      final String id = match[0]!;
-      return id.substring(0, math.max(_prefix(layout, id), 8));
-    })
-    .replaceAllMapped(_fullCommitId, (match) => match[0]!.substring(0, _commitShown));
-
-/// jj's shortest unique prefix of [changeId] in [layout]; 2 when the layout lacks it (as the search does).
-int _prefix(GraphLayout? layout, String changeId) {
-  final int? node = layout?.indexOfKey(changeId);
-  return node == null ? 2 : layout!.changeIdPrefixLengthOf(node);
-}
-
-/// The shortest unique prefix of the commit-id key [key] in [layout]; 0 when unknown (nothing bold).
-int _commitPrefix(GraphLayout? layout, String key) {
-  final int? node = layout?.indexOfKey(key);
-  return node == null ? 0 : layout!.commitIdPrefixLengthOf(node);
-}
-
-/// An id with jj's shortest unique prefix bold, one text (decision 16.35): [length] characters, else max(prefix, 8).
-InlineSpan _changeId(ZsColors colors, String id, int prefix, {int? length}) {
-  final int shown = math.min(id.length, length ?? math.max(prefix, 8));
-  final int bold = math.min(prefix, shown);
-  final TextStyle style = ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted);
-  return TextSpan(
-    children: <TextSpan>[
-      TextSpan(
-        text: id.substring(0, bold),
-        style: style.copyWith(
-          fontWeight: FontWeight.w600,
-          fontVariations: const <FontVariation>[FontVariation.weight(600)],
-          color: colors.text,
-        ),
-      ),
-      TextSpan(text: id.substring(bold, shown), style: style),
-    ],
-  );
-}
+/// The first 12 hex digits of [commitId], as jj's `commit_id.short()` shows it.
+// change-id-ignore: a commit id
+String _shortCommit(String commitId) => commitId.substring(0, math.min(12, commitId.length));

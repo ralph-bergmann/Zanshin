@@ -126,10 +126,9 @@ void main() {
       });
     }
 
-    test('a card keyed by its commit id shows its 12 hex digits in each command', () {
-      for (final key in <String>[_div, _hid]) {
+    test('a card keyed by its commit id shows its change id with /n in each command', () {
+      for (final (key, short) in const <(String, String)>[(_div, 'vvvvvvvv/1'), (_hid, 'hhhhhhhh/2')]) {
         final List<ZsMenuEntry> entries = _menu(key);
-        final String short = key.substring(0, 12);
         expect(_row(entries, 'New change on top').cmd, 'jj new $short', reason: key);
         expect(_row(entries, 'Abandon').cmd, 'jj abandon $short', reason: key);
       }
@@ -1749,6 +1748,7 @@ RecordedGraphLayout _layout({String operationId = 'op0', List<String>? changeIds
   parentCounts: const <int>[1, 1, 1, 1, 2, 1, 1, 0, 1, 1, 1, 1],
   flags: const <int>[0, 0, 0, 0, 0, _immFlag, _immFlag, _immFlag, _immFlag, 0, _divergentFlag, _hiddenFlag],
   prefixLengths: const <int>[1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  offsets: const <int?>[null, null, null, null, null, null, null, null, null, null, 1, 2],
   commitIds: <String>[
     for (final key in _keys)
       if (_changeOf.containsKey(key)) key else 'c$key',

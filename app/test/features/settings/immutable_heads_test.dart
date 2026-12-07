@@ -7,6 +7,7 @@ import 'package:zanshin/src/features/settings/settings_project_tab.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart' show TopologyRef, TopologyRefKind;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 void main() {
   group('ImmutableHeads', () {
@@ -317,7 +318,9 @@ void main() {
       expect(matchNames(members, 'untracked_remote_tags()'), <String>['t1@upstream']);
     });
 
-    test('heads: local names, else remote, else root(), else the change id prefix', () {
+    test('heads: local names, else remote, else root(), else the change id; two divergent commits stay two', () {
+      const newer = ZsChangeId('kxyzlmnopqrs', prefix: 2, offset: 0);
+      const older = ZsChangeId('kxyzlmnopqrs', prefix: 2, offset: 1);
       final TopologyRef main = ref('main');
       final members = <RevsetMember>[
         RevsetMember(
@@ -333,11 +336,19 @@ void main() {
             ref('feat', remote: 'origin'),
           ],
         ),
-        const RevsetMember(changeIdPrefix: 'zzzz', isRoot: true),
-        const RevsetMember(changeIdPrefix: 'kxyz'),
+        const RevsetMember(changeId: ZsChangeId('zzzzzzzzzzzz', prefix: 1), isRoot: true),
+        const RevsetMember(changeId: newer),
+        const RevsetMember(changeId: older),
         RevsetMember(refs: <TopologyRef>[main]),
       ];
-      expect(headLabels(members), <String>['main', 'v1.0.0', 'feat@origin', 'root()', 'kxyz']);
+      expect(headLabels(members), <HeadLabel>[
+        (name: 'main', changeId: null),
+        (name: 'v1.0.0', changeId: null),
+        (name: 'feat@origin', changeId: null),
+        (name: 'root()', changeId: null),
+        (name: 'kxyzlmno/0', changeId: newer),
+        (name: 'kxyzlmno/1', changeId: older),
+      ]);
     });
 
     test('nameList caps and counts the rest', () {

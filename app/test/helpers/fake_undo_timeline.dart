@@ -131,8 +131,8 @@ typedef DiffCall = ({
 /// The `diff` reply to [call].
 typedef DiffReply = Diff Function(DiffCall call);
 
-/// An [OperationChangesSource] answering [opShowReply], [entries] and [diffReply], recording every call; a set
-/// [refuseOpShow] / [refuseShow] / [refuseDiff] is thrown instead.
+/// An [OperationChangesSource] answering [opShowReply], [entries], [foundNames] and [diffReply], recording every call; a
+/// set [refuseOpShow] / [refuseShow] / [refuseNames] / [refuseDiff] is thrown instead.
 class FakeOperationChangesSource implements OperationChangesSource {
   /// A source answering [opShowReply].
   FakeOperationChangesSource(this.opShowReply, {this.entries = const <ShowEntry>[], DiffReply? diff})
@@ -143,6 +143,9 @@ class FakeOperationChangesSource implements OperationChangesSource {
 
   /// Every `show` revset asked for.
   final shows = <String>[];
+
+  /// Every `names` call.
+  final nameReads = <({String operation, Set<String> commitIds})>[];
 
   /// Every `diff` call.
   final diffs = <DiffCall>[];
@@ -164,6 +167,9 @@ class FakeOperationChangesSource implements OperationChangesSource {
   /// The `show` reply.
   List<ShowEntry> entries;
 
+  /// The `names` reply; null: the commits of [entries] as [entries] names them, the operation shown being the head.
+  List<FoundChange>? foundNames;
+
   /// The `diff` reply per call.
   DiffReply diffReply;
 
@@ -172,6 +178,9 @@ class FakeOperationChangesSource implements OperationChangesSource {
 
   /// Thrown by `show` while set.
   Object? refuseShow;
+
+  /// Thrown by `names` while set.
+  Object? refuseNames;
 
   /// Thrown by `diff` while set.
   Object? refuseDiff;
@@ -218,6 +227,29 @@ class FakeOperationChangesSource implements OperationChangesSource {
       throw error;
     }
     return entries;
+  }
+
+  @override
+  Future<List<FoundChange>> names(String operation, Set<String> commitIds) async {
+    nameReads.add((operation: operation, commitIds: commitIds));
+    if (refuseNames case final error?) {
+      throw error;
+    }
+    return <FoundChange>[
+      for (final FoundChange found
+          in foundNames ??
+              <FoundChange>[
+                for (final ShowEntry(:Change change) in entries)
+                  FoundChange(
+                    commitId: change.commitId,
+                    changeId: change.id,
+                    commitPrefixLen: 1,
+                    changePrefixLen: change.changePrefixLen,
+                    changeOffset: change.changeOffset,
+                  ),
+              ])
+        if (commitIds.contains(found.commitId)) found,
+    ];
   }
 
   @override
@@ -351,12 +383,14 @@ OpShow testOpShow(
   ),
 );
 
-/// The `show` entry of commit [commitId] of change [changeId], described [description].
-ShowEntry testShowEntry(String changeId, String commitId, String description) {
+/// The `show` entry of commit [commitId] of change [changeId], described [description]; with an [offset] it is hidden.
+ShowEntry testShowEntry(String changeId, String commitId, String description, {int prefix = 0, int? offset}) {
   const signature = Signature(name: 'r', email: 'r@example.com', timestampMillis: 0, tzOffsetMinutes: 0);
   return ShowEntry(
     change: Change(
       id: changeId,
+      changePrefixLen: prefix,
+      changeOffset: offset,
       commitId: commitId,
       parents: const <String>[],
       parentCommitIds: const <String>[],

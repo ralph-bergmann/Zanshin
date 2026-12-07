@@ -106,12 +106,15 @@ fn set_creates_a_tag_on_at_with_the_cli_description() {
     assert_eq!(description, format!("set tag v1 to commit {c_hex}"));
     // `tags()` is in the builtin immutable heads, so the tagged `@` gets a new `@` on top.
     assert_eq!(fx.kinds(), [became_immutable()]);
+    let tags = fx.repo.list_tags().expect("tags");
     assert_eq!(
-        fx.repo.list_tags().expect("tags"),
+        tags,
         [Tag {
             name: "v1".to_owned(),
             target: Some(c),
             target_commit_id: Some(zanshin_jj::CommitId(c_hex)),
+            target_prefix_len: tags[0].target_prefix_len,
+            target_offset: None,
             conflicted: false,
             synced: true,
             kind: TagKind::Local,
@@ -520,13 +523,16 @@ fn delete_of_a_pushed_tag_keeps_the_tracked_remote_row() {
     fx.repo.tag_delete(&names(&["v1"])).expect("delete");
     assert!(local_tag(&fx.root, "v1").is_absent());
     assert_eq!(head_op(&fx.root).1, "delete tag v1");
+    let tags = fx.repo.list_tags().expect("tags");
     assert_eq!(
-        fx.repo.list_tags().expect("tags"),
+        tags,
         [
             Tag {
                 name: "v1".to_owned(),
                 target: None,
                 target_commit_id: None,
+                target_prefix_len: 0,
+                target_offset: None,
                 conflicted: false,
                 synced: false,
                 kind: TagKind::Local,
@@ -535,6 +541,8 @@ fn delete_of_a_pushed_tag_keeps_the_tracked_remote_row() {
                 name: "v1".to_owned(),
                 target_commit_id: Some(zanshin_jj::CommitId(hex(&fx.root, &c))),
                 target: Some(c),
+                target_prefix_len: tags[1].target_prefix_len,
+                target_offset: None,
                 conflicted: false,
                 synced: false,
                 kind: remote_kind("origin", true),

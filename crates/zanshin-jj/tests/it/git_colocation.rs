@@ -586,7 +586,7 @@ fn op_pinned_reads_on_a_sibling_follow_a_toggle() {
         .expect("revset_counts");
     assert_eq!(counted.counts[0].as_ref().expect("count").n, 1);
     let found = finds
-        .find_changes(&op, r#"description(substring:"c2")"#, 1, "")
+        .find_changes(&op, r#"description(substring:"c2")"#, 1, "", None)
         .expect("find_changes");
     assert_eq!(found.entries[0].commit_id.0, c2);
 }
@@ -610,7 +610,9 @@ fn op_pinned_reads_report_a_git_target_that_no_longer_loads() {
         zanshin_jj::RevsetSearchError::Backend(reason) => backend(&reason),
         other => panic!("{other:?}"),
     }
-    let err = repo.find_changes(&malformed, "all()", 1, "").expect_err("find_changes");
+    let err = repo
+        .find_changes(&malformed, "all()", 1, "", None)
+        .expect_err("find_changes");
     assert!(err.warnings.is_empty());
     match err.value {
         zanshin_jj::RevsetSearchError::Backend(reason) => backend(&reason),

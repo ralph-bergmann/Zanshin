@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 
 import '../worker/worker_response.dart';
 import 'bindings.dart';
+import 'change.dart' show decodeChangeOffsetInternal;
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
@@ -327,8 +328,10 @@ final class PushRef {
     this.after,
     this.beforeChangeId,
     this.beforeChangePrefixLen = 0,
+    this.beforeChangeOffset,
     this.afterChangeId,
     this.afterChangePrefixLen = 0,
+    this.afterChangeOffset,
     this.action,
     this.actionKind,
     this.refusal,
@@ -360,11 +363,17 @@ final class PushRef {
   /// The length of [beforeChangeId]'s shortest unique prefix (0 without one).
   final int beforeChangePrefixLen;
 
+  /// The `/n` jj prints after [beforeChangeId]: only when [before] is divergent or hidden.
+  final int? beforeChangeOffset;
+
   /// The change id of [after] (reverse hex); `null` with it.
   final String? afterChangeId;
 
   /// The length of [afterChangeId]'s shortest unique prefix (0 without one).
   final int afterChangePrefixLen;
+
+  /// The `/n` jj prints after [afterChangeId]: only when [after] is divergent or hidden.
+  final int? afterChangeOffset;
 
   /// jj's words: "move forward from … to …", "add to …", "delete from …"; `null` for a
   /// ref refused as conflicted or untracked.
@@ -460,7 +469,12 @@ final class PushSigning {
 /// A commit `revsets.git-sign-on-push` names that is, or would stay, unsigned:
 /// one of a push's signing sets, or a commit a tag would make immutable.
 final class UnsignedCommit {
-  const UnsignedCommit({required this.commitId, required this.changeId, required this.changePrefixLen});
+  const UnsignedCommit({
+    required this.commitId,
+    required this.changeId,
+    required this.changePrefixLen,
+    this.changeOffset,
+  });
 
   /// The full commit id (hex).
   final String commitId;
@@ -470,6 +484,9 @@ final class UnsignedCommit {
 
   /// The length of the change id's shortest unique prefix.
   final int changePrefixLen;
+
+  /// The `/n` jj prints after the change id: only for a divergent or hidden commit.
+  final int? changeOffset;
 }
 
 /// What the real push would sign, from a dry run: the commits to push that
@@ -565,6 +582,7 @@ List<UnsignedCommit> decodeUnsignedCommitsInternal(List<fbs.UnsignedCommit>? com
       commitId: commit.commitId ?? (throw const ZanshinFfiException('ffi.unknown', 'UnsignedCommit missing commit_id')),
       changeId: commit.changeId ?? (throw const ZanshinFfiException('ffi.unknown', 'UnsignedCommit missing change_id')),
       changePrefixLen: commit.changePrefixLen,
+      changeOffset: decodeChangeOffsetInternal(commit.changeOffset),
     ),
 ];
 
@@ -612,8 +630,10 @@ PushRef _ref(fbs.PushRef row) {
     after: row.after,
     beforeChangeId: row.beforeChangeId,
     beforeChangePrefixLen: row.beforeChangePrefixLen,
+    beforeChangeOffset: decodeChangeOffsetInternal(row.beforeChangeOffset),
     afterChangeId: row.afterChangeId,
     afterChangePrefixLen: row.afterChangePrefixLen,
+    afterChangeOffset: decodeChangeOffsetInternal(row.afterChangeOffset),
     action: row.action,
     actionKind: _actionKind(row.actionKind),
     path: _path(row.path),

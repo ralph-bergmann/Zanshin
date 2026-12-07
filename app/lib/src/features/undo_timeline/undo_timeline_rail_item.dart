@@ -390,7 +390,7 @@ String _failed(AppLocalizations strings, UndoTimelineModel model) {
 
 String _firstLine(String text) {
   final int end = text.indexOf('\n');
-  return end < 0 ? text : text.substring(0, end);
+  return end < 0 ? text : text.substring(0, end); // change-id-ignore: a description's first line
 }
 
 DateTime _time(Operation operation) => DateTime.fromMillisecondsSinceEpoch(operation.timestampMillis);

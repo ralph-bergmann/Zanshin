@@ -9,10 +9,14 @@ import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart';
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
+import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
+
+import '../../helpers/fake_projects_environment.dart';
 
 void main() {
-  test("revsetMembers maps each commit's refs, shortest change id prefix and root flag", () async {
+  test("revsetMembers maps each commit's refs, change id with prefix and /n, and root flag", () async {
     final ZanshinWorker worker = await ZanshinWorker.start();
     final Directory dir = Directory.systemTemp.createTempSync('zanshin_settings_reads_');
     final String path = dir.resolveSymbolicLinksSync();
@@ -27,13 +31,52 @@ void main() {
       expect(member.refs.map((ref) => (ref.name, ref.kind, ref.remote)), <(String, TopologyRefKind, String?)>[
         ('feature', TopologyRefKind.bookmark, null),
       ]);
-      expect(member.changeIdPrefix.length, inExclusiveRange(0, at.length), reason: 'the shortest prefix, not the id');
-      expect(at.startsWith(member.changeIdPrefix), isTrue);
+      expect(member.changeId, ZsChangeId(at, prefix: 1));
       expect(member.isRoot, isFalse);
+
+      final String hidden = (await repo.handle.show(revset: '@')).single.change.commitId;
+      await repo.handle.describe(changeId: at, description: 'now');
+      expect((await reads.revsetMembers(hidden)).single.changeId, ZsChangeId(at, prefix: 1, offset: 1));
 
       final RevsetMember root = (await reads.revsetMembers('root()')).single;
       expect(root.isRoot, isTrue);
-      expect(headLabels(<RevsetMember>[root]), <String>['root()']);
+      expect(headLabels(<RevsetMember>[root]), <HeadLabel>[(name: 'root()', changeId: null)]);
+    } finally {
+      await repo.close();
+      await worker.close();
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  test('the prefix follows the effective revsets.short-prefixes, here and in the operation view', () async {
+    final ZanshinWorker worker = await ZanshinWorker.start();
+    final Directory dir = Directory.systemTemp.createTempSync('zanshin_settings_prefixes_');
+    final String path = dir.resolveSymbolicLinksSync();
+    await (await worker.initRepo(path, backend: 0)).close();
+    await worker.configSet(
+      const ConfigScopeTarget(ConfigScope.repo),
+      'revsets.short-prefixes',
+      '@',
+      workspaceRoot: path,
+    );
+    final ProjectRepo repo = await WorkerProjectRepos(worker).open(path);
+    try {
+      // New changes until @ shares its first letter with an older one: one letter is then unique only within `@`.
+      String at = (await repo.handle.status()).workingCopyChangeId!;
+      late String operation;
+      final firstLetters = <String>{};
+      while (firstLetters.add(at[0])) {
+        final MutationResult made = await repo.handle.newChange(<String>[at]);
+        at = made.newChangeIds.single;
+        operation = made.newOpId;
+      }
+
+      final RevsetMember member = (await RepoSettingsReads(repo).revsetMembers('@')).single;
+      expect(member.changeId, ZsChangeId(at, prefix: 1));
+
+      final String commit = (await repo.handle.show(revset: '@')).single.change.commitId;
+      final changes = RepoOperationChangesSource(repo, environment: FakeProjectsEnvironment(), root: path);
+      expect((await changes.names(operation, <String>{commit})).single.changePrefixLen, 1);
     } finally {
       await repo.close();
       await worker.close();
