@@ -4097,10 +4097,11 @@ ZanshinBuf *zanshin_revert(uint64_t handle,
  * parses as every Zanshin revset and resolves with the effective `revsets.short-prefixes`'
  * id-prefix context, as the CLI. With `cap > 0` at most `cap + 1` commits are read per
  * expression (`n` at most `cap`, `capped` when there were more); `cap == 0` parses and resolves
- * only. Every expression gets its own `RevsetCount` in request order; one that does not parse or
- * resolve carries its own `error` (`jj.revset_parse_error` / `jj.revset_resolution_error`, with
- * `hints` and `revset`) and fails nothing else. The parse diagnostics are the envelope's
- * `warnings`, in expression order — on a call-level failure too, as far as the call got.
+ * only. Every expression gets its own `RevsetCount` in request order; one that does not parse,
+ * resolve or evaluate carries its own `error` (`jj.revset_parse_error` /
+ * `jj.revset_resolution_error`, with `hints` and `revset`) and fails nothing else. The parse
+ * diagnostics are the envelope's `warnings`, in expression order — on a call-level failure too, as
+ * far as the call got.
  *
  * The arguments cross as a `RevsetCountsRequest` `FlatBuffers` request buffer. Returns a
  * `FlatBuffers` `Envelope` carrying a `RevsetCounts` payload on success.
@@ -4115,7 +4116,8 @@ ZanshinBuf *zanshin_revert(uint64_t handle,
  *   CLI's `No operation ID matching "<id>"`.
  * - `jj.config_error` — the effective config is malformed or unreadable, or its
  *   `revsets.short-prefixes` is not a string or does not parse.
- * - `jj.jj_lib_error` — loading, evaluating or iterating failed; detail in `context`.
+ * - `jj.jj_lib_error` — loading failed, or the commit backend failed while evaluating or
+ *   iterating; detail in `context`.
  *
  * # Safety
  * `handle` must be a value returned by a successful `zanshin_repo_open`, `zanshin_repo_init`,
@@ -4127,7 +4129,9 @@ ZanshinBuf *zanshin_revert(uint64_t handle,
  * duration of the call. The request is read BEFORE the handle is borrowed.
  * The returned token must be freed exactly once via `zanshin_buffer_free_token`.
  */
-ZanshinBuf *zanshin_revset_counts(uint64_t handle, const uint8_t *data, uintptr_t len);
+ZanshinBuf *zanshin_revset_counts(uint64_t handle,
+                                  const uint8_t *data,
+                                  uintptr_t len);
 
 /**
  * List the commits `expression` denotes at the PINNED operation `operation_id`, at most `limit`,

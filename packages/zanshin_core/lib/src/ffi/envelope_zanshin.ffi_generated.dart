@@ -25948,10 +25948,11 @@ class ResolveListObjectBuilder extends fb.ObjectBuilder {
   }
 }
 
-///  One expression's entry in `RevsetCounts` (Story 9.25): its count — `n` at most the call's
-///  `cap`, `capped` when the revset denotes more — or, when `error` is PRESENT, its own
-///  `jj.revset_parse_error` / `jj.revset_resolution_error` (code, jj-lib's text in `context`, the
-///  CLI's `hints`, the structured `revset` detail); `n` and `capped` are then `0` / `false`.
+///  One expression's entry in `RevsetCounts`: its count — `n` at most the call's `cap`, `capped`
+///  when the revset denotes more — or, when `error` is PRESENT, its own `jj.revset_parse_error` /
+///  `jj.revset_resolution_error` (code, jj-lib's text in `context`, the CLI's `hints`, the
+///  structured `revset` detail); `n` and `capped` are then `0` / `false`. An expression that
+///  resolves but fails on evaluation is a `jj.revset_resolution_error` of kind `Other`.
 class RevsetCount {
   RevsetCount._(this._bc, this._bcOffset);
   factory RevsetCount(List<int> bytes) {

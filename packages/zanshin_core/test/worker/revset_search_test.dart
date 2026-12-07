@@ -80,6 +80,7 @@ void main() {
         'nonexistent_bookmark',
         'fooo()',
         'description("x',
+        'exactly(none(), 1)',
         'description(regex:"(")',
       ], cap: 5);
 
@@ -98,7 +99,14 @@ void main() {
       final RevsetErrorDetail? unclosed = counts[4].error?.revsetError;
       expect(unclosed?.kind, RevsetErrorKind.syntaxError);
       expect((unclosed?.span?.offset, unclosed?.span?.length), (14, 0), reason: 'a position');
-      final RevsetErrorDetail? regex = counts[5].error?.revsetError;
+      expect(counts[5].error?.code, 'jj.revset_resolution_error');
+      expect(counts[5].error?.revsetError?.kind, RevsetErrorKind.other);
+      expect(
+        counts[5].error?.revsetError?.message,
+        'The revset has fewer than the expected 1 revisions (got 0)',
+        reason: 'it resolves and fails on evaluation',
+      );
+      final RevsetErrorDetail? regex = counts[6].error?.revsetError;
       expect(regex?.kind, RevsetErrorKind.expression);
       expect((regex?.span?.offset, regex?.span?.length), (12, 9), reason: 'the pattern argument');
       expect(counts.warnings, isEmpty);

@@ -137,12 +137,17 @@ void main() {
     });
   });
 
-  test('a revset resolution error is a revset error too', () {
+  test('a revset resolution error is a revset error too, and without a search also the error', () {
     fakeAsync((async) {
       source.respond = (_) => throw const ZanshinFfiException('jj.revset_resolution_error', 'x');
       final GraphViewModel model = start(async);
       expect(model.revsetError?.code, 'jj.revset_resolution_error');
+      expect(model.error, same(model.revsetError));
       expect(model.layout, isNull);
+      model.setRevset('gone');
+      async.flushMicrotasks();
+      expect(model.revsetError?.code, 'jj.revset_resolution_error');
+      expect(model.error, isNull, reason: 'a search');
       model.dispose();
     });
   });
@@ -591,19 +596,21 @@ void main() {
       });
     });
 
-    for (final (String name, Object failure) in <(String, Object)>[
-      ('an error', const ZanshinFfiException('jj.io_error')),
-      ('a revset error', const ZanshinFfiException('jj.revset_parse_error', 'bad')),
-      ('a stale working copy', staleError('working_copy_stale')),
+    for (final (String name, Object failure, bool isError) in <(String, Object, bool)>[
+      ('an error', const ZanshinFfiException('jj.io_error'), true),
+      ("a search's revset error", const ZanshinFfiException('jj.revset_parse_error', 'bad'), false),
+      ('a stale working copy', staleError('working_copy_stale'), false),
     ]) {
       test('a Reload that fails with $name keeps degraded', () {
         fakeAsync((async) {
-          final GraphViewModel model = start(async);
+          final GraphViewModel model = start(async)..setRevset('all()');
+          async.flushMicrotasks();
           source
             ..emit(const WatchErrorEvent(0, 'x'))
             ..respond = (_) => throw failure;
           unawaited(model.reloaded());
           async.flushMicrotasks();
+          expect(model.error != null, isError);
           expect(model.degraded, 'x');
           model.dispose();
         });

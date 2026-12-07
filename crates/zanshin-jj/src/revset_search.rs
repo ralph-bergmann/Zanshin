@@ -31,7 +31,8 @@ use crate::commit_meta::{change_id_look, prefix_len};
 use crate::config::ConfigError;
 use crate::graph::{prefix_context, short_prefix_index};
 use crate::revset::{
-    parse_diagnosed, resolve_for_evaluation, revset_config, RevsetConfig, IN_REVSET_EXPRESSION, IN_SHORT_PREFIXES,
+    evaluation_error, parse_diagnosed, resolve_for_evaluation, revset_config, RevsetConfig, IN_REVSET_EXPRESSION,
+    IN_SHORT_PREFIXES,
 };
 use crate::warning::{Warned, Warning, Warnings};
 use crate::{ChangeId, CommitContentError, CommitId, OperationId, Repo, RevsetError};
@@ -49,7 +50,8 @@ pub struct RevsetCount {
 #[derive(Debug)]
 pub struct RevsetCounts {
     /// One entry per requested expression, in request order: its count, or its own parse or
-    /// resolution error.
+    /// resolution error. An expression that resolves but fails on evaluation (`exactly(none(), 1)`)
+    /// is a resolution error too.
     pub counts: Vec<Result<RevsetCount, RevsetError>>,
     /// The call's warnings — the alias load's and each expression's parse diagnostics (under "In
     /// revset expression"), in expression order. A call-level fault carries those collected
@@ -138,11 +140,6 @@ fn call_level(e: RevsetError) -> RevsetSearchError {
     }
 }
 
-/// Converts any jj-lib error to [`RevsetError::JjLibError`].
-fn jj<E: std::fmt::Display>(e: E) -> RevsetError {
-    RevsetError::JjLibError(e.to_string())
-}
-
 /// `cap + 1` as an iterator bound: one entry past the cap tells whether it was exceeded.
 fn past(cap: u64) -> usize {
     usize::try_from(cap.saturating_add(1)).unwrap_or(usize::MAX)
@@ -175,13 +172,13 @@ impl Search<'_> {
         if cap == 0 {
             return Ok(RevsetCount { n: 0, capped: false });
         }
-        let set = resolved.evaluate().map_err(jj)?;
+        let set = resolved.evaluate().map_err(evaluation_error)?;
         let len = pollster::block_on(
             set.stream()
                 .take(past(cap))
                 .try_fold(0u64, |n, _| async move { Ok(n + 1) }),
         )
-        .map_err(jj)?;
+        .map_err(evaluation_error)?;
         Ok(RevsetCount {
             n: len.min(cap),
             capped: len > cap,

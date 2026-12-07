@@ -2,7 +2,7 @@
 
 // A broken setting or config file on the REAL worker isolate and cdylib: the project opens, jj refuses the graph's
 // load, the card names what is broken, and a save on Settings' Config file page brings the graph back. The search field
-// shows only the faults of the search itself.
+// shows the faults of the search itself; those of `revsets.log` show on the card and in the field's menu.
 
 import 'dart:io';
 
@@ -202,64 +202,13 @@ void main() {
         ),
       ]) {
     testWidgets(name, (tester) async {
-      useShellWindow(tester);
-      final (ZanshinWorker worker, Directory dir, String path, SettingsStore store) = (await tester.runAsync(() async {
-        final ZanshinWorker worker = await startTestWorker();
-        final Directory dir = Directory.systemTemp.createTempSync('zanshin_graph_alias_');
-        final path = '${dir.resolveSymbolicLinksSync()}/repo';
-        Directory(path).createSync();
-        await (await worker.initRepo(path, backend: 0)).close();
-        await worker.configSet(_repoTarget, 'revset-aliases."immutable_heads()"', heads, workspaceRoot: path);
-        return (worker, dir, path, await SettingsStore.load(File('${dir.path}/settings.json')));
-      }))!;
-      final session = ProjectSession(registry: ProjectRegistry(store), repos: WorkerProjectRepos(worker));
-      await tester.runAsync(() => session.open(path));
-      final model = GraphViewModel();
-      final source = RepoGraphSource(session.repo!);
-      final settings = ValueNotifier<AppSettings>(
-        AppSettings(
-          graph: GraphSettings(
-            revsetConfigs: <RevsetConfiguration>[
-              RevsetConfiguration(
-                id: 'own',
-                name: 'Own',
-                rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.revset, value: query)],
-              ),
-            ],
-          ),
-        ),
-      );
-      final search = GraphSearchController(
-        model: model,
-        source: RepoGraphSearchSource(session.repo!, userEmail: () async => null, content: source.content),
-        store: MemoryGraphSearchStore(),
-        settings: settings,
-      );
-      await tester.runAsync(
-        () async => model.init(source, actions: RepoGraphActions(session.repo!), revset: search.revset),
-      );
-      final shell = ShellController();
-      await tester.pumpWidget(
-        shellHost(
-          AppWindowActionsScope(
-            actions: FakeWindowActions(),
-            child: FloatingShell(
-              controller: shell,
-              graph: GraphView(model: model),
-              view: GraphSearchField(search: search),
-            ),
-          ),
-        ),
-      );
-      await _settle(tester, () => model.error != null || model.revsetError != null || model.layout != null);
+      final rig = _SearchRig(tester);
+      await rig.open(<String, String>{'revset-aliases."immutable_heads()"': heads}, query: query);
+      final _SearchRig(:GraphViewModel model, :Finder card, :Finder pill) = rig;
 
-      final Finder card = find.bySemanticsIdentifier('graph-error');
       final Finder fieldError = find.bySemanticsIdentifier('graph-search-error');
-      final Finder pill = find.bySemanticsIdentifier('graph-search-pill');
-      Finder text(Finder of, String text) =>
-          find.descendant(of: of, matching: find.textContaining(text, findRichText: true));
       final ConfigFileText file = (await tester.runAsync(
-        () => worker.configFileRead(_repoTarget, workspaceRoot: path),
+        () => rig.worker.configFileRead(_repoTarget, workspaceRoot: rig.path),
       ))!;
       await tester.tap(pill);
       await tester.pump();
@@ -268,9 +217,9 @@ void main() {
       if (sound) {
         expect(card, findsNothing);
       } else {
-        expect(text(card, "jj can't use the setting revset-aliases.immutable_heads()"), findsOneWidget);
-        expect(text(card, file.path), findsOneWidget);
-        expect(text(card, 'Open config file'), findsOneWidget);
+        expect(_text(card, "jj can't use the setting revset-aliases.immutable_heads()"), findsOneWidget);
+        expect(_text(card, file.path), findsOneWidget);
+        expect(_text(card, 'Open config file'), findsOneWidget);
       }
 
       await tester.tap(find.bySemanticsIdentifier('graph-search-menu-config-own'));
@@ -278,25 +227,163 @@ void main() {
       expect(card, findsNothing);
       await tester.tap(pill);
       await tester.pump();
-      expect(text(fieldError, message), findsOneWidget);
+      expect(_text(fieldError, message), findsOneWidget);
+      await rig.close();
+    });
+  }
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      search.dispose();
-      settings.dispose();
-      shell.dispose();
-      model.dispose();
-      await settleSettingsWrites(tester, store);
-      await tester.runAsync(() async {
-        await session.closeProject();
-        session.dispose();
-        await worker.close();
-        dir.deleteSync(recursive: true);
-      });
+  // The card shows jj's whole text, the menu's row its one-line message.
+  for (final (String fails, Map<String, String> config, String code, :String reason, :String message)
+      in const <(String, Map<String, String>, String, {String reason, String message})>[
+        (
+          'names a missing revision',
+          <String, String>{'revsets.log': 'gone'},
+          'jj.revset_resolution_error',
+          reason: "Revision `gone` doesn't exist",
+          message: "Revision `gone` doesn't exist",
+        ),
+        (
+          'does not parse',
+          // Without a setting of its own, `revsets.short-prefixes` is the broken text too, and jj names that setting.
+          <String, String>{'revsets.log': 'gone(', 'revsets.short-prefixes': 'none()'},
+          'jj.revset_parse_error',
+          reason: '1 | gone(\n  |      ^---\n  |\n  = expected <argument>',
+          message: 'Syntax error at 6: expected <argument>',
+        ),
+        (
+          'fails on evaluation',
+          <String, String>{'revsets.log': 'exactly(none(), 1)'},
+          'jj.revset_resolution_error',
+          reason: evaluation,
+          message: evaluation,
+        ),
+      ]) {
+    testWidgets("a revsets.log that $fails is the card's without a search, and the menu's; another view and the "
+        'repaired setting load the graph', (tester) async {
+      final rig = _SearchRig(tester);
+      await rig.open(config);
+      final _SearchRig(:GraphViewModel model, :Finder card, :Finder pill) = rig;
+      final Finder log = find.bySemanticsIdentifier('graph-search-menu-log');
+
+      expect(_text(card, 'The graph could not be loaded'), findsOneWidget);
+      expect(_text(card, reason), findsOneWidget);
+      expect(_text(card, 'Retry'), findsOneWidget);
+      expect(model.error?.code, code);
+      await tester.tap(pill);
+      await tester.pump();
+      expect(_text(log, 'Fails: $message'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsIdentifier('graph-search-menu-all'));
+      await _settle(tester, () => model.layout != null);
+      expect(card, findsNothing);
+
+      await tester.tap(pill);
+      await tester.pump();
+      await tester.tap(log);
+      await _settle(tester, () => card.evaluate().isNotEmpty);
+      await tester.runAsync(() => rig.worker.configSet(_repoTarget, 'revsets.log', 'root()', workspaceRoot: rig.path));
+      await tester.tap(_text(card, 'Retry'));
+      await _settle(tester, () => card.evaluate().isEmpty);
+      expect((model.shown, model.revsetError), (1, null), reason: 'the repaired setting');
+      await rig.close();
     });
   }
 }
 
 const _repoTarget = ConfigScopeTarget(ConfigScope.repo);
+
+/// Text inside [of] that contains [text], however it is styled.
+Finder _text(Finder of, String text) =>
+    find.descendant(of: of, matching: find.textContaining(text, findRichText: true));
+
+/// The graph and its search field over a new repository on the real worker.
+class _SearchRig {
+  _SearchRig(this.tester);
+
+  final WidgetTester tester;
+  final model = GraphViewModel();
+  final Finder card = find.bySemanticsIdentifier('graph-error');
+  final Finder pill = find.bySemanticsIdentifier('graph-search-pill');
+  final _shell = ShellController();
+  late final ZanshinWorker worker;
+  late final String path;
+  late final Directory _dir;
+  late final SettingsStore _store;
+  late final ProjectSession _session;
+  late final ValueNotifier<AppSettings> _settings;
+  late final GraphSearchController _search;
+
+  /// Opens a repository whose own config sets [config] and waits for the first load; the saved search `own` is [query].
+  Future<void> open(Map<String, String> config, {String query = 'all()'}) async {
+    useShellWindow(tester);
+    await tester.runAsync(() => _create(config));
+    _session = ProjectSession(registry: ProjectRegistry(_store), repos: WorkerProjectRepos(worker));
+    await tester.runAsync(() => _session.open(path));
+    final source = RepoGraphSource(_session.repo!);
+    _settings = ValueNotifier<AppSettings>(
+      AppSettings(
+        graph: GraphSettings(
+          revsetConfigs: <RevsetConfiguration>[
+            RevsetConfiguration(
+              id: 'own',
+              name: 'Own',
+              rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.revset, value: query)],
+            ),
+          ],
+        ),
+      ),
+    );
+    _search = GraphSearchController(
+      model: model,
+      source: RepoGraphSearchSource(_session.repo!, userEmail: () async => null, content: source.content),
+      store: MemoryGraphSearchStore(),
+      settings: _settings,
+    );
+    await tester.runAsync(
+      () async => model.init(source, actions: RepoGraphActions(_session.repo!), revset: _search.revset),
+    );
+    await tester.pumpWidget(
+      shellHost(
+        AppWindowActionsScope(
+          actions: FakeWindowActions(),
+          child: FloatingShell(
+            controller: _shell,
+            graph: GraphView(model: model),
+            view: GraphSearchField(search: _search),
+          ),
+        ),
+      ),
+    );
+    await _settle(tester, () => model.error != null || model.revsetError != null || model.layout != null);
+  }
+
+  Future<void> close() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    _search.dispose();
+    _settings.dispose();
+    _shell.dispose();
+    model.dispose();
+    await settleSettingsWrites(tester, _store);
+    await tester.runAsync(() async {
+      await _session.closeProject();
+      _session.dispose();
+      await worker.close();
+      _dir.deleteSync(recursive: true);
+    });
+  }
+
+  Future<void> _create(Map<String, String> config) async {
+    worker = await startTestWorker();
+    _dir = Directory.systemTemp.createTempSync('zanshin_graph_search_');
+    path = '${_dir.resolveSymbolicLinksSync()}/repo';
+    Directory(path).createSync();
+    await (await worker.initRepo(path, backend: 0)).close();
+    for (final MapEntry<String, String>(:key, :value) in config.entries) {
+      await worker.configSet(_repoTarget, key, value, workspaceRoot: path);
+    }
+    _store = await SettingsStore.load(File('${_dir.path}/settings.json'));
+  }
+}
 
 /// Says when the reads after a save are done: the worker must not close before them.
 class _Settings extends SettingsViewModel {

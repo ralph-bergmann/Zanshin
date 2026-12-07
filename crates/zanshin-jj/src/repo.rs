@@ -1422,10 +1422,10 @@ impl Repo {
     /// Counting iterates the stream: with `cap > 0` at most `cap + 1` entries are read (`n` is at
     /// most `cap`, `capped` says there were more); `cap == 0` parses and resolves only (`n = 0`).
     /// Every expression gets its own entry — a count, or its own
-    /// [`crate::RevsetError::ParseError`] / [`crate::RevsetError::ResolutionError`]; the parse
+    /// [`crate::RevsetError::ParseError`] / [`crate::RevsetError::ResolutionError`] (also for an
+    /// expression that resolves but fails on evaluation, `exactly(none(), 1)`); the parse
     /// diagnostics become the answer's warnings, in expression order. Like
-    /// [`Repo::commit_contents`] it reads through the Git directory on disk now (Story 9.45
-    /// closing run).
+    /// [`Repo::commit_contents`] it reads through the Git directory on disk now.
     ///
     /// # Errors
     ///
@@ -1439,7 +1439,8 @@ impl Repo {
     ///   store.
     /// - [`crate::RevsetSearchError::Config`] — the effective config is malformed or unreadable,
     ///   or its `revsets.short-prefixes` is not a string or does not parse.
-    /// - [`crate::RevsetSearchError::Backend`] — loading, evaluating or iterating failed.
+    /// - [`crate::RevsetSearchError::Backend`] — loading failed, or the commit backend failed while
+    ///   evaluating or iterating.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn revset_counts(
         &mut self,

@@ -273,11 +273,12 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// Whether the revset matched nothing (not an error).
   bool get empty => _layout?.shownCount == 0;
 
-  /// A `jj.revset_parse_error` / `jj.revset_resolution_error` of the last request; the last layout stays. Not for a
-  /// `revsets.log` that jj cannot evaluate: that is an [error].
+  /// A `jj.revset_parse_error` / `jj.revset_resolution_error` of the last request; the last layout stays. Without a
+  /// search the failing text is one of jj's settings, such as `revsets.log`, and the failure is the [error] too.
   ZanshinFfiException? get revsetError => _revsetError;
 
-  /// Any other failure of the last request; the last layout stays, [retry] requests again.
+  /// Any other failure of the last request, and a [revsetError] without a search; the last layout stays, [retry]
+  /// requests again.
   @override
   ZanshinFfiException? get error => _error;
 
@@ -1376,18 +1377,24 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     _revsetError = null;
     _error = null;
     _stale = null;
-    // Without a search the revset is jj's `revsets.log`: one that jj cannot evaluate needs the card, because nobody
-    // opens the search field for it.
-    final bool unsearched = _revset == null && error.revsetError?.kind == RevsetErrorKind.other;
     switch (error.code) {
-      case 'jj.revset_parse_error' || 'jj.revset_resolution_error' when !unsearched:
+      case 'jj.revset_parse_error' || 'jj.revset_resolution_error':
         _revsetError = error;
+        // Without a search one of jj's settings is at fault, such as `revsets.log`: that needs the card too, because
+        // nobody opens the search field for it.
+        if (_revset == null) {
+          _failWith(error);
+        }
       case 'jj.stale_working_copy':
         _stale = GraphStale.fromError(error);
       default:
-        _error = error;
-        _log.warning('loading the graph failed: ${error.code}');
+        _failWith(error);
     }
+  }
+
+  void _failWith(ZanshinFfiException error) {
+    _error = error;
+    _log.warning('loading the graph failed: ${error.code}');
   }
 
   void _notify() {

@@ -1803,11 +1803,13 @@ is not a string or does not parse: `jj.config_error` for the whole call). Counti
 evaluated stream (never `count_estimate`): `cap > 0` reads at most `cap + 1` commits per
 expression (`n = min(len, cap)`, `capped = len > cap`); `cap == 0` parses and resolves only
 (`n = 0`). The answer is `RevsetCounts { counts: [RevsetCount { n, capped, error }] }`, one entry
-per expression in request order; an expression that does not parse or resolve gets its own
+per expression in request order; an expression that does not parse, resolve or evaluate gets its own
 `error` (`jj.revset_parse_error` / `jj.revset_resolution_error` with `context`, `hints` and
-`revset`, § `FfiError.revset`) and fails nothing else. Only call-level faults fail the envelope:
-the request, the operation (`jj.invalid_input`, `jj.operation_not_found`), the config
-(`jj.config_error`) or the backend (`jj.jj_lib_error`).
+`revset`, § `FfiError.revset`) and fails nothing else. One that resolves but fails on evaluation
+(`exactly(none(), 1)`) is a `jj.revset_resolution_error` of kind `Other`; `cap == 0` does not
+evaluate, so it does not find that fault. Only call-level faults fail the envelope: the request, the
+operation (`jj.invalid_input`, `jj.operation_not_found`), the config (`jj.config_error`) or the
+commit backend (`jj.jj_lib_error`).
 
 **`zanshin_find_changes`** — `FindChangesRequest { kind: FindChanges, operation_id, expression,
 limit, short_prefixes, since }`, all strings but `since` required. `short_prefixes` is a pass-through: its index

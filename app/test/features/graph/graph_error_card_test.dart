@@ -247,34 +247,58 @@ void main() {
     await rig.finish();
   });
 
-  testWidgets("jj's own log revset that fails on evaluation gets the card; the same failure of a search does not", (
-    tester,
-  ) async {
-    const message = 'The revset has fewer than the expected 1 revisions (got 0)';
-    final rig = _Rig(tester);
-    rig.source.respond = (_) => throw const ZanshinFfiException.withReport(
-      'jj.revset_resolution_error',
-      message,
-      precondition: null,
-      warnings: <ZanshinWarning>[],
-      revsetError: RevsetErrorDetail(
-        kind: RevsetErrorKind.other,
-        span: null,
-        symbol: null,
-        candidates: <String>[],
-        message: message,
-      ),
-    );
-    await rig.pump();
-    expect(_text(message), findsOneWidget);
-    expect(_retry, findsOneWidget);
+  for (final (String fails, String revset, String code, RevsetErrorKind kind, String message)
+      in const <(String, String, String, RevsetErrorKind, String)>[
+        (
+          'does not parse',
+          'gone(',
+          'jj.revset_parse_error',
+          RevsetErrorKind.syntaxError,
+          ' --> 1:6\n  |\n1 | gone(\n  |      ^---\n  |\n  = expected <argument>',
+        ),
+        (
+          'names a missing revision',
+          'gone',
+          'jj.revset_resolution_error',
+          RevsetErrorKind.noSuchRevision,
+          "Revision `gone` doesn't exist",
+        ),
+        (
+          'fails on evaluation',
+          'exactly(none(), 1)',
+          'jj.revset_resolution_error',
+          RevsetErrorKind.other,
+          'The revset has fewer than the expected 1 revisions (got 0)',
+        ),
+      ]) {
+    testWidgets("jj's own log revset that $fails gets the card; the same failure of a search does not", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.source.respond = (_) => throw ZanshinFfiException.withReport(
+        code,
+        message,
+        precondition: null,
+        warnings: const <ZanshinWarning>[],
+        revsetError: RevsetErrorDetail(
+          kind: kind,
+          span: null,
+          symbol: null,
+          candidates: const <String>[],
+        ),
+      );
+      await rig.pump();
+      expect(_text('The graph could not be loaded'), findsOneWidget);
+      expect(_text(message), findsOneWidget);
+      expect(_retry, findsOneWidget);
 
-    rig.model.setRevset('exactly(none(), 1)');
-    await tester.pumpAndSettle();
-    expect(_card, findsNothing);
-    expect(rig.model.revsetError, isNotNull);
-    await rig.finish();
-  });
+      rig.model.setRevset(revset);
+      await tester.pumpAndSettle();
+      expect(_card, findsNothing);
+      expect(rig.model.revsetError, isNotNull);
+      await rig.finish();
+    });
+  }
 
   testWidgets('another setting at fault: the general title, the setting, its file and Open config file', (
     tester,

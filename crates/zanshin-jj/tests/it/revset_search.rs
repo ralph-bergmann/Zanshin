@@ -101,8 +101,14 @@ fn a_cap_stops_the_count_and_a_zero_cap_only_parses_and_resolves() {
         counts(&mut repo, &op, &["all()"], 5)[0].as_ref().unwrap(),
         &RevsetCount { n: 5, capped: true }
     );
-    let zero = counts(&mut repo, &op, &["all()", "bogus(", "nonexistent_bookmark"], 0);
+    let expressions = ["all()", "bogus(", "nonexistent_bookmark", "exactly(none(), 1)"];
+    let zero = counts(&mut repo, &op, &expressions, 0);
     assert_eq!(zero[0].as_ref().unwrap(), &RevsetCount { n: 0, capped: false });
+    assert_eq!(
+        zero[3].as_ref().unwrap(),
+        &RevsetCount { n: 0, capped: false },
+        "it would fail on evaluation"
+    );
     assert!(matches!(zero[1], Err(RevsetError::ParseError { .. })), "{:?}", zero[1]);
     assert!(
         matches!(zero[2], Err(RevsetError::ResolutionError { .. })),
@@ -119,7 +125,13 @@ fn a_failing_entry_fails_only_itself() {
     let counts = counts(
         &mut repo,
         &all.operation_id,
-        &["all()", "nonexistent_bookmark", r#"description(regex:"(")"#],
+        &[
+            "all()",
+            "nonexistent_bookmark",
+            r#"description(regex:"(")"#,
+            "exactly(none(), 1)",
+            "root()",
+        ],
         CAP,
     );
 
@@ -129,6 +141,17 @@ fn a_failing_entry_fails_only_itself() {
             n: u64::try_from(all.nodes.len()).unwrap(),
             capped: false
         }
+    );
+    assert_eq!(counts[4].as_ref().unwrap(), &RevsetCount { n: 1, capped: false });
+    let evaluation = counts[3].as_ref().unwrap_err();
+    assert!(
+        matches!(evaluation, RevsetError::ResolutionError { .. }),
+        "{evaluation:?}"
+    );
+    assert_eq!(detail(evaluation).kind, RevsetErrorKind::Other);
+    assert_eq!(
+        detail(evaluation).message,
+        "The revset has fewer than the expected 1 revisions (got 0)"
     );
     let resolution = counts[1].as_ref().unwrap_err();
     assert!(
@@ -140,6 +163,34 @@ fn a_failing_entry_fails_only_itself() {
     let parse = counts[2].as_ref().unwrap_err();
     assert!(matches!(parse, RevsetError::ParseError { .. }), "{parse:?}");
     assert_eq!(detail(parse).kind, RevsetErrorKind::Expression);
+}
+
+/// A commit the backend cannot read is no fault of one expression.
+#[test]
+fn a_commit_the_backend_cannot_read_fails_the_call() {
+    let (fx, mut repo) = medium();
+    let op = topology(&mut repo, "@", DEFAULT_LOG_REVSET).operation_id;
+    let objects = fx
+        .path
+        .join(".jj")
+        .join("repo")
+        .join("store")
+        .join("git")
+        .join("objects");
+    std::fs::remove_dir_all(&objects).unwrap();
+    std::fs::create_dir(&objects).unwrap();
+    // A new handle: the old one keeps the commits it has read.
+    let mut repo = Repo::open(&fx.path).unwrap();
+
+    let expressions = ["root()".to_owned(), r#"description("x")"#.to_owned()];
+    let err = repo.revset_counts(&op, &expressions, CAP).unwrap_err();
+
+    assert!(matches!(&err.value, RevsetSearchError::Backend(_)), "{err:?}");
+    assert_eq!(
+        counts(&mut repo, &op, &["root()"], CAP)[0].as_ref().unwrap(),
+        &RevsetCount { n: 1, capped: false },
+        "only reading the commits fails"
+    );
 }
 
 #[test]

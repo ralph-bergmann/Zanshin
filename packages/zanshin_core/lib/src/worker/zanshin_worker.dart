@@ -2898,8 +2898,8 @@ class ZanshinWorker {
   /// capped at [cap], in the repo identified by [handleId] (Story 9.25).
   ///
   /// Runs no pre-verb snapshot (so `lastPrecondition` is untouched) and writes
-  /// no operation. An expression that does not parse or resolve carries its
-  /// own `RevsetCount.error`; only call-level faults throw.
+  /// no operation. An expression that does not parse, resolve or evaluate
+  /// carries its own `RevsetCount.error`; only call-level faults throw.
   ///
   /// Throws [ArgumentError] if [operationId] or an expression contains an
   /// interior NUL (U+0000), or if [cap] is negative. Throws

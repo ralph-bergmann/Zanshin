@@ -5,6 +5,7 @@
 // starts in the fake zone settles by alternating real time and pumps. Story 10.32 adds the inspector diff's word marks
 // over the same real data path.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -541,8 +542,10 @@ void main() {
     final SettingsStore settings = (await tester.runAsync(
       () => SettingsStore.load(File('${dir.path}/settings.json')),
     ))!;
-    final graph = GraphViewModel();
-    await tester.runAsync(() async => graph.init(RepoGraphSource(repo), actions: RepoGraphActions(repo)));
+    final source = _LateEventsSource(repo);
+    // Not in `runAsync`: there a layout would land in real time and overtake the pressed verb, which goes on only with a
+    // pump. In the app both run in one zone, and the layout waits for the verb.
+    final graph = GraphViewModel()..init(source, actions: RepoGraphActions(repo));
     final inspector = InspectorViewModel(
       graph: graph,
       details: RepoGraphDetails(repo, FakeProjectsEnvironment(), root: path),
@@ -559,9 +562,10 @@ void main() {
     await _settle(tester, () => summary.evaluate().isNotEmpty && shown() == 'loaded');
     final Finder hint = find.text('The description changed since you opened this.');
 
-    // An agent describes @; the watcher's event waits for real time, so the press lands before the graph reloads.
+    // An agent describes @, and the press lands before the watcher's event reloads the graph.
     await tester.runAsync(() => handle.describe(changeId: at, description: 'theirs\n'));
     await tester.tap(_part('inspector-composer-run'));
+    source.released.complete();
     await tester.pump();
     await _settle(tester, () => hint.evaluate().isNotEmpty || graph.outcome.value != null);
     final (String? workingCopy, String description) = (await tester.runAsync(
@@ -617,6 +621,19 @@ Finder _part(String identifier) =>
 
 Finder _cardOf(String key) =>
     find.byWidgetPredicate((w) => w is GraphCard && w.layout.keyOf(w.node) == key, skipOffstage: false);
+
+/// A source whose events arrive only once [released] completes: late, as on a slow machine, but none is lost.
+class _LateEventsSource extends RepoGraphSource {
+  _LateEventsSource(super._repo);
+
+  final released = Completer<void>();
+
+  @override
+  Stream<RepoEvent> get events => super.events.asyncMap((event) async {
+    await released.future;
+    return event;
+  });
+}
 
 /// A fresh native-backend repository on the real worker; [show] puts the graph and its toasts over it.
 class _ToastRepo {

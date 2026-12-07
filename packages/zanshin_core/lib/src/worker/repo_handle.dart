@@ -493,7 +493,7 @@ final class RepoHandle {
   /// resolves with the effective `revsets.short-prefixes`, as the CLI. With
   /// `cap > 0` each count reads at most `cap + 1` commits (`n` at most [cap],
   /// `capped` when there were more); `cap == 0` parses and resolves only. An
-  /// expression that does not parse or resolve carries its own
+  /// expression that does not parse, resolve or evaluate carries its own
   /// [RevsetCount.error] (with `hints` and `revsetError`) and fails nothing
   /// else; the parse diagnostics are the result's `warnings`.
   ///
