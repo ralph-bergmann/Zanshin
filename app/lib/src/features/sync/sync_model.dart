@@ -95,9 +95,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   final Listenable? _leaving;
 
-  // Its toasts that may still show: several can, in the stack.
-  final _shown = <ShellToastEntry>[];
-
   /// The fetch, polls and pushes in flight, which leaving and [dispose] cancel.
   final _running = <NetworkOperation<Object?>>{};
 
@@ -265,7 +262,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _show(_fetchedEntry(result));
     } on ZanshinFfiException catch (error) {
       _log.warning('the fetch failed: ${error.code}');
-      if (error.code != 'jj.stale_working_copy') {
+      // Only leaving the project cancels: no failure to report.
+      if (error.code != 'jj.stale_working_copy' && error.code != 'jj.cancelled') {
         _show(_fetchFailedEntry(error));
       }
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
@@ -367,7 +365,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       final GitPushResult result = await (syncing == null ? operation.result : syncing(() => operation.result));
       final PushFailure? failure = result.failure;
       if (failure != null && !result.recorded) {
-        _show(_pushFailedEntry((_) => <String>[failure.message, ?failure.hint].join('\n')));
+        // Only leaving the project cancels: no failure to report.
+        if (failure.kind != PushFailureKind.cancelled) {
+          _show(_pushFailedEntry((_) => <String>[failure.message, ?failure.hint].join('\n')));
+        }
       } else {
         _pushed(result);
       }
@@ -416,8 +417,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       ?..removeListener(_sheetChanged)
       ..dispose();
     _push = null;
-    // Their Retry or Undo would run on a disposed model.
-    _shown.forEach(_toasts.dismiss);
     // The project closes or switches: its handle closes only after its running fetch, poll or push, so the call stops
     // here.
     _cancelRunning();
@@ -502,7 +501,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// Reload's warning that the [project] read or the [remotes] read failed.
   ShellToastEntry _reloadReadFailedEntry({required bool project, required bool remotes}) => ShellToastEntry(
     tone: ZsToastTone.warn,
-    stays: true,
+    warned: true,
     kind: ShellToastKind.syncReloadReadFailed,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
@@ -536,7 +535,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     final bool warned = result.warnings.isNotEmpty;
     return ShellToastEntry(
       tone: warned ? ZsToastTone.warn : ZsToastTone.success,
-      stays: warned,
+      warned: warned,
       build: (context, dismiss) {
         final List<GitRefUpdate> changedBookmarks = result.changedBookmarks;
         final bool nothing =
@@ -565,6 +564,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   ShellToastEntry _fetchFailedEntry(ZanshinFfiException error) => ShellToastEntry(
     tone: ZsToastTone.error,
     kind: ShellToastKind.syncFetchFailed,
+    // The list keeps the message: its Retry shows only while [fetch] would run.
+    listenable: this,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
       return ZsToast(
@@ -577,16 +578,17 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
             : <String>[error.context ?? error.code, ...error.hints].join('\n'),
         tooltipMono: true,
         actions: <ZsToastAction>[
-          ZsToastAction(
-            label: strings.toastRetry,
-            tooltip: strings.tipRetryFetch,
-            cmd: 'jj git fetch', // l10n-ignore: jj command
-            identifier: 'sync-toast-retry',
-            onPressed: () {
-              dismiss();
-              unawaited(fetch());
-            },
-          ),
+          if (canFetch)
+            ZsToastAction(
+              label: strings.toastRetry,
+              tooltip: strings.tipRetryFetch,
+              cmd: 'jj git fetch', // l10n-ignore: jj command
+              identifier: 'sync-toast-retry',
+              onPressed: () {
+                dismiss();
+                unawaited(fetch());
+              },
+            ),
         ],
         onDismiss: dismiss,
         identifier: 'sync-toast',
@@ -643,7 +645,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     final String? seen = _layoutOp;
     return ShellToastEntry(
       tone: warned ? ZsToastTone.warn : ZsToastTone.success,
-      stays: warned,
+      warned: warned,
       listenable: _graph,
       build: (context, dismiss) {
         final AppLocalizations strings = context.l10n;
@@ -706,14 +708,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
   }
 
-  void _show(ShellToastEntry entry) {
-    if (!_disposed) {
-      _shown
-        ..retainWhere(_toasts.shows)
-        ..add(entry);
-      _toasts.show(entry);
-    }
-  }
+  // A call the cancel no longer stopped still reports: its message belongs in this project's list.
+  void _show(ShellToastEntry entry) => _toasts.show(entry, live: !_disposed);
 
   void _notify() {
     if (!_disposed) {

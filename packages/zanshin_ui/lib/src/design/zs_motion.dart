@@ -2,10 +2,10 @@
 
 import 'package:flutter/widgets.dart';
 
-/// The design system's motion (DS tokens/motion.css:12-68): curves by job, the `--motion` factor, the fades,
+/// The design system's motion (DS tokens/motion.css:12-70): curves by job, the `--motion` factor, the fades,
 /// the movement durations, the waits and holds, and calm scrolling.
 ///
-/// Reduce motion is defined by property (decision 16.4; DS tokens/motion.css:3-10, :69-71): [reduced] sets
+/// Reduce motion is defined by property (decision 16.4; DS tokens/motion.css:3-10, :71-73): [reduced] sets
 /// [motion] to 0 and the five movement durations to zero; every fade keeps its value. [of] picks [reduced]
 /// exactly when `MediaQuery.disableAnimations` is on, which every window root sets from the shell.
 enum ZsMotion {
@@ -51,6 +51,8 @@ enum ZsMotion {
     delayScrollHide: Duration(milliseconds: 800),
     durTypeahead: Duration(milliseconds: 600),
     durToastHold: Duration(milliseconds: 6500),
+    durToastLine: Duration(milliseconds: 1500),
+    durToastHoldMax: Duration(seconds: 15),
     durCopied: Duration(milliseconds: 1200),
     durCalmOut: Duration(milliseconds: 180),
     durCalmIn: Duration(milliseconds: 340),
@@ -58,7 +60,7 @@ enum ZsMotion {
     delayCalmReturn: Duration(milliseconds: 650),
   ),
 
-  /// Under Reduce motion (DS tokens/motion.css:71): no movement, every fade unchanged.
+  /// Under Reduce motion (DS tokens/motion.css:73): no movement, every fade unchanged.
   reduced(
     easeState: Cubic(.25, .1, .25, 1),
     easeGlide: Cubic(.32, .72, 0, 1),
@@ -100,6 +102,8 @@ enum ZsMotion {
     delayScrollHide: Duration(milliseconds: 800),
     durTypeahead: Duration(milliseconds: 600),
     durToastHold: Duration(milliseconds: 6500),
+    durToastLine: Duration(milliseconds: 1500),
+    durToastHoldMax: Duration(seconds: 15),
     durCopied: Duration(milliseconds: 1200),
     durCalmOut: Duration(milliseconds: 180),
     durCalmIn: Duration(milliseconds: 340),
@@ -148,6 +152,8 @@ enum ZsMotion {
     required this.delayScrollHide,
     required this.durTypeahead,
     required this.durToastHold,
+    required this.durToastLine,
+    required this.durToastHoldMax,
     required this.durCopied,
     required this.durCalmOut,
     required this.durCalmIn,
@@ -280,19 +286,25 @@ enum ZsMotion {
   /// `--dur-toast-hold` (DS tokens/motion.css:60).
   final Duration durToastHold;
 
-  /// `--dur-copied` (DS tokens/motion.css:61).
+  /// `--dur-toast-line` (DS tokens/motion.css:61).
+  final Duration durToastLine;
+
+  /// `--dur-toast-hold-max` (DS tokens/motion.css:62).
+  final Duration durToastHoldMax;
+
+  /// `--dur-copied` (DS tokens/motion.css:63).
   final Duration durCopied;
 
-  /// `--dur-calm-out` (DS tokens/motion.css:64).
+  /// `--dur-calm-out` (DS tokens/motion.css:66).
   final Duration durCalmOut;
 
-  /// `--dur-calm-in` (DS tokens/motion.css:65).
+  /// `--dur-calm-in` (DS tokens/motion.css:67).
   final Duration durCalmIn;
 
-  /// `--delay-calm-in` (DS tokens/motion.css:66).
+  /// `--delay-calm-in` (DS tokens/motion.css:68).
   final Duration delayCalmIn;
 
-  /// `--delay-calm-return` (DS tokens/motion.css:67).
+  /// `--delay-calm-return` (DS tokens/motion.css:69).
   final Duration delayCalmReturn;
 
   /// Every token as `'--name' → value`; a cubic curve as its four control values, for the DS parity test.
@@ -337,6 +349,8 @@ enum ZsMotion {
     '--delay-scroll-hide': delayScrollHide,
     '--dur-typeahead': durTypeahead,
     '--dur-toast-hold': durToastHold,
+    '--dur-toast-line': durToastLine,
+    '--dur-toast-hold-max': durToastHoldMax,
     '--dur-copied': durCopied,
     '--dur-calm-out': durCalmOut,
     '--dur-calm-in': durCalmIn,

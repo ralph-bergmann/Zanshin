@@ -19,51 +19,46 @@ import 'graph_layout.dart';
 import 'graph_outcome_names.dart' show graphFullChangeId, graphFullCommitId;
 import 'graph_view_model.dart';
 
-/// The graph's toasts (Story 10.23): every published [GraphViewModel.outcome] that toasts per [graphOutcomeEntry], and
-/// each new stale-recovery result or failure of [GraphViewModel.updateStale], shown through [toasts]. With an
-/// [inspector], also each whitespace-mode switch that cleared its picks ([InspectorViewModel.picksCleared]), with Undo;
-/// the toast goes when the inspector reports none any more. `ProjectModule.graphToasts` provides it for the project
-/// window; [dispose] stops listening.
+/// The graph's toasts: every published [GraphViewModel.outcome] that toasts per [graphOutcomeEntry], and each new
+/// stale-recovery result or failure of [GraphViewModel.updateStale], shown through [toasts]. With an [inspector], also
+/// each whitespace-mode switch that cleared its picks ([InspectorViewModel.picksCleared]), with Undo while the
+/// inspector still offers it; the toast goes with the offer. `ProjectModule.graphToasts` provides it for the project
+/// window; what a verb still running at [dispose] ends with joins the project's messages.
 class GraphToasts {
   /// The toasts of [model], and of [inspector] when given, in [toasts].
-  GraphToasts(this.model, this.toasts, {this.inspector})
+  GraphToasts(this.model, this.toasts, {this._inspector})
     : _recovery = model.lastStaleRecovery,
       _failure = model.staleUpdateError {
     model.outcome.addListener(_outcome);
-    model.addListener(_changed);
+    model.staleUpdated.addListener(_staleUpdated);
     inspector?.picksCleared.addListener(_picksCleared);
   }
 
   /// The graph's view model.
   final GraphViewModel model;
 
-  /// The window's toast queue.
+  /// The project's toasts, which end the messages' actions when the project is left.
   final ShellToasts toasts;
 
-  /// The inspector of [model]'s selection; null for none.
-  final InspectorViewModel? inspector;
+  InspectorViewModel? _inspector;
 
-  // Its toasts that may still show: several can, in the stack.
-  final _shown = <ShellToastEntry>[];
   StaleRecovery? _recovery;
   ZanshinFfiException? _failure;
 
   // The toast of the last switch that cleared picks, while it may still show.
   ShellToastEntry? _cleared;
 
-  /// Stops listening and hides its toasts that still show: their Undo, Redo or Retry would run on a disposed model.
-  void dispose() {
-    model.outcome.removeListener(_outcome);
-    model.removeListener(_changed);
-    inspector?.picksCleared.removeListener(_picksCleared);
-    _shown.forEach(toasts.dismiss);
-  }
+  var _disposed = false;
 
-  void _show(ShellToastEntry entry) {
-    _shown
-      ..retainWhere(toasts.shows)
-      ..add(entry);
-    toasts.show(entry);
+  /// The inspector of [model]'s selection; null for none, and once the project was left: the kept messages reach this
+  /// object, and must not keep the inspector's diffs.
+  InspectorViewModel? get inspector => _inspector;
+
+  /// The project was left: from now on only a verb that still runs reports, without a toast.
+  void dispose() {
+    _disposed = true;
+    inspector?.picksCleared.removeListener(_picksCleared);
+    _inspector = null;
   }
 
   void _outcome() {
@@ -74,7 +69,9 @@ class GraphToasts {
     }
   }
 
-  void _changed() {
+  void _show(ShellToastEntry entry) => toasts.show(entry, live: !_disposed);
+
+  void _staleUpdated() {
     final StaleRecovery? recovery = model.lastStaleRecovery;
     if (!identical(recovery, _recovery)) {
       _recovery = recovery;
@@ -94,19 +91,20 @@ class GraphToasts {
   // A new switch replaces the toast of the one before; none reported takes it away.
   void _picksCleared() {
     if (_cleared case final ShellToastEntry old) {
-      toasts.dismiss(old);
+      toasts.hide(old);
       _cleared = null;
     }
     if (inspector?.picksCleared.value case final InspectorPicksCleared cleared) {
       final ShellToastEntry entry = _picksClearedEntry(cleared);
       _cleared = entry;
-      _show(entry);
+      toasts.show(entry);
     }
   }
 
-  /// A plain toast that the switch to [cleared]'s mode cleared the picks, with Undo.
+  /// A plain toast that the switch to [cleared]'s mode cleared the picks, with Undo while the inspector offers it.
   ShellToastEntry _picksClearedEntry(InspectorPicksCleared cleared) => ShellToastEntry(
     tone: ZsToastTone.success,
+    listenable: inspector?.picksCleared,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
       return ZsToast(
@@ -116,15 +114,16 @@ class GraphToasts {
               : strings.toastPicksClearedIgnoring,
         ),
         actions: <ZsToastAction>[
-          ZsToastAction(
-            label: strings.toastUndo,
-            tooltip: strings.tipUndoPicksCleared,
-            identifier: 'inspector-picks-toast-undo',
-            onPressed: () {
-              dismiss();
-              inspector?.undoClearedPicks();
-            },
-          ),
+          if (identical(inspector?.picksCleared.value, cleared))
+            ZsToastAction(
+              label: strings.toastUndo,
+              tooltip: strings.tipUndoPicksCleared,
+              identifier: 'inspector-picks-toast-undo',
+              onPressed: () {
+                dismiss();
+                inspector?.undoClearedPicks();
+              },
+            ),
         ],
         onDismiss: dismiss,
         identifier: 'inspector-picks-toast',
@@ -134,7 +133,7 @@ class GraphToasts {
 
   ShellToastEntry _staleResultEntry(StaleRecovery recovery) => ShellToastEntry(
     tone: ZsToastTone.success,
-    stays: recovery.warnings.isNotEmpty,
+    warned: recovery.warnings.isNotEmpty,
     build: (context, dismiss) {
       final ZsColors colors = ZsColors.of(context);
       // jj's `short_commit_hash`: 12 hex digits.
@@ -274,7 +273,7 @@ ShellToastEntry? _warningsEntry(List<ZanshinWarning> warnings) {
   }
   return ShellToastEntry(
     tone: ZsToastTone.warn,
-    stays: warnings.isNotEmpty,
+    warned: true,
     build: (context, dismiss) => ZsToast(
       tone: ZsToastTone.warn,
       message: toastWithWarnings(ZsColors.of(context), null, warnings),
@@ -294,7 +293,7 @@ ShellToastEntry _successEntry(
   required ShellToasts toasts,
 }) => ShellToastEntry(
   tone: ZsToastTone.success,
-  stays: warnings.isNotEmpty,
+  warned: warnings.isNotEmpty,
   listenable: model,
   build: (context, dismiss) {
     final AppLocalizations strings = context.l10n;

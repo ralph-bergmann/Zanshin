@@ -10,6 +10,8 @@ export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEl
   active?: boolean;
   /** a count on the top-right corner; 0 hides it (with its exit) */
   badge?: number | string;
+  /** the badge's tone (default accent); warn / error for the bell */
+  badgeTone?: "accent" | "neutral" | "warn" | "error";
   /** an --icon-* name or px; default sm / bar / rail by size */
   iconSize?: "xs" | "sm" | "md" | "lg" | "bar" | "rail" | number;
 }

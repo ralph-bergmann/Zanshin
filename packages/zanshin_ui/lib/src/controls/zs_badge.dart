@@ -12,8 +12,9 @@ import 'zs_control_text.dart';
 /// prompt.md}; controls.css:9-17): a 15 px pill (`min-width` 15, padding 0 4), `--fs-2xs` 700 mono with tabular
 /// figures. Accent: `--accent` with `--accent-ink`, an inset 1 px `--accent-line` edge that carries the 3:1 where the
 /// fill is light (DS readme.md:269), cut out of its island by a 2 px `--fl-bg-solid` ring; neutral: `--fl-on` with
-/// `--text-muted`, no ring. In an inactive window the accent tokens are neutral already, so the badge goes neutral
-/// with the role (DS tokens/inactive.css:11).
+/// `--text-muted`, no ring; warn and error: `--warn` / `--rem` with `--fl-bg-solid`, the ring but no edge. In an
+/// inactive window the accent tokens are neutral already, so the badge goes neutral with the role (DS
+/// tokens/inactive.css:11).
 ///
 /// [count] is a number, a text, or `true` for an 8 px dot; null, 0 and false hide it. Above [max] it shows "max+".
 /// It scales in from .6 with a fade (`--dur-pop`, glide); a changed number rises 5 px into place (`--dur-pop`,
@@ -35,7 +36,7 @@ class ZsBadge extends StatefulWidget implements ZsControl {
   /// The horizontal padding (DS components/controls/controls.css:10).
   static const double _padX = 4;
 
-  /// The cut-out ring around an accent badge (DS components/controls/controls.css:10).
+  /// The cut-out ring around every badge but a neutral one (DS components/controls/controls.css:10).
   static const double _cutOut = 2;
 
   /// How far a new number rises into place (DS components/controls/controls.css:16).
@@ -50,7 +51,7 @@ class ZsBadge extends StatefulWidget implements ZsControl {
   /// Above this a number shows as "max+".
   final int max;
 
-  /// Accent or neutral.
+  /// The tone.
   final ZsBadgeTone tone;
 
   @override
@@ -67,6 +68,12 @@ enum ZsBadgeTone {
 
   /// A plain count: `--fl-on` with `--text-muted`.
   neutral,
+
+  /// Unseen warnings: `--warn` with `--fl-bg-solid`.
+  warn,
+
+  /// Unseen messages, a failure among them: `--rem` with `--fl-bg-solid`.
+  error,
 }
 
 class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
@@ -75,13 +82,13 @@ class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _badge.start(widget.count, ZsMotion.of(context));
+    _badge.start(widget.count, widget.tone, ZsMotion.of(context));
   }
 
   @override
   void didUpdateWidget(ZsBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _badge.follow(count: widget.count, max: widget.max, motion: ZsMotion.of(context));
+    _badge.follow(count: widget.count, tone: widget.tone, max: widget.max, motion: ZsMotion.of(context));
   }
 
   @override
@@ -93,8 +100,7 @@ class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _badge,
-    builder: (context, _) =>
-        _BadgePill(badge: _badge, tone: widget.tone, max: widget.max, identifier: widget.identifier),
+    builder: (context, _) => _BadgePill(badge: _badge, max: widget.max, identifier: widget.identifier),
   );
 }
 
@@ -130,6 +136,9 @@ class _BadgeMotion extends ChangeNotifier {
   /// The value shown, kept while the badge leaves.
   Object? shown;
 
+  /// The tone shown, kept while the badge leaves.
+  ZsBadgeTone tone = ZsBadgeTone.accent;
+
   /// Whether the badge leaves.
   var leaving = false;
 
@@ -141,11 +150,12 @@ class _BadgeMotion extends ChangeNotifier {
   /// The enter or the leave, whichever plays.
   Animation<double> get presence => leaving ? _out : _in;
 
-  /// Shows [count] the first time the badge sees its dependencies.
-  void start(Object? count, ZsMotion motion) {
+  /// Shows [count] in [tone] the first time the badge sees its dependencies.
+  void start(Object? count, ZsBadgeTone tone, ZsMotion motion) {
     if (!_started) {
       _started = true;
       if (_visible(count)) {
+        this.tone = tone;
         shown = count;
         _enter(motion.durPop);
       }
@@ -153,9 +163,10 @@ class _BadgeMotion extends ChangeNotifier {
   }
 
   /// Rolls in a changed number, enters a badge that was gone, or leaves when [count] hides it.
-  void follow({required Object? count, required int max, required ZsMotion motion}) {
+  void follow({required Object? count, required ZsBadgeTone tone, required int max, required ZsMotion motion}) {
     final bool show = _visible(count);
     if (show) {
+      this.tone = tone;
       final bool wasGone = shown == null || leaving;
       if (!wasGone && _badgeText(count, max) != _badgeText(shown, max)) {
         _roll
@@ -203,10 +214,9 @@ class _BadgeMotion extends ChangeNotifier {
 
 /// The badge's pill as [badge] shows it.
 class _BadgePill extends StatelessWidget {
-  const _BadgePill({required this.badge, required this.tone, required this.max, required this.identifier});
+  const _BadgePill({required this.badge, required this.max, required this.identifier});
 
   final _BadgeMotion badge;
-  final ZsBadgeTone tone;
   final int max;
   final String? identifier;
 
@@ -218,16 +228,21 @@ class _BadgePill extends StatelessWidget {
     }
     final ZsColors colors = ZsColors.of(context);
     final double m = ZsMotion.of(context).motion;
-    final accent = tone == ZsBadgeTone.accent;
     final dot = shown == true;
-    final Color ink = accent ? colors.accentInk : colors.textMuted;
+    final ZsBadgeTone tone = badge.tone;
+    final (Color fill, Color ink) = switch (tone) {
+      ZsBadgeTone.accent => (colors.accent, colors.accentInk),
+      ZsBadgeTone.neutral => (colors.flOn, colors.textMuted),
+      ZsBadgeTone.warn => (colors.warn, colors.flBgSolid),
+      ZsBadgeTone.error => (colors.rem, colors.flBgSolid),
+    };
     final Animation<double> presence = badge.presence;
     final CurvedAnimation rollIn = badge.rollIn;
     Widget pill = CustomPaint(
       painter: _BadgePainter(
-        fill: accent ? colors.accent : colors.flOn,
-        edge: accent ? colors.accentLine : null,
-        cutOut: accent ? colors.flBgSolid : null,
+        fill: fill,
+        edge: tone == ZsBadgeTone.accent ? colors.accentLine : null,
+        cutOut: tone == ZsBadgeTone.neutral ? null : colors.flBgSolid,
       ),
       child: dot
           ? const SizedBox.square(dimension: ZsBadge._dot)

@@ -160,7 +160,9 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   // The [reloaded] callers waiting for the request chain to settle.
   final _reloads = <Completer<void>>[];
 
+  // [dispose] leaves these two alive: a verb still running then reports its end to the project's messages.
   final _outcome = ValueNotifier<GraphOutcome?>(null);
+  final _staleUpdates = ValueNotifier<int>(0);
 
   /// The canvas's geometry and scroll controllers for the minimap in the shell's sibling slot (Story 10.16).
   final minimapSource = GraphMinimapSource();
@@ -306,6 +308,9 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// The last [updateStale] failure, until one succeeds.
   ZanshinFfiException? get staleUpdateError => _staleUpdateError;
 
+  /// Notifies when an [updateStale] ended, also after [dispose].
+  Listenable get staleUpdated => _staleUpdates;
+
   /// "Now" for the cards and the day axis, in epoch ms.
   ValueListenable<int> get now => _now;
 
@@ -338,7 +343,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// The card the running action's reload is anchored on; cleared when that layout lands.
   String? get anchorHint => _anchorHint;
 
-  /// The latest outcome, refusals included.
+  /// The latest outcome, refusals included; one that comes after [dispose] too.
   ValueListenable<GraphOutcome?> get outcome => _outcome;
 
   /// Zanshin's own latest operation while it is the op-log head; [undoLast] takes it back.
@@ -570,7 +575,8 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   void retry() => _requestLayout();
 
   /// Reports [error] as [action]'s refusal, as a run jj refused does, for a read that [action] could not go without.
-  void reportRefusal(GraphAction action, ZanshinFfiException error) => _publish(GraphOutcome(action, error: error));
+  void reportRefusal(GraphAction action, ZanshinFfiException error) =>
+      _outcome.value = GraphOutcome(action, error: error);
 
   /// The effective config changed without an operation (item 16): re-reads `logDefaults()` — the default search
   /// follows the new `revsets.log` — and requests under the anchor.
@@ -600,6 +606,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       return;
     } finally {
       _staleUpdating = false;
+      _staleUpdates.value++;
       _notify();
     }
     _requestLayout();
@@ -660,8 +667,13 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     minimapSource.dispose();
     _pulse.dispose();
     _flash.dispose();
-    _outcome.dispose();
     _content?.dispose();
+    // No composer shows a refusal any more.
+    _selected = null;
+    // The project's kept messages still hold this model: they must not keep its graph.
+    _layout = null;
+    _transition = null;
+    _gap = null;
     super.dispose();
   }
 
@@ -830,7 +842,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       _landing = outcome;
       _landingDrop = dropped;
     }
-    _publish(outcome);
+    _outcome.value = outcome;
     _requestLayout();
     _notify();
     return GraphActionDone(outcome);
@@ -840,7 +852,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   GraphActionRefused _refused(GraphAction action, ZanshinFfiException error) {
     _log.warning('${action.runtimeType} refused: ${error.code}');
     _finish();
-    _publish(GraphOutcome(action, error: error));
+    _outcome.value = GraphOutcome(action, error: error);
     if (error.code == 'jj.stale_working_copy') {
       _requestLayout();
     }
@@ -854,12 +866,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     _naming = false;
     _releaseReload();
     _notify();
-  }
-
-  void _publish(GraphOutcome outcome) {
-    if (!_disposed) {
-      _outcome.value = outcome;
-    }
   }
 
   /// The anchor (and a squash's destination) of [action], from the layout before it runs.

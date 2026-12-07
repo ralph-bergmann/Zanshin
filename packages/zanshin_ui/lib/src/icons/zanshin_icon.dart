@@ -153,6 +153,7 @@ abstract final class ZI {
   static const alert = 'alert';
   static const arrowUp = 'arrow-up';
   static const auto = 'auto';
+  static const bell = 'bell';
   static const bookmark = 'bookmark';
   static const bookmarkFilled = 'bookmark-filled';
   static const branch = 'branch';
@@ -222,6 +223,7 @@ abstract final class ZI {
     alert,
     arrowUp,
     auto,
+    bell,
     bookmark,
     bookmarkFilled,
     branch,

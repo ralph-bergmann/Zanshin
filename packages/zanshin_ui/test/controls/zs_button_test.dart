@@ -311,6 +311,17 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('the badge takes badgeTone', (tester) async {
+      await tester.pumpWidget(
+        zsHost(
+          ZsIconButton(icon: ZI.fetch, label: 'Fetch', badge: 3, badgeTone: ZsBadgeTone.error, onPressed: () {}),
+          icons: true,
+          overlay: true,
+        ),
+      );
+      expect(tester.widget<ZsBadge>(find.byType(ZsBadge)).tone, ZsBadgeTone.error);
+    });
+
     testWidgets('a dot badge adds nothing to the name', (tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
       await tester.pumpWidget(iconButton(badge: true));

@@ -17,7 +17,13 @@ import 'zs_surface.dart';
 /// `ZsSurfaceTransition`'s.
 class ZsMenuMaterial extends StatelessWidget {
   /// Paints [child] on the menu material.
-  const ZsMenuMaterial({required this.child, this.padding = EdgeInsets.zero, this.arrow = false, super.key});
+  const ZsMenuMaterial({
+    required this.child,
+    this.padding = EdgeInsets.zero,
+    this.arrow = false,
+    this.arrowFromBottom,
+    super.key,
+  });
 
   /// The space between the border and the child (the menu's 5 px, the popover's 6 8 10; DS
   /// components/menus/menus.css:6; components/surfaces/surfaces.css:9).
@@ -27,6 +33,10 @@ class ZsMenuMaterial extends StatelessWidget {
   /// with `--fl-border` on its two outer edges (DS components/surfaces/surfaces.css:17-18). It is painted outside the
   /// box and takes no pointer (Claude's proposal); flipping it to another side is 11.3's.
   final bool arrow;
+
+  /// How far the [arrow]'s tip is from the bottom edge, for a callout that stands on its bottom edge and grows upwards;
+  /// null keeps it 22 px from the top.
+  final double? arrowFromBottom;
 
   /// The material's content.
   final Widget child;
@@ -42,6 +52,7 @@ class ZsMenuMaterial extends StatelessWidget {
       radius: ZsMetrics.of(context).radiusPopover,
       padding: padding,
       arrow: arrow,
+      arrowFromBottom: arrowFromBottom,
       child: child,
     );
   }

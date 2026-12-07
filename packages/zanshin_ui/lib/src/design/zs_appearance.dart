@@ -64,7 +64,7 @@ class ZsAppearance {
   /// macOS Increase contrast (DS tokens/contrast.css).
   final bool increasedContrast;
 
-  /// macOS Reduce motion (DS tokens/motion.css:69-71).
+  /// macOS Reduce motion (DS tokens/motion.css:71-73).
   final bool reduceMotion;
 
   /// macOS Reduce transparency (DS tokens/transparency.css).

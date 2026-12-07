@@ -9,7 +9,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 typedef DecideInspectorPinned = ValueGetter<bool>;
 
 /// Calm scrolling's state machine (decisions 16.4, 16.45; epics.md Story 11.3 item 8; Story 10.5 item 15; DS
-/// tokens/motion.css:63-67): while the user scrolls the graph, the chrome steps aside, and it returns one wait after
+/// tokens/motion.css:65-69): while the user scrolls the graph, the chrome steps aside, and it returns one wait after
 /// the last scroll.
 ///
 /// - [addUserScroll] counts user scrolling only — the shell's listener the wheel and the trackpad's pan, 10.1 and
@@ -21,7 +21,7 @@ typedef DecideInspectorPinned = ValueGetter<bool>;
 ///   chrome returns, so a menu opened mid-phase opens at full opacity).
 /// - At the start of a phase [decideInspectorPinned] fixes [CalmPhase.inspectorPinned] for the whole phase.
 ///
-/// The waits are `ZsMotion.full`'s: reduce motion leaves them unchanged (DS tokens/motion.css:70-71).
+/// The waits are `ZsMotion.full`'s: reduce motion leaves them unchanged (DS tokens/motion.css:72-73).
 class CalmController extends ChangeNotifier implements ValueListenable<CalmPhase> {
   /// A controller, gated by [hideControls].
   CalmController({this._hideControls = true, this.decideInspectorPinned});

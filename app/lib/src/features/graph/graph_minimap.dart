@@ -218,6 +218,9 @@ class GraphMinimapSource extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    // The model that owns it outlives the project in the kept messages; the canvas retracts too late.
+    _frame = null;
+    _extentLayout = null;
     _cardWidth.dispose();
     super.dispose();
   }

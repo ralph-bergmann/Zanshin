@@ -6,7 +6,7 @@ import '../../l10n/strings.dart';
 /// proposal; the floating export's "now" and "2h ago", design/data.js:305-338): under a minute "now", under an hour
 /// "‹n›m ago", under a day "‹n›h ago"; from then on it counts calendar days: the day before [now] "yesterday", then
 /// "‹n›d ago" under a week, "‹n›w ago" under 30 days, "‹n›mo ago" under 365 days and "‹n›y ago" beyond. A time after
-/// [now] reads "now". Both are compared in local time.
+/// [now] reads "now". Both are compared in local time. The list of messages shows its times the same way.
 String lastOpenedLabel(AppLocalizations strings, DateTime at, DateTime now) {
   final DateTime local = at.toLocal();
   final DateTime today = now.toLocal();

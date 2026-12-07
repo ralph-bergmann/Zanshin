@@ -285,6 +285,38 @@ void main() {
       expect(sync.log, contains('cancel jj git push'));
     });
 
+    test('reports a partial push that the cancel no longer stopped: nobody can press Done', () async {
+      final sync = FakeRemoteSync()
+        ..names = <String>['origin', 'upstream']
+        ..pushAnswer = _plans;
+      final pushed = <GitPushResult>[];
+      final model = PushSheetModel(sync: sync, onPushed: pushed.add, fetch: () async {});
+      await model.load();
+      await pumpEventQueue();
+      sync
+        ..cancelTooLate = true
+        ..pushGate = Completer<void>()
+        ..pushAnswer = (request) => request.dryRun
+            ? _plans(request)
+            : pushResult(
+                <String, List<PushRef>>{
+                  'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+                  'upstream': <PushRef>[pushRef('main')],
+                },
+                recorded: true,
+                failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Failed to push some bookmarks'),
+                errors: <String, String>{'upstream': 'Could not resolve host'},
+                finished: <String>{'origin'},
+              );
+      final Future<void> push = model.push();
+      await pumpEventQueue();
+
+      model.dispose();
+      sync.pushGate!.complete();
+      await push;
+      expect(pushed, hasLength(1));
+    });
+
     test('cancels the dry runs still out and plans nothing more', () async {
       final sync = FakeRemoteSync()
         ..pushAnswer = _plans

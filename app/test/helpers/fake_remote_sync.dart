@@ -47,6 +47,9 @@ class FakeRemoteSync implements RemoteSync {
   /// While set, every read of the remotes is refused with it, as jj does for a broken template.
   ZanshinFfiException? remotesError;
 
+  /// Whether a cancel comes after the worker's last checkpoint, so the call runs on to its answer.
+  var cancelTooLate = false;
+
   /// How often the remotes were read.
   var remoteReads = 0;
 
@@ -250,7 +253,7 @@ class FakeRemoteSync implements RemoteSync {
       progress: controller.stream,
       cancel: () async {
         log.add('cancel $entry');
-        if (cancelled != null && !done.isCompleted) {
+        if (cancelled != null && !cancelTooLate && !done.isCompleted) {
           try {
             done.complete(cancelled());
           } on Object catch (error, stack) {

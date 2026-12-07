@@ -71,8 +71,8 @@
         "message": "<Badge> doesn't accept that prop. Declared props: count, max, tone, label, className."
       },
       {
-        "selector": "JSXOpeningElement[name.name='Badge'] > JSXAttribute[name.name='tone'] > Literal[value!=/^(?:accent|neutral)$/]",
-        "message": "<Badge> tone must be one of 'accent' | 'neutral'."
+        "selector": "JSXOpeningElement[name.name='Badge'] > JSXAttribute[name.name='tone'] > Literal[value!=/^(?:accent|neutral|warn|error)$/]",
+        "message": "<Badge> tone must be one of 'accent' | 'neutral' | 'warn' | 'error'."
       },
       {
         "selector": "JSXOpeningElement[name.name='BookmarkChip'] > JSXAttribute > JSXIdentifier[name!=/^(?:name|more|state|ahead|variant|title|key|ref|className|style|children)$/]",
@@ -231,8 +231,12 @@
         "message": "<Icon> doesn't accept that prop. Declared props: name, size, title."
       },
       {
-        "selector": "JSXOpeningElement[name.name='IconButton'] > JSXAttribute > JSXIdentifier[name!=/^(?:icon|label|size|active|badge|iconSize|key|ref|className|style|children)$/]",
-        "message": "<IconButton> doesn't accept that prop. Declared props: icon, label, size, active, badge, iconSize."
+        "selector": "JSXOpeningElement[name.name='IconButton'] > JSXAttribute > JSXIdentifier[name!=/^(?:icon|label|size|active|badge|badgeTone|iconSize|key|ref|className|style|children)$/]",
+        "message": "<IconButton> doesn't accept that prop. Declared props: icon, label, size, active, badge, badgeTone, iconSize."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='IconButton'] > JSXAttribute[name.name='badgeTone'] > Literal[value!=/^(?:accent|neutral|warn|error)$/]",
+        "message": "<IconButton> badgeTone must be one of 'accent' | 'neutral' | 'warn' | 'error'."
       },
       {
         "selector": "JSXOpeningElement[name.name='IconButton'] > JSXAttribute[name.name='size'] > Literal[value!=/^(?:sm|md|lg)$/]",
@@ -265,6 +269,10 @@
       {
         "selector": "JSXOpeningElement[name.name='NamiMark'] > JSXAttribute > JSXIdentifier[name!=/^(?:size|chip|bare|title|key|ref|className|style|children)$/]",
         "message": "<NamiMark> doesn't accept that prop. Declared props: size, chip, bare, title."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='Notifications'] > JSXAttribute > JSXIdentifier[name!=/^(?:messages|limit|onMore|key|ref|className|style|children)$/]",
+        "message": "<Notifications> doesn't accept that prop. Declared props: messages, limit, onMore."
       },
       {
         "selector": "JSXOpeningElement[name.name='PeekCard'] > JSXAttribute > JSXIdentifier[name!=/^(?:id|prefix|offset|commit|subject|description|author|date|files|added|removed|hint|immutable|immutableWhy|className|style|key|ref|className|style|children)$/]",
@@ -549,6 +557,9 @@
       "NamiMark": {
         "replaces": []
       },
+      "Notifications": {
+        "replaces": []
+      },
       "PeekCard": {
         "replaces": []
       },
@@ -748,6 +759,8 @@
       "--dur-slide",
       "--dur-spin",
       "--dur-toast-hold",
+      "--dur-toast-hold-max",
+      "--dur-toast-line",
       "--dur-toggle",
       "--dur-tooltip-warm",
       "--dur-typeahead",
@@ -1371,6 +1384,8 @@
       "--delay-scroll-hide": "other",
       "--dur-typeahead": "other",
       "--dur-toast-hold": "other",
+      "--dur-toast-line": "other",
+      "--dur-toast-hold-max": "other",
       "--dur-copied": "other",
       "--dur-calm-out": "other",
       "--dur-calm-in": "other",

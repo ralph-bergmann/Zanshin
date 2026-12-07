@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_control_core.dart';
 import 'package:zanshin_ui/src/controls/zs_toast.dart';
-import 'package:zanshin_ui/src/controls/zs_toast_stack_header.dart';
 import 'package:zanshin_ui/src/controls/zs_tooltip.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/icons/zanshin_icon.dart';
@@ -98,76 +97,6 @@ void main() {
     expect(paint(), (colors.flBgStrong, colors.remBg, colors.rem.withValues(alpha: .62)));
   });
 
-  group('the stack header', () {
-    Future<void> header(
-      WidgetTester tester, {
-      int more = 0,
-      VoidCallback? onMore,
-      VoidCallback? onDismissAll,
-      bool skip = false,
-    }) => tester.pumpWidget(
-      zsHost(
-        Center(
-          child: ZsToastStackHeader(more: more, onMore: onMore, onDismissAll: onDismissAll, actionFocusSkip: skip),
-        ),
-        overlay: true,
-        icons: true,
-      ),
-    );
-
-    testWidgets('"N more" and "Dismiss all" are 24 high glass pills, 6 apart, in --text-dim', (tester) async {
-      await header(tester, more: 2, onMore: () {}, onDismissAll: () {});
-      final Finder more = find.text('2 more');
-      final Finder all = find.text('Dismiss all');
-      expect(find.byType(ZsGlass), findsNWidgets(2));
-      for (final ZsGlass glass in tester.widgetList<ZsGlass>(find.byType(ZsGlass))) {
-        expect(glass.fill, ZsGlassFill.strong);
-        expect(glass.blur, ZsGlassBlur.regular);
-      }
-      final Finder pills = find.byType(ZsGlass);
-      expect(tester.getSize(pills.first).height, 24);
-      expect(tester.getTopLeft(pills.last).dx - tester.getTopRight(pills.first).dx, 6);
-      expect(tester.widget<Text>(more).style?.color, ZsColors.night.textDim);
-      expect(tester.widget<Text>(all).style?.fontSize, 11);
-      expect(tester.widget<Text>(all).style?.fontWeight, FontWeight.w500);
-    });
-
-    testWidgets('"N more" needs onMore too', (tester) async {
-      await header(tester, more: 2, onDismissAll: () {});
-      expect(find.textContaining('more'), findsNothing);
-      expect(find.text('Dismiss all'), findsOneWidget);
-    });
-
-    testWidgets('the pills run their callbacks and are buttons; without more or onDismissAll they are gone', (
-      tester,
-    ) async {
-      var mores = 0;
-      var alls = 0;
-      await header(tester, more: 1, onMore: () => mores++, onDismissAll: () => alls++);
-      await tester.tap(find.text('1 more'));
-      await tester.tap(find.bySemanticsLabel('Dismiss all'));
-      expect((mores, alls), (1, 1));
-      await header(tester, onDismissAll: () {});
-      expect(find.textContaining('more'), findsNothing);
-      expect(find.text('Dismiss all'), findsOneWidget);
-      await header(tester, more: 3, onMore: () {});
-      expect(find.text('Dismiss all'), findsNothing);
-    });
-
-    testWidgets('actionFocusSkip keeps the pills out of Tab', (tester) async {
-      await header(tester, more: 1, onMore: () {}, onDismissAll: () {}, skip: true);
-      List<bool> skipped() => <bool>[
-        for (final FocusableActionDetector detector in tester.widgetList(
-          find.descendant(of: find.byType(ZsControlCore), matching: find.byType(FocusableActionDetector)),
-        ))
-          detector.focusNode!.skipTraversal,
-      ];
-      expect(skipped(), <bool>[true, true]);
-      await header(tester, more: 1, onMore: () {}, onDismissAll: () {});
-      expect(skipped(), <bool>[false, false]);
-    });
-  });
-
   testWidgets("Undo and × run their callbacks; Undo's tooltip says what it does over its command, × is labelled "
       'Dismiss', (tester) async {
     await tester.pumpWidget(toast());
@@ -231,7 +160,7 @@ void main() {
             message: const TextSpan(text: '$first\nAbandoned ovknlmro'),
             onDismiss: () {},
             maxLines: maxLines,
-          ).withActionFocusSkip(true),
+          ).forHost(actionFocusSkip: true),
         ),
         overlay: true,
         icons: true,
@@ -277,7 +206,7 @@ void main() {
                 lead: TextSpan(text: lead),
                 maxLines: 12,
                 onDismiss: () {},
-              ).withActionFocusSkip(true),
+              ).forHost(actionFocusSkip: true),
             ),
             overlay: true,
             icons: true,
@@ -303,6 +232,59 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pump(const Duration(seconds: 1));
       expect(shown, findsNWidgets(2), reason: 'the toast and its tooltip');
+    },
+  );
+
+  testWidgets(
+    'it tells its host how many lines show: wrapped ones too, at most maxLines, again when the width changes',
+    (
+      tester,
+    ) async {
+      final lines = <int>[];
+      Future<void> pump(String message, {double width = 320, int maxLines = 12, String? lead}) async {
+        await tester.pumpWidget(
+          zsHost(
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width),
+                child: ZsToast(
+                  message: TextSpan(text: message),
+                  lead: lead == null ? null : TextSpan(text: lead),
+                  maxLines: maxLines,
+                  onDismiss: () {},
+                  key: ValueKey<String>(message),
+                ).forHost(actionFocusSkip: true, onLines: lines.add),
+              ),
+            ),
+            overlay: true,
+            icons: true,
+          ),
+        );
+      }
+
+      await pump('Abandoned');
+      expect(lines, <int>[1]);
+
+      lines.clear();
+      const wraps = 'One line that wraps once\nshort';
+      await pump(wraps);
+      expect(lines, <int>[3]);
+      await pump(wraps);
+      expect(lines, <int>[3], reason: 'an equal number is told once');
+      await pump(wraps, width: 700);
+      expect(lines, <int>[3, 2]);
+
+      lines.clear();
+      await pump(List<String>.filled(20, 'x').join('\n'));
+      expect(lines, <int>[12]);
+
+      lines.clear();
+      await pump('$wraps · b', lead: wraps);
+      expect(lines, <int>[1], reason: 'a lead of two lines keeps the toast to one');
+
+      lines.clear();
+      await pump('one\ntwo', maxLines: 1);
+      expect(lines, <int>[1]);
     },
   );
 
@@ -338,7 +320,7 @@ void main() {
     );
   });
 
-  testWidgets('tooltipMono shows the tooltip in mono, and withActionFocusSkip keeps it', (tester) async {
+  testWidgets('tooltipMono shows the tooltip in mono, and forHost keeps it', (tester) async {
     const mono = ZsToast(
       message: TextSpan(text: 'Failed'),
       tooltip: 'Failed\nHint: x',
@@ -346,6 +328,6 @@ void main() {
     );
     await tester.pumpWidget(zsHost(mono, overlay: true, icons: true));
     expect(find.byWidgetPredicate((widget) => widget is ZsTooltip && widget.mono), findsOneWidget);
-    expect(mono.withActionFocusSkip(true).tooltipMono, isTrue);
+    expect(mono.forHost(actionFocusSkip: true).tooltipMono, isTrue);
   });
 }

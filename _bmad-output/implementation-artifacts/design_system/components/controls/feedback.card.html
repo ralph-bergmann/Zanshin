@@ -44,15 +44,14 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
           <Toast onUndo={() => {}} onClose={() => {}}>Moved <ChangeId id="ovknlmro" length={8} /> onto <ChangeId id="vruxwmqv" length={8} /></Toast>
           <Toast tone="warn" multiline onClose={() => {}}>Can’t move <ChangeId id="ovknlmro" length={8} /> onto its own descendant</Toast>
           <Toast tone="error" action={{ label: "Retry", title: "jj git fetch" }} onClose={() => {}}>Fetch failed — origin is unreachable</Toast>
-          <span className="lbl" style={{ marginTop: 6 }}>The stack — warnings and errors stay</span>
+          <span className="lbl" style={{ marginTop: 6 }}>The stack — the newest three, each with its own time</span>
           {/* sync #35: a push with jj warnings, then a failed fetch, then a commit. The push lost its Undo: the commit is the current operation. */}
           <div className="zs-toasts" role="region" aria-label="Notifications" style={{ alignSelf: "flex-start", alignItems: "flex-start" }}>
-            <div className="zs-toasts-hd"><button type="button">Dismiss all</button></div>
             <Toast tone="warn" multiline onClose={() => {}}>Pushed 3 bookmarks to origin · Skipped signing 6 immutable commits</Toast>
             <Toast tone="error" action={{ label: "Retry", title: "jj git fetch" }} onClose={() => {}}>Fetch failed — upstream is unreachable</Toast>
             <Toast onUndo={() => {}} onClose={() => {}}>Committed <ChangeId id="qkynoyuu" length={8} /> · “fix the peek position”</Toast>
           </div>
-          <p className="p">Success and refusals hide after 6.5 s; jj warnings and errors stay until × or their action, the newest lowest, three shown, then “N more”. Undo only on the current operation’s toast.</p>
+          <p className="p">Every toast goes by itself: after 6.5 s, 1.5 s later for each further line, at most 15 s; the pointer or focus pauses it. The newest is lowest. The bell keeps every message. Undo only on the current operation’s toast.</p>
         </div>
         <div className="s">
           <span className="lbl">Confirmation — only for what jj undo can’t take back</span>

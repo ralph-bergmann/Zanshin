@@ -36,6 +36,7 @@ class ZsIconButton extends StatelessWidget implements ZsControl {
     this.size = ZsIconButtonSize.md,
     this.active = false,
     this.badge,
+    this.badgeTone = ZsBadgeTone.accent,
     this.busy = false,
     this.disabledReason,
     this.focusNode,
@@ -66,6 +67,9 @@ class ZsIconButton extends StatelessWidget implements ZsControl {
 
   /// A count on the corner (see [ZsBadge.count]); null, 0 and false hide it with its exit.
   final Object? badge;
+
+  /// The [badge]'s tone.
+  final ZsBadgeTone badgeTone;
 
   /// Why the button is disabled.
   final String? disabledReason;
@@ -216,7 +220,7 @@ class _IconButtonFace extends StatelessWidget {
           Positioned(
             top: badgeAt.top,
             right: badgeAt.right,
-            child: ZsBadge(count: button.badge),
+            child: ZsBadge(count: button.badge, tone: button.badgeTone),
           ),
         ],
       ),

@@ -57,15 +57,12 @@ void main() {
     addTearDown(session.dispose);
     final ActiveGraph activeGraph = component.activeGraph;
     addTearDown(activeGraph.dispose);
-    final toasts = ShellToasts();
-    addTearDown(toasts.dispose);
     ProjectGraphSlots? lastSlots;
     await tester.runAsync(() => session.open('/r/zanshin'));
 
     await tester.pumpWidget(
       shellHost(
         component.graphHosts.create(
-          toasts: toasts,
           builder: (context, slots) {
             lastSlots = slots;
             return Stack(
@@ -204,14 +201,11 @@ void main() {
     addTearDown(session.dispose);
     final ActiveGraph activeGraph = component.activeGraph;
     addTearDown(activeGraph.dispose);
-    final toasts = ShellToasts();
-    addTearDown(toasts.dispose);
     ProjectGraphSlots? lastSlots;
     await tester.runAsync(() => session.open('/r/zanshin'));
     await tester.pumpWidget(
       shellHost(
         component.graphHosts.create(
-          toasts: toasts,
           builder: (context, slots) {
             lastSlots = slots;
             return Stack(
@@ -318,13 +312,10 @@ void main() {
     addTearDown(session.dispose);
     final ActiveGraph activeGraph = component.activeGraph;
     addTearDown(activeGraph.dispose);
-    final toasts = ShellToasts();
-    addTearDown(toasts.dispose);
     await tester.runAsync(() => session.open('/r/zanshin'));
     await tester.pumpWidget(
       shellHost(
         component.graphHosts.create(
-          toasts: toasts,
           builder: (context, slots) => Stack(fit: StackFit.expand, children: <Widget>[?slots.graph, slots.sync]),
         ),
       ),
@@ -416,6 +407,7 @@ void main() {
 
     changes.dispose();
     one.dispose();
+    expect(one.graphToasts.inspector, isNull, reason: "the kept messages must not keep the inspector's diffs");
     other.dispose();
   });
 
@@ -523,14 +515,11 @@ void main() {
       addTearDown(session.dispose);
       final ActiveGraph activeGraph = component.activeGraph;
       addTearDown(activeGraph.dispose);
-      final toasts = ShellToasts();
-      addTearDown(toasts.dispose);
       await tester.runAsync(() => session.open('/r/zanshin'));
       await tester.runAsync(() => registry.setRemotePoll('/r/zanshin', poll));
       await tester.pumpWidget(
         shellHost(
           component.graphHosts.create(
-            toasts: toasts,
             builder: (context, slots) => Stack(fit: StackFit.expand, children: <Widget>[?slots.graph, slots.sync]),
           ),
         ),

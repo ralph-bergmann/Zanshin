@@ -37,7 +37,7 @@ import 'shell_layout.dart';
 /// The setters store whole points, and the commits report the stored value: a key step from a fractional width on
 /// screen would otherwise remember and save a fraction.
 ///
-/// The waits are `ZsMotion.full`'s (reduce motion leaves them unchanged, DS tokens/motion.css:70-71).
+/// The waits are `ZsMotion.full`'s (reduce motion leaves them unchanged, DS tokens/motion.css:72-73).
 class ShellController extends ChangeNotifier {
   /// A controller over the remembered widths [panelWidth] and [inspectorWidth], gated by [hideControls].
   ShellController({
@@ -247,14 +247,19 @@ class ShellController extends ChangeNotifier {
     }
   }
 
-  /// Esc: closes the preview, else the flyout; false when neither was open.
-  bool handleEscape() {
+  /// Esc: closes the preview, else the flyout (the pin stays), else the panel of the corner item [cornerId] (a pinned
+  /// rail panel stays); false when there was nothing to close.
+  bool handleEscape({String? cornerId}) {
     if (_previewId != null) {
       closePreview();
       return true;
     }
     if (_flyoutOpen) {
       closeFlyout();
+      return true;
+    }
+    if (cornerId != null && cornerId == _pinnedId && !_collapsed) {
+      unpin();
       return true;
     }
     return false;
@@ -386,7 +391,7 @@ class ShellController extends ChangeNotifier {
 }
 
 /// One item of the rail (epics.md Story 11.3 item 4; Claude's proposal for the shape): Bookmarks (10.14) and the
-/// Undo Timeline (11.9) supply one each.
+/// Undo Timeline (11.9) supply one each. The bell in the bottom left corner is one too.
 @immutable
 class ShellRailItem {
   /// An item.
@@ -398,6 +403,9 @@ class ShellRailItem {
     required this.panel,
     this.count,
     this.scrolls = false,
+    this.badge = 0,
+    this.badgeTone = ZsBadgeTone.accent,
+    this.panelAction,
   });
 
   /// Whether [panel] is its own scroll view (a lazy list, 11.9): the panel hands it its scroll controller as the
@@ -421,4 +429,13 @@ class ShellRailItem {
 
   /// The pinned panel's body.
   final Widget panel;
+
+  /// The count on the button, such as unseen messages; 0 shows none.
+  final int badge;
+
+  /// The [badge]'s tone.
+  final ZsBadgeTone badgeTone;
+
+  /// A control in the panel's header, before its close button, or null.
+  final Widget? panelAction;
 }

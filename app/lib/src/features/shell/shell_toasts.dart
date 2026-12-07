@@ -6,37 +6,44 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart' show ZanshinWarning;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../clock.dart';
 import '../../l10n/strings.dart';
 
-/// The project window's toasts, no history (DS components/overlays/Toast.prompt.md:19-20). A toast that
-/// [ShellToastEntry.staysOpen] joins the [stack], in show order, and stays until it is dismissed; one of the same
-/// [ShellToastEntry.kind] replaces its earlier toast in place. Any other toast takes the one [slot] below the stack,
-/// replacing the toast there. The view reports the end of the last exit through [exited]; [occupied] is true from a
-/// show until then, which is while the shell's bottom slot belongs to the toasts.
+/// One project's toasts and the list that keeps every message of them (DS components/overlays/Toast.prompt.md).
+///
+/// **Toasts.** The newest [shownMax] show. One of the same [ShellToastEntry.kind] as a showing toast takes its place; a
+/// toast too many sends the one shown longest ago away. The view reports the end of the last exit through [exited];
+/// [occupied] is true from a show until then, which is while the shell's bottom slot belongs to the toasts.
+///
+/// **Messages.** Each [show] also puts a [ShellMessage] on top of [messages]; a repeat of a kind takes the earlier one
+/// out and counts on. A message is unseen until its toast is closed with × or an action ([dismiss]), or until the list
+/// opens ([listOpened]); a toast that goes by itself ([hide]) leaves it unseen. [badge] counts the unseen ones that
+/// matter once their toast is gone: until then the toast says it.
+///
+/// **The project.** The list outlives the project's objects. [leave] takes the toasts away and ends every message
+/// ([ShellMessage.live]), as the objects its actions run on go; a source that reports later only adds to the list.
+/// [enter] lets toasts show again once the project has new objects.
 class ShellToasts extends ChangeNotifier {
-  /// How many stacked toasts show before the rest wait behind "N more".
+  /// No toasts and no messages; `now` tells a message its time.
+  ShellToasts({this._now = DateTime.now});
+
+  /// How many toasts show at once.
   static const shownMax = 3;
 
-  final _stack = <ShellToastEntry>[];
-  // Every toast showing, oldest first: the last is [current].
+  final Clock _now;
+
+  // By place in the column, the newest last, but for a repeat, which keeps the place of its kind.
+  final _places = <ShellToastEntry>[];
+  // The same toasts, the one shown longest ago first.
   final _order = <ShellToastEntry>[];
-  ShellToastEntry? _slot;
-  var _expanded = false;
+  final _messages = <ShellMessage>[];
   var _leaving = false;
+  var _left = false;
+  var _openLists = 0;
   var _disposed = false;
 
-  /// The toasts that stay, oldest first.
-  List<ShellToastEntry> get stack => List<ShellToastEntry>.unmodifiable(_stack);
-
-  /// The stacked toasts that show: the newest [shownMax], or all of them once [expanded].
-  List<ShellToastEntry> get shownStack =>
-      _expanded || _stack.length <= shownMax ? stack : _stack.sublist(_stack.length - shownMax);
-
-  /// The toast below the stack, which hides after the hold.
-  ShellToastEntry? get slot => _slot;
-
-  /// Whether every stacked toast shows ("N more" was pressed); it resets once [shownMax] or fewer stay.
-  bool get expanded => _expanded;
+  /// The toasts that show, by place, the lowest last.
+  List<ShellToastEntry> get shown => List<ShellToastEntry>.unmodifiable(_places);
 
   /// The newest toast still showing; null while none is, or while the last ones leave.
   ShellToastEntry? get current => _order.lastOrNull;
@@ -44,49 +51,56 @@ class ShellToasts extends ChangeNotifier {
   /// Whether a toast shows or is leaving.
   bool get occupied => _order.isNotEmpty || _leaving;
 
+  /// The messages since the app started or the last [clear], newest first.
+  List<ShellMessage> get messages => List<ShellMessage>.unmodifiable(_messages);
+
+  /// How many unseen messages with a jj warning or a failure no toast shows any more.
+  int get badge => _counted.length;
+
+  /// The tone of [badge]: error with a failure among them, else warn.
+  ZsBadgeTone get badgeTone =>
+      _counted.any((message) => message.entry.tone == ZsToastTone.error) ? ZsBadgeTone.error : ZsBadgeTone.warn;
+
+  bool get _listOpen => _openLists > 0 && !_left;
+
+  Iterable<ShellMessage> get _counted =>
+      _messages.where((message) => message._unseen && message.entry.counts && !shows(message.entry));
+
   /// Whether [entry] still shows.
   bool shows(ShellToastEntry entry) => _order.contains(entry);
 
-  /// Shows [entry]: in the stack when it stays — replacing one of its kind in place, or at the newest end when that
-  /// one waits behind "N more" — else in the slot.
-  void show(ShellToastEntry entry) {
-    if (entry.staysOpen) {
-      _showInStack(entry);
-    } else {
-      _showInSlot(entry);
+  /// Puts [entry] on top of [messages] and, while the project is open, shows its toast. A source that went with the
+  /// project passes `live: false`: the project may be open again by now, with objects that are not the source's.
+  void show(ShellToastEntry entry, {bool live = true}) {
+    final bool toasts = live && !_left;
+    final int earlier = _messages.indexWhere((message) => message.entry._repeats(entry));
+    final int times = earlier < 0 ? 1 : _messages.removeAt(earlier).times + 1;
+    _messages.insert(0, ShellMessage._(entry, at: _now(), times: times, live: toasts, unseen: !_listOpen));
+    if (toasts) {
+      _place(entry);
     }
-    _order
-      ..remove(entry)
-      ..add(entry);
     _notify();
   }
 
-  /// Hides [entry] when it still shows, or [current] without one.
+  /// × or an action of [entry], in its toast or in the list: the message is seen, and the toast goes if it still shows.
+  /// Without [entry] it is [current]'s.
   void dismiss([ShellToastEntry? entry]) {
     final ShellToastEntry? target = entry ?? current;
-    if (target == null || !_order.remove(target)) {
+    if (target == null) {
       return;
     }
-    if (!_stack.remove(target)) {
-      _slot = null;
+    for (final ShellMessage message in _messages) {
+      if (identical(message.entry, target)) {
+        message._unseen = false;
+      }
     }
-    _left();
+    _hide(target);
+    _notify();
   }
 
-  /// Hides every stacked toast; the slot's toast hides on its own hold.
-  void dismissAll() {
-    if (_stack.isEmpty) {
-      return;
-    }
-    _order.removeWhere(_stack.contains);
-    _stack.clear();
-    _left();
-  }
-
-  /// Shows every stacked toast.
-  void expand() {
-    if (!_expanded && _stack.length > shownMax) {
-      _expanded = true;
+  /// [entry]'s toast goes without the user: its time is over, or its source takes it back. The message stays as it is.
+  void hide(ShellToastEntry entry) {
+    if (_hide(entry)) {
       _notify();
     }
   }
@@ -100,18 +114,96 @@ class ShellToasts extends ChangeNotifier {
     _notify();
   }
 
+  /// The list came on screen, as a panel or as the flyout: every message is seen; those unseen until now stay
+  /// [ShellMessage.isNew] until it goes.
+  void listOpened() {
+    _openLists++;
+    _see();
+  }
+
+  /// The list, or one of its two places while they change over, left the screen.
+  void listClosed() {
+    _openLists--;
+    if (_openLists == 0) {
+      _endFresh();
+      _notify();
+    }
+  }
+
+  /// Empties the list. The toasts that show go on, uncounted.
+  void clear() {
+    _messages.clear();
+    _notify();
+  }
+
+  /// The project is open with new objects: toasts show again.
+  void enter() {
+    _left = false;
+    _see();
+  }
+
+  /// The project's objects are about to go: no toast shows any more, an open list counts as closed, and no message
+  /// offers or follows anything from now on.
+  void leave() {
+    _left = true;
+    _places.clear();
+    _order.clear();
+    _leaving = false;
+    _endFresh();
+    for (final ShellMessage message in _messages) {
+      message._live = false;
+    }
+    _notify();
+  }
+
   @override
   void dispose() {
     _disposed = true;
     super.dispose();
   }
 
-  void _left() {
+  /// Shows [entry]'s toast in the place of the one it repeats, else lowest.
+  void _place(ShellToastEntry entry) {
+    final int at = _places.indexWhere((shown) => shown._repeats(entry));
+    if (at < 0) {
+      _places.add(entry);
+    } else {
+      _order.remove(_places[at]);
+      _places[at] = entry;
+    }
+    _order.add(entry);
+    if (_order.length > shownMax) {
+      _places.remove(_order.removeAt(0));
+    }
+  }
+
+  bool _hide(ShellToastEntry entry) {
+    if (!_order.remove(entry)) {
+      return false;
+    }
+    _places.remove(entry);
     _leaving = true;
-    if (_stack.length <= shownMax) {
-      _expanded = false;
+    return true;
+  }
+
+  void _see() {
+    if (!_listOpen) {
+      return;
+    }
+    for (final ShellMessage message in _messages) {
+      if (message._unseen) {
+        message
+          .._unseen = false
+          .._fresh = true;
+      }
     }
     _notify();
+  }
+
+  void _endFresh() {
+    for (final ShellMessage message in _messages) {
+      message._fresh = false;
+    }
   }
 
   void _notify() {
@@ -119,37 +211,35 @@ class ShellToasts extends ChangeNotifier {
       notifyListeners();
     }
   }
-
-  /// Puts [entry] in the slot, replacing the toast there.
-  void _showInSlot(ShellToastEntry entry) {
-    final ShellToastEntry? replaced = _slot;
-    if (replaced != null) {
-      _order.remove(replaced);
-    }
-    _slot = entry;
-  }
-
-  /// Puts [entry] in the stack: in place of one of its kind, or at the newest end when that one waits behind
-  /// "N more".
-  void _showInStack(ShellToastEntry entry) {
-    final ShellToastKind? kind = entry.kind;
-    final int at = _stack.indexWhere((shown) => identical(shown, entry) || (kind != null && shown.kind == kind));
-    if (at >= 0) {
-      _order.remove(_stack[at]);
-    }
-    if (at < 0 || !_expanded && at < _stack.length - shownMax) {
-      // A new toast, or a repeat of one hidden behind "N more", which would stay hidden in its place.
-      if (at >= 0) {
-        _stack.removeAt(at);
-      }
-      _stack.add(entry);
-    } else {
-      _stack[at] = entry;
-    }
-  }
 }
 
-/// What a staying toast reports: a newer toast of the same kind replaces it in the stack ([ShellToastEntry.kind]).
+/// One message in a project's list ([ShellToasts.messages]): what its toast said, when, and how often.
+class ShellMessage {
+  ShellMessage._(this.entry, {required this.at, required this.times, required this._live, required this._unseen});
+
+  /// The toast it came with.
+  final ShellToastEntry entry;
+
+  /// When it came; a repeat's is the last time.
+  final DateTime at;
+
+  /// How often a message of its kind came since the list was last empty.
+  final int times;
+
+  bool _live;
+  bool _unseen;
+  var _fresh = false;
+
+  /// Whether the project objects it came from are still there: only then may a row follow [ShellToastEntry.listenable]
+  /// and offer the toast's actions.
+  bool get live => _live;
+
+  /// Whether it was not seen before the list opened.
+  bool get isNew => _unseen || _fresh;
+}
+
+/// What a message reports: a newer one of the same kind replaces it, in its toast's place and in the list
+/// ([ShellToastEntry.kind]).
 ///
 /// Results carrying jj's warnings (fetched, pushed) have no kind, so a later one never removes an earlier one's.
 enum ShellToastKind {
@@ -175,23 +265,22 @@ enum ShellToastKind {
 /// Builds a toast; [dismiss] closes it.
 typedef ShellToastBuilder = ZsToast Function(BuildContext context, VoidCallback dismiss);
 
-/// One toast a source shows through [ShellToasts.show] (Story 10.23): its [tone] and how to [build] its [ZsToast] —
-/// rebuilt at each build and whenever [listenable] notifies, so ids and the Undo button follow their model without
-/// showing it again. `dismiss` hides this entry.
+/// One message a source reports through [ShellToasts.show]: its [tone] and how to [build] its [ZsToast] — rebuilt at
+/// each build and whenever [listenable] notifies, so ids and the Undo button follow their model without showing it
+/// again. `dismiss` hides this entry. The list's row reads the same [ZsToast].
 @immutable
 class ShellToastEntry {
   /// An entry of [tone].
-  const ShellToastEntry({required this.tone, required this.build, this.listenable, this.stays = false, this.kind});
+  const ShellToastEntry({required this.tone, required this.build, this.listenable, this.warned = false, this.kind});
 
-  /// Success and warn hide after the hold, unless the entry [stays]; error stays.
+  /// Success, warn (refused, or done with a warning) or error.
   final ZsToastTone tone;
 
-  /// Whether the toast stays until × whatever its [tone]: one built with `toastWithWarnings` that carries jj
-  /// warnings, so they are not missed.
-  final bool stays;
+  /// Whether the message carries a jj warning, or says that a read failed: the bell's badge then counts it while it is
+  /// unseen, whatever its [tone].
+  final bool warned;
 
-  /// What the toast reports, such as a failed fetch: a staying toast replaces the stacked one of the same kind in
-  /// place. Null for none.
+  /// What the message reports, such as a failed fetch: it replaces an earlier one of the same kind. Null for none.
   final ShellToastKind? kind;
 
   /// The toast.
@@ -200,27 +289,28 @@ class ShellToastEntry {
   /// What the toast follows.
   final Listenable? listenable;
 
-  /// Whether the toast stays in the stack until × ([stays], or an error).
-  bool get staysOpen => stays || tone == ZsToastTone.error;
+  /// Whether the bell's badge counts the message while it is unseen: a jj warning or a failure.
+  bool get counts => warned || tone == ZsToastTone.error;
+
+  bool _repeats(ShellToastEntry other) => identical(this, other) || (kind != null && kind == other.kind);
 }
 
-/// The shell's toast host (DS components/overlays/Toast.prompt.md:17-24; overlays.css:4-22), the bottom slot's
-/// content while [ShellToasts.occupied]: a column, 8 apart, of the stack header ([ZsToastStackHeader]: "N more" while
-/// stacked toasts wait, "Dismiss all" from two on), the shown stack, the newest lowest, and the slot's toast below.
-/// Each toast moves on its own:
+/// The shell's toast host (DS components/overlays/Toast.prompt.md; overlays.css), the bottom slot's content while
+/// [ShellToasts.occupied]: a column of the shown toasts, 8 apart, the newest lowest. It takes at most half the window
+/// and scrolls then, the newest in view. Each toast moves on its own:
 /// - **in**, a 10 px rise × `--motion` and a fade on `--dur-slide` / `--ease-glide`; **out**, 8 px down × `--motion`
-///   and a fade on `--dur-exit-lg` / `--ease-exit`, keeping its place until it ends; a **replaced** toast (the slot's,
-///   or a stacked one of the same kind) fades in place on `--dur-exit` under the new one. Glass fades only through
-///   [ZsFade]. [ShellToasts.exited] follows once nothing shows or leaves.
-/// - **hold:** the slot's toast hides after `--dur-toast-hold`, paused while the pointer is over it or focus is inside
-///   the toasts; stacked toasts stay until × or their action.
+///   and a fade on `--dur-exit-lg` / `--ease-exit`, keeping its place until it ends; a toast **replaced** by one of its
+///   kind fades in place on `--dur-exit` under the new one. Glass fades only through [ZsFade]. [ShellToasts.exited]
+///   follows once nothing shows or leaves.
+/// - **hold:** every toast goes by itself after `--dur-toast-hold`, plus `--dur-toast-line` per further line it shows, at
+///   most `--dur-toast-hold-max`. The pointer over it stops its time, focus inside the toasts stops everyone's.
 /// - **keys:** the buttons are no Tab stops until focus is inside the toasts (the shell's F6 puts it there); then Tab
-///   moves through every toast's buttons and the header's pills.
+///   moves through every toast's buttons.
 // WHY: Flutter needs a State for the focus region's FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
 class ShellToastView extends StatefulWidget {
-  /// The host of [toasts].
-  const ShellToastView({required this.toasts, super.key});
+  /// The host of [toasts]; keyed by them, so another project's toasts start afresh.
+  ShellToastView({required this.toasts}) : super(key: ObjectKey(toasts));
 
   /// The rise in, before × `--motion` (DS components/overlays/overlays.css:5).
   static const double rise = 10;
@@ -239,12 +329,6 @@ class _ShellToastViewState extends State<ShellToastView> {
   late final _cells = _ToastCells(widget.toasts);
 
   @override
-  void didUpdateWidget(ShellToastView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _cells.follow(widget.toasts);
-  }
-
-  @override
   void dispose() {
     _cells.dispose();
     super.dispose();
@@ -261,14 +345,14 @@ class _ShellToastViewState extends State<ShellToastView> {
 class _Cell {
   _Cell(this.key, this.entry);
 
-  /// The stacked toast's kind, else the entry itself; the slot's place has a key of its own.
+  /// The toast's kind, else the entry itself.
   final Object key;
 
   ShellToastEntry? entry;
 }
 
-/// The toast column's places, following [toasts]: the shown stack's (a leaving one kept at its index until its exit
-/// ends) and the slot's, and the focus region around them.
+/// The toast column's places, following [toasts] (a leaving one kept at its index until its exit ends), and the focus
+/// region around them.
 class _ToastCells extends ChangeNotifier {
   _ToastCells(this.toasts) {
     toasts.addListener(_sync);
@@ -279,26 +363,13 @@ class _ToastCells extends ChangeNotifier {
   /// The focus region around the column.
   final region = FocusNode(debugLabel: 'Toasts', canRequestFocus: false, skipTraversal: true);
 
-  /// The toasts; the host swaps them when it gets others.
-  ShellToasts toasts;
+  /// The toasts.
+  final ShellToasts toasts;
 
-  /// The stack's places, oldest first.
-  var stack = <_Cell>[];
-
-  /// The slot's place.
-  _Cell? slot;
+  /// The places, the lowest last.
+  var places = <_Cell>[];
 
   var _disposed = false;
-
-  /// Follows [next] instead, when the host gets others.
-  void follow(ShellToasts next) {
-    if (next != toasts) {
-      toasts.removeListener(_sync);
-      toasts = next;
-      next.addListener(_sync);
-      _sync();
-    }
-  }
 
   /// [cell]'s exit ended.
   void gone(_Cell cell) {
@@ -306,11 +377,9 @@ class _ToastCells extends ChangeNotifier {
       // Refilled before the column rebuilt: the rebuild hands the place its new toast.
       return;
     }
-    if (!stack.remove(cell) && identical(cell, slot)) {
-      slot = null;
-    }
+    places.remove(cell);
     notifyListeners();
-    if (stack.isEmpty && slot == null) {
+    if (places.isEmpty) {
       toasts.exited();
     }
   }
@@ -331,27 +400,14 @@ class _ToastCells extends ChangeNotifier {
   }
 
   void _sync() {
-    final List<ShellToastEntry> shown = toasts.shownStack;
-    stack = _placed(
-      stack,
-      <Object, ShellToastEntry>{for (final ShellToastEntry entry in shown) entry.kind ?? entry: entry},
-      // A toast pushed behind "N more" by a newer one is still there: it slips behind the header quietly.
-      hidden: <Object>{
-        for (final ShellToastEntry entry in toasts.stack)
-          if (!shown.contains(entry)) entry.kind ?? entry,
-      },
-    );
-    final ShellToastEntry? inSlot = toasts.slot;
-    if (inSlot != null) {
-      (slot ??= _Cell(_slotKey, inSlot)).entry = inSlot;
-    } else {
-      slot?.entry = null;
-    }
+    places = _placed(places, <Object, ShellToastEntry>{
+      for (final ShellToastEntry entry in toasts.shown) entry.kind ?? entry: entry,
+    });
     notifyListeners();
-    if (stack.isEmpty && slot == null) {
+    if (places.isEmpty) {
       // Nothing to play out (a view mounted during an exit); not now, as this can run while the tree builds.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!_disposed && stack.isEmpty && slot == null) {
+        if (!_disposed && places.isEmpty) {
           toasts.exited();
         }
       });
@@ -359,63 +415,35 @@ class _ToastCells extends ChangeNotifier {
   }
 }
 
-// No source's kind can equal it.
-final _slotKey = Object();
-
-/// The column: the stack header from two stacked toasts on, the stack's places, the slot's place.
+/// The column of the places.
 class _ToastColumn extends StatelessWidget {
   const _ToastColumn({required this.cells});
 
-  /// The share of the window's height an expanded stack takes at most before it scrolls.
-  static const expandedShare = .5;
+  /// The share of the window's height the column takes at most before it scrolls.
+  static const share = .5;
 
   final _ToastCells cells;
 
   @override
-  Widget build(BuildContext context) {
-    final ShellToasts toasts = cells.toasts;
-    final bool focused = cells.region.hasFocus;
-    final int stacked = toasts.stack.length;
-    final _Cell? slot = cells.slot;
-    final List<_Cell> stack = cells.stack;
-    return Focus(
-      focusNode: cells.region,
-      includeSemantics: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 8,
-        children: <Widget>[
-          if (stacked >= 2)
-            ZsToastStackHeader(
-              more: stacked - toasts.shownStack.length,
-              onMore: toasts.expand,
-              onDismissAll: toasts.dismissAll,
-              actionFocusSkip: !focused,
-            ),
-          // Claude's proposal: an expanded stack takes at most half the window and scrolls, the newest in view. The
-          // places always sit in the scroll view, so expanding keeps their state; only an expanded stack clips, so the
-          // shadows and the rise stay whole otherwise.
-          if (stack.isNotEmpty)
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * expandedShare),
-              child: SingleChildScrollView(
-                key: const ValueKey<String>('toast-stack-scroll'),
-                reverse: true,
-                clipBehavior: toasts.expanded ? Clip.hardEdge : Clip.none,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: <Widget>[
-                    for (final _Cell cell in stack) _ToastCell.at(cell, cells: cells, focused: focused),
-                  ],
-                ),
-              ),
-            ),
-          if (slot != null) _ToastCell.at(slot, cells: cells, focused: focused),
-        ],
+  Widget build(BuildContext context) => Focus(
+    focusNode: cells.region,
+    includeSemantics: false,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * share),
+      // It clips only a column higher than that, so the shadows and the rise stay whole otherwise.
+      child: SingleChildScrollView(
+        key: const ValueKey<String>('toast-stack-scroll'),
+        reverse: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: <Widget>[
+            for (final _Cell cell in cells.places) _ToastCell.at(cell, cells: cells, focused: cells.region.hasFocus),
+          ],
+        ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// One place's toast: it rises in, drops out (then [onGone]) and, given another entry, fades the old one in place.
@@ -444,7 +472,7 @@ class _ToastCellState extends State<_ToastCell> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _motion.update(entry: widget.entry, focused: widget.focused, toasts: widget.toasts, onGone: widget.onGone);
+    _motion.update(entry: widget.entry, focused: widget.focused, onGone: widget.onGone);
   }
 
   @override
@@ -456,7 +484,7 @@ class _ToastCellState extends State<_ToastCell> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(_ToastCell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _motion.update(entry: widget.entry, focused: widget.focused, toasts: widget.toasts, onGone: widget.onGone);
+    _motion.update(entry: widget.entry, focused: widget.focused, onGone: widget.onGone);
   }
 
   @override
@@ -479,7 +507,8 @@ class _ToastMotion extends ChangeNotifier {
   _ToastMotion({required TickerProvider vsync, required this.toasts})
     : inOut = AnimationController(vsync: vsync),
       replace = AnimationController(vsync: vsync),
-      _hold = AnimationController(vsync: vsync) {
+      // A time, not a movement: it keeps its length when the system turns animations off.
+      _hold = AnimationController(vsync: vsync, animationBehavior: AnimationBehavior.preserve) {
     inOut.addStatusListener(_inOutStatus);
     replace.addStatusListener(_replaceStatus);
     _hold.addStatusListener(_holdStatus);
@@ -491,10 +520,11 @@ class _ToastMotion extends ChangeNotifier {
   /// The replaced toast's fade.
   final AnimationController replace;
 
+  // The time the shown toast has stood, 1 at the longest hold: how long it may stand can change while it does.
   final AnimationController _hold;
 
-  /// The toasts, which the hold dismisses from.
-  ShellToasts toasts;
+  /// The toasts, which the hold hides from.
+  final ShellToasts toasts;
 
   /// The toast showing or leaving.
   ShellToastEntry? shown;
@@ -505,8 +535,10 @@ class _ToastMotion extends ChangeNotifier {
   /// Whether [shown] is leaving.
   var closing = false;
 
+  late ZsMotion _tokens;
   ShellToastEntry? _next;
   VoidCallback? _onGone;
+  var _lines = 1;
   var _gone = false;
   var _hovered = false;
   var _focused = false;
@@ -517,11 +549,11 @@ class _ToastMotion extends ChangeNotifier {
 
   /// Takes the durations of [tokens], and shows the place's toast the first time.
   void start(ZsMotion tokens) {
+    _tokens = tokens;
     inOut
       ..duration = tokens.durSlide
       ..reverseDuration = tokens.durExitLg;
     replace.duration = tokens.durExit;
-    _hold.duration = tokens.durToastHold;
     if (!_started) {
       _started = true;
       _sync();
@@ -530,13 +562,7 @@ class _ToastMotion extends ChangeNotifier {
 
   /// The place now shows [entry] (null: its toast leaves), with focus inside the toasts while [focused]; [onGone]
   /// runs once the exit ended.
-  void update({
-    required ShellToastEntry? entry,
-    required bool focused,
-    required ShellToasts toasts,
-    required VoidCallback onGone,
-  }) {
-    this.toasts = toasts;
+  void update({required ShellToastEntry? entry, required bool focused, required VoidCallback onGone}) {
     _onGone = onGone;
     final focusChanged = focused != _focused;
     _focused = focused;
@@ -559,6 +585,14 @@ class _ToastMotion extends ChangeNotifier {
 
   /// The pointer left the shown toast.
   void exit(PointerExitEvent _) => _hover(false);
+
+  /// [entry]'s toast shows [lines] lines: they say how long it stands.
+  void measured(ShellToastEntry entry, int lines) {
+    if (!_disposed && identical(entry, shown) && lines != _lines) {
+      _lines = lines;
+      _runHold();
+    }
+  }
 
   @override
   void dispose() {
@@ -604,23 +638,28 @@ class _ToastMotion extends ChangeNotifier {
     _hovered = false;
     notifyListeners();
     inOut.forward(from: 0);
+    _lines = 1;
     _hold.value = 0;
     _runHold();
   }
 
   void _runHold() {
-    final ShellToastEntry? shown = this.shown;
-    if (shown == null || shown.staysOpen || closing || _paused) {
+    if (shown == null || closing || _paused) {
       _hold.stop();
-    } else {
-      _hold.forward();
+      return;
     }
+    final Duration most = _tokens.durToastHoldMax;
+    final Duration wanted = _tokens.durToastHold + _tokens.durToastLine * (_lines - 1);
+    final double end = wanted < most ? wanted.inMicroseconds / most.inMicroseconds : 1;
+    // Fewer lines than before may end it at once.
+    final double left = end > _hold.value ? end - _hold.value : 0;
+    _hold.animateTo(end, duration: most * left);
   }
 
   void _holdStatus(AnimationStatus status) {
-    // `dismiss` without an entry would hide the newest toast, another place's.
+    final ShellToastEntry? shown = this.shown;
     if (status == AnimationStatus.completed && shown != null) {
-      toasts.dismiss(shown);
+      toasts.hide(shown);
     }
   }
 
@@ -728,7 +767,12 @@ class _Shown extends StatelessWidget {
                 child: ZsFade(opacity: eased.clamp(0, 1), child: child!),
               );
             },
-            child: _Toast(entry: entry, toasts: view.toasts, inTab: inTab),
+            child: _Toast(
+              entry: entry,
+              toasts: view.toasts,
+              inTab: inTab,
+              onLines: (lines) => view.measured(entry, lines),
+            ),
           ),
         ),
       ),
@@ -738,35 +782,40 @@ class _Shown extends StatelessWidget {
 
 /// [entry]'s toast, rebuilt whenever the entry's listenable notifies; its buttons are Tab stops only while [inTab].
 class _Toast extends StatelessWidget {
-  const _Toast({required this.entry, required this.toasts, required this.inTab});
+  const _Toast({required this.entry, required this.toasts, required this.inTab, this.onLines});
 
   final ShellToastEntry entry;
   final ShellToasts toasts;
   final bool inTab;
+
+  /// How many lines it shows ([ZsToast.onLines]).
+  final ValueChanged<int>? onLines;
 
   @override
   Widget build(BuildContext context) {
     final Listenable? listenable = entry.listenable;
     // A new widget each time: an identical one would not rebuild when the listenable notifies.
     return listenable == null
-        ? _ToastContent(entry: entry, toasts: toasts, inTab: inTab)
+        ? _ToastContent(toast: this)
         : ListenableBuilder(
             listenable: listenable,
-            builder: (context, _) => _ToastContent(entry: entry, toasts: toasts, inTab: inTab),
+            builder: (context, _) => _ToastContent(toast: this),
           );
   }
 }
 
-/// The toast [entry] builds; its × dismisses that entry.
+/// The [ZsToast] that [toast]'s entry builds; its × dismisses that entry.
 class _ToastContent extends StatelessWidget {
-  const _ToastContent({required this.entry, required this.toasts, required this.inTab});
+  // WHY: a const or cached instance would not rebuild when the entry's listenable notifies.
+  // ignore: prefer_const_constructors_in_immutables
+  _ToastContent({required this.toast});
 
-  final ShellToastEntry entry;
-  final ShellToasts toasts;
-  final bool inTab;
+  final _Toast toast;
 
   @override
-  Widget build(BuildContext context) => entry.build(context, () => toasts.dismiss(entry)).withActionFocusSkip(!inTab);
+  Widget build(BuildContext context) => toast.entry
+      .build(context, () => toast.toasts.dismiss(toast.entry))
+      .forHost(actionFocusSkip: !toast.inTab, onLines: toast.onLines);
 }
 
 /// [message] — a localized text whose placeholders were filled with [toastSlot]s — with each slot replaced by its
@@ -865,10 +914,9 @@ const toastMostLines = 12;
   lead: warnings.any((w) => w.message.contains('\n')) ? null : text,
 );
 
-/// The stack's places after [old] for the [shown] entries by key, in order: a place whose key still shows takes its
-/// new entry, a new key gets a place at its index, and a place whose key no longer shows leaves at its index — or,
-/// when its key is [hidden] (still stacked, behind "N more"), goes at once, without an exit.
-List<_Cell> _placed(List<_Cell> old, Map<Object, ShellToastEntry> shown, {Set<Object> hidden = const <Object>{}}) {
+/// The column's places after [old] for the [shown] entries by key, in order: a place whose key still shows takes its
+/// new entry, a new key gets a place at its index, and a place whose key no longer shows leaves at its index.
+List<_Cell> _placed(List<_Cell> old, Map<Object, ShellToastEntry> shown) {
   final byKey = <Object, _Cell>{for (final _Cell cell in old) cell.key: cell};
   final next = <_Cell>[];
   var i = 0;
@@ -876,7 +924,7 @@ List<_Cell> _placed(List<_Cell> old, Map<Object, ShellToastEntry> shown, {Set<Ob
   void leaveUntil(_Cell? stop) {
     while (i < old.length && !identical(old[i], stop)) {
       final _Cell cell = old[i++];
-      if (!shown.containsKey(cell.key) && !hidden.contains(cell.key)) {
+      if (!shown.containsKey(cell.key)) {
         next.add(cell..entry = null);
       }
     }

@@ -376,6 +376,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get panelClose => 'Close';
 
   @override
+  String get notificationsTitle => 'Notifications';
+
+  @override
+  String get notificationsClear => 'Clear';
+
+  @override
+  String get notificationsShowMore => 'Show more';
+
+  @override
+  String get notificationsShowLess => 'Show less';
+
+  @override
+  String notificationsTimes(int count) {
+    return 'Happened $count times';
+  }
+
+  @override
+  String notificationsMore(int count) {
+    return '+$count more';
+  }
+
+  @override
+  String get notificationsEmpty =>
+      'No messages yet. Everything that shows at the bottom is kept here until you quit Zanshin.';
+
+  @override
   String get graphLoadFailed => 'The graph could not be loaded';
 
   @override

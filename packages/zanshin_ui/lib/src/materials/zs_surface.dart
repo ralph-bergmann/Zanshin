@@ -64,6 +64,7 @@ class ZsSurface extends StatefulWidget {
     this.clip = false,
     this.padding = EdgeInsets.zero,
     this.arrow = false,
+    this.arrowFromBottom,
     super.key,
   });
 
@@ -101,6 +102,9 @@ class ZsSurface extends StatefulWidget {
   /// `ZsMenuMaterial.arrow`.
   final bool arrow;
 
+  /// How far the [arrow]'s tip is from the bottom edge; null keeps it 22 px from the top.
+  final double? arrowFromBottom;
+
   /// The surface's content.
   final Widget child;
 
@@ -127,6 +131,7 @@ class _ZsSurfaceState extends State<ZsSurface> {
       clip: widget.clip,
       padding: widget.padding,
       arrow: widget.arrow,
+      arrowFromBottom: widget.arrowFromBottom,
       child: _SurfaceInk(text: text, child: widget.child),
     );
     if (fade < 1) {
@@ -155,6 +160,7 @@ class _ZsSurfaceState extends State<ZsSurface> {
           shadow: widget.shadow,
           radius: widget.radius,
           arrow: widget.arrow,
+          arrowFromBottom: widget.arrowFromBottom,
           fade: fade,
           child: surface,
         ),
@@ -208,9 +214,17 @@ final Path _arrowEdges = _turnedArrow(const <Offset>[
   Offset(-_arrowHalf, _arrowHalf),
 ]);
 
+/// How far the arrow's tip is from the top edge unless it is measured from the bottom.
+const double _arrowTop = 22;
+
+/// [path], drawn for a tip at [_arrowTop], moved to a tip [fromBottom] above the bottom of a [size] box; unmoved without
+/// [fromBottom].
+Path _placedArrow(Path path, Size size, double? fromBottom) =>
+    fromBottom == null ? path : path.shift(Offset(0, size.height - fromBottom - _arrowTop));
+
 /// [points], given about the square's centre, turned 45° clockwise and moved to the centre (0, 22).
 Path _turnedArrow(List<Offset> points) {
-  const centre = Offset(0, 22);
+  const centre = Offset(0, _arrowTop);
   final double c = math.cos(math.pi / 4);
   final double s = math.sin(math.pi / 4);
   return Path()..addPolygon(<Offset>[
@@ -236,6 +250,7 @@ class _SurfaceShadow extends SingleChildRenderObjectWidget {
     required this.shadow,
     required this.radius,
     required this.arrow,
+    required this.arrowFromBottom,
     required this.fade,
     required super.child,
   });
@@ -243,11 +258,12 @@ class _SurfaceShadow extends SingleChildRenderObjectWidget {
   final ZsShadowStack shadow;
   final double radius;
   final bool arrow;
+  final double? arrowFromBottom;
   final double fade;
 
   @override
   _RenderSurfaceShadow createRenderObject(BuildContext context) =>
-      _RenderSurfaceShadow(shadow: shadow, radius: radius, arrow: arrow, fade: fade);
+      _RenderSurfaceShadow(shadow: shadow, radius: radius, arrow: arrow, arrowFromBottom: arrowFromBottom, fade: fade);
 
   @override
   void updateRenderObject(BuildContext context, _RenderSurfaceShadow renderObject) {
@@ -255,15 +271,23 @@ class _SurfaceShadow extends SingleChildRenderObjectWidget {
       ..shadow = shadow
       ..radius = radius
       ..arrow = arrow
+      ..arrowFromBottom = arrowFromBottom
       ..fade = fade;
   }
 }
 
 class _RenderSurfaceShadow extends RenderProxyBox {
-  _RenderSurfaceShadow({required this._shadow, required this._radius, required this._arrow, required this._fade});
+  _RenderSurfaceShadow({
+    required this._shadow,
+    required this._radius,
+    required this._arrow,
+    required this._arrowFromBottom,
+    required this._fade,
+  });
   ZsShadowStack _shadow;
   double _radius;
   bool _arrow;
+  double? _arrowFromBottom;
   double _fade;
 
   ZsShadowStack get shadow => _shadow;
@@ -286,6 +310,14 @@ class _RenderSurfaceShadow extends RenderProxyBox {
   set arrow(bool value) {
     if (value != _arrow) {
       _arrow = value;
+      markNeedsPaint();
+    }
+  }
+
+  double? get arrowFromBottom => _arrowFromBottom;
+  set arrowFromBottom(double? value) {
+    if (value != _arrowFromBottom) {
+      _arrowFromBottom = value;
       markNeedsPaint();
     }
   }
@@ -319,7 +351,11 @@ class _RenderSurfaceShadow extends RenderProxyBox {
         ? Path.combine(
             PathOperation.difference,
             Path()..addRect(around),
-            Path.combine(PathOperation.union, Path()..addRRect(outer), _arrowSquare),
+            Path.combine(
+              PathOperation.union,
+              Path()..addRRect(outer),
+              _placedArrow(_arrowSquare, size, _arrowFromBottom),
+            ),
           )
         : (Path()
             ..fillType = PathFillType.evenOdd
@@ -352,6 +388,7 @@ class _SurfaceBox extends SingleChildRenderObjectWidget {
     required this.clip,
     required this.padding,
     required this.arrow,
+    required this.arrowFromBottom,
     required super.child,
     super.key,
   });
@@ -365,6 +402,7 @@ class _SurfaceBox extends SingleChildRenderObjectWidget {
   final bool clip;
   final EdgeInsetsGeometry padding;
   final bool arrow;
+  final double? arrowFromBottom;
 
   EdgeInsetsGeometry get _inset => EdgeInsets.all(border == null ? 0 : ZsSurface.borderWidth).add(padding);
 
@@ -380,6 +418,7 @@ class _SurfaceBox extends SingleChildRenderObjectWidget {
     radius: radius,
     clip: clip,
     arrow: arrow,
+    arrowFromBottom: arrowFromBottom,
   );
 
   @override
@@ -394,7 +433,8 @@ class _SurfaceBox extends SingleChildRenderObjectWidget {
       ..shadow = shadow
       ..radius = radius
       ..clip = clip
-      ..arrow = arrow;
+      ..arrow = arrow
+      ..arrowFromBottom = arrowFromBottom;
   }
 }
 
@@ -410,6 +450,7 @@ class _RenderSurfaceBox extends RenderPadding {
     required this._radius,
     required this._clip,
     required this._arrow,
+    required this._arrowFromBottom,
   });
 
   final _clipLayer = LayerHandle<ClipRRectLayer>();
@@ -421,6 +462,7 @@ class _RenderSurfaceBox extends RenderPadding {
   double _radius;
   bool _clip;
   bool _arrow;
+  double? _arrowFromBottom;
 
   Color get fill => _fill;
   set fill(Color value) {
@@ -486,6 +528,14 @@ class _RenderSurfaceBox extends RenderPadding {
     }
   }
 
+  double? get arrowFromBottom => _arrowFromBottom;
+  set arrowFromBottom(double? value) {
+    if (value != _arrowFromBottom) {
+      _arrowFromBottom = value;
+      markNeedsPaint();
+    }
+  }
+
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
     if (!_outer(size, _radius).contains(position)) {
@@ -522,9 +572,9 @@ class _RenderSurfaceBox extends RenderPadding {
       canvas.drawDRRect(outer, inner, Paint()..color = border);
     }
     if (_arrow) {
-      canvas.drawPath(_arrowSquare, Paint()..color = _fill);
+      canvas.drawPath(_placedArrow(_arrowSquare, size, _arrowFromBottom), Paint()..color = _fill);
       if (border != null) {
-        canvas.drawPath(_arrowEdges, Paint()..color = border);
+        canvas.drawPath(_placedArrow(_arrowEdges, size, _arrowFromBottom), Paint()..color = border);
       }
     }
     canvas.restore();

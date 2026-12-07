@@ -89,6 +89,9 @@ class GraphContent extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    // The model that owns it outlives the project in the kept messages.
+    _queued = null;
+    _cache.clear();
     super.dispose();
   }
 

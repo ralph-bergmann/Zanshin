@@ -536,7 +536,7 @@ class _IslandStates extends StatelessWidget {
   );
 }
 
-/// The island demo's sync models, each over its own graph, sharing one toast stack.
+/// The island demo's sync models, each over its own graph, sharing their toasts.
 class _IslandStatesModel extends ChangeNotifier {
   final _toasts = ShellToasts();
   final _graphs = <GraphViewModel>[];

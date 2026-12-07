@@ -8615,8 +8615,14 @@ void main() {
       await tapPart(tester, 0);
       await fromMenu(tester, DiffWhitespaceSetting.ignoreAll);
       expect(toastText(ignoring), findsOneWidget);
+      final BuildContext context = tester.element(find.byType(GraphInspector));
+      List<String> kept() => <String>[
+        for (final ZsToastAction action in toasts.messages.single.entry.build(context, () {}).actions) action.label,
+      ];
+      expect(kept(), <String>['Undo']);
       graph.select(_at);
       await settle(tester);
+      expect(kept(), isEmpty, reason: 'the inspector no longer offers this undo');
       await tester.pump(const Duration(seconds: 1));
       expect(toasts.current, isNull);
       expect(inspector.picksCleared.value, isNull);

@@ -8,22 +8,22 @@ import 'package:inject_annotation/inject_annotation.dart';
 import '../graph/active_graph.dart';
 import '../projects/project_repos.dart' show ProjectRepo;
 import '../projects/project_session.dart';
-import '../shell/shell_toasts.dart';
+import '../shell/project_toasts.dart';
 import 'project_scope.dart';
 
-/// The project window's graph host state: one [ProjectScope] per open [ProjectRepo] of [_session], its toasts in the
-/// window's queue, recreated when the repository changes and disposed with the view model. It publishes the graph to
+/// The project window's graph host state: one [ProjectScope] per open [ProjectRepo] of [_session], with the toasts of
+/// its root folder, recreated when the repository changes and disposed with the view model. It publishes the graph to
 /// the window's [ActiveGraph] (the menu bar's View, Change, Go, Undo and Find) and clears that binding, if it is still
 /// its own, before it disposes the scope.
 @inject
 class ProjectGraphHostViewModel extends ChangeNotifier {
   /// The host state over the open project.
-  ProjectGraphHostViewModel(this._session, this._scopes);
+  ProjectGraphHostViewModel(this._session, this._scopes, this._toasts);
 
   final ProjectSession _session;
   final ProjectComponentFactory _scopes;
+  final ProjectToasts _toasts;
 
-  late ShellToasts _toasts;
   late ActiveGraph _activeGraph;
   ProjectRepo? _repo;
   String? _root;
@@ -32,9 +32,8 @@ class ProjectGraphHostViewModel extends ChangeNotifier {
   /// The open repository's objects; null without one.
   ProjectScope? get scope => _scope;
 
-  /// Follows the session's repository, the scopes' toasts in [toasts], each scope's graph published to [activeGraph].
-  void start(ShellToasts toasts, ActiveGraph activeGraph) {
-    _toasts = toasts;
+  /// Follows the session's repository, each scope's graph published to [activeGraph].
+  void start(ActiveGraph activeGraph) {
     _activeGraph = activeGraph;
     _session.addListener(_sync);
     _sync();
@@ -68,7 +67,7 @@ class ProjectGraphHostViewModel extends ChangeNotifier {
     _repo = repo;
     _root = root;
     if (repo != null && root != null) {
-      final ProjectScope scope = _scope = _scopes.create(repo, root, _toasts).scope;
+      final ProjectScope scope = _scope = _scopes.create(repo, root, _toasts.of(root)).scope;
       _activeGraph.value = scope.binding;
     }
     notifyListeners();

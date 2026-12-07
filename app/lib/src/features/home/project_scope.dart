@@ -79,7 +79,8 @@ class ProjectScope {
     this.search,
     this.inspector,
     this.reasons,
-    this._toasts,
+    this.toasts,
+    this._graphToasts,
     this.sync,
     this.refDelete,
     @bookmarkListModel this.bookmarks,
@@ -89,6 +90,7 @@ class ProjectScope {
     this._environment,
     this._repo,
   ) {
+    toasts.enter();
     _environment.configWrites
       // A config write in Settings changes the alias without an operation: the reasons are read again.
       ..addListener(reasons.invalidate)
@@ -113,6 +115,9 @@ class ProjectScope {
   /// Why a change is immutable.
   final ImmutableReasons reasons;
 
+  /// The project's toasts and messages. They outlive the scope: [dispose] only leaves them.
+  final ShellToasts toasts;
+
   /// Fetch, Push and the remote-change poll.
   final SyncModel sync;
 
@@ -132,7 +137,7 @@ class ProjectScope {
   final OperationChangesOf operationChanges;
 
   final ViewStateCleanup _cleanup;
-  final GraphToasts _toasts;
+  final GraphToasts _graphToasts;
   final ProjectsEnvironment _environment;
   final ProjectRepo _repo;
   late final AppLifecycleListener _lifecycle;
@@ -149,7 +154,7 @@ class ProjectScope {
 
   /// The graph's toasts, the inspector's cleared picks among them; only tests read it, to check the wiring.
   @visibleForTesting
-  GraphToasts get graphToasts => _toasts;
+  GraphToasts get graphToasts => _graphToasts;
 
   /// The bookmark popover's `jj bookmark list --all-remotes`.
   Future<List<Bookmark>> remoteBookmarks() => _repo.handle.bookmarks(allRemotes: true);
@@ -163,6 +168,8 @@ class ProjectScope {
 
   /// Disposes the objects, those that read the graph before the graph.
   void dispose() {
+    // First, so no toast or row follows or runs anything of the objects below any more.
+    toasts.leave();
     _lifecycle.dispose();
     undoTimeline.dispose();
     // The bookmark list listens to the tag list.
@@ -173,7 +180,7 @@ class ProjectScope {
     _environment.configWrites
       ..removeListener(reasons.invalidate)
       ..removeListener(inspector.configChanged);
-    _toasts.dispose();
+    _graphToasts.dispose();
     _cleanup.dispose();
     inspector.dispose();
     search.dispose();
@@ -305,7 +312,7 @@ class ProjectModule {
             repo.handle.revsetCounts(operationId, expressions, cap: cap),
       );
 
-  /// Provides the graph's toasts in the window's queue, the inspector's cleared picks among them.
+  /// Provides the graph's toasts among the project's, the inspector's cleared picks among them.
   @provides
   @singleton
   // WHY: the provider scopes a singleton to the project subcomponent, one per open repository.
@@ -401,6 +408,6 @@ abstract class ProjectComponent {
 /// Creates the graph of one open repository.
 @subcomponentFactory
 abstract class ProjectComponentFactory {
-  /// The graph of [repo], open at [root], its toasts in the project window's [toasts].
+  /// The graph of [repo], open at [root], with the [toasts] of that root.
   ProjectComponent create(ProjectRepo repo, @projectRoot String root, ShellToasts toasts);
 }

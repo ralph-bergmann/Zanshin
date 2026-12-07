@@ -13,6 +13,7 @@ import '../../l10n/strings.dart';
 import '../bookmarks/list_rail_item.dart';
 import '../graph/active_graph.dart';
 import '../graph/graph_search_shortcuts.dart';
+import '../notifications/notifications_rail_item.dart';
 import '../projects/project_capsule.dart';
 import '../projects/project_session.dart';
 import '../projects/project_window_title.dart';
@@ -34,8 +35,8 @@ part 'home_page.factory.dart';
 /// The project window's content: the floating shell (Story 11.3) on the window canvas, `ZsCanvas` (Story 11.4).
 ///
 /// PLACE holds the open project's capsule (Story 11.5), the empty island while none is open; the window takes the
-/// project's name as its title, "Zanshin" without one. The toast slot hosts the view model's [ShellToasts] while one
-/// shows or leaves, a creation's warnings and the graph's toasts among them (Story 10.23).
+/// project's name as its title, "Zanshin" without one. The toast slot hosts the open project's [ShellToasts] while one
+/// shows or leaves, a creation's warnings and the graph's toasts among them; the bell bottom left keeps their messages.
 ///
 /// Story 10.12: while a project is open the shell holds its commit graph ([ProjectGraphHost]): the graph, VIEW's
 /// controls and search, New change, the inspector, the @ pill and the stale notice; the graph is published to
@@ -74,6 +75,7 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => pageViewModelFactory(
+    init: (page) => page.showOpenReports(),
     builder: (context, page, _) => _OnWindowActive(
       page: page,
       child: ListenableBuilder(
@@ -81,18 +83,13 @@ class HomePage extends StatelessWidget {
         builder: (context, shell) =>
             ProjectWindowTitle(title: projects.current?.name ?? mainWindowTitle, child: shell!),
         child: viewModelFactory(
-          init: (vm) => page.showOpenReports(vm.toasts),
-          builder: (context, vm, _) => ListenableBuilder(
-            listenable: vm.toasts,
-            builder: (context, _) => graphHosts.create(
-              toasts: vm.toasts,
-              builder: (context, graph) => _ProjectShell(
-                graph: graph,
-                vm: vm,
-                page: page,
-                projects: projects,
-                operationViews: operationViews,
-              ),
+          builder: (context, vm, _) => graphHosts.create(
+            builder: (context, graph) => _ProjectShell(
+              graph: graph,
+              vm: vm,
+              page: page,
+              projects: projects,
+              operationViews: operationViews,
             ),
           ),
         ),
@@ -121,10 +118,11 @@ class _ProjectShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ProjectScope? scope = graph.scope;
+    final ShellToasts? toasts = scope?.toasts;
     // One ListenableBuilder either way, so nothing below remounts when a project opens or closes. The
-    // bookmark and tag lists' rail items show their counts, so it rebuilds with the lists.
+    // bookmark and tag lists' rail items show their counts and the bell its badge, so it rebuilds with them.
     return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable?>[scope?.bookmarks, scope?.tags]),
+      listenable: Listenable.merge(<Listenable?>[scope?.bookmarks, scope?.tags, toasts]),
       builder: (context, _) {
         final shell = FloatingShell(
           controller: vm.shell,
@@ -141,6 +139,7 @@ class _ProjectShell extends StatelessWidget {
               ),
             ],
           ],
+          cornerItem: scope == null ? null : NotificationsRailItem(context.l10n, scope.toasts, now: scope.model.now),
           canvas: const ZsCanvas(),
           graph: graph.graph,
           // An opaque target, so a press in the bar's row moves the window and never reaches the graph below.
@@ -158,7 +157,7 @@ class _ProjectShell extends StatelessWidget {
           minimapWidth: scope?.model.minimapSource.cardWidth,
           atPill: graph.atPill,
           staleNotice: graph.staleNotice,
-          toast: vm.toasts.occupied ? ShellToastView(toasts: vm.toasts) : null,
+          toast: toasts != null && toasts.occupied ? ShellToastView(toasts: toasts) : null,
         );
         return GraphSearchShortcuts(search: scope?.search, child: shell);
       },

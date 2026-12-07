@@ -94,9 +94,9 @@ void main() {
     return <double>[metrics.chromeFirstX, metrics.chromeBarY, metrics.chromeTop];
   }
 
-  /// Where the bar starts and where the rail's top is.
+  /// Where the bar starts and where the rail's top is; the second [ShellRail] is the bell's island.
   (Offset, double) shellLayout(WidgetTester tester) =>
-      (tester.getTopLeft(find.byType(ShellTopBar)), tester.getTopLeft(find.byType(ShellRail)).dy);
+      (tester.getTopLeft(find.byType(ShellTopBar)), tester.getTopLeft(find.byType(ShellRail).first).dy);
 
   testWidgets(
     "Windows › Floating shell's window is a CatalogueWindowRoot over the demo, laid out on the measured block",

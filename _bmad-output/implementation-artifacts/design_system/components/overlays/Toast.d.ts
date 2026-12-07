@@ -1,9 +1,9 @@
 import * as React from "react";
 
-/** The undo toast (and its refusal, warning and failure variants): a 36px glass pill (--control-lg), bottom centre; Undo / Redo / Retry 26px. warn and error are tinted (--warn-bg / --rem-bg) with an edge in their colour. States: in · success / warn / error · hover (timer paused) · replaced · closing · in the stack (.zs-toasts). */
+/** The undo toast (and its refusal, warning and failure variants): a 36px glass pill (--control-lg), bottom centre; Undo / Redo / Retry 26px. warn and error are tinted (--warn-bg / --rem-bg) with an edge in their colour. Every toast goes by itself: --dur-toast-hold, plus --dur-toast-line per further line, at most --dur-toast-hold-max. States: in · success / warn / error · hover (its time paused) · replaced · closing · in the stack (.zs-toasts, the newest three). */
 export interface ToastProps {
   children?: React.ReactNode;
-  /** success (default, neutral) · warn (refused — nothing changed, hides; or done with jj warnings, stays) · error (failed — offer Retry, stays) */
+  /** success (default, neutral) · warn (refused — nothing changed; or done with jj warnings) · error (failed — offer Retry) */
   tone?: "success" | "warn" | "error";
   /** jj's refusal, jj's warnings, a failed update-stale, or a report of several lines (at most 12): the text wraps, line breaks are kept and the pill grows with them, at least 36px high, its corners those of the one-line pill */
   multiline?: boolean;

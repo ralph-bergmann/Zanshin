@@ -12,10 +12,10 @@ Click-through recreation of **`JJ Desktop Client Floating.html`** from the Zansh
 | `layout.js` | The client's layout engine (graph-layout.jsx), ported: **Free** rows (default — gaps follow commit time, log-damped, capped at 3 pitches, an edge ≥ 1 pitch) and **Compact** rows (generation depth); columns shared by both layouts; one line per parent → child pair with own exits/entries (`GraphPorts`), nested tracks, gutter detours and bridges; the Free day axis |
 | `graph.jsx` | Stack folding (linear runs, never across a gap), the plane (cards, the router's lines, gap marks, end stubs, `DayAxis`, peek, stack popover), minimap (Free: the day axis's labels; Compact: one label per row) |
 | `search.jsx` | The View capsule's search field — `GraphSearch` + the one `SearchMenu` + `SearchPopover` suggestions with the client's matching, recent searches, go-to vs filter, typed prefixes; the kit's revset evaluation (configurations, typed searches in `all()`) |
-| `chrome.jsx` | Top bar — Place (traffic lights, project capsule → `ProjectMenu`) · View (search field, gap legend, count, View options: Layout Free · Compact) · Action (fetch/push, **New change**); rail with hover callouts and pinned panels |
+| `chrome.jsx` | Top bar — Place (traffic lights, project capsule → `ProjectMenu`) · View (search field, gap legend, count, View options: Layout Free · Compact) · Action (fetch/push, **New change**); rail with hover callouts and pinned panels, the bell bottom left with its badge, callout and list |
 | `inspector.jsx` | Inspector: header flags, title-as-describe-field, meta, bookmarks (draggable), actions, Changes (checkboxes, viewed), diff with selectable/draggable hunks, commit/split composer |
 | `dialogs.jsx` | Projects dialog (tree, search, open marker) and the Settings window (General · Project; History › Immutable commits opens `ImmutablePage` inside the Project tab) |
-| `app.jsx` | Repo state + jj operations (Revert: `jj revert -r … -B @`, the inverse diff slotted in under @), revsets (default search, configurations, `RevsetDialog`), go-to, drag-and-drop with the drop menu, undo toast, calm scrolling, keyboard |
+| `app.jsx` | Repo state + jj operations (Revert: `jj revert -r … -B @`, the inverse diff slotted in under @), revsets (default search, configurations, `RevsetDialog`), go-to, drag-and-drop with the drop menu, the toasts and the messages the bell keeps, calm scrolling, keyboard |
 
 ## Control states
 
@@ -31,6 +31,7 @@ The kit picks up the control library through the components: pressed states and 
 - The pill opens the one menu: the default search, `all()`, the configurations, Go to · Filter by, **Edit Configurations…** / ⌥⌘L (the `jj log Configurations` **window** — floats over the graph, drag it by its header, click the graph and it goes inactive; make any entry the default search; Esc / ⌘W ask first when something is unsaved).
 - View options → Layout **Free · Compact**: switching only moves cards up and down; in Free the day labels sit on the dashed dividers at the left edge.
 - Drag a card onto another, rest a moment → drop menu (Move here · Move only this change · Insert after/before · Squash · New merge · Duplicate). Release → toast with **Undo** (also ⌘Z).
+- Every toast goes by itself; the **bell** bottom left keeps what it said. Hover it: the newest three; click it: the whole list, with Undo while the operation is still the current one, and **Clear**. Its badge counts the two messages the kit starts with.
 - Drag a bookmark chip, a file row or a hunk header from the inspector onto a change.
 - Select hunks on a non-@ change → **Split** composer; on @ → **Commit**.
 - Click the capsule → Recent / All Projects… / Project Settings… / Settings… (⌘,).

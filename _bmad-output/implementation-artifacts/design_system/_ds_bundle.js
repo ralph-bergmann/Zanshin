@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"a3731d5452c3","components/actions/MenuButton.jsx":"7a0975b1eb2b","components/actions/SplitButton.jsx":"b8de3bc9c390","components/brand/Icon.jsx":"fd0b44cf65bb","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"12489ebc99a0","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"ee9489e8a4df","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"bd34a0b91c06","components/controls/Chip.jsx":"c389ddae92da","components/controls/ConfirmDialog.jsx":"bb339a76dc0f","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"fc1e596f3e3b","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"b4ee6e478fd0","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"5acdc779a7e0","components/graph/ChangeId.jsx":"33d9f359227b","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"54a06bd4f2a0","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"80ebe0f7ca84","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/PeekCard.jsx":"26f2d1511591","components/overlays/StaleNotice.jsx":"f6e23ed7288f","components/overlays/Toast.jsx":"03e38b11ff84","components/push/PushDialog.jsx":"f98ce541cc93","components/search/GraphSearch.jsx":"d58ce1ecb94c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"23f6212e9c92","components/settings/ImmutablePage.jsx":"ce85bc119a6e","components/settings/RemotesGroup.jsx":"7e96aab875a2","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"85a8b934a2d2","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"11339f2040b9","ui_kits/desktop/chrome.jsx":"0c8d9b6c5b54","ui_kits/desktop/data.js":"fe7f8a739340","ui_kits/desktop/dialogs.jsx":"578d3874421b","ui_kits/desktop/graph.jsx":"71ca2d19ff34","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"026baa7838fe","ui_kits/desktop/layout.js":"cb0482023945","ui_kits/desktop/search.jsx":"9b571dd11bc0"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
+/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"7a0975b1eb2b","components/actions/SplitButton.jsx":"b8de3bc9c390","components/brand/Icon.jsx":"c0b69b1a5230","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"12489ebc99a0","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"ee9489e8a4df","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"c389ddae92da","components/controls/ConfirmDialog.jsx":"bb339a76dc0f","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"fc1e596f3e3b","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"b4ee6e478fd0","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"5acdc779a7e0","components/graph/ChangeId.jsx":"33d9f359227b","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"54a06bd4f2a0","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"80ebe0f7ca84","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"c30d7f52c03b","components/overlays/PeekCard.jsx":"26f2d1511591","components/overlays/StaleNotice.jsx":"f6e23ed7288f","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"f98ce541cc93","components/search/GraphSearch.jsx":"d58ce1ecb94c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"23f6212e9c92","components/settings/ImmutablePage.jsx":"ce85bc119a6e","components/settings/RemotesGroup.jsx":"7e96aab875a2","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"85a8b934a2d2","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"24045d3c2286","ui_kits/desktop/chrome.jsx":"d7eb72f8aa42","ui_kits/desktop/data.js":"fe7f8a739340","ui_kits/desktop/dialogs.jsx":"578d3874421b","ui_kits/desktop/graph.jsx":"71ca2d19ff34","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"026baa7838fe","ui_kits/desktop/layout.js":"cb0482023945","ui_kits/desktop/search.jsx":"9b571dd11bc0"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
 
 (() => {
 
@@ -18,7 +18,8 @@ const ZS_ICON_SET = {
   "alert": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"8\" cy=\"8\" r=\"5.75\"></circle><path d=\"M8 5.5v2.25\"></path><circle cx=\"8\" cy=\"10.35\" r=\"0.85\" fill=\"currentColor\" stroke=\"none\"></circle></g>",
   "arrow-up": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 13.25V3M4.5 6.5L8 3l3.5 3.5\"></path></g>",
   "auto": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"8\" cy=\"8\" r=\"5.5\"></circle><path d=\"M8 2.5v11\"></path><path d=\"M8 2.5a5.5 5.5 0 0 0 0 11z\" fill=\"currentColor\" stroke=\"none\"></path></g>",
-  "bookmark": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.6 2.2h6.8c.47 0 .85.38.85.85v10.4c0 .35-.4.55-.68.34L8 11.1l-3.57 2.69a.43.43 0 0 1-.68-.34V3.05c0-.47.38-.85.85-.85z\"></path></g>",
+  "bell": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3.25 11.5c.9-.9 1.5-1.9 1.5-3.6V6.75a3.25 3.25 0 0 1 6.5 0V7.9c0 1.7.6 2.7 1.5 3.6zM6.75 13.75h2.5M8 3.5V2.25\"></path></g>",
+  "bookmark": "<gfill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.6 2.2h6.8c.47 0 .85.38.85.85v10.4c0 .35-.4.55-.68.34L8 11.1l-3.57 2.69a.43.43 0 0 1-.68-.34V3.05c0-.47.38-.85.85-.85z\"></path></g>",
   "bookmark-filled": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.6 2.2h6.8c.47 0 .85.38.85.85v10.4c0 .35-.4.55-.68.34L8 11.1l-3.57 2.69a.43.43 0 0 1-.68-.34V3.05c0-.47.38-.85.85-.85z\" fill=\"currentColor\"></path></g>",
   "branch": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"4\" cy=\"4\" r=\"1.75\"></circle><circle cx=\"4\" cy=\"12\" r=\"1.75\"></circle><circle cx=\"12\" cy=\"8\" r=\"1.75\"></circle><path d=\"M4 5.75v4.5M5.75 4q3 0 5 2.5\"></path></g>",
   "calendar": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2.5\" y=\"3.5\" width=\"11\" height=\"10\" rx=\"1.5\"></rect><path d=\"M2.5 6.5h11M5.5 1.75V4M10.5 1.75V4\"></path></g>",
@@ -545,7 +546,8 @@ Object.assign(__ds_scope, { zsProjectStatus, ProjectRow });
 
 // components/controls/Badge.jsx
 try { (() => {
-// Badge — a count on an icon button or a nav row (Fetch: incoming changes). tone accent = something to act on · neutral = just a count.
+// Badge — a count on an icon button or a nav row (Fetch: incoming changes). tone accent = something to act on · neutral = just a count
+// · warn / error = unseen messages on the bell (error: a failure is among them).
 // Appears scaling .6 → 1 with a fade; a new number rises 5px into place (--dur-toggle, glide); 0 hides it with the exit. true = a dot.
 function Badge({
   count,
@@ -578,7 +580,7 @@ function Badge({
   const dot = v === true;
   const txt = dot ? "" : typeof v === "number" && v > max ? max + "+" : String(v);
   return /*#__PURE__*/React.createElement("span", {
-    className: ["zs-badge", tone === "neutral" && "zs-badge--neutral", dot && "is-dot", closing && "is-closing", className].filter(Boolean).join(" "),
+    className: ["zs-badge", tone !== "accent" && "zs-badge--" + tone, dot && "is-dot", closing && "is-closing", className].filter(Boolean).join(" "),
     "aria-label": label,
     "aria-hidden": label ? undefined : true
   }, !dot && /*#__PURE__*/React.createElement("span", {
@@ -592,13 +594,14 @@ Object.assign(__ds_scope, { Badge });
 // components/actions/IconButton.jsx
 try { (() => {
 function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
-// IconButton — sm 30 (--control-md: panel close) · md 36 (--control-lg: inside islands) · lg 40 (rail). Icons: sm 12 · bar 17 · rail 19. `active` = toggled/open. `badge` = a count on the corner (e.g. Fetch: incoming changes).
+// IconButton — sm 30 (--control-md: panel close) · md 36 (--control-lg: inside islands) · lg 40 (rail). Icons: sm 12 · bar 17 · rail 19. `active` = toggled/open. `badge` = a count on the corner (e.g. Fetch: incoming changes), `badgeTone` = its tone.
 function IconButton({
   icon,
   label,
   size = "md",
   active = false,
   badge,
+  badgeTone,
   iconSize,
   className = "",
   type = "button",
@@ -618,7 +621,8 @@ function IconButton({
     name: icon,
     size: isz
   }) : icon, badge != null && badge !== false && /*#__PURE__*/React.createElement(__ds_scope.Badge, {
-    count: badge
+    count: badge,
+    tone: badgeTone
   }));
 }
 Object.assign(__ds_scope, { IconButton });
@@ -4109,6 +4113,86 @@ function DragGhost({
 Object.assign(__ds_scope, { DragGhost });
 })(); } catch (e) { __ds_ns.__errors.push({ path: "components/overlays/DragGhost.jsx", error: String((e && e.message) || e) }); }
 
+// components/overlays/Notifications.jsx
+try { (() => {
+function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
+const ZS_NOTIF_ICON = {
+  success: "check",
+  warn: "conflict",
+  error: "alert"
+};
+
+// One message: the glyph of its tone, its text, folded to two lines while it has more, then its time and its buttons.
+function ZsNotification({
+  tone = "success",
+  text,
+  when,
+  times = 1,
+  isNew = false,
+  actions = []
+}) {
+  const ref = React.useRef(null);
+  const [long, setLong] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
+  // Only the folded text can tell: unfolded, nothing is cut off.
+  React.useLayoutEffect(() => {
+    if (!open) setLong(ref.current.scrollHeight > ref.current.clientHeight + 1);
+  });
+  return /*#__PURE__*/React.createElement("li", {
+    className: ["zs-notif", tone !== "success" && "is-" + tone, isNew && "is-new"].filter(Boolean).join(" ")
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "zs-notif-ic"
+  }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
+    name: ZS_NOTIF_ICON[tone],
+    size: "md"
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "zs-notif-b"
+  }, /*#__PURE__*/React.createElement("div", {
+    ref: ref,
+    className: "zs-notif-t" + (open ? "" : " is-folded")
+  }, text), /*#__PURE__*/React.createElement("div", {
+    className: "zs-notif-f"
+  }, /*#__PURE__*/React.createElement("span", null, when, times > 1 && " · Happened " + times + " times"), long && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-expanded": open,
+    onClick: () => setOpen(!open)
+  }, open ? "Show less" : "Show more"), actions.map(a => /*#__PURE__*/React.createElement("button", {
+    key: a.label,
+    type: "button",
+    title: a.title,
+    onClick: a.onClick
+  }, a.label)))));
+}
+
+// Notifications — what the bell bottom left keeps: every message a toast showed, newest first. The body of the pinned panel, and with
+// `limit` of the bell's hover callout (the newest three and "+N more").
+function Notifications({
+  messages = [],
+  limit,
+  onMore
+}) {
+  if (!messages.length) return /*#__PURE__*/React.createElement("p", {
+    className: "zs-notif-empty"
+  }, "No messages yet. Everything that shows at the bottom is kept here until you quit Zanshin.");
+  const shown = limit ? messages.slice(0, limit) : messages;
+  const more = messages.length - shown.length;
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("ul", {
+    className: "zs-notifs",
+    "aria-label": "Notifications"
+  }, shown.map(({
+    id,
+    ...m
+  }) => /*#__PURE__*/React.createElement(ZsNotification, _extends({
+    key: id
+  }, m)))), more > 0 && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "zs-notif-more",
+    onClick: onMore
+  }, "+", more, " more"));
+}
+Object.assign(__ds_scope, { Notifications });
+})(); } catch (e) { __ds_ns.__errors.push({ path: "components/overlays/Notifications.jsx", error: String((e && e.message) || e) }); }
+
 // components/overlays/PeekCard.jsx
 try { (() => {
 // PeekCard — the hover card beside a change (after 450ms): subject, description, id · commit · author · date, file and line counts, how to act on it.
@@ -4285,9 +4369,9 @@ Object.assign(__ds_scope, { StaleNotice });
 // components/overlays/Toast.jsx
 try { (() => {
 // Toast — every graph edit can be taken back. Glass pill at the bottom centre: what happened (ids in mono), Undo (jj undo), dismiss.
-// tone: success (default — past tense + Undo, 6.5s, neutral) · warn (refused, 6.5s; or done with jj warnings, stays) · error (failed — action
-// Retry, stays). warn and error take their colour as a tint and an edge (sync #35). Toasts that stay pile up in .zs-toasts, the newest
-// lowest; success and refusals keep one slot below it (replaced → the old fades in place, the new rises in). closing → slides down and fades.
+// tone: success (default — past tense + Undo, neutral) · warn (refused, or done with jj warnings) · error (failed — action Retry). warn and
+// error take their colour as a tint and an edge (sync #35). Every toast goes by itself: 6.5s, 1.5s more per further line, at most 15s; the
+// newest three show in .zs-toasts, the newest lowest (sync #43). replaced → the old fades in place, the new rises in. closing → slides down and fades.
 // multiline → a report of several lines: the pill grows with them.
 function Toast({
   children,
@@ -7868,6 +7952,58 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       key: i
     }, s.mono)));
   }
+  // one toast with its own time: it goes after --dur-toast-hold (the kit's toasts have one line); the pointer or focus on it pauses the time
+  function ZKToast({
+    onGone,
+    ...toast
+  }) {
+    const el = React.useRef(null),
+      t = React.useRef(0),
+      left = React.useRef(window.zkMs("--dur-toast-hold", 6500)),
+      since = React.useRef(0),
+      gone = React.useRef(onGone);
+    gone.current = onGone;
+    const run = () => {
+      if (t.current || el.current.matches(":hover,:focus-within")) return;
+      since.current = Date.now();
+      t.current = setTimeout(() => gone.current(), left.current);
+    };
+    const pause = () => {
+      if (!t.current) return;
+      clearTimeout(t.current);
+      t.current = 0;
+      left.current -= Date.now() - since.current;
+    };
+    React.useEffect(() => {
+      run();
+      return pause;
+    }, []);
+    return /*#__PURE__*/React.createElement("div", {
+      ref: el,
+      onMouseEnter: pause,
+      onMouseLeave: run,
+      onFocus: pause,
+      onBlur: () => setTimeout(() => el.current && run())
+    }, /*#__PURE__*/React.createElement(Toast, toast));
+  }
+  // what the bell holds when the kit opens: a failure, a warning and a success of earlier
+  const ZK_MSGS = [{
+    n: -1,
+    tone: "error",
+    text: ["Fetch failed — origin is unreachable"],
+    when: "12 min ago",
+    isNew: true
+  }, {
+    n: -2,
+    tone: "warn",
+    text: ["Pushed 3 bookmarks to origin · Skipped signing 6 immutable commits · Bookmark main is already up to date on upstream"],
+    when: "1 h ago",
+    isNew: true
+  }, {
+    n: -3,
+    text: ["Fetched from origin"],
+    when: "1 h ago"
+  }];
   function ZKApp() {
     const D = window.ZK_DATA;
     const URLQ = new URLSearchParams(location.search);
@@ -7906,7 +8042,16 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     // the macOS choice (System Settings › Appearance › Color) — the kit simulates it with ?accent=blue|purple|pink|red|orange|yellow|green|graphite (default: Multicolour)
     const SYS_ACCENT = URLQ.get("accent") || "multicolor";
     const [menu, setMenu] = React.useState(null);
-    const [pinned, setPinned] = React.useState(null);
+    const [pinned, setPinned0] = React.useState(null);
+    // every message, newest first; up: its toast shows · isNew: not seen yet · op: the operation its Undo takes back. Once the list closes, all are seen
+    const [msgs, setMsgs] = React.useState(ZK_MSGS);
+    const setPinned = id => {
+      if (pinned === "notifications") setMsgs(m => m.map(x => ({
+        ...x,
+        isNew: false
+      })));
+      setPinned0(id);
+    };
     // the inspector's and the panels' widths — resizable at their edge toward the graph (ResizeEdge), remembered app-wide
     const zkLS = (k, d) => {
       try {
@@ -8002,7 +8147,6 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       window.addEventListener("mousemove", mv);
       window.addEventListener("mouseup", up);
     };
-    const [toast, setToast] = React.useState(null);
     const [born, setBorn] = React.useState(null),
       [flash, setFlash] = React.useState([]);
     const [moving, setMoving] = React.useState(false),
@@ -8021,7 +8165,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       clickT = React.useRef(0),
       moveT = React.useRef(0),
       peekT = React.useRef(0),
-      toastT = React.useRef(0),
+      toastN = React.useRef(0),
       calmT = React.useRef(0),
       quiet = React.useRef(0),
       first = React.useRef(true),
@@ -8640,15 +8784,30 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         });
       }
     };
-    // one toast at a time; success and warn hide after --dur-toast-hold (errors stay)
+    // the newest three toasts show; the bell keeps every message (sync #43)
     const showToast = t => {
-      clearTimeout(toastT.current);
-      setToast({
+      const msg = {
         ...t,
-        n: Date.now()
+        n: ++toastN.current,
+        when: "just now",
+        up: true,
+        isNew: pinned !== "notifications",
+        op: repo.opCount + 1
+      };
+      setMsgs(m => {
+        let up = 0;
+        return [msg, ...m].map(x => x.up && ++up > 3 ? {
+          ...x,
+          up: false
+        } : x);
       });
-      if (t.tone !== "error") toastT.current = setTimeout(() => setToast(null), window.zkMs("--dur-toast-hold", 6500));
     };
+    // × and Undo count as seen; a toast whose time is over does not
+    const hideToast = (n, seen) => setMsgs(m => m.map(x => x.n === n ? {
+      ...x,
+      up: false,
+      isNew: x.isNew && !seen
+    } : x));
     // ⌘Z / Edit › Undo ‹action›: only Zanshin's own last operation, only while it is still the current one; a toast offers Redo (⇧⌘Z).
     // Undoing a push warns as the CLI does. Anything older is the Undo Timeline's job.
     const undo = () => {
@@ -8927,12 +9086,12 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           return;
         }
         if (e.key === "Escape") {
-          if (menu) setMenu(null);else if (editing) setEditing(false);else setSel(null);
+          if (menu) setMenu(null);else if (editing) setEditing(false);else if (sel) setSel(null);else if (pinned === "notifications") setPinned(null);
         }
       };
       window.addEventListener("keydown", k);
       return () => window.removeEventListener("keydown", k);
-    }, [menu, editing, key, projectsOpen, settingsOpen, hist, fut, push, cfgDlg, repo]);
+    }, [menu, editing, key, projectsOpen, settingsOpen, hist, fut, push, cfgDlg, repo, sel, pinned]);
     const onSelect = (id, now) => {
       if (justDragged.current) return;
       clearTimeout(clickT.current);
@@ -9043,6 +9202,30 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }];
     })();
     const atR = sel ? insW + EDGE * 2 : MINI + EDGE;
+    // Clear empties the list; a toast that still shows goes on
+    const toasts = msgs.filter(m => m.up).reverse(),
+      kept = msgs.filter(m => !m.cleared);
+    // Undo (Redo) only while the message's operation is still the current one
+    const undoOf = m => m.op === repo.opCount ? () => {
+      hideToast(m.n, true);
+      (m.redo ? redo : undo)();
+    } : undefined;
+    const notes = kept.map(m => ({
+      id: m.n,
+      tone: m.tone,
+      when: m.when,
+      isNew: m.isNew,
+      text: /*#__PURE__*/React.createElement(ZKToastText, {
+        text: m.text
+      }),
+      actions: undoOf(m) ? [{
+        label: m.redo ? "Redo" : "Undo",
+        title: m.redo ? "jj redo" : "jj undo",
+        onClick: undoOf(m)
+      }] : []
+    }));
+    // the badge: unseen warnings and failures whose toast is gone; the open list clears it
+    const unseen = pinned === "notifications" ? [] : kept.filter(m => m.isNew && m.tone && !m.up);
     const dragAct = drag && drag.actions[drag.sel];
     const visibleSet = new Set(nodes.flatMap(n => n.stack ? n.members.map(m => m.id) : [n.id]));
     const lift = drag && drag.payload.kind === "diff" ? drag.payload.hunkIds : null;
@@ -9139,7 +9322,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onPick: id => {
         setSel(id);
         scrollTo(id);
-      }
+      },
+      notes: notes,
+      badge: unseen.length,
+      badgeTone: unseen.some(m => m.tone === "error") ? "error" : "warn",
+      onClearNotes: () => setMsgs(m => m.filter(x => x.up).map(x => ({
+        ...x,
+        cleared: true
+      })))
     }), pinned && ResizeEdge && /*#__PURE__*/React.createElement(ResizeEdge, {
       side: "right",
       at: RAIL_R + panW,
@@ -9187,7 +9377,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         scrollTo(id);
       }
     }), /*#__PURE__*/React.createElement("div", {
-      className: "zk-at" + (wcDir && !toast ? " is-on" : ""),
+      className: "zk-at" + (wcDir && !toasts.length ? " is-on" : ""),
       style: {
         left: (insets.left + view.w - atR) / 2
       }
@@ -9196,23 +9386,23 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onClick: () => scrollTo(repo.wc),
       tabIndex: wcDir ? 0 : -1,
       "aria-hidden": !wcDir
-    })), toast && /*#__PURE__*/React.createElement("div", {
-      className: "zk-toast",
-      key: toast.n,
+    })), toasts.length > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "zk-toast zs-toasts",
+      role: "region",
+      "aria-label": "Notifications",
       style: {
         left: (insets.left + view.w - atR) / 2
       }
-    }, /*#__PURE__*/React.createElement(Toast, {
-      tone: toast.tone,
-      onUndo: toast.redo ? redo : undo,
-      undoLabel: toast.redo ? "Redo" : "Undo",
-      onClose: () => {
-        clearTimeout(toastT.current);
-        setToast(null);
-      }
+    }, toasts.map(m => /*#__PURE__*/React.createElement(ZKToast, {
+      key: m.n,
+      tone: m.tone,
+      onUndo: undoOf(m),
+      undoLabel: m.redo ? "Redo" : "Undo",
+      onClose: () => hideToast(m.n, true),
+      onGone: () => hideToast(m.n, false)
     }, /*#__PURE__*/React.createElement(ZKToastText, {
-      text: toast.text
-    })))), menu && mc && /*#__PURE__*/React.createElement("div", {
+      text: m.text
+    }))))), menu && mc && /*#__PURE__*/React.createElement("div", {
       className: "zk-menu",
       style: {
         left: menu.x,
@@ -9418,7 +9608,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 // ui_kits/desktop/chrome.jsx
 try { (() => {
 // Chrome — everything that floats over the graph: the top bar (Place · View · Action) — the View capsule reads
-// [search field] · gap legend · count · View options (search.jsx) — the project menu, the rail with its hover callouts and pinned panels.
+// [search field] · gap legend · count · View options (search.jsx) — the project menu, the rail with its hover callouts and pinned panels, the bell bottom left.
 (() => {
   const {
     Island,
@@ -9440,7 +9630,8 @@ try { (() => {
     Icon,
     TrafficLights,
     ProjectMenu,
-    GraphEdge
+    GraphEdge,
+    Notifications
   } = window.ZanshinDesignSystem_a33847;
   const ZK_RAIL = [{
     id: "bookmarks",
@@ -9459,6 +9650,12 @@ try { (() => {
     label: "Undo Timeline",
     icon: "undo"
   }];
+  // the rail is for the repository, the bell for what the app reported: an island of its own bottom left (sync #43)
+  const ZK_BELL = {
+    id: "notifications",
+    label: "Notifications",
+    icon: "bell"
+  };
   const ZK_STATUS = {
     clean: "var(--proj-clean)",
     dirty: "var(--proj-dirty)",
@@ -9992,9 +10189,16 @@ try { (() => {
     changes,
     visible,
     ops,
+    notes,
     onPick,
+    onMore,
     preview
   }) {
+    if (id === ZK_BELL.id) return /*#__PURE__*/React.createElement(Notifications, {
+      messages: notes,
+      limit: preview ? 3 : undefined,
+      onMore: onMore
+    });
     if (id === "bookmarks" || id === "tags") {
       const items = zkRefs(changes, id),
         n = items.length;
@@ -10029,6 +10233,10 @@ try { (() => {
     visible,
     ops,
     opCount,
+    notes,
+    badge,
+    badgeTone,
+    onClearNotes,
     onPick
   }) {
     const [co, setCo] = React.useState(null);
@@ -10055,14 +10263,14 @@ try { (() => {
       clear();
       closeT.current = setTimeout(() => setCo(null), zkMs("--delay-callout-out", 200));
     };
-    const count = id => id === "bookmarks" || id === "tags" ? zkRefs(changes, id).length : id === "undo" ? opCount + " ops" : null;
-    const pin = ZK_RAIL.find(r => r.id === pinned);
-    return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Island, {
-      shape: "rail",
-      as: "nav",
-      className: "zk-rail",
-      "aria-label": "Panels"
-    }, ZK_RAIL.map(it => /*#__PURE__*/React.createElement(IconButton, {
+    const count = id => id === "bookmarks" || id === "tags" ? zkRefs(changes, id).length : id === "undo" ? opCount + " ops" : id === ZK_BELL.id ? notes.length : null;
+    const pin = [...ZK_RAIL, ZK_BELL].find(r => r.id === pinned);
+    const toggle = id => {
+      clear();
+      setCo(null);
+      setPinned(pinned === id ? null : id);
+    };
+    const button = (it, rest) => /*#__PURE__*/React.createElement(IconButton, Object.assign({
       key: it.id,
       size: "lg",
       icon: it.icon,
@@ -10071,22 +10279,32 @@ try { (() => {
       title: "",
       active: pinned === it.id,
       className: co && co.it.id === it.id ? "is-hov" : "",
-      onClick: () => {
-        clear();
-        setCo(null);
-        setPinned(pinned === it.id ? null : it.id);
-      },
+      onClick: () => toggle(it.id),
       onMouseEnter: e => enter(it, e),
       onMouseLeave: leave,
       "aria-pressed": pinned === it.id
-    }))), co && pinned !== co.it.id && /*#__PURE__*/React.createElement("div", {
-      className: "zk-callout",
-      style: {
+    }, rest));
+    const corner = co && co.it === ZK_BELL;
+    return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Island, {
+      shape: "rail",
+      as: "nav",
+      className: "zk-rail",
+      "aria-label": "Panels"
+    }, ZK_RAIL.map(it => button(it))), /*#__PURE__*/React.createElement(Island, {
+      shape: "rail",
+      className: "zk-rail zk-corner"
+    }, button(ZK_BELL, {
+      badge,
+      badgeTone
+    })), co && pinned !== co.it.id && /*#__PURE__*/React.createElement("div", {
+      className: "zk-callout" + (corner ? " is-corner" : ""),
+      style: corner ? undefined : {
         top: co.top
       },
       onMouseEnter: clear,
       onMouseLeave: leave
     }, /*#__PURE__*/React.createElement(Callout, {
+      className: corner ? "is-corner" : "",
       icon: co.it.icon,
       title: co.it.label,
       count: count(co.it.id)
@@ -10095,7 +10313,9 @@ try { (() => {
       changes: changes,
       visible: visible,
       ops: ops,
+      notes: notes,
       preview: true,
+      onMore: () => toggle(co.it.id),
       onPick: id => {
         setCo(null);
         onPick(id);
@@ -10110,7 +10330,11 @@ try { (() => {
     }, /*#__PURE__*/React.createElement(Icon, {
       name: pin.icon,
       size: "lg"
-    }), /*#__PURE__*/React.createElement("span", null, pin.label), /*#__PURE__*/React.createElement(IconButton, {
+    }), /*#__PURE__*/React.createElement("span", null, pin.label), pin === ZK_BELL && notes.length > 0 && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "zs-notif-clear",
+      onClick: onClearNotes
+    }, "Clear"), /*#__PURE__*/React.createElement(IconButton, {
       icon: "close",
       iconSize: "sm",
       size: "sm",
@@ -10123,6 +10347,7 @@ try { (() => {
       changes: changes,
       visible: visible,
       ops: ops,
+      notes: notes,
       onPick: onPick
     }))));
   }
@@ -14716,6 +14941,8 @@ __ds_ns.Menu = __ds_scope.Menu;
 __ds_ns.ProjectMenu = __ds_scope.ProjectMenu;
 
 __ds_ns.DragGhost = __ds_scope.DragGhost;
+
+__ds_ns.Notifications = __ds_scope.Notifications;
 
 __ds_ns.PeekCard = __ds_scope.PeekCard;
 

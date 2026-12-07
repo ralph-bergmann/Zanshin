@@ -53,7 +53,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
           <div className="row" style={{ alignItems: "flex-start", height: 74 }}>
             <Tooltip open label="Fetch" shortcut="⇧⌘F" cmd="jj git fetch"><IconButton icon="fetch" label="Fetch" badge={n} title="" onClick={() => setN(n ? 0 : 3)} /></Tooltip>
             <span style={{ width: 64 }}></span>
-            <Badge count={12} tone="neutral" /><Badge count={140} /><Badge count={true} />
+            <Badge count={12} tone="neutral" /><Badge count={140} /><Badge count={true} /><Badge count={1} tone="warn" /><Badge count={2} tone="error" />
           </div>
           <p className="p">Tooltips: label + shortcut (plain text), the jj command under it. 700ms rest, then instant while warm.</p>
         </div>

@@ -57,7 +57,9 @@
   --delay-skeleton:150ms;/* @kind other */     /* a skeleton shows only when loading takes longer than this */
   --delay-scroll-hide:800ms;/* @kind other */  /* the overlay scrollbar fades this long after scrolling stops */
   --dur-typeahead:600ms;/* @kind other */      /* letters typed within this window extend one typeahead match */
-  --dur-toast-hold:6500ms;/* @kind other */    /* success and warn toasts hide after this; hover pauses it; errors stay */
+  --dur-toast-hold:6500ms;/* @kind other */    /* every toast of one line goes after this; hover pauses it, focus in the toasts pauses them all */
+  --dur-toast-line:1500ms;/* @kind other */    /* … and stays this much longer per further line it shows */
+  --dur-toast-hold-max:15000ms;/* @kind other */ /* … but never longer than this */
   --dur-copied:1200ms;/* @kind other */        /* "Copied" stands in for Copy */
 
   /* ---- calm scrolling: while the graph scrolls, the floating chrome steps aside (traffic lights and minimap stay) ---- */

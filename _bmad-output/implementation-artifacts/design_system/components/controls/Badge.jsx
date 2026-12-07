@@ -1,6 +1,7 @@
 import React from "react";
 
-// Badge — a count on an icon button or a nav row (Fetch: incoming changes). tone accent = something to act on · neutral = just a count.
+// Badge — a count on an icon button or a nav row (Fetch: incoming changes). tone accent = something to act on · neutral = just a count
+// · warn / error = unseen messages on the bell (error: a failure is among them).
 // Appears scaling .6 → 1 with a fade; a new number rises 5px into place (--dur-toggle, glide); 0 hides it with the exit. true = a dot.
 export function Badge({ count, max = 99, tone = "accent", label, className = "" }) {
   const show = count != null && count !== false && count !== 0;
@@ -19,7 +20,7 @@ export function Badge({ count, max = 99, tone = "accent", label, className = "" 
   const dot = v === true;
   const txt = dot ? "" : typeof v === "number" && v > max ? max + "+" : String(v);
   return (
-    <span className={["zs-badge", tone === "neutral" && "zs-badge--neutral", dot && "is-dot", closing && "is-closing", className].filter(Boolean).join(" ")} aria-label={label} aria-hidden={label ? undefined : true}>
+    <span className={["zs-badge", tone !== "accent" && "zs-badge--" + tone, dot && "is-dot", closing && "is-closing", className].filter(Boolean).join(" ")} aria-label={label} aria-hidden={label ? undefined : true}>
       {!dot && <span key={txt} className="zs-badge-n">{txt}</span>}
     </span>
   );

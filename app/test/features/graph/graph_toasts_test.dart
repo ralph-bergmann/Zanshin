@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show AsyncValueSetter;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter/widgets.dart';
@@ -82,7 +85,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  /// The newest toast still showing, as its entry builds it (stacked and slot toasts show side by side).
+  /// The newest toast still showing, as its entry builds it.
   ZsToast? shown(WidgetTester tester) {
     final Finder view = find.byType(ShellToastView);
     final ShellToastEntry? current = toasts.current;
@@ -118,24 +121,6 @@ void main() {
     expect(boldMarks(shown(tester)!.message), 'Abandoned *ovk*nlmro');
     final TextSpan bold = leaves(tester).firstWhere((span) => span.text == 'ovk');
     expect(bold.style?.fontFamily, ZsType.monoFamily);
-  });
-
-  toastTest('dispose hides its own toast (its Undo names the disposed model), never a later one', (tester) async {
-    await run(tester, const GraphAbandon(<String>[_a]));
-    expect(toasts.current, isNotNull);
-    binding.dispose();
-    expect(toasts.current, isNull);
-
-    final other = ShellToastEntry(
-      tone: ZsToastTone.success,
-      build: (context, dismiss) => ZsToast(
-        message: const TextSpan(text: 'other'),
-        onDismiss: dismiss,
-      ),
-    );
-    toasts.show(other);
-    binding.dispose();
-    expect(toasts.current, same(other));
   });
 
   toastTest('a prefix longer than 8 shows in full; of an id the layout lacks nothing is bold', (tester) async {
@@ -524,9 +509,10 @@ void main() {
     expect(text(tester), 'Abandoned ovknlmro · Name and email not configured.');
     final TextSpan clause = leaves(tester).last;
     expect(clause.style?.color, ZsColors.night.warn);
-    // Story 11.30: a toast carrying jj warnings stays past the hold.
-    await tester.pump(const Duration(seconds: 20));
-    expect(toasts.current, isNotNull);
+    expect(toasts.badge, 0, reason: 'the toast still shows it');
+    await tester.pump(const Duration(seconds: 15));
+    expect(toasts.current, isNull, reason: 'it goes by itself');
+    expect(toasts.badge, 1, reason: "jj's warning counts until it is seen");
   });
 
   toastTest('a backwards bookmark move shows jj\'s warning in its toast, with Undo', (tester) async {
@@ -542,10 +528,10 @@ void main() {
     expect(buttons(tester), <String>['Undo']);
   });
 
-  toastTest('an older warned toast in the stack loses its Undo once a newer own operation exists', (tester) async {
+  toastTest('an older toast loses its Undo once a newer own operation exists', (tester) async {
     actions.warnings = const <ZanshinWarning>[_warning];
     await run(tester, const GraphAbandon(<String>[_a]));
-    final ShellToastEntry warned = toasts.stack.single;
+    final ShellToastEntry warned = toasts.shown.single;
     List<String> labels(ShellToastEntry entry) => <String>[
       for (final ZsToastAction action in entry.build(tester.element(find.byType(ShellToastView)), () {}).actions)
         action.label,
@@ -554,13 +540,29 @@ void main() {
 
     actions.warnings = const <ZanshinWarning>[];
     await run(tester, const GraphAbandon(<String>[_c]));
-    expect(toasts.stack, <ShellToastEntry>[warned], reason: 'it still shows');
+    expect(toasts.shown.first, warned, reason: 'it still shows');
     expect(labels(warned), isEmpty);
     expect(buttons(tester), <String>['Undo'], reason: 'the newer toast has it');
     expect(find.text('Undo'), findsOneWidget);
   });
 
-  toastTest('a warned push toast in the stack loses its Undo once the graph lands at a newer own operation', (
+  toastTest('the message of an undo loses its Redo once a newer own operation exists', (tester) async {
+    await run(tester, const GraphAbandon(<String>[_a]));
+    await tester.runAsync(() => model.undoLast());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final ShellToastEntry undid = toasts.messages.first.entry;
+    List<String> labels() => <String>[
+      for (final ZsToastAction action in undid.build(tester.element(find.byType(ShellToastView)), () {}).actions)
+        action.label,
+    ];
+    expect(labels(), <String>['Redo']);
+
+    await run(tester, const GraphAbandon(<String>[_c]));
+    expect(labels(), isEmpty);
+  });
+
+  toastTest('a push toast loses its Undo once the graph lands at a newer own operation', (
     tester,
   ) async {
     final remotes = FakeRemoteSync()
@@ -580,7 +582,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(toasts.stack, hasLength(1));
+    expect(toasts.shown, hasLength(1));
     expect(find.bySemanticsIdentifier('sync-toast-undo'), findsOneWidget);
 
     source.respond = (_) => _layout(operationId: 'op1');
@@ -594,7 +596,7 @@ void main() {
     sync.dispose();
   });
 
-  toastTest('a second stale failure replaces the first in the stack', (tester) async {
+  toastTest('a second stale failure replaces the first', (tester) async {
     source.update = () async => throw const ZanshinFfiException('jj.io_error', 'disk full');
     await tester.runAsync(model.updateStale);
     await tester.pump();
@@ -604,29 +606,92 @@ void main() {
     await tester.runAsync(model.updateStale);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(toasts.stack, hasLength(1));
+    expect(toasts.shown, hasLength(1));
     expect(toasts.shows(first), isFalse);
     expect(text(tester), 'Updating the working copy failed — still full');
   });
 
-  toastTest('a disposed binding hides every toast of its that still shows', (tester) async {
-    actions.warnings = const <ZanshinWarning>[_warning];
+  toastTest('a kept message names its changes once the model is gone, which keeps no graph', (tester) async {
     await run(tester, const GraphAbandon(<String>[_a]));
-    await run(tester, const GraphAbandon(<String>[_c]));
-    expect(toasts.stack, hasLength(2));
-    binding.dispose();
-    expect(toasts.stack, isEmpty, reason: 'their Undo would run on a disposed model');
-    binding = GraphToasts(model, toasts);
+    final BuildContext context = tester.element(find.byType(ShellToastView));
+    final disposed = GraphViewModel()..init(ScriptedGraphSource(respond: (_) => _layout()), actions: _Actions());
+    final other = ShellToasts();
+    final otherBinding = GraphToasts(disposed, other);
+    await tester.pump();
+    await tester.runAsync(() => disposed.run(const GraphAbandon(<String>[_a])));
+    expect(disposed.layout, isNotNull);
+    other.leave();
+    otherBinding.dispose();
+    disposed.dispose();
+    expect(disposed.layout, isNull);
+    final InlineSpan message = other.messages.single.entry.build(context, () {}).message;
+    expect(message.toPlainText(), 'Abandoned ovknlmro');
+    expect(boldMarks(message), 'Abandoned *ovk*nlmro');
+    other.dispose();
   });
 
-  toastTest('Story 11.30: a success without warnings leaves after the hold; a warn-only toast stays', (tester) async {
+  toastTest('a verb, a refused commit and an update-stale that end after the project was left join its list', (
+    tester,
+  ) async {
+    final BuildContext context = tester.element(find.byType(BackdropGroup));
+    Future<String> late(AsyncValueSetter<GraphViewModel> call, {ZanshinFfiException? refuse}) async {
+      final gate = Completer<void>();
+      final source = ScriptedGraphSource(respond: (_) => _layout())
+        ..update = () async {
+          await gate.future;
+          throw const ZanshinFfiException('jj.io_error', 'disk full');
+        };
+      final left = GraphViewModel()
+        ..init(
+          source,
+          actions: _Actions()
+            ..gate = gate
+            ..refuse = refuse,
+        );
+      final kept = ShellToasts();
+      final leftBinding = GraphToasts(left, kept);
+      await tester.pump();
+      left.select(_a);
+      final Future<void> ended = call(left);
+      await tester.pump();
+      kept.leave();
+      leftBinding.dispose();
+      left.dispose();
+      // The project is open again before the verb ends: its new objects own the toasts now.
+      kept.enter();
+      gate.complete();
+      await tester.runAsync(() => ended);
+      expect(kept.current, isNull);
+      final ShellMessage message = kept.messages.single;
+      expect(message.live, isFalse, reason: 'its actions would run on the disposed model');
+      final String said = message.entry.build(context, () {}).message.toPlainText();
+      kept.dispose();
+      return said;
+    }
+
+    expect(await late((model) => model.run(const GraphAbandon(<String>[_a]))), 'Abandoned ovknlmro');
+    expect(
+      await late(
+        (model) => model.run(const GraphCommit(_a, message: <String>['x'])),
+        refuse: const ZanshinFfiException('jj.invalid_input', 'No such path'),
+      ),
+      'No such path',
+      reason: 'the composer that would show it is gone',
+    );
+    expect(await late((model) => model.updateStale()), 'Updating the working copy failed — disk full');
+  });
+
+  toastTest('a success without warnings never counts; a warning-only toast does once it went', (tester) async {
     await run(tester, const GraphAbandon(<String>[_a]));
     await tester.pump(const Duration(milliseconds: 6600));
     expect(toasts.current, isNull);
+    expect(toasts.badge, 0);
     actions.warnings = const <ZanshinWarning>[_warning];
     await run(tester, const GraphEdit(_b));
-    await tester.pump(const Duration(seconds: 20));
-    expect(toasts.current, isNotNull);
+    await tester.pump(const Duration(seconds: 15));
+    expect(toasts.current, isNull);
+    expect(toasts.badge, 1);
+    expect(toasts.badgeTone, ZsBadgeTone.warn);
   });
 
   toastTest('Undo calls undoLast once: "Undid jj …" with Redo follows; its Redo calls redoLast once', (tester) async {
@@ -863,7 +928,7 @@ void main() {
     expect(text(tester), "Revision `0803bb67` doesn't exist");
   });
 
-  toastTest('a refusal: the warn tone with jj’s message, no Undo, gone after 6.5 s; a stale one shows none', (
+  toastTest('a refusal: the warn tone with jj’s message, no Undo, gone by itself, uncounted; a stale one shows none', (
     tester,
   ) async {
     actions.refuse = immutableError();
@@ -874,8 +939,9 @@ void main() {
     expect(text(tester), _immutableText);
     expect(shown(tester)!.maxLines, 12);
     expect(buttons(tester), isEmpty);
-    await tester.pump(const Duration(milliseconds: 6400));
+    await tester.pump(const Duration(seconds: 16));
     expect(toasts.current, isNull);
+    expect(toasts.badge, 0);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -962,7 +1028,9 @@ void main() {
     expect(model.lastStaleRecovery, isNotNull);
     expect(model.staleUpdateError, isNotNull);
     binding.dispose();
-    toasts.dismiss();
+    toasts
+      ..leave()
+      ..enter();
     binding = GraphToasts(model, toasts);
 
     model.select(_b);
@@ -970,7 +1038,7 @@ void main() {
     expect(toasts.current, isNull);
   });
 
-  toastTest("stale recovery: jj's sentences, never Undo; a failure stays with Retry", (tester) async {
+  toastTest("stale recovery: jj's sentences, never Undo; a failure has Retry", (tester) async {
     StaleRecovery recovery(StaleRecoveryOutcome outcome) => StaleRecovery(
       outcome: outcome,
       commitId: outcome == StaleRecoveryOutcome.notStale ? null : 'abcdef0123456789',
@@ -994,9 +1062,11 @@ void main() {
     await update(StaleRecoveryOutcome.recovered);
     expect(text(tester), 'Created and checked out recovery commit abcdef012345 · Name and email not configured.');
     expect(buttons(tester), isEmpty);
-    // Story 11.30: the recovered toast carries jj's warning, so it stays past the hold.
-    await tester.pump(const Duration(seconds: 20));
-    expect(text(tester), 'Created and checked out recovery commit abcdef012345 · Name and email not configured.');
+    expect(toasts.shown.map((entry) => entry.warned), <bool>[
+      false,
+      false,
+      true,
+    ], reason: 'only the last has a warning');
 
     source.update = () async => throw const ZanshinFfiException('jj.io_error', 'disk full');
     await tester.runAsync(model.updateStale);
@@ -1007,8 +1077,6 @@ void main() {
     expect(buttons(tester), <String>['Retry']);
     expect(shown(tester)!.actions.single.tooltip, 'Brings the files on disk up to date with the repository’s @.');
     expect(shown(tester)!.actions.single.cmd, 'jj workspace update-stale');
-    await tester.pump(const Duration(seconds: 20));
-    expect(toasts.current, isNotNull, reason: 'an error stays');
 
     final int before = source.updates;
     await tester.tap(find.text('Retry'));
@@ -1298,6 +1366,9 @@ class _Actions implements GraphActions {
   final ran = <GraphAction>[];
   var head = 'op0';
   ZanshinFfiException? refuse;
+
+  /// While set, a run waits for it.
+  Completer<void>? gate;
   var noOp = false;
   var born = const <String>[];
   var abandoned = const <String>[];
@@ -1325,6 +1396,9 @@ class _Actions implements GraphActions {
   @override
   Future<MutationResult> run(GraphAction action) async {
     ran.add(action);
+    if (gate case final Completer<void> held) {
+      await held.future;
+    }
     if (refuse case final error?) {
       throw error;
     }

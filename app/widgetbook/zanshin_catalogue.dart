@@ -16,6 +16,7 @@ import 'folders/controls.dart';
 import 'folders/graph.dart';
 import 'folders/icons.dart';
 import 'folders/materials.dart';
+import 'folders/notifications.dart';
 import 'folders/projects.dart';
 import 'folders/shell.dart';
 import 'folders/sync.dart';
@@ -24,8 +25,8 @@ import 'folders/windows.dart';
 
 final _log = Logger('zanshin.catalogue');
 
-/// The catalogue's tree: Controls, Materials, Shell (Story 11.3), Projects (Story 11.5), Bookmarks (Story 10.14), Sync
-/// (Story 11.8), Undo Timeline (Story 11.9), Windows, Icons and Graph (Story 10.1).
+/// The catalogue's tree: Controls, Materials, Shell, Projects, Bookmarks, Sync, Undo Timeline, Notifications, Windows,
+/// Icons and Graph.
 final catalogueDirectories = <WidgetbookNode>[
   controlsFolder,
   materialsFolder,
@@ -34,6 +35,7 @@ final catalogueDirectories = <WidgetbookNode>[
   bookmarksFolder,
   syncFolder,
   undoTimelineFolder,
+  notificationsFolder,
   windowsFolder,
   iconsFolder,
   graphFolder,

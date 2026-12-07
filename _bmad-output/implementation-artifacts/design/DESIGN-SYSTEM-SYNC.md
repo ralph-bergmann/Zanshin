@@ -423,6 +423,8 @@ Ralph doubted that a user understands when a toast goes by itself and when it mu
 - **The list** — every message, newest first, unseen ones in semibold; more than two lines fold behind "Show all". Retry works from the list too, and Undo while its operation is still the current one. "Clear" empties it. It is kept until Zanshin quits.
 → Design system: waits for Story 14.54 — the `bell` glyph (`Icon`), the bell with its badge and the list, `Toast.prompt.md` (Timing, The stack), the comment at `--dur-toast-hold` and tokens for the added time per line and the longest hold, the UI kit's chrome, the readme.
 
+- 2026-12-07 (Story 14.54) — Ralph renames the button under a folded message: "Show more", not "Show all"; open it stays "Show less". In a list, "all" reads as all messages, and the inspector's clamped description already says "Show more". The app, the DS `Notifications` component and `notifications-study.jsx` follow. With this story the app and the DS files in the repo follow #43; publishing the design system to claude.ai is open.
+
 ### #44 · 2026-12-06 · A change id looks the same everywhere, with `/n` when it is divergent or hidden
 Ralph asked whether the app shows jj's `/0`, `/1` and was surprised that it depends on the place. jj has one template for all of its output, `format_short_change_id_with_change_offset` (`cli/src/config/templates.toml` @ v0.48.0). Ralph's rule: **wherever a change id shows, its unique prefix is bold, and a divergent or hidden change has its `/n`.** Until now `/n` showed only on cards, in the peek and in the stack popover.
 - **`/n` is bold like the prefix** (Claude's proposal, as jj prints it): prefix and offset are what you type, `k/2`.

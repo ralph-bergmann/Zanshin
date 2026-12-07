@@ -184,18 +184,6 @@ abstract class ZsLocalizations {
   /// **'Dismiss'**
   String get toastDismiss;
 
-  /// Pill above the stacked toasts while more stay than show: how many are hidden. Shows them all.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, other{{count} more}}'**
-  String toastMore(int count);
-
-  /// Pill above two or more stacked toasts: closes every toast that stays.
-  ///
-  /// In en, this message translates to:
-  /// **'Dismiss all'**
-  String get toastDismissAll;
-
   /// VoiceOver value of a panel resize edge: the panel width in points.
   ///
   /// In en, this message translates to:

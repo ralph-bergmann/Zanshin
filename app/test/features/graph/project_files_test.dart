@@ -200,14 +200,14 @@ void main() {
       expect(toasts.current?.tone, ZsToastTone.error);
     });
 
-    test('a failed start carries a kind, so a second one replaces the first in the stack', () async {
+    test('a failed start carries a kind, so a second one replaces the first', () async {
       final ProjectFiles project = files();
       fail = const ProcessException('/usr/bin/open', <String>[], 'denied');
       await project.reveal('src');
       final ShellToastEntry first = toasts.current!;
       expect(first.kind, isNotNull);
       await project.reveal('src');
-      expect(toasts.stack, hasLength(1), reason: 'the second failed start replaced the first');
+      expect(toasts.shown, hasLength(1), reason: 'the second failed start replaced the first');
       expect(toasts.shows(first), isFalse);
     });
 

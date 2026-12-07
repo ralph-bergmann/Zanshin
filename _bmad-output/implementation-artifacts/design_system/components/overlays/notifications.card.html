@@ -1,0 +1,59 @@
+<!-- @dsCard group="Components" viewport="1100x1062" name="Notifications — the bell and its list" subtitle="The bell bottom left with its badge, its hover callout and the list that keeps every message; Night and Paper" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<link rel="stylesheet" href="../../styles.css"/>
+<style>
+body{margin:0}
+.t{padding:20px 24px;background:var(--canvas);color:var(--text);font-family:var(--font-sans)}
+.g{display:grid;grid-template-columns:52px 320px 300px 260px;gap:24px;align-items:end}
+.s{display:flex;flex-direction:column;gap:12px}
+.lbl{font:var(--type-caps);letter-spacing:var(--tracking-caps);text-transform:uppercase;color:var(--text-dim)}
+.hd{display:flex;align-items:center;gap:8px;padding:14px 12px 12px 16px;font-size:13px;font-weight:600}
+.hd>.zs-icon{color:var(--text-muted)}
+.hd>span{flex:1}
+.p{margin:14px 0 0;font-size:12px;line-height:1.55;color:var(--text-muted)}
+.zs-callout{animation:none}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js"></script>
+<script type="text/babel">
+(() => {
+  const { Notifications, Island, IconButton, Icon, Callout, ChangeId } = window.ZanshinDesignSystem_a33847;
+  const messages = [
+    { id: 5, tone: "error", text: "Fetch failed — origin is unreachable", when: "2 min ago", times: 3, isNew: true, actions: [{ label: "Retry", title: "jj git fetch" }] },
+    { id: 4, text: <>Committed <ChangeId id="qkynoyuu" length={8} /> · “fix the peek position”</>, when: "5 min ago", isNew: true, actions: [{ label: "Undo", title: "jj undo" }] },
+    { id: 3, tone: "warn", text: "Pushed 3 bookmarks to origin · Skipped signing 6 immutable commits · Bookmark feat/onboarding is already up to date on upstream", when: "14 min ago" },
+    { id: 2, tone: "warn", text: <>Can’t move <ChangeId id="ovknlmro" length={8} /> onto its own descendant</>, when: "1 h ago" },
+    { id: 1, text: "Fetched from origin", when: "1 h ago" },
+  ];
+  const Bell = ({ active, ...badge }) => <Island shape="rail"><IconButton icon="bell" label="Notifications" size="lg" active={active} {...badge} /></Island>;
+  const Panel = ({ list }) => (
+    <Island shape="panel">
+      <div className="hd"><Icon name="bell" size="lg" /><span>Notifications</span>{list.length > 0 && <button type="button" className="zs-notif-clear">Clear</button>}<IconButton icon="close" iconSize="sm" size="sm" label="Close" /></div>
+      <Notifications messages={list} />
+      {!list.length && <div style={{ height: 10 }}></div>}
+    </Island>
+  );
+  const Theme = ({ theme }) => (
+    <div className="t" data-theme={theme}>
+      <div className="g">
+        <div className="s"><Bell /><Bell badge={1} badgeTone="warn" /><Bell active /><Bell badge={2} badgeTone="error" /></div>
+        <div className="s"><span className="lbl">Hover</span><Callout className="is-corner" icon="bell" title="Notifications" count={5}><Notifications messages={messages} limit={3} /></Callout></div>
+        <div className="s"><span className="lbl">Pinned</span><Panel list={messages} /></div>
+        <div className="s"><span className="lbl">Without a message</span><Panel list={[]} /></div>
+      </div>
+      <p className="p">Every toast goes by itself; the bell keeps what it said until Zanshin quits. The badge counts unseen jj warnings and failures once their toast is gone, amber, or red with a failure among them. From the top: no badge, a warning, the list pinned, a failure.</p>
+    </div>
+  );
+  ReactDOM.createRoot(document.getElementById("root")).render(<><Theme theme="night" /><Theme theme="paper" /></>);
+})();
+</script>
+</body>
+</html>

@@ -276,6 +276,27 @@
   "panelClose": "Close",
   "@panelClose": {"description": "Button that closes the pinned panel."},
 
+  "notificationsTitle": "Notifications",
+  "@notificationsTitle": {"description": "The bell bottom left, its callout's and its list's title: every message since the app started."},
+  "notificationsClear": "Clear",
+  "@notificationsClear": {"description": "Notifications list: button that empties it."},
+  "notificationsShowMore": "Show more",
+  "@notificationsShowMore": {"description": "Notifications list: button that shows every line of a message folded to two."},
+  "notificationsShowLess": "Show less",
+  "@notificationsShowLess": {"description": "Notifications list: button that folds a message to two lines again."},
+  "notificationsTimes": "Happened {count} times",
+  "@notificationsTimes": {
+    "description": "Notifications list, after a message's time: how often the same failure was reported since the list was last cleared. Shown from 2.",
+    "placeholders": {"count": {"type": "int", "example": "2"}}
+  },
+  "notificationsMore": "+{count} more",
+  "@notificationsMore": {
+    "description": "Notifications callout: how many messages it leaves out; a click pins the list.",
+    "placeholders": {"count": {"type": "int", "example": "4"}}
+  },
+  "notificationsEmpty": "No messages yet. Everything that shows at the bottom is kept here until you quit Zanshin.",
+  "@notificationsEmpty": {"description": "Notifications list without a message."},
+
   "graphLoadFailed": "The graph could not be loaded",
   "@graphLoadFailed": {"description": "Title of the error card when the commit graph failed to load; also why actions are disabled meanwhile."},
   "graphSettingBroken": "A setting in your jj config is broken",

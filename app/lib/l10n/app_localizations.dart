@@ -694,6 +694,48 @@ abstract class AppLocalizations {
   /// **'Close'**
   String get panelClose;
 
+  /// The bell bottom left, its callout's and its list's title: every message since the app started.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notificationsTitle;
+
+  /// Notifications list: button that empties it.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get notificationsClear;
+
+  /// Notifications list: button that shows every line of a message folded to two.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get notificationsShowMore;
+
+  /// Notifications list: button that folds a message to two lines again.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get notificationsShowLess;
+
+  /// Notifications list, after a message's time: how often the same failure was reported since the list was last cleared. Shown from 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Happened {count} times'**
+  String notificationsTimes(int count);
+
+  /// Notifications callout: how many messages it leaves out; a click pins the list.
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} more'**
+  String notificationsMore(int count);
+
+  /// Notifications list without a message.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet. Everything that shows at the bottom is kept here until you quit Zanshin.'**
+  String get notificationsEmpty;
+
   /// Title of the error card when the commit graph failed to load; also why actions are disabled meanwhile.
   ///
   /// In en, this message translates to:

@@ -11,7 +11,6 @@ part of 'project_graph_host.dart';
 // ignore_for_file: type=lint, type=warning
 abstract class ProjectGraphHostFactory {
   ProjectGraphHost create({
-    required ShellToasts toasts,
     required ProjectGraphSlotsBuilder builder,
     Key? key,
   });

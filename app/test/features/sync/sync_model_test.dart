@@ -62,8 +62,19 @@ class _Rig {
   /// The runs inside the syncing dot.
   var syncs = 0;
 
-  void dispose() {
+  var _left = false;
+
+  /// The project is left: its toasts and the model go as its scope takes them, the messages stay.
+  void leave() {
+    _left = true;
+    toasts.leave();
     model.dispose();
+  }
+
+  void dispose() {
+    if (!_left) {
+      model.dispose();
+    }
     graph.dispose();
     toasts.dispose();
     setting.dispose();
@@ -124,7 +135,7 @@ void main() {
       expect(await _toastText(tester, rig.toasts), 'Nothing changed.');
     });
 
-    _rigTest('Story 11.30: a fetched toast with jj\'s warning stays; one without keeps the hold', (tester) async {
+    _rigTest("a fetched toast with jj's warning counts in the badge; one without does not", (tester) async {
       final rig = _Rig();
       await tester.pump();
       rig.sync.fetchAnswer = () => fetchResult(
@@ -135,12 +146,12 @@ void main() {
       );
       await rig.model.fetch();
       expect(rig.toasts.current?.tone, ZsToastTone.warn);
-      expect(rig.toasts.current?.stays, isTrue);
+      expect(rig.toasts.current?.warned, isTrue);
 
       final quiet = _Rig();
       await tester.pump();
       await quiet.model.fetch();
-      expect(quiet.toasts.current?.stays, isFalse);
+      expect(quiet.toasts.current?.warned, isFalse);
     });
 
     _rigTest("a fetched toast paints every line of jj's conflict list, the list in mono", (tester) async {
@@ -198,6 +209,32 @@ void main() {
       expect(rig.sync.log.where((call) => call == 'fetch'), hasLength(2));
       final int? badgeAfterRetry = rig.model.badge;
       expect(badgeAfterRetry, isNull, reason: 'a successful fetch clears the badge');
+    });
+
+    _rigTest('a failure offers Retry only while a fetch can run', (tester) async {
+      final rig = _Rig();
+      await tester.pump();
+      rig.sync.fetchAnswer = () => throw const ZanshinFfiException('jj.network_error', 'Could not resolve host');
+      await rig.model.fetch();
+      final ShellToastEntry failure = rig.toasts.current!;
+      await tester.pumpWidget(
+        shellHost(
+          ListenableBuilder(listenable: failure.listenable!, builder: (context, _) => failure.build(context, () {})),
+        ),
+      );
+      final Finder retry = find.bySemanticsIdentifier('sync-toast-retry');
+      expect(retry, findsOneWidget);
+
+      rig.sync.pushGate = Completer<void>();
+      final Future<bool> push = rig.model.pushNow(
+        const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']),
+      );
+      await tester.pump();
+      expect(retry, findsNothing, reason: 'a push runs: Retry would do nothing');
+      rig.sync.pushGate!.complete();
+      await push;
+      await tester.pump();
+      expect(retry, findsOneWidget);
     });
 
     _rigTest("a failure with hints shows jj's text, then each hint, and keeps Retry", (tester) async {
@@ -409,7 +446,7 @@ void main() {
       expect(await _toastText(tester, rig.toasts), 'Up to date');
     });
 
-    _rigTest('a failed read carries a kind, so a second one replaces the first in the stack', (tester) async {
+    _rigTest('a failed read carries a kind, so a second one replaces the first', (tester) async {
       final rig = _Rig(refresh: () async => false);
       final source = ScriptedGraphSource(respond: bookmarkLayout);
       rig.graph.init(source);
@@ -419,7 +456,7 @@ void main() {
       final ShellToastEntry first = rig.toasts.current!;
       expect(first.kind, isNotNull);
       await rig.model.reload();
-      expect(rig.toasts.stack, hasLength(1), reason: 'the second failed read replaced the first');
+      expect(rig.toasts.shown, hasLength(1), reason: 'the second failed read replaced the first');
       expect(rig.toasts.shows(first), isFalse);
     });
 
@@ -867,7 +904,7 @@ void main() {
       expect(await _toastText(tester, rig.toasts), 'Pushed main to origin', reason: 'the text stays');
     });
 
-    _rigTest('a failed fetch carries a kind, so a second one replaces the first in the stack', (tester) async {
+    _rigTest('a failed fetch carries a kind, so a second one replaces the first', (tester) async {
       final rig = _Rig();
       await tester.pump();
       rig.sync.fetchAnswer = () => throw const ZanshinFfiException('jj.network_error', 'Could not resolve host');
@@ -875,11 +912,11 @@ void main() {
       final ShellToastEntry first = rig.toasts.current!;
       expect(first.kind, isNotNull);
       await rig.model.fetch();
-      expect(rig.toasts.stack, hasLength(1), reason: 'the second failed fetch replaced the first');
+      expect(rig.toasts.shown, hasLength(1), reason: 'the second failed fetch replaced the first');
       expect(rig.toasts.shows(first), isFalse);
     });
 
-    _rigTest('Story 11.30: a pushed toast with jj\'s warning stays; one without keeps the hold', (tester) async {
+    _rigTest("a pushed toast with jj's warning counts in the badge; one without does not", (tester) async {
       final rig = _Rig();
       await push(
         tester,
@@ -897,7 +934,7 @@ void main() {
         ),
       );
       expect(rig.toasts.current?.tone, ZsToastTone.warn);
-      expect(rig.toasts.current?.stays, isTrue);
+      expect(rig.toasts.current?.warned, isTrue);
 
       final quiet = _Rig();
       await push(
@@ -907,7 +944,7 @@ void main() {
           'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
         }),
       );
-      expect(quiet.toasts.current?.stays, isFalse);
+      expect(quiet.toasts.current?.warned, isFalse);
     });
 
     _rigTest('a pushed toast paints every line of a jj warning of several lines, in mono', (tester) async {
@@ -1085,7 +1122,7 @@ void main() {
         expect(await _toastText(tester, rig.toasts), 'The push failed: Could not resolve host');
       });
 
-      _rigTest('a failed push carries a kind, so a second one replaces the first in the stack', (tester) async {
+      _rigTest('a failed push carries a kind, so a second one replaces the first', (tester) async {
         final rig = _Rig();
         await tester.pump();
         rig.sync.pushAnswer = (_) => pushResult(
@@ -1096,11 +1133,11 @@ void main() {
         final ShellToastEntry first = rig.toasts.current!;
         expect(first.kind, isNotNull);
         await rig.model.pushNow(request);
-        expect(rig.toasts.stack, hasLength(1), reason: 'the second failed push replaced the first');
+        expect(rig.toasts.shown, hasLength(1), reason: 'the second failed push replaced the first');
         expect(rig.toasts.shows(first), isFalse);
       });
 
-      _rigTest("two warned pushes both stay: a later push never removes an earlier one's jj warnings", (tester) async {
+      _rigTest("two warned pushes both show: a later push never removes an earlier one's jj warnings", (tester) async {
         final rig = _Rig();
         await tester.pump();
         rig.sync.pushAnswer = (_) => pushResult(
@@ -1113,25 +1150,9 @@ void main() {
         );
         await rig.model.pushNow(request);
         await rig.model.pushNow(request);
-        expect(rig.toasts.stack, hasLength(2));
-        expect(rig.toasts.stack.map((entry) => entry.kind), everyElement(isNull));
-      });
-
-      _rigTest('disposing the model hides every toast of its that still shows', (tester) async {
-        final rig = _Rig();
-        await tester.pump();
-        rig.sync.fetchAnswer = () => throw const ZanshinFfiException('jj.network_error', 'Could not resolve host');
-        rig.sync.pushAnswer = (_) => throw const ZanshinFfiException('jj.network_error', 'x');
-        await rig.model.fetch();
-        await rig.model.pushNow(request);
-        expect(rig.toasts.stack, hasLength(2));
-        _rigs.remove(rig);
-        rig.model.dispose();
-        expect(rig.toasts.stack, isEmpty, reason: 'their Retry or Undo would run on a disposed model');
-        rig.graph.dispose();
-        rig.toasts.dispose();
-        rig.setting.dispose();
-        rig.leaving.dispose();
+        expect(rig.toasts.shown, hasLength(2));
+        expect(rig.toasts.shown.map((entry) => entry.kind), everyElement(isNull));
+        expect(rig.toasts.messages, hasLength(2), reason: 'the list keeps both too');
       });
 
       _rigTest('a failure jj still recorded: false, and the pushed toast keeps its Undo', (tester) async {
@@ -1252,7 +1273,42 @@ void main() {
       await tester.pump();
       expect(fetched(), isTrue);
       expect(rig.sync.log, <String>['fetch', 'cancel fetch']);
-      expect(rig.toasts.current, isNull);
+      expect(rig.toasts.messages, isEmpty);
+    });
+
+    _rigTest('a fetch and a push that the cancel no longer stops join the list of the project they belong to', (
+      tester,
+    ) async {
+      const request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
+      for (final (String name, Future<void> Function(_Rig rig) call, ShellToastKind? kind)
+          in <(String, Future<void> Function(_Rig), ShellToastKind?)>[
+            ('fetch', (rig) => rig.model.fetch(), ShellToastKind.syncFetchFailed),
+            ('push', (rig) => rig.model.pushNow(request), null),
+          ]) {
+        final rig = _Rig();
+        await tester.pump();
+        rig.sync
+          ..cancelTooLate = true
+          ..fetchGate = Completer<void>()
+          ..fetchAnswer = (() => throw const ZanshinFfiException('jj.network_error', 'no route to host'))
+          ..pushGate = Completer<void>()
+          ..pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('feat')],
+          });
+        final ValueGetter<bool> ended = _ended(call(rig));
+        await tester.pump();
+        rig.leave();
+        // The project is open again before the call ends: its new objects own the toasts now.
+        rig.toasts.enter();
+        rig.sync.fetchGate!.complete();
+        rig.sync.pushGate!.complete();
+        await tester.pump();
+        expect(ended(), isTrue, reason: name);
+        final ShellMessage message = rig.toasts.messages.single;
+        expect(message.entry.kind, kind, reason: name);
+        expect(message.live, isFalse, reason: '$name: its actions would run on the disposed model');
+        expect(rig.toasts.current, isNull, reason: name);
+      }
     });
 
     _rigTest('cancels a running poll', (tester) async {
@@ -1282,7 +1338,7 @@ void main() {
       expect(ended(), isTrue);
       expect(await pushed, isFalse);
       expect(rig.sync.log, <String>[request.asPush.toString(), 'cancel ${request.asPush}']);
-      expect(rig.toasts.current, isNull);
+      expect(rig.toasts.messages, isEmpty);
     });
 
     _rigTest('a call that already ended is not cancelled', (tester) async {
@@ -1342,6 +1398,7 @@ void main() {
       await tester.pump();
       expect(pushed(), isTrue);
       expect(rig.sync.log, <String>[request.asPush.toString(), 'cancel ${request.asPush}']);
+      expect(rig.toasts.messages, isEmpty, reason: 'leaving stopped the fetch and the push: neither failed');
 
       rig.sync
         ..log.clear()

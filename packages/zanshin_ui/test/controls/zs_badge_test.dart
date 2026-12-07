@@ -39,6 +39,25 @@ void main() {
     expect(tester.widget<Text>(find.text('12')).style?.color, night.textMuted);
   });
 
+  for (final (ZsBadgeTone tone, Color fill) in <(ZsBadgeTone, Color)>[
+    (ZsBadgeTone.warn, night.warn),
+    (ZsBadgeTone.error, night.rem),
+  ]) {
+    testWidgets('${tone.name}: its colour with --fl-bg-solid figures, cut out, without an edge', (tester) async {
+      await tester.pumpWidget(_badge(2, tone: tone));
+      await tester.pump(ZsMotion.full.durPop);
+      final Finder badge = find.byType(ZsBadge);
+      expect(
+        badge,
+        paints
+          ..something(ringOf(color: night.flBgSolid))
+          ..something(rrectOf(color: fill)),
+      );
+      expect(badge, isNot(paints..something(ringOf(color: night.accentLine, inset: 1))));
+      expect(tester.widget<Text>(find.text('2')).style?.color, night.flBgSolid);
+    });
+  }
+
   testWidgets('above max it shows max+; true is an 8 px dot', (tester) async {
     await tester.pumpWidget(_badge(120));
     expect(find.text('99+'), findsOneWidget);
@@ -64,6 +83,15 @@ void main() {
     expect(three, findsOneWidget, reason: 'the last value stays for the exit');
     await tester.pump(ZsMotion.full.durExit);
     expect(three, findsNothing);
+  });
+
+  testWidgets('it keeps its tone while it leaves', (tester) async {
+    await tester.pumpWidget(_badge(3, tone: ZsBadgeTone.error));
+    await tester.pump(ZsMotion.full.durPop);
+    await tester.pumpWidget(_badge(0, tone: ZsBadgeTone.warn));
+    await tester.pump();
+    await tester.pump(ZsMotion.full.durExit ~/ 2);
+    expect(find.byType(ZsBadge), paints..something(rrectOf(color: night.rem)));
   });
 
   testWidgets('under reduce motion it only fades: no scale', (tester) async {

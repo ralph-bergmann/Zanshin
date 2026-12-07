@@ -102,7 +102,7 @@ function Row({ n, canUndo, onUndo, onRetry }) {
         <div className="ns-row-t"><Lines lines={long && !all ? n.lines.slice(0, 2) : n.lines} /></div>
         <div className="ns-row-f">
           <span>{n.when}{n.fixed ? " · worked on retry" : ""}</span>
-          {long && <button onClick={() => setAll(!all)}>{all ? "Show less" : "Show all"}</button>}
+          {long && <button onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</button>}
           {canUndo && <button onClick={onUndo}>Undo</button>}
           {n.retry && !n.fixed && <button onClick={onRetry}>Retry</button>}
         </div>

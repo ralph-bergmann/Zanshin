@@ -2,9 +2,9 @@ import React from "react";
 import { Icon } from "../brand/Icon.jsx";
 
 // Toast — every graph edit can be taken back. Glass pill at the bottom centre: what happened (ids in mono), Undo (jj undo), dismiss.
-// tone: success (default — past tense + Undo, 6.5s, neutral) · warn (refused, 6.5s; or done with jj warnings, stays) · error (failed — action
-// Retry, stays). warn and error take their colour as a tint and an edge (sync #35). Toasts that stay pile up in .zs-toasts, the newest
-// lowest; success and refusals keep one slot below it (replaced → the old fades in place, the new rises in). closing → slides down and fades.
+// tone: success (default — past tense + Undo, neutral) · warn (refused, or done with jj warnings) · error (failed — action Retry). warn and
+// error take their colour as a tint and an edge (sync #35). Every toast goes by itself: 6.5s, 1.5s more per further line, at most 15s; the
+// newest three show in .zs-toasts, the newest lowest (sync #43). replaced → the old fades in place, the new rises in. closing → slides down and fades.
 // multiline → a report of several lines: the pill grows with them.
 export function Toast({ children, tone = "success", multiline = false, onUndo, undoLabel = "Undo", action, onClose, closing = false, replaced = false, className = "", style }) {
   const icon = tone === "warn" ? "conflict" : tone === "error" ? "alert" : null;

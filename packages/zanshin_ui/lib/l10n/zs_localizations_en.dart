@@ -62,19 +62,6 @@ class ZsLocalizationsEn extends ZsLocalizations {
   String get toastDismiss => 'Dismiss';
 
   @override
-  String toastMore(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count more',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get toastDismissAll => 'Dismiss all';
-
-  @override
   String resizePoints(double number) {
     final intl.NumberFormat numberNumberFormat = intl.NumberFormat.decimalPattern(localeName);
     final String numberString = numberNumberFormat.format(number);

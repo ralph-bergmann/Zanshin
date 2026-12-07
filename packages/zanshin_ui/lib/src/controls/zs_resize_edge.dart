@@ -40,7 +40,7 @@ import 'zs_lerp_builder.dart';
 /// [onDragEnd] bracket the drag, and [onChangeEnd] runs once on release when the drag ran [onChanged], also back at
 /// its start (a host that stores the widths [onChanged] reports saves what it stored). A double-click resets
 /// to [defaultValue] itself (not clamped to [max]: the host limits what shows, the default is what is remembered) on
-/// `--dur-expand` (a jump under reduce motion, DS tokens/motion.css:70) on `--ease-glide` (Claude's proposal for the
+/// `--dur-expand` (a jump under reduce motion, DS tokens/motion.css:72) on `--ease-glide` (Claude's proposal for the
 /// curve: the DS names none, and glide is its curve for what resizes).
 ///
 /// **Keys** (a Tab stop, the ring outside the strip): ← → by 10 (⇧ 50) — on the right side → widens, on the left

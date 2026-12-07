@@ -1,0 +1,27 @@
+import * as React from "react";
+
+/** The bell's list: every message a toast showed, newest first, kept until Zanshin quits. The body of the pinned panel, and with `limit` of the bell's hover callout. States: filled · new (semibold) · folded (more than two lines) / unfolded · repeated ("Happened 3 times") · row hover --fl-hover · empty. */
+export interface NotificationsProps {
+  /** newest first */
+  messages?: NotificationMessage[];
+  /** the callout: only the newest ones, then "+N more" */
+  limit?: number;
+  /** "+N more": pin the list */
+  onMore?: () => void;
+}
+export interface NotificationMessage {
+  id: string | number;
+  /** the toast's tone: check in --text-dim · conflict in --warn · alert in --rem */
+  tone?: "success" | "warn" | "error";
+  /** the toast's text, line breaks kept */
+  text: React.ReactNode;
+  /** "just now", "12 min ago"; a repeated message's is the last time */
+  when: string;
+  /** how often the same failure came; shown from 2 */
+  times?: number;
+  /** not seen before the list opened */
+  isNew?: boolean;
+  /** the toast's buttons while they still work: Retry, Undo of the current operation */
+  actions?: { label: string; onClick?: () => void; title?: string }[];
+}
+export declare function Notifications(props: NotificationsProps): JSX.Element;

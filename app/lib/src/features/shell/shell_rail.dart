@@ -13,9 +13,16 @@ import 'shell_controller.dart';
 /// Each button is a Tab stop with its ring inside; it shows no tooltip — its hover preview takes that place — and
 /// reports its pin as its toggled state; its identifier is `rail-<id>`. Hovering a button drives the controller's
 /// hover intent; a click, ↩ or Space toggles the pin. VoiceOver reads the rail as the group "Panels".
+///
+/// [ShellRail.corner] is the island of the item in the window's bottom left corner: one such button, outside that group.
 class ShellRail extends StatelessWidget {
   /// The rail of [items].
-  const ShellRail({required this.controller, required this.items, super.key});
+  const ShellRail({required this.controller, required this.items, super.key}) : _corner = false;
+
+  /// The corner island of [item].
+  ShellRail.corner({required this.controller, required ShellRailItem item, super.key})
+    : items = <ShellRailItem>[item],
+      _corner = true;
 
   /// The rail island's padding (DS components/surfaces/surfaces.css:5, `padding:5px`).
   static const double _padding = 5;
@@ -25,11 +32,12 @@ class ShellRail extends StatelessWidget {
   // WHY: a lookup read by other libraries (the shell places the rail's preview by it).
   // ignore: extra_lints/prefer_widget_private_members
   static double buttonCentre(ZsMetrics metrics, int index) =>
-      metrics.chromeTop +
-      ZsSurface.borderWidth +
-      _padding +
-      index * (metrics.chromeRailBtn + ZsIslandShape.rail.gap) +
-      metrics.chromeRailBtn / 2;
+      metrics.chromeTop + cornerCentre(metrics) + index * (metrics.chromeRailBtn + ZsIslandShape.rail.gap);
+
+  /// How far the corner button's centre is from its island's bottom edge: the border, the padding and half a button.
+  // WHY: a lookup read by other libraries (the shell points the corner's preview at it).
+  // ignore: extra_lints/prefer_widget_private_members
+  static double cornerCentre(ZsMetrics metrics) => ZsSurface.borderWidth + _padding + metrics.chromeRailBtn / 2;
 
   /// The shell's controller.
   final ShellController controller;
@@ -37,12 +45,11 @@ class ShellRail extends StatelessWidget {
   /// The items, top to bottom.
   final List<ShellRailItem> items;
 
+  final bool _corner;
+
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    explicitChildNodes: true,
-    label: context.l10n.railLabel,
-    child: ZsIsland(
+  Widget build(BuildContext context) {
+    final island = ZsIsland(
       shape: ZsIslandShape.rail,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -58,12 +65,17 @@ class ShellRail extends StatelessWidget {
                 size: ZsIconButtonSize.lg,
                 tooltip: false,
                 active: controller.pinnedId == item.id,
+                badge: item.badge,
+                badgeTone: item.badgeTone,
                 identifier: 'rail-${item.id}',
                 onPressed: () => controller.activate(item.id),
               ),
             ),
         ],
       ),
-    ),
-  );
+    );
+    return _corner
+        ? island
+        : Semantics(container: true, explicitChildNodes: true, label: context.l10n.railLabel, child: island);
+  }
 }

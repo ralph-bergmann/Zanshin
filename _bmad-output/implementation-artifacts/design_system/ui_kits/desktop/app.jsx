@@ -105,6 +105,22 @@ function ZKToastText({ text }) {
   return <>{text.map((s, i) => typeof s === "string" ? <React.Fragment key={i}>{s}</React.Fragment> : s.id ? <ChangeId key={i} id={s.id} length={8}/> : <code key={i}>{s.mono}</code>)}</>;
 }
 
+// one toast with its own time: it goes after --dur-toast-hold (the kit's toasts have one line); the pointer or focus on it pauses the time
+function ZKToast({ onGone, ...toast }) {
+  const el = React.useRef(null), t = React.useRef(0), left = React.useRef(window.zkMs("--dur-toast-hold", 6500)), since = React.useRef(0), gone = React.useRef(onGone);
+  gone.current = onGone;
+  const run = () => { if (t.current || el.current.matches(":hover,:focus-within")) return; since.current = Date.now(); t.current = setTimeout(() => gone.current(), left.current); };
+  const pause = () => { if (!t.current) return; clearTimeout(t.current); t.current = 0; left.current -= Date.now() - since.current; };
+  React.useEffect(() => { run(); return pause; }, []);
+  return <div ref={el} onMouseEnter={pause} onMouseLeave={run} onFocus={pause} onBlur={() => setTimeout(() => el.current && run())}><Toast {...toast}/></div>;
+}
+// what the bell holds when the kit opens: a failure, a warning and a success of earlier
+const ZK_MSGS = [
+  { n: -1, tone: "error", text: ["Fetch failed — origin is unreachable"], when: "12 min ago", isNew: true },
+  { n: -2, tone: "warn", text: ["Pushed 3 bookmarks to origin · Skipped signing 6 immutable commits · Bookmark main is already up to date on upstream"], when: "1 h ago", isNew: true },
+  { n: -3, text: ["Fetched from origin"], when: "1 h ago" },
+];
+
 function ZKApp() {
   const D = window.ZK_DATA;
   const URLQ = new URLSearchParams(location.search);
@@ -122,7 +138,10 @@ function ZKApp() {
   // the macOS choice (System Settings › Appearance › Color) — the kit simulates it with ?accent=blue|purple|pink|red|orange|yellow|green|graphite (default: Multicolour)
   const SYS_ACCENT = URLQ.get("accent") || "multicolor";
   const [menu, setMenu] = React.useState(null);
-  const [pinned, setPinned] = React.useState(null);
+  const [pinned, setPinned0] = React.useState(null);
+  // every message, newest first; up: its toast shows · isNew: not seen yet · op: the operation its Undo takes back. Once the list closes, all are seen
+  const [msgs, setMsgs] = React.useState(ZK_MSGS);
+  const setPinned = (id) => { if (pinned === "notifications") setMsgs((m) => m.map((x) => ({ ...x, isNew: false }))); setPinned0(id); };
   // the inspector's and the panels' widths — resizable at their edge toward the graph (ResizeEdge), remembered app-wide
   const zkLS = (k, d) => { try { const v = +localStorage.getItem(k); return v > 0 ? v : d; } catch (e) { return d; } };
   const [insW, setInsW0] = React.useState(() => zkLS("zk-inspector-w", DETAIL_W)), [panW, setPanW0] = React.useState(() => zkLS("zk-panel-w", PANEL_W));
@@ -163,12 +182,11 @@ function ZKApp() {
     const up = () => { window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); };
     window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
   };
-  const [toast, setToast] = React.useState(null);
   const [born, setBorn] = React.useState(null), [flash, setFlash] = React.useState([]);
   const [moving, setMoving] = React.useState(false), [calm, setCalm] = React.useState(false);
   const [drag, setDrag] = React.useState(null), [panning, setPanning] = React.useState(false);
   const [view, setView] = React.useState({ top: 0, bottom: 800, left: 0, right: 1280, w: 1280, h: 800 });
-  const scRef = React.useRef(null), clickT = React.useRef(0), moveT = React.useRef(0), peekT = React.useRef(0), toastT = React.useRef(0), calmT = React.useRef(0), quiet = React.useRef(0), first = React.useRef(true), justDragged = React.useRef(false);
+  const scRef = React.useRef(null), clickT = React.useRef(0), moveT = React.useRef(0), peekT = React.useRef(0), toastN = React.useRef(0),calmT = React.useRef(0), quiet = React.useRef(0), first = React.useRef(true), justDragged = React.useRef(false);
   const setOpt = (k, v) => setOpts((o) => ({ ...o, [k]: v }));
   const setPref = (k, v) => setPrefs((o) => ({ ...o, [k]: v }));
   React.useEffect(() => { setRepo((r) => { const n = window.ZK_IMM.apply(r.changes, imm, trunk, D.me); return n === r.changes ? r : { ...r, changes: n }; }); }, [repo.changes, imm, trunk]);
@@ -355,8 +373,13 @@ function ZKApp() {
       return commitRepo(act.cmd.slice(3), { ...repo, changes: [n, ...cs] }, { born: nid, toast: ["Moved " + p.label + " into a new change " + (act.id === "after" ? "after " : "before "), { id: tid }] });
     }
   };
-  // one toast at a time; success and warn hide after --dur-toast-hold (errors stay)
-  const showToast = (t) => { clearTimeout(toastT.current); setToast({ ...t, n: Date.now() }); if (t.tone !== "error") toastT.current = setTimeout(() => setToast(null), window.zkMs("--dur-toast-hold", 6500)); };
+  // the newest three toasts show; the bell keeps every message (sync #43)
+  const showToast = (t) => {
+    const msg = { ...t, n: ++toastN.current, when: "just now", up: true, isNew: pinned !== "notifications", op: repo.opCount + 1 };
+    setMsgs((m) => { let up = 0; return [msg, ...m].map((x) => (x.up && ++up > 3 ? { ...x, up: false } : x)); });
+  };
+  // × and Undo count as seen; a toast whose time is over does not
+  const hideToast = (n, seen) => setMsgs((m) => m.map((x) => (x.n === n ? { ...x, up: false, isNew: x.isNew && !seen } : x)));
   // ⌘Z / Edit › Undo ‹action›: only Zanshin's own last operation, only while it is still the current one; a toast offers Redo (⇧⌘Z).
   // Undoing a push warns as the CLI does. Anything older is the Undo Timeline's job.
   const undo = () => {
@@ -453,10 +476,10 @@ function ZKApp() {
       if (cmd && e.key.toLowerCase() === "z" && !/TEXTAREA|INPUT/.test(e.target.tagName)) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       // ⌘J scrolls to the selected change (the HIG's "scroll to a selection") · ⇧⌘J to the working copy (Go › Working Copy (@))
       if (cmd && e.key.toLowerCase() === "j") { e.preventDefault(); if (e.shiftKey) scrollTo(repo.wc); else if (sel) scrollTo(sel); return; }
-      if (e.key === "Escape") { if (menu) setMenu(null); else if (editing) setEditing(false); else setSel(null); }
+      if (e.key === "Escape") { if (menu) setMenu(null); else if (editing) setEditing(false); else if (sel) setSel(null); else if (pinned === "notifications") setPinned(null); }
     };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
-  }, [menu, editing, key, projectsOpen, settingsOpen, hist, fut, push, cfgDlg, repo]);
+  }, [menu, editing, key, projectsOpen, settingsOpen, hist, fut, push, cfgDlg, repo, sel, pinned]);
 
   const onSelect = (id, now) => { if (justDragged.current) return; clearTimeout(clickT.current); const go = () => { setSel(id); setEditing(false); setMenu(null); }; if (now) go(); else clickT.current = setTimeout(go, 200); };
   const onDouble = (id) => { clearTimeout(clickT.current); edit(id); };
@@ -493,6 +516,13 @@ function ZKApp() {
       "sep", REVERT, { id: "abandon", label: "Abandon", icon: "abandon", cmd: "jj abandon", danger: true }];
   })();
   const atR = sel ? insW + EDGE * 2 : MINI + EDGE;
+  // Clear empties the list; a toast that still shows goes on
+  const toasts = msgs.filter((m) => m.up).reverse(), kept = msgs.filter((m) => !m.cleared);
+  // Undo (Redo) only while the message's operation is still the current one
+  const undoOf = (m) => m.op === repo.opCount ? () => { hideToast(m.n, true); (m.redo ? redo : undo)(); } : undefined;
+  const notes = kept.map((m) => ({ id: m.n, tone: m.tone, when: m.when, isNew: m.isNew, text: <ZKToastText text={m.text}/>, actions: undoOf(m) ? [{ label: m.redo ? "Redo" : "Undo", title: m.redo ? "jj redo" : "jj undo", onClick: undoOf(m) }] : [] }));
+  // the badge: unseen warnings and failures whose toast is gone; the open list clears it
+  const unseen = pinned === "notifications" ? [] : kept.filter((m) => m.isNew && m.tone && !m.up);
   const dragAct = drag && drag.actions[drag.sel];
   const visibleSet = new Set(nodes.flatMap((n) => n.stack ? n.members.map((m) => m.id) : [n.id]));
   const lift = drag && drag.payload.kind === "diff" ? drag.payload.hunkIds : null;
@@ -513,7 +543,8 @@ function ZKApp() {
         <window.ZKTopBar D={D} project={project} recent={recent} activeId={activeId} onPickProject={setActiveId} onAllProjects={() => { setProjectsOpen(true); setKey("projects"); }} onSettings={openSettings} onPush={openPush}
           revset={revset} setRevset={setRevset} home={home} configs={configs} changes={repo.changes} visible={visibleSet} onGoTo={goTo} onEditConfigs={openConfigs}
           shown={visibleChanges.length} total={repo.changes.length} gaps={gaps} opts={opts} setOpt={setOpt} onNew={() => newChange(repo.wc)}/>
-        <window.ZKRail pinned={pinned} setPinned={setPinned} changes={repo.changes} visible={visibleSet} ops={repo.ops} opCount={repo.opCount} onPick={(id) => { setSel(id); scrollTo(id); }}/>
+        <window.ZKRail pinned={pinned} setPinned={setPinned} changes={repo.changes} visible={visibleSet} ops={repo.ops} opCount={repo.opCount} onPick={(id) => { setSel(id); scrollTo(id); }}
+          notes={notes} badge={unseen.length} badgeTone={unseen.some((m) => m.tone === "error") ? "error" : "warn"} onClearNotes={() => setMsgs((m) => m.filter((x) => x.up).map((x) => ({ ...x, cleared: true })))}/>
         {pinned && ResizeEdge && <ResizeEdge side="right" at={RAIL_R + panW} top={TOP} bottom={EDGE} value={panW} min={240} defaultValue={PANEL_W}
           limit={vw - RAIL_R - EDGE - 320 - (selected ? insW + EDGE * 2 : MINI + EDGE)} label="Panel width" onChange={setPanW}/>}
         {selected && ResizeEdge && <ResizeEdge side="left" at={EDGE + insW} top={TOP} bottom={EDGE} value={insW} min={380} defaultValue={DETAIL_W}
@@ -526,12 +557,14 @@ function ZKApp() {
             onCommit={(ids, msg) => commitWc(ids, msg)} onSplit={(ids, msg) => split(selected.id, ids, msg)}
             parentShown={(id) => visibleSet.has(id)} onSelectParent={(id) => { setSel(id); scrollTo(id); }}/>
         )}
-        <div className={"zk-at" + (wcDir && !toast ? " is-on" : "")} style={{ left: (insets.left + view.w - atR) / 2 }}>
+        <div className={"zk-at" + (wcDir && !toasts.length ? " is-on" : "")} style={{ left: (insets.left + view.w - atR) / 2 }}>
           <AtPill direction={wcDir || "down"} onClick={() => scrollTo(repo.wc)} tabIndex={wcDir ? 0 : -1} aria-hidden={!wcDir}/>
         </div>
-        {toast && (
-          <div className="zk-toast" key={toast.n} style={{ left: (insets.left + view.w - atR) / 2 }}>
-            <Toast tone={toast.tone} onUndo={toast.redo ? redo : undo} undoLabel={toast.redo ? "Redo" : "Undo"} onClose={() => { clearTimeout(toastT.current); setToast(null); }}><ZKToastText text={toast.text}/></Toast>
+        {toasts.length > 0 && (
+          <div className="zk-toast zs-toasts" role="region" aria-label="Notifications" style={{ left: (insets.left + view.w - atR) / 2 }}>
+            {toasts.map((m) => (
+              <ZKToast key={m.n} tone={m.tone} onUndo={undoOf(m)} undoLabel={m.redo ? "Redo" : "Undo"} onClose={() => hideToast(m.n, true)} onGone={() => hideToast(m.n, false)}><ZKToastText text={m.text}/></ZKToast>
+            ))}
           </div>
         )}
       </div>

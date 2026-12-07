@@ -54,6 +54,7 @@ const _covered = <String, String>{
   'SplitButton': 'controls/splitbutton/state-matrix',
   'ProjectMenu': 'projects/project-capsule/menu-open',
   'DragGhost': 'materials/drag-ghost/kinds',
+  'Notifications': 'notifications/list/filled',
   'StaleNotice': 'graph/stale-notice/variants',
   'Callout': 'materials/menu-material/with-and-without-arrow',
   'Dialog': 'windows/projects-window/projects-window',

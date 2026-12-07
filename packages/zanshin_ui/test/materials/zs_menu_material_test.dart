@@ -85,6 +85,44 @@ void main() {
     );
   });
 
+  testWidgets('arrowFromBottom measures the tip from the bottom edge, in a box of any height', (tester) async {
+    for (final height in <double>[118, 198]) {
+      await tester.pumpWidget(
+        zsHost(
+          ZsMenuMaterial(
+            arrow: true,
+            arrowFromBottom: 26,
+            child: SizedBox(width: 288, height: height),
+          ),
+        ),
+      );
+      final double tip = height + 2 - 26;
+      expect(
+        find.byType(ZsSurface),
+        paints
+          ..drrect()
+          ..path(
+            color: ZsColors.night.flBgSolid,
+            includes: <Offset>[Offset(-6.9, tip), Offset(0, tip - 6.8), Offset(0, tip + 6.8)],
+            excludes: <Offset>[Offset(-7.3, tip), const Offset(-6.9, 22)],
+          )
+          ..path(
+            color: ZsColors.night.flBorder,
+            includes: <Offset>[Offset(-6.9, tip)],
+          ),
+      );
+      expect(
+        find.byType(ZsSurface),
+        paints..clipPath(
+          pathMatcher: isPathThat(
+            includes: const <Offset>[Offset(-6, 22)],
+            excludes: <Offset>[Offset(-6, tip)],
+          ),
+        ),
+      );
+    }
+  });
+
   testWidgets('the menu material keeps its padding inside the border', (tester) async {
     await tester.pumpWidget(
       zsHost(

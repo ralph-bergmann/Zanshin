@@ -77,7 +77,7 @@ class _PinnedPanelState extends State<PinnedPanel> {
   }
 }
 
-/// The panel's header: [item]'s icon and title, and the close button that runs [onClose].
+/// The panel's header: [item]'s icon, title and action, and the close button that runs [onClose].
 class _PanelHeader extends StatelessWidget {
   const _PanelHeader({required this.item, required this.identifier, required this.onClose});
 
@@ -106,6 +106,7 @@ class _PanelHeader extends StatelessWidget {
               style: ZsType.panelTitle.copyWith(color: colors.text),
             ),
           ),
+          ?item.panelAction,
           ZsIconButton(
             icon: ZI.close,
             label: context.l10n.panelClose,

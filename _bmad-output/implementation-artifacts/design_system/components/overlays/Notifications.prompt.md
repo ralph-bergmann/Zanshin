@@ -1,0 +1,23 @@
+The bell bottom left and its list: every message a toast showed, so a toast may go by itself and nothing is lost (sync #43).
+
+~~~jsx
+<Island shape="rail"><IconButton icon="bell" label="Notifications" size="lg" badge={2} badgeTone="error" /></Island>
+
+<Callout className="is-corner" icon="bell" title="Notifications" count={7}>
+  <Notifications messages={messages} limit={3} onMore={pin} />
+</Callout>
+
+<Notifications messages={[
+  { id: 2, tone: "error", text: "Fetch failed — origin is unreachable", when: "2 min ago", times: 3, isNew: true, actions: [{ label: "Retry", title: "jj git fetch" }] },
+  { id: 1, text: "Pushed 2 bookmarks to origin", when: "14 min ago" },
+]} />
+~~~
+
+- **The bell** is a rail button in an island of its own, 12 from the window's left and bottom edge. The rail above holds what belongs to the repository (Bookmarks, Tags, Undo Timeline); the bell holds what the app reported. In calm scrolling it steps aside with the rail.
+- **The badge** (`Badge` warn / error) counts the unseen jj warnings and failures whose toast is gone: while a toast shows, it says it itself. A plain success or refusal never counts. `--warn`, or `--rem` as soon as one failure is among them. Opening the list clears it, a look at the callout does not; × or an action on a toast counts as seen.
+- **The callout** (hover) is 320 wide, its bottom edge 12 above the window's, the arrow at the bell (`.zs-callout.is-corner`). It shows the newest three and "+N more", which pins the list.
+- **The list** (click) takes the rail panels' place, "Clear" beside the close button (`.zs-notif-clear`, 26 high). Newest first; a message not seen before is semibold while the list stays open. Without messages it says what it is for, and "Clear" is not there.
+- **A row** is the glyph of its tone, the toast's text and a footer with the time and the buttons. More than two lines fold behind "Show more". A repeat of the same failure replaces its earlier row and counts: "2 min ago · Happened 3 times".
+- **Buttons** are the toast's, while they work: Retry, and Undo while its operation is still the current one. After the project was closed a row has only its text.
+- **One list per project**, kept until Zanshin quits: closing a project keeps its list, and a result that arrives late joins the list of its own project.
+- Keyboard · VoiceOver · Reduce motion: the bell is a Tab stop after the rail, Space / ↩ pins the list, Esc closes it; the callout is not in the Tab order · the count is in the bell's label, "Show more" says expanded or collapsed · the badge and the panel only fade.

@@ -12,10 +12,11 @@ import 'shell_controller.dart';
 /// Its header (padding 11 14 8, gap 8) holds the item's icon at md in `--text-muted`, the label 13/600 and the count
 /// in mono `--fs-sm` `--text-dim` at the end; the body is the item's preview, 8 above the bottom. The preview is
 /// hover-only and not announced (DS Callout.prompt.md:11): VoiceOver never reads it — the pinned panel is. The shell
-/// places it (left 76, its arrow tip on the button's centre, 290 wide) and keeps it mounted for its exit.
+/// places it (left 76, its arrow tip on the button's centre, 290 wide; the corner item's stands on its bottom edge and
+/// is 320 wide) and keeps it mounted for its exit.
 class RailPreview extends StatelessWidget {
   /// The preview of [item]; [closing] while it leaves.
-  const RailPreview({required this.item, required this.closing, super.key});
+  const RailPreview({required this.item, required this.closing, this.arrowFromBottom, super.key});
 
   /// The header's padding, `padding:11px 14px 8px` (DS components/surfaces/surfaces.css:19).
   static const _header = EdgeInsets.fromLTRB(14, 11, 14, 8);
@@ -29,6 +30,9 @@ class RailPreview extends StatelessWidget {
   /// Whether the preview is leaving.
   final bool closing;
 
+  /// How far the arrow's tip is from the bottom edge; null keeps it 22 below the top.
+  final double? arrowFromBottom;
+
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: ZsSurfaceTransition(
@@ -36,6 +40,7 @@ class RailPreview extends StatelessWidget {
       closing: closing,
       child: ZsMenuMaterial(
         arrow: true,
+        arrowFromBottom: arrowFromBottom,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

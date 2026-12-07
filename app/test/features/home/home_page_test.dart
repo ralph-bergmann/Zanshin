@@ -97,6 +97,7 @@ void main() {
   tearDown(() => shell.close());
 
   late ActiveGraph activeGraph;
+  late HomePageFactory homePages;
 
   /// Pumps the DI graph's home page over a fresh settings store and the graph's project session on fake repositories
   /// ([repos], a fresh one when null) in a 1440 × 900 window showing [appearance], wrapped by [wrap]; returns the
@@ -130,7 +131,8 @@ void main() {
     }
     activeGraph = component.activeGraph;
     addTearDown(activeGraph.dispose);
-    final Widget home = shellHost(component.homePageFactory.create(), appearance: appearance);
+    homePages = component.homePageFactory;
+    final Widget home = shellHost(homePages.create(), appearance: appearance);
     await tester.pumpWidget(wrap?.call(home) ?? home);
     return session;
   }
@@ -645,11 +647,9 @@ void main() {
     expect(toast.actions, isEmpty);
     expect(session.openReport.value, isNull, reason: 'taken');
 
-    // Story 11.30: a toast carrying jj warnings stays past the hold, until ×.
-    await tester.pump(const Duration(seconds: 20));
-    expect(find.byType(ZsToast), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Dismiss'));
-    await tester.pump();
+    // Its longest hold, then its exit.
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(ZsToast), findsNothing);
   });
@@ -788,6 +788,22 @@ void main() {
     expect(repos.log.where((entry) => entry.startsWith('track')), <String>['track /r/two main@origin dev@origin']);
     expect(find.bySemanticsIdentifier('project-toast'), findsNothing, reason: 'dismissed');
     expect(toast, findsNothing);
+    final Finder bell = find.byWidgetPredicate(
+      (widget) => widget is ZsIconButton && widget.identifier == 'rail-notifications',
+    );
+    await tester.tap(bell);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final Finder list = find.byType(PinnedPanel);
+    expect(find.descendant(of: list, matching: find.textContaining('Opened two')), findsOneWidget);
+    expect(
+      find.descendant(of: list, matching: find.text('Track all')),
+      findsNothing,
+      reason: 'it ran',
+    );
+    await tester.tap(bell);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     repos.creationTrackable['/r/bad'] = const <String>['main@origin'];
     await tester.runAsync(() => session.convert('/r/bad'));
@@ -816,7 +832,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
-  testWidgets('a failed track carries a kind, so a second one replaces the first in the stack', (tester) async {
+  testWidgets('a failed track carries a kind, so a second one replaces the first', (tester) async {
     final repos = FakeProjectRepos()..creationTrackable['/r/bad'] = const <String>['main@origin'];
     final ProjectSession session = await pumpHome(tester, repos: repos);
     await tester.runAsync(() => session.convert('/r/bad'));
@@ -908,6 +924,149 @@ void main() {
     expect(session.openReport.value, isNull);
     await tester.pump(const Duration(seconds: 7));
     await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  group('the bell', () {
+    final Finder bell = find.byWidgetPredicate(
+      (widget) => widget is ZsIconButton && widget.identifier == 'rail-notifications',
+    );
+    final Finder list = find.byType(PinnedPanel);
+    final Finder failure = find.descendant(of: list, matching: find.textContaining('no route to host'));
+    final Finder retry = find.descendant(of: list, matching: find.text('Retry'));
+    Object badge(WidgetTester tester) => tester.widget<ZsIconButton>(bell).badge ?? 0;
+
+    FakeRemoteSync failingSync() =>
+        FakeRemoteSync()..fetchAnswer = () => throw const ZanshinFfiException('jj.network_error', 'no route to host');
+
+    /// Opens [path], or closes the project for null, and lets the page follow.
+    Future<void> go(WidgetTester tester, ProjectSession session, String? path) async {
+      var done = false;
+      unawaited((path == null ? session.closeProject() : session.open(path)).then((_) => done = true));
+      await settle(tester, () => done);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    /// Fetches in the open project and lets its toast enter.
+    Future<void> fetch(WidgetTester tester) async {
+      var done = false;
+      unawaited(activeGraph.value!.sync!.fetch().then((_) => done = true));
+      await settle(tester, () => done);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    /// Clicks the bell and lets the list open or close.
+    Future<void> press(WidgetTester tester) async {
+      await tester.tap(bell);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('it shows while a project is open, 12 from the left and the bottom edge', (tester) async {
+      final ProjectSession session = await pumpHome(tester);
+      expect(bell, findsNothing);
+      await go(tester, session, '/r/zanshin');
+      expect(
+        tester.getRect(find.ancestor(of: bell, matching: find.byType(ZsIsland))).bottomLeft,
+        const Offset(12, 900 - 12),
+      );
+      await go(tester, session, null);
+      expect(bell, findsNothing);
+    });
+
+    testWidgets('each project has its own messages; they come back with it, also in a new window, without Retry', (
+      tester,
+    ) async {
+      final FakeRemoteSync remotes = failingSync();
+      final ProjectSession session = await pumpHome(tester, remoteSyncs: (_, _) => remotes);
+      await go(tester, session, '/r/zanshin');
+      await fetch(tester);
+      expect(find.byType(ZsToast), findsOneWidget);
+      expect(badge(tester), 0, reason: 'the toast still says it');
+
+      await go(tester, session, '/r/jj');
+      expect(find.byType(ZsToast), findsNothing, reason: 'the toast went with its project');
+      expect(badge(tester), 0);
+      await press(tester);
+      expect(failure, findsNothing);
+      expect(find.textContaining('No messages yet.'), findsOneWidget);
+      await press(tester);
+
+      await go(tester, session, '/r/zanshin');
+      expect(badge(tester), 1, reason: 'nobody saw it');
+      await go(tester, session, null);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(shellHost(homePages.create()));
+      await go(tester, session, '/r/zanshin');
+      expect(badge(tester), 1);
+      await press(tester);
+      expect(badge(tester), 0);
+      expect(failure, findsOneWidget);
+      expect(retry, findsNothing, reason: 'its sync is gone');
+      await press(tester);
+
+      await go(tester, session, '/r/jj');
+      await go(tester, session, '/r/zanshin');
+      expect(badge(tester), 0, reason: 'seen stays seen');
+    });
+
+    testWidgets('Retry in the list fetches again; the repeat is one entry that counts', (tester) async {
+      final FakeRemoteSync remotes = failingSync();
+      final ProjectSession session = await pumpHome(tester, remoteSyncs: (_, _) => remotes);
+      await go(tester, session, '/r/zanshin');
+      await fetch(tester);
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(ZsToast), findsNothing);
+      expect(badge(tester), 1);
+
+      await press(tester);
+      await tester.tap(retry);
+      await settle(tester, () => find.textContaining('Happened 2 times').evaluate().isNotEmpty);
+      expect(remotes.log.where((entry) => entry == 'fetch'), hasLength(2));
+      expect(failure, findsOneWidget);
+    });
+
+    testWidgets('a result that comes after a switch is in the list of its own project', (tester) async {
+      final FakeRemoteSync remotes = failingSync()
+        ..cancelTooLate = true
+        ..fetchGate = Completer<void>();
+      final ProjectSession session = await pumpHome(tester, remoteSyncs: (_, _) => remotes);
+      await go(tester, session, '/r/zanshin');
+      unawaited(activeGraph.value!.sync!.fetch());
+      await settle(tester, () => session.current?.status == ProjectStatus.syncing);
+      await go(tester, session, '/r/jj');
+      remotes.fetchGate!.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(ZsToast), findsNothing);
+      expect(badge(tester), 0);
+
+      await go(tester, session, '/r/zanshin');
+      expect(badge(tester), 1);
+      await press(tester);
+      expect(failure, findsOneWidget);
+    });
+
+    testWidgets('a project created again at a path that was open before shows its report as a toast', (tester) async {
+      const warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not set.');
+      final repos = FakeProjectRepos()..creationWarnings['/r/fresh'] = const <ZanshinWarning>[warning];
+      final ProjectSession session = await pumpHome(tester, repos: repos);
+      Future<void> create() async {
+        var done = false;
+        unawaited(session.initRepo('/r/fresh').then((_) => done = true));
+        await settle(tester, () => done);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      await create();
+      expect(find.byType(ZsToast), findsOneWidget);
+      await go(tester, session, null);
+      expect(find.byType(ZsToast), findsNothing);
+      await create();
+      expect(find.byType(ZsToast), findsOneWidget);
+    });
   });
 
   testWidgets('the window turning active again reads the open project once; turning inactive reads nothing', (

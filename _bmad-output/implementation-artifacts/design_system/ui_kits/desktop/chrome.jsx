@@ -1,8 +1,8 @@
 // Chrome — everything that floats over the graph: the top bar (Place · View · Action) — the View capsule reads
-// [search field] · gap legend · count · View options (search.jsx) — the project menu, the rail with its hover callouts and pinned panels.
+// [search field] · gap legend · count · View options (search.jsx) — the project menu, the rail with its hover callouts and pinned panels, the bell bottom left.
 (() => {
 const { Island, IslandSeparator, IconButton, Button, GraphSearch, Popover, PopoverHeader, PopoverSeparator, OptionRow, OptionLink, Segmented, Switch, Slider,
-  Callout, CalloutText, NamiMark, Icon, TrafficLights, ProjectMenu, GraphEdge } = window.ZanshinDesignSystem_a33847;
+  Callout, CalloutText, NamiMark, Icon, TrafficLights, ProjectMenu, GraphEdge, Notifications } = window.ZanshinDesignSystem_a33847;
 
 const ZK_RAIL = [
   { id: "bookmarks", label: "Bookmarks", icon: "branch" },
@@ -10,6 +10,8 @@ const ZK_RAIL = [
   { id: "reviews", label: "Reviews", icon: "reviews" },
   { id: "undo", label: "Undo Timeline", icon: "undo" },
 ];
+// the rail is for the repository, the bell for what the app reported: an island of its own bottom left (sync #43)
+const ZK_BELL = { id: "notifications", label: "Notifications", icon: "bell" };
 const ZK_STATUS = { clean: "var(--proj-clean)", dirty: "var(--proj-dirty)", ahead: "var(--proj-ahead)", behind: "var(--proj-behind)", diverged: "var(--proj-diverged)", conflict: "var(--proj-conflict)", missing: "var(--proj-missing)", syncing: "var(--proj-syncing)", stale: "var(--proj-stale)" };
 const ZK_BM_STATE = { synced: "in sync with origin", ahead: "ahead of origin", behind: "behind origin", local: "local only", remote: "remote only", diverged: "diverged from origin", differs: "differs from origin" };
 const zkBmShort = (b) => b.state === "ahead" ? "↑" + (b.ahead || 1) : b.state === "synced" ? "✓" : b.state === "diverged" ? "↕" : b.state === "differs" ? "*" : b.state === "behind" ? "↓" : b.state;
@@ -209,7 +211,8 @@ function ZKRefTree({ kind, items, visible, onPick }) {
   );
 }
 
-function ZKRailContent({ id, changes, visible, ops, onPick, preview }) {
+function ZKRailContent({ id, changes, visible, ops, notes, onPick, onMore, preview }) {
+  if (id === ZK_BELL.id) return <Notifications messages={notes} limit={preview ? 3 : undefined} onMore={onMore}/>;
   if (id === "bookmarks" || id === "tags") {
     const items = zkRefs(changes, id), n = items.length;
     if (!preview) return <ZKRefTree kind={id} items={items} visible={visible} onPick={onPick}/>;
@@ -219,7 +222,7 @@ function ZKRailContent({ id, changes, visible, ops, onPick, preview }) {
   return <div className="zk-ops">{ops.slice(0, preview ? 3 : 12).map((o, i) => <div key={i} className="zk-op"><code>{o.cmd}</code><span>{o.when}</span></div>)}</div>;
 }
 
-function ZKRail({ pinned, setPinned, changes, visible, ops, opCount, onPick }) {
+function ZKRail({ pinned, setPinned, changes, visible, ops, opCount, notes, badge, badgeTone, onClearNotes, onPick }) {
   const [co, setCo] = React.useState(null);
   const openT = React.useRef(0), closeT = React.useRef(0);
   const clear = () => { clearTimeout(openT.current); clearTimeout(closeT.current); };
@@ -229,27 +232,29 @@ function ZKRail({ pinned, setPinned, changes, visible, ops, opCount, onPick }) {
     if (co) setCo(next); else openT.current = setTimeout(() => setCo(next), zkMs("--delay-callout", 90));
   };
   const leave = () => { clear(); closeT.current = setTimeout(() => setCo(null), zkMs("--delay-callout-out", 200)); };
-  const count = (id) => id === "bookmarks" || id === "tags" ? zkRefs(changes, id).length : id === "undo" ? opCount + " ops" : null;
-  const pin = ZK_RAIL.find((r) => r.id === pinned);
+  const count = (id) => id === "bookmarks" || id === "tags" ? zkRefs(changes, id).length : id === "undo" ? opCount + " ops" : id === ZK_BELL.id ? notes.length : null;
+  const pin = [...ZK_RAIL, ZK_BELL].find((r) => r.id === pinned);
+  const toggle = (id) => { clear(); setCo(null); setPinned(pinned === id ? null : id); };
+  const button = (it, rest) => (
+    <IconButton key={it.id} size="lg" icon={it.icon} iconSize="rail" label={it.label} title="" active={pinned === it.id} className={co && co.it.id === it.id ? "is-hov" : ""}
+      onClick={() => toggle(it.id)} onMouseEnter={(e) => enter(it, e)} onMouseLeave={leave} aria-pressed={pinned === it.id} {...rest}/>
+  );
+  const corner = co && co.it === ZK_BELL;
   return (
     <>
-      <Island shape="rail" as="nav" className="zk-rail" aria-label="Panels">
-        {ZK_RAIL.map((it) => (
-          <IconButton key={it.id} size="lg" icon={it.icon} iconSize="rail" label={it.label} title="" active={pinned === it.id} className={co && co.it.id === it.id ? "is-hov" : ""}
-            onClick={() => { clear(); setCo(null); setPinned(pinned === it.id ? null : it.id); }} onMouseEnter={(e) => enter(it, e)} onMouseLeave={leave} aria-pressed={pinned === it.id}/>
-        ))}
-      </Island>
+      <Island shape="rail" as="nav" className="zk-rail" aria-label="Panels">{ZK_RAIL.map((it) => button(it))}</Island>
+      <Island shape="rail" className="zk-rail zk-corner">{button(ZK_BELL, { badge, badgeTone })}</Island>
       {co && pinned !== co.it.id && (
-        <div className="zk-callout" style={{ top: co.top }} onMouseEnter={clear} onMouseLeave={leave}>
-          <Callout icon={co.it.icon} title={co.it.label} count={count(co.it.id)}>
-            <ZKRailContent id={co.it.id} changes={changes} visible={visible} ops={ops} preview onPick={(id) => { setCo(null); onPick(id); }}/>
+        <div className={"zk-callout" + (corner ? " is-corner" : "")} style={corner ? undefined : { top: co.top }} onMouseEnter={clear} onMouseLeave={leave}>
+          <Callout className={corner ? "is-corner" : ""} icon={co.it.icon} title={co.it.label} count={count(co.it.id)}>
+            <ZKRailContent id={co.it.id} changes={changes} visible={visible} ops={ops} notes={notes} preview onMore={() => toggle(co.it.id)} onPick={(id) => { setCo(null); onPick(id); }}/>
           </Callout>
         </div>
       )}
       {pin && (
         <Island shape="panel" className="zk-panel" key={pin.id} aria-label={pin.label}>
-          <div className="zk-panel-hd"><Icon name={pin.icon} size="lg"/><span>{pin.label}</span><IconButton icon="close" iconSize="sm" size="sm" label="Close" onClick={() => setPinned(null)}/></div>
-          <div className="zk-panel-bd"><ZKRailContent id={pin.id} changes={changes} visible={visible} ops={ops} onPick={onPick}/></div>
+          <div className="zk-panel-hd"><Icon name={pin.icon} size="lg"/><span>{pin.label}</span>{pin === ZK_BELL && notes.length > 0 && <button type="button" className="zs-notif-clear" onClick={onClearNotes}>Clear</button>}<IconButton icon="close" iconSize="sm" size="sm" label="Close" onClick={() => setPinned(null)}/></div>
+          <div className="zk-panel-bd"><ZKRailContent id={pin.id} changes={changes} visible={visible} ops={ops} notes={notes} onPick={onPick}/></div>
         </Island>
       )}
     </>

@@ -10,6 +10,7 @@ import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../catalogue_view_model.dart';
+import 'notifications.dart' show DemoNotifications;
 import 'projects.dart';
 
 /// The "Shell" folder: Story 11.3's floating overlay host, the shell scaled into the use case with a width knob
@@ -139,12 +140,14 @@ class FloatingShellDemo extends StatelessWidget {
       init: (model) => model.start(),
       builder: (context, model, _) => ZsAppearanceOverride(
         fullScreen: fullScreen,
-        child: Builder(
-          builder: (context) => ZsRoot(
+        child: ListenableBuilder(
+          listenable: model.notifications.toasts,
+          builder: (context, _) => ZsRoot(
             appearance: ZsAppearance.of(context),
             child: FloatingShell(
               controller: model.controller,
               railItems: _items,
+              cornerItem: model.notifications.item(context),
               canvas: const ZsCanvas(),
               graph: const _StandInGraph(),
               projectCapsule: DemoCapsule(menu: model.capsuleMenu),
@@ -165,13 +168,15 @@ class FloatingShellDemo extends StatelessWidget {
   }
 }
 
-/// The demo's shell controller, opened in its state, the capsule's menu, and the timer that keeps the calm phase on.
+/// The demo's shell controller, opened in its state, the capsule's menu, the bell's messages, and the timer that keeps the
+/// calm phase on.
 class _ShellDemoModel extends ChangeNotifier {
   _ShellDemoModel(this.state);
 
   final ShellDemoState state;
   final controller = ShellController();
   final capsuleMenu = ProjectCapsuleMenu();
+  final notifications = DemoNotifications();
   Timer? _scrolling;
   var _disposed = false;
 
@@ -180,6 +185,7 @@ class _ShellDemoModel extends ChangeNotifier {
     _disposed = true;
     _scrolling?.cancel();
     capsuleMenu.dispose();
+    notifications.dispose();
     controller.dispose();
     super.dispose();
   }

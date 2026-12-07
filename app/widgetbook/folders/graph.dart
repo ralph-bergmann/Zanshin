@@ -50,6 +50,7 @@ import 'package:zanshin/src/features/graph/project_files.dart';
 import 'package:zanshin/src/features/graph/project_stack_store.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/stale_notice.dart';
+import 'package:zanshin/src/features/notifications/notifications_rail_item.dart';
 import 'package:zanshin/src/features/projects/project_capsule.dart' show ProjectCapsuleMenu;
 import 'package:zanshin/src/features/projects/projects_environment.dart' show DiffContext;
 import 'package:zanshin/src/features/shell/floating_shell.dart';
@@ -1102,6 +1103,7 @@ class _ShellControlsDemo extends StatelessWidget {
           search: model.search,
           child: FloatingShell(
             controller: model.shell,
+            cornerItem: NotificationsRailItem(context.l10n, model.toasts, now: graph.now),
             canvas: const ZsCanvas(),
             graph: ListenableBuilder(
               listenable: preferences,
@@ -2071,8 +2073,8 @@ class _CardStatesModel extends ChangeNotifier {
 
 /// "Toast / Tones": a success with Undo, one with a warning clause, a refusal with jj's hints (warn), a failure with
 /// Retry, a success of two lines, a refusal of one line wider than the toast (warn) and a success with a warning of two
-/// lines, then the live host — Replay shows the next of them through a `ShellToastView`, with its motion and hold; the
-/// warning clauses and the failure stay and stack.
+/// lines, then the live host — Replay shows the next of them through a `ShellToastView`, with its motion and hold, the
+/// newest three at once.
 class _Toasts extends StatelessWidget {
   const _Toasts({required this.viewModelFactory});
 
@@ -2097,7 +2099,7 @@ class _Toasts extends StatelessWidget {
                   child: Builder(builder: (context) => _toastSample(context, i, () {})),
                 ),
               ZsButton(label: 'Replay', identifier: 'toast-replay', onPressed: model.replay),
-              // Room for the stack: the header, three stacked toasts and the slot.
+              // Room for three toasts of several lines.
               SizedBox(
                 height: 360,
                 child: ListenableBuilder(
@@ -2138,8 +2140,7 @@ class _ToastsModel extends ChangeNotifier {
           3 => ZsToastTone.error,
           _ => ZsToastTone.success,
         },
-        // The warning clauses stay, as the error does: they stack above the slot.
-        stays: i == 1 || i == 6,
+        warned: i == 1 || i == 6,
         build: (context, dismiss) => _toastSample(context, i, dismiss),
       ),
     );
@@ -2150,7 +2151,7 @@ class _ToastsModel extends ChangeNotifier {
 const _toastSamples = 7;
 
 /// [_Toasts]' sample [i]; its actions and close call [dismiss].
-// WHY: a ShellToastEntry builds a ZsToast, which the toast view reads as data (`withActionFocusSkip`).
+// WHY: a ShellToastEntry builds a ZsToast, which the toast view reads as data (`forHost`).
 // ignore: extra_lints/avoid_returning_widgets
 ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
   final ZsColors colors = ZsColors.of(context);

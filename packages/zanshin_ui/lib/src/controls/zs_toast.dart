@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-import 'package:flutter/rendering.dart' show SemanticsProperties, SemanticsRole;
+import 'package:flutter/rendering.dart' show RenderParagraph, RenderProxyBox, SemanticsProperties, SemanticsRole;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 
 import '../design/zs_colors.dart';
@@ -41,6 +42,7 @@ class ZsToast extends StatefulWidget {
     this.tooltip,
     this.tooltipMono = false,
     this.actionFocusSkip = false,
+    this.onLines,
     this.maxLines = 1,
     this.lead,
     this.identifier,
@@ -75,6 +77,10 @@ class ZsToast extends StatefulWidget {
 
   /// Whether Tab skips the buttons.
   final bool actionFocusSkip;
+
+  /// Called after the frame with how many lines of [message] show, wrapped ones included: the first time, and whenever
+  /// the number changes. The host times the toast by it.
+  final ValueChanged<int>? onLines;
 
   /// The toast's `Semantics(identifier:)`.
   final String? identifier;
@@ -123,19 +129,20 @@ class ZsToastAction {
   final String? identifier;
 }
 
-/// The host's copy of a [ZsToast] with another [ZsToast.actionFocusSkip].
-extension ZsToastActionFocusSkip on ZsToast {
-  /// This toast with [ZsToast.actionFocusSkip] set to [skip] (the host decides it).
+/// The host's copy of a [ZsToast] with what only the host knows.
+extension ZsToastForHost on ZsToast {
+  /// This toast with the host's [actionFocusSkip] and [onLines].
   // WHY: the host reads the copy as a ZsToast, its fields as data; a widget class would lose the type.
   // ignore: extra_lints/avoid_returning_widgets
-  ZsToast withActionFocusSkip(bool skip) => ZsToast(
+  ZsToast forHost({required bool actionFocusSkip, ValueChanged<int>? onLines}) => ZsToast(
     message: message,
     tone: tone,
     actions: actions,
     onDismiss: onDismiss,
     tooltip: tooltip,
     tooltipMono: tooltipMono,
-    actionFocusSkip: skip,
+    actionFocusSkip: actionFocusSkip,
+    onLines: onLines,
     maxLines: maxLines,
     lead: lead,
     identifier: identifier,
@@ -296,14 +303,86 @@ class _ToastText extends StatelessWidget {
   final int maxLines;
 
   @override
-  Widget build(BuildContext context) => Text.rich(
-    toast.message,
-    // `line-height:1.35` (DS components/overlays/overlays.css `.zs-toast.is-multiline`).
-    style: ZsType.control.copyWith(color: ZsColors.of(context).text, height: toast.maxLines > 1 ? 1.35 : null),
-    maxLines: maxLines,
-    softWrap: false,
-    overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) => _LineMeter(
+    onLines: toast.onLines,
+    child: Text.rich(
+      toast.message,
+      // `line-height:1.35` (DS components/overlays/overlays.css `.zs-toast.is-multiline`).
+      style: ZsType.control.copyWith(color: ZsColors.of(context).text, height: toast.maxLines > 1 ? 1.35 : null),
+      maxLines: maxLines,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+    ),
   );
+}
+
+/// Tells [onLines] how many lines the text in it shows ([ZsToast.onLines]).
+class _LineMeter extends SingleChildRenderObjectWidget {
+  const _LineMeter({required this.onLines, required super.child});
+
+  final ValueChanged<int>? onLines;
+
+  @override
+  _RenderLineMeter createRenderObject(BuildContext context) => _RenderLineMeter(onLines);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLineMeter renderObject) => renderObject.onLines = onLines;
+}
+
+class _RenderLineMeter extends RenderProxyBox {
+  _RenderLineMeter(this.onLines);
+
+  ValueChanged<int>? onLines;
+
+  int? _told;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final RenderParagraph? text = _paragraphIn(child);
+    if (onLines == null || text == null) {
+      return;
+    }
+    final int lines = _linesOf(text);
+    if (lines != _told) {
+      _told = lines;
+      // Not now: the host may rebuild on it, and this is the layout phase.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (attached) {
+          onLines?.call(lines);
+        }
+      });
+    }
+  }
+}
+
+/// The first paragraph at or below [node].
+RenderParagraph? _paragraphIn(RenderObject? node) {
+  if (node == null || node is RenderParagraph) {
+    return node as RenderParagraph?;
+  }
+  RenderParagraph? found;
+  node.visitChildren((child) => found ??= _paragraphIn(child));
+  return found;
+}
+
+/// How many lines [text] shows as it is laid out. A `RenderParagraph` does not tell, so its text is laid out once more.
+int _linesOf(RenderParagraph text) {
+  final painter = TextPainter(
+    text: text.text,
+    textAlign: text.textAlign,
+    textDirection: text.textDirection,
+    textScaler: text.textScaler,
+    maxLines: text.maxLines,
+    ellipsis: '…', // l10n-ignore: what `TextOverflow.ellipsis` draws
+    locale: text.locale,
+    strutStyle: text.strutStyle,
+    textWidthBasis: text.textWidthBasis,
+    textHeightBehavior: text.textHeightBehavior,
+  )..layout(maxWidth: text.constraints.maxWidth);
+  final int lines = painter.computeLineMetrics().length;
+  painter.dispose();
+  return lines;
 }
 
 /// The toast's button focus nodes: one per action, then the ×'s. A node of its own, not an `ExcludeFocusTraversal`

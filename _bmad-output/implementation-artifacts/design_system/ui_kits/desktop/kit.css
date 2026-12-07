@@ -66,6 +66,9 @@ html,body{height:100%;margin:0;overflow:hidden}
 .zk-rail{position:absolute;left:var(--chrome-inset);top:var(--chrome-top)}
 .zk-rail .zs-ib.is-hov{background:var(--fl-hover);color:var(--text)}
 .zk-callout{position:absolute;left:76px;z-index:3;transform:translateY(-22px)}
+/* the bell: an island of its own bottom left; its callout stands on the same line */
+.zk-corner{top:auto;bottom:var(--chrome-inset)}
+.zk-callout.is-corner{bottom:var(--chrome-inset);transform:none}
 .zk-co-more{padding:2px 14px 4px;font-size:11.5px;color:var(--text-dim)}
 .zk-ops{display:flex;flex-direction:column;padding:0 6px}
 .zk-op{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:6px 8px;border-radius:6px}

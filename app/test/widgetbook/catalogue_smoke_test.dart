@@ -43,9 +43,8 @@ void main() {
   ];
 
   test(
-    'the folders are Controls, Materials, Shell, Projects, Bookmarks, Sync, Undo Timeline, Windows, Icons and Graph, '
-    'and '
-    'every use case has its own path',
+    'the folders are Controls, Materials, Shell, Projects, Bookmarks, Sync, Undo Timeline, Notifications, Windows, Icons '
+    'and Graph, and every use case has its own path',
     () {
       expect(catalogueDirectories.map((node) => node.name), <String>[
         'Controls',
@@ -55,6 +54,7 @@ void main() {
         'Bookmarks',
         'Sync',
         'Undo Timeline',
+        'Notifications',
         'Windows',
         'Icons',
         'Graph',
@@ -113,6 +113,15 @@ void main() {
           'bookmarks/bookmarks/panel',
           'bookmarks/bookmarks/empty',
           'bookmarks/bookmarks/stale',
+          'notifications/bell/no-badge',
+          'notifications/bell/warning-badge',
+          'notifications/bell/error-badge',
+          'notifications/bell/callout',
+          'notifications/bell/pinned',
+          'notifications/list/filled',
+          'notifications/list/folded',
+          'notifications/list/repeated',
+          'notifications/list/empty',
         ]),
       );
       expect(catalogueUseCasePaths, paths.toSet());

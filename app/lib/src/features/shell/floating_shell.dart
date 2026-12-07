@@ -37,9 +37,10 @@ const _minimapResize = Duration(milliseconds: 200);
 /// [ShellScope.insetsOf] and reach the [controller] through [ShellScope.of]. The inspector sits at right 12 with the
 /// effective width, the minimap at right 12, both from `--chrome-top` to 12 above the bottom; the stale notice
 /// centred at `--chrome-top`; the @ pill and the toast centred on the visible rect, 20 above the bottom (DS
-/// ui_kits/desktop/kit.css:167, :169), the pill hidden while a toast shows.
+/// ui_kits/desktop/kit.css:167, :169), the pill hidden while a toast shows. The corner item's island sits 12 from the
+/// left and the bottom edge, under the rail.
 ///
-/// **Calm scrolling** (decisions 16.4, 16.45; DS tokens/motion.css:63-67; kit.css:177-187). The listener around the
+/// **Calm scrolling** (decisions 16.4, 16.45; DS tokens/motion.css:65-69; kit.css:177-187). The listener around the
 /// canvas and the graph counts wheel scrolling (|dx| + |dy|) and the trackpad's pan (|pan delta|, only while it
 /// neither zooms nor rotates), never with ⌃ held. While a phase runs, PLACE, VIEW and ACTION fade and drift −6 px up,
 /// the rail and the panels −8 px left, the inspector +16 px right (unless pinned for the phase), the @ pill fades in
@@ -48,7 +49,8 @@ const _minimapResize = Duration(milliseconds: 200);
 /// ignore the pointer; the preview closes outright; the toast, the stale notice and the minimap stay — the minimap
 /// comes forward while the inspector is aside. VIEW stays while focus is inside it.
 ///
-/// **Keys and the window.** Esc closes the preview, then the flyout (only this window's). F6 moves focus to the
+/// **Keys and the window.** Esc closes the preview, then the flyout, then the corner item's pinned panel (only this
+/// window's); a rail item's pinned panel stays. F6 moves focus to the
 /// toast's first button while a toast shows (Story 10.23; the toast keeps its buttons out of Tab until then), and back
 /// to where it was when the toast goes. While the window is not key no preview opens and an open one closes (until
 /// 11.12 the window counts as key).
@@ -73,6 +75,7 @@ class FloatingShell extends StatefulWidget {
   const FloatingShell({
     required this.controller,
     this.railItems = const <ShellRailItem>[],
+    this.cornerItem,
     this.canvas,
     this.graph,
     this.barRow,
@@ -114,11 +117,17 @@ class FloatingShell extends StatefulWidget {
   /// The callout's width (DS components/surfaces/surfaces.css:16, `width:290px`).
   static const double previewWidth = 290;
 
+  /// The corner item's callout is wider: it holds messages.
+  static const double cornerPreviewWidth = 320;
+
   /// The shell's state; its owner disposes it.
   final ShellController controller;
 
   /// The rail's items; none hides the rail.
   final List<ShellRailItem> railItems;
+
+  /// One more item, in an island of its own in the window's bottom left corner; it pins and previews as [railItems] do.
+  final ShellRailItem? cornerItem;
 
   /// The window canvas; a plain `--canvas-base` fill while null (the project window passes `ZsCanvas`, Story 11.4).
   final Widget? canvas;
@@ -197,6 +206,8 @@ class _FloatingShellState extends State<FloatingShell> {
     // notify is safe here: the controller's listeners all sit below the shell.
     if (!identical(oldWidget.inspectorOwner, widget.inspectorOwner)) {
       widget.controller.closePreview();
+      // No exit either: it would play over the new owner's items.
+      _view.shownPreview = null;
     }
   }
 
@@ -215,7 +226,7 @@ class _FloatingShellState extends State<FloatingShell> {
         focusNode: _view.escape,
         autofocus: true,
         includeSemantics: false,
-        onKeyEvent: (_, event) => _view.key(event, widget.controller, hasToast: widget.toast != null),
+        onKeyEvent: (_, event) => _view.key(event, widget),
         child: LayoutBuilder(
           builder: (context, box) => ListenableBuilder(
             listenable: Listenable.merge(<Listenable?>[
@@ -237,7 +248,7 @@ bool get _controlHeld => HardwareKeyboard.instance.isControlPressed;
 
 /// What the shell owns beside its controller: the focus of the View island, the inspector slot, the bottom slot and
 /// the shell itself, the rail's tap-region group, the last inspector, stale notice and preview kept for their exits,
-/// and where focus was before F6. Its handlers take the shell's controller as an argument.
+/// and where focus was before F6. Its handlers take the shell or its controller as an argument.
 class _ShellView {
   /// The View island's focus: VIEW stays while focus is inside it.
   final viewFocus = FocusNode(debugLabel: 'View island', canRequestFocus: false, skipTraversal: true);
@@ -254,8 +265,8 @@ class _ShellView {
   /// The tap-region group of the rail and the flyout.
   final railGroup = Object();
 
-  /// The last preview item, kept for its exit.
-  ShellRailItem? shownPreview;
+  /// The id of the last preview's item, kept for its exit. Not the item: the shell gets new ones while it rebuilds.
+  String? shownPreview;
 
   /// The last stale notice, kept for its exit.
   Widget? shownStale;
@@ -291,18 +302,20 @@ class _ShellView {
     }
   }
 
-  /// Esc closes [controller]'s preview, then its flyout; F6 moves to the toast while the shell [hasToast].
-  KeyEventResult key(KeyEvent event, ShellController controller, {required bool hasToast}) {
+  /// Esc closes [shell]'s preview, then its flyout, then the corner item's panel; F6 moves to its toast.
+  KeyEventResult key(KeyEvent event, FloatingShell shell) {
     if (event is! KeyDownEvent) {
       return KeyEventResult.ignored;
     }
     if (event.logicalKey == LogicalKeyboardKey.f6) {
-      return _focusToast(hasToast: hasToast) ? KeyEventResult.handled : KeyEventResult.ignored;
+      return _focusToast(hasToast: shell.toast != null) ? KeyEventResult.handled : KeyEventResult.ignored;
     }
     if (event.logicalKey != LogicalKeyboardKey.escape) {
       return KeyEventResult.ignored;
     }
-    return controller.handleEscape() ? KeyEventResult.handled : KeyEventResult.ignored;
+    return shell.controller.handleEscape(cornerId: shell.cornerItem?.id)
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
   }
 
   /// Focus leaving the toast because it went (×, its action, the hold) returns to where F6 took it from.
@@ -364,6 +377,9 @@ class _ShellView {
   }
 }
 
+/// Every item of [shell] that pins and previews: the rail's, then the corner's.
+List<ShellRailItem> _items(FloatingShell shell) => <ShellRailItem>[...shell.railItems, ?shell.cornerItem];
+
 /// The item of [items] with [id], or null.
 ShellRailItem? _railItem(List<ShellRailItem> items, String? id) {
   for (final item in items) {
@@ -397,7 +413,6 @@ class _Layers extends StatelessWidget {
       minimapWidth: shell.minimap == null ? 0 : shell.minimapWidth?.value ?? metrics.minimapW,
     );
     final bool calm = controller.calm.value.calm;
-    final List<ShellRailItem> items = shell.railItems;
     final Widget? barRow = shell.barRow;
     return ShellScope(
       controller: controller,
@@ -422,7 +437,7 @@ class _Layers extends StatelessWidget {
             key: const ValueKey<String>('shell-chrome'),
             child: _Chrome(shell: shell, view: view, layout: layout),
           ),
-          if (items.isNotEmpty && !calm) _PreviewLayer(controller: controller, view: view, size: size, items: items),
+          if (!calm) _PreviewLayer(shell: shell, view: view, size: size),
         ],
       ),
     );
@@ -440,10 +455,8 @@ class _Chrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShellController controller = shell.controller;
-    final CalmPhase phase = controller.calm.value;
+    final CalmPhase phase = shell.controller.calm.value;
     final bool calm = phase.calm;
-    final List<ShellRailItem> items = shell.railItems;
     final Widget? inspector = shell.inspector;
     view.keepInspector(inspector, shell.inspectorOwner);
     final Widget? shownInspector = view.shownInspector;
@@ -474,14 +487,8 @@ class _Chrome extends StatelessWidget {
           _InspectorEdge(key: const ValueKey<String>('shell-inspector-edge'), shell: shell, layout: layout),
         if (minimap != null)
           _MinimapSlot(key: const ValueKey<String>('shell-minimap'), shell: shell, layout: layout, child: minimap),
-        if (items.isNotEmpty) ...<Widget>[
-          _RailSlot(
-            key: const ValueKey<String>('shell-rail'),
-            controller: controller,
-            view: view,
-            items: items,
-            calm: calm,
-          ),
+        if (shell.railItems.isNotEmpty || shell.cornerItem != null) ...<Widget>[
+          _RailSlot(key: const ValueKey<String>('shell-rail'), shell: shell, view: view, calm: calm),
           _PanelsSlot(key: const ValueKey<String>('shell-panels'), shell: shell, view: view, layout: layout),
         ],
         if (shownStale != null)
@@ -535,7 +542,7 @@ class _PanelsSlot extends StatelessWidget {
       child: _CalmGroup(
         aside: controller.calm.value.calm,
         drift: FloatingShell.sideDrift,
-        child: ShellPanels(controller: controller, layout: layout, items: shell.railItems, railGroup: view.railGroup),
+        child: ShellPanels(controller: controller, layout: layout, items: _items(shell), railGroup: view.railGroup),
       ),
     );
   }
@@ -690,33 +697,45 @@ class _MinimapSlot extends StatelessWidget {
   }
 }
 
-/// The rail of [items], stepping aside while [calm], in the tap-region group it shares with the flyout.
+/// The rail at the top and the corner item's island at the bottom of one column, so Tab goes from the one to the other;
+/// both step aside while [calm]. Each is in the tap-region group they share with the flyout; the space between them is
+/// the graph's.
 class _RailSlot extends StatelessWidget {
-  const _RailSlot({
-    required this.controller,
-    required this.view,
-    required this.items,
-    required this.calm,
-    super.key,
-  });
+  const _RailSlot({required this.shell, required this.view, required this.calm, super.key});
 
-  final ShellController controller;
+  final FloatingShell shell;
   final _ShellView view;
-  final List<ShellRailItem> items;
   final bool calm;
 
   @override
   Widget build(BuildContext context) {
     final metrics = ZsMetrics.of(context);
+    final ShellController controller = shell.controller;
+    final ShellRailItem? corner = shell.cornerItem;
     return Positioned(
       left: metrics.chromeInset,
       top: metrics.chromeTop,
-      child: TapRegion(
-        groupId: view.railGroup,
-        child: _CalmGroup(
-          aside: calm,
-          drift: FloatingShell.sideDrift,
-          child: ShellRail(controller: controller, items: items),
+      bottom: metrics.chromeInset,
+      child: _CalmGroup(
+        aside: calm,
+        drift: FloatingShell.sideDrift,
+        child: FocusTraversalGroup(
+          policy: WidgetOrderTraversalPolicy(),
+          child: Column(
+            children: <Widget>[
+              if (shell.railItems.isNotEmpty)
+                TapRegion(
+                  groupId: view.railGroup,
+                  child: ShellRail(controller: controller, items: shell.railItems),
+                ),
+              const Spacer(),
+              if (corner != null)
+                TapRegion(
+                  groupId: view.railGroup,
+                  child: ShellRail.corner(controller: controller, item: corner),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -783,33 +802,39 @@ class _BottomSlot extends StatelessWidget {
   }
 }
 
-/// The rail's preview beside its button, kept mounted for its exit.
+/// The preview of a rail item or of the corner item beside its button, kept mounted for its exit. A rail item's hangs
+/// from its button's height; the corner's stands on the corner island's bottom edge and grows upwards.
 class _PreviewLayer extends StatelessWidget {
-  const _PreviewLayer({required this.controller, required this.view, required this.size, required this.items});
+  const _PreviewLayer({required this.shell, required this.view, required this.size});
 
-  final ShellController controller;
+  final FloatingShell shell;
   final _ShellView view;
   final Size size;
-  final List<ShellRailItem> items;
 
   @override
   Widget build(BuildContext context) {
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
+    final ShellController controller = shell.controller;
+    final List<ShellRailItem> items = _items(shell);
     final ShellRailItem? open = _railItem(items, controller.previewId);
     if (open != null) {
-      view.shownPreview = open;
+      view.shownPreview = open.id;
     }
-    final ShellRailItem? shown = view.shownPreview;
-    if (shown == null || !items.contains(shown)) {
+    final ShellRailItem? shown = _railItem(items, view.shownPreview);
+    if (shown == null) {
       return const SizedBox.shrink();
     }
-    final double top = ShellRail.buttonCentre(metrics, items.indexOf(shown)) - FloatingShell.previewArrowY;
+    final bool corner = identical(shown, shell.cornerItem);
+    final double top = corner
+        ? metrics.chromeInset
+        : ShellRail.buttonCentre(metrics, items.indexOf(shown)) - FloatingShell.previewArrowY;
     return Positioned(
       key: const ValueKey<String>('rail-preview'),
       left: FloatingShell.previewLeft,
-      top: top,
-      width: FloatingShell.previewWidth,
+      top: corner ? null : top,
+      bottom: corner ? metrics.chromeInset : null,
+      width: corner ? FloatingShell.cornerPreviewWidth : FloatingShell.previewWidth,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: size.height - metrics.chromeInset - top),
         child: MouseRegion(
@@ -818,7 +843,11 @@ class _PreviewLayer extends StatelessWidget {
           child: ZsPresence(
             open: open != null,
             exit: motion.durExit,
-            builder: (context, closing) => RailPreview(item: shown, closing: closing),
+            builder: (context, closing) => RailPreview(
+              item: shown,
+              closing: closing,
+              arrowFromBottom: corner ? ShellRail.cornerCentre(metrics) : null,
+            ),
           ),
         ),
       ),

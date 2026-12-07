@@ -4,20 +4,17 @@
 .zs-toast{display:flex;width:max-content;max-width:100%;align-items:center;gap:8px;height:var(--control-lg);padding:0 5px 0 15px;border-radius:var(--radius-pill);background:var(--fl-sheen),var(--fl-bg-strong);border:1px solid var(--fl-border);box-shadow:var(--fl-shadow);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);font-size:var(--fs-control);color:var(--text);white-space:nowrap;animation:zs-toast-in var(--dur-slide) var(--ease-glide) both}
 @keyframes zs-toast-in{from{opacity:0;transform:translateY(calc(10px * var(--motion)))}}
 .zs-toast-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
-/* tones — success (the default: what happened + Undo) · warn (refused: nothing changed) · error (failed: Retry, stays until dismissed).
-   success and warn hide after --dur-toast-hold (6.5s, paused while hovered) */
+/* tones — success (the default: what happened + Undo) · warn (refused, or done with jj warnings) · error (failed: Retry). Each goes by itself
+   after --dur-toast-hold, plus --dur-toast-line per further line, at most --dur-toast-hold-max; hover or focus pauses it */
 .zs-toast-ic{display:grid;place-items:center;flex-shrink:0;margin-left:-3px}
 .zs-toast.is-warn .zs-toast-ic{color:var(--warn)}
 .zs-toast.is-error .zs-toast-ic{color:var(--rem)}
 /* sync #35: warn and error take their colour as a tint and an edge, so they are noticed; success stays neutral. Not gold — gold is @ */
 .zs-toast.is-warn{background:linear-gradient(var(--warn-bg),var(--warn-bg)),var(--fl-sheen),var(--fl-bg-strong);border-color:color-mix(in oklch,var(--warn) 62%,transparent)}
 .zs-toast.is-error{background:linear-gradient(var(--rem-bg),var(--rem-bg)),var(--fl-sheen),var(--fl-bg-strong);border-color:color-mix(in oklch,var(--rem) 62%,transparent)}
-/* the stack: toasts that stay pile up bottom centre, the newest lowest, 8 apart; three show, then "N more" and "Dismiss all" (24 high) */
+/* the stack: the newest three, bottom centre, the newest lowest, 8 apart, each with its own time (sync #43) */
 .zs-toasts{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:90vw}
-.zs-toasts-hd{display:flex;gap:6px}
-.zs-toasts-hd button{height:24px;padding:0 10px;border-radius:var(--radius-pill);background:var(--fl-sheen),var(--fl-bg-strong);border:1px solid var(--fl-border);box-shadow:var(--fl-shadow);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);font:inherit;font-size:var(--fs-sm);font-weight:500;color:var(--text-dim);cursor:default}
-.zs-toasts-hd button:hover{color:var(--text)}
-/* one toast at a time: a new one replaces the current — the old fades out in place (--dur-exit), the new rises in (--dur-slide) */
+/* a repeat of the same kind takes its earlier toast's place: the old fades out there (--dur-exit), the new rises in (--dur-slide) */
 .zs-toast.is-closing{animation:zs-toast-out var(--dur-exit-lg) var(--ease-exit) both;pointer-events:none}
 .zs-toast.is-replaced{animation:zs-out var(--dur-exit) var(--ease-exit) both;pointer-events:none}
 .zs-toast-t .zs-cid{vertical-align:-1px}
@@ -71,6 +68,35 @@
 .zs-ghost-cmd.is-on{color:var(--text);border-color:var(--accent-line)}
 .zs-ghost-cmd.is-words{font:var(--fs-sm) var(--font-sans)}
 .zs-ghost-alt{font:var(--fs-sm) var(--font-sans);color:var(--text-dim)}
+
+/* Notifications — the bell's list (sync #43): the body of its pinned panel and, limited, of its callout */
+.zs-notifs{list-style:none;margin:0;padding:0 6px 6px}
+.zs-notif{display:flex;gap:10px;padding:9px 10px;border-radius:var(--radius-md);font-size:var(--fs-control);line-height:1.4;color:var(--text)}
+.zs-notif:hover{background:var(--fl-hover)}
+.zs-notif-ic{flex-shrink:0;height:18px;display:grid;place-items:center;color:var(--text-dim)}
+.zs-notif.is-warn .zs-notif-ic{color:var(--warn)}
+.zs-notif.is-error .zs-notif-ic{color:var(--rem)}
+.zs-notif-b{flex:1;min-width:0}
+.zs-notif-t{white-space:pre-wrap;overflow-wrap:anywhere}
+.zs-notif-t.is-folded{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.zs-notif.is-new .zs-notif-t{font-weight:600}
+.zs-notif-t .zs-cid{vertical-align:-1px}
+.zs-notif-t code{font:600 var(--fs-md) var(--font-mono)}
+.zs-notif-f{display:flex;align-items:center;gap:4px;min-height:var(--control-xs);margin-top:2px;font-size:var(--fs-id);color:var(--text-dim)}
+.zs-notif-f>span{flex:1}
+.zs-notif-f button,.zs-notif-clear{flex-shrink:0;border:0;background:none;font:inherit;font-weight:500;cursor:default;transition:background var(--dur-hover) var(--ease-state),color var(--dur-hover) var(--ease-state)}
+.zs-notif-f button{height:var(--control-xs);padding:0 8px;border-radius:var(--radius-chip);color:var(--text)}
+.zs-notif-f button:hover{background:var(--fl-on)}
+.zs-notif-f button:active{background:var(--fl-press)}
+/* "Clear" in the panel's header */
+.zs-notif-clear{height:var(--control-sm);padding:0 10px;border-radius:var(--radius-btn);font-size:var(--fs-md);color:var(--text-dim)}
+.zs-notif-clear:hover{background:var(--fl-hover);color:var(--text)}
+.zs-notif-clear:active{background:var(--fl-on);color:var(--text)}
+.zs-notif-more{display:block;padding:2px 14px 4px;border:0;background:none;font:inherit;font-size:var(--fs-id);color:var(--text-dim);cursor:pointer}
+.zs-notif-empty{margin:0;padding:6px 16px;font-size:var(--fs-control);line-height:1.5;color:var(--text-dim)}
+/* the bell's callout: its bottom edge lies on the bell's, the arrow at the bell's centre */
+.zs-callout.is-corner{width:320px}
+.zs-callout.is-corner::before{top:auto;bottom:20px}
 
 /* StaleNotice — "Working copy is stale": a glass island top-centre over the graph while the state lasts */
 .zs-stale{display:inline-flex;align-items:center;gap:9px;height:var(--control-xl);padding:0 7px 0 16px;border-radius:var(--radius-pill);background:var(--fl-sheen),var(--fl-bg);border:1px solid var(--fl-border);box-shadow:var(--fl-shadow);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);color:var(--text);font-size:var(--fs-control);white-space:nowrap;animation:zs-fade var(--dur-panel) var(--ease-state) both}
