@@ -28,6 +28,8 @@ deferred:
       app/lib/src/features/sync/sync_model.dart (_fetchFailedEntry, _pushFailedEntry);
       app/lib/src/features/home/home_page_view_model.dart (_track)
     severity: medium
+    resolved: >-
+      2026-12-07 — covered (Story 14.54): the toast still cuts the line, but the list behind the bell shows the whole text.
 ---
 
 <intent-contract>

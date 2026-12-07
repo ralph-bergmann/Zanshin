@@ -29,6 +29,8 @@ deferred:
     location: >-
       crates/zanshin-jj/src/config.rs (file_error, migrate)
     severity: medium
+    resolved: >-
+      2026-12-07 — handed on (Ralph): Story 14.55.
   - summary: >-
       An `immutable_heads()` that parses but does not resolve shows as a revset error in the search field when the
       working copy is clean, and as the error card when there is something to snapshot.

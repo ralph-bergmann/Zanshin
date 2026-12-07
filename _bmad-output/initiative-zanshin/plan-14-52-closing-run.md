@@ -27,6 +27,8 @@ deferred:
     location: >-
       crates/zanshin-jj/src/config_fault.rs (immutable_heads)
     severity: medium
+    resolved: >-
+      2026-12-07 — handed on (Ralph): Story 14.55.
 ---
 
 <intent-contract>

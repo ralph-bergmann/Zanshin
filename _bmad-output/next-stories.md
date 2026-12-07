@@ -94,11 +94,15 @@ Stories und in den Notes des Epics.
 - [x] **14.53** Eine Change-ID sieht überall gleich aus: eindeutiger Anfang fett und `/n`, wenn sie divergent oder
   versteckt ist. Ein gemeinsamer Baustein statt rund eines Dutzends eigener.
 - [x] **14.54** Jeder Toast geht von allein; eine Glocke unten links behält alle Meldungen. Braucht 14.51 und 14.53.
+- [ ] **14.55** Die Fehlerkarte im Graph nennt auch in den restlichen Fällen Einstellung und Datei: ungültiges TOML,
+  fehlende Namen unter `immutable_heads()`, Fehler beim Auswerten. Die letzten beiden erst reproduzieren.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
   Projects-Fenster `jj undo` im Projekt.
 - [ ] **14.26** Beenden während eines Clones fragt nach (⌘Q). Heute bricht ⌘Q den Clone ab.
+- [ ] **14.56** Design-System: Change-IDs auch in Menü, Push-Dialog und UI-Kit mit echtem Präfix und `/n`; das Bundle
+  passt zu seinen Quellen. Nicht eilig.
 
 ### Block 4: Tests nachziehen
 

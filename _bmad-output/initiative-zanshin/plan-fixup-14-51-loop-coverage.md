@@ -23,6 +23,8 @@ deferred:
     location: >-
       crates/zanshin-jj/src/snapshot.rs:1057
     severity: low
+    resolved: >-
+      2026-12-07 — handed on (Ralph): Story 14.55.
   - summary: >-
       An immutable_heads() alias that resolves but fails while jj evaluates it, such as exactly(none(), 1), reaches the graph as a plain jj-lib error without the setting and its file.
     evidence: |-
@@ -30,6 +32,8 @@ deferred:
     location: >-
       crates/zanshin-jj/src/graph.rs:307
     severity: low
+    resolved: >-
+      2026-12-07 — handed on (Ralph): Story 14.55.
   - summary: >-
       No test runs is_caret and the two arms of cut for a mark of one character and a mark that crosses lines.
     evidence: |-
@@ -37,6 +41,8 @@ deferred:
     location: >-
       crates/zanshin-jj/src/config_fault.rs:260
     severity: low
+    resolved: >-
+      2026-12-07 — handed on (Ralph): Story 14.55.
 ---
 
 <intent-contract>
