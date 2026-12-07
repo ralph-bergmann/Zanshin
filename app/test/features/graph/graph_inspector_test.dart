@@ -51,6 +51,7 @@ import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/immutable_refusal.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
@@ -2854,6 +2855,16 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets("a refusal with a diagram of jj's in the file list: the marker stands under the part it marks, VoiceOver "
+      'says the reason in words', (tester) async {
+    details.refuse = ZanshinFfiException('jj.config_error', wideJjError);
+    await pump(tester);
+    final Finder note = find.byKey(const ValueKey<String>('inspector-files-note'));
+    expectWideJjError(tester, note);
+    expect(spokenIn(tester, note), contains(contains(wideJjErrorSpoken)));
+    await unmount(tester);
+  });
+
   group('a closed handle ends each read quietly', () {
     testWidgets('the show: not loading, no error text', (tester) async {
       details.refuse = RepoHandleClosedError();
@@ -4834,7 +4845,12 @@ void main() {
       await type(tester, 'inspector-composer-summary', 'Part');
       actions.refuse = immutableError();
       await runIt(tester);
-      final Text error = tester.widget<Text>(find.byKey(const ValueKey<String>('inspector-composer-error')));
+      final Text error = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('inspector-composer-error')),
+          matching: find.byType(Text),
+        ),
+      );
       expect(error.data, 'Commit 1234567890ab is immutable');
       expect(error.style!.color, ZsColors.of(tester.element(composer)).warn);
       expect(checked(tester, 'src/a.dart'), isTrue);
@@ -4847,6 +4863,21 @@ void main() {
       );
       await unmount(tester);
     });
+
+    testWidgets(
+      "a refusal with a diagram of jj's: the marker stands under the part it marks, VoiceOver says the reason "
+      'in words',
+      (tester) async {
+        await pump(tester);
+        await tap(tester, box('src/a.dart'));
+        await type(tester, 'inspector-composer-summary', 'Part');
+        actions.refuse = ZanshinFfiException('jj.config_error', wideJjError);
+        await runIt(tester);
+        expectWideJjError(tester, find.byKey(const ValueKey<String>('inspector-composer-error')));
+        expect(spokenIn(tester, composer), contains(contains(wideJjErrorSpoken)));
+        await unmount(tester);
+      },
+    );
 
     testWidgets('a refusal that lands after the selection moved on shows in no composer', (tester) async {
       await pump(tester);
@@ -5751,8 +5782,11 @@ void main() {
       actions.refuse = const ZanshinFfiException('jj.stale_selection', 'The selection was made against another tree');
       await runIt(tester);
       expect(
-        tester.widget<Text>(find.byKey(const ValueKey<String>('inspector-composer-error'))).data,
-        'The selection was made against another tree',
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('inspector-composer-error')),
+          matching: find.text('The selection was made against another tree'),
+        ),
+        findsOneWidget,
       );
       expect(state(tester, fileBox('m.txt')), isNull, reason: 'the picks stay');
       expect(state(tester, firstPart), isTrue);

@@ -472,24 +472,24 @@ void main() {
         '  | ${' ' * before.length}^-----^\n  |\n  = Function `nope` is unknown';
 
     testWidgets(
-      'unfolded, its marker stands under the part it marks and is in view; VoiceOver reads the row as before',
-      (
-        tester,
-      ) async {
+      'VoiceOver says the reason in words, folded and unfolded; unfolded, the marker stands under the part it marks '
+      'and is in view',
+      (tester) async {
+        const spoken = 'Failed to parse revset: Syntax error. Function `nope` is unknown.';
+        final Finder row = find.bySemanticsIdentifier('notification-0');
         final SemanticsHandle handle = tester.ensureSemantics();
         final _Rig rig = await _pump(tester);
         rig.report(diagram, tone: ZsToastTone.error, tooltip: diagram, tooltipMono: true);
         await rig.toastsGone(tester);
         await rig.toggleBell(tester);
         expect(_in(_panel, diagram), findsOneWidget, reason: 'folded it is one text, as every message');
-        expect(find.bySemanticsLabel(diagram), findsOneWidget);
+        expect(spokenIn(tester, row), <String>[spoken, 'now', 'Show more']);
         await tester.tap(_in(_panel, 'Show more'));
         await tester.pump();
 
         expectMarkerUnder(tester, box: _panel, marker: '^-----^', faulty: 'nope(x)');
-        expect(find.bySemanticsLabel(diagram), findsOneWidget);
-        expect(find.bySemanticsLabel(RegExp(r'^  \|')), findsNothing, reason: 'one text for VoiceOver');
         await tester.pump();
+        expect(spokenIn(tester, row), <String>[spoken, 'Diagram', 'now', 'Show less']);
         final Finder drawn = find.descendant(
           of: _panel,
           matching: find.byWidgetPredicate((w) => w is ZsScrollArea && w.controller == null),

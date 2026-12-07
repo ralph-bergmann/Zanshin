@@ -13,6 +13,7 @@ import 'package:zanshin_shell/zanshin_shell.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../clock.dart';
+import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../window/app_window_actions.dart';
 import '../window/app_windows.dart' show AppWindows, projectsWindowKey;
@@ -1936,7 +1937,7 @@ class _NoticeBlock extends StatelessWidget {
                         fontVariations: const <FontVariation>[FontVariation.weight(500)],
                       ),
                     ),
-                    for (final String line in notice.lines) Text(line, style: style),
+                    for (final String line in notice.lines) JjMessageText(line, style: style),
                   ],
                 ),
               ),

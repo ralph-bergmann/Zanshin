@@ -28,6 +28,7 @@ import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/push_answers.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
@@ -378,6 +379,94 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(note(tester, 'push-error'), 'Invalid revset\nDid you mean `main`?\nsecond hint');
+      rig.dispose();
+    });
+
+    testWidgets(
+      "a refused plan with a diagram of jj's: the live region says the reason and the hints in words, and the "
+      'marker stands under the part it marks',
+      (tester) async {
+        final _Rig rig = await open(
+          tester,
+          configure: (sync) => sync.pushAnswer = (_) => throw ZanshinFfiException.withReport(
+            'jj.revset_parse_error',
+            wideJjError,
+            precondition: null,
+            warnings: const <ZanshinWarning>[],
+            hints: const <String>['Did you mean `none`?'],
+          ),
+        );
+        final Finder note = _id('push-plan-error');
+        expect(
+          tester.getSemantics(note),
+          isSemantics(isLiveRegion: true, label: '$wideJjErrorSpoken Did you mean `none`?'),
+        );
+        expect(spokenIn(tester, note), <String>['$wideJjErrorSpoken Did you mean `none`?', 'Diagram']);
+        expectWideJjError(tester, note);
+        rig.dispose();
+      },
+    );
+
+    testWidgets("a refused change with a diagram of jj's: the row draws it, the checkbox says why in words", (
+      tester,
+    ) async {
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) =>
+            sync.pushAnswer = (request) =>
+                request.changes.isEmpty ? _bare(request) : throw ZanshinFfiException('jj.config_error', wideJjError),
+      );
+      expect(tester.getSemantics(_id('push-change-check')), isSemantics(hint: wideJjErrorSpoken));
+      expect(
+        tester
+            .widgetList<ZsTooltip>(find.descendant(of: _id('push-change'), matching: find.byType(ZsTooltip)))
+            .map((tip) => tip.message),
+        contains(wideJjErrorSpoken),
+      );
+      expect(spokenIn(tester, _id('push-change')), contains(contains(wideJjErrorSpoken)));
+      expectWideJjError(tester, _id('push-change'));
+      rig.dispose();
+    });
+
+    testWidgets("a failed check with a diagram of jj's: the footer draws it", (tester) async {
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) {
+          var plans = 0;
+          // The four bulk plans and the change's pass, the check of the command does not.
+          sync.pushAnswer = (request) =>
+              ++plans > 5 ? throw ZanshinFfiException('jj.revset_parse_error', wideJjError) : _bare(request);
+        },
+      );
+      expect(rig.model.pushSheet?.checkError, wideJjError);
+      expectWideJjError(tester, _id('push-sheet'));
+      expect(spokenIn(tester, _id('push-sheet')), contains(contains(wideJjErrorSpoken)));
+      rig.dispose();
+    });
+
+    testWidgets("a typed bookmark name: the footer draws a diagram of jj's, the field shows any other error", (
+      tester,
+    ) async {
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = _bare);
+      await tester.tap(_id('push-change-check'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final Finder name = find.descendant(of: _id('push-change-name'), matching: find.byType(EditableText));
+      Future<String?> type(String text, String error) async {
+        rig.sync.pushAnswer = (_) => throw ZanshinFfiException('jj.config_error', error);
+        await tester.enterText(name, text);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(rig.model.pushSheet?.checkError, error);
+        return tester.widget<ZsTextField>(find.ancestor(of: name, matching: find.byType(ZsTextField))).error;
+      }
+
+      expect(await type('mine', 'not a name'), 'not a name');
+      expect(find.text('not a name'), findsOneWidget);
+
+      expect(await type('mine2', wideJjError), isNull);
+      expectWideJjError(tester, _id('push-sheet'));
+      expect(spokenIn(tester, _id('push-sheet')), contains(contains(wideJjErrorSpoken)));
       rig.dispose();
     });
 

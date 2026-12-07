@@ -4,6 +4,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_message_text.dart';
+
 /// A Settings row (DS components/settings/SettingsRow.*, settings.css:5-15,19-27): [label] (13), an optional [hint], an
 /// [error] and the jj [configKey] in mono under it; [child] on the right, or full width below it when [stack].
 ///
@@ -93,7 +95,7 @@ class _RowLabels extends StatelessWidget {
             style: ZsType.meta.copyWith(fontSize: ZsType.fsId, height: 1.4, color: colors.textDim),
           ),
         if (error != null)
-          Text(
+          JjMessageText(
             error,
             style: ZsType.meta.copyWith(fontSize: ZsType.fsId, height: 1.4, color: colors.conflict),
           ),

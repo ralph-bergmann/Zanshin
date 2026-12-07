@@ -18,6 +18,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout;
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/settings_rig.dart';
 
@@ -390,6 +391,20 @@ void main() {
     expect(find.textContaining('git remote remove upstream removes it.', findRichText: true), findsOneWidget);
     expect(rig.id('settings-remote-upstream'), findsOneWidget);
   });
+
+  testWidgets(
+    "a refused remove with a diagram of jj's: the marker stands under the part it marks, the live region says "
+    'the reason in words',
+    (tester) async {
+      final SettingsRig rig = await _pump(tester);
+      rig.reads.verbError = ZanshinFfiException('jj.config_error', wideJjError);
+      await rig.menu('upstream', 'remove');
+      await rig.answer('Remove remote');
+
+      expectWideJjError(tester, find.byType(SettingsProjectTab));
+      expect(find.semantics.byLabel(wideJjErrorSpoken), isSemantics(isLiveRegion: true));
+    },
+  );
 
   testWidgets('a closed handle ends the project reads quietly', (tester) async {
     final SettingsRig rig = await _pump(tester, configure: (rig) => rig.reads.readError = RepoHandleClosedError());

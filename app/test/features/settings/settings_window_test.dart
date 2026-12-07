@@ -28,6 +28,7 @@ import 'package:zanshin_ui/zanshin_ui.dart'
 
 import '../../helpers/bold_marks.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/settings_rig.dart';
 import '../../helpers/shell_host.dart';
 
@@ -323,6 +324,20 @@ void main() {
 
       expect(find.text('Failed to write the config'), findsWidgets);
       expect(tester.widget<EditableText>(rig.field('settings-user-email')).controller.text, 'me@example.com');
+    });
+
+    testWidgets("a failed write with a diagram of jj's: the field, which cannot scroll it, says the reason in words", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.env.configFailure = ZanshinFfiException('jj.config_error', wideJjError);
+      await rig.pump(project: false);
+
+      await rig.submit('settings-user-email', 'me@example.com');
+
+      expect(find.text(wideJjErrorSpoken), findsOneWidget);
+      expect(find.textContaining('^---'), findsNothing);
+      expect(tester.getSemantics(rig.id('settings-user-email')), isSemantics(hint: wideJjErrorSpoken));
     });
 
     testWidgets('an edited field writes once when it loses focus', (tester) async {
@@ -778,6 +793,18 @@ void main() {
       expect(find.text('10'), findsNothing);
     });
 
+    testWidgets("a failed write with a diagram of jj's: the marker stands under the part it marks, VoiceOver says the "
+        'reason in words', (tester) async {
+      final rig = _Rig(tester);
+      rig.env.configFailure = ZanshinFfiException('jj.config_error', wideJjError);
+      await rig.pump(project: false);
+
+      await pick(tester, rig, 'settings-diff-context', '10');
+      final Finder row = find.byWidgetPredicate((widget) => widget is SettingsRow && widget.error != null);
+      expectWideJjError(tester, row);
+      expect(find.bySemanticsLabel(RegExp(RegExp.escape(wideJjErrorSpoken))), findsOneWidget);
+    });
+
     testWidgets('an off-list Inline value sits before Always, which stays last', (tester) async {
       final rig = _Rig(tester);
       rig.env.configEntries[inline] = <ConfigEntry>[_entry(inline, '8', ConfigValueSource.user)];
@@ -875,6 +902,42 @@ void main() {
       await rig.submit('settings-trunk-custom', '"my trunk"');
       expect(rig.calls, <String>['set repo revset-aliases."trunk()" \'"my trunk"\'']);
       expect(rig.env.configCallRoots, <String?>[settingsRigProject], reason: "the write reaches the project's repo");
+    });
+
+    testWidgets("Trunk › Custom that jj cannot parse shows jj's message on one line and writes nothing", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.reads.errors['bad(('] = _unparsed('bad((');
+      await rig.pump(target: SettingsTarget.project);
+      await rig.tap('settings-trunk');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Custom…'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await rig.settle();
+
+      await rig.submit('settings-trunk-custom', 'bad((');
+      expect(rig.calls, isEmpty);
+      expect(find.text('Syntax error at 6: expected <expression>'), findsOneWidget);
+      expect(find.textContaining('^---'), findsNothing);
+    });
+
+    testWidgets("Trunk › Custom while another setting's diagram fails the check says that reason in words", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump(target: SettingsTarget.project);
+      await rig.tap('settings-trunk');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Custom…'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await rig.settle();
+
+      rig.reads.readError = ZanshinFfiException('jj.config_error', wideJjError);
+      await rig.submit('settings-trunk-custom', 'main');
+      expect(rig.calls, isEmpty);
+      expect(find.text(wideJjErrorSpoken), findsOneWidget);
+      expect(find.textContaining('^---'), findsNothing);
     });
 
     testWidgets("Trunk › Custom empty with the repo's own trunk unsets it at repo scope", (tester) async {
@@ -1087,21 +1150,33 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a custom revset jj cannot resolve within the alias shows its error and writes nothing', (
-      tester,
-    ) async {
+    testWidgets("a custom revset jj cannot parse shows jj's message on one line, its column counted in the field, and "
+        'writes nothing', (tester) async {
       final rig = _Rig(tester);
-      // The field checks the alias it would write, not the term alone.
-      rig.reads.errors['builtin_immutable_heads() | bad(('] = const ZanshinFfiException(
-        'jj.revset_parse_error',
-        'Failed to parse revset',
-      );
+      for (final revset in <String>['bad((', 'builtin_immutable_heads() | bad((']) {
+        rig.reads.errors[revset] = _unparsed(revset);
+      }
       await rig.pump(target: SettingsTarget.immutableCommits);
 
       await rig.submit('settings-immutable-custom', 'bad((');
 
       expect(rig.calls, isEmpty);
-      expect(find.text('Failed to parse revset'), findsWidgets);
+      expect(find.text('Syntax error at 6: expected <expression>'), findsOneWidget);
+      expect(find.textContaining('^---'), findsNothing);
+    });
+
+    testWidgets("a custom revset jj refuses only within the alias shows the alias's error and writes nothing", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.reads.resolves.add('foo');
+      rig.reads.errors['builtin_immutable_heads() | foo'] = const ZanshinFfiException('jj.revset_parse_error', 'No');
+      await rig.pump(target: SettingsTarget.immutableCommits);
+
+      await rig.submit('settings-immutable-custom', 'foo');
+
+      expect(rig.calls, isEmpty);
+      expect(find.text('No'), findsOneWidget);
     });
 
     testWidgets('a pending valid custom revset is written when the window closes; the page goes with it', (
@@ -1124,10 +1199,8 @@ void main() {
 
     testWidgets('a pending invalid custom revset is dropped when the window closes', (tester) async {
       final rig = _Rig(tester);
-      rig.reads.errors['builtin_immutable_heads() | bad(('] = const ZanshinFfiException(
-        'jj.revset_parse_error',
-        'Failed to parse revset',
-      );
+      const alias = 'builtin_immutable_heads() | bad((';
+      rig.reads.errors[alias] = _unparsed(alias);
       await rig.pump(target: SettingsTarget.immutableCommits);
 
       await tester.enterText(rig.field('settings-immutable-custom'), 'bad((');
@@ -1299,6 +1372,24 @@ TopologyRef _ref(String name, {TopologyRefKind kind = TopologyRefKind.bookmark, 
 
 /// The Settings group titled [title].
 Finder _group(String title) => find.byWidgetPredicate((widget) => widget is SettingsGroup && widget.title == title);
+
+/// jj's error for [revset], which ends where an expression must follow.
+ZanshinFfiException _unparsed(String revset) {
+  final int column = revset.length + 1;
+  return ZanshinFfiException.withReport(
+    'jj.revset_parse_error',
+    ' --> 1:$column\n  |\n1 | $revset\n  | ${' ' * revset.length}^---\n  |\n  = expected <expression>',
+    precondition: null,
+    warnings: const <ZanshinWarning>[],
+    revsetError: RevsetErrorDetail(
+      kind: RevsetErrorKind.syntaxError,
+      span: RevsetSpan(offset: revset.length, length: 0),
+      symbol: null,
+      candidates: const <String>[],
+      message: 'Syntax error at $column: expected <expression>',
+    ),
+  );
+}
 
 ConfigEntry _entry(String name, String value, ConfigValueSource source) =>
     ConfigEntry(name: name, value: value, source: source, path: null, overridden: false);

@@ -32,6 +32,7 @@ import '../../helpers/fake_projects_environment.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/fake_windows.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/recording_shell.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
@@ -742,6 +743,29 @@ void main() {
       expect(find.text('the import failed'), findsOneWidget);
       expect(find.text('Failed to import refs.'), findsOneWidget);
       expect(rig.registry.entry(git), isNull);
+    });
+
+    testWidgets("a conversion that fails with a diagram of jj's: the marker stands under the part it marks, the live "
+        'region says the reason in words', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final git = '${rig.home}/broken';
+      rig.repos.detections[git] = const RepoDetectResult(kind: RepoKind.git);
+      rig.repos.creationFailures[git] = ZanshinFfiException('jj.config_error', wideJjError);
+      rig.env.pickerAnswers.add(git);
+      await tester.tap(rig.id('projects-add-directory'));
+      await tester.pump();
+      await rig.sheetIn();
+      await tester.tap(find.text('Convert'));
+      await tester.pump();
+      await rig.sheetOut();
+
+      final Finder notice = rig.id('projects-notice');
+      expectWideJjError(tester, notice);
+      expect(
+        tester.getSemantics(notice),
+        isSemantics(isLiveRegion: true, label: 'Conversion failed\n$wideJjErrorSpoken'),
+      );
     });
   });
 

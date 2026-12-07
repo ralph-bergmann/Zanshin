@@ -170,15 +170,21 @@ class _AlsoGroup extends StatelessWidget {
             error: vm.errors[immutableHeadsKey],
             register: vm.registerFlush,
             unregister: vm.unregisterFlush,
-            // The alias as it would be written: a term can parse alone and still not within it.
-            validate: (text) async =>
-                text.trim().isEmpty ? null : vm.revsetError(heads.copyWith(custom: text.trim()).compose()),
+            validate: (text) => _customError(vm, heads, text),
             onCommit: (text) => vm.writeImmutable(heads.copyWith(custom: text.trim())),
           ),
         ),
       ],
     );
   }
+}
+
+/// The error of the alias as [heads] would be written with the custom revset [text]: a term can parse alone and still
+/// not within it. A term that fails alone too has that error, because its column counts in the field's text.
+Future<String?> _customError(SettingsViewModel vm, ImmutableHeads heads, String text) async {
+  final String term = text.trim();
+  final String? error = term.isEmpty ? null : await vm.revsetError(heads.copyWith(custom: term).compose());
+  return error == null ? null : await vm.revsetError(term) ?? error;
 }
 
 /// The Bookmarks row: a removable chip per bookmark, then Add bookmark with the local bookmarks not yet chosen.

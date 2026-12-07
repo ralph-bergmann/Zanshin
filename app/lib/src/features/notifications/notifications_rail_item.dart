@@ -7,8 +7,8 @@ import 'package:flutter/rendering.dart' show SemanticsProperties;
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../../jj_diagram.dart';
 import '../../jj_message.dart';
+import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../projects/relative_time.dart';
 import '../shell/shell_controller.dart';
@@ -326,12 +326,16 @@ class _RowBody extends StatelessWidget {
     final bool? open = _exceeds(context, message, style: style, width: width) ? row.unfolded.has(row.message) : null;
     final folded = open == false;
     const key = ValueKey<String>('notification-text');
-    Widget text = !folded && JjMessage(message.toPlainText()).hasDiagram
-        ? _DiagramText(key: key, message: message as TextSpan, style: style)
+    final String plain = message.toPlainText();
+    final jj = JjMessage(plain);
+    Widget text = !folded && jj.hasDiagram
+        // A toast's message holds only TextSpans.
+        ? JjMessageText(plain, key: key, span: message as TextSpan, style: style)
         : Text.rich(
             message,
             key: key,
             style: style,
+            semanticsLabel: jj.hasDiagram ? jj.spoken : null,
             maxLines: folded ? _foldedLines : null,
             overflow: folded ? TextOverflow.ellipsis : null,
           );
@@ -350,54 +354,6 @@ class _RowBody extends StatelessWidget {
       ],
     );
   }
-}
-
-/// All of a [message] in which jj drew a diagram: the diagram scrolls sideways, the words around it wrap. For VoiceOver
-/// it stays one text.
-class _DiagramText extends StatelessWidget {
-  const _DiagramText({required this.message, required this.style, super.key});
-
-  final TextSpan message;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    final String plain = message.toPlainText();
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: plain,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          for (final JjMessagePart part in JjMessage(plain).parts)
-            if (part.marker case final TextRange marker)
-              JjDiagram(text: _slice(message, part), marker: marker, style: style)
-            else
-              ExcludeSemantics(child: Text.rich(_slice(message, part), style: style)),
-        ],
-      ),
-    );
-  }
-}
-
-/// The [part] of [message], each piece in the style it has there. A toast's message holds only [TextSpan]s.
-TextSpan _slice(TextSpan message, JjMessagePart part) {
-  var at = 0;
-  TextSpan cut(TextSpan span) {
-    final String text = span.text ?? '';
-    final from = at;
-    at += text.length;
-    return TextSpan(
-      text: text.substring((part.start - from).clamp(0, text.length), (part.end - from).clamp(0, text.length)),
-      style: span.style,
-      children: <InlineSpan>[
-        for (final InlineSpan child in span.children ?? const <InlineSpan>[]) cut(child as TextSpan),
-      ],
-    );
-  }
-
-  return cut(message);
 }
 
 /// Under a message's text: its time, "Show more" and the actions of [toast].

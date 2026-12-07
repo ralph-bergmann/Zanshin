@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart' show Operation, ZanshinFfiException;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart';
 import '../graph/graph_view_model.dart' show UndoTimelineActions;
@@ -38,7 +39,7 @@ class UndoTimelineRailItem extends ShellRailItem {
 
 /// The Undo Timeline's hover preview (DS ui_kits/desktop/kit.css:68-72, `.zk-ops`/`.zk-op`; chrome.jsx:133): the 3
 /// newest operations, "description · when" on one line — the description mono 11.5 in `--text-muted`, ellipsized, the
-/// relative time `--fs-sm` in `--text-dim` — or "Working copy is stale".
+/// relative time `--fs-sm` in `--text-dim` — or "Working copy is stale" or why the read failed.
 class _UndoTimelinePreview extends StatelessWidget {
   /// The preview of [model].
   const _UndoTimelinePreview({required this.model});
@@ -53,7 +54,8 @@ class _UndoTimelinePreview extends StatelessWidget {
       final AppLocalizations strings = context.l10n;
       final ZsColors colors = ZsColors.of(context);
       if (_note(strings, model) case final String note) {
-        return _Note(note);
+        // Hover opened it: Tab must not move into what the next pointer move closes.
+        return ExcludeFocus(child: _Note(note));
       }
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -404,7 +406,7 @@ class _Note extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-    child: Text(text, style: ZsType.meta.copyWith(color: ZsColors.of(context).textDim)),
+    child: JjMessageText(text, style: ZsType.meta.copyWith(color: ZsColors.of(context).textDim)),
   );
 }
 

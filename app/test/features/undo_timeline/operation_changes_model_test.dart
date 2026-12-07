@@ -28,6 +28,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_undo_timeline.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
 
@@ -703,6 +704,31 @@ void main() {
       expect(find.byType(InspectorDiffView), findsNothing);
     });
   });
+
+  for (final (String read, String key, ValueSetter<FakeOperationChangesSource> refuse)
+      in <(String, String, ValueSetter<FakeOperationChangesSource>)>[
+        (
+          'opShow',
+          'operation-changes-error',
+          (source) => source.refuseOpShow = ZanshinFfiException('jj.config_error', wideJjError),
+        ),
+        (
+          'commit diff',
+          'operation-changes-files-error',
+          (source) => source.refuseDiff = ZanshinFfiException('jj.config_error', wideJjError),
+        ),
+      ]) {
+    testWidgets("a refused $read with a diagram of jj's: the marker stands under the part it marks, VoiceOver says the "
+        'reason in words', (tester) async {
+      final FakeOperationChangesSource changes = rewriteSource();
+      refuse(changes);
+      await withView(tester, changes, () async {
+        final Finder note = find.byKey(ValueKey<String>(key));
+        expectWideJjError(tester, note);
+        expect(spokenIn(tester, find.byType(PinnedPanel)), contains(contains(wideJjErrorSpoken)));
+      });
+    });
+  }
 
   for (final viaBack in <bool>[false, true]) {
     testWidgets(

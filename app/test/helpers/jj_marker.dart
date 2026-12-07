@@ -6,6 +6,30 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+final String _before = 'author(substring:"lena") & ' * 8;
+
+/// A jj error whose diagram is wider than the view that shows it.
+final wideJjError =
+    'Failed to parse revset: Syntax error\nCaused by:  --> 1:${_before.length + 1}\n  |\n1 | ${_before}nope(x) & all()\n'
+    '  | ${' ' * _before.length}^-----^\n  |\n  = Function `nope` is unknown';
+
+/// What VoiceOver says for [wideJjError].
+const wideJjErrorSpoken = 'Failed to parse revset: Syntax error. Function `nope` is unknown.';
+
+/// [box] shows [wideJjError] with its marker under the part it marks and in view.
+void expectWideJjError(WidgetTester tester, Finder box) =>
+    expectMarkerUnder(tester, box: box, marker: '^-----^', faulty: 'nope(x)');
+
+/// What VoiceOver reads from the node of [box] on: its label, then its children's, in reading order.
+List<String> spokenIn(WidgetTester tester, Finder box) {
+  List<String> labels(SemanticsNode node) => <String>[
+    if (node.label.isNotEmpty) node.label,
+    for (final SemanticsNode child in node.debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder))
+      ...labels(child),
+  ];
+  return labels(tester.getSemantics(box));
+}
+
 /// The [marker] of a jj diagram inside [box] starts under the start of [faulty], on the line below it, and is in [box]'s
 /// visible part: whole, or from its start on when it is wider.
 void expectMarkerUnder(WidgetTester tester, {required Finder box, required String marker, required String faulty}) {

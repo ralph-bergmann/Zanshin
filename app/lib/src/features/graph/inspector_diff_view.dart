@@ -11,6 +11,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting, DiffWhitespaceSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
 import 'diff_selection_content.dart';
@@ -232,7 +233,7 @@ int diffNewLineOf(Hunk hunk, HunkLine line) {
   return diffNewLineAt(hunk, math.max(0, index));
 }
 
-/// A one-line note in the code well in place of lines: a refusal, a mode change, a binary file.
+/// A note in the code well in place of lines: a refusal, a mode change, a binary file.
 class _DiffNote extends StatelessWidget {
   const _DiffNote(this.text);
 
@@ -241,7 +242,7 @@ class _DiffNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-    child: Text(
+    child: JjMessageText(
       text,
       key: const ValueKey<String>('inspector-diff-note'),
       style: ZsType.code.copyWith(color: ZsColors.of(context).textDim),

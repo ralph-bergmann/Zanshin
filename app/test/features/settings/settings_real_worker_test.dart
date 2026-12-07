@@ -102,4 +102,12 @@ void main() {
     expect(vm.stringValue(trunkKey, project: true), '"c++20"@origin');
     expect(vm.immutableHeads, heads, reason: 'the page reads its chips back');
   });
+
+  test("a revset that does not parse is jj's message on one line, with its column", () async {
+    expect(await vm.revsetError('bad(('), 'Syntax error at 6: expected <expression>');
+    expect(
+      await vm.revsetError('builtin_immutable_heads() | bad(('),
+      'Syntax error at 34: expected <expression>',
+    );
+  });
 }

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_message.dart';
 import 'settings_view_model.dart' show SettingsFlush;
 
 /// Writes [text]; true when it landed.
@@ -102,17 +103,21 @@ class _SettingsTextFieldState extends State<SettingsTextField> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _field,
-    builder: (context, _) => ZsTextField(
-      controller: _field.text,
-      focusNode: _field.focus,
-      mono: widget.mono,
-      label: widget.label,
-      placeholder: widget.placeholder,
-      error: _field.invalid ?? widget.error,
-      identifier: widget.identifier,
-      onSubmitted: (_) =>
-          unawaited(_field.commit(validate: widget.validate, onCommit: (text) => widget.onCommit(text))),
-    ),
+    builder: (context, _) {
+      final String? error = _field.invalid ?? widget.error;
+      return ZsTextField(
+        controller: _field.text,
+        focusNode: _field.focus,
+        mono: widget.mono,
+        label: widget.label,
+        placeholder: widget.placeholder,
+        // In words: the line under the field can neither scroll jj's diagram nor line it up.
+        error: error == null ? null : JjMessage(error).spoken,
+        identifier: widget.identifier,
+        onSubmitted: (_) =>
+            unawaited(_field.commit(validate: widget.validate, onCommit: (text) => widget.onCommit(text))),
+      );
+    },
   );
 }
 

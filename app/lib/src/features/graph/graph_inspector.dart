@@ -26,6 +26,7 @@ import 'package:zanshin_settings/zanshin_settings.dart'
         SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../projects/projects_environment.dart' show DiffContext;
 import '../window/app_window_actions.dart';
@@ -5458,7 +5459,7 @@ class _FilesNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 2),
-    child: Text(value, key: const ValueKey<String>('inspector-files-note'), style: style),
+    child: JjMessageText(value, key: const ValueKey<String>('inspector-files-note'), style: style),
   );
 }
 
@@ -6603,7 +6604,7 @@ class _ComposerContent extends StatelessWidget {
           note: note,
         ),
         if (error != null)
-          Text(
+          JjMessageText(
             error.context ?? error.code,
             key: const ValueKey<String>('inspector-composer-error'),
             style: note.copyWith(color: colors.warn),

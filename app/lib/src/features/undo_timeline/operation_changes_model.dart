@@ -14,6 +14,7 @@ import 'package:zanshin_settings/zanshin_settings.dart'
     show DiffLayoutSetting, DiffWhitespaceSetting, FileMask, GeneralSettings, SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../graph/file_mask_matcher.dart';
 import '../graph/file_masks_anchor.dart';
@@ -1374,6 +1375,6 @@ class _Text extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-    child: Text(text, style: ZsType.code.copyWith(color: color ?? ZsColors.of(context).textDim)),
+    child: JjMessageText(text, style: ZsType.code.copyWith(color: color ?? ZsColors.of(context).textDim)),
   );
 }

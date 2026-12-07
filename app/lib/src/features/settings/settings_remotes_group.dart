@@ -9,6 +9,7 @@ import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show Remote;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show shellQuote;
 import '../graph/graph_layout.dart' show jjRefSymbol;
@@ -1047,7 +1048,10 @@ class _Refusal extends StatelessWidget {
                   child: ZanshinIcon(ZI.conflict, size: ZsIconSize.sm, color: colors.warn),
                 ),
                 Expanded(
-                  child: Text(refusal.message, style: ZsType.secondary.copyWith(height: 1.45, color: colors.warn)),
+                  child: JjMessageText(
+                    refusal.message,
+                    style: ZsType.secondary.copyWith(height: 1.45, color: colors.warn),
+                  ),
                 ),
               ],
             ),

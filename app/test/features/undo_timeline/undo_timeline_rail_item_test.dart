@@ -18,6 +18,7 @@ import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart';
 import 'package:zanshin/src/features/undo_timeline/undo_timeline_model.dart';
 import 'package:zanshin/src/features/undo_timeline/undo_timeline_rail_item.dart';
+import 'package:zanshin/src/jj_diagram.dart';
 import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
@@ -25,6 +26,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_undo_timeline.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/shell_host.dart';
 
 final _now = DateTime(2026, 11, 1, 12);
@@ -680,6 +682,73 @@ void main() {
       });
     });
   }
+
+  group("a failed read with a diagram of jj's", () {
+    FakeTimelineSource failing() =>
+        FakeTimelineSource(_log(3))..refuse = ZanshinFfiException('jj.config_error', wideJjError);
+
+    testWidgets('the marker stands under the part it marks, VoiceOver says the reason in words', (tester) async {
+      await withTimeline(tester, failing(), (model) async {
+        final Finder panel = find.byType(PinnedPanel);
+        expectWideJjError(tester, panel);
+        expect(
+          spokenIn(tester, panel),
+          containsAllInOrder(<String>[strings.undoTimelineLoadFailed(wideJjErrorSpoken), 'Diagram']),
+        );
+      });
+    });
+
+    testWidgets('in the callout, which VoiceOver never reads, the marker stands under the part it marks', (
+      tester,
+    ) async {
+      await withTimeline(tester, failing(), preview: true, (model) async {
+        expectWideJjError(tester, find.byType(RailPreview));
+      });
+    });
+
+    testWidgets('Tab does not move into the callout', (tester) async {
+      useShellWindow(tester);
+      final model = UndoTimelineModel(failing(), clock: () => _now);
+      final controller = ShellController();
+      await tester.pumpWidget(
+        shellHost(
+          FloatingShell(
+            controller: controller,
+            railItems: <ShellRailItem>[
+              demoRailItems.first,
+              UndoTimelineRailItem(
+                strings,
+                model,
+                changes: operationChangesOver(
+                  FakeOperationChangesSource(testOpShow(testOperation(0, now: _now), const [])),
+                  settings,
+                ),
+                changesView: OperationChangesView.new,
+              ),
+            ],
+          ),
+        ),
+      );
+      final Finder item = find.byWidgetPredicate((w) => w is ZsIconButton && w.identifier == 'rail-undo');
+      await hover(tester, item);
+      await tester.pumpAndSettle(const Duration(milliseconds: 90));
+      expect(find.descendant(of: find.byType(RailPreview), matching: find.byType(JjDiagram)), findsOneWidget);
+      Focus.of(tester.element(find.descendant(of: item, matching: find.byType(ZanshinIcon)))).requestFocus();
+      await tester.pump();
+      final stops = <FocusNode?>{};
+      for (var i = 0; i < 12; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final FocusNode? focus = FocusManager.instance.primaryFocus;
+        stops.add(focus);
+        expect(focus?.context?.findAncestorWidgetOfExactType<RailPreview>(), isNull);
+      }
+      expect(stops.length, greaterThan(1), reason: 'Tab moves');
+      await tester.pumpWidget(const SizedBox.shrink());
+      model.dispose();
+      controller.dispose();
+    });
+  });
 
   testWidgets('a failed read after a stale one shows its error instead of "Working copy is stale"', (tester) async {
     final source = FakeTimelineSource(_log(3))..refuse = const ZanshinFfiException('jj.stale_working_copy');

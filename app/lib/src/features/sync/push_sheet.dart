@@ -8,6 +8,8 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_message.dart';
+import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show GraphBookmarkRename, jjCommand, remoteBookmarkSymbol;
 import '../graph/graph_card_menu.dart' show GraphNameRequest;
@@ -1097,7 +1099,12 @@ class _ChangeRow extends StatelessWidget {
                 value: model.changeOn,
                 label: strings.pushSheetChange(target.shown.short()),
                 onChanged: model.ready && open ? model.setChange : null,
-                disabledReason: open ? null : refusal ?? rejection?.message,
+                // In words: the row beside it draws jj's diagram, which a tooltip can neither scroll nor line up.
+                disabledReason: open
+                    ? null
+                    : refusal == null
+                    ? rejection?.message
+                    : JjMessage(refusal).spoken,
                 identifier: 'push-change-check',
               ),
               Expanded(
@@ -1179,7 +1186,7 @@ class _ChangeDetails extends StatelessWidget {
             mono: true,
             label: strings.pushSheetChangeName,
             enabled: ready && model.changeOn,
-            error: model.changeOn && model.named ? model.checkError : null,
+            error: _nameHasError(model) ? model.checkError : null,
             identifier: 'push-change-name',
             onChanged: model.setName,
           ),
@@ -1189,6 +1196,11 @@ class _ChangeDetails extends StatelessWidget {
     );
   }
 }
+
+/// Whether the check's error shows under the typed bookmark name instead of in the footer. jj draws a diagram for a
+/// setting, never for a name, and the field cannot scroll it.
+bool _nameHasError(PushSheetModel model) =>
+    model.changeOn && model.named && !JjMessage(model.checkError ?? '').hasDiagram;
 
 /// The rows a finished push reports, each pushed ref once, in the order of the result.
 List<PushRowKey> _resultRows(PushSheetModel model) {
@@ -1288,7 +1300,7 @@ class _Footer extends StatelessWidget {
     final PushSheetPhase phase = model.phase;
     final done = phase == PushSheetPhase.done;
     final pushing = phase == PushSheetPhase.pushing;
-    final String? checkError = model.changeOn && model.named ? null : model.checkError;
+    final String? checkError = _nameHasError(model) ? null : model.checkError;
     final bool showCommand = !model.empty || done;
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1747,7 +1759,7 @@ class _Sub extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     identifier: identifier,
-    child: Text(
+    child: JjMessageText(
       text,
       style: ZsType.body.copyWith(
         fontSize: ZsType.fsSm,
@@ -1848,7 +1860,7 @@ class _Note extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 6,
                   children: <Widget>[
-                    Text(
+                    JjMessageText(
                       text,
                       style: ZsType.body.copyWith(fontSize: ZsType.fsMd, height: 1.45, color: colors.text),
                     ),

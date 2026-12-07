@@ -26,7 +26,8 @@ import '../graph/fake_graph_source.dart';
 
 /// The "Sync" folder (Story 11.8): the top bar's sync island in its states, and the Push sheet (DS
 /// components/push/PushDialog) over demo dry-run plans — the preselection with a skipped ref and a tag, two remotes,
-/// the change row with its inline Allow, a push that failed in part, and a plan refused with jj's hints.
+/// the change row with its inline Allow, a push that failed in part, and a plan refused with jj's hints or with a
+/// diagram of jj's.
 final syncFolder = WidgetbookFolder(
   name: 'Sync',
   children: <WidgetbookNode>[
@@ -68,6 +69,7 @@ enum _Sheet {
   done('Done in part'),
   gitSwitcher('Git switcher'),
   refused('Refused with hints'),
+  diagram('Refused with a diagram'),
   signSkips('Sign-on-push skips immutable'),
   untracked('Untracked on the remote');
 
@@ -259,7 +261,7 @@ class _DemoSync implements RemoteSync {
     this.names = const <String>['origin'],
     this.done = false,
     this.gitSwitcher = false,
-    this.refused = false,
+    this.refusal,
     this.signSkips = false,
     this.untracked = false,
   });
@@ -274,8 +276,8 @@ class _DemoSync implements RemoteSync {
   /// `git.sign-on-push` is on and the dry run plans to skip tagged commits (Story 11.30).
   final bool signSkips;
 
-  /// Every push refuses with a context and two hints (Story 11.29).
-  final bool refused;
+  /// What every push refuses with.
+  final ZanshinFfiException? refusal;
   var _tracked = false;
 
   @override
@@ -332,8 +334,12 @@ class _DemoSync implements RemoteSync {
   @override
   NetworkOperation<GitPushResult> push(PushRequest request) {
     final List<String> remotes = request.remotes ?? const <String>['origin'];
-    if (refused) {
-      return _refusal();
+    if (refusal case final ZanshinFfiException error) {
+      return NetworkOperation<GitPushResult>(
+        result: Future<GitPushResult>.error(error),
+        progress: const Stream<ProgressEvent>.empty(),
+        cancel: () async {},
+      );
     }
     if (gitSwitcher) {
       return _now(gitSwitcherPlan(request, tracked: _tracked));
@@ -438,25 +444,33 @@ class _DemoSync implements RemoteSync {
           'again.', // l10n-ignore: jj's text
     ),
   );
-
-  /// A push that refuses with a context and two hints.
-  NetworkOperation<GitPushResult> _refusal() => NetworkOperation<GitPushResult>(
-    result: Future<GitPushResult>.error(
-      const ZanshinFfiException.withReport(
-        'jj.invalid_input',
-        "Failed to parse revset: Function `descripton` doesn't exist", // l10n-ignore: demo data
-        precondition: null,
-        warnings: <ZanshinWarning>[],
-        hints: <String>[
-          'Did you mean `description`?', // l10n-ignore: demo data
-          'Check the config file: /Users/me/.config/jj/config.toml', // l10n-ignore: demo data
-        ],
-      ),
-    ),
-    progress: const Stream<ProgressEvent>.empty(),
-    cancel: () async {},
-  );
 }
+
+/// A refusal with a context and two hints.
+const _hintsRefusal = ZanshinFfiException.withReport(
+  'jj.invalid_input',
+  "Failed to parse revset: Function `descripton` doesn't exist", // l10n-ignore: demo data
+  precondition: null,
+  warnings: <ZanshinWarning>[],
+  hints: <String>[
+    'Did you mean `description`?', // l10n-ignore: demo data
+    'Check the config file: /Users/me/.config/jj/config.toml', // l10n-ignore: demo data
+  ],
+);
+
+/// The refusal of a `git.private-commits` that does not parse, its diagram wider than the note.
+const _diagramRefusal = ZanshinFfiException.withReport(
+  'jj.revset_parse_error',
+  ' --> 1:95\n  |\n'
+      '1 | description(glob:"wip:*") | description(glob:"private:*") | author("lena@example.com") | gone(& x\n'
+      '  |                                                                                               ^---\n'
+      '  |\n  = expected <argument>', // l10n-ignore: jj's text
+  precondition: null,
+  warnings: <ZanshinWarning>[],
+  hints: <String>[
+    'See https://docs.jj-vcs.dev/latest/revsets/ or use `jj help -k revsets` for revsets syntax.', // l10n-ignore: demo
+  ],
+);
 
 /// Story 11.30: what sign-on-push would do after `v1.5.0` was set on `main` — one commit signed, twelve tagged ones
 /// skipped (the sheet lists ten, then "and 2 more").
@@ -625,7 +639,11 @@ class _SheetModel extends ChangeNotifier {
           names: sheet == _Sheet.remotes ? const <String>['origin', 'upstream'] : const <String>['origin'],
           done: sheet == _Sheet.done,
           gitSwitcher: sheet == _Sheet.gitSwitcher,
-          refused: sheet == _Sheet.refused,
+          refusal: switch (sheet) {
+            _Sheet.refused => _hintsRefusal,
+            _Sheet.diagram => _diagramRefusal,
+            _ => null,
+          },
           signSkips: sheet == _Sheet.signSkips,
           untracked: sheet == _Sheet.untracked,
         ),
@@ -648,7 +666,7 @@ class _SheetModel extends ChangeNotifier {
   Future<void> _play() async {
     await pushSheet.load();
     switch (sheet) {
-      case _Sheet.preselection || _Sheet.gitSwitcher || _Sheet.refused || _Sheet.signSkips:
+      case _Sheet.preselection || _Sheet.gitSwitcher || _Sheet.refused || _Sheet.diagram || _Sheet.signSkips:
         break;
       case _Sheet.untracked:
         // `side` ticked: the footer shows its track line above the push.

@@ -41,6 +41,7 @@ import 'package:zanshin_ui/zanshin_ui.dart'
         ZsType;
 
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/word_marks.dart';
 
@@ -300,6 +301,36 @@ void main() {
       _hunk(<HunkLine>[for (final s in _block) _line(s)]),
     ],
   );
+
+  for (final bounded in <bool>[false, true]) {
+    testWidgets(
+      "a refusal with a diagram of jj's: the marker stands under the part it marks, VoiceOver says the reason "
+      'in words (bounded: $bounded)',
+      (tester) async {
+        await tester.pumpWidget(
+          shellHost(
+            Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 420,
+                height: bounded ? 500 : null,
+                child: InspectorDiffView(
+                  path: 'src/main.rs',
+                  diff: null,
+                  error: ZanshinFfiException('jj.config_error', wideJjError),
+                  layout: DiffLayoutSetting.unified,
+                  onLayoutChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        final Finder note = find.byKey(const ValueKey<String>('inspector-diff-note'));
+        expectWideJjError(tester, note);
+        expect(spokenIn(tester, note), contains(contains(wideJjErrorSpoken)));
+      },
+    );
+  }
 
   for (final ZsTheme theme in ZsTheme.values) {
     testWidgets('unified on ${theme.name}: two number columns, the looks and the matrix\'s marks', (tester) async {
