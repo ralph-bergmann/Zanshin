@@ -87,13 +87,13 @@ Stories und in den Notes des Epics.
 - [x] **14.49** Das Verstecken der Toolbar eines Fensters lässt die anderen Fenster in Ruhe. Erst
   reproduzieren.
 - [x] **14.50** Die Toasts von Abandon und op restore sagen auch in den restlichen Fällen, was die CLI sagt.
-- [ ] **14.51** Graph-Toasts: Die Ablehnung eines unveränderlichen Commits beginnt mit dem Satz der CLI; mehrzeilige
+- [x] **14.51** Graph-Toasts: Die Ablehnung eines unveränderlichen Commits beginnt mit dem Satz der CLI; mehrzeilige
   Warnungen und breite Ablehnungen sind ganz lesbar.
-- [ ] **14.52** Ein kaputtes `templates.op_summary` oder `templates.commit_summary` wird vor jedem Befehl abgelehnt, wie
+- [x] **14.52** Ein kaputtes `templates.op_summary` oder `templates.commit_summary` wird vor jedem Befehl abgelehnt, wie
   in der CLI.
-- [ ] **14.53** Eine Change-ID sieht überall gleich aus: eindeutiger Anfang fett und `/n`, wenn sie divergent oder
+- [x] **14.53** Eine Change-ID sieht überall gleich aus: eindeutiger Anfang fett und `/n`, wenn sie divergent oder
   versteckt ist. Ein gemeinsamer Baustein statt rund eines Dutzends eigener.
-- [ ] **14.54** Jeder Toast geht von allein; eine Glocke unten links behält alle Meldungen. Braucht 14.51 und 14.53.
+- [x] **14.54** Jeder Toast geht von allein; eine Glocke unten links behält alle Meldungen. Braucht 14.51 und 14.53.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im

@@ -3,7 +3,7 @@ title: 'A broken summary template is refused before every workspace command, as 
 type: bugfix
 ticket: 52
 created: '2026-12-06'
-status: built
+status: done
 baseline_revision: '10dae864856b1dfb96d4b733f5a46e23658ee964'
 route: full
 route_source: auto

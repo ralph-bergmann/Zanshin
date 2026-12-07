@@ -696,6 +696,9 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 **UI tooling (Story 11.11):**
 - The Zs controls live in `packages/zanshin_ui` (`lib/src/controls/`), on Flutter's widgets-layer primitives
   and one state core (`ZsControlCore`); the app imports them from `package:zanshin_ui/zanshin_ui.dart`.
+- A change id is shown only through the shared renderer in `zanshin_ui`: unique prefix bold, then the rest, then `/n`
+  bold when the commit is divergent or hidden. Never cut a change id for display anywhere else. `/n` moves when a
+  change is edited, so a verb runs with the commit id.
 - Every control takes an optional `identifier`, rendered as `Semantics(identifier:)`. Agents (Marionette,
   tests) match by identifier or by text, **never by coordinates** — coordinate gestures hit the first view,
   not the window the control is in.

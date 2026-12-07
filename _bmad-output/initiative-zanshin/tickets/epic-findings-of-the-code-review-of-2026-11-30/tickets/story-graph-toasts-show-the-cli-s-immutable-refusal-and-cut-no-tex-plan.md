@@ -3,7 +3,7 @@ title: "Graph toasts show the CLI's immutable refusal and cut no text"
 type: bugfix
 ticket: '51'
 created: '2026-12-06'
-status: built
+status: done
 baseline_revision: '7146cc192dfc1f28a02087907a4bab186aa44092'
 route: full
 route_source: auto

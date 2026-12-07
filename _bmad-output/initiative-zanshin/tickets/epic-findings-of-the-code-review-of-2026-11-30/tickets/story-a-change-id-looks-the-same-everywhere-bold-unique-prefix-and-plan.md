@@ -3,7 +3,7 @@ title: 'A change id looks the same everywhere: bold unique prefix, and /n when d
 type: bugfix
 ticket: '53'
 created: '2026-12-07'
-status: built
+status: done
 baseline_revision: '9236f5d80649e40ac0c4879dced808712e9bf696'
 route: full
 route_source: auto
