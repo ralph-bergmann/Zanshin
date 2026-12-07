@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
 warnings: [multiple-goals, oversized]
@@ -45,6 +45,25 @@ deferred:
     location: >-
       app/test/features/settings/repo_settings_reads_test.dart:35
     severity: medium
+  - summary: >-
+      The test "the operation view names each commit as it was at the shown operation, not as a later one left it" fails
+      by chance too, so it can turn the gate red.
+    evidence: |-
+      It failed once in the follow-up review's suite and in 2 of 20 runs alone: `Expected: every element(<1>)`, actual
+      `[2, 2]`. It expects a one-letter prefix of a random change id, as the test in `repo_settings_reads_test.dart`
+      does, and an `@` that starts with `z`, as the root does, needs two letters. Older than this change.
+    location: >-
+      app/test/features/graph/graph_actions_test.dart:326
+    severity: medium
+  - summary: >-
+      The tooltip of Absorb in the inspector's Squash menu shows jj's raw diagram when the alias `mutable()` does not parse.
+    evidence: |-
+      A temporary real-worker test with `revset-aliases."mutable()" = 'gone(& x'` got the refusal
+      `jj.revset_parse_error` for `changeActions(@).absorb`, its context two diagrams. `_absorbDisabled` hands the
+      context to the menu row's tooltip. Rare: jj warns against redefining `mutable()`. Older than this change.
+    location: >-
+      app/lib/src/features/graph/graph_inspector.dart:4870
+    severity: low
 ---
 
 <intent-contract>
@@ -175,6 +194,46 @@ Design system (`_bmad-output/implementation-artifacts/design_system/`): `compone
   - `[low]` `[reject]` (intent-alignment) In the other views a hand-written diagram proves the drawing, not that jj sends one there — the temporary real-worker test showed that five settings fail every read and verb it tried with a diagram. A real worker per view would repeat that.
   - `[false]` `[reject]` (intent-alignment) The plan has no `## Auto Run Result` yet — it is written after the review.
 
+### 2026-12-07 — Review pass (follow-up)
+- verdicts: 33 findings — high 0, medium 4, low 19, false 10, maybe-false 0
+- findings:
+  - `[medium]` `[defer]` (blind-hunter) The note of the Bookmarks and Tags panels shows and speaks the raw diagram — carried: one line with an ellipsis, older than this change, already in `deferred`.
+  - `[false]` `[reject]` (blind-hunter) The config file page shows jj's text in a wrapping `Text` — carried: no diagram gets there (`toml_error`, `file_read_with`).
+  - `[low]` `[reject]` (blind-hunter) A diagram moved from the name field to the Push footer is not announced — true, but the field did not announce it either: its error is a hint, not a live region. The footer's other check errors are not announced, as before. A live region would be new behaviour.
+  - `[low]` `[reject]` (blind-hunter) The spoken Push error does not name the setting — true, and the text on screen does not name it either; the bridge's text has no setting. The intent keeps jj's words and excludes `JjMessage`'s rules.
+  - `[low]` `[patch]` (blind-hunter) The custom immutable revset's column is wrong after leading spaces — true: the second check got the trimmed term. It now gets the field's text, as the trunk field's does.
+  - `[false]` `[reject]` (blind-hunter) When only the alias fails, its column points into text the field does not show — a column comes only with a syntax error, and no term has one only within the alias: `compose` joins with ` | `, which binds weakest, and quotes the bookmark names.
+  - `[low]` `[reject]` (blind-hunter) The Settings fields drop jj's suggestions — true, and as before this change, which showed the context without hints. It would be a new feature.
+  - `[low]` `[reject]` (blind-hunter) `JjMessageText` has a branch no caller reaches (`span` without a diagram) — true and harmless. Without it the widget would lose the styles of such a text; sending every unfolded row through it would also change the list's test helper.
+  - `[low]` `[reject]` (blind-hunter) `JjMessageText` has no test of its own — carried.
+  - `[low]` `[reject]` (blind-hunter) The real-worker push test cleans up only when it passes — carried.
+  - `[low]` `[reject]` (blind-hunter) The footer test counts the plans — carried.
+  - `[low]` `[defer]` (blind-hunter) The Squash button's reasons and tooltips can hold a raw diagram — true for Absorb with a broken `mutable()`, shown with a temporary real-worker test; older than this change.
+  - `[low]` `[patch]` (edge-case-hunter) A typed name with `=` gets a revset diagram, which shows in the footer — true: `parse_named` cuts at the first `=`, so the rest is read as a revision. The footer is still the place that can scroll it; the comment "never for a name" was wrong and now gives only that reason.
+  - `[low]` `[patch]` (edge-case-hunter) The column of a custom revset with leading spaces — the same entry as above.
+  - `[low]` `[reject]` (edge-case-hunter) The real-worker push test leaks after a failure — carried.
+  - `[medium]` `[patch]` (verification-gap) The jj log Configurations window still puts a raw diagram under a raw rule and in the preview's count line when the whole count fails — both now say the reason in words. The plan did not name this window among the exceptions.
+  - `[low]` `[reject]` (intent-alignment) Settings fields show reworded text where the intent says verbatim — true; the line under a field cannot scroll, and the intent excludes `zanshin_ui`. Only the drawing, positions and repeats are left out.
+  - `[false]` `[reject]` (intent-alignment) The push name field's diagram moves to the footer — no harm: there it keeps its marker, and no row of the matrix puts it under the name.
+  - `[false]` `[reject]` (intent-alignment) The immutable column counts in the field, not in the alias — that is the number a user can use; the intent fixes neither.
+  - `[medium]` `[defer]` (intent-alignment) The Bookmarks and Tags note is left as it was — carried.
+  - `[low]` `[defer]` (intent-alignment) The squash button's reason and tooltip are left as they were — the same entry as above.
+  - `[medium]` `[patch]` (intent-alignment) The jj log Configurations window falls back to the raw context — the same entry as above.
+  - `[false]` `[reject]` (intent-alignment) The config file page is a plain `Text` — carried.
+  - `[false]` `[reject]` (intent-alignment) The real-worker push test uses `gone(& x`, not `gone(` — the reason is in the Implementation Notes; jj refuses both in the same way.
+  - `[false]` `[reject]` (intent-alignment) The real-worker test reads the checkbox's property, not its hint and tooltip — carried.
+  - `[low]` `[reject]` (intent-alignment) No test sends a wide diagram from the real jj — true; the width changes only the layout, which the widget tests measure.
+  - `[low]` `[reject]` (intent-alignment) The Settings revset case is shown in two halves — true; the stand-in gives the columns that the real-worker test reads (6, 8 and 34), so the halves meet.
+  - `[low]` `[reject]` (intent-alignment) The callout's failed read is a stand-in — true; what the test checks is Tab, the marker and the height, not jj.
+  - `[low]` `[reject]` (intent-alignment) No test shows a diagram in `push-error` — carried.
+  - `[false]` `[reject]` (intent-alignment) "Some label contains the words" does not show that they are said once — the notifications and push-note tests compare the whole list, and every view uses the same widget.
+  - `[low]` `[reject]` (intent-alignment) `JjMessageText` has no test of its own — carried.
+  - `[false]` `[reject]` (intent-alignment) The catalogue case and the design-system text are additions — both are tasks of the plan.
+  - `[false]` `[reject]` (intent-alignment) A partly rewritten comment in `sync.dart` keeps "Story 11.8" — the line with it was not rewritten.
+- witnesses read against their tests (this run's own check, not counted above):
+  - `[low]` `[patch]` Nothing failed when `JjMessageText`'s column took all the height it can get; the Undo Timeline's callout was then as high as the window allows (600). The code was right; the callout's test now checks the height.
+  - `[low]` `[patch]` `revsetError` read the one-line message of a failed call too, and no test could fail on that: a call fails as a whole only without one (`call_level`). Taken back.
+
 ## Design Notes
 
 **`JjMessageText(text, {style, span})`.** Without a diagram it builds a plain `Text(text, style: style)` (or `Text.rich(span)`), so existing looks and lookups hold. With one it builds the column of `_DiagramText`. `span` is `text` with its styles, for the list only; `_slice` moves along.
@@ -204,6 +263,13 @@ Design system (`_bmad-output/implementation-artifacts/design_system/`): `compone
 - One earlier run of the first command failed on `repo_settings_reads_test.dart`, "revsetMembers maps each commit's refs, …"; its assertion was not kept. The file then passed 43 times alone. A temporary real-worker test (deleted) showed a cause that fits: the test expects a prefix of one letter, and an `@` whose random change id starts with `z`, as the root's does, has two. This change does not touch that code (frontmatter, `deferred`).
 - Not run, by the gate rule: `cargo make test`, `test-full`, `coverage`. No Rust file changed.
 
+**Results of the follow-up review (2026-12-07), on its final code:**
+- The first command: 2914 passed. The run before it had one failure, `graph_actions_test.dart`, "the operation view names each commit …", which fails by chance (2 of 20 runs alone; frontmatter, `deferred`).
+- `cargo make test-app test/widgetbook`: 572 passed.
+- `cargo make --allow-private test-dart-analyze`: 0 findings.
+- `dart format --output=none --set-exit-if-changed` on `app`: 0 of 419 files changed.
+- The catalogue was not opened again: no drawn part of the Push sheet changed. Not run, by the gate rule: the full gate and coverage. No Rust file changed.
+
 **Witnesses:**
 
 Each test was seen failing without its change. A number is the marker's position in the wrapped text, then the position under the part it marks.
@@ -228,6 +294,15 @@ Each test was seen failing without its change. A number is the marker's position
 - `settings_window_test.dart`, "a custom revset jj refuses only within the alias …" guards the check of the alias, which is as before; it was never red.
 - The spoken labels, seen failing separately because the marker failed first in most tests above: with `label: text` in `JjMessageText`, 14 tests failed on their label, at least one for each view that VoiceOver read then. The Settings row and the footer with a typed name came after that run; a second run in the same way failed on both labels (the row: 0 widgets with the spoken text).
 
+Follow-up review:
+
+- `revset_configs_window_test.dart`, "another setting's diagram that fails the count: …": the raw rule's error was the raw diagram; with only the field fixed, the count line had 0 widgets with the reason in words.
+- `settings_window_test.dart`, "a custom revset jj cannot parse …", now also with two leading spaces: 0 widgets with `Syntax error at 8: …`.
+- `undo_timeline_rail_item_test.dart`, "in the callout, …, and the callout is as high as its text": without `mainAxisSize: MainAxisSize.min`, `Expected: a value less than <300>, Actual: <600.0>`.
+- `settings_real_worker_test.dart`, "a revsets.short-prefixes that does not parse fails the check of any revset with a diagram", and `  bad((` at column 8 in the test before it: they show what the real jj sends to the fields and the Configurations window. They change no behaviour and were never red for it.
+- The entries above, checked again on the shared widget: with one wrapping `Text` 20 tests failed, with the raw label 16. Both numbers match a count of the listed tests (in the first with the older test of the list's styles); the output named only the first four.
+- The comment of `_nameHasError` and the failed call in `revsetError` change no behaviour.
+
 ## Auto Run Result
 
 Status: built
@@ -236,22 +311,26 @@ jj's error text now reads the same way in every view that can scroll it: the dia
 
 **Items**
 1. Fixed (0e55860b). The notifications list says jj's reason in words, folded and unfolded.
-2. Fixed (0e55860b). The item is real, though not with the setting it names: `remotes.origin.fetch-bookmarks` does not reach the push sheet. `git.private-commits`, `revsets.git-push` and `templates.git_push_bookmark` do, each with a diagram that wrapped. The other views that wrapped jj's text are fixed too: the Undo Timeline, an operation's changes, the inspector, Settings and the Projects window.
+2. Fixed (0e55860b). The item is real, though not with the setting it names: `remotes.origin.fetch-bookmarks` does not reach the push sheet. `git.private-commits`, `revsets.git-push` and `templates.git_push_bookmark` do, each with a diagram that wrapped. The other views that wrapped jj's text are fixed too: the Undo Timeline, an operation's changes, the inspector, Settings and the Projects window. The follow-up review (d585ea88) added the jj log Configurations window, which says the reason in words.
 
 **Files changed**
 - `app/lib/src/jj_message_text.dart` (new) -- `JjMessageText`, jj's text with its diagram scrolling and its label in words
 - `app/lib/src/features/`: `notifications/notifications_rail_item.dart`, `sync/push_sheet.dart`, `undo_timeline/undo_timeline_rail_item.dart`, `undo_timeline/operation_changes_model.dart`, `graph/graph_inspector.dart`, `graph/inspector_diff_view.dart`, `settings/settings_row.dart`, `settings/settings_remotes_group.dart`, `projects/projects_window.dart` -- use it
 - `settings/settings_text_field.dart`, `settings/settings_view_model.dart`, `settings/settings_immutable_page.dart` -- the line under a field: words, or jj's one-line message with the column in the field
+- `graph/revset_configs/revset_configs_window.dart` -- a raw rule's error and the count line: the same
 - `app/widgetbook/folders/sync.dart` -- the Push sheet refused with a diagram
 - `Notifications.prompt.md`, `PushDialog.prompt.md`, `readme.md` of the design system -- words only, not published
 - Tests beside each view, `app/test/features/sync/push_sheet_real_worker_test.dart` (new), `app/test/helpers/jj_marker.dart`
 
-**Review:** 31 findings from four lenses. Five entries patched: three `medium` (the Push window's bookmark name, the errors of Settings' rows and fields, the column of a custom immutable revset) and two `low` (the design-system readme, two doc comments). The run applied them itself, because the implementing subagent could only be continued in the background. Two entries deferred, both `medium` and older than this change: the spoken text of toasts and of the Bookmarks and Tags note. A third deferral, a test that fails by chance, comes from the verification, not from the review. The rejected findings and their reasons are in the Review Triage Log.
+**First review:** 31 findings from four lenses. Five entries patched: three `medium` (the Push window's bookmark name, the errors of Settings' rows and fields, the column of a custom immutable revset) and two `low` (the design-system readme, two doc comments). The run applied them itself, because the implementing subagent could only be continued in the background. Two entries deferred, both `medium` and older than this change: the spoken text of toasts and of the Bookmarks and Tags note. A third deferral, a test that fails by chance, comes from the verification, not from the review. The rejected findings and their reasons are in the Review Triage Log.
 
-**Follow-up review:** recommended (patched: high 0, medium 3, low 2). The unverified risk: nobody but this run has read the patches in Settings, and a Settings row with a diagram beside its control was seen only in a widget test with a stand-in for the failed write, not in the running app or over a real worker.
+**Follow-up review:** 33 findings from the same four lenses, and the witnesses read against their tests. Five entries patched: one `medium` (the jj log Configurations window) and four `low` (the column after leading spaces, a wrong comment about the bookmark name, a missing check of the callout's height, a change in `revsetError` that no test could fail on, taken back). Deferred, both older than this change: the tooltip of Absorb with a broken `mutable()` (`low`) and, from the verification, a second test that fails by chance (`medium`). Each rejected finding has its reason in the Review Triage Log.
 
-**Verification:** the targeted checks above, all passed on the final code. Not run: the full gate and coverage (gate rule).
+**Another follow-up review:** not recommended (patched: high 0, medium 1, low 4).
+
+**Verification:** the targeted checks above, all passed on the final code; one earlier run failed on the second test that fails by chance. Not run: the full gate and coverage (gate rule).
 
 **Residual risks**
-- VoiceOver itself was not heard; the tests read the semantics tree. Only the Push sheet was looked at, in the catalogue and before the review's patches.
-- Until the deferred test is fixed, the gate can fail by chance on `repo_settings_reads_test.dart`.
+- VoiceOver itself was not heard; the tests read the semantics tree. Only the Push sheet was looked at, in the catalogue and before the first review's patches.
+- A Settings row with a diagram beside its control was seen only in a widget test with a stand-in for the failed write.
+- Until the two deferred tests are fixed, the gate can fail by chance on `repo_settings_reads_test.dart` and `graph_actions_test.dart`.
