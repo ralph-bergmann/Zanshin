@@ -85,6 +85,16 @@ void main() {
     expect(three, findsNothing);
   });
 
+  testWidgets('a badge that comes later has the tone it comes with, and follows it', (tester) async {
+    await tester.pumpWidget(_badge(0, tone: ZsBadgeTone.warn));
+    await tester.pumpWidget(_badge(1, tone: ZsBadgeTone.warn));
+    await tester.pump(ZsMotion.full.durPop);
+    expect(find.byType(ZsBadge), paints..something(rrectOf(color: night.warn)));
+    await tester.pumpWidget(_badge(2, tone: ZsBadgeTone.error));
+    await tester.pump(ZsMotion.full.durPop);
+    expect(find.byType(ZsBadge), paints..something(rrectOf(color: night.rem)));
+  });
+
   testWidgets('it keeps its tone while it leaves', (tester) async {
     await tester.pumpWidget(_badge(3, tone: ZsBadgeTone.error));
     await tester.pump(ZsMotion.full.durPop);

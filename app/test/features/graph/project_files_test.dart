@@ -211,6 +211,16 @@ void main() {
       expect(toasts.shows(first), isFalse);
     });
 
+    test('a start that fails after the project was left joins its messages, without a toast', () async {
+      fail = const ProcessException('/usr/bin/open', <String>[], 'denied');
+      final Future<void> start = files().reveal('src');
+      toasts.leave();
+      await start;
+      expect(toasts.current, isNull);
+      expect(toasts.messages.single.entry.kind, ShellToastKind.filesStartFailed);
+      expect(toasts.badge, 1);
+    });
+
     test('a custom program under ~/ is found from HOME', () async {
       final String subl = fakeProgram('subl');
       await settings.update((s) => s.copyWith.general(editor: '~/bin/subl {file}'));

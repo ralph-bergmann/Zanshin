@@ -136,6 +136,28 @@ void main() {
       expect(cardWidth.value, 134);
     });
 
+    test('a disposed source keeps no graph', () {
+      final GraphLayout layout = _chain(30);
+      final metrics = GraphMetrics();
+      final vertical = ScrollController();
+      addTearDown(vertical.dispose);
+      final source = GraphMinimapSource()
+        ..publish(
+          GraphMinimapFrame(
+            layout: layout,
+            rows: UniformRows(layout, metrics),
+            metrics: metrics,
+            geometry: null,
+            insets: EdgeInsets.zero,
+            vertical: vertical,
+            horizontal: vertical,
+          ),
+        );
+      expect(source.frame, isNotNull);
+      source.dispose();
+      expect(source.frame, isNull);
+    });
+
     test('the size: graph part clamp(span · 0.04 + 16, 60, 160), strip 58 + it, card + 16, kx at most 0.04', () {
       expect(MinimapSize.of(0).card, 134, reason: 'the token without a graph');
       expect(MinimapSize.of(0).kx, 0);

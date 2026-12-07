@@ -170,6 +170,8 @@ class GraphToasts {
   ShellToastEntry _staleFailureEntry(ZanshinFfiException failure) => ShellToastEntry(
     tone: ZsToastTone.error,
     kind: ShellToastKind.graphStaleFailure,
+    // The list keeps the message: on a fresh working copy its Retry would only end the last operation's Undo.
+    listenable: model,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
       return ZsToast(
@@ -177,16 +179,17 @@ class GraphToasts {
         message: toastSpan(strings.toastStaleUpdateFailed(toastSlot(0)), <InlineSpan>[_refusal(context, failure)]),
         maxLines: toastMostLines,
         actions: <ZsToastAction>[
-          ZsToastAction(
-            label: strings.toastRetry,
-            tooltip: strings.tipUpdateStale,
-            cmd: 'jj workspace update-stale', // l10n-ignore: jj command
-            identifier: 'graph-toast-retry',
-            onPressed: () {
-              dismiss();
-              unawaited(model.updateStale());
-            },
-          ),
+          if (model.stale != null && !model.staleUpdating)
+            ZsToastAction(
+              label: strings.toastRetry,
+              tooltip: strings.tipUpdateStale,
+              cmd: 'jj workspace update-stale', // l10n-ignore: jj command
+              identifier: 'graph-toast-retry',
+              onPressed: () {
+                dismiss();
+                unawaited(model.updateStale());
+              },
+            ),
         ],
         onDismiss: dismiss,
         identifier: 'graph-toast',

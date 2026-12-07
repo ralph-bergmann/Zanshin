@@ -67,6 +67,14 @@ void main() {
       },
     );
 
+    test('a disposed cache keeps no content', () async {
+      final disposed = GraphContent((_, ids) async => page(ids))..load(_chain(10), <int>[0]);
+      await pumpEventQueue();
+      expect(disposed['c-r9'], isNotNull);
+      disposed.dispose();
+      expect(disposed['c-r9'], isNull);
+    });
+
     test('a page superseded by a queued load is dropped; the queued load asks for its own ids', () async {
       final RecordedGraphLayout layout = _chain(10);
       content

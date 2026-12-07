@@ -614,16 +614,22 @@ void main() {
   toastTest('a kept message names its changes once the model is gone, which keeps no graph', (tester) async {
     await run(tester, const GraphAbandon(<String>[_a]));
     final BuildContext context = tester.element(find.byType(ShellToastView));
-    final disposed = GraphViewModel()..init(ScriptedGraphSource(respond: (_) => _layout()), actions: _Actions());
+    final disposedSource = ScriptedGraphSource(respond: (_) => _layout(operationId: 'op0'));
+    // A born change makes the landing a transition, which holds both graphs.
+    final disposed = GraphViewModel()..init(disposedSource, actions: _Actions()..born = const <String>[_c]);
     final other = ShellToasts();
     final otherBinding = GraphToasts(disposed, other);
     await tester.pump();
+    disposedSource.respond = (_) => _layout(operationId: 'op1');
     await tester.runAsync(() => disposed.run(const GraphAbandon(<String>[_a])));
+    await tester.runAsync(disposed.reloaded);
     expect(disposed.layout, isNotNull);
+    expect(disposed.transition, isNotNull);
     other.leave();
     otherBinding.dispose();
     disposed.dispose();
     expect(disposed.layout, isNull);
+    expect(disposed.transition, isNull);
     final InlineSpan message = other.messages.single.entry.build(context, () {}).message;
     expect(message.toPlainText(), 'Abandoned ovknlmro');
     expect(boldMarks(message), 'Abandoned *ovk*nlmro');
@@ -679,6 +685,14 @@ void main() {
       reason: 'the composer that would show it is gone',
     );
     expect(await late((model) => model.updateStale()), 'Updating the working copy failed — disk full');
+    expect(
+      await late((model) async {
+        await model.run(const GraphEdit(_a));
+        model.reportRefusal(const GraphAbandon(<String>[_a]), const ZanshinFfiException('jj.io_error', 'No diff'));
+      }),
+      'No diff',
+      reason: 'a read that ended after the project was left',
+    );
   });
 
   toastTest('a success without warnings never counts; a warning-only toast does once it went', (tester) async {
@@ -1033,7 +1047,9 @@ void main() {
       ..enter();
     binding = GraphToasts(model, toasts);
 
-    model.select(_b);
+    // An update that ends with the repo closed has neither a result nor a failure of its own.
+    source.update = () async => throw RepoHandleClosedError();
+    await tester.runAsync(model.updateStale);
     await tester.pump();
     expect(toasts.current, isNull);
   });
@@ -1068,7 +1084,10 @@ void main() {
       true,
     ], reason: 'only the last has a warning');
 
-    source.update = () async => throw const ZanshinFfiException('jj.io_error', 'disk full');
+    source
+      ..respond = ((_) => throw staleError('stale'))
+      ..update = () async => throw const ZanshinFfiException('jj.io_error', 'disk full');
+    await tester.runAsync(model.reloaded);
     await tester.runAsync(model.updateStale);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -1083,6 +1102,38 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
     expect(source.updates, before + 1);
+  });
+
+  toastTest('the message of a failed update-stale has Retry only while the working copy is stale and no update runs', (
+    tester,
+  ) async {
+    source
+      ..respond = ((_) => throw staleError('stale'))
+      ..update = () async => throw const ZanshinFfiException('jj.io_error', 'disk full');
+    await tester.runAsync(model.reloaded);
+    await tester.runAsync(model.updateStale);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final Finder retry = find.text('Retry');
+    expect(retry, findsOneWidget);
+
+    final answer = Completer<StaleRecovery>();
+    source.update = () => answer.future;
+    final Future<void> update = model.updateStale();
+    await tester.pump();
+    expect(retry, findsNothing, reason: 'an update runs');
+    answer.completeError(const ZanshinFfiException('jj.stale_working_copy', 'busy'));
+    await tester.runAsync(() => update);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(retry, findsOneWidget);
+
+    // Another program updated it.
+    source.respond = (_) => _layout();
+    await tester.runAsync(model.reloaded);
+    await tester.pump();
+    expect(find.textContaining('Updating the working copy failed'), findsOneWidget);
+    expect(retry, findsNothing);
   });
 
   toastTest('the Undo Timeline: an undo of a logged operation reads "Undid ‹args› · Redo"; a restore "Restored to '
@@ -1245,13 +1296,16 @@ void main() {
         'Invalid type or value for snapshot.max-new-file-size\n'
         'Caused by: must start with a number';
     const hint = 'Check the config file: /r/.jj/repo/config.toml';
-    source.update = () async => throw const ZanshinFfiException.withReport(
-      'jj.config_error',
-      error,
-      precondition: null,
-      warnings: <ZanshinWarning>[],
-      hints: <String>[hint],
-    );
+    source
+      ..respond = ((_) => throw staleError('stale'))
+      ..update = () async => throw const ZanshinFfiException.withReport(
+        'jj.config_error',
+        error,
+        precondition: null,
+        warnings: <ZanshinWarning>[],
+        hints: <String>[hint],
+      );
+    await tester.runAsync(model.reloaded);
     await tester.runAsync(model.updateStale);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

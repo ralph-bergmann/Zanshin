@@ -53,9 +53,26 @@ void main() {
           isNull,
         );
       }
+      expect(_badge(tester), 1);
       await tester.tap(find.text('Retry'));
       expect(retries, 1);
       await tester.pumpAndSettle();
+      expect(_badge(tester), 0, reason: 'the action marks the message seen');
+    });
+
+    testWidgets('says so without a message; its times follow the minutes', (tester) async {
+      final _Rig rig = await _pump(tester);
+      await rig.hoverBell(tester);
+      final Finder callout = find.byType(RailPreview);
+      expect(find.descendant(of: callout, matching: find.textContaining('No messages yet.')), findsOneWidget);
+      rig.report('Fetched from origin');
+      await tester.pump();
+      expect(find.descendant(of: callout, matching: find.textContaining('No messages yet.')), findsNothing);
+      expect(_in(callout, 'now'), findsOneWidget);
+      rig.advance(const Duration(minutes: 3));
+      await tester.pump();
+      expect(_in(callout, '3m ago'), findsOneWidget);
+      await rig.toastsGone(tester);
     });
 
     testWidgets('a message of many lines unfolds inside the window and scrolls there', (tester) async {
@@ -302,6 +319,27 @@ void main() {
       final Finder tips = find.descendant(of: list, matching: find.byType(ZsTooltip));
       expect(tester.widgetList<ZsTooltip>(tips).map((tip) => tip.message), <String>['a@origin\nb@origin\nc@origin']);
     });
+
+    testWidgets("jj's own lines stay in mono: in the tooltip, and in the text where the tooltip only repeats it", (
+      tester,
+    ) async {
+      const diagram = 'Invalid revset\nCaused by:\n  |  ^';
+      final _Rig rig = await _pump(tester);
+      rig
+        ..report('3 remote bookmarks are not tracked', tooltip: 'a@origin\nb@origin', tooltipMono: true)
+        ..report(diagram, tone: ZsToastTone.error, tooltip: diagram, tooltipMono: true)
+        ..report('One line', tooltipMono: true);
+      await rig.toastsGone(tester);
+      await rig.toggleBell(tester);
+      final Finder list = find.descendant(of: _panel, matching: find.byType(ListView));
+      final ZsTooltip tip = tester.widget(find.descendant(of: list, matching: find.byType(ZsTooltip)));
+      expect((tip.message, tip.mono), ('a@origin\nb@origin', true));
+      String? family(String text) => tester.widget<RichText>(_richIn(_in(_panel, text))).text.style?.fontFamily;
+      expect(family(diagram), ZsType.monoFamily);
+      expect(_weight(tester, diagram), FontWeight.w600, reason: 'unseen');
+      expect(family('One line'), isNot(ZsType.monoFamily));
+      expect(family('3 remote bookmarks are not tracked'), isNot(ZsType.monoFamily));
+    });
   });
 
   group('seen and unseen', () {
@@ -379,9 +417,16 @@ void main() {
     );
     await rig.toggleBell(tester);
     expect(find.bySemanticsLabel('First line\nSecond line\nThird line'), findsOneWidget);
+    final Finder fold = find.bySemanticsIdentifier('notification-fold-0');
     expect(
-      tester.getSemantics(find.bySemanticsIdentifier('notification-fold-0')),
-      isSemantics(label: 'Show more', isButton: true, hasExpandedState: true),
+      tester.getSemantics(fold),
+      isSemantics(label: 'Show more', isButton: true, hasExpandedState: true, isExpanded: false),
+    );
+    await tester.tap(fold);
+    await tester.pump();
+    expect(
+      tester.getSemantics(fold),
+      isSemantics(label: 'Show less', isButton: true, hasExpandedState: true, isExpanded: true),
     );
     handle.dispose();
   });
@@ -419,6 +464,7 @@ class _Rig {
     VoidCallback? retry,
     ValueNotifier<bool>? undoWhile,
     String? tooltip,
+    bool tooltipMono = false,
     ShellToasts? on,
   }) => (on ?? toasts).show(
     ShellToastEntry(
@@ -430,6 +476,7 @@ class _Rig {
         tone: tone,
         message: TextSpan(text: text),
         tooltip: tooltip,
+        tooltipMono: tooltipMono,
         onDismiss: dismiss,
         actions: <ZsToastAction>[
           if (retry != null)
@@ -524,6 +571,9 @@ List<String> _texts(WidgetTester tester, {required Finder of}) => <String>[
     text.textSpan!.toPlainText(),
 ];
 
-/// The weight [text] is drawn with in the list.
-FontWeight? _weight(WidgetTester tester, String text) =>
-    tester.widget<RichText>(_richIn(_in(_panel, text))).text.style?.fontWeight;
+/// The weight [text] is drawn with in the list. The variable font follows its axis, so both must say the same.
+FontWeight? _weight(WidgetTester tester, String text) {
+  final TextStyle? style = tester.widget<RichText>(_richIn(_in(_panel, text))).text.style;
+  expect(style?.fontVariations, <FontVariation>[FontVariation.weight(style!.fontWeight!.value.toDouble())]);
+  return style.fontWeight;
+}

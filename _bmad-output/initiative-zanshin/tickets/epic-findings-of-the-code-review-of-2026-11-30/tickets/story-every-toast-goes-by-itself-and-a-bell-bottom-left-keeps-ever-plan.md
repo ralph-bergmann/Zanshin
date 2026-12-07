@@ -3,7 +3,7 @@ title: 'Every toast goes by itself, and a bell bottom left keeps every message'
 type: feature
 ticket: '54'
 created: '2026-12-07'
-status: built
+status: in-review
 baseline_revision: '80199cad98219509ba23687abb8749bd522e3265'
 route: full
 route_source: auto

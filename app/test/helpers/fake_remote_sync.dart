@@ -15,7 +15,7 @@ typedef PushAnswer = GitPushResult Function(PushRequest request);
 /// [handleFree] says when the worker would run a read of the handle. Never a real jj call.
 class FakeRemoteSync implements RemoteSync {
   /// A cancelled fetch or poll refuses, as the worker's does.
-  static Never _cancelled() => throw const ZanshinFfiException('jj.cancelled');
+  static Never _cancelled() => throw const ZanshinFfiException('jj.cancelled', 'Cancelled');
 
   /// Every call in order.
   final log = <String>[];

@@ -503,6 +503,30 @@ void main() {
       await ms(tester, 20000);
       expect(toasts.shown, hasLength(2));
 
+      graph.requestFocus();
+      await tester.pump();
+      // The toasts hear it after the frame; the next one goes on counting.
+      await tester.pump();
+      await ms(tester, 6000);
+      expect(toasts.shown, hasLength(2), reason: 'the rest of their time runs, and no more');
+      await ms(tester, 600);
+      expect(toasts.shown, isEmpty);
+    });
+
+    testWidgets('toasts that go while focus is inside give it back to where F6 took it from', (tester) async {
+      await pumpShell(tester);
+      toasts
+        ..show(_entry('Fetch failed', tone: ZsToastTone.error))
+        ..show(_entry('Push failed', tone: ZsToastTone.error));
+      await tester.pump();
+      await ms(tester, 400);
+      final FocusNode graph = Focus.of(
+        tester.element(find.descendant(of: find.byKey(_graphButton), matching: find.byType(SizedBox))),
+      )..requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.f6);
+      await tester.pump();
+      expect(graph.hasPrimaryFocus, isFalse);
       toasts
         ..dismiss()
         ..dismiss();

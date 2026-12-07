@@ -252,10 +252,10 @@ enum ShellToastKind {
   /// A push failed.
   syncPushFailed,
 
-  /// Tracking a project failed.
+  /// Tracking the remote bookmarks of a project just opened failed.
   projectTrackFailed,
 
-  /// The project's file watcher did not start.
+  /// The editor, or another program for the project's files, did not start.
   filesStartFailed,
 
   /// Refreshing a stale graph failed.

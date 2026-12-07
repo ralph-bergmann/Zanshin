@@ -8597,6 +8597,17 @@ void main() {
       await tapPart(tester, 0);
       await fromMenu(tester, DiffWhitespaceSetting.ignoreChangesInAmount);
       expect(toastText(ignoring), findsOneWidget);
+      final ShellToastEntry older = toasts.messages.single.entry;
+      final BuildContext context = tester.element(find.byType(GraphInspector));
+      List<String> labels(ShellToastEntry entry) => <String>[
+        for (final ZsToastAction action in entry.build(context, () {}).actions) action.label,
+      ];
+      expect(labels(older), <String>['Undo']);
+      // The list of messages follows the entry too, not only this view.
+      var told = 0;
+      void tell() => told++;
+      older.listenable!.addListener(tell);
+      addTearDown(() => older.listenable!.removeListener(tell));
 
       await tapPart(tester, 0);
       await fromMenu(tester, DiffWhitespaceSetting.showAll);
@@ -8604,6 +8615,10 @@ void main() {
       expect(toastText(showing), findsOneWidget);
       expect(toastText(ignoring), findsNothing, reason: 'the older toast went');
       expect(find.bySemanticsIdentifier('inspector-picks-toast'), findsOneWidget);
+      expect(told, isPositive);
+      expect(labels(older), isEmpty, reason: 'its Undo would undo the newer switch');
+      expect(labels(toasts.messages.first.entry), <String>['Undo']);
+      expect(toasts.messages.last.isNew, isTrue, reason: 'the app took it away: nobody closed it');
       await unmount(tester);
     });
 

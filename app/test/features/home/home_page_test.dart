@@ -1048,6 +1048,47 @@ void main() {
       expect(failure, findsOneWidget);
     });
 
+    testWidgets('a fetch stopped by a switch that does not happen says so; the project stays open', (tester) async {
+      final remotes = FakeRemoteSync()..fetchGate = Completer<void>();
+      final repos = FakeProjectRepos()..detections['/r/plain'] = const RepoDetectResult(kind: RepoKind.neither);
+      final ProjectSession session = await pumpHome(tester, repos: repos, remoteSyncs: (_, _) => remotes);
+      await go(tester, session, '/r/zanshin');
+      unawaited(activeGraph.value!.sync!.fetch());
+      await settle(tester, () => session.current?.status == ProjectStatus.syncing);
+      await go(tester, session, '/r/plain');
+      expect(session.current?.path, '/r/zanshin');
+      expect(remotes.log, <String>['fetch', 'cancel fetch']);
+      await settle(tester, () => find.byType(ZsToast).evaluate().isNotEmpty);
+      expect(tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText(), contains('Cancelled'));
+    });
+
+    testWidgets('a switch straight to a project whose own toast shows at once keeps no toast of the one before', (
+      tester,
+    ) async {
+      const warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not set.');
+      final repos = FakeProjectRepos()..creationWarnings['/r/fresh'] = const <ZanshinWarning>[warning];
+      final FakeRemoteSync remotes = failingSync();
+      final ProjectSession session = await pumpHome(tester, repos: repos, remoteSyncs: (_, _) => remotes);
+      await go(tester, session, '/r/zanshin');
+      await fetch(tester);
+      expect(find.byType(ZsToast), findsOneWidget);
+      var created = false;
+      unawaited(session.initRepo('/r/fresh').then((_) => created = true));
+      await settle(tester, () => created);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText(),
+        'Opened fresh · Name and email not set.',
+      );
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(ZsToast), findsNothing);
+      expect(badge(tester), 1, reason: "jj's warning counts until it is seen");
+      expect(tester.widget<ZsIconButton>(bell).badgeTone, ZsBadgeTone.warn);
+    });
+
     testWidgets('a project created again at a path that was open before shows its report as a toast', (tester) async {
       const warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not set.');
       final repos = FakeProjectRepos()..creationWarnings['/r/fresh'] = const <ZanshinWarning>[warning];

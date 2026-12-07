@@ -424,6 +424,9 @@ void main() {
       await rig.model.reload();
       expect(rig.toasts.current?.tone, ZsToastTone.warn);
       expect(await _toastText(tester, rig.toasts), "Reload could not read the project's state");
+      rig.toasts.hide(rig.toasts.current!);
+      expect(rig.toasts.badge, 1, reason: 'it counts until it is seen');
+      expect(rig.toasts.badgeTone, ZsBadgeTone.warn);
 
       projectOk = true;
       rig.sync.namesError = const ZanshinFfiException('jj.demo');
@@ -1311,6 +1314,58 @@ void main() {
       }
     });
 
+    _rigTest("what the Push sheet's push ends with after the project was left joins the list, its failure too", (
+      tester,
+    ) async {
+      const failed = PushFailure(kind: PushFailureKind.pushError, message: 'no route to host');
+      const cancelled = PushFailure(kind: PushFailureKind.cancelled, message: 'Cancelled');
+      for (final (PushFailure failure, bool recorded, List<String> said) in <(PushFailure, bool, List<String>)>[
+        (failed, false, <String>['The push failed: no route to host']),
+        (failed, true, <String>['The push failed: no route to host', 'Pushed main to origin']),
+        (cancelled, true, <String>['Pushed main to origin']),
+        (cancelled, false, <String>[]),
+      ]) {
+        final rig = _Rig();
+        rig.sync
+          ..cancelTooLate = true
+          ..pushGate = Completer<void>()
+          ..pushAnswer = (request) => request.dryRun
+              ? pushResult(<String, List<PushRef>>{
+                  'origin': <PushRef>[pushRef('main')],
+                })
+              : pushResult(
+                  <String, List<PushRef>>{
+                    'origin': <PushRef>[
+                      pushRef('main', status: recorded ? PushRefStatus.pushed : PushRefStatus.notReached),
+                    ],
+                  },
+                  failure: failure,
+                  recorded: recorded,
+                );
+        await tester.pump();
+        rig.model.openPush();
+        for (var i = 0; i < 5; i++) {
+          await tester.pump();
+        }
+        final ValueGetter<bool> ended = _ended(rig.model.pushSheet!.push());
+        await tester.pump();
+        rig.leave();
+        rig.sync.pushGate!.complete();
+        await tester.pump();
+        expect(ended(), isTrue);
+        await tester.pumpWidget(shellHost(const SizedBox(key: ValueKey<String>('host'))));
+        final BuildContext context = tester.element(find.byKey(const ValueKey<String>('host')));
+        expect(
+          <String>[
+            for (final ShellMessage message in rig.toasts.messages)
+              message.entry.build(context, () {}).message.toPlainText(),
+          ],
+          said,
+          reason: '${failure.kind.name}, recorded: $recorded',
+        );
+      }
+    });
+
     _rigTest('cancels a running poll', (tester) async {
       final rig = _Rig();
       await tester.pump();
@@ -1367,11 +1422,52 @@ void main() {
   });
 
   group('leaving (the project is about to close or switch)', () {
+    _rigTest('a fetch and a push it stopped are reported once the project turns out to stay open, else never', (
+      tester,
+    ) async {
+      const request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
+      for (final (Future<void> Function(_Rig rig) call, ShellToastKind kind)
+          in <(Future<void> Function(_Rig), ShellToastKind)>[
+            ((rig) => rig.model.fetch(), ShellToastKind.syncFetchFailed),
+            ((rig) => rig.model.pushNow(request), ShellToastKind.syncPushFailed),
+          ]) {
+        for (final left in <bool>[false, true]) {
+          // The session reads the project only after the switch it was asked for before.
+          final turn = Completer<bool>();
+          final rig = _Rig(refresh: () => turn.future);
+          await tester.pump();
+          rig.sync
+            ..fetchGate = Completer<void>()
+            ..pushGate = Completer<void>();
+          final ValueGetter<bool> ended = _ended(call(rig));
+          await tester.pump();
+          rig.leaving.value++;
+          await tester.pump();
+          expect(ended(), isTrue, reason: kind.name);
+          expect(rig.toasts.messages, isEmpty, reason: '${kind.name}: the project may still go');
+
+          if (left) {
+            rig.leave();
+          }
+          turn.complete(true);
+          await tester.pump();
+          expect(
+            rig.toasts.messages.map((message) => message.entry.kind),
+            left ? isEmpty : <ShellToastKind>[kind],
+            reason: '${kind.name}, left: $left',
+          );
+          if (!left) {
+            expect(await _toastText(tester, rig.toasts), contains('Cancelled'));
+          }
+        }
+      }
+    });
+
     _rigTest('cancels a running fetch, poll and pushNow, and the sheet\'s push; the model stays usable', (
       tester,
     ) async {
       const request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
-      final rig = _Rig();
+      final rig = _Rig(refresh: () => Completer<bool>().future);
       await tester.pump();
       rig.sync
         ..fetchGate = Completer<void>()
@@ -1398,7 +1494,7 @@ void main() {
       await tester.pump();
       expect(pushed(), isTrue);
       expect(rig.sync.log, <String>[request.asPush.toString(), 'cancel ${request.asPush}']);
-      expect(rig.toasts.messages, isEmpty, reason: 'leaving stopped the fetch and the push: neither failed');
+      expect(rig.toasts.messages, isEmpty, reason: 'the project may still go: neither failed');
 
       rig.sync
         ..log.clear()

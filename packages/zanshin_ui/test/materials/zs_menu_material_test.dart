@@ -123,6 +123,34 @@ void main() {
     }
   });
 
+  testWidgets('the arrow and its gap in the shadow follow a changed arrowFromBottom', (tester) async {
+    for (final fromBottom in <double?>[null, 26, 60]) {
+      await tester.pumpWidget(
+        zsHost(
+          ZsMenuMaterial(
+            arrow: true,
+            arrowFromBottom: fromBottom,
+            child: const SizedBox(width: 288, height: 118),
+          ),
+        ),
+      );
+      final double tip = fromBottom == null ? 22 : 120 - fromBottom;
+      expect(
+        find.byType(ZsSurface),
+        paints
+          ..drrect()
+          ..path(color: ZsColors.night.flBgSolid, includes: <Offset>[Offset(-6.9, tip)])
+          ..path(color: ZsColors.night.flBorder, includes: <Offset>[Offset(-6.9, tip)]),
+        reason: '$fromBottom',
+      );
+      expect(
+        find.byType(ZsSurface),
+        paints..clipPath(pathMatcher: isPathThat(excludes: <Offset>[Offset(-6, tip)])),
+        reason: '$fromBottom',
+      );
+    }
+  });
+
   testWidgets('the menu material keeps its padding inside the border', (tester) async {
     await tester.pumpWidget(
       zsHost(

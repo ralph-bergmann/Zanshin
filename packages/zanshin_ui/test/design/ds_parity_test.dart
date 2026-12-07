@@ -162,6 +162,20 @@ void main() {
       expect(_iconMismatches(ds: ds, app: app, glyphs: glyphs, aliases: aliases, zi: ZI.all), isEmpty);
     });
 
+    test("the DS Icon component and its bundle draw each glyph with its file's markup", () {
+      for (final path in <String>['components/brand/Icon.jsx', '_ds_bundle.js']) {
+        final String script = File('$dsRoot/$path').readAsStringSync().replaceAll('": "', '":"');
+        expect(
+          <String>[
+            for (final MapEntry<String, List<int>>(:key, :value) in app.entries)
+              if (!script.contains('"$key":${jsonEncode(_svgMarkup(latin1.decode(value)))}')) key,
+          ],
+          isEmpty,
+          reason: path,
+        );
+      }
+    });
+
     test('every app glyph follows the DS file rules', () {
       expect(<String>[
         for (final MapEntry<String, List<int>>(:key, :value) in app.entries) ..._lintSvg(key, latin1.decode(value)),
@@ -282,6 +296,9 @@ List<int> _stripStamp(List<int> bytes) => latin1.encode(
       .replaceAll(RegExp('<metadata>.*?</metadata>', dotAll: true), '')
       .replaceAll(' xmlns:c2pa="http://c2pa.org/manifest"', ''),
 );
+
+/// What is inside the `<svg>` element of [xml].
+String _svgMarkup(String xml) => xml.substring(xml.indexOf('>') + 1, xml.lastIndexOf('</svg>'));
 
 Map<String, List<int>> _svgFiles(String directory) => <String, List<int>>{
   for (final FileSystemEntity entity in Directory(directory).listSync())

@@ -262,8 +262,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _show(_fetchedEntry(result));
     } on ZanshinFfiException catch (error) {
       _log.warning('the fetch failed: ${error.code}');
-      // Only leaving the project cancels: no failure to report.
-      if (error.code != 'jj.stale_working_copy' && error.code != 'jj.cancelled') {
+      if (error.code == 'jj.cancelled') {
+        unawaited(_cancelled(_fetchFailedEntry(error)));
+      } else if (error.code != 'jj.stale_working_copy') {
         _show(_fetchFailedEntry(error));
       }
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
@@ -364,13 +365,12 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       final SyncRun? syncing = _syncing;
       final GitPushResult result = await (syncing == null ? operation.result : syncing(() => operation.result));
       final PushFailure? failure = result.failure;
-      if (failure != null && !result.recorded) {
-        // Only leaving the project cancels: no failure to report.
-        if (failure.kind != PushFailureKind.cancelled) {
-          _show(_pushFailedEntry((_) => <String>[failure.message, ?failure.hint].join('\n')));
-        }
-      } else {
+      if (failure == null || result.recorded) {
         _pushed(result);
+      } else if (failure.kind == PushFailureKind.cancelled) {
+        unawaited(_cancelled(_pushRefusedEntry(failure)));
+      } else {
+        _show(_pushRefusedEntry(failure));
       }
       return failure == null;
     } on ZanshinFfiException catch (error) {
@@ -631,11 +631,18 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     },
   );
 
+  ShellToastEntry _pushRefusedEntry(PushFailure failure) =>
+      _pushFailedEntry((_) => <String>[failure.message, ?failure.hint].join('\n'));
+
   void _pushed(GitPushResult result) {
-    if (result.failure != null && !result.recorded) {
-      return;
+    final PushFailure? failure = result.failure;
+    if (failure == null || result.recorded) {
+      _show(_pushedEntry(result));
     }
-    _show(_pushedEntry(result));
+    // The sheet that shows its push's failure went with the project; a cancel is no failure then.
+    if (_disposed && failure != null && failure.kind != PushFailureKind.cancelled) {
+      _show(_pushRefusedEntry(failure));
+    }
   }
 
   ShellToastEntry _pushedEntry(GitPushResult result) {
@@ -705,6 +712,15 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
           ),
         ),
       );
+    }
+  }
+
+  /// Shows [entry], a fetch or push that leaving stopped, only if the project stays open after all: the path was no
+  /// project, or the user kept this one. The project's next read waits its turn behind that switch, so it tells.
+  Future<void> _cancelled(ShellToastEntry entry) async {
+    await _refresh?.call();
+    if (!_disposed) {
+      _show(entry);
     }
   }
 

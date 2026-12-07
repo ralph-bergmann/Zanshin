@@ -307,8 +307,10 @@ class _RowBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final InlineSpan message = toast.message;
     final FontWeight weight = row.message.isNew ? ZsType.fwSemibold : ZsType.fwRegular;
+    final repeated = toast.tooltip == message.toPlainText();
     final TextStyle style = DefaultTextStyle.of(context).style.merge(
-      ZsType.control.copyWith(
+      // The row shows every line, so it needs no tooltip that repeats them, but jj's columns still need its mono.
+      (repeated && toast.tooltipMono ? ZsType.id : ZsType.control).copyWith(
         color: ZsColors.of(context).text,
         height: 1.4,
         fontWeight: weight,
@@ -324,7 +326,7 @@ class _RowBody extends StatelessWidget {
       maxLines: folded ? _foldedLines : null,
       overflow: folded ? TextOverflow.ellipsis : null,
     );
-    if (toast.tooltip case final String tooltip when tooltip != message.toPlainText()) {
+    if (toast.tooltip case final String tooltip when !repeated) {
       text = ZsTooltip(message: tooltip, mono: toast.tooltipMono, child: text);
     }
     return Column(

@@ -41,6 +41,14 @@ void main() {
       tester.getSemantics(find.bySemanticsIdentifier('rail-bell')),
       isSemantics(label: 'Notifications, 2', isButton: true),
     );
+    final Finder panels = find.bySemanticsLabel('Panels');
+    expect(panels, findsOneWidget);
+    expect(find.descendant(of: panels, matching: _button('bookmarks')), findsOneWidget);
+    expect(
+      find.descendant(of: panels, matching: _button('bell')),
+      findsNothing,
+      reason: 'it is no rail panel',
+    );
     handle.dispose();
   });
 

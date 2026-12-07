@@ -511,7 +511,7 @@ class PushSheetModel extends ChangeNotifier {
     } finally {
       unawaited(progress?.cancel());
     }
-    // Once the project was left nobody presses Done: what was pushed still joins its messages.
+    // Once the project was left nobody presses Done: the result still joins its messages.
     if (result.failure == null || _disposed) {
       _finish(result);
       return;
