@@ -44,7 +44,7 @@ void main() {
   tearDown(ZsTooltip.resetWarmWindow);
 
   group('the count', () {
-    _testWidgets('filtered: "12 of 340", the number bold, the tooltip "12 of 340 changes shown"', (tester) async {
+    testWidgets('filtered: "12 of 340", the number bold, the tooltip "12 of 340 changes shown"', (tester) async {
       await _start(tester, respond: (_) => _layout(12, total: 340));
       expect(_countText(tester), '12 of 340');
       final span =
@@ -61,18 +61,18 @@ void main() {
       );
     });
 
-    _testWidgets('all shown: "340 changes"', (tester) async {
+    testWidgets('all shown: "340 changes"', (tester) async {
       await _start(tester, respond: (_) => _layout(340, total: 340));
       expect(_countText(tester), '340 changes');
     });
 
-    _testWidgets('total unknown: "12 changes", no tooltip', (tester) async {
+    testWidgets('total unknown: "12 changes", no tooltip', (tester) async {
       await _start(tester, respond: (_) => _layout(12));
       expect(_countText(tester), '12 changes');
       expect(find.descendant(of: find.byType(GraphCount), matching: find.byType(ZsTooltip)), findsNothing);
     });
 
-    _testWidgets('a total below the shown count reads as the shown count: "12 changes"', (tester) async {
+    testWidgets('a total below the shown count reads as the shown count: "12 changes"', (tester) async {
       await _start(tester, respond: (_) => _layout(12, total: 5));
       expect(_countText(tester), '12 changes');
       expect(find.byWidgetPredicate((w) => w is ZsTooltip && w.message == '12 of 12 changes shown'), findsOneWidget);
@@ -85,7 +85,7 @@ void main() {
       (999, 1000, '999 of 1,000', '999 of 1,000 changes shown'),
       (999, 999, '999 changes', '999 of 999 changes shown'),
     ]) {
-      _testWidgets('$shown of $total: "$text", the tooltip "$tooltip"', (tester) async {
+      testWidgets('$shown of $total: "$text", the tooltip "$tooltip"', (tester) async {
         await _start(tester, respond: (_) => _layout(shown, total: total));
         expect(_countText(tester), text);
         final Iterable<ZsTooltip> tooltips = tester.widgetList<ZsTooltip>(
@@ -95,21 +95,21 @@ void main() {
       });
     }
 
-    _testWidgets('one change reads singular', (tester) async {
+    testWidgets('one change reads singular', (tester) async {
       await _start(tester, respond: (_) => _layout(1, total: 1));
       expect(_countText(tester), '1 change');
     });
 
-    _testWidgets('no layout: nothing', (tester) async {
+    testWidgets('no layout: nothing', (tester) async {
       useShellWindow(tester);
-      final rig = _Rig(await _store());
+      final rig = _Rig(tester, await _store());
       rig.source.hold = true;
       rig.model.reload();
       await tester.pumpWidget(rig.host());
       expect(find.descendant(of: find.byType(GraphCount), matching: find.byType(Text)), findsNothing);
     });
 
-    _testWidgets('at 1040 px the count and its separator are not built; the button stays; at 1041 they are', (
+    testWidgets('at 1040 px the count and its separator are not built; the button stays; at 1041 they are', (
       tester,
     ) async {
       await _start(tester, window: const Size(1040, 900));
@@ -132,7 +132,7 @@ void main() {
     GraphLayout design(GraphRequest request) => recording('design-default free');
     final Finder chip = find.byType(GraphGapLegend);
 
-    _testWidgets('the design-default recording: the chip shows its gap count; hidden at 1040 px, shown at 1041', (
+    testWidgets('the design-default recording: the chip shows its gap count; hidden at 1040 px, shown at 1041', (
       tester,
     ) async {
       final ({int dashed, int ends}) counts = graphGapCounts(recording('design-default free'));
@@ -152,7 +152,7 @@ void main() {
       semantics.dispose();
     });
 
-    _testWidgets('its popover hangs 6 under the chip from its left edge and is kept 8 inside the window', (
+    testWidgets('its popover hangs 6 under the chip from its left edge and is kept 8 inside the window', (
       tester,
     ) async {
       final _Rig rig = await _start(tester, window: const Size(1041, 900), respond: design);
@@ -199,13 +199,13 @@ void main() {
       await tester.pump(_m.durExit + const Duration(milliseconds: 1));
     });
 
-    _testWidgets('no gaps: no chip', (tester) async {
+    testWidgets('no gaps: no chip', (tester) async {
       await _start(tester);
       expect(find.byType(GraphGapLegend), findsOneWidget);
       expect(find.textContaining('gap'), findsNothing);
     });
 
-    _testWidgets('its popover opens 90 ms after hover, lists the rows, closes 200 ms after leaving; Show all() '
+    testWidgets('its popover opens 90 ms after hover, lists the rows, closes 200 ms after leaving; Show all() '
         'switches to all() and re-centres on @', (tester) async {
       final _Rig rig = await _start(tester, respond: design);
       final ({int dashed, int ends}) counts = graphGapCounts(recording('design-default free'));
@@ -255,7 +255,7 @@ void main() {
 
     const title = 'This revset hides part of the history';
 
-    _testWidgets('VoiceOver activation and Enter open the popover at once, and close it', (tester) async {
+    testWidgets('VoiceOver activation and Enter open the popover at once, and close it', (tester) async {
       await _start(tester, respond: design);
       final SemanticsHandle semantics = tester.ensureSemantics();
       await tester.pump();
@@ -289,7 +289,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
 
-    _testWidgets('when the gaps go away the popover and a pending open go with them and do not come back', (
+    testWidgets('when the gaps go away the popover and a pending open go with them and do not come back', (
       tester,
     ) async {
       var gaps = true;
@@ -337,7 +337,7 @@ void main() {
       expect(titleText, findsNothing, reason: 'unhovered, it does not reappear');
     });
 
-    _testWidgets('a focused chip whose gaps go away does not hold the popover open once they return', (tester) async {
+    testWidgets('a focused chip whose gaps go away does not hold the popover open once they return', (tester) async {
       var gaps = true;
       final _Rig rig = await _start(tester, respond: (request) => gaps ? design(request) : _layout(3, total: 3));
       Focus.of(
@@ -372,7 +372,7 @@ void main() {
   });
 
   group('the View options popover', () {
-    _testWidgets('opens 14 below the button, its right edge 5 right of it; the button is active while open', (
+    testWidgets('opens 14 below the button, its right edge 5 right of it; the button is active while open', (
       tester,
     ) async {
       await _start(tester);
@@ -409,7 +409,7 @@ void main() {
       expect(buttonClosed.active, isFalse);
     });
 
-    _testWidgets('in a short window it stays 8 inside the bottom edge', (tester) async {
+    testWidgets('in a short window it stays 8 inside the bottom edge', (tester) async {
       await _start(tester, window: const Size(1440, 300));
       await _openPopover(tester);
       final Rect popover = tester.getRect(find.descendant(of: _popover(), matching: find.byType(ZsMenuMaterial)));
@@ -417,7 +417,7 @@ void main() {
       expect(popover.top, greaterThanOrEqualTo(8));
     });
 
-    _testWidgets('a press outside closes it', (tester) async {
+    testWidgets('a press outside closes it', (tester) async {
       await _start(tester);
       await _openPopover(tester);
       await tester.tapAt(const Offset(700, 600));
@@ -425,7 +425,7 @@ void main() {
       expect(_popover(), findsNothing);
     });
 
-    _testWidgets('Esc closes it, is consumed, leaves the selection and returns focus to the button', (tester) async {
+    testWidgets('Esc closes it, is consumed, leaves the selection and returns focus to the button', (tester) async {
       final _Rig rig = await _start(tester);
       rig.model.select('k1');
       await tester.pump();
@@ -441,7 +441,7 @@ void main() {
       expect(focusClosed?.context?.findAncestorWidgetOfExactType<ZsIconButton>()?.icon, ZI.viewOptions);
     });
 
-    _testWidgets('holds calm while open, its exit included; releases on close', (tester) async {
+    testWidgets('holds calm while open, its exit included; releases on close', (tester) async {
       final _Rig rig = await _start(tester);
       final CalmController calm = rig.shell.calm;
       await _openPopover(tester);
@@ -458,7 +458,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
     });
 
-    _testWidgets('releases calm when unmounted while open', (tester) async {
+    testWidgets('releases calm when unmounted while open', (tester) async {
       final _Rig rig = await _start(tester);
       final CalmController calm = rig.shell.calm;
       await _openPopover(tester);
@@ -467,7 +467,7 @@ void main() {
       expect(calm.held, isFalse);
     });
 
-    _testWidgets('Layout: one request, mode compact, re-centred on @, stored', (tester) async {
+    testWidgets('Layout: one request, mode compact, re-centred on @, stored', (tester) async {
       final _Rig rig = await _start(tester);
       final int before = rig.source.requests.length;
       await _openPopover(tester);
@@ -480,7 +480,7 @@ void main() {
       expect(rig.preferences.options.layout, GraphMode.compact);
     });
 
-    _testWidgets('Group stacks: one request with stacks off, no re-centre, stored', (tester) async {
+    testWidgets('Group stacks: one request with stacks off, no re-centre, stored', (tester) async {
       final _Rig rig = await _start(tester);
       expect(rig.source.requests.single.stacks, isTrue, reason: 'on by default');
       await _openPopover(tester);
@@ -492,7 +492,7 @@ void main() {
       expect(rig.store.value.graph.groupStacks, isFalse);
     });
 
-    _testWidgets('Detailed cards and Card width: no request, the view options change, stored', (tester) async {
+    testWidgets('Detailed cards and Card width: no request, the view options change, stored', (tester) async {
       final _Rig rig = await _start(tester);
       await _openPopover(tester);
       await tester.tap(_switch('Detailed cards'));
@@ -512,7 +512,7 @@ void main() {
       expect(graph.cardWidth, 300);
     });
 
-    _testWidgets('every control in the island and the popover is a Zs control; no material_ui widget is in the tree', (
+    testWidgets('every control in the island and the popover is a Zs control; no material_ui widget is in the tree', (
       tester,
     ) async {
       await _start(tester);
@@ -538,7 +538,7 @@ void main() {
       expect(find.byType(ZsButton), findsWidgets);
     });
 
-    _testWidgets('"Appearance, diffs and more" is disabled without onSettings', (tester) async {
+    testWidgets('"Appearance, diffs and more" is disabled without onSettings', (tester) async {
       await _start(tester);
       await _openPopover(tester);
       final ZsOptionLink link = tester.widget<ZsOptionLink>(find.byType(ZsOptionLink));
@@ -546,7 +546,7 @@ void main() {
       expect((link.label, link.action, link.shortcut), ('Appearance, diffs and more', 'Settings…', null));
     });
 
-    _testWidgets('"Appearance, diffs and more" runs onSettings and closes the popover', (tester) async {
+    testWidgets('"Appearance, diffs and more" runs onSettings and closes the popover', (tester) async {
       final _Rig rig = await _start(tester, onSettings: true);
       await _openPopover(tester);
       await tester.tap(find.text('Appearance, diffs and more'));
@@ -555,7 +555,7 @@ void main() {
       expect(_popover(), findsNothing);
     });
 
-    _testWidgets('Story 11.7: without onSettings, under the window actions it opens Settings on General', (
+    testWidgets('Story 11.7: without onSettings, under the window actions it opens Settings on General', (
       tester,
     ) async {
       final actions = FakeWindowActions();
@@ -568,7 +568,7 @@ void main() {
   });
 
   group('preferences', () {
-    _testWidgets('restored compact / stacks off / 300 px go into the first request and the view options', (
+    testWidgets('restored compact / stacks off / 300 px go into the first request and the view options', (
       tester,
     ) async {
       final _Rig rig = await _start(
@@ -659,7 +659,7 @@ void main() {
   });
 
   group('New change', () {
-    _testWidgets('runs jj new on @ once; a selected @ moves to the born change', (tester) async {
+    testWidgets('runs jj new on @ once; a selected @ moves to the born change', (tester) async {
       final _Rig rig = await _start(tester);
       rig.model.select('k0');
       // The reload after jj new shows the born change.
@@ -689,7 +689,7 @@ void main() {
     ZsButton newChange(WidgetTester tester) =>
         tester.widget<ZsButton>(find.byWidgetPredicate((w) => w is ZsButton && w.icon == ZI.plus));
 
-    _testWidgets('disabled while an action runs', (tester) async {
+    testWidgets('disabled while an action runs', (tester) async {
       final _Rig rig = await _start(tester);
       rig.actions.gate = Completer<MutationResult>();
       await tester.tap(find.text('New change'));
@@ -712,7 +712,7 @@ void main() {
       expect(afterRun.onPressed, isNotNull);
     });
 
-    _testWidgets('disabled while the working copy is stale', (tester) async {
+    testWidgets('disabled while the working copy is stale', (tester) async {
       final _Rig rig = await _start(tester);
       final ZsButton fresh = newChange(tester);
       expect(fresh.onPressed, isNotNull);
@@ -725,17 +725,17 @@ void main() {
       expect(stale.onPressed, isNull);
     });
 
-    _testWidgets('disabled without GraphActions', (tester) async {
+    testWidgets('disabled without GraphActions', (tester) async {
       await _start(tester, withActions: false);
       expect(newChange(tester).onPressed, isNull);
     });
 
-    _testWidgets('disabled without @ in the layout', (tester) async {
+    testWidgets('disabled without @ in the layout', (tester) async {
       await _start(tester, respond: (_) => _layout(3, total: 3, at: false));
       expect(newChange(tester).onPressed, isNull);
     });
 
-    _testWidgets('at 920 px only its icon shows, the tooltip stays; at 921 the label shows', (tester) async {
+    testWidgets('at 920 px only its icon shows, the tooltip stays; at 921 the label shows', (tester) async {
       await _start(tester, window: const Size(920, 900));
       final ZsButton narrow = newChange(tester);
       expect(narrow.iconOnly, isTrue);
@@ -789,11 +789,16 @@ class _Actions implements GraphActions {
 
 /// The controls in a floating shell over a graph, on a store in a temp folder.
 class _Rig {
-  _Rig(this.store, {bool withActions = true, GraphLayoutReply? respond}) {
+  _Rig(WidgetTester tester, this.store, {bool withActions = true, GraphLayoutReply? respond}) {
     source.respond = respond ?? (_) => _layout(3, total: 3);
     preferences = GraphPreferences(store)
       ..init(model, source, actions: withActions ? actions : null, clock: () => DateTime.utc(2026, 10, 31));
-    _rigs.add(this);
+    // Teardowns, not the end of the test body: they also run after a failure, and a later test cannot finish this
+    // test's writes. The last one registered runs first: unmount (a failed test leaves its tree mounted), dispose (the
+    // model's minute timer must not outlive the test), settle, and then [_store]'s teardown deletes the folder.
+    addTearDown(() => settleSettingsWrites(tester, store));
+    addTearDown(dispose);
+    addTearDown(() => tester.pumpWidget(const SizedBox()));
   }
 
   final SettingsStore store;
@@ -883,9 +888,6 @@ Future<SettingsStore> _store([GraphSettings? graph]) async {
   return store;
 }
 
-/// The rigs of the running test.
-final _rigs = <_Rig>[];
-
 Future<_Rig> _start(
   WidgetTester tester, {
   Size window = shellWindow,
@@ -896,23 +898,12 @@ Future<_Rig> _start(
   AppWindowActions? actions,
 }) async {
   useShellWindow(tester, window);
-  final rig = _Rig(await _store(stored), withActions: withActions, respond: respond);
+  final rig = _Rig(tester, await _store(stored), withActions: withActions, respond: respond);
   await tester.pumpWidget(rig.host(onSettings: onSettings, actions: actions));
   await tester.pump();
   return rig;
 }
 
-/// A widget test that unmounts the tree and disposes its rigs at the end of its body: a model's minute timer must not
-/// outlive the test. Each rig's settings writes then reach the disk before the teardown deletes the store's folder.
-void _testWidgets(String description, WidgetTesterCallback body) => testWidgets(description, (tester) async {
-  await body(tester);
-  await tester.pumpWidget(const SizedBox());
-  for (final _Rig rig in _rigs) {
-    rig.dispose();
-    await settleSettingsWrites(tester, rig.store);
-  }
-  _rigs.clear();
-});
 Finder _popover() => find.byType(ZsPopover);
 Finder _optionsButton() => find.byWidgetPredicate((w) => w is ZsIconButton && w.icon == ZI.viewOptions);
 
