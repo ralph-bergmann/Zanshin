@@ -546,6 +546,16 @@ void main() {
         ' --> 1:109\n${_drawn(_long, 'nope(x)', ' & all()')}\n  = $words',
         hints: <String>[words],
       );
+      double? atFirst;
+      void look(_) {
+        if (_sideways.evaluate().isEmpty) {
+          tester.binding.addPostFrameCallback(look);
+        } else {
+          atFirst = tester.state<ScrollableState>(_sideways).position.pixels;
+        }
+      }
+
+      tester.binding.addPostFrameCallback(look);
       await rig.pump();
 
       for (final box in <Finder>[_card, _diagram]) {
@@ -553,6 +563,7 @@ void main() {
       }
       final ScrollPosition position = tester.state<ScrollableState>(_sideways).position;
       expect(position.pixels, greaterThan(0));
+      expect(atFirst, position.pixels, reason: 'on the first frame');
       final double line = tester.getSize(_text(' --> 1:109')).height;
       expect(tester.getSize(_text('^-----^')).height, moreOrLessEquals(line * 4, epsilon: 1), reason: 'four lines');
       for (final wraps in <Finder>[_text('  = $words'), find.descendant(of: _card, matching: find.text(words))]) {
@@ -610,8 +621,8 @@ void main() {
   testWidgets('each diagram of a message opens on its own marker', (tester) async {
     final rig = _Rig(tester);
     rig.source.respond = (_) => throw _unparsed(
-      'Failed to parse revset: In alias `bad`\nCaused by:\n1:  --> 1:109\n${_drawn(_long, 'bad', '')}\n'
-      '  = In alias `bad`\n2:  --> 1:5\n${_drawn('x & ', 'nope(x)', _long)}\n  = Function `nope` is unknown',
+      ' --> 1:109\n${_drawn(_long, 'bad', '')}\n'
+      '  = In alias `bad`:  --> 1:5\n${_drawn('x & ', 'nope(x)', _long)}\n  = Function `nope` is unknown',
     );
     await rig.pump();
 
@@ -637,6 +648,10 @@ void main() {
     final rig = _Rig(tester);
     rig.source.respond = (_) => throw _unparsed(_drawn(_long, 'nope(x)', ''));
     await rig.pump();
+    expect(tester.state<ScrollableState>(_sideways).position.pixels, greaterThan(0));
+    await rig.fail(_unparsed(_drawn('x & ', 'nope(x)', _long)));
+    expectMarkerUnder(tester, box: _diagram, marker: '^-----^', faulty: 'nope(x)');
+
     // A TOML diagram ends with its marker.
     final toml = '  |\n1 | $_long = = 1\n  | ${' ' * (_long.length + 3)}^';
     await rig.fail(_unparsed('TOML parse error at line 1, column 112\n$toml\nextra `=`'));

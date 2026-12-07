@@ -31,6 +31,12 @@ void main() {
         'Failed to parse name pattern: Invalid string pattern. Invalid string pattern kind `bogus:`.',
       ),
       (_alias, 'Failed to parse revset: In alias `bad`. Expected `::`, `..`, `|`, or <primary>.'),
+      // The graph gets the causes on one line: a reason and the next diagram's position share it.
+      (
+        ' --> 1:5\n  |\n1 | x | bad\n  |     ^-^\n  |\n  = In alias `bad`:  --> 1:4\n  |\n1 | y &\n  |    ^---\n  |\n'
+            '  = expected <primary>',
+        'In alias `bad`: Expected <primary>.',
+      ),
       (
         'Failed to load `revset-aliases.bad(`:  --> 1:5\n  |\n1 | bad(\n  |     ^---\n  |\n'
             '  = expected <strict_identifier>',

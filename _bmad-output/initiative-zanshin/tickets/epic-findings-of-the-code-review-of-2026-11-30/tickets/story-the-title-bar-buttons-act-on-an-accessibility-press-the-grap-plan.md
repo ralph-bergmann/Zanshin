@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-the-title-bar-buttons-act-on-an-accessibility-press-the-grap.md
@@ -194,6 +194,44 @@ deferred:
   - `[low]` `[patch]` The design system's text goes further than its component — as above, the same entry.
   - `[false]` `[reject]` Changes the intent does not name (`ZsScrollArea`, the Tab stop, the footer's padding) — each is needed for criteria 3 and 5 and is tested; no bad outcome was named.
 
+### 2026-12-07 — Review pass (follow-up)
+- verdicts: 27 findings — high 0, medium 4, low 17, false 5, maybe-false 1
+- findings (Blind Hunter):
+  - `[low]` `[reject]` VoiceOver gets neither the template nor the faulty source — carried: decided by Ralph on 2026-12-07, the box is silent. The comment above the template is true: the label says the reason.
+  - `[low]` `[reject]` The node "Diagram" has a name and no content — real; criterion 2 keeps the box silent, and the name is there only because a Tab stop needs one.
+  - `[medium]` `[defer]` The notifications list reads the raw drawing to VoiceOver — carried, in `deferred` since the first pass.
+  - `[low]` `[reject]` A narrower panel can hide the marker of an open diagram — carried: the criterion is about opening, and the diagram still scrolls.
+  - `[low]` `[reject]` CJK or emoji before the faulty part shift the marker — carried: jj's own output has the same shift in a terminal.
+  - `[low]` `[reject]` Home, End and Page keys do nothing sideways — carried: they must reach the card around the diagram.
+  - `[low]` `[reject]` The design system's `ScrollArea` has no sideways-only axis — carried: it draws the same, and the fix changes another component and the bundle.
+  - `[low]` `[patch]` `Notifications.prompt.md` reads as if the design system's component were a Tab stop named "Diagram" — real; only the app is. The sentence now says which does what. The same finding's `aria-label` on a `<span>` is carried as rejected.
+  - `[low]` `[reject]` The cut takes the count first, without a tooltip — carried: criterion 5 asks for an ellipsis at the end.
+  - `[low]` `[reject]` The footer's buttons touch, so a focus ring lies on the neighbour — real, but the ring reaches 4 and the neighbour's label starts after 6. It needs focus on one button and the pointer on the other, and a gap costs the room criterion 5 needs.
+  - `[low]` `[reject]` `JjMessage` is cut twice per build — real and without effect: a few regular expressions over a few lines, only for an error card or an unfolded row. Passing it down adds parameters.
+  - `[low]` `[reject]` "No pixel changes colour" holds for 8-bit channels only, and the tests have no hover-out and no full screen — the comment names the 8-bit channel; one step of 10 bits cannot be seen. The test gaps are carried: `applyState` is the only place that sets the opacity.
+- findings (Edge Case Hunter):
+  - `[low]` `[reject]` A narrower box after opening ignores the new offset — carried, as above.
+  - `[low]` `[reject]` CJK or emoji before the marked part — carried, as above.
+  - `[low]` `[reject]` `aria-label` on a plain `<span>` in `Notifications.jsx` — carried: the component is a drawing for the app's author.
+  - `[medium]` `[defer]` VoiceOver reads the drawing in the list — carried, as above.
+- findings (Verification Gap):
+  - `[medium]` `[patch]` The alias fixtures use the CLI's numbered causes; the graph's error joins them with `: `, so a reason and the next diagram's position share a line — real: no test held such a line, the code was right. New: a `revsets.log` with a broken alias on the real worker, and the same form in `jj_message_test`; the card test's fixture has the graph's form now.
+- findings (Intent Alignment, descriptive):
+  - `[medium]` `[defer]` The list's VoiceOver text keeps the drawing — carried, as above.
+  - `[low]` `[reject]` The press is tested on a stand-in window, without focus and without full screen — carried.
+  - `[maybe-false]` `[defer]` "Only the rings" is tested as a number, not seen — carried, in `deferred` since the first pass; a look at the app settles it.
+  - `[false]` `[reject]` The announcement is tested on the semantics tree — carried: the story's witnesses ask for that.
+  - `[low]` `[reject]` The template's source is silent — carried, decided.
+  - `[low]` `[reject]` The marker may lie below the fold of a low card, and a resize does not follow it — carried.
+  - `[false]` `[reject]` The marker tests run in a font where every glyph has the same width — `JjDiagram` sets the mono family itself for both callers, and the list test reads that family; it fails without it.
+  - `[false]` `[reject]` Undo and Redo are tested through the shared host only — carried.
+  - `[false]` `[reject]` `ZsScrollArea` changes for every user — carried: needed and tested.
+  - `[false]` `[reject]` The design system's `Notifications` opens a diagram at its start — its text says so; criterion 7 asks for a description.
+- witness check of this pass (asked for by the dispatch; not counted above). Each listed test was read against its change, and where the entry's failure did not show that the test can fail on a line, the line was taken back for one run:
+  - `[medium]` `[patch]` "a diagram wider than the card … opens on the marker, on the first frame" passed with the scroll done after the first frame — the test now reads the offset at the end of the diagram's first frame.
+  - `[low]` `[patch]` "another diagram in the card's place opens on its own marker" passed without the diagram's key: the second message had other parts, and its marker lay where the first one's did. It now puts a diagram with its marker at the other end in the same place first. ("a marker that fits the card …" did fail without the key.)
+  - `[low]` `[patch]` Five changes had no failure of their own under "Witnesses": the silent template, the footer's VoiceOver label, the room for the scroll bar, the mono font in the list, and the leaving toast's element — their tests do fail without them; the entries are added.
+
 ## Design Notes
 
 - **Resting alpha.** Prefer a value below half a step of an 8-bit channel (under 1/510, such as 0.001), so no pixel can change colour; the story measured only 0, 0.01 and 1. If AppKit refuses it, take the smallest that works and say so. A resizable window's zoom button enters full screen on a click; `collectionBehavior = .fullScreenNone` in the test makes it zoom.
@@ -228,6 +266,14 @@ deferred:
 - After the review patches, all again: the runner's XCTests 23 of 23; `cargo make test-app` in three runs, `test/features/graph` 1716, the other feature folders with `test/jj_message_test.dart`, `test/l10n`, `test/architecture` and `test/macos` 1173, `test/widgetbook` 569, all passed; `packages/zanshin_ui` 593 passed; `test-dart-analyze` 1 finding, 0 after its fix; `test-ui-analyze` 0; `dart format` no change. The catalogue was not looked at again: the patches change no pixel, except where a marker is nearly as wide as its box.
 - Not run, by the gate rule: `cargo make test`, `test-full`, `coverage`. No Rust file changed.
 
+**Checks run in the follow-up pass (2026-12-07; it changed tests and one sentence of the design system, no app code):**
+- `cargo make test-app test/jj_message_test.dart test/features test/l10n test/architecture test/macos`: 2890 passed; `cargo make test-app test/widgetbook`: 569 passed.
+- `flutter test` in `packages/zanshin_ui`: 593 passed.
+- `cargo make --allow-private test-runner`: passed.
+- `cargo make --allow-private test-dart-analyze` and `test-ui-analyze`: 0 findings each.
+- `dart format --set-exit-if-changed` over the three changed test files: no change.
+- Not run: the full gate and coverage, by the gate rule; the catalogue and the running app, because no pixel changed.
+
 **Witnesses** (each seen failing without its change):
 - `RunnerTests.testAnAccessibilityPressOnTheProjectWindowsRestingButtonsReachesTheWindow`: `("[]") is not equal to ("["close", "miniaturize", "zoom"]")`.
 - `RunnerTests.testAnAccessibilityPressOnADialogsRestingButtonsReachesTheWindow`: `("[]") is not equal to ("["close", "zoom"]")`.
@@ -245,6 +291,14 @@ From the review (the fixture's `<expression>` in the notes above is `<argument>`
 - `graph_error_card_test`, "a marker that fits the card shows whole …": expected at most `698.01`, actual `709.0`.
 - Guards of lines that were right already, each seen failing with its line taken back: `notifications_rail_item_test`, "Show more is there exactly when …" (without `- reach`): expected `true`, actual `false` at 0 wider; `shell_toasts_test`, the leaving toast's tap (without `ignoring: closing`): expected `0`, actual `1`.
 - Clearing `shownLast` after the exit changes no behaviour.
+
+From the follow-up pass, which changes no behaviour (each line was right; the test was seen failing with the line taken back):
+- `graph_error_card_test`, "a diagram wider than the card … on the first frame …" (scrolled after the first frame instead): expected `988.5`, actual `0.0`, "on the first frame".
+- `graph_error_card_test`, "another diagram in the card's place …" (without the diagram's key): expected at least `302.0`, actual `-578.5`; (without the room for the scroll bar): expected at most `373.0`, actual `387.0`.
+- `graph_error_card_test`, "VoiceOver hears the reason of a diagram once …" (template not silent): `at location [3] is 'description.frst_line()'`.
+- `graph_error_real_worker_test`, a `revsets.log` that "uses an alias that does not parse", and `jj_message_test`, "the spoken text …" (a line loses either its `= ` or its position, not both): expected ``In alias `bad`: Expected …``, actual ``In alias `bad`:  --> 1:4. Expected …``.
+- `notifications_rail_item_test`, "in the real fonts, at the narrowest panel …" (without `semanticsLabel`): `label was 4m ago · 3×`; "after another text and in colour …" (without the mono font): differs at location [2].
+- `shell_toasts_test`, "leaving it keeps its look …" (another widget for a leaving toast): the element is `DEFUNCT`, "it goes on, so VoiceOver hears no new toast".
 
 ## Auto Run Result
 
@@ -266,14 +320,19 @@ Status: built
 - Criterion 3: only the lines whose columns must line up scroll. The ` --> 1:6` line and the `= expected …` line wrap like the other words, so jj's reason stays in view when a diagram opens far to the right.
 - Criterion 2: a broken template's source in the box is silent too, because the box has no text of its own. A quoted `` `|` `` that jj expected is spoken.
 
-**Review.** 39 findings from four lenses. Patched entries: 3 medium (a name for the diagram's Tab stop; a test that a leaving toast's button does nothing; a test of the fold at the drawn width) and 5 low (the fixture's text, the design system's sentence, `shownLast`, the stricter marker check, the room beside a wide marker). Deferred: 3, in the frontmatter. The triage log above gives every rejected finding with its reason.
+**Review, first pass.** 39 findings from four lenses. Patched entries: 3 medium (a name for the diagram's Tab stop; a test that a leaving toast's button does nothing; a test of the fold at the drawn width) and 5 low (the fixture's text, the design system's sentence, `shownLast`, the stricter marker check, the room beside a wide marker). Deferred: 3, in the frontmatter. The triage log above gives every rejected finding with its reason.
 
-**Follow-up review recommended: true.** Three medium entries were patched. The unverified risk: in the list, an unfolded message with a diagram is now a group with a label and, when the diagram scrolls, a named area inside, where it was one text. The labels are tested; how VoiceOver reads the group was not heard.
+**Follow-up review pass (2026-12-07).** 27 findings from the same four lenses, and the check of the "Witnesses" entries that the dispatch asked for. No fault in the app's code; only tests and one sentence of the design system changed.
+- Patched: 2 medium (no test held the form in which the graph gets an alias error; a test named "on the first frame" could not fail on it) and 3 low (a test that passed without the diagram's key; five changes without a witness entry of their own; the design system's sentence about the Tab stop).
+- Deferred: nothing new; the three entries of the first pass stand.
+- Rejected: 21 findings, most of them carried from the first pass. New ones: the node "Diagram" has no content (criterion 2 keeps the box silent); a focus ring lies on the neighbouring button (it does not reach its label); `JjMessage` is cut twice per build (no effect); the 8-bit limit of the opacity (named in the comment); the test font (the mono family is tested in the list). The triage log gives each reason.
+
+**Follow-up review recommended: false.** This pass patched no high entry.
 
 **Verification.** See "Checks run" and "Witnesses". Every targeted check passed. The full gate and the coverage were not run, by the gate rule.
 
 **Residual risks.**
 - The story asks for a look at the resting buttons in the running app, in Night and Paper. That was not possible here, because the run may not record the screen. Bitmaps of the title bar at 0.001 and at 0 were equal in both appearances.
-- VoiceOver itself was not run.
+- VoiceOver itself was not run. In the list, an unfolded message with a diagram is a group with a label and, when the diagram scrolls, a named area inside, where it was one text; how VoiceOver reads the group was not heard.
 - With CJK characters or emoji before the faulty part, the marker stands too far left, as in a terminal.
 - The design-system changes are not published.

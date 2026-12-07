@@ -266,6 +266,24 @@ void main() {
           message: 'Syntax error at 6: expected <argument>',
         ),
         (
+          'uses an alias that does not parse',
+          <String, String>{
+            'revsets.log': 'none() | bad',
+            'revset-aliases.bad': 'y &',
+            'revsets.short-prefixes': 'none()',
+          },
+          'jj.revset_parse_error',
+          reason: <String>[
+            ' --> 1:10',
+            '  |\n1 | none() | bad\n  |          ^-^\n  |',
+            '  = In alias `bad`:  --> 1:4',
+            '  |\n1 | y &\n  |    ^---\n  |',
+            '  = expected `::`, `..`, `~`, or <primary>',
+          ],
+          spoken: 'In alias `bad`: Expected `::`, `..`, `~`, or <primary>.',
+          message: 'Error at 10: In alias `bad`: Syntax error: expected `::`, `..`, `~`, or <primary>',
+        ),
+        (
           'fails on evaluation',
           <String, String>{'revsets.log': 'exactly(none(), 1)'},
           'jj.revset_resolution_error',
