@@ -55,6 +55,9 @@ deferred:
       widget test only with the part gutter; without it the drag already worked. If Ralph's row had no part boxes, the
       cause is something else.
     severity: low
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): the drag works with the part boxes, and the bottom
+      bar stays through both switches. The macOS setting "Show scroll bars" was left as it is, not set to Always.
 ---
 
 <intent-contract>

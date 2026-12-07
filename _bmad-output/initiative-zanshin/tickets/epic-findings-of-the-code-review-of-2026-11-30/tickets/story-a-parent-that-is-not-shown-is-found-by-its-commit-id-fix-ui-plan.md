@@ -19,6 +19,10 @@ warnings: [oversized]
 deferred:
   - summary: 'Catalogue look for Ralph: the inspector meta line''s parent links (a merge, a parent outside the shown graph, a divergent parent) in the running catalogue. This run may start no app, Marionette or backgrounded process.'
     evidence: 'Widget witnesses in `app/test/features/graph/graph_inspector_test.dart` (group "Story 10.54: the parent id is a link with a peek") read each `inspector-parent-$i` control: link or plain muted text with its tooltip.'
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): the parents of a merge and a divergent parent
+      (with its /n) are links, the divergent one selects its own commit; a parent outside the graph is plain text with
+      Copy change id.
   - summary: '`GraphViewModel.showGap` (`app/lib/src/features/graph/graph_view_model.dart`, the `hidden` list) still looks a `show` parent up by its change id with `old.indexOfKey(parent)`: a hidden parent whose change has another, shown commit is left out of `keepOpenKeys` and the reveal falls back to the gap''s child. Out of scope here (Never: other places that look a parent up by its change id); the fix is `old.indexOfCommitId(parentCommitIds[i])`, keeping the key for the reveal.'
     evidence: 'Found while correcting the `ScriptedGraphSource.parentsOf` stand-in its tests use (`graph_view_model_test.dart` "Show in all()" group); its parents there are keys equal to change and commit ids, so no test sees it.'
     resolved: >-
@@ -46,6 +50,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart
     severity: low
+    resolved: >-
+      2026-12-07 — covered (Story 14.53): the row shows and copies the change id with its /n, which names exactly the
+      parent.
 ---
 
 <intent-contract>

@@ -28,6 +28,9 @@ deferred:
       and `a parent outside the layout is a Tab stop …` (`app/test/features/graph/graph_inspector_test.dart`) cover
       the focus, the keys and the "Show menu" action, not the ring's look.
     severity: low
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): the rings are right; the bookmark chip's menu
+      opened with ⇧F10, the absent parent's with the context-menu key.
   - summary: >-
       Check for Ralph after the loop: in the running app, the revset configs window's count with a large repository
       reads with thousands separators ("12,345 of 67,890 changes match"; a capped count as "12,345+").
@@ -36,6 +39,9 @@ deferred:
       `the count and the total read as the search field formats a count (capped: …)`
       (`app/test/features/graph/revset_configs/revset_configs_window_test.dart`) pin the English text.
     severity: low
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): "10,000+ of 12,502 changes match". The top bar's
+      count has no separator; reported to Ralph.
   - summary: >-
       The push sheet's section label upper-cases a translated string in code, the pattern this story removed from the
       revset configs window's section labels.

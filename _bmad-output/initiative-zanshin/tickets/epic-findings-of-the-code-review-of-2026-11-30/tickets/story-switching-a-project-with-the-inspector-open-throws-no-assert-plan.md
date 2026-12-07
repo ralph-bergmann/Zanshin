@@ -26,6 +26,9 @@ deferred:
     location: >-
       app/lib/src/features/shell/floating_shell.dart
     severity: medium
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): with and without a fetch running and after closing
+      the window, get_runtime_errors was empty and no error box showed.
   - summary: >-
       Check whether the shell's other slots kept for an exit (the stale or out-of-date notice, the rail preview) rebuild
       against the old project's disposed models after a switch, as the inspector did.

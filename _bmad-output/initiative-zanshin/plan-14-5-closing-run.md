@@ -24,6 +24,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart runComposer
     severity: medium
+    resolved: >-
+      2026-12-07 — fixed (Story 14.32, commit 8202ae99).
 ---
 
 <intent-contract>

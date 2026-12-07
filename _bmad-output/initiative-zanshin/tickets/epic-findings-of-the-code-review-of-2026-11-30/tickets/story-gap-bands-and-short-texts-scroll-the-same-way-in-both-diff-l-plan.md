@@ -25,6 +25,10 @@ deferred:
       test host; the unbounded host shares `_DiffScrollContent` and `DiffSideScrolls`, but no side-by-side test there
       has a gap row.
     severity: low
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): the gap rows stay in view with the sides together
+      and apart, Show was clicked with the sides apart. Seen with it: the bottom scroll bar covers a diff's last row;
+      reported to Ralph.
   - summary: >-
       Turning "Scroll sides together" off while scrolled past the left side's own overflow starts the new left scroll
       view beyond its maximum extent, until the scroll physics bring it back.

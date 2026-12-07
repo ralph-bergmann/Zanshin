@@ -24,6 +24,8 @@ deferred:
     location: >-
       crates/zanshin-parity/tests/oracle/state.rs (STATE_ASPECTS)
     severity: low
+    resolved: >-
+      2026-12-07 — handed on: Story 14.30.
   - summary: >-
       The conflict labels `squash_split.rs` sets by hand for a path selection never reach a result, so `squash_conflict` and `split_conflict` compare jj-lib's and the parents' labels, not those.
     evidence: |-

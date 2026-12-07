@@ -24,6 +24,8 @@ deferred:
     location: >-
       app/lib/src/features/shell/shell_controller.dart (previewId, _showPreview)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-07 — fixed (Story 14.33).
 ---
 
 <intent-contract>

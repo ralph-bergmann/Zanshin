@@ -21,6 +21,9 @@ deferred:
     evidence: |-
       Widget witnesses in app/test/features/graph/inspector_diff_view_test.dart drive a real mouse drag and Meta+C through SelectableRegion and read the platform clipboard call and RenderParagraph.selectionColor. This run may start no backgrounded process (no flutter run).
     severity: low
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): the selection holds the row's text once, and the
+      right side shows no selection. The selection was read in the app, not from the system clipboard.
   - summary: >-
       An upward drag that starts past the end of a unified line (right of its text) copies nothing, with plain removed and added rows as well; the same drag starting on the line's last glyph copies the lines.
     evidence: |-

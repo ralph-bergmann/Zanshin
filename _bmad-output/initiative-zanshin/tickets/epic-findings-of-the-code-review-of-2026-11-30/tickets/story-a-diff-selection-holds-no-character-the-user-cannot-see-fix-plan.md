@@ -57,6 +57,9 @@ deferred:
       The ticket asks for Marionette or Computer Use. This unattended run may start no backgrounded process (no
       flutter run), so the witnesses are widget tests that drive a real mouse and Meta+C through SelectableRegion.
     severity: low
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): every selection held only characters shown. The
+      selection was read in the app, not from the system clipboard.
 ---
 
 <intent-contract>

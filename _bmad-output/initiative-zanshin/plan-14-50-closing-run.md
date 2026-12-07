@@ -59,6 +59,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_toasts.dart (_refusalEntry)
     severity: low
+    resolved: >-
+      2026-12-07 — decided and built (Story 14.54): a toast stays 1.5 s longer for each further line, at most 15 s,
+      and the bell keeps it.
 ---
 
 <intent-contract>

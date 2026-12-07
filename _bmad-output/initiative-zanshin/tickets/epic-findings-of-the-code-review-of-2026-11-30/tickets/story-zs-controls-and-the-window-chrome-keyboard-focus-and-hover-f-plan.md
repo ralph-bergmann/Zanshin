@@ -20,6 +20,11 @@ warnings: [oversized]
 deferred:
   - summary: 'Criterion 9, Marionette run in the catalogue (Ralph): Controls › Select › Long list — open it, press ↓ (and End, then typeahead "remote-5") past the window edge and see the highlighted row scroll fully into view; Controls › Button › Large primary over glass — screenshot showing the disabled large primary still blurring the busy backdrop and faded whole, ring included.'
     evidence: 'The use cases exist (app/widgetbook/folders/controls.dart: _selectLong, _buttonOverGlass, over app/widgetbook/over_busy_canvas.dart); this unattended run allows no flutter run, Marionette or backgrounded process. Widget-level witnesses are green: zs_select_test "a key move scrolls the highlighted row fully into view…", zs_button_test "the disabled large primary keeps its glass blur…".'
+    resolved: >-
+      2026-12-07 — checked in the running catalogue (Claude): End and typing scroll the highlighted row fully into
+      view, and the disabled large primary keeps its blur and is faded whole. The typeahead got "remote", not
+      "remote-5". Seen with it: a pointer resting on the list takes the highlight when a key scrolls it; reported to
+      Ralph.
   - summary: 'Criterion 6, VoiceOver listen (Ralph): the Settings window tabs read as tabs with their selected state in a tab bar, not as buttons; a disabled tab still reads as a tab.'
     evidence: 'Semantics witness green: zs_segmented_test "VoiceOver: tabs are tabs with a selected state in a tab bar, not buttons; a disabled tab is a tab" (role tab/tabBar, Flutter role checks pass). A real VoiceOver listen needs the running app, which this run does not start.'
   - summary: >-

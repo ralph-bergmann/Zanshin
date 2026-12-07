@@ -27,6 +27,10 @@ deferred:
       and the oracle scenarios `bookmark_move_to_revset`, `bookmark_move_to_bookmark`,
       `bookmark_move_to_two_commits_refused` cover the verb.
     severity: low
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): the bookmark landed on @-'s commit and the sheet
+      shows the command. The toast says "Moved moveme to @-" without the command, as the design system's toast wording
+      asks.
   - summary: >-
       Check for Ralph after the loop: the look of the tag hint. The Widgetbook use case Bookmarks › Panel (row `main`
       with a tag `main` on another change) and the DS `ZKRefTree` leaf in `ui_kits/desktop/chrome.jsx` (tooltip on the
@@ -37,6 +41,10 @@ deferred:
       its tooltip, the VoiceOver sentence and the equal row height. The DS does not hint remote rows yet (the app does,
       for a remote tag on the same remote).
     severity: low
+    resolved: >-
+      2026-12-07 — checked in the running catalogue and the UI kit (Claude): the app's row is fine. In the UI kit the
+      tree rows are wider than the panel and cut the glyph off (`.zk-rt-leaf` lacks `box-sizing: border-box`);
+      reported to Ralph.
   - summary: >-
       The no-op toast of `op restore` shows "Restored to operation: ‹id›" then "Nothing changed."; the CLI's first line
       renders `templates.op_summary` (short id, end time, first description line). The action carries only the id, so

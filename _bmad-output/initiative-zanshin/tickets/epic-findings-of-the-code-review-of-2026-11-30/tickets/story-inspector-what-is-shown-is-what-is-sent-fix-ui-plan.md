@@ -22,8 +22,14 @@ warnings: [oversized]
 deferred:
   - summary: 'Marionette run for Ralph (criterion 19): copy several lines from a unified and from a side-by-side diff in the running app and compare the clipboard with criteria 1 and 2. This run may start no backgrounded process (no `flutter run`).'
     evidence: 'Widget witnesses in `app/test/features/graph/inspector_diff_view_test.dart` (the Story 10.52 selection group) drive a real mouse drag and Meta+C through `SelectableRegion` and read the platform clipboard call.'
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): the lines match criteria 1 and 2, blank lines
+      included. The selection was read in the app, not from the system clipboard.
   - summary: 'Visual check for Ralph: the new arrowless `ZsCallout` with "Load new" in the describe form and the composer, in the running catalogue and against the updated DS Callout card (repo files only; publishing to claude.ai is Ralph''s).'
     evidence: '`_bmad-output/implementation-artifacts/design_system/components/surfaces/Callout.*`, `surfaces.card.html`.'
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): it matches the DS Callout card in the describe
+      form and the composer; Load new was clicked in the composer and puts the newest description in.
   - summary: 'A copied diff selection loses a blank code line inside it: the empty line registers no selectable fragment, so the copy of first / (blank) / third reads `first\nthird`. No small fix (the line would need a non-empty selectable stand-in or a delegate that infers gaps from line numbers).'
     evidence: 'A widget test dragging over first / blank / third in `inspector_diff_view_test.dart` copied `first\nthird` (removed again, not kept as a skip). Flutter `RenderParagraph` adds no `Selectable` for empty text, so `_DiffSelectionDelegate.getSelectedContent` never sees the line.'
     resolved: >-

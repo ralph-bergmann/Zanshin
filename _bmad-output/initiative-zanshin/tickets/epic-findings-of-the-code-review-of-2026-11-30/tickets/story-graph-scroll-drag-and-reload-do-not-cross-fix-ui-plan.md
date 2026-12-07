@@ -21,8 +21,14 @@ warnings: [oversized]
 deferred:
   - summary: 'Visual check for Ralph: the out-of-date pill in the running catalogue (graph › Stale notice › Variants) against the third cell of the DS card *Working copy is stale*. This run may start no backgrounded process, so it could not run the catalogue.'
     evidence: '`app/widgetbook/folders/graph.dart` `_StaleNotices`; `_bmad-output/implementation-artifacts/design_system/components/overlays/stale.card.html` (cell "The watcher failed"). Widget tests cover the structure: 44 px pill, quiet md Reload with ⌘R, the message as the tooltip.'
+    resolved: >-
+      2026-12-07 — checked in the running catalogue (Claude): it matches the third cell of the DS card, resting and
+      busy.
   - summary: 'Marionette run for Ralph: a far "Go to" in the running app — the minimap band and raster, the stack brackets and the peek must sit at the new offset with no further scroll. This run may start no backgrounded process (no `flutter run`).'
     evidence: 'Witnesses in widget tests: `graph_minimap_test` "a far go-to moves the raster window with the offset, with no further scroll", `graph_stacks_test` "after a far go-to the bracket strip sits by its run: …".'
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): the brackets, day lines and minimap band sit right
+      with no further scroll. The peek after the jump was not looked at on its own.
   - summary: >-
       The Rust watcher hands each pending batch to Dart in a fixed order (op-heads, heartbeat, error), so an error that
       came before a successful event in the same batch reaches Dart last and keeps the out-of-date pill until the next

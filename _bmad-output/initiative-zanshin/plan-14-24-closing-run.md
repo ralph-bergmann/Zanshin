@@ -29,6 +29,9 @@ deferred:
     location: >-
       app/lib (callers of ProjectRepo.handle)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-07 — fixed (Story 14.7, commit bc2984e3): a closed handle raises RepoHandleClosedError, and every app
+      caller ends quietly on it.
 ---
 
 <intent-contract>

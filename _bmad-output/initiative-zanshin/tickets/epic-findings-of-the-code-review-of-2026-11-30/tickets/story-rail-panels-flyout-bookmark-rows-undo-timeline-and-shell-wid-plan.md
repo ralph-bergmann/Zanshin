@@ -27,6 +27,10 @@ deferred:
       Widget witnesses in app/test/features/bookmarks/list_rail_item_test.dart (flyout, `*`, row menu by key) and
       app/test/features/undo_timeline/undo_timeline_rail_item_test.dart (focus ring) drive the real panels. This
       unattended run may start no backgrounded process (no flutter run, no Marionette).
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): the flyout stays, the * rows and the older
+      timeline row's fill and ring are right, none in an inactive window. VoiceOver was not used. Seen with it: the
+      Working copy pill lies over the flyout at 1000 px; reported to Ralph.
   - summary: >-
       The delete sheet (Delete… of a bookmark or tag with a tracked remote) opened from the flyout: a tap in the sheet
       closes the flyout behind it. The sheet is hosted above the graph, not inside the flyout, so it does not inherit

@@ -21,6 +21,9 @@ deferred:
     evidence: |-
       Widget witnesses in app/test/features/graph/inspector_diff_view_test.dart drive a real mouse drag and Meta+C through SelectableRegion. This unattended run may start no backgrounded process (no flutter run, no Marionette).
     severity: low
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): the drag selects from the line's start, switching
+      the layout clears the selection.
   - summary: >-
       With the diff scrolled sideways, a drag that starts in the 8 px blank before the visible text starts the selection at the position under the pointer, which may be a character hidden under the pinned numbers (unified) or clipped by the cell (side by side); the copy then holds up to one character the user does not see.
     evidence: |-

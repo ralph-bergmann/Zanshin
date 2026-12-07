@@ -26,6 +26,9 @@ deferred:
       The story is [UI]. This unattended run starts no app, so the witnesses are widget tests that send real wheel,
       trackpad and mouse events through the diff view and read the texts' positions.
     severity: low
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): every way of scrolling, both places of the setting
+      and the move of the old side work.
 ---
 
 <intent-contract>

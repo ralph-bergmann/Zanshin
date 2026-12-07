@@ -20,8 +20,14 @@ warnings: [oversized]
 deferred:
   - summary: >-
       Ralph: visual check of the shell with a pinned panel and the open inspector in the running app (resize the window, drag both edges, End / double-click on the edges, close the inspector) — no backgrounded process in this run.
+    resolved: >-
+      2026-12-07 — checked in the running app (Claude, Marionette): resizing, both drags, both double clicks and
+      closing the inspector work; End was pressed on the panel's edge only. Seen with it: both edges come before their
+      island's controls in the Tab order, against ResizeEdge.prompt.md; reported to Ralph.
   - summary: >-
       Ralph: publish the changed ResizeEdge text (_bmad-output/implementation-artifacts/design_system/components/surfaces/ResizeEdge.prompt.md:13) to claude.ai.
+    resolved: >-
+      2026-12-07 — done: the design system was published on 2026-12-07.
   - summary: >-
       Ralph: the DS card's demo (resize.card.html:30-44) still computes each edge's limit from the other island's current width; update it to the new rule (the other island counted at its minimum, proportional resize) when the DS is next published.
     evidence: |-
