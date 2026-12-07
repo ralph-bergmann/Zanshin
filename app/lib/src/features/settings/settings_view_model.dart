@@ -285,7 +285,6 @@ class SettingsViewModel extends ChangeNotifier {
   ///
   /// The bridge's one-line message where it has one: jj's diagram does not fit the line under a field.
   Future<String?> revsetError(String revset) async {
-    String text(ZanshinFfiException error) => error.revsetError?.message ?? settingsErrorText(error);
     final SettingsRepoReads? reads = _reads;
     if (reads == null) {
       return null;
@@ -293,9 +292,9 @@ class SettingsViewModel extends ChangeNotifier {
     try {
       final RevsetCount? count = (await reads.revsetCounts(<String>[revset], cap: 0)).firstOrNull;
       final ZanshinFfiException? error = count?.error;
-      return error == null ? null : text(error);
+      return error == null ? null : error.revsetError?.message ?? settingsErrorText(error);
     } on ZanshinFfiException catch (error) {
-      return text(error);
+      return settingsErrorText(error);
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
       return null;

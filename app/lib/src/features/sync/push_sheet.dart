@@ -1197,8 +1197,8 @@ class _ChangeDetails extends StatelessWidget {
   }
 }
 
-/// Whether the check's error shows under the typed bookmark name instead of in the footer. jj draws a diagram for a
-/// setting, never for a name, and the field cannot scroll it.
+/// Whether the check's error shows under the typed bookmark name instead of in the footer. A diagram always shows in the
+/// footer, because the field cannot scroll it.
 bool _nameHasError(PushSheetModel model) =>
     model.changeOn && model.named && !JjMessage(model.checkError ?? '').hasDiagram;
 

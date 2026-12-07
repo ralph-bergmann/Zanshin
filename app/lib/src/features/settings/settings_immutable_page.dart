@@ -184,7 +184,7 @@ class _AlsoGroup extends StatelessWidget {
 Future<String?> _customError(SettingsViewModel vm, ImmutableHeads heads, String text) async {
   final String term = text.trim();
   final String? error = term.isEmpty ? null : await vm.revsetError(heads.copyWith(custom: term).compose());
-  return error == null ? null : await vm.revsetError(term) ?? error;
+  return error == null ? null : await vm.revsetError(text) ?? error;
 }
 
 /// The Bookmarks row: a removable chip per bookmark, then Add bookmark with the local bookmarks not yet chosen.

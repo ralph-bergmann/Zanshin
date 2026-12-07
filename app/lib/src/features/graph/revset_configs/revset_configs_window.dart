@@ -12,6 +12,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../../jj_message.dart';
 import '../../../l10n/strings.dart';
 import '../../../links.dart' show OpenUrl, jjDocumentationUrl;
 import '../../window/app_windows.dart';
@@ -1227,7 +1228,7 @@ class _Rule extends StatelessWidget {
         : !raw || error == null
         ? ''
         : <String>[
-            error.revsetError?.message ?? error.context ?? error.code,
+            _countError(error),
             if (candidates.isNotEmpty)
               s.revsetConfigsDidYouMean(candidates.map((c) => '`$c`').join(', ')), // l10n-ignore: jj's quoting
           ].join('\n');
@@ -1263,6 +1264,11 @@ class _Rule extends StatelessWidget {
     );
   }
 }
+
+/// The text of a count's [error]: jj's one-line message, else its context, with a diagram in words, because neither the
+/// field nor the preview can scroll it.
+String _countError(ZanshinFfiException error) =>
+    error.revsetError?.message ?? JjMessage(error.context ?? error.code).spoken;
 
 /// Rule [index]'s not chip: `~ not` while [rule] is negated, else `is`.
 class _NotChip extends StatelessWidget {
@@ -1607,7 +1613,7 @@ class _CountStatus extends StatelessWidget {
     final number = NumberFormat.decimalPattern(s.localeName);
     return switch (count) {
       _ when error != null => Text(
-        error.revsetError?.message ?? error.context ?? error.code,
+        _countError(error),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: colors.rem),

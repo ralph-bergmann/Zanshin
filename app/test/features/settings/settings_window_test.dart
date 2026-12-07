@@ -1153,7 +1153,7 @@ void main() {
     testWidgets("a custom revset jj cannot parse shows jj's message on one line, its column counted in the field, and "
         'writes nothing', (tester) async {
       final rig = _Rig(tester);
-      for (final revset in <String>['bad((', 'builtin_immutable_heads() | bad((']) {
+      for (final revset in <String>['bad((', '  bad((', 'builtin_immutable_heads() | bad((']) {
         rig.reads.errors[revset] = _unparsed(revset);
       }
       await rig.pump(target: SettingsTarget.immutableCommits);
@@ -1163,6 +1163,11 @@ void main() {
       expect(rig.calls, isEmpty);
       expect(find.text('Syntax error at 6: expected <expression>'), findsOneWidget);
       expect(find.textContaining('^---'), findsNothing);
+
+      await rig.submit('settings-immutable-custom', '  bad((');
+
+      expect(rig.calls, isEmpty);
+      expect(find.text('Syntax error at 8: expected <expression>'), findsOneWidget);
     });
 
     testWidgets("a custom revset jj refuses only within the alias shows the alias's error and writes nothing", (

@@ -23,6 +23,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../../helpers/fake_graph_search_source.dart';
 import '../../../helpers/icon_registry.dart';
+import '../../../helpers/jj_marker.dart';
 import '../../../helpers/scripted_graph_source.dart';
 import '../../../helpers/settle_settings.dart';
 import '../../../helpers/shell_host.dart';
@@ -359,6 +360,23 @@ void main() {
     expect(find.text('Syntax error at 6: expected <EOI>, `|`, `&`, or `~`'), findsNWidgets(2), reason: 'row + preview');
     expect(find.textContaining('-->'), findsNothing);
     expect(find.textContaining('^---'), findsNothing);
+  });
+
+  _testWindow("another setting's diagram that fails the count: the raw rule and the preview say the reason in words", (
+    tester,
+    rig,
+  ) async {
+    rig.searchSource.count = (_) =>
+        RevsetCount(n: 0, capped: false, error: ZanshinFfiException('jj.config_error', wideJjError));
+    await rig.setUp(tester, view: const GraphConfigView('c2'));
+    rig.state.draft.setRule(0, const RevsetRule(fn: RevsetRuleFunction.revset, value: 'trunk()..@'));
+    await rig.settle(tester);
+
+    expect(rig.control<ZsTextField>(tester, 'revset-configs-rule-0-value').error, wideJjErrorSpoken);
+    expect(
+      find.descendant(of: find.bySemanticsIdentifier('revset-configs-count'), matching: find.text(wideJjErrorSpoken)),
+      findsOneWidget,
+    );
   });
 
   _testWindow("Story 10.30: a ranged span marks exactly its chars in the raw rule's own text", (tester, rig) async {

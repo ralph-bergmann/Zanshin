@@ -15,6 +15,7 @@ import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart';
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
+import 'package:zanshin/src/jj_message.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
@@ -105,9 +106,17 @@ void main() {
 
   test("a revset that does not parse is jj's message on one line, with its column", () async {
     expect(await vm.revsetError('bad(('), 'Syntax error at 6: expected <expression>');
+    expect(await vm.revsetError('  bad(('), 'Syntax error at 8: expected <expression>');
     expect(
       await vm.revsetError('builtin_immutable_heads() | bad(('),
       'Syntax error at 34: expected <expression>',
     );
+  });
+
+  test('a revsets.short-prefixes that does not parse fails the check of any revset with a diagram', () async {
+    expect(await vm.setString(ConfigScope.repo, 'revsets.short-prefixes', 'gone(& x'), isTrue);
+    final error = JjMessage((await vm.revsetError('root()'))!);
+    expect(error.hasDiagram, isTrue);
+    expect(error.spoken, 'Invalid `revsets.short-prefixes`: Expected <argument>.');
   });
 }

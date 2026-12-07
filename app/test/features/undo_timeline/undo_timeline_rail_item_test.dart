@@ -698,11 +698,12 @@ void main() {
       });
     });
 
-    testWidgets('in the callout, which VoiceOver never reads, the marker stands under the part it marks', (
-      tester,
-    ) async {
+    testWidgets('in the callout, which VoiceOver never reads, the marker stands under the part it marks, and the '
+        'callout is as high as its text', (tester) async {
       await withTimeline(tester, failing(), preview: true, (model) async {
-        expectWideJjError(tester, find.byType(RailPreview));
+        final Finder callout = find.byType(RailPreview);
+        expectWideJjError(tester, callout);
+        expect(tester.getSize(callout).height, lessThan(300), reason: 'the window leaves it 600');
       });
     });
 
