@@ -46,7 +46,7 @@ enum _State {
     list: true,
   ),
   folded('Folded', <_Sample>[_Sample.conflicts], list: true),
-  repeated('Repeated', <_Sample>[_Sample.fetchFailed, _Sample.fetchFailed, _Sample.fetchFailed], list: true),
+  repeated('Repeated', <_Sample>[_Sample.patternBroken, _Sample.patternBroken, _Sample.patternBroken], list: true),
   empty('Empty', <_Sample>[], list: true);
 
   const _State(this.label, this.samples, {this.list = false});
@@ -69,19 +69,22 @@ enum _Sample {
   pushed,
   refused,
   conflicts,
-  fetchFailed;
+  fetchFailed,
+
+  /// A failed fetch whose message holds a diagram of jj's, wider than the list.
+  patternBroken;
 
   ShellToastEntry get entry => ShellToastEntry(
     tone: _tone,
     warned: this == _Sample.conflicts,
-    kind: this == _Sample.fetchFailed ? ShellToastKind.syncFetchFailed : null,
+    kind: _tone == ZsToastTone.error ? ShellToastKind.syncFetchFailed : null,
     build: _toast,
   );
 
   ZsToastTone get _tone => switch (this) {
     _Sample.squashed || _Sample.pushed => ZsToastTone.success,
     _Sample.refused || _Sample.conflicts => ZsToastTone.warn,
-    _Sample.fetchFailed => ZsToastTone.error,
+    _Sample.fetchFailed || _Sample.patternBroken => ZsToastTone.error,
   };
 
   // WHY: a ShellToastEntry builds a ZsToast, which the list reads as data.
@@ -98,7 +101,7 @@ enum _Sample {
           identifier: 'undo',
           onPressed: dismiss,
         ),
-      if (this == _Sample.fetchFailed)
+      if (_tone == ZsToastTone.error)
         ZsToastAction(
           label: 'Retry',
           tooltip: 'Gets what is new from the remote.',
@@ -140,6 +143,13 @@ enum _Sample {
       ],
     ),
     _Sample.fetchFailed => const TextSpan(text: 'Fetch failed — could not resolve host: github.com'),
+    _Sample.patternBroken => const TextSpan(
+      text:
+          'Fetch failed — Invalid `remotes.origin.fetch-bookmarks`:  --> 1:32\n  |\n'
+          '1 | glob:"feat/*" | glob:"fix/*" | bogus:"release/*"\n'
+          '  |                                ^---------------^\n'
+          '  |\n  = Invalid string pattern',
+    ),
   };
 }
 

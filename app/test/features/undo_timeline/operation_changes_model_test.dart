@@ -710,7 +710,7 @@ void main() {
       (
         tester,
       ) async {
-        ScrollController panel() => tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).controller;
+        ScrollController panel() => tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).controller!;
         late double offset;
         await withView(
           tester,
@@ -743,7 +743,7 @@ void main() {
 
   testWidgets("Back after VoiceOver's Show changes returns to the scrolled list at its offset", (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
-    ScrollController panel() => tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).controller;
+    ScrollController panel() => tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).controller!;
     late double offset;
     await withView(
       tester,

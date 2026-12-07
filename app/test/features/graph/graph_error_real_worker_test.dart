@@ -41,14 +41,15 @@ void main() {
   setUpIconRegistry();
 
   // With `opened`, the file breaks only after the graph has loaded.
-  for (final (String name, :bool opened, :String broken, :String repaired, :List<String> shown)
-      in <(String, {bool opened, String broken, String repaired, List<String> shown})>[
+  for (final (String name, :bool opened, :String broken, :String repaired, :List<String> shown, :String spoken)
+      in <(String, {bool opened, String broken, String repaired, List<String> shown, String spoken})>[
         (
           'a project with a broken template opens, the card leads to its file, and saving it loads the graph',
           opened: false,
           broken: "templates.op_summary = 'description.frst_line()'\n",
           repaired: "templates.op_summary = 'description.first_line()'\n",
           shown: <String>["jj can't read templates.op_summary", 'description.frst_line()'],
+          spoken: "Method `frst_line` doesn't exist for type `String`",
         ),
         (
           "an open project's file that is no TOML any more: the card leads to it, and saving it loads the graph",
@@ -59,7 +60,11 @@ void main() {
             'A jj config file is broken',
             "jj can't read this file, so it refuses every command in this repository. Your changes are safe.",
             'TOML parse error at line 2, column 6',
+            '  |\n2 | [user\n  |      ^',
           ],
+          spoken:
+              'Configuration cannot be parsed as TOML document. Caused by: TOML parse error at line 2, column 6. '
+              'Unclosed table, expected `]`.',
         ),
       ]) {
     testWidgets(name, (tester) async {
@@ -138,6 +143,7 @@ void main() {
       for (final part in shown) {
         expect(text(part), findsOneWidget, reason: part);
       }
+      expect(tester.getSemantics(card).label, endsWith(' is broken. $spoken'));
       // jj's hint can hold the path too.
       expect(find.descendant(of: card, matching: find.text(file.path)), findsOneWidget);
       await tester.tap(find.text('Open config file'));
@@ -233,13 +239,21 @@ void main() {
   }
 
   // The card shows jj's whole text, the menu's row its one-line message.
-  for (final (String fails, Map<String, String> config, String code, :String reason, :String message)
-      in const <(String, Map<String, String>, String, {String reason, String message})>[
+  for (final (
+        String fails,
+        Map<String, String> config,
+        String code,
+        :List<String> reason,
+        :String spoken,
+        :String message,
+      )
+      in const <(String, Map<String, String>, String, {List<String> reason, String spoken, String message})>[
         (
           'names a missing revision',
           <String, String>{'revsets.log': 'gone'},
           'jj.revset_resolution_error',
-          reason: "Revision `gone` doesn't exist",
+          reason: <String>["Revision `gone` doesn't exist"],
+          spoken: "Revision `gone` doesn't exist",
           message: "Revision `gone` doesn't exist",
         ),
         (
@@ -247,14 +261,16 @@ void main() {
           // Without a setting of its own, `revsets.short-prefixes` is the broken text too, and jj names that setting.
           <String, String>{'revsets.log': 'gone(', 'revsets.short-prefixes': 'none()'},
           'jj.revset_parse_error',
-          reason: '1 | gone(\n  |      ^---\n  |\n  = expected <argument>',
+          reason: <String>[' --> 1:6', '  |\n1 | gone(\n  |      ^---\n  |', '  = expected <argument>'],
+          spoken: 'Expected <argument>.',
           message: 'Syntax error at 6: expected <argument>',
         ),
         (
           'fails on evaluation',
           <String, String>{'revsets.log': 'exactly(none(), 1)'},
           'jj.revset_resolution_error',
-          reason: evaluation,
+          reason: <String>[evaluation],
+          spoken: evaluation,
           message: evaluation,
         ),
       ]) {
@@ -266,7 +282,10 @@ void main() {
       final Finder log = find.bySemanticsIdentifier('graph-search-menu-log');
 
       expect(_text(card, 'The graph could not be loaded'), findsOneWidget);
-      expect(_text(card, reason), findsOneWidget);
+      for (final part in reason) {
+        expect(_text(card, part), findsOneWidget, reason: part);
+      }
+      expect(tester.getSemantics(card).label, 'The graph could not be loaded. $spoken');
       expect(_text(card, 'Retry'), findsOneWidget);
       expect(model.error?.code, code);
       await tester.tap(pill);

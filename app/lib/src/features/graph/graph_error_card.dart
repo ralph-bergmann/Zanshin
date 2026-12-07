@@ -4,16 +4,20 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_diagram.dart';
+import '../../jj_message.dart';
 import '../../l10n/strings.dart';
 
 /// Why the graph could not be loaded, as a card over the old graph (DS components/overlays/graph-error.card.html):
-/// glass like an island, at most 460 wide. A long message scrolls between the title and the buttons.
+/// glass like an island, at most 460 wide. A long message scrolls between the title and the buttons; a diagram of jj's
+/// in it keeps its lines and scrolls sideways.
 ///
 /// A broken template in jj's config gets its own title and shows the template with the faulty part marked. A config
 /// file that is no TOML gets its own title too. Every other failure shows jj's message, and the setting and its file
 /// when jj names them. [onOpenConfigFile] leads to that file.
 ///
-/// VoiceOver: a live region that says the title and the reason.
+/// VoiceOver: a live region that says the title and the reason in words ([JjMessage.spoken]); the template and the reason
+/// in the box are silent, so the reason is there once.
 // WHY: Flutter needs a State for the message's ScrollController.
 // ignore: extra_lints/avoid_stateful_widget
 class GraphErrorCard extends StatefulWidget {
@@ -61,7 +65,7 @@ class _GraphErrorCardState extends State<GraphErrorCard> {
       explicitChildNodes: true,
       liveRegion: true,
       identifier: 'graph-error',
-      label: '$title. $reason',
+      label: '$title. ${JjMessage(reason).spoken}',
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: GraphErrorCard._maxWidth),
         child: ZsGlass(
@@ -189,32 +193,59 @@ class _Message extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 6,
           children: <Widget>[
+            // The card's own label says the reason, in words.
             if (template != null)
-              Text.rich(
-                TextSpan(
-                  children: <InlineSpan>[
-                    TextSpan(text: template.before),
-                    TextSpan(
-                      text: template.faulty,
-                      style: TextStyle(
-                        color: colors.error,
-                        decoration: TextDecoration.underline,
-                        decorationStyle: TextDecorationStyle.wavy,
-                        decorationColor: colors.error,
+              ExcludeSemantics(
+                child: Text.rich(
+                  TextSpan(
+                    children: <InlineSpan>[
+                      TextSpan(text: template.before),
+                      TextSpan(
+                        text: template.faulty,
+                        style: TextStyle(
+                          color: colors.error,
+                          decoration: TextDecoration.underline,
+                          decorationStyle: TextDecorationStyle.wavy,
+                          decorationColor: colors.error,
+                        ),
                       ),
-                    ),
-                    TextSpan(text: template.after),
-                  ],
+                      TextSpan(text: template.after),
+                    ],
+                  ),
+                  style: ZsType.id.copyWith(color: colors.text),
                 ),
-                style: ZsType.id.copyWith(color: colors.text),
               ),
-            Text(reason, style: muted),
+            _Reason(reason, style: muted),
             for (final String hint in hints) Text(hint, style: muted),
           ],
         ),
       ),
     );
   }
+}
+
+/// jj's [reason], in which a diagram scrolls sideways and the words around it wrap. Silent: the card's own label says it.
+class _Reason extends StatelessWidget {
+  const _Reason(this.reason, {required this.style});
+
+  final String reason;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      for (final JjMessagePart part in JjMessage(reason).parts)
+        if (part.marker case final TextRange marker)
+          JjDiagram(
+            text: TextSpan(text: part.textIn(reason)),
+            marker: marker,
+            style: style,
+          )
+        else
+          ExcludeSemantics(child: Text(part.textIn(reason), style: style)),
+    ],
+  );
 }
 
 /// Retry and, with a file to open, Open config file.

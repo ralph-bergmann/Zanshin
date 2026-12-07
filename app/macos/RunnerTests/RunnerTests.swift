@@ -140,6 +140,15 @@ class RunnerTests: XCTestCase {
     }
   }
 
+  /// All three buttons stand at the resting opacity.
+  private func assertResting(_ window: NSWindow, _ message: String, line: UInt = #line) {
+    let alphas = buttons(window).map(\.alphaValue)
+    XCTAssertEqual(alphas.count, 3, message, line: line)
+    for alpha in alphas {
+      XCTAssertEqual(alpha, TrafficLightOverlayView.restingButtonAlpha, accuracy: 0.0001, message, line: line)
+    }
+  }
+
   /// The titlebar container is twice the line high and pinned to the top edge, which keeps AppKit's hover area for
   /// the × − + symbols on the moved buttons.
   private func assertContainerFollows(_ window: NSWindow, line midY: CGFloat, _ message: String, line: UInt = #line) {
@@ -256,7 +265,7 @@ class RunnerTests: XCTestCase {
     chrome.fullScreenEntryTimeout = .milliseconds(100)
     settle(window)
     let toolbar = try XCTUnwrap(window.toolbar, "the chrome attaches a toolbar")
-    XCTAssertEqual(buttons(window).map(\.alphaValue), [0, 0, 0], "the overlay paints the resting buttons")
+    assertResting(window, "the overlay paints the resting buttons")
 
     NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window)
     XCTAssertFalse(toolbar.isVisible, "hidden from the start of the full-screen transition")
@@ -265,7 +274,7 @@ class RunnerTests: XCTestCase {
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
     settle(window)
     XCTAssertTrue(toolbar.isVisible, "visible again after the failure check")
-    XCTAssertEqual(buttons(window).map(\.alphaValue), [0, 0, 0], "the overlay back after the failure check")
+    assertResting(window, "the overlay back after the failure check")
     assertCentred(window, at: 34, "the buttons on the line after the failure check")
 
     withExtendedLifetime(chrome) { window.close() }
@@ -304,7 +313,7 @@ class RunnerTests: XCTestCase {
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
     settle(window)
     XCTAssertTrue(toolbar.isVisible, "restored by the failure check")
-    XCTAssertEqual(buttons(window).map(\.alphaValue), [0, 0, 0], "the overlay back after the failure check")
+    assertResting(window, "the overlay back after the failure check")
 
     NotificationCenter.default.post(name: NSWindow.didEnterFullScreenNotification, object: window)
     settle(window)
@@ -429,6 +438,43 @@ class RunnerTests: XCTestCase {
 
     withExtendedLifetime(chrome) { window.close() }
     reference.close()
+  }
+
+  // MARK: - An accessibility press on the resting buttons
+
+  /// The requests that reach a window without focus, of `kind`, after an accessibility press on each of `types`.
+  private func requests(
+    pressing types: [NSWindow.ButtonType], in kind: WindowChromeKind
+  ) throws -> [String] {
+    let window = RecordingWindow(
+      contentRect: NSRect(x: 100, y: 100, width: 900, height: 600),
+      styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.delegate = window
+    let chrome = MainWindowChrome(window: window, kind: kind, buttonMidY: kind == .main ? 34 : nil)
+    // A resizable window's zoom button enters full screen on a click; without full screen it zooms.
+    window.collectionBehavior = .fullScreenNone
+    window.orderFront(nil)
+    settle(window)
+    XCTAssertFalse(window.isKeyWindow, "shown without focus")
+    for type in types {
+      let button = try XCTUnwrap(window.standardWindowButton(type))
+      XCTAssertLessThan(button.alphaValue, 1 / 510, "at rest, below half a step of an 8-bit colour channel")
+      _ = button.accessibilityPerformPress()
+    }
+    withExtendedLifetime(chrome) { window.close() }
+    return window.requests
+  }
+
+  func testAnAccessibilityPressOnTheProjectWindowsRestingButtonsReachesTheWindow() throws {
+    XCTAssertEqual(
+      try requests(pressing: [.closeButton, .miniaturizeButton, .zoomButton], in: .main),
+      ["close", "miniaturize", "zoom"])
+  }
+
+  func testAnAccessibilityPressOnADialogsRestingButtonsReachesTheWindow() throws {
+    XCTAssertEqual(try requests(pressing: [.closeButton, .zoomButton], in: .secondary), ["close", "zoom"])
   }
 
   // MARK: - The line over `zanshin/window_frames` (Story 11.27)
@@ -677,6 +723,25 @@ class RunnerTests: XCTestCase {
       project.close()
     }
     other.close()
+  }
+}
+
+/// A window that notes what its title-bar buttons ask for and does none of it.
+private final class RecordingWindow: NSWindow, NSWindowDelegate {
+  var requests: [String] = []
+
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    requests.append("close")
+    return false
+  }
+
+  func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool {
+    requests.append("zoom")
+    return false
+  }
+
+  override func miniaturize(_ sender: Any?) {
+    requests.append("miniaturize")
   }
 }
 

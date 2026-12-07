@@ -3570,8 +3570,8 @@ const _brokenTemplate = ZanshinFfiException.withReport(
   ),
 );
 
-/// The error card for a broken template, one in a file Zanshin does not edit, another broken setting, a failure without
-/// a setting, and the card with little room.
+/// The error card for a broken template, one in a file Zanshin does not edit, another broken setting, a broken file, a
+/// diagram wider than the card, a failure without a setting, and the card with little room.
 class _LoadErrors extends StatelessWidget {
   const _LoadErrors();
 
@@ -3612,6 +3612,16 @@ class _LoadErrors extends StatelessWidget {
       warnings: <ZanshinWarning>[],
       hints: <String>['Check the config file: /Users/ralph/.config/jj/config.toml'],
       configFault: ConfigFault(path: '/Users/ralph/.config/jj/config.toml', scope: ConfigScope.user),
+    ),
+    ZanshinFfiException.withReport(
+      'jj.revset_parse_error',
+      ' --> 1:77\n  |\n'
+          '1 | trunk()..@ | ancestors(immutable_heads().., 2) | author(substring:"lena") | bookmark()\n'
+          '  |                                                                             ^------^\n'
+          "  |\n  = Function `bookmark` doesn't exist",
+      precondition: null,
+      warnings: <ZanshinWarning>[],
+      hints: <String>['Did you mean `bookmarks`, `remote_bookmarks`?'],
     ),
     ZanshinFfiException.withReport(
       'jj.backend_error',

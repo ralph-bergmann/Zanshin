@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1080x1500" name="The graph could not be loaded" subtitle="A card over the dimmed graph: what is broken, where, and the way to repair it. A broken template, another setting, a broken file, any other failure" -->
+<!-- @dsCard group="Components" viewport="1080x1500" name="The graph could not be loaded" subtitle="A card over the dimmed graph: what is broken, where, and the way to repair it. A broken template, another setting, a broken file, any other failure, a wide diagram" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -20,6 +20,7 @@ body{margin:0;background:var(--canvas);min-height:100vh;color:var(--text);font-f
 .err-box{display:flex;flex-direction:column;gap:6px;padding:9px 11px;border:1px solid var(--fl-border);border-radius:var(--radius-md);background:var(--canvas-base);font:var(--type-id);color:var(--text-muted);overflow-wrap:anywhere}
 .err-box .tpl{color:var(--text)}
 .err-box .lines{white-space:pre-wrap}
+.err-box .dia{width:max-content;white-space:pre}
 .err-box mark{background:none;color:var(--error);text-decoration:underline wavy var(--error);text-decoration-skip-ink:none;text-underline-offset:3px}
 .err-path{font:var(--type-id);color:var(--text-dim);overflow-wrap:anywhere}
 .err-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:6px}
@@ -33,7 +34,20 @@ body{margin:0;background:var(--canvas);min-height:100vh;color:var(--text);font-f
 <script src="../../_ds_bundle.js"></script>
 <script type="text/babel">
 (() => {
-  const { ChangeCard, Button, Icon } = window.ZanshinDesignSystem_a33847;
+  const { ChangeCard, Button, Icon, ScrollArea } = window.ZanshinDesignSystem_a33847;
+  // jj's drawn lines never wrap: they scroll sideways and open with the marker in view.
+  const Diagram = ({ before, faulty }) => {
+    const mark = React.useRef(null);
+    React.useLayoutEffect(() => {
+      const vp = mark.current.closest(".zs-scroll-vp");
+      vp.scrollLeft = mark.current.offsetLeft + mark.current.offsetWidth + 16 - vp.clientWidth;
+    }, []);
+    return (
+      <ScrollArea axis="both" height="auto" label="Diagram">
+        <div className="dia">{"  |\n1 | " + before + faulty + "()\n  | " + " ".repeat(before.length)}<span ref={mark}>{"^" + "-".repeat(faulty.length - 2) + "^"}</span>{"\n  |"}</div>
+      </ScrollArea>
+    );
+  };
   const ErrorCard = ({ title, text, path, open, children }) => (
     <div className="err zs-glass" role="alert">
       <div className="err-title"><Icon name="alert" size="lg"/>{title}</div>
@@ -81,6 +95,16 @@ body{margin:0;background:var(--canvas);min-height:100vh;color:var(--text);font-f
       </Stage>
       <Stage name="Any other failure" note="jj's message and Retry alone; so too for a file Zanshin does not edit: no Open config file" theme="night">
         <ErrorCard title="The graph could not be loaded"><div>Object 1f3a9c27d04be86512aa of type commit not found</div></ErrorCard>
+      </Stage>
+      <Stage name="A wide diagram" note="jj's drawn lines never wrap: they scroll sideways and open on the marker" theme="night">
+        <ErrorCard title="The graph could not be loaded">
+          <div>
+            <div className="lines">{" --> 1:77"}</div>
+            <Diagram before={'trunk()..@ | ancestors(immutable_heads().., 2) | author(substring:"lena") | '} faulty="bookmark"/>
+            <div className="lines">{"  = Function `bookmark` doesn't exist"}</div>
+          </div>
+          <div>Did you mean `bookmarks`, `remote_bookmarks`?</div>
+        </ErrorCard>
       </Stage>
     </div>
   );

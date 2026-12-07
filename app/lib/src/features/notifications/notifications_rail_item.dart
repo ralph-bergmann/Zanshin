@@ -7,6 +7,8 @@ import 'package:flutter/rendering.dart' show SemanticsProperties;
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_diagram.dart';
+import '../../jj_message.dart';
 import '../../l10n/strings.dart';
 import '../projects/relative_time.dart';
 import '../shell/shell_controller.dart';
@@ -257,6 +259,8 @@ class _Row extends StatelessWidget {
         ZsToastTone.warn => (ZI.conflict, colors.warn),
         ZsToastTone.error => (ZI.alert, colors.rem),
       };
+      // The footer's last button reaches into the row's padding, so its label ends where the text does.
+      final double reach = _ButtonLook.row.padding;
       return Semantics(
         container: true,
         explicitChildNodes: true,
@@ -268,7 +272,7 @@ class _Row extends StatelessWidget {
               borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusMd),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              padding: EdgeInsets.fromLTRB(10, 9, 10 - reach, 9),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 10,
@@ -279,7 +283,7 @@ class _Row extends StatelessWidget {
                   ),
                   Expanded(
                     child: LayoutBuilder(
-                      builder: (context, box) => _RowBody(row: this, toast: toast, width: box.maxWidth),
+                      builder: (context, box) => _RowBody(row: this, toast: toast, width: box.maxWidth - reach),
                     ),
                   ),
                 ],
@@ -301,6 +305,8 @@ class _RowBody extends StatelessWidget {
 
   final _Row row;
   final ZsToast toast;
+
+  /// The text's width.
   final double width;
 
   @override
@@ -319,13 +325,16 @@ class _RowBody extends StatelessWidget {
     );
     final bool? open = _exceeds(context, message, style: style, width: width) ? row.unfolded.has(row.message) : null;
     final folded = open == false;
-    Widget text = Text.rich(
-      message,
-      key: const ValueKey<String>('notification-text'),
-      style: style,
-      maxLines: folded ? _foldedLines : null,
-      overflow: folded ? TextOverflow.ellipsis : null,
-    );
+    const key = ValueKey<String>('notification-text');
+    Widget text = !folded && JjMessage(message.toPlainText()).hasDiagram
+        ? _DiagramText(key: key, message: message as TextSpan, style: style)
+        : Text.rich(
+            message,
+            key: key,
+            style: style,
+            maxLines: folded ? _foldedLines : null,
+            overflow: folded ? TextOverflow.ellipsis : null,
+          );
     if (toast.tooltip case final String tooltip when !repeated) {
       text = ZsTooltip(message: tooltip, mono: toast.tooltipMono, child: text);
     }
@@ -333,11 +342,62 @@ class _RowBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 2,
       children: <Widget>[
-        text,
+        Padding(
+          padding: EdgeInsets.only(right: _ButtonLook.row.padding),
+          child: text,
+        ),
         _RowFooter(row: row, toast: toast, open: open),
       ],
     );
   }
+}
+
+/// All of a [message] in which jj drew a diagram: the diagram scrolls sideways, the words around it wrap. For VoiceOver
+/// it stays one text.
+class _DiagramText extends StatelessWidget {
+  const _DiagramText({required this.message, required this.style, super.key});
+
+  final TextSpan message;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final String plain = message.toPlainText();
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: plain,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (final JjMessagePart part in JjMessage(plain).parts)
+            if (part.marker case final TextRange marker)
+              JjDiagram(text: _slice(message, part), marker: marker, style: style)
+            else
+              ExcludeSemantics(child: Text.rich(_slice(message, part), style: style)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The [part] of [message], each piece in the style it has there. A toast's message holds only [TextSpan]s.
+TextSpan _slice(TextSpan message, JjMessagePart part) {
+  var at = 0;
+  TextSpan cut(TextSpan span) {
+    final String text = span.text ?? '';
+    final from = at;
+    at += text.length;
+    return TextSpan(
+      text: text.substring((part.start - from).clamp(0, text.length), (part.end - from).clamp(0, text.length)),
+      style: span.style,
+      children: <InlineSpan>[
+        for (final InlineSpan child in span.children ?? const <InlineSpan>[]) cut(child as TextSpan),
+      ],
+    );
+  }
+
+  return cut(message);
 }
 
 /// Under a message's text: its time, "Show more" and the actions of [toast].
@@ -359,11 +419,13 @@ class _RowFooter extends StatelessWidget {
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: ZsMetrics.of(context).controlXs),
       child: Row(
-        spacing: 4,
         children: <Widget>[
           Expanded(
             child: Text(
-              times > 1 ? '$when · ${strings.notificationsTimes(times)}' : when,
+              times > 1 ? '$when · ${strings.notificationsTimesShort(times)}' : when,
+              semanticsLabel: times > 1 ? '$when · ${strings.notificationsTimes(times)}' : null,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: ZsType.meta.copyWith(fontSize: ZsType.fsId, color: ZsColors.of(context).textDim),
             ),
           ),
@@ -409,8 +471,8 @@ bool _exceeds(BuildContext context, InlineSpan message, {required TextStyle styl
 
 /// The two text buttons of the list.
 enum _ButtonLook {
-  /// In a row's footer.
-  row(padding: 8, size: ZsType.fsId),
+  /// In a row's footer. Narrow, so the time and the count fit beside two of them in the narrowest panel.
+  row(padding: 6, size: ZsType.fsId),
 
   /// "Clear", in the panel's header.
   header(padding: 10, size: ZsType.fsMd);

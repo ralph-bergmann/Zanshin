@@ -1,6 +1,6 @@
 import * as React from "react";
 
-/** The bell's list: every message a toast showed, newest first, kept until Zanshin quits. The body of the pinned panel, and with `limit` of the bell's hover callout. States: filled · new (semibold) · folded (more than two lines) / unfolded · repeated ("Happened 3 times") · row hover --fl-hover · empty. */
+/** The bell's list: every message a toast showed, newest first, kept until Zanshin quits. The body of the pinned panel, and with `limit` of the bell's hover callout. States: filled · new (semibold) · folded (more than two lines) / unfolded · repeated ("3×", for VoiceOver "Happened 3 times") · row hover --fl-hover · empty. */
 export interface NotificationsProps {
   /** newest first */
   messages?: NotificationMessage[];
@@ -13,7 +13,7 @@ export interface NotificationMessage {
   id: string | number;
   /** the toast's tone: check in --text-dim · conflict in --warn · alert in --rem */
   tone?: "success" | "warn" | "error";
-  /** the toast's text, line breaks kept */
+  /** the toast's text, line breaks kept; the drawn lines of a jj diagram in a `.zs-notif-dia` span, which scrolls sideways once unfolded */
   text: React.ReactNode;
   /** "just now", "12 min ago"; a repeated message's is the last time */
   when: string;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 
@@ -166,8 +168,10 @@ void main() {
       final parts = <Finder>[
         _text('A jj config file is broken'),
         _text("jj can't read this file, so it refuses every command in this repository. Your changes are safe."),
+        _text('Configuration cannot be parsed as TOML document\nCaused by: TOML parse error at line 1, column 6'),
+        _text('  |\n1 | [user\n  |      ^'),
         // Without the line break at its end, which would show as an empty line.
-        find.descendant(of: _card, matching: find.text(_noToml.trimRight())),
+        find.descendant(of: _card, matching: find.text('unclosed table, expected `]`')),
         find.descendant(of: _card, matching: find.text(_userPath)),
         _open,
       ];
@@ -247,14 +251,15 @@ void main() {
     await rig.finish();
   });
 
-  for (final (String fails, String revset, String code, RevsetErrorKind kind, String message)
-      in const <(String, String, String, RevsetErrorKind, String)>[
+  for (final (String fails, String revset, String code, RevsetErrorKind kind, String message, List<String> shown)
+      in const <(String, String, String, RevsetErrorKind, String, List<String>)>[
         (
           'does not parse',
           'gone(',
           'jj.revset_parse_error',
           RevsetErrorKind.syntaxError,
-          ' --> 1:6\n  |\n1 | gone(\n  |      ^---\n  |\n  = expected <argument>',
+          _pest,
+          <String>[' --> 1:6', '  |\n1 | gone(\n  |      ^---\n  |', '  = expected <argument>'],
         ),
         (
           'names a missing revision',
@@ -262,6 +267,7 @@ void main() {
           'jj.revset_resolution_error',
           RevsetErrorKind.noSuchRevision,
           "Revision `gone` doesn't exist",
+          <String>["Revision `gone` doesn't exist"],
         ),
         (
           'fails on evaluation',
@@ -269,6 +275,7 @@ void main() {
           'jj.revset_resolution_error',
           RevsetErrorKind.other,
           'The revset has fewer than the expected 1 revisions (got 0)',
+          <String>['The revset has fewer than the expected 1 revisions (got 0)'],
         ),
       ]) {
     testWidgets("jj's own log revset that $fails gets the card; the same failure of a search does not", (
@@ -289,7 +296,9 @@ void main() {
       );
       await rig.pump();
       expect(_text('The graph could not be loaded'), findsOneWidget);
-      expect(_text(message), findsOneWidget);
+      for (final part in shown) {
+        expect(find.descendant(of: _card, matching: find.text(part)), findsOneWidget);
+      }
       expect(_retry, findsOneWidget);
 
       rig.model.setRevset(revset);
@@ -490,7 +499,201 @@ void main() {
     expect(rig.source.requests, hasLength(requests + 1));
     await rig.finish();
   });
+
+  testWidgets(
+    "VoiceOver hears the reason of a diagram once, in words; the setting's sentence, the hints and the path are "
+    'texts of their own',
+    (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      final rig = _Rig(tester);
+      rig.source.respond = (_) => throw _unparsed('Failed to parse revset: Syntax error\nCaused by: $_pest');
+      await rig.pump();
+
+      expect(_spoken(tester), <String>[
+        'The graph could not be loaded. Failed to parse revset: Syntax error. Expected <argument>.',
+        // The scroll area's name.
+        'The graph could not be loaded',
+        "jj can't use the setting revsets.log.",
+        'See the docs.',
+        _userPath,
+        'Retry',
+        'Open config file',
+      ]);
+
+      await rig.fail(_broken());
+      expect(_spoken(tester), <String>[
+        "A setting in your jj config is broken. Method `frst_line` doesn't exist for type `String`",
+        'A setting in your jj config is broken',
+        "jj can't read templates.op_summary, so it refuses every command in this repository. Your changes are safe.",
+        'Did you mean `first_line`?',
+        _userPath,
+        'Retry',
+        'Open config file',
+      ]);
+      await rig.finish();
+      handle.dispose();
+    },
+  );
+
+  testWidgets(
+    'a diagram wider than the card keeps its lines and opens on the marker, on the first frame; its words wrap',
+    (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      final String words = List<String>.filled(30, 'expected').join(' ');
+      rig.source.respond = (_) => throw _unparsed(
+        ' --> 1:109\n${_drawn(_long, 'nope(x)', ' & all()')}\n  = $words',
+        hints: <String>[words],
+      );
+      await rig.pump();
+
+      for (final box in <Finder>[_card, _diagram]) {
+        expectMarkerUnder(tester, box: box, marker: '^-----^', faulty: 'nope(x)');
+      }
+      final ScrollPosition position = tester.state<ScrollableState>(_sideways).position;
+      expect(position.pixels, greaterThan(0));
+      final double line = tester.getSize(_text(' --> 1:109')).height;
+      expect(tester.getSize(_text('^-----^')).height, moreOrLessEquals(line * 4, epsilon: 1), reason: 'four lines');
+      for (final wraps in <Finder>[_text('  = $words'), find.descendant(of: _card, matching: find.text(words))]) {
+        expect(tester.getSize(wraps).height, greaterThan(line * 2), reason: 'wraps');
+        expect(find.ancestor(of: wraps, matching: _sideways), findsNothing);
+      }
+
+      await tester.drag(_diagram, const Offset(2000, 0));
+      await tester.pumpAndSettle();
+      expect(position.pixels, 0, reason: 'it scrolls sideways');
+      await rig.finish();
+    },
+  );
+
+  testWidgets('a diagram that scrolls is a Tab stop with a name for VoiceOver; its lines stay silent', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final rig = _Rig(tester);
+    rig.source.respond = (_) => throw _unparsed(' --> 1:109\n${_drawn(_long, 'nope(x)', '')}\n  = Unknown function');
+    await rig.pump();
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(tester.getSemantics(_diagram), isSemantics(label: 'Diagram', isFocusable: true, isFocused: true));
+    expect(_spoken(tester), <String>[
+      'The graph could not be loaded. Unknown function.',
+      'The graph could not be loaded',
+      "jj can't use the setting revsets.log.",
+      'Diagram',
+      'See the docs.',
+      _userPath,
+      'Retry',
+      'Open config file',
+    ]);
+    await rig.finish();
+    handle.dispose();
+  });
+
+  testWidgets('a marker that fits the card shows whole, up to the full width', (tester) async {
+    final rig = _Rig(tester);
+    final String first = _drawn(_long, 'nope(x)', '');
+    rig.source.respond = (_) => throw _unparsed(first);
+    await rig.pump();
+    final double glyph = tester.getSize(_text('^-----^')).width / '1 | ${_long}nope(x)'.length;
+    final int fits = tester.getSize(_diagram).width ~/ glyph;
+
+    for (final length in <int>[fits * 7 ~/ 10, fits]) {
+      final faulty = 'f(${'x' * (length - 3)})';
+      await rig.fail(_unparsed(_drawn(_long, faulty, ' & all()')));
+      expectMarkerUnder(tester, box: _diagram, marker: '^${'-' * (length - 2)}^', faulty: faulty);
+    }
+    await rig.finish();
+  });
+
+  testWidgets('each diagram of a message opens on its own marker', (tester) async {
+    final rig = _Rig(tester);
+    rig.source.respond = (_) => throw _unparsed(
+      'Failed to parse revset: In alias `bad`\nCaused by:\n1:  --> 1:109\n${_drawn(_long, 'bad', '')}\n'
+      '  = In alias `bad`\n2:  --> 1:5\n${_drawn('x & ', 'nope(x)', _long)}\n  = Function `nope` is unknown',
+    );
+    await rig.pump();
+
+    expect(_diagram, findsNWidgets(2));
+    expectMarkerUnder(tester, box: _diagram.first, marker: '^-^', faulty: 'bad');
+    expectMarkerUnder(tester, box: _diagram.last, marker: '^-----^', faulty: 'nope(x)');
+    expect(tester.state<ScrollableState>(_sideways.last).position.pixels, 0, reason: 'in view without scrolling');
+    await rig.finish();
+  });
+
+  testWidgets('a marker wider than the card opens at its start', (tester) async {
+    final rig = _Rig(tester);
+    rig.source.respond = (_) => throw _unparsed(_drawn(_long, 'f($_long)', ''));
+    await rig.pump();
+
+    expectMarkerUnder(tester, box: _diagram, marker: '^${'-' * (_long.length + 1)}^', faulty: 'f($_long)');
+    await rig.finish();
+  });
+
+  testWidgets("another diagram in the card's place opens on its own marker; the scroll bar never covers it", (
+    tester,
+  ) async {
+    final rig = _Rig(tester);
+    rig.source.respond = (_) => throw _unparsed(_drawn(_long, 'nope(x)', ''));
+    await rig.pump();
+    // A TOML diagram ends with its marker.
+    final toml = '  |\n1 | $_long = = 1\n  | ${' ' * (_long.length + 3)}^';
+    await rig.fail(_unparsed('TOML parse error at line 1, column 112\n$toml\nextra `=`'));
+
+    expectMarkerUnder(tester, box: _diagram, marker: '^', faulty: '= 1');
+    final double gutter = ZsMetrics.of(tester.element(_card)).scrollGutter;
+    expect(tester.getRect(_text(toml)).bottom, lessThanOrEqualTo(tester.getRect(_diagram).bottom - gutter));
+    await rig.finish();
+  });
 }
+
+/// What jj's revset parser says about `gone(`.
+const _pest = ' --> 1:6\n  |\n1 | gone(\n  |      ^---\n  |\n  = expected <argument>';
+
+/// Wider than the card.
+final String _long = 'author(substring:"lena") & ' * 4;
+
+/// What jj draws for [faulty] between [before] and [after].
+String _drawn(String before, String faulty, String after) =>
+    '  |\n1 | $before$faulty$after\n  | ${' ' * before.length}^${'-' * (faulty.length - 2)}^\n  |';
+
+/// jj's refusal for a `revsets.log` it cannot read, with [message].
+ZanshinFfiException _unparsed(String message, {List<String> hints = const <String>['See the docs.']}) =>
+    ZanshinFfiException.withReport(
+      'jj.revset_parse_error',
+      message,
+      precondition: null,
+      warnings: const <ZanshinWarning>[],
+      hints: hints,
+      configFault: const ConfigFault(setting: 'revsets.log', path: _userPath, scope: ConfigScope.user),
+    );
+
+/// Every label VoiceOver finds in the card, the card's own first.
+List<String> _spoken(WidgetTester tester) {
+  final labels = <String>[];
+  bool visit(SemanticsNode node) {
+    if (node.label.isNotEmpty) {
+      labels.add(node.label);
+    }
+    node.visitChildren(visit);
+    return true;
+  }
+
+  visit(tester.getSemantics(_card));
+  return labels;
+}
+
+/// The scroll area of each diagram in the card.
+Finder get _diagram => find.descendant(
+  of: _card,
+  matching: find.byWidgetPredicate((w) => w is ZsScrollArea && w.controller == null),
+);
+
+Finder get _sideways => find.descendant(
+  of: _card,
+  matching: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.horizontal),
+);
 
 Finder get _card => find.bySemanticsIdentifier('graph-error');
 Finder get _retry => find.text('Retry');

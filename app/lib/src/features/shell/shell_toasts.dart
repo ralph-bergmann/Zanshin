@@ -266,8 +266,8 @@ enum ShellToastKind {
 typedef ShellToastBuilder = ZsToast Function(BuildContext context, VoidCallback dismiss);
 
 /// One message a source reports through [ShellToasts.show]: its [tone] and how to [build] its [ZsToast] — rebuilt at
-/// each build and whenever [listenable] notifies, so ids and the Undo button follow their model without showing it
-/// again. `dismiss` hides this entry. The list's row reads the same [ZsToast].
+/// each build and whenever [listenable] notifies while it stands, so ids and the Undo button follow their model without
+/// showing it again. `dismiss` hides this entry. The list's row reads the same [ZsToast].
 @immutable
 class ShellToastEntry {
   /// An entry of [tone].
@@ -300,8 +300,9 @@ class ShellToastEntry {
 /// and scrolls then, the newest in view. Each toast moves on its own:
 /// - **in**, a 10 px rise × `--motion` and a fade on `--dur-slide` / `--ease-glide`; **out**, 8 px down × `--motion`
 ///   and a fade on `--dur-exit-lg` / `--ease-exit`, keeping its place until it ends; a toast **replaced** by one of its
-///   kind fades in place on `--dur-exit` under the new one. Glass fades only through [ZsFade]. [ShellToasts.exited]
-///   follows once nothing shows or leaves.
+///   kind fades in place on `--dur-exit` under the new one. Both keep the buttons, text and width they had last,
+///   whatever their model does. Glass fades only through [ZsFade]. [ShellToasts.exited] follows once nothing shows or
+///   leaves.
 /// - **hold:** every toast goes by itself after `--dur-toast-hold`, plus `--dur-toast-line` per further line it shows, at
 ///   most `--dur-toast-hold-max`. The pointer over it stops its time, focus inside the toasts stops everyone's.
 /// - **keys:** the buttons are no Tab stops until focus is inside the toasts (the shell's F6 puts it there); then Tab
@@ -535,6 +536,12 @@ class _ToastMotion extends ChangeNotifier {
   /// Whether [shown] is leaving.
   var closing = false;
 
+  /// What [shown]'s entry built last while it stood: it keeps that look while it leaves, whatever its model does.
+  ZsToast? shownLast;
+
+  /// What [replaced]'s entry built last, its look while it fades.
+  ZsToast? replacedLast;
+
   late ZsMotion _tokens;
   ShellToastEntry? _next;
   VoidCallback? _onGone;
@@ -630,9 +637,11 @@ class _ToastMotion extends ChangeNotifier {
     // A toast already leaving is dropped; only one still showing fades in place.
     if (current != null && !closing) {
       replaced = current;
+      replacedLast = shownLast;
       replace.forward(from: 0);
     }
     shown = next;
+    shownLast = null;
     closing = false;
     // The old keyed region unmounts without an exit; the new one hears its own enter.
     _hovered = false;
@@ -666,6 +675,7 @@ class _ToastMotion extends ChangeNotifier {
   void _inOutStatus(AnimationStatus status) {
     if (status == AnimationStatus.dismissed && closing) {
       shown = null;
+      shownLast = null;
       closing = false;
       _finish();
     }
@@ -687,6 +697,7 @@ class _ToastMotion extends ChangeNotifier {
   void _replaceStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed) {
       replaced = null;
+      replacedLast = null;
       notifyListeners();
     }
   }
@@ -724,7 +735,7 @@ class _ToastStack extends StatelessWidget {
                   animation: replace,
                   builder: (context, child) =>
                       ZsFade(opacity: (1 - motion.easeExit.transform(replace.value)).clamp(0, 1), child: child!),
-                  child: _Toast(entry: replaced, toasts: view.toasts, inTab: false),
+                  child: _Toast(entry: replaced, toasts: view.toasts, inTab: false, last: view.replacedLast),
                 ),
               ),
             ),
@@ -771,6 +782,8 @@ class _Shown extends StatelessWidget {
               entry: entry,
               toasts: view.toasts,
               inTab: inTab,
+              last: closing ? view.shownLast : null,
+              onBuilt: (toast) => view.shownLast = toast,
               onLines: (lines) => view.measured(entry, lines),
             ),
           ),
@@ -780,31 +793,41 @@ class _Shown extends StatelessWidget {
   }
 }
 
-/// [entry]'s toast, rebuilt whenever the entry's listenable notifies; its buttons are Tab stops only while [inTab].
+/// [entry]'s toast, rebuilt whenever the entry's listenable notifies; with [last] it shows that one and follows nothing.
+/// Its buttons are Tab stops only while [inTab].
 class _Toast extends StatelessWidget {
-  const _Toast({required this.entry, required this.toasts, required this.inTab, this.onLines});
+  const _Toast({
+    required this.entry,
+    required this.toasts,
+    required this.inTab,
+    required this.last,
+    this.onBuilt,
+    this.onLines,
+  });
 
   final ShellToastEntry entry;
   final ShellToasts toasts;
   final bool inTab;
 
+  /// The toast built last, for one that leaves or fades; null while it stands.
+  final ZsToast? last;
+
+  /// Hears each toast the entry builds.
+  final ValueSetter<ZsToast>? onBuilt;
+
   /// How many lines it shows ([ZsToast.onLines]).
   final ValueChanged<int>? onLines;
 
   @override
-  Widget build(BuildContext context) {
-    final Listenable? listenable = entry.listenable;
+  Widget build(BuildContext context) => ListenableBuilder(
+    // The same widgets with and without [last]: the toast's element lives on, so VoiceOver hears no new one.
+    listenable: Listenable.merge(<Listenable?>[if (last == null) entry.listenable]),
     // A new widget each time: an identical one would not rebuild when the listenable notifies.
-    return listenable == null
-        ? _ToastContent(toast: this)
-        : ListenableBuilder(
-            listenable: listenable,
-            builder: (context, _) => _ToastContent(toast: this),
-          );
-  }
+    builder: (context, _) => _ToastContent(toast: this),
+  );
 }
 
-/// The [ZsToast] that [toast]'s entry builds; its × dismisses that entry.
+/// The [ZsToast] that [toast]'s entry builds, or its last one; its × dismisses that entry.
 class _ToastContent extends StatelessWidget {
   // WHY: a const or cached instance would not rebuild when the entry's listenable notifies.
   // ignore: prefer_const_constructors_in_immutables
@@ -813,9 +836,14 @@ class _ToastContent extends StatelessWidget {
   final _Toast toast;
 
   @override
-  Widget build(BuildContext context) => toast.entry
-      .build(context, () => toast.toasts.dismiss(toast.entry))
-      .forHost(actionFocusSkip: !toast.inTab, onLines: toast.onLines);
+  Widget build(BuildContext context) {
+    ZsToast? shown = toast.last;
+    if (shown == null) {
+      shown = toast.entry.build(context, () => toast.toasts.dismiss(toast.entry));
+      toast.onBuilt?.call(shown);
+    }
+    return shown.forHost(actionFocusSkip: !toast.inTab, onLines: toast.onLines);
+  }
 }
 
 /// [message] — a localized text whose placeholders were filled with [toastSlot]s — with each slot replaced by its

@@ -139,6 +139,76 @@ void main() {
     expect(outer, <LogicalKeyboardKey>[LogicalKeyboardKey.arrowDown]);
   });
 
+  testWidgets('an area that only scrolls sideways is the Tab stop inside a vertical one: → scrolls it, and the keys it '
+      'leaves scroll the area around it', (tester) async {
+    final ScrollController vertical = _controller();
+    final ScrollController horizontal = _controller();
+    final FocusNode before = _node();
+    final FocusNode other = _node();
+    await tester.pumpWidget(
+      zsHost(
+        ZsShellScope(
+          shellTheme: _shell(style: ScrollerStyle.legacy),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Focus(focusNode: before, child: const SizedBox(width: 10, height: 10)),
+              SizedBox(
+                width: 300,
+                height: 200,
+                child: ZsScrollArea(
+                  controller: vertical,
+                  child: SingleChildScrollView(
+                    controller: vertical,
+                    child: Column(
+                      children: <Widget>[
+                        ZsScrollArea(
+                          horizontalController: horizontal,
+                          identifier: 'inner',
+                          child: SingleChildScrollView(
+                            controller: horizontal,
+                            scrollDirection: Axis.horizontal,
+                            child: const SizedBox(width: 1000, height: 100),
+                          ),
+                        ),
+                        Focus(focusNode: other, child: const SizedBox(width: 10, height: 900)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    before.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    expect(Focus.of(tester.element(find.byType(SingleChildScrollView).last)).hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    expect((horizontal.offset, vertical.offset), (40, 0));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    expect((horizontal.offset, vertical.offset), (40, 200));
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    expect((horizontal.offset, vertical.offset), (40, 0));
+
+    // Its one bar lies along the bottom.
+    await tester.pump();
+    final Finder inner = find.byType(ZsScrollArea).last;
+    expect(inner, paints..something((m, a) => m == #drawRRect && (a.first as RRect).height == 6));
+    expect(inner, isNot(_thumbOfWidth(6)));
+
+    // Space presses a focused button inside: it never scrolls the area.
+    other.requestFocus();
+    await tester.pump();
+    vertical.jumpTo(0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(vertical.offset, 0);
+  });
+
   group('the bar', () {
     testWidgets('hidden at rest; in --scroll-thumb while scrolling; gone again --delay-scroll-hide later', (
       tester,

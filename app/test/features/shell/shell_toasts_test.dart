@@ -427,6 +427,110 @@ void main() {
     });
   });
 
+  group('a toast whose model changes', () {
+    late ValueNotifier<String> model;
+    late int undos;
+    setUp(() {
+      model = ValueNotifier<String>('at first');
+      undos = 0;
+    });
+    tearDown(() => model.dispose());
+
+    /// A toast that says [name] and the model's text, with an Undo while that is "at first".
+    ShellToastEntry following(String name, {ShellToastKind? kind}) => ShellToastEntry(
+      tone: ZsToastTone.success,
+      kind: kind,
+      listenable: model,
+      build: (context, dismiss) => ZsToast(
+        message: TextSpan(text: '$name ${model.value}'),
+        actions: <ZsToastAction>[
+          if (model.value == 'at first')
+            ZsToastAction(label: 'Undo', tooltip: 'Takes it back.', onPressed: () => undos++),
+        ],
+        onDismiss: dismiss,
+      ),
+    );
+
+    /// What the toast of [name] says, whether it has its Undo, and its width.
+    (String?, bool, double) look(WidgetTester tester, String name) {
+      final Finder text = find.textContaining(name);
+      final Finder toast = find.ancestor(of: text, matching: find.byType(ZsToast));
+      return (
+        tester.widget<Text>(text).textSpan?.toPlainText(),
+        find.descendant(of: toast, matching: find.text('Undo')).evaluate().isNotEmpty,
+        tester.getSize(toast).width,
+      );
+    }
+
+    testWidgets('leaving it keeps its look until it is gone, whether the change comes before the next frame or later', (
+      tester,
+    ) async {
+      await pumpShell(tester);
+      await show(tester, following('Moved'), enter: 400);
+      final (String?, bool, double) last = look(tester, 'Moved');
+      expect((last.$1, last.$2), ('Moved at first', true));
+      final Element element = tester.element(find.byType(ZsToast));
+
+      toasts.dismiss();
+      model.value = 'before the frame';
+      await tester.pump();
+      expect(look(tester, 'Moved'), last);
+      expect(tester.element(find.byType(ZsToast)), element, reason: 'it goes on, so VoiceOver hears no new toast');
+      await tester.tapAt(tester.getCenter(find.text('Undo')));
+      expect(undos, 0, reason: 'the button it keeps is only a look');
+      await ms(tester, 60);
+      model.value = 'during the exit';
+      await tester.pump();
+      expect(look(tester, 'Moved'), last);
+      await ms(tester, 100);
+      expect(look(tester, 'Moved'), last);
+      await ms(tester, 60);
+      expect(find.byType(ZsToast), findsNothing);
+    });
+
+    testWidgets('replaced by one of its kind it keeps its look while it fades; the new one follows the model', (
+      tester,
+    ) async {
+      await pumpShell(tester);
+      await show(tester, following('Old', kind: ShellToastKind.syncFetchFailed), enter: 400);
+      model.value = 'standing';
+      await tester.pump();
+      final (String?, bool, double) last = look(tester, 'Old');
+      expect((last.$1, last.$2), ('Old standing', false), reason: 'a standing toast follows');
+
+      toasts.show(following('New', kind: ShellToastKind.syncFetchFailed));
+      model.value = 'at first';
+      await tester.pump();
+      expect(look(tester, 'Old'), last);
+      expect(look(tester, 'New').$1, 'New at first');
+      await ms(tester, 40);
+      model.value = 'later';
+      await tester.pump();
+      expect(look(tester, 'Old'), last);
+      expect((look(tester, 'New').$1, look(tester, 'New').$2), ('New later', false));
+      await ms(tester, 400);
+      expect(find.textContaining('Old'), findsNothing);
+    });
+
+    testWidgets('shown again during its exit it shows the current state and follows the model again', (tester) async {
+      await pumpShell(tester);
+      final ShellToastEntry entry = following('Moved');
+      await show(tester, entry, enter: 400);
+      toasts.dismiss();
+      model.value = 'meanwhile';
+      await tester.pump();
+      await ms(tester, 60);
+      expect(look(tester, 'Moved').$1, 'Moved at first');
+
+      toasts.show(entry);
+      await tester.pump();
+      expect((look(tester, 'Moved').$1, look(tester, 'Moved').$2), ('Moved meanwhile', false));
+      model.value = 'after that';
+      await tester.pump();
+      expect(look(tester, 'Moved').$1, 'Moved after that');
+    });
+  });
+
   group('keys and VoiceOver', () {
     testWidgets('its buttons are no Tab stops; F6 moves focus to Undo, then Tab reaches ×', (tester) async {
       final undos = <String>[];

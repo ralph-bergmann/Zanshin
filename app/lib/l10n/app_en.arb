@@ -286,7 +286,12 @@
   "@notificationsShowLess": {"description": "Notifications list: button that folds a message to two lines again."},
   "notificationsTimes": "Happened {count} times",
   "@notificationsTimes": {
-    "description": "Notifications list, after a message's time: how often the same failure was reported since the list was last cleared. Shown from 2.",
+    "description": "Notifications list, after a message's time, for VoiceOver: how often the same failure was reported since the list was last cleared. Said from 2; notificationsTimesShort is what shows.",
+    "placeholders": {"count": {"type": "int", "example": "2"}}
+  },
+  "notificationsTimesShort": "{count}×",
+  "@notificationsTimesShort": {
+    "description": "Notifications list, after a message's time: how often the same failure was reported since the list was last cleared. Shown from 2; it shares one narrow line with the row's buttons.",
     "placeholders": {"count": {"type": "int", "example": "2"}}
   },
   "notificationsMore": "+{count} more",
@@ -315,6 +320,8 @@
     "description": "Error card: the setting that made the graph's load fail; setting is the name of the jj setting.",
     "placeholders": {"setting": {"type": "String", "example": "revsets.log"}}
   },
+  "jjDiagram": "Diagram",
+  "@jjDiagram": {"description": "VoiceOver's name for the drawn lines in a jj error message, the source line with a marker under the faulty part, when they scroll sideways: in the graph's error card and the notifications list."},
   "graphOpenConfigFile": "Open config file",
   "@graphOpenConfigFile": {"description": "Error card's button: opens the broken jj config file, or the one that holds the broken setting, in Settings."},
   "graphReloadTooltip": "Reads the project and the graph again; your changes stay as they are.",

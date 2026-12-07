@@ -2038,7 +2038,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       final ZsScrollArea area = tester.widget(find.byType(ZsScrollArea));
-      expect(area.controller.hasClients, isFalse, reason: 'no vertical scroll of its own');
+      expect(area.controller!.hasClients, isFalse, reason: 'no vertical scroll of its own');
       expect(area.horizontalController!.position.maxScrollExtent, greaterThan(0));
       expect(tester.getSize(find.byType(InspectorDiffView)).height, lessThan(200), reason: 'its content height');
     });
@@ -3435,7 +3435,7 @@ void main() {
     );
 
     ScrollController verticalOf(WidgetTester tester) =>
-        tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).controller;
+        tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).controller!;
     ScrollController horizontalOf(WidgetTester tester) =>
         tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).horizontalController!;
 

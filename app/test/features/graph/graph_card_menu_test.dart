@@ -34,6 +34,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/app_fonts.dart';
 import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
@@ -827,15 +828,7 @@ void main() {
     });
 
     testWidgets("in the real fonts Revert's command reads in full and the menu stays within 360", (tester) async {
-      // The test font draws every glyph as wide as its size; the limits are for Inter and JetBrains Mono.
-      await tester.runAsync(() async {
-        for (final (String family, String asset) in <(String, String)>[
-          (ZsType.sansFamily, 'packages/zanshin_ui/assets/fonts/Inter/Inter-VariableFont_opsz,wght.ttf'),
-          (ZsType.monoFamily, 'packages/zanshin_ui/assets/fonts/JetBrains_Mono/JetBrainsMono-VariableFont_wght.ttf'),
-        ]) {
-          await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
-        }
-      });
+      await loadAppFonts(tester);
       await pump(tester);
       cards(tester).openMenu(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 18, height: 18));
       await settle(tester);

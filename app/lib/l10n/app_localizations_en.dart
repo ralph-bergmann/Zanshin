@@ -393,6 +393,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String notificationsTimesShort(int count) {
+    return '$count×';
+  }
+
+  @override
   String notificationsMore(int count) {
     return '+$count more';
   }
@@ -423,6 +428,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String graphSettingFault(String setting) {
     return 'jj can\'t use the setting $setting.';
   }
+
+  @override
+  String get jjDiagram => 'Diagram';
 
   @override
   String get graphOpenConfigFile => 'Open config file';

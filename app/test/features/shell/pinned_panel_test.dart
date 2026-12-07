@@ -699,7 +699,7 @@ void main() {
       ),
     );
     expect(find.byType(SingleChildScrollView), findsNothing);
-    final ScrollController controller = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).controller;
+    final ScrollController controller = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).controller!;
     expect(controller.hasClients, isTrue, reason: "the item's list attached to the panel's controller");
     await tester.drag(find.byType(ListView), const Offset(0, -300));
     await tester.pump();

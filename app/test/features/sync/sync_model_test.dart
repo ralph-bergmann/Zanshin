@@ -261,6 +261,43 @@ void main() {
       expect(retry, findsOneWidget);
     });
 
+    _rigTest('after a click on Retry the leaving toast keeps the button and its width until it is gone; a standing one '
+        'loses the button when a fetch starts elsewhere', (tester) async {
+      final rig = _Rig();
+      await tester.pumpWidget(shellHost(Center(child: ShellToastView(toasts: rig.toasts))));
+      rig.sync.fetchAnswer = () => throw const ZanshinFfiException('jj.network_error', 'Could not resolve host');
+      await rig.model.fetch();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final Finder retry = find.text('Retry');
+      final Finder toast = find.byType(ZsToast);
+      final double width = tester.getSize(toast).width;
+
+      rig.sync.fetchGate = Completer<void>();
+      await tester.tap(retry);
+      expect((rig.model.canFetch, rig.toasts.current), (false, null), reason: 'the click did both before a frame');
+      await tester.pump();
+      // The exit is 180 ms.
+      for (var ms = 0; ms < 170; ms += 34) {
+        expect((retry.evaluate().length, tester.getSize(toast).width), (1, width), reason: 'after $ms ms');
+        await tester.pump(const Duration(milliseconds: 34));
+      }
+      await tester.pump(const Duration(milliseconds: 34));
+      expect(toast, findsNothing);
+
+      rig.sync.fetchGate!.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(retry, findsOneWidget, reason: 'the second fetch failed too');
+      rig.sync.fetchGate = Completer<void>();
+      final Future<void> elsewhere = rig.model.fetch();
+      await tester.pump();
+      expect((toast.evaluate().length, retry.evaluate().length), (1, 0));
+      expect(tester.getSize(toast).width, lessThan(width));
+      rig.sync.fetchGate!.complete();
+      await elsewhere;
+    });
+
     _rigTest("a failure with hints shows jj's text, then each hint, and keeps Retry", (tester) async {
       final rig = _Rig();
       await tester.pump();

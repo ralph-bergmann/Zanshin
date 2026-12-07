@@ -413,10 +413,10 @@ final class MainWindowChrome {
 /// and tiling menu.
 ///
 /// Because the ring interior is transparent, the native colored circles must not be
-/// visible underneath it at rest. They are therefore faded out via `alphaValue`.
-/// `alphaValue` rather than `isHidden` on purpose: a hidden view drops out of hit
-/// testing and out of the accessibility tree, a fully transparent one stays
-/// clickable and keeps its accessibility label.
+/// visible underneath it at rest. They are therefore faded out via `alphaValue`, down
+/// to `restingButtonAlpha` and never to 0: AppKit ignores an accessibility press and
+/// `performClick(_:)` on a fully transparent button. `isHidden` is no way either: a
+/// hidden view drops out of hit testing and out of the accessibility tree.
 ///
 /// Hovering anywhere over the cluster cross fades the whole group at once (group
 /// semantics, like macOS itself): the rings fade out while the native buttons fade
@@ -438,6 +438,11 @@ final class TrafficLightOverlayView: NSView {
     /// size varies by macOS version, so it is derived from the button geometry in
     /// `syncGeometry()`.
     private static let ringLineWidth: CGFloat = 1.0
+
+    /// The native buttons' opacity at rest: above 0, so they act on an accessibility
+    /// press, and below half a step of an 8-bit colour channel (1/510), so no pixel
+    /// changes colour.
+    static let restingButtonAlpha: CGFloat = 0.001
 
     /// Duration of the cross fade between the rings and the native buttons on hover
     private static let hoverAnimationDuration: CFTimeInterval = 0.1
@@ -503,8 +508,8 @@ final class TrafficLightOverlayView: NSView {
 
         observeButtonFrames()
 
-        // Establish the resting state immediately: rings visible, native buttons
-        // transparent.
+        // Establish the resting state immediately: rings visible, native buttons at
+        // their resting opacity.
         applyState(animated: false)
     }
 
@@ -716,7 +721,7 @@ final class TrafficLightOverlayView: NSView {
         // A fresh tracking area does not report a pointer that is already inside it,
         // so resolve the current hover state explicitly and push it onto the rings
         // *and* the buttons. This prevents rings from staying hidden - or buttons
-        // from staying transparent - after the overlay was re-attached mid hover.
+        // from staying invisible - after the overlay was re-attached mid hover.
         reassertState()
     }
 
@@ -791,7 +796,7 @@ final class TrafficLightOverlayView: NSView {
     private func applyState(animated: Bool) {
         let showsNative = revealsNativeButtons
         let ringOpacity: Float = showsNative ? 0.0 : 1.0
-        let buttonAlpha: CGFloat = showsNative ? 1.0 : 0.0
+        let buttonAlpha: CGFloat = showsNative ? 1.0 : Self.restingButtonAlpha
 
         CATransaction.begin()
         CATransaction.setDisableActions(!animated)

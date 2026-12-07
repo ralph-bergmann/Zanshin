@@ -16,7 +16,7 @@ function ZsNotification({ tone = "success", text, when, times = 1, isNew = false
       <div className="zs-notif-b">
         <div ref={ref} className={"zs-notif-t" + (open ? "" : " is-folded")}>{text}</div>
         <div className="zs-notif-f">
-          <span>{when}{times > 1 && " · Happened " + times + " times"}</span>
+          <span aria-label={times > 1 ? when + " · Happened " + times + " times" : undefined}>{when}{times > 1 && " · " + times + "×"}</span>
           {long && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show more"}</button>}
           {actions.map((a) => <button key={a.label} type="button" title={a.title} onClick={a.onClick}>{a.label}</button>)}
         </div>

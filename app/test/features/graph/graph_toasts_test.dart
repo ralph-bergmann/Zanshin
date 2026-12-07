@@ -4,7 +4,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show AsyncValueSetter;
 import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
@@ -18,6 +17,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/app_fonts.dart';
 import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_undo_timeline.dart' show testOperation;
@@ -1358,15 +1358,6 @@ void main() {
 
   // Last in the file: the fonts stay loaded, and the tests above lay out in the test font.
   group("in the real fonts the columns of a warning's conflict list line up", () {
-    Future<void> loadFonts(WidgetTester tester) => tester.runAsync(() async {
-      for (final (String family, String asset) in <(String, String)>[
-        (ZsType.sansFamily, 'packages/zanshin_ui/assets/fonts/Inter/Inter-VariableFont_opsz,wght.ttf'),
-        (ZsType.monoFamily, 'packages/zanshin_ui/assets/fonts/JetBrains_Mono/JetBrainsMono-VariableFont_wght.ttf'),
-      ]) {
-        await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
-      }
-    });
-
     /// The second column starts at the same x in both rows; the list is in the warn colour as a [clause] after a text,
     /// else in the text colour.
     void expectColumns(WidgetTester tester, {required bool clause}) {
@@ -1383,7 +1374,7 @@ void main() {
     }
 
     toastTest('on a success, where a warning of one line keeps its font', (tester) async {
-      await loadFonts(tester);
+      await loadAppFonts(tester);
       actions.warnings = const <ZanshinWarning>[_warning, _conflictsWarning];
       await run(tester, const GraphRevert(_b));
       expect(text(tester), 'Reverted vruxwmqvz · ${_warning.message} · ${_conflictsWarning.message}');
@@ -1393,14 +1384,14 @@ void main() {
     });
 
     toastTest('on a silent verb', (tester) async {
-      await loadFonts(tester);
+      await loadAppFonts(tester);
       actions.warnings = const <ZanshinWarning>[_conflictsWarning];
       await run(tester, const GraphEdit(_b));
       expectColumns(tester, clause: false);
     });
 
     toastTest('on a stale recovery', (tester) async {
-      await loadFonts(tester);
+      await loadAppFonts(tester);
       await recover(tester, _conflictsWarning);
       expectColumns(tester, clause: true);
     });

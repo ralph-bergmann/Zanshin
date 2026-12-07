@@ -17,8 +17,8 @@ import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
 
 /// A scroll area with the macOS overlay scroll bar (DS components/controls/ScrollArea.{d.ts,jsx,prompt.md};
-/// controls.css:111-124), over any scrollable [child] that runs on [controller] (and, for both axes,
-/// [horizontalController]).
+/// controls.css:111-124), over any scrollable [child] that runs on [controller], sideways on [horizontalController],
+/// or on both.
 ///
 /// **Bar.** An overlay that never takes width: a 14 px gutter (`--scroll-gutter`) 2 px in from the ends, a pill
 /// thumb at least 24 long — `--scroll-w` 6 wide, 4 from the edge; with the pointer in the gutter or while dragged
@@ -41,14 +41,16 @@ import 'zs_lerp_builder.dart';
 /// **Keys.** The viewport is a Tab stop only while it scrolls and holds nothing focusable itself (r4out a11y KVS-1;
 /// V2 §4), with the ring inside; while it has focus ↑ ↓ (and ← → with a horizontal controller, both horizontal ones
 /// with [trailingHorizontalController]) move 40, Page Up / Page Down and Space / ⇧Space one page less 40, Home / End
-/// to the ends. VoiceOver: a region named [label]; the bars are decoration.
+/// to the ends. A key the focused area has no scroll position for moves the area around it, so one that only scrolls
+/// sideways does not end the keyboard scrolling of the area it stands in. VoiceOver: a region named [label]; the bars are
+/// decoration.
 // WHY: Flutter needs a State for the viewport's FocusNode it owns.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsScrollArea extends StatefulWidget implements ZsControl {
   /// A scroll area over [child].
   const ZsScrollArea({
-    required this.controller,
     required this.child,
+    this.controller,
     this.horizontalController,
     this.trailingHorizontalController,
     this.label,
@@ -56,7 +58,7 @@ class ZsScrollArea extends StatefulWidget implements ZsControl {
     this.alwaysShowScrollBars,
     this.identifier,
     super.key,
-  });
+  }) : assert(controller != null || horizontalController != null, 'an area scrolls along at least one axis');
 
   /// A key or page step's margin and an arrow key's step (DS components/controls/ScrollArea.jsx:9, :47, :56).
   static const double _keyStep = 40;
@@ -67,17 +69,17 @@ class ZsScrollArea extends StatefulWidget implements ZsControl {
   /// The thumb's smallest length (DS components/controls/ScrollArea.jsx:22).
   static const double _minThumb = 24;
 
-  /// The vertical scroll position of [child].
-  final ScrollController controller;
+  /// The vertical scroll position of [child]; null for an area that only scrolls sideways.
+  final ScrollController? controller;
 
-  /// The horizontal scroll position, for an area scrolling both ways; it adds a bar along the bottom.
+  /// The horizontal scroll position, for an area that scrolls sideways; it adds a bar along the bottom.
   final ScrollController? horizontalController;
 
   /// A second horizontal scroll position, for an area whose right half scrolls on its own: the bottom bar splits at
   /// the middle, its left half on [horizontalController], its right half on this one. ← and → move both.
   final ScrollController? trailingHorizontalController;
 
-  /// A scrollable on [controller].
+  /// A scrollable on [controller], [horizontalController] or both.
   final Widget child;
 
   /// The region's accessible name.
@@ -153,13 +155,18 @@ bool _jumpTo(ScrollController? controller, {required bool end}) {
   return true;
 }
 
+/// The focus of an area's viewport, a type of its own so an area around tells it from a focused control.
+class _ViewportNode extends FocusNode {
+  _ViewportNode() : super(debugLabel: 'ZsScrollArea');
+}
+
 /// What the scroll area owns beside its widget: the viewport's focus node, whether it is a Tab stop and focused,
 /// the bars' scroll, hover and drag looks with their hide timer, the shell's bar preferences and the bars' drags. It
 /// keeps the scroll controllers it was last handed, for its listeners, its post-frame check and the hit test, and
 /// notifies where the area used to rebuild.
 class _ScrollAreaView extends ChangeNotifier {
   /// The viewport's focus.
-  final viewport = FocusNode(debugLabel: 'ZsScrollArea');
+  final viewport = _ViewportNode();
 
   /// The vertical bar's drag.
   late final vertical = _BarDrag(this, Axis.vertical);
@@ -169,7 +176,7 @@ class _ScrollAreaView extends ChangeNotifier {
   late final trailing = _BarDrag(this, Axis.horizontal);
 
   /// The vertical scroll position, the horizontal one and the trailing horizontal one, as last handed in.
-  late ScrollController _controller;
+  ScrollController? _controller;
   ScrollController? _horizontalController;
   ScrollController? _trailingController;
 
@@ -208,12 +215,12 @@ class _ScrollAreaView extends ChangeNotifier {
   /// Starts following the viewport's focus and the scroll positions [controller], [horizontalController] and
   /// [trailingController].
   void attach(
-    ScrollController controller,
+    ScrollController? controller,
     ScrollController? horizontalController,
     ScrollController? trailingController,
   ) {
     viewport.addListener(_focusChanged);
-    _controller = controller..addListener(_scrolled);
+    _controller = controller?..addListener(_scrolled);
     _horizontalController = horizontalController?..addListener(_scrolled);
     _trailingController = trailingController?..addListener(_scrolled);
   }
@@ -221,13 +228,13 @@ class _ScrollAreaView extends ChangeNotifier {
   /// Follows [controller], [horizontalController] and [trailingController] when they are other ones than the area
   /// follows.
   void follow(
-    ScrollController controller,
+    ScrollController? controller,
     ScrollController? horizontalController,
     ScrollController? trailingController,
   ) {
     if (controller != _controller) {
-      _controller.removeListener(_scrolled);
-      _controller = controller..addListener(_scrolled);
+      _controller?.removeListener(_scrolled);
+      _controller = controller?..addListener(_scrolled);
     }
     if (horizontalController != _horizontalController) {
       _horizontalController?.removeListener(_scrolled);
@@ -243,7 +250,7 @@ class _ScrollAreaView extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _hide?.cancel();
-    _controller.removeListener(_scrolled);
+    _controller?.removeListener(_scrolled);
     _horizontalController?.removeListener(_scrolled);
     _trailingController?.removeListener(_scrolled);
     viewport
@@ -292,15 +299,16 @@ class _ScrollAreaView extends ChangeNotifier {
   }
 
   KeyEventResult handleKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent || !viewport.hasPrimaryFocus) {
+    // This viewport, or the one of an area inside that left the key; a focused button or field keeps its keys.
+    if (event is KeyUpEvent || FocusManager.instance.primaryFocus is! _ViewportNode) {
       return KeyEventResult.ignored;
     }
-    final ScrollController vertical = _controller;
+    final ScrollController? vertical = _controller;
     final ScrollController? horizontal = _horizontalController;
     final ScrollController? trailing = _trailingController;
     // Both horizontal scrolls move: `|` so the trailing one moves too when the first one did.
     bool sideways(double delta) => _jump(horizontal, delta) | _jump(trailing, delta);
-    final double page = vertical.hasClients
+    final double page = vertical != null && vertical.hasClients
         ? math.max(0, vertical.position.viewportDimension - ZsScrollArea._keyStep)
         : 0;
     final LogicalKeyboardKey key = event.logicalKey;
@@ -441,21 +449,22 @@ class _AreaContent extends StatelessWidget {
             behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
             child: area.child,
           ),
-          Positioned(
-            top: ZsScrollArea._inset,
-            bottom: ZsScrollArea._inset,
-            right: 0,
-            width: metrics.scrollGutter,
-            child: _AreaBar(
-              axis: Axis.vertical,
-              controller: area.controller,
-              drag: view.vertical,
-              active: view.scrollsVertically,
-              view: view,
-              show: show,
-              jumpToSpot: jumpToSpot,
+          if (area.controller case final ScrollController vertical)
+            Positioned(
+              top: ZsScrollArea._inset,
+              bottom: ZsScrollArea._inset,
+              right: 0,
+              width: metrics.scrollGutter,
+              child: _AreaBar(
+                axis: Axis.vertical,
+                controller: vertical,
+                drag: view.vertical,
+                active: view.scrollsVertically,
+                view: view,
+                show: show,
+                jumpToSpot: jumpToSpot,
+              ),
             ),
-          ),
           if (horizontal != null)
             Positioned(
               left: ZsScrollArea._inset,

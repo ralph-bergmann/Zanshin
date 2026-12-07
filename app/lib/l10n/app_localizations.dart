@@ -718,11 +718,17 @@ abstract class AppLocalizations {
   /// **'Show less'**
   String get notificationsShowLess;
 
-  /// Notifications list, after a message's time: how often the same failure was reported since the list was last cleared. Shown from 2.
+  /// Notifications list, after a message's time, for VoiceOver: how often the same failure was reported since the list was last cleared. Said from 2; notificationsTimesShort is what shows.
   ///
   /// In en, this message translates to:
   /// **'Happened {count} times'**
   String notificationsTimes(int count);
+
+  /// Notifications list, after a message's time: how often the same failure was reported since the list was last cleared. Shown from 2; it shares one narrow line with the row's buttons.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}×'**
+  String notificationsTimesShort(int count);
 
   /// Notifications callout: how many messages it leaves out; a click pins the list.
   ///
@@ -771,6 +777,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'jj can\'t use the setting {setting}.'**
   String graphSettingFault(String setting);
+
+  /// VoiceOver's name for the drawn lines in a jj error message, the source line with a marker under the faulty part, when they scroll sideways: in the graph's error card and the notifications list.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagram'**
+  String get jjDiagram;
 
   /// Error card's button: opens the broken jj config file, or the one that holds the broken setting, in Settings.
   ///

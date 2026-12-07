@@ -82,10 +82,13 @@
 .zs-notif.is-new .zs-notif-t{font-weight:600}
 .zs-notif-t .zs-cid{vertical-align:-1px}
 .zs-notif-t code{font:600 var(--fs-md) var(--font-mono)}
-.zs-notif-f{display:flex;align-items:center;gap:4px;min-height:var(--control-xs);margin-top:2px;font-size:var(--fs-id);color:var(--text-dim)}
-.zs-notif-f>span{flex:1}
+/* jj's diagram: unfolded, its lines stay whole and scroll sideways, so the marker stays under the part it marks */
+.zs-notif-t:not(.is-folded) .zs-notif-dia{display:block;white-space:pre;overflow-x:auto;scrollbar-width:none;font-family:var(--font-mono)}
+/* the last button reaches 6 into the row's padding: its label ends where the text does */
+.zs-notif-f{display:flex;align-items:center;min-height:var(--control-xs);margin:2px -6px 0 0;font-size:var(--fs-id);color:var(--text-dim)}
+.zs-notif-f>span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .zs-notif-f button,.zs-notif-clear{flex-shrink:0;border:0;background:none;font:inherit;font-weight:500;cursor:default;transition:background var(--dur-hover) var(--ease-state),color var(--dur-hover) var(--ease-state)}
-.zs-notif-f button{height:var(--control-xs);padding:0 8px;border-radius:var(--radius-chip);color:var(--text)}
+.zs-notif-f button{height:var(--control-xs);padding:0 6px;border-radius:var(--radius-chip);color:var(--text)}
 .zs-notif-f button:hover{background:var(--fl-on)}
 .zs-notif-f button:active{background:var(--fl-press)}
 /* "Clear" in the panel's header */

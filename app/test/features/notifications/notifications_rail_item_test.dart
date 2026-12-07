@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +14,9 @@ import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/app_fonts.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/shell_host.dart';
 
 void main() {
@@ -173,6 +176,37 @@ void main() {
       expect(tester.getSize(three).height, folded);
     });
 
+    testWidgets('"Show more" is there exactly when the text needs a third line at the width it is drawn in', (
+      tester,
+    ) async {
+      final _Rig rig = await _pump(tester);
+      final double narrowest = rig.shell.panelWidth = ZsMetrics.of(tester.element(_bell)).panelWMin;
+      rig.report('x');
+      await rig.toastsGone(tester);
+      await rig.toggleBell(tester);
+      final double glyph = tester.renderObject<RenderParagraph>(_richIn(_in(_panel, 'x'))).getMaxIntrinsicWidth(400);
+      final int perLine = tester.getSize(_in(_panel, 'x')).width ~/ glyph;
+      // Two lines once a line holds one glyph more, which a panel wider by one glyph brings.
+      final String text = 'x' * (2 * (perLine + 1));
+      rig.report(text);
+      await rig.toastsGone(tester);
+
+      final seen = <bool>{};
+      for (var wider = 0; wider <= glyph.ceil(); wider++) {
+        rig.shell.panelWidth = narrowest + wider;
+        await tester.pumpAndSettle();
+        final painter = TextPainter(
+          text: tester.widget<RichText>(_richIn(_in(_panel, text))).text,
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: tester.getSize(_in(_panel, text)).width);
+        final bool exceeds = painter.computeLineMetrics().length > 2;
+        painter.dispose();
+        expect(_in(_panel, 'Show more').evaluate().isNotEmpty, exceeds, reason: '$wider wider');
+        seen.add(exceeds);
+      }
+      expect(seen, <bool>{true, false});
+    });
+
     testWidgets('an unfolded message stays so while it scrolls away and back', (tester) async {
       final _Rig rig = await _pump(tester);
       rig.report('First line\nSecond line\nThird line');
@@ -217,7 +251,7 @@ void main() {
       await rig.toastsGone(tester);
     });
 
-    testWidgets('a failure reported again is one entry on top: "Happened 2 times", unseen, also after ×', (
+    testWidgets('a failure reported again is one entry on top: "2×", unseen, also after ×', (
       tester,
     ) async {
       final _Rig rig = await _pump(tester);
@@ -234,7 +268,7 @@ void main() {
       expect(_badge(tester), 1);
       await rig.toggleBell(tester);
       expect(_texts(tester, of: _panel), <String>['Fetch failed', 'Committed']);
-      expect(_in(_panel, 'now · Happened 2 times'), findsOneWidget);
+      expect(_in(_panel, 'now · 2×'), findsOneWidget);
       expect(_in(_panel, '5m ago'), findsOneWidget);
       expect(_weight(tester, 'Fetch failed'), FontWeight.w600);
     });
@@ -265,7 +299,7 @@ void main() {
       await rig.toastsGone(tester);
       await rig.toggleBell(tester);
       expect(_in(_panel, 'now'), findsOneWidget);
-      expect(find.textContaining('Happened'), findsNothing);
+      expect(find.textContaining('×'), findsNothing);
     });
 
     testWidgets("a row offers the toast's actions with their tooltip and command; one marks the message seen", (
@@ -430,6 +464,157 @@ void main() {
     );
     handle.dispose();
   });
+
+  group("a message with a diagram of jj's", () {
+    final String before = 'author(substring:"lena") & ' * 4;
+    final diagram =
+        'Failed to parse revset: Syntax error\nCaused by:  --> 1:109\n  |\n1 | ${before}nope(x) & all()\n'
+        '  | ${' ' * before.length}^-----^\n  |\n  = Function `nope` is unknown';
+
+    testWidgets(
+      'unfolded, its marker stands under the part it marks and is in view; VoiceOver reads the row as before',
+      (
+        tester,
+      ) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        final _Rig rig = await _pump(tester);
+        rig.report(diagram, tone: ZsToastTone.error, tooltip: diagram, tooltipMono: true);
+        await rig.toastsGone(tester);
+        await rig.toggleBell(tester);
+        expect(_in(_panel, diagram), findsOneWidget, reason: 'folded it is one text, as every message');
+        expect(find.bySemanticsLabel(diagram), findsOneWidget);
+        await tester.tap(_in(_panel, 'Show more'));
+        await tester.pump();
+
+        expectMarkerUnder(tester, box: _panel, marker: '^-----^', faulty: 'nope(x)');
+        expect(find.bySemanticsLabel(diagram), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp(r'^  \|')), findsNothing, reason: 'one text for VoiceOver');
+        await tester.pump();
+        final Finder drawn = find.descendant(
+          of: _panel,
+          matching: find.byWidgetPredicate((w) => w is ZsScrollArea && w.controller == null),
+        );
+        Focus.of(
+          tester.element(find.descendant(of: drawn, matching: find.byType(SingleChildScrollView))),
+        ).requestFocus();
+        await tester.pump();
+        expect(tester.getSemantics(drawn), isSemantics(label: 'Diagram', isFocusable: true, isFocused: true));
+        await tester.tap(_in(_panel, 'Show less'));
+        await tester.pump();
+        expect(_in(_panel, diagram), findsOneWidget);
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'after another text and in colour: each part keeps its style, and the diagram is in mono though its span '
+      'names no font',
+      (tester) async {
+        const warn = Color(0xFFAA5500);
+        final _Rig rig = await _pump(tester);
+        rig.report(
+          '',
+          warned: true,
+          span: TextSpan(
+            children: <InlineSpan>[
+              const TextSpan(text: 'Fetched · '),
+              TextSpan(
+                text: diagram,
+                style: const TextStyle(color: warn),
+              ),
+            ],
+          ),
+        );
+        await rig.toastsGone(tester);
+        await rig.toggleBell(tester);
+        await tester.tap(_in(_panel, 'Show more'));
+        await tester.pump();
+
+        expectMarkerUnder(tester, box: _panel, marker: '^-----^', faulty: 'nope(x)');
+        final leaves = <(String, Color?, String?)>[];
+        void read(InlineSpan span, TextStyle? outer) {
+          final TextStyle? style = outer?.merge(span.style) ?? span.style;
+          if (span case TextSpan(:final String text) when text.isNotEmpty) {
+            leaves.add((text, style?.color, style?.fontFamily));
+          }
+          for (final InlineSpan child
+              in span is TextSpan ? span.children ?? const <InlineSpan>[] : const <InlineSpan>[]) {
+            read(child, style);
+          }
+        }
+
+        for (final RichText part in tester.widgetList<RichText>(
+          _richIn(find.descendant(of: _panel, matching: find.byKey(const ValueKey<String>('notification-text')))),
+        )) {
+          read(part.text, null);
+        }
+        final Color text = ZsColors.of(tester.element(_panel)).text;
+        expect(leaves, <(String, Color?, String?)>[
+          ('Fetched · ', text, ZsType.sansFamily),
+          ('Failed to parse revset: Syntax error\nCaused by:  --> 1:109', warn, ZsType.sansFamily),
+          (
+            '  |\n1 | ${before}nope(x) & all()\n  | ${' ' * before.length}^-----^\n  |',
+            warn,
+            ZsType.monoFamily,
+          ),
+          ('  = Function `nope` is unknown', warn, ZsType.sansFamily),
+        ]);
+      },
+    );
+  });
+
+  // Last in the file: the fonts stay loaded, and the tests above lay out in the test font.
+  testWidgets(
+    'in the real fonts, at the narrowest panel, time and count stand whole on one line beside "Show more" and '
+    'the action; a longer text ends in an ellipsis',
+    (tester) async {
+      await loadAppFonts(tester);
+      final SemanticsHandle handle = tester.ensureSemantics();
+      final _Rig rig = await _pump(tester);
+      final double narrowest = ZsMetrics.of(tester.element(_bell)).panelWMin;
+      rig.shell.panelWidth = narrowest;
+      void fail() => rig.report(
+        'Fetch failed: first line\nSecond line\nThird line',
+        tone: ZsToastTone.error,
+        kind: ShellToastKind.syncFetchFailed,
+        retry: () {},
+      );
+      for (var i = 0; i < 3; i++) {
+        fail();
+      }
+      rig.advance(const Duration(minutes: 4));
+      await rig.toastsGone(tester);
+      await rig.toggleBell(tester);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(_panel).width, narrowest);
+
+      final double line = tester.getSize(_in(_panel, 'Retry')).height;
+      final Finder footer = find.descendant(of: _panel, matching: find.textContaining('4m ago'));
+      final Finder showMore = _in(_panel, 'Show more');
+      RenderParagraph paragraph(Finder text) => tester.renderObject(_richIn(text));
+      expect(tester.getSize(footer).height, lessThan(line * 2), reason: 'one line');
+      expect(tester.widget<Text>(footer).data, '4m ago · 3×');
+      expect(paragraph(footer).didExceedMaxLines, isFalse, reason: 'whole');
+      expect(paragraph(footer).getMaxIntrinsicWidth(double.infinity), lessThanOrEqualTo(tester.getSize(footer).width));
+      expect(tester.getCenter(footer).dy, moreOrLessEquals(tester.getCenter(showMore).dy, epsilon: 1));
+      expect(tester.getSemantics(footer), isSemantics(label: '4m ago · Happened 3 times'));
+
+      rig.advance(const Duration(minutes: 44));
+      await tester.pump();
+      expect(paragraph(_in(_panel, '48m ago · 3×')).didExceedMaxLines, isFalse, reason: 'two digits fit too');
+
+      for (var i = 0; i < 1200; i++) {
+        fail();
+      }
+      rig.advance(const Duration(minutes: 44));
+      await rig.toastsGone(tester);
+      final Finder long = _in(_panel, '44m ago · 1203×');
+      expect(tester.getSize(long).height, lessThan(line * 2), reason: 'still one line');
+      expect(paragraph(long).didExceedMaxLines, isTrue, reason: 'an ellipsis');
+      expect(tester.widget<RichText>(_richIn(long)).overflow, TextOverflow.ellipsis);
+      handle.dispose();
+    },
+  );
 }
 
 /// The bell in a shell over [toasts], with a clock the test moves.
@@ -465,6 +650,7 @@ class _Rig {
     ValueNotifier<bool>? undoWhile,
     String? tooltip,
     bool tooltipMono = false,
+    InlineSpan? span,
     ShellToasts? on,
   }) => (on ?? toasts).show(
     ShellToastEntry(
@@ -474,7 +660,7 @@ class _Rig {
       listenable: undoWhile,
       build: (context, dismiss) => ZsToast(
         tone: tone,
-        message: TextSpan(text: text),
+        message: span ?? TextSpan(text: text),
         tooltip: tooltip,
         tooltipMono: tooltipMono,
         onDismiss: dismiss,

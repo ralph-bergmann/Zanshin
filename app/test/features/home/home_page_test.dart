@@ -1022,7 +1022,7 @@ void main() {
 
       await press(tester);
       await tester.tap(retry);
-      await settle(tester, () => find.textContaining('Happened 2 times').evaluate().isNotEmpty);
+      await settle(tester, () => find.textContaining('· 2×').evaluate().isNotEmpty);
       expect(remotes.log.where((entry) => entry == 'fetch'), hasLength(2));
       expect(failure, findsOneWidget);
     });

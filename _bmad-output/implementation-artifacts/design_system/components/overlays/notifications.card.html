@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1100x1062" name="Notifications — the bell and its list" subtitle="The bell bottom left with its badge, its hover callout and the list that keeps every message; Night and Paper" -->
+<!-- @dsCard group="Components" viewport="1100x1098" name="Notifications — the bell and its list" subtitle="The bell bottom left with its badge, its hover callout and the list that keeps every message; Night and Paper" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -26,8 +26,9 @@ body{margin:0}
 <script type="text/babel">
 (() => {
   const { Notifications, Island, IconButton, Icon, Callout, ChangeId } = window.ZanshinDesignSystem_a33847;
+  const diagram = '  |\n1 | glob:"feat/*" | glob:"fix/*" | bogus:"release/*"\n  | ' + " ".repeat(31) + "^---------------^\n  |\n";
   const messages = [
-    { id: 5, tone: "error", text: "Fetch failed — origin is unreachable", when: "2 min ago", times: 3, isNew: true, actions: [{ label: "Retry", title: "jj git fetch" }] },
+    { id: 5, tone: "error", text: <>{"Fetch failed — Invalid `remotes.origin.fetch-bookmarks`:  --> 1:32\n"}<span className="zs-notif-dia">{diagram}</span>{"  = Invalid string pattern"}</>, when: "2 min ago", times: 3, isNew: true, actions: [{ label: "Retry", title: "jj git fetch" }] },
     { id: 4, text: <>Committed <ChangeId id="qkynoyuu" length={8} /> · “fix the peek position”</>, when: "5 min ago", isNew: true, actions: [{ label: "Undo", title: "jj undo" }] },
     { id: 3, tone: "warn", text: "Pushed 3 bookmarks to origin · Skipped signing 6 immutable commits · Bookmark feat/onboarding is already up to date on upstream", when: "14 min ago" },
     { id: 2, tone: "warn", text: <>Can’t move <ChangeId id="ovknlmro" length={8} /> onto its own descendant</>, when: "1 h ago" },
