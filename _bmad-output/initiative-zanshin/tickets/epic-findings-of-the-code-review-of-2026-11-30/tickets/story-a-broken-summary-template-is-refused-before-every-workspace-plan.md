@@ -39,6 +39,9 @@ deferred:
     location: >-
       crates/zanshin-jj/src/graph.rs (LogParse::evaluate)
     severity: medium
+    resolved: >-
+      2026-12-07 — fixed (plan-14-52-closing-run, commit 73c82690): the graph reports it as the config error, so the card
+      names the setting and its file.
   - summary: >-
       A toast can show the same start-up warning several times.
     evidence: |-
@@ -48,6 +51,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_toasts.dart (toastWithWarnings)
     severity: low
+    resolved: >-
+      2026-12-07 — fixed (plan-14-52-closing-run, commit 73c82690): a toast shows each warning text once; the reply keeps
+      the CLI's count.
   - summary: >-
       Search suggestions that were read while a template was broken stay empty after the repair until the next operation.
     evidence: |-
