@@ -3605,6 +3605,15 @@ class _LoadErrors extends StatelessWidget {
       ),
     ),
     ZanshinFfiException.withReport(
+      'jj.config_error',
+      'Configuration cannot be parsed as TOML document\nCaused by: TOML parse error at line 1, column 6\n'
+          '  |\n1 | [user\n  |      ^\nunclosed table, expected `]`\n',
+      precondition: null,
+      warnings: <ZanshinWarning>[],
+      hints: <String>['Check the config file: /Users/ralph/.config/jj/config.toml'],
+      configFault: ConfigFault(path: '/Users/ralph/.config/jj/config.toml', scope: ConfigScope.user),
+    ),
+    ZanshinFfiException.withReport(
       'jj.backend_error',
       'Object 1f3a9c27d04be86512aa of type commit not found',
       precondition: null,

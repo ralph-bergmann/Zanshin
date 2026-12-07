@@ -640,6 +640,7 @@ fn finish(cloned: &mut Cloned, mut tx: Transaction, description: &str, sink: &mu
         .map_err(|e| clone_failed(e.to_string()))?;
     let ctx = mutate::FinishCtx {
         immutable: &cloned.env.immutable,
+        trace: None,
         colocated: cloned.colocated,
         _lock: &lock,
     };

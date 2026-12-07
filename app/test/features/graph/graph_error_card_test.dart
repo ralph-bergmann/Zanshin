@@ -153,6 +153,47 @@ void main() {
     await rig.finish();
   });
 
+  for (final (ConfigScope scope, SettingsTarget target) in <(ConfigScope, SettingsTarget)>[
+    (ConfigScope.user, SettingsTarget.userConfigFile),
+    (ConfigScope.repo, SettingsTarget.projectConfigFile),
+  ]) {
+    testWidgets("a broken ${scope.name} file: title, sentence, jj's message, path and the buttons, top to bottom; the "
+        'button leads to it', (tester) async {
+      final rig = _Rig(tester);
+      rig.source.respond = (_) => throw _brokenFile(scope: scope);
+      await rig.pump();
+
+      final parts = <Finder>[
+        _text('A jj config file is broken'),
+        _text("jj can't read this file, so it refuses every command in this repository. Your changes are safe."),
+        // Without the line break at its end, which would show as an empty line.
+        find.descendant(of: _card, matching: find.text(_noToml.trimRight())),
+        find.descendant(of: _card, matching: find.text(_userPath)),
+        _open,
+      ];
+      final tops = <double>[for (final Finder part in parts) tester.getTopLeft(part).dy];
+      expect(tops, [...tops]..sort(), reason: 'top to bottom');
+      expect(tester.getTopLeft(_retry).dx, lessThan(tester.getTopLeft(_open).dx), reason: 'Retry stands left');
+      final ZsButton open = tester.widget<ZsButton>(find.ancestor(of: _open, matching: find.byType(ZsButton)));
+      expect(open.variant, ZsButtonVariant.primary);
+
+      await tester.tap(_open);
+      expect(rig.windows.settings, <SettingsTarget?>[target]);
+      await rig.finish();
+    });
+  }
+
+  testWidgets('a broken file Zanshin does not edit: its path and only Retry', (tester) async {
+    final rig = _Rig(tester);
+    rig.source.respond = (_) => throw _brokenFile(scope: null);
+    await rig.pump();
+
+    expect(_text('A jj config file is broken'), findsOneWidget);
+    expect(find.descendant(of: _card, matching: find.text(_userPath)), findsOneWidget);
+    expect((_open.evaluate().length, _retry.evaluate().length), (0, 1));
+    await rig.finish();
+  });
+
   testWidgets("a broken alias is a broken template: the template's title and sentence", (tester) async {
     final rig = _Rig(tester);
     rig.source.respond = (_) => throw _broken(setting: 'template-aliases.f(x)');
@@ -203,6 +244,35 @@ void main() {
     // An error without a message shows its code.
     await rig.fail(const ZanshinFfiException('ffi.unknown'));
     expect(_text('ffi.unknown'), findsOneWidget);
+    await rig.finish();
+  });
+
+  testWidgets("jj's own log revset that fails on evaluation gets the card; the same failure of a search does not", (
+    tester,
+  ) async {
+    const message = 'The revset has fewer than the expected 1 revisions (got 0)';
+    final rig = _Rig(tester);
+    rig.source.respond = (_) => throw const ZanshinFfiException.withReport(
+      'jj.revset_resolution_error',
+      message,
+      precondition: null,
+      warnings: <ZanshinWarning>[],
+      revsetError: RevsetErrorDetail(
+        kind: RevsetErrorKind.other,
+        span: null,
+        symbol: null,
+        candidates: <String>[],
+        message: message,
+      ),
+    );
+    await rig.pump();
+    expect(_text(message), findsOneWidget);
+    expect(_retry, findsOneWidget);
+
+    rig.model.setRevset('exactly(none(), 1)');
+    await tester.pumpAndSettle();
+    expect(_card, findsNothing);
+    expect(rig.model.revsetError, isNotNull);
     await rig.finish();
   });
 
@@ -421,6 +491,20 @@ ZanshinFfiException _broken({
     scope: scope,
     template: TemplateFault(before: 'description.', faulty: 'frst_line', after: after, reason: reason),
   ),
+);
+
+const _noToml =
+    'Configuration cannot be parsed as TOML document\nCaused by: TOML parse error at line 1, column 6\n'
+    '  |\n1 | [user\n  |      ^\nunclosed table, expected `]`\n';
+
+/// jj's refusal for a config file that is no TOML, as the worker sends it.
+ZanshinFfiException _brokenFile({required ConfigScope? scope}) => ZanshinFfiException.withReport(
+  'jj.config_error',
+  _noToml,
+  precondition: null,
+  warnings: const <ZanshinWarning>[],
+  hints: const <String>['Check the config file: $_userPath'],
+  configFault: ConfigFault(path: _userPath, scope: scope),
 );
 
 /// Text of the card that contains [text], however it is styled.

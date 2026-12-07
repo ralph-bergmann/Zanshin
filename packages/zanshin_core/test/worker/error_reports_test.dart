@@ -17,6 +17,8 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/config.dart';
 import 'package:zanshin_core/src/ffi/config_fault.dart';
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
+import 'package:zanshin_core/src/ffi/revset_search.dart';
 import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
 import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
@@ -221,8 +223,84 @@ void main() {
       await handle.status();
       await handle.close();
     });
+
+    test('a_file_that_is_no_toml_is_named_without_a_setting', () async {
+      await initGit();
+      final RepoHandle handle = await worker.openRepo(root);
+      await writeRepoConfig('');
+      final String path = (await worker.configPath(ConfigScope.repo, workspaceRoot: root)).single;
+      // Behind the worker's back, which writes no broken file.
+      File(path).writeAsStringSync('[user\n');
+
+      for (final e in <ZanshinFfiException>[
+        await _thrown(handle.logDefaults()),
+        await _thrown(handle.status()),
+        await _thrown(_topology(handle, 'all()')),
+      ]) {
+        expect(e.code, 'jj.config_error');
+        expect(
+          e.context,
+          'Configuration cannot be parsed as TOML document\n'
+          'Caused by: TOML parse error at line 1, column 6\n'
+          '  |\n1 | [user\n  |      ^\nunclosed table, expected `]`\n',
+        );
+        expect(e.hints, ['Check the config file: $path']);
+        final ConfigFault fault = e.configFault!;
+        expect((fault.setting, fault.path, fault.scope, fault.template), (null, path, ConfigScope.repo, null));
+      }
+      await writeRepoConfig('');
+      await _topology(handle, 'all()');
+      await handle.close();
+    });
+
+    test('a_broken_immutable_heads_names_the_alias_to_repair', () async {
+      await initGit();
+      final RepoHandle handle = await worker.openRepo(root);
+      final String path = (await worker.configPath(ConfigScope.repo, workspaceRoot: root)).single;
+      const missing =
+          "Invalid `revset-aliases.immutable_heads()`: cannot resolve revset: Revision `gone` doesn't exist";
+      const failing = 'The revset has fewer than the expected 1 revisions (got 0)';
+
+      for (final (String release, String message, String setting) in const <(String, String, String)>[
+        // A missing name is repaired in the text that holds it, a failing revset where it is used.
+        ('gone', missing, 'revset-aliases.release()'),
+        ('exactly(none(), 1)', failing, 'revset-aliases.immutable_heads()'),
+      ]) {
+        await writeRepoConfig("[revset-aliases]\n'immutable_heads()' = 'release()'\n'release()' = '$release'\n");
+        // First with nothing to record, then the snapshot meets the alias before the graph does.
+        for (final dirty in <bool>[false, true]) {
+          if (dirty) {
+            File('$root/new.txt').writeAsStringSync(release);
+          }
+          final ZanshinFfiException e = await _thrown(_topology(handle, 'all()'));
+          expect((e.code, e.context), ('jj.config_error', message), reason: '$release, dirty: $dirty');
+          final ConfigFault fault = e.configFault!;
+          expect((fault.setting, fault.path, fault.scope), (setting, path, ConfigScope.repo));
+        }
+        File('$root/new.txt').deleteSync();
+      }
+      await handle.close();
+    });
+
+    test('a_search_that_cannot_be_evaluated_is_a_revset_error', () async {
+      await initGit();
+      final RepoHandle handle = await worker.openRepo(root);
+      for (final config in <String>['', "revset-aliases.'immutable_heads()' = 'gone'\n"]) {
+        await writeRepoConfig(config);
+
+        final ZanshinFfiException e = await _thrown(_topology(handle, 'exactly(none(), 1)'));
+
+        const message = 'The revset has fewer than the expected 1 revisions (got 0)';
+        expect((e.code, e.context, e.configFault), ('jj.revset_resolution_error', message, null), reason: config);
+        expect((e.revsetError!.kind, e.revsetError!.message), (RevsetErrorKind.other, message));
+      }
+      await handle.close();
+    });
   });
 }
+
+Future<GraphTopologyView> _topology(RepoHandle handle, String revset) =>
+    handle.graphTopology(revset: revset, anchors: const <String>[], withTimestamps: false);
 
 /// Makes [dir] a Git repository with one commit on `main` — the input `convert`
 /// turns into a colocated workspace.

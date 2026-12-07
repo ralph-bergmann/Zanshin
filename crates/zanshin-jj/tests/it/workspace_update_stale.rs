@@ -330,7 +330,7 @@ fn a_working_copy_at_an_unreadable_operation_is_refused() {
         matches!(
             &err,
             MutateError::Precondition(PreconditionError::Config { fault: Some(fault), .. })
-                if fault.setting == "templates.op_summary"
+                if fault.setting.as_deref() == Some("templates.op_summary")
         ),
         "{err:?}"
     );

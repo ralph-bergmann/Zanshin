@@ -2607,9 +2607,10 @@ class _PayloadTypeIdReader extends fb.Reader<PayloadTypeId> {
 ///  and `zanshin_find_changes` — see `RevsetErrorDetail`. Absent = none: every other error, and
 ///  those codes from every other symbol, write no field.
 ///
-///  config_fault: the setting a `jj.config_error` is about — see `ConfigFault`. Absent = none: the
-///  error is about no single setting (a file that is no TOML) or about a value of jj's own defaults,
-///  or a verb raised it after its start (docs/ffi-abi.md names the calls that carry one).
+///  config_fault: the setting or the file a `jj.config_error` is about — see `ConfigFault`. Absent =
+///  none: the error is about no single setting or file (a file that cannot be read) or about a value
+///  of jj's own defaults, or a verb raised it after its start (docs/ffi-abi.md names the calls that
+///  carry one).
 class FfiError {
   FfiError._(this._bc, this._bcOffset);
   factory FfiError(List<int> bytes) {
@@ -10721,8 +10722,10 @@ class WorkspaceRenameRequestObjectBuilder extends fb.ObjectBuilder {
 ///  the UI can lead there: jj's own text often names neither.
 ///
 ///    setting      the dotted name as the file writes it: `templates.op_summary`, or
-///                 `template-aliases.<declaration>`
-///    path         the file that sets it; ABSENT for a value that comes from no file
+///                 `template-aliases.<declaration>`; ABSENT when the file itself is at fault: it is no
+///                 valid TOML
+///    path         the file that sets it, or the broken file; ABSENT for a value that comes from no
+///                 file
 ///    scope        `User` or `Repo` when `path` is the file `zanshin_config_file_read` opens for that
 ///                 scope, so the app can edit it; `Unspecified` for every other file
 ///    text_before, text_faulty, text_after

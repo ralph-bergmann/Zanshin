@@ -56,7 +56,7 @@ use jj_lib::rewrite::RebaseOptions;
 use jj_lib::working_copy::{self, LockedWorkingCopy, SnapshotOptions};
 use jj_lib::workspace::{WorkingCopyFreshness, Workspace};
 
-use crate::config_fault::SettingText;
+use crate::alias_trace::{AliasTrace, IMMUTABLE_HEADS};
 use crate::git::GitExportFailure;
 use crate::mutate::{self, flatten_chain, MutateError};
 use crate::op_support::start_repo_transaction;
@@ -197,9 +197,9 @@ pub enum PreconditionError {
     /// `revsets.short-prefixes` parse) before the Git import/export lock is taken; a broken summary
     /// template ([`crate::template::Templates::check_startup`]), then the snapshot knobs
     /// (`snapshot.auto-track`, `snapshot.max-new-file-size`) and a malformed Git import option
-    /// under the lock, before the first step writes. A fault a later step reads (an
-    /// unresolvable immutable set) leaves the operations committed before it, as in the CLI, and
-    /// the partial [`Precondition`] says so.
+    /// under the lock, before the first step writes. A fault a later step reads (an immutable set
+    /// that does not resolve or cannot be evaluated) leaves the operations committed before it, as
+    /// in the CLI, and the partial [`Precondition`] says so.
     #[error("config error: {reason}")]
     Config {
         /// The CLI's text: it names the key, or the path in a read error's cause; a parse or
@@ -208,7 +208,7 @@ pub enum PreconditionError {
         /// The jj CLI's hint lines — a `remotes.<name>.*` pattern's parse hint, or "Check the
         /// config file: <path>" for a fault in a known file; empty otherwise.
         hints: Vec<String>,
-        /// The setting at fault, when one is known.
+        /// The setting or the file at fault, when one is known.
         fault: Option<Box<crate::ConfigFault>>,
     },
     /// The stale-working-copy recovery found the working copy's recorded tree differing from
@@ -407,8 +407,8 @@ pub(crate) struct CommandEnv {
     /// `::(immutable_heads() | root())` as the effective config defines it — parsed here,
     /// resolved only where a step needs it.
     pub(crate) immutable: Arc<UserRevsetExpression>,
-    /// The `immutable_heads()` behind [`Self::immutable`], for the error when it does not resolve.
-    immutable_heads: SettingText,
+    /// Finds the alias at fault when [`Self::immutable`] does not resolve or fails on evaluation.
+    trace: AliasTrace,
     /// The template half — the `[template-aliases]` map and the short-prefixes expression the
     /// call's templates render with (Story 9.51).
     pub(crate) template_startup: TemplateStartup,
@@ -447,7 +447,7 @@ impl CommandEnv {
         )?;
         Ok(Self {
             immutable,
-            immutable_heads: crate::config_fault::immutable_heads(config),
+            trace: AliasTrace::new(workspace, revset, config),
             template_startup: TemplateStartup {
                 aliases,
                 short_prefixes,
@@ -483,7 +483,10 @@ impl CommandEnv {
         crate::op_support::resolve_immutable(repo, &self.immutable).map_err(|e| {
             let mut e = PreconditionError::from(e);
             if let PreconditionError::Config { fault, .. } = &mut e {
-                *fault = self.immutable_heads.clone().user_fault();
+                *fault = self
+                    .trace
+                    .immutable_heads_failure(repo, None, IMMUTABLE_HEADS)
+                    .and_then(|found| found.fault);
             }
             e
         })
@@ -654,7 +657,7 @@ fn note_heads_moved(workspace: &Workspace, loaded_op_id: &jj_lib::op_store::Oper
 /// # Errors
 ///
 /// - [`PreconditionError::StaleWorkingCopy`] — see [`StaleCause`].
-/// - [`PreconditionError::Config`] — the immutable set could not be resolved; the operations
+/// - [`PreconditionError::Config`] — the immutable set could not be resolved or evaluated; the operations
 ///   written before the failing step stay.
 /// - [`PreconditionError::Backend`] — any underlying jj-lib failure.
 pub(crate) fn snapshot_impl(
@@ -766,6 +769,7 @@ impl StepCtx<'_> {
     fn finish_ctx(&self) -> mutate::FinishCtx<'_> {
         mutate::FinishCtx {
             immutable: &self.env.immutable,
+            trace: Some(&self.env.trace),
             colocated: self.colocated,
             _lock: self.lock,
         }
@@ -888,7 +892,7 @@ fn commit_snapshot(
         let set = immutable
             .intersection(&RevsetExpression::commit(wc_commit.id().clone()))
             .evaluate(tx.repo())
-            .map_err(|e| backend(&e))?;
+            .map_err(|e| ctx.env.trace.step_error(tx.repo(), flatten_chain(&e)))?;
         !pollster::block_on(set.is_empty()).map_err(|e| backend(&e))?
     };
     let mut_repo = tx.repo_mut();
@@ -1010,7 +1014,13 @@ fn import_export_git_refs(
         tx.repo_mut()
             .rebase_descendants_with_options(&immutable, &RebaseOptions::default(), |_, _| num_rebased += 1),
     )
-    .map_err(|e| backend(&e))?;
+    .map_err(
+        // Resolved over the base, evaluated over the import: the set can fail in either.
+        |e| match ctx.env.trace.step_error(tx.repo(), flatten_chain(&e)) {
+            PreconditionError::Backend(reason) => ctx.env.trace.step_error(repo.as_ref(), reason),
+            found => found,
+        },
+    )?;
     report.git_refs_rebased = saturate(num_rebased);
     let finish = mutate::finish_transaction(workspace, tx, "import git refs", &ctx.finish_ctx(), sink)?;
     let mutation = mutate::mutation_result(&finish, Vec::new(), Vec::new());

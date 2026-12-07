@@ -3,17 +3,19 @@
 import 'config.dart' show ConfigScope;
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 
-/// The setting a `jj.config_error` is about and the file that sets it (mirrors
-/// `zanshin_jj::ConfigFault`), so the UI can lead there: jj's own text often
-/// names neither.
+/// The setting a `jj.config_error` is about and the file that sets it, or the
+/// file alone (mirrors `zanshin_jj::ConfigFault`), so the UI can lead there:
+/// jj's own text often names neither.
 final class ConfigFault {
-  const ConfigFault({required this.setting, this.path, this.scope, this.template});
+  const ConfigFault({this.setting, this.path, this.scope, this.template});
 
   /// The dotted name as the file writes it: `templates.op_summary`, or
-  /// `template-aliases.<declaration>`.
-  final String setting;
+  /// `template-aliases.<declaration>`; `null` when the file itself is at fault:
+  /// it is no valid TOML.
+  final String? setting;
 
-  /// The file that sets it; `null` for a value that comes from no file.
+  /// The file that sets it, or the broken file; `null` for a value that comes
+  /// from no file.
   final String? path;
 
   /// The scope whose config file [path] is when `configFileRead` opens it —
@@ -50,7 +52,7 @@ ConfigFault? decodeConfigFaultInternal(fbs.ConfigFault? fault) {
   }
   final String? reason = fault.reason;
   return ConfigFault(
-    setting: fault.setting ?? '',
+    setting: fault.setting,
     path: fault.path,
     scope: switch (fault.scope) {
       fbs.ConfigScope.Unspecified => null,

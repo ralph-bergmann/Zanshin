@@ -2130,16 +2130,18 @@ ZanshinBuf *zanshin_git_colocation_disable(uint64_t handle);
  * - `jj.revset_parse_error` — an expression (an anchor included) is syntactically invalid or
  *   names an unknown function; jj-lib's reason in `context`.
  * - `jj.revset_resolution_error` — an expression names a symbol that cannot be resolved
- *   (unknown bookmark/tag, missing `@`, ambiguous id); reason in `context`.
+ *   (unknown bookmark/tag, missing `@`, ambiguous id), or `revset` resolves but cannot be
+ *   evaluated (`exactly(none(), 1)`); reason in `context`.
  * - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26);
  *   the cause and both operation ids in `context`, nothing is written.
  * - `jj.config_error` — the repo's effective jj config is unreadable, not valid TOML, has a
  *   malformed `config-id`, or holds a wrong-typed value; `context` is the CLI's text (the key, or
  *   a read error's path), a parse or wrong-typed value's file in the hint. Also an
- *   `immutable_heads()` alias that does not resolve, with or without something to snapshot;
- *   `config_fault` names the setting and its file when the user set the alias.
- * - `jj.jj_lib_error` — a jj-lib load, evaluation, index or commit-load failure; detail in
- *   `context`.
+ *   `immutable_heads()` alias that does not resolve or cannot be evaluated, with or without
+ *   something to snapshot; `config_fault` names the alias to repair and its file when the user set
+ *   one.
+ * - `jj.jj_lib_error` — a jj-lib load, backend, index or commit-load failure, or a `prioritize` or
+ *   an anchor that cannot be evaluated; detail in `context`.
  * - `graph.dangling_edge` — a Direct/Indirect edge names a target outside the node set (jj-lib's
  *   stream contract rules it out); the target id in `context`.
  *
@@ -2153,7 +2155,9 @@ ZanshinBuf *zanshin_git_colocation_disable(uint64_t handle);
  * duration of the call. The request is read BEFORE the handle is borrowed.
  * The returned token must be freed exactly once via `zanshin_buffer_free_token`.
  */
-ZanshinBuf *zanshin_graph_topology(uint64_t handle, const uint8_t *data, uintptr_t len);
+ZanshinBuf *zanshin_graph_topology(uint64_t handle,
+                                   const uint8_t *data,
+                                   uintptr_t len);
 
 /**
  * Read the effective `jj log` defaults of the repo identified by `handle`.

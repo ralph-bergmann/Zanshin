@@ -413,6 +413,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get graphFileBroken => 'A jj config file is broken';
+
+  @override
+  String get graphFileFault =>
+      'jj can\'t read this file, so it refuses every command in this repository. Your changes are safe.';
+
+  @override
   String graphSettingFault(String setting) {
     return 'jj can\'t use the setting $setting.';
   }

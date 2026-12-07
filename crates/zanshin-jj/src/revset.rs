@@ -16,14 +16,15 @@ use jj_lib::ref_name::WorkspaceName;
 use jj_lib::repo::Repo as _;
 use jj_lib::repo_path::RepoPathBuf;
 use jj_lib::revset::{
-    self, ResolvedRevset, ResolvedRevsetExpression, Revset, RevsetAliasesMap, RevsetDiagnostics, RevsetExpression,
-    RevsetExtensions, RevsetParseContext, RevsetParseError, RevsetParseErrorKind, RevsetResolutionError,
-    RevsetStreamExt as _, RevsetWorkspaceContext, SymbolResolver, UserRevsetExpression,
+    self, ResolvedRevset, ResolvedRevsetExpression, Revset, RevsetAliasesMap, RevsetDiagnostics, RevsetEvaluationError,
+    RevsetExpression, RevsetExtensions, RevsetParseContext, RevsetParseError, RevsetParseErrorKind,
+    RevsetResolutionError, RevsetStreamExt as _, RevsetWorkspaceContext, SymbolResolver, UserRevsetExpression,
 };
 use jj_lib::str_util::StringPatternParseError;
 use jj_lib::ui_path::{RepoPathUiConverter, UiPathParseError};
 use jj_lib::workspace::Workspace;
 
+use crate::alias_trace::IMMUTABLE_HEADS;
 use crate::change::change_from_commit;
 use crate::config::ConfigError;
 use crate::config_fault::{self, SettingText};
@@ -650,12 +651,25 @@ pub(crate) fn parse_fault(
 }
 
 fn parse_raw(
-    (workspace_root, workspace_name): (&Path, &WorkspaceName),
+    workspace: (&Path, &WorkspaceName),
     parse_config: &RevsetConfig,
     expr: &str,
     locals: &[(&str, &str)],
     diagnostics: &mut RevsetDiagnostics,
 ) -> Result<Arc<UserRevsetExpression>, RevsetParseError> {
+    with_parse_context(workspace, parse_config, locals, |context| {
+        revset::parse(diagnostics, expr, &context)
+    })
+}
+
+/// Calls `run` with the context every revset of a workspace, given by its root and name, is parsed
+/// in.
+pub(crate) fn with_parse_context<T>(
+    (workspace_root, workspace_name): (&Path, &WorkspaceName),
+    parse_config: &RevsetConfig,
+    locals: &[(&str, &str)],
+    run: impl FnOnce(RevsetParseContext<'_>) -> T,
+) -> T {
     // Parse context — every borrowed local is declared before `context` so it outlives it.
     let extensions = RevsetExtensions::default();
     let path_converter = RepoPathUiConverter::Fs {
@@ -697,8 +711,7 @@ fn parse_raw(
     // Changes 2 and 3 are LOUD (the revset fails to parse or resolve, so the user is told);
     // change 1 is SILENT — same input, different valid answer — which is why only it carries a
     // regression test.
-    let context = parse_config.parse_context(locals, &extensions, workspace_ctx);
-    revset::parse(diagnostics, expr, &context)
+    run(parse_config.parse_context(locals, &extensions, workspace_ctx))
 }
 
 /// The [`RevsetErrorDetail`] of a parse error of `expr`: the top-level error's kind, span and
@@ -794,6 +807,22 @@ fn resolution_detail(e: &RevsetResolutionError) -> RevsetErrorDetail {
         candidates,
         hints: resolution_hints(e),
         message: e.to_string(),
+    }
+}
+
+/// The error of a caller's revset that resolves but fails on evaluation (`exactly(none(), 1)`). It is
+/// a fault in the caller's text like a name that does not resolve, so it is the same error, with jj's
+/// text. A failure of the commit backend is no fault of the text.
+pub(crate) fn evaluation_error(e: RevsetEvaluationError) -> RevsetError {
+    match e {
+        RevsetEvaluationError::Backend(_) => RevsetError::JjLibError(e.to_string()),
+        RevsetEvaluationError::Other(cause) => {
+            let e = RevsetResolutionError::Other(cause);
+            RevsetError::ResolutionError {
+                reason: e.to_string(),
+                detail: Box::new(resolution_detail(&e)),
+            }
+        }
     }
 }
 
@@ -1236,7 +1265,7 @@ pub(crate) fn immutable_heads_expression(
     let heads = parse_revset_in(
         workspace,
         parse_config,
-        definition.as_deref().unwrap_or("immutable_heads()"),
+        definition.as_deref().unwrap_or(IMMUTABLE_HEADS),
         &[],
         &mut diagnostics,
     )
@@ -1246,7 +1275,12 @@ pub(crate) fn immutable_heads_expression(
             crate::template::parse_reason(e)
         ),
         hints: Vec::new(),
-        fault: parse_fault(workspace, parse_config, config, config_fault::immutable_heads(config)),
+        fault: parse_fault(
+            workspace,
+            parse_config,
+            config,
+            config_fault::revset_alias(config, IMMUTABLE_HEADS),
+        ),
     })?;
     sink.record_load(
         Load::ImmutableHeads,
@@ -1316,8 +1350,8 @@ mod tests {
         for err in immutable_errors("[revset-aliases]\n'immutable_heads()' = 'bogus_function('\n") {
             let ConfigError::Load { reason, fault, .. } = err.expect("refused");
             assert_eq!(
-                fault.expect("a fault").setting,
-                "revset-aliases.immutable_heads()",
+                fault.expect("a fault").setting.as_deref(),
+                Some("revset-aliases.immutable_heads()"),
                 "the alias is named"
             );
             assert!(reason.starts_with(PREFIX), "{reason}");
@@ -1338,8 +1372,8 @@ mod tests {
         let [err, _] = immutable_errors(toml);
         let ConfigError::Load { reason, fault, .. } = err.expect("refused");
         assert_eq!(
-            fault.expect("a fault").setting,
-            "revset-aliases.broken()",
+            fault.expect("a fault").setting.as_deref(),
+            Some("revset-aliases.broken()"),
             "the fault names the alias to repair, not the one that uses it"
         );
         assert!(reason.starts_with(PREFIX), "{reason}");
@@ -1872,6 +1906,17 @@ mod tests {
         assert_eq!(
             (backend.kind, backend.symbol, backend.hints),
             (K::Backend, None, Vec::new())
+        );
+    }
+
+    /// A backend that fails during the evaluation is no fault of the caller's text.
+    #[test]
+    fn a_backend_failure_on_evaluation_is_no_revset_error() {
+        let backend = jj_lib::backend::BackendError::Unsupported("x".to_owned());
+        let error = super::evaluation_error(super::RevsetEvaluationError::Backend(backend));
+        assert!(
+            matches!(&error, super::RevsetError::JjLibError(m) if m == "Unexpected error from commit backend"),
+            "{error:?}"
         );
     }
 }

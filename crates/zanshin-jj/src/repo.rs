@@ -1275,16 +1275,19 @@ impl Repo {
     ///   `short_prefixes` only an override that differs from the effective text (the effective
     ///   one refuses earlier, at start-up).
     /// - [`crate::RevsetError::ResolutionError`] — a symbol in `revset` or `prioritize`
-    ///   cannot be resolved. An unresolvable `short_prefixes` is NOT an error: like the
+    ///   cannot be resolved, or `revset` resolves but cannot be evaluated (`exactly(none(), 1)`;
+    ///   kind `Other`). An unresolvable `short_prefixes` is NOT an error: like the
     ///   CLI, it warns and degrades to full-index prefix lengths — only an id-prefix-shaped symbol
     ///   (commit or change id) then refuses (jj-lib's resolver cannot disambiguate it), with
     ///   `Config` when `immutable_heads()` is what keeps the set from loading.
     /// - [`crate::RevsetError::Config`] — the repo's effective jj config is malformed or
-    ///   unreadable, or its `immutable_heads()` alias does not resolve: the error of the pre-verb
-    ///   snapshot, which resolves the alias only when there is something to record. A single bad
-    ///   `[revset-aliases]` entry is NOT an error: like the CLI, it warns and is skipped.
-    /// - [`crate::RevsetError::JjLibError`] — the head load, evaluation, metadata
-    ///   extraction, or a per-item stream failure; the jj-lib reason is forwarded as a string.
+    ///   unreadable, or its `immutable_heads()` alias does not resolve or cannot be evaluated: the
+    ///   error of the pre-verb snapshot, which reads the alias only when there is something to
+    ///   record. The fault names the alias to repair. A single bad `[revset-aliases]` entry is NOT
+    ///   an error: like the CLI, it warns and is skipped.
+    /// - [`crate::RevsetError::JjLibError`] — the head load, the evaluation of `prioritize`, the
+    ///   backend, metadata extraction, or a per-item stream failure; the jj-lib reason is forwarded
+    ///   as a string.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn walk_graph(
         &mut self,
@@ -1328,14 +1331,17 @@ impl Repo {
     ///   override that differs from the effective text (the effective one refuses earlier, at
     ///   start-up).
     /// - [`crate::RevsetError::ResolutionError`] — a symbol in `revset`, `prioritize` or an
-    ///   anchor cannot be resolved. An unresolvable `short_prefixes` only warns and degrades (an
-    ///   id-prefix-shaped symbol — commit or change id — then refuses, as in [`Repo::walk_graph`]).
+    ///   anchor cannot be resolved, or `revset` cannot be evaluated. An unresolvable
+    ///   `short_prefixes` only warns and degrades (an id-prefix-shaped symbol — commit or change id —
+    ///   then refuses, as in [`Repo::walk_graph`]).
     /// - [`crate::RevsetError::Config`] — the repo's effective jj config is malformed or
-    ///   unreadable, or its `immutable_heads()` alias does not resolve, as in [`Repo::walk_graph`].
+    ///   unreadable, or its `immutable_heads()` alias does not resolve or cannot be evaluated, as in
+    ///   [`Repo::walk_graph`].
     /// - [`crate::RevsetError::DanglingEdge`] — an edge names a target outside the node set
     ///   (jj-lib's stream contract rules it out).
-    /// - [`crate::RevsetError::JjLibError`] — the head load, evaluation, a per-node index
-    ///   lookup, a stream item, or (with `with_timestamps`) a commit load failed.
+    /// - [`crate::RevsetError::JjLibError`] — the head load, the evaluation of `prioritize` or an
+    ///   anchor, the backend, a per-node index lookup, a stream item, or (with `with_timestamps`) a
+    ///   commit load failed.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn graph_topology(
         &mut self,

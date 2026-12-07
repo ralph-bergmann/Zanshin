@@ -273,7 +273,8 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// Whether the revset matched nothing (not an error).
   bool get empty => _layout?.shownCount == 0;
 
-  /// A `jj.revset_parse_error` / `jj.revset_resolution_error` of the last request; the last layout stays.
+  /// A `jj.revset_parse_error` / `jj.revset_resolution_error` of the last request; the last layout stays. Not for a
+  /// `revsets.log` that jj cannot evaluate: that is an [error].
   ZanshinFfiException? get revsetError => _revsetError;
 
   /// Any other failure of the last request; the last layout stays, [retry] requests again.
@@ -1375,8 +1376,11 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     _revsetError = null;
     _error = null;
     _stale = null;
+    // Without a search the revset is jj's `revsets.log`: one that jj cannot evaluate needs the card, because nobody
+    // opens the search field for it.
+    final bool unsearched = _revset == null && error.revsetError?.kind == RevsetErrorKind.other;
     switch (error.code) {
-      case 'jj.revset_parse_error' || 'jj.revset_resolution_error':
+      case 'jj.revset_parse_error' || 'jj.revset_resolution_error' when !unsearched:
         _revsetError = error;
       case 'jj.stale_working_copy':
         _stale = GraphStale.fromError(error);

@@ -1529,7 +1529,7 @@ fn build_config_fault<'a>(
     fault: &zanshin_jj::ConfigFault,
 ) -> flatbuffers::WIPOffset<fbs::ConfigFault<'a>> {
     use zanshin_jj::ConfigScope as S;
-    let setting = b.create_string(&fault.setting);
+    let setting = fault.setting.as_deref().map(|s| b.create_string(s));
     let path = fault.path.as_deref().map(|p| b.create_string(&p.to_string_lossy()));
     let scope = match fault.scope {
         None => fbs::ConfigScope::Unspecified,
@@ -1545,7 +1545,7 @@ fn build_config_fault<'a>(
     fbs::ConfigFault::create(
         b,
         &fbs::ConfigFaultArgs {
-            setting: Some(setting),
+            setting,
             path,
             scope,
             text_before,
@@ -1753,7 +1753,7 @@ mod tests {
     }
 
     /// The fault of a config error reaches the wire beside the report the verb left, every field in
-    /// its own place; a fault without a template or a file writes none of those.
+    /// its own place; a fault without a template, a file or a setting writes none of those.
     #[test]
     fn a_config_fault_is_written_with_the_verbs_report() {
         let written = |fault: zanshin_jj::ConfigFault| {
@@ -1770,7 +1770,7 @@ mod tests {
             })
         };
         let buf = written(zanshin_jj::ConfigFault {
-            setting: "templates.op_summary".to_owned(),
+            setting: Some("templates.op_summary".to_owned()),
             path: Some("/r/config.toml".into()),
             scope: Some(zanshin_jj::ConfigScope::Repo),
             template: Some(zanshin_jj::TemplateFault {
@@ -1807,14 +1807,14 @@ mod tests {
             (Some(zanshin_jj::ConfigScope::Workspace), fbs::ConfigScope::Workspace),
         ] {
             let buf = written(zanshin_jj::ConfigFault {
-                setting: "s".to_owned(),
+                setting: None,
                 path: None,
                 scope,
                 template: None,
             });
             let env = verified_envelope(&buf);
             let fault = env.error().and_then(|e| e.config_fault()).expect("a fault");
-            assert_eq!((fault.path(), fault.scope()), (None, wire));
+            assert_eq!((fault.setting(), fault.path(), fault.scope()), (None, None, wire));
             assert_eq!(
                 [
                     fault.text_before(),

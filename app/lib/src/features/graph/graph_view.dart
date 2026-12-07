@@ -549,7 +549,7 @@ class _GraphBody extends StatelessWidget {
   }
 }
 
-/// Opens Settings on the file that sets [fault]'s setting; null without a fault or for a file Settings does not edit.
+/// Opens Settings on [fault]'s file; null without a fault or for a file Settings does not edit.
 VoidCallback? _openConfigFile(BuildContext context, ConfigFault? fault) {
   final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
   final SettingsTarget? target = switch (fault?.scope) {

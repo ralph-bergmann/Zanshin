@@ -448,7 +448,7 @@ fn sample_workspace_entry() -> zanshin_jj::WorkspaceEntry {
 #[test]
 fn config_error_carriers_keep_their_hints() {
     let fault = zanshin_jj::ConfigFault {
-        setting: "templates.op_summary".to_owned(),
+        setting: Some("templates.op_summary".to_owned()),
         path: Some(std::path::PathBuf::from("/r/config.toml")),
         scope: Some(zanshin_jj::ConfigScope::User),
         template: Some(zanshin_jj::TemplateFault {

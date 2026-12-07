@@ -133,13 +133,13 @@ fn jj<E: std::fmt::Display>(e: E) -> RevsetError {
 /// - [`RevsetError::ParseError`] — any expression (anchors included) is syntactically invalid;
 ///   raised before any repo I/O.
 /// - [`RevsetError::ResolutionError`] — a symbol in `revset`, `prioritize` or an anchor cannot
-///   be resolved.
+///   be resolved, or `revset` cannot be evaluated.
 /// - [`RevsetError::Config`] — the repo's effective jj config is malformed or unreadable, or its
-///   `immutable_heads()` alias does not parse or resolve.
+///   `immutable_heads()` alias does not parse or resolve, or cannot be evaluated.
 /// - [`RevsetError::DanglingEdge`] — a Direct/Indirect edge names a target outside the node
 ///   set (jj-lib's stream contract rules it out).
-/// - [`RevsetError::JjLibError`] — the head load, evaluation, a view-half lookup, a stream
-///   item, or a timestamp's commit load failed.
+/// - [`RevsetError::JjLibError`] — the head load, the evaluation of `prioritize` or an anchor, the
+///   backend, a view-half lookup, a stream item, or a timestamp's commit load failed.
 pub(crate) fn graph_topology(
     repo: &Repo,
     sink: &mut Warnings,
@@ -154,7 +154,8 @@ pub(crate) fn graph_topology(
     let anchor_exprs = anchors
         .iter()
         .map(|anchor| {
-            let expr = parse_revset_with(repo, &parsed.config, anchor, sink).map_err(RevsetError::without_span)?;
+            let expr =
+                parse_revset_with(repo, &parsed.trace.revset, anchor, sink).map_err(RevsetError::without_span)?;
             Ok(expr.intersection(&parsed.log))
         })
         .collect::<Result<Vec<_>, RevsetError>>()?;

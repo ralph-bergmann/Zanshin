@@ -16,7 +16,7 @@ use tempfile::TempDir;
 use zanshin_jj::{
     config_file_read, config_file_write, config_path, config_set, Backend, ChangeId, ConfigError, ConfigFault,
     ConfigScope, ConfigTarget, InitOptions, MutateError, PreconditionError, Repo, RevsetError, RevsetErrorKind,
-    TemplateFault, DEFAULT_GRAPH_PRIORITIZE, DEFAULT_LOG_REVSET,
+    TemplateFault, WarningKind, DEFAULT_GRAPH_PRIORITIZE, DEFAULT_LOG_REVSET,
 };
 
 /// The alias behind the short change id in jj's messages.
@@ -177,8 +177,8 @@ fn config_calls_succeed_and_repair_the_template() {
     let read = config_file_read(Some(&fx.root), &user).result.expect("read");
     assert!(read.text.starts_with(broken), "{}", read.text);
     assert_eq!(
-        fault(&mut fx.repo, &fx.at).setting,
-        "templates.commit_summary",
+        fault(&mut fx.repo, &fx.at).setting.as_deref(),
+        Some("templates.commit_summary"),
         "still broken"
     );
     let repaired = read.text.replace("self.id(", "commit_id");
@@ -203,10 +203,13 @@ fn a_broken_template_wins_over_a_stale_working_copy() {
         "templates.op_summary = 1\nsnapshot.max-new-file-size = true\n",
     )
     .expect("break the user config");
-    assert_eq!(fault(&mut fx.repo, &fx.at).setting, "templates.op_summary");
     assert_eq!(
-        fault_of(fx.repo.workspace_update_stale()).setting,
-        "templates.op_summary"
+        fault(&mut fx.repo, &fx.at).setting.as_deref(),
+        Some("templates.op_summary")
+    );
+    assert_eq!(
+        fault_of(fx.repo.workspace_update_stale()).setting.as_deref(),
+        Some("templates.op_summary")
     );
 
     fs::write(&fx.user, "").expect("repair");
@@ -270,6 +273,23 @@ fn the_fault_names_the_setting_and_its_faulty_part() {
                 "Method `nope` doesn't exist for type `String`",
             ),
         ),
+        // jj marks one character like a position: the mark is that character, not the rest.
+        (
+            "templates.commit_summary = '\"ü\" ++ x ++ \"y\"'\n".to_owned(),
+            "templates.commit_summary".to_owned(),
+            cut("\"ü\" ++ ", "x", " ++ \"y\"", "Keyword `x` doesn't exist"),
+        ),
+        // A part that crosses lines is marked up to the end of its first line.
+        (
+            "templates.commit_summary = '''if(\"a\" ++\n\"b\", \"c\")'''\n".to_owned(),
+            "templates.commit_summary".to_owned(),
+            cut(
+                "if(",
+                "\"a\" ++",
+                "\n\"b\", \"c\")",
+                "Expected expression of type `Boolean`, but actual type is `Template`",
+            ),
+        ),
         (
             "templates.op_summary = 1\n".to_owned(),
             "templates.op_summary".to_owned(),
@@ -281,7 +301,7 @@ fn the_fault_names_the_setting_and_its_faulty_part() {
         assert_eq!(
             fault(&mut fx.repo, &fx.at),
             ConfigFault {
-                setting,
+                setting: Some(setting),
                 path: Some(fx.user.clone()),
                 scope: Some(ConfigScope::User),
                 template,
@@ -293,7 +313,7 @@ fn the_fault_names_the_setting_and_its_faulty_part() {
     // The fault is inside jj's own alias: what the user can repair is the call.
     fs::write(&fx.user, "templates.op_summary = 'format_timestamp(\"x\")'\n").expect("break the user config");
     let found = fault(&mut fx.repo, &fx.at);
-    assert_eq!(found.setting, "templates.op_summary");
+    assert_eq!(found.setting.as_deref(), Some("templates.op_summary"));
     assert_eq!(found.template.expect("a template").faulty, "format_timestamp(\"x\")");
 }
 
@@ -334,7 +354,7 @@ fn a_broken_setting_that_is_no_template_is_named_with_its_file() {
             other => panic!("{toml}expected a config error, got {other:?}"),
         };
         let expected = ConfigFault {
-            setting: setting.to_owned(),
+            setting: Some(setting.to_owned()),
             path: Some(fx.user.clone()),
             scope: Some(ConfigScope::User),
             template: None,
@@ -360,7 +380,7 @@ fn an_unresolvable_immutable_heads_is_named_at_the_git_import_too() {
     assert!(git.success());
     fs::write(&fx.user, "revset-aliases.'immutable_heads()' = 'nope'\n").expect("break the user config");
     let found = fault(&mut fx.repo, &fx.at);
-    assert_eq!(found.setting, "revset-aliases.immutable_heads()");
+    assert_eq!(found.setting.as_deref(), Some("revset-aliases.immutable_heads()"));
     assert_eq!(found.path.as_ref(), Some(&fx.user));
 }
 
@@ -379,7 +399,7 @@ fn the_graph_names_an_unresolvable_immutable_heads_as_the_snapshot_does() {
             "Invalid `revset-aliases.immutable_heads()`: cannot resolve revset: Revision `{alias}` doesn't exist"
         );
         let named = ConfigFault {
-            setting: "revset-aliases.immutable_heads()".to_owned(),
+            setting: Some("revset-aliases.immutable_heads()".to_owned()),
             path: Some(fx.user.clone()),
             scope: Some(ConfigScope::User),
             template: None,
@@ -458,8 +478,270 @@ fn the_graph_keeps_the_hint_for_a_misspelled_immutable_heads() {
     assert_eq!(err.hints(), ["Did you mean `main`?"]);
 }
 
+/// The graph as the app loads it, with `revset` as the search.
+fn graph(repo: &mut Repo, revset: &str) -> Result<(), RevsetError> {
+    repo.graph_topology(revset, DEFAULT_GRAPH_PRIORITIZE, DEFAULT_LOG_REVSET, &[], false)
+        .map(drop)
+}
+
+/// Text, hints and fault of a config error, whichever step of the graph's load raised it.
+fn config_error(err: &RevsetError) -> Option<(&str, &[String], Option<&ConfigFault>)> {
+    match err {
+        RevsetError::Config(ConfigError::Load { reason, hints, fault })
+        | RevsetError::Precondition(PreconditionError::Config { reason, hints, fault }) => {
+            Some((reason, hints, fault.as_deref()))
+        }
+        _ => None,
+    }
+}
+
+/// A `revset-aliases` table with `aliases`.
+fn aliases(aliases: &[(&str, &str)]) -> String {
+    aliases
+        .iter()
+        .map(|(declaration, definition)| ["revset-aliases.'", declaration, "' = '", definition, "'\n"].concat())
+        .collect()
+}
+
+/// The aliases of the user's and of the repository's file, then the alias at fault and its scope.
+type AliasRow<'a> = (&'a [(&'a str, &'a str)], &'a [(&'a str, &'a str)], &'a str, ConfigScope);
+
+/// The graph refuses each row with jj's `text` and names the row's alias: with nothing to snapshot,
+/// with a search that needs the alias for its ids, and with a changed file.
+fn assert_the_graph_names(rows: &[AliasRow<'_>], text: &str) {
+    let mut wrong = Vec::new();
+    for (user, repository, alias, scope) in rows {
+        let mut fx = fx();
+        let repo_file = config_path(Some(&fx.root), ConfigScope::Repo)
+            .result
+            .expect("path")
+            .remove(0);
+        fs::write(&fx.user, aliases(user)).expect("user config");
+        fs::write(&repo_file, aliases(repository)).expect("repository config");
+        let named = ConfigFault {
+            setting: Some(format!("revset-aliases.{alias}")),
+            path: Some(if *scope == ConfigScope::User {
+                fx.user.clone()
+            } else {
+                repo_file
+            }),
+            scope: Some(*scope),
+            template: None,
+        };
+        let id_prefix = fx.at.0[..6].to_owned();
+        for (revset, dirty) in [
+            (DEFAULT_LOG_REVSET, false),
+            ("all()", false),
+            (&id_prefix, false),
+            (DEFAULT_LOG_REVSET, true),
+        ] {
+            if dirty {
+                fs::write(fx.root.join("a.txt"), "changed\n").expect("dirty");
+            }
+            let result = graph(&mut fx.repo, revset);
+            let found = result.as_ref().err().and_then(config_error);
+            if found != Some((text, &[], Some(&named))) {
+                wrong.push((user, repository, revset.to_owned(), dirty, result));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The text to repair is the one that holds the name, not the one that calls it: an argument is the
+/// caller's text, and a name that may be missing where it stands is not the fault.
+#[test]
+fn the_graph_names_the_alias_that_holds_a_missing_name() {
+    use ConfigScope::{Repo, User};
+    test_helpers::own_process!("the_graph_names_the_alias_that_holds_a_missing_name");
+    assert_the_graph_names(
+        &[
+            (
+                &[("immutable_heads()", "release()")],
+                &[("release()", "gone")],
+                "release()",
+                Repo,
+            ),
+            (
+                &[("immutable_heads()", "f(gone)")],
+                &[("f(x)", "x")],
+                "immutable_heads()",
+                User,
+            ),
+            (
+                &[("immutable_heads()", "present(gone) | bookmarks(gone) | release()")],
+                &[("release()", "gone")],
+                "release()",
+                Repo,
+            ),
+            (
+                &[
+                    ("immutable_heads()", "f( release )"),
+                    ("release", "heads(all() & gone)"),
+                ],
+                &[("f( x )", "g(x)"), ("g(y)", "y-")],
+                "release",
+                User,
+            ),
+            (
+                &[],
+                &[("builtin_immutable_heads()", "gone")],
+                "builtin_immutable_heads()",
+                Repo,
+            ),
+        ],
+        "Invalid `revset-aliases.immutable_heads()`: cannot resolve revset: Revision `gone` doesn't exist",
+    );
+}
+
+/// What fails on evaluation is named where the user hooked it into `immutable_heads()`.
+#[test]
+fn the_graph_names_an_immutable_heads_that_fails_on_evaluation() {
+    use ConfigScope::{Repo, User};
+    test_helpers::own_process!("the_graph_names_an_immutable_heads_that_fails_on_evaluation");
+    let fails = "exactly(none(), 1)";
+    assert_the_graph_names(
+        &[
+            (&[("immutable_heads()", fails)], &[], "immutable_heads()", User),
+            (
+                &[("immutable_heads()", "release()")],
+                &[("release()", fails)],
+                "immutable_heads()",
+                User,
+            ),
+            (&[], &[("trunk()", fails)], "trunk()", Repo),
+            (&[("release()", fails)], &[("trunk()", "release()")], "trunk()", Repo),
+            (
+                &[],
+                &[("builtin_immutable_heads()", fails)],
+                "builtin_immutable_heads()",
+                Repo,
+            ),
+        ],
+        "The revset has fewer than the expected 1 revisions (got 0)",
+    );
+}
+
+/// jj runs on without a `trunk()` that does not resolve, so there is nothing to lead to.
+#[test]
+fn the_graph_loads_with_a_trunk_that_does_not_resolve() {
+    test_helpers::own_process!("the_graph_loads_with_a_trunk_that_does_not_resolve");
+    let mut fx = fx();
+    fs::write(&fx.user, aliases(&[("trunk()", "gone")])).expect("user config");
+    for content in ["a\n", "changed\n"] {
+        fs::write(fx.root.join("a.txt"), content).expect("a file");
+        graph(&mut fx.repo, DEFAULT_LOG_REVSET).expect("the graph");
+        let warnings = fx.repo.take_warnings();
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.kind == WarningKind::TrunkAliasUnresolved),
+            "{warnings:?}"
+        );
+    }
+}
+
+/// With nothing to snapshot, what Git changed is what evaluates `immutable_heads()` first: a new
+/// branch, a branch that moved off a commit with descendants, and a HEAD without a commit. A second
+/// head makes the alias fail that held until the import.
+#[test]
+fn an_immutable_heads_that_fails_on_evaluation_is_named_at_the_git_imports_too() {
+    test_helpers::own_process!("an_immutable_heads_that_fails_on_evaluation_is_named_at_the_git_imports_too");
+    let fewer = "The revset has fewer than the expected 1 revisions (got 0)";
+    let more = "The revset has more than the expected 1 revisions";
+    let mut wrong = Vec::new();
+    for (change, heads, text) in [
+        ("new branch", "exactly(none(), 1)", fewer),
+        ("rewritten branch", "exactly(none(), 1)", fewer),
+        ("unborn HEAD", "exactly(none(), 1)", fewer),
+        ("second head", "exactly(visible_heads(), 1)", more),
+    ] {
+        let mut fx = fx_with(true);
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .args(["-c", "user.name=Git", "-c", "user.email=git@example.com"])
+                .args(args)
+                .current_dir(&fx.root)
+                .output()
+                .expect("git spawns");
+            assert!(output.status.success(), "{args:?}: {output:?}");
+            String::from_utf8(output.stdout).expect("utf-8").trim().to_owned()
+        };
+        let commit = fx.repo.get_change(&fx.at).expect("@").commit_id.0;
+        fx.repo
+            .bookmark_create(&["main".to_owned()], Some(&fx.at))
+            .expect("bookmark");
+        fx.repo
+            .new_change(std::slice::from_ref(&fx.at), &[], &[])
+            .expect("a child");
+        match change {
+            "new branch" => git(&["branch", "made-by-git", &commit]),
+            "rewritten branch" => git(&["update-ref", "-d", "refs/heads/main"]),
+            "unborn HEAD" => git(&["symbolic-ref", "HEAD", "refs/heads/unborn"]),
+            _ => {
+                let head = git(&[
+                    "commit-tree",
+                    "-p",
+                    &commit,
+                    "-m",
+                    "by git",
+                    &format!("{commit}^{{tree}}"),
+                ]);
+                git(&["branch", "made-by-git", &head])
+            }
+        };
+        fs::write(&fx.user, aliases(&[("immutable_heads()", heads)])).expect("user config");
+        let result = graph(&mut fx.repo, DEFAULT_LOG_REVSET);
+        let named = ConfigFault {
+            setting: Some("revset-aliases.immutable_heads()".to_owned()),
+            path: Some(fx.user.clone()),
+            scope: Some(ConfigScope::User),
+            template: None,
+        };
+        if !matches!(&result, Err(err @ RevsetError::Precondition(_))
+            if config_error(err) == Some((text, &[], Some(&named))))
+        {
+            wrong.push((change, result));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A commit that cannot be read is no fault of the config: a sound `immutable_heads()` that has to
+/// load it is not named, with nothing to snapshot as with a changed file.
+#[test]
+fn a_damaged_commit_is_not_blamed_on_immutable_heads() {
+    test_helpers::own_process!("a_damaged_commit_is_not_blamed_on_immutable_heads");
+    let mut fx = fx();
+    let lost = fx.repo.get_change(&fx.at).expect("@").commit_id.0;
+    fx.repo
+        .new_change(std::slice::from_ref(&fx.at), &[], &[])
+        .expect("a child");
+    let objects = fx
+        .root
+        .join(".jj")
+        .join("repo")
+        .join("store")
+        .join("git")
+        .join("objects");
+    fs::remove_file(objects.join(&lost[..2]).join(&lost[2..])).expect("a loose object");
+    // `latest` loads each commit for its date.
+    fs::write(&fx.user, aliases(&[("immutable_heads()", "latest(all(), 1)")])).expect("user config");
+    // A fresh handle, without the commit in its cache.
+    let mut repo = Repo::open(&fx.root).expect("open");
+
+    let clean = graph(&mut repo, "all()");
+    assert!(matches!(clean, Err(RevsetError::JjLibError(_))), "{clean:?}");
+    fs::write(fx.root.join("a.txt"), "changed\n").expect("dirty");
+    let dirty = graph(&mut repo, "all()");
+    assert!(
+        matches!(dirty, Err(RevsetError::Precondition(PreconditionError::Backend(_)))),
+        "{dirty:?}"
+    );
+}
+
 /// What is wrong in the caller's own revsets stays their error, with a broken `immutable_heads()` as
-/// without one.
+/// without one, even when both fail with the same text.
 #[test]
 fn a_fault_in_the_search_is_not_blamed_on_a_broken_immutable_heads() {
     test_helpers::own_process!("a_fault_in_the_search_is_not_blamed_on_a_broken_immutable_heads");
@@ -467,10 +749,17 @@ fn a_fault_in_the_search_is_not_blamed_on_a_broken_immutable_heads() {
     let id_prefix = fx.at.0[..6].to_owned();
     let (missing, other) = (RevsetErrorKind::NoSuchRevision, RevsetErrorKind::Other);
     let (prio, short) = (DEFAULT_GRAPH_PRIORITIZE, DEFAULT_LOG_REVSET);
-    for toml in ["", "revset-aliases.'immutable_heads()' = 'nope'\n"] {
+    for toml in [
+        "",
+        "revset-aliases.'immutable_heads()' = 'nope'\n",
+        "revset-aliases.'immutable_heads()' = 'missing'\n",
+        "revset-aliases.'immutable_heads()' = 'exactly(none(), 1)'\n",
+    ] {
         fs::write(&fx.user, toml).expect("user config");
         for (revset, prioritize, short_prefixes, kind, symbol) in [
             ("missing", prio, short, missing, Some("missing")),
+            // Every name of this one resolves; it fails when jj evaluates it.
+            ("exactly(none(), 1)", prio, short, other, None),
             ("missing | mutable()", prio, short, missing, Some("missing")),
             ("all()", "missing", short, missing, Some("missing")),
             // The kind jj also gives a short-prefixes set that does not load.
@@ -491,7 +780,17 @@ fn a_fault_in_the_search_is_not_blamed_on_a_broken_immutable_heads() {
                 "{toml}{revset}: {err:?}"
             );
         }
-        // Every name of this one resolves; it fails when jj evaluates it.
+        let err = graph(&mut fx.repo, "exactly(none(), 1)").expect_err("no revision where one is expected");
+        assert!(
+            matches!(
+                &err,
+                RevsetError::ResolutionError { reason, detail }
+                    if reason == "The revset has fewer than the expected 1 revisions (got 0)"
+                        && detail.message == *reason
+            ),
+            "{toml}{err:?}"
+        );
+        // The search field shows only what is wrong in the search.
         let err = fx
             .repo
             .graph_topology("all()", "exactly(none(), 1)", short, &[], false)
@@ -504,7 +803,8 @@ fn a_fault_in_the_search_is_not_blamed_on_a_broken_immutable_heads() {
 }
 
 /// The scope is the one whose Config file page opens the file. No page opens a second user file, a
-/// `conf.d` file behind the main one, or the workspace's file.
+/// `conf.d` file behind the main one, or the workspace's file. A file that is no valid TOML sets
+/// nothing, so the file alone is the fault.
 #[test]
 fn the_fault_has_a_scope_only_for_a_file_the_app_edits() {
     test_helpers::own_process!("the_fault_has_a_scope_only_for_a_file_the_app_edits");
@@ -514,6 +814,22 @@ fn the_fault_has_a_scope_only_for_a_file_the_app_edits() {
         fs::write(path, "templates.commit_summary = 'self.id('\n").expect("break");
         let found = fault(&mut fx.repo, &fx.at);
         assert_eq!((found.path.as_deref(), found.scope), (Some(path), scope));
+
+        fs::write(path, "[user\n").expect("break");
+        let err = graph(&mut fx.repo, DEFAULT_LOG_REVSET).expect_err("no TOML");
+        let (reason, hints, fault) = config_error(&err).expect("a config error");
+        assert!(
+            reason.starts_with("Configuration cannot be parsed as TOML document\nCaused by: TOML parse error"),
+            "{reason}"
+        );
+        assert_eq!(hints, [format!("Check the config file: {}", path.display())]);
+        let file = ConfigFault {
+            setting: None,
+            path: Some(path.to_owned()),
+            scope,
+            template: None,
+        };
+        assert_eq!(fault, Some(&file));
         fs::write(path, was).expect("repair");
     };
 

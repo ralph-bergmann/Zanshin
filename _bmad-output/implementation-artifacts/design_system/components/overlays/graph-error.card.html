@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1080x1000" name="The graph could not be loaded" subtitle="A card over the dimmed graph: what is broken, where, and the way to repair it. A broken template, another setting, any other failure" -->
+<!-- @dsCard group="Components" viewport="1080x1500" name="The graph could not be loaded" subtitle="A card over the dimmed graph: what is broken, where, and the way to repair it. A broken template, another setting, a broken file, any other failure" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -19,6 +19,7 @@ body{margin:0;background:var(--canvas);min-height:100vh;color:var(--text);font-f
 .err-text code{font:var(--type-id);color:var(--text)}
 .err-box{display:flex;flex-direction:column;gap:6px;padding:9px 11px;border:1px solid var(--fl-border);border-radius:var(--radius-md);background:var(--canvas-base);font:var(--type-id);color:var(--text-muted);overflow-wrap:anywhere}
 .err-box .tpl{color:var(--text)}
+.err-box .lines{white-space:pre-wrap}
 .err-box mark{background:none;color:var(--error);text-decoration:underline wavy var(--error);text-decoration-skip-ink:none;text-underline-offset:3px}
 .err-path{font:var(--type-id);color:var(--text-dim);overflow-wrap:anywhere}
 .err-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:6px}
@@ -70,6 +71,12 @@ body{margin:0;background:var(--canvas);min-height:100vh;color:var(--text);font-f
       <Stage name="Another setting" note="the general title; the setting, its file and the way there" theme="night">
         <ErrorCard title="The graph could not be loaded" open path="/Users/ralph/.config/jj/config.toml" text={<>jj can't use the setting <code>revsets.log</code>.</>}>
           <div>Invalid type or value for revsets.log<br/>invalid type: integer `3`, expected a string</div>
+        </ErrorCard>
+      </Stage>
+      <Stage name="A broken file" note="a config file that is no TOML sets nothing: the file alone is named" theme="night">
+        <ErrorCard title="A jj config file is broken" open path="/Users/ralph/.config/jj/config.toml" text="jj can't read this file, so it refuses every command in this repository. Your changes are safe.">
+          <div className="lines">{"Configuration cannot be parsed as TOML document\nCaused by: TOML parse error at line 1, column 6\n  |\n1 | [user\n  |      ^\nunclosed table, expected `]`\n"}</div>
+          <div>Check the config file: /Users/ralph/.config/jj/config.toml</div>
         </ErrorCard>
       </Stage>
       <Stage name="Any other failure" note="jj's message and Retry alone; so too for a file Zanshin does not edit: no Open config file" theme="night">

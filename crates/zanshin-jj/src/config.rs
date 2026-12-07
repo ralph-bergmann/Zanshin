@@ -305,7 +305,7 @@ pub enum ConfigError {
         /// (a wrong-typed value, a TOML parse error, a failed migration, a non-table alias
         /// table — "Check the config file: <path>"); empty otherwise.
         hints: Vec<String>,
-        /// The setting at fault, when one is known.
+        /// The setting or the file at fault, when one is known.
         fault: Option<Box<ConfigFault>>,
     },
 }
@@ -361,7 +361,7 @@ pub(crate) fn check_file_hint(source_path: Option<&Path>) -> Vec<String> {
 /// A load/parse failure as the CLI's `Config error:` text without the label ([`error_text`]):
 /// the path is in the parse error's hint or in a read error's "Cannot access <path>" cause. A
 /// parse error carries the CLI's hint naming the file it is in (for a directory layer, the file
-/// inside it); a read error none.
+/// inside it) and that file as its fault; a read error neither.
 fn file_error(err: &ConfigLoadError) -> ConfigError {
     let source_path = match err {
         ConfigLoadError::Parse { source_path, .. } => source_path.as_deref(),
@@ -370,7 +370,7 @@ fn file_error(err: &ConfigLoadError) -> ConfigError {
     ConfigError::Load {
         reason: error_text(err),
         hints: check_file_hint(source_path),
-        fault: None,
+        fault: source_path.map(|path| config_fault::of_file(path.to_owned())),
     }
 }
 
@@ -4017,11 +4017,12 @@ mod tests {
             .load_file(ConfigSource::Repo, &file)
             .expect_err("not TOML");
         let parse_fault = super::file_error(&parse);
-        let super::ConfigError::Load { reason, .. } = &parse_fault;
+        let super::ConfigError::Load { reason, fault, .. } = &parse_fault;
         assert!(
             reason.starts_with("Configuration cannot be parsed as TOML document\nCaused by: TOML parse error"),
             "the CLI's text, no path: {reason}"
         );
+        assert_eq!(fault.as_ref().and_then(|fault| fault.path.as_ref()), Some(&file));
         assert_eq!(
             hints(parse_fault),
             [format!("Check the config file: {}", file.display())]
@@ -4031,7 +4032,7 @@ mod tests {
             source: std::io::Error::other("x"),
         });
         let read_fault = super::file_error(&read);
-        let super::ConfigError::Load { reason, .. } = &read_fault;
+        let super::ConfigError::Load { reason, fault, .. } = &read_fault;
         assert_eq!(
             reason,
             &format!(
@@ -4039,6 +4040,7 @@ mod tests {
                 file.display()
             )
         );
+        assert_eq!(fault, &None, "what cannot be read is not known to be broken");
         assert!(hints(read_fault).is_empty());
 
         let load = WorkspaceLoadError::StoreLoadError(StoreLoadError::Backend(BackendLoadError(Box::new(wrong_type(

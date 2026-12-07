@@ -236,6 +236,7 @@ pub(crate) fn add(
         &format!("create initial working-copy commit in workspace {}", name.as_symbol()),
         &FinishCtx {
             immutable: &new_env.immutable,
+            trace: None,
             colocated: new_colocated,
             _lock: &lock,
         },

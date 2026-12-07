@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 
-//! Which setting a config error is about, and which file sets it.
+//! Which setting a config error is about, and which file sets it. A file that is no valid TOML sets
+//! nothing, so there the file alone is named.
 //!
 //! jj's own messages often name neither: a template error shows only the template's text. The CLI
 //! user finds the setting with `jj config list`; a GUI has to lead there.
 //!
 //! A template or a revset can fail inside an alias that another file sets. The error chain says
 //! where: [`faulty_text`] follows it through the aliases and names the deepest text that the user
-//! set, because jj's defaults are not theirs to repair.
+//! set, because jj's defaults are not theirs to repair. An error after the parse has no such chain;
+//! [`crate::alias_trace`] finds the alias then.
 
 use std::error::Error;
 use std::path::PathBuf;
@@ -21,13 +23,14 @@ use crate::config::ConfigEnv;
 use crate::revset::{message_line, render_span};
 use crate::ConfigScope;
 
-/// The setting a config error is about.
+/// The setting or the file a config error is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigFault {
     /// The setting's dotted name as the file writes it: `templates.op_summary`, or
-    /// `template-aliases.f(x)`.
-    pub setting: String,
-    /// The file that sets it; `None` for a value that comes from no file.
+    /// `template-aliases.f(x)`. `None` when [`Self::path`] as a whole is at fault: it is no valid
+    /// TOML, so it sets nothing.
+    pub setting: Option<String>,
+    /// The file at fault; `None` for a value that comes from no file.
     pub path: Option<PathBuf>,
     /// The scope whose config file Zanshin opens for editing when it is [`Self::path`]: the user's
     /// or the repository's. `None` for every other file.
@@ -50,7 +53,7 @@ pub struct TemplateFault {
 }
 
 impl ConfigFault {
-    fn new(setting: String, path: Option<PathBuf>) -> Box<Self> {
+    fn new(setting: Option<String>, path: Option<PathBuf>) -> Box<Self> {
         let scope = path
             .as_deref()
             .and_then(|path| crate::config::edit_scope(&ConfigEnv::from_env(), path));
@@ -63,10 +66,17 @@ impl ConfigFault {
     }
 }
 
+/// The fault of a file that is no valid TOML.
+pub(crate) fn of_file(path: PathBuf) -> Box<ConfigFault> {
+    ConfigFault::new(None, Some(path))
+}
+
 /// The fault of a value with the wrong type.
 pub(crate) fn of_type(err: &ConfigGetError) -> Option<Box<ConfigFault>> {
     match err {
-        ConfigGetError::Type { name, source_path, .. } => Some(ConfigFault::new(name.clone(), source_path.clone())),
+        ConfigGetError::Type { name, source_path, .. } => {
+            Some(ConfigFault::new(Some(name.clone()), source_path.clone()))
+        }
         ConfigGetError::NotFound { .. } => None,
     }
 }
@@ -109,7 +119,7 @@ pub(crate) struct SettingText {
 impl SettingText {
     /// The fault that names this setting; `None` when jj's defaults set it.
     pub(crate) fn user_fault(self) -> Option<Box<ConfigFault>> {
-        self.by_user.then(|| ConfigFault::new(self.name, self.path))
+        self.by_user.then(|| ConfigFault::new(Some(self.name), self.path))
     }
 }
 
@@ -137,9 +147,9 @@ pub(crate) fn short_prefixes(config: &StackedConfig) -> SettingText {
     own
 }
 
-/// The effective definition of `immutable_heads()`.
-pub(crate) fn immutable_heads(config: &StackedConfig) -> SettingText {
-    alias::<RevsetParseError>(config, "immutable_heads()")
+/// The effective definition of the revset alias jj names `id` in its errors.
+pub(crate) fn revset_alias(config: &StackedConfig, id: &str) -> SettingText {
+    alias::<RevsetParseError>(config, id)
 }
 
 /// The effective definition of the alias jj names `id` in its errors.
@@ -376,10 +386,10 @@ mod tests {
                 .expect("set by the user")
                 .setting
         };
-        assert_eq!(name("revsets.log = '('\n"), "revsets.log");
+        assert_eq!(name("revsets.log = '('\n").as_deref(), Some("revsets.log"));
         assert_eq!(
-            name("[revsets]\nlog = '('\nshort-prefixes = '('\n"),
-            "revsets.short-prefixes"
+            name("[revsets]\nlog = '('\nshort-prefixes = '('\n").as_deref(),
+            Some("revsets.short-prefixes")
         );
     }
 }

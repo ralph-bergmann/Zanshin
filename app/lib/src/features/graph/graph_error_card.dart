@@ -9,8 +9,9 @@ import '../../l10n/strings.dart';
 /// Why the graph could not be loaded, as a card over the old graph (DS components/overlays/graph-error.card.html):
 /// glass like an island, at most 460 wide. A long message scrolls between the title and the buttons.
 ///
-/// A broken template in jj's config gets its own title and shows the template with the faulty part marked; every other
-/// failure shows jj's message, and the setting and its file when jj names them. [onOpenConfigFile] leads to that file.
+/// A broken template in jj's config gets its own title and shows the template with the faulty part marked. A config
+/// file that is no TOML gets its own title too. Every other failure shows jj's message, and the setting and its file
+/// when jj names them. [onOpenConfigFile] leads to that file.
 ///
 /// VoiceOver: a live region that says the title and the reason.
 // WHY: Flutter needs a State for the message's ScrollController.
@@ -27,7 +28,7 @@ class GraphErrorCard extends StatefulWidget {
   /// Loads the graph again.
   final VoidCallback onRetry;
 
-  /// Opens the file that sets the broken setting; null for a file Zanshin does not edit: no button.
+  /// Opens the broken file or the one that sets the broken setting; null for a file Zanshin does not edit: no button.
   final VoidCallback? onOpenConfigFile;
 
   @override
@@ -48,9 +49,13 @@ class _GraphErrorCardState extends State<GraphErrorCard> {
     final AppLocalizations strings = context.l10n;
     final ZanshinFfiException error = widget.error;
     final ConfigFault? fault = error.configFault;
-    final bool template = fault != null && _isTemplate(fault.setting);
-    final String title = template ? strings.graphSettingBroken : strings.graphLoadFailed;
-    final String reason = fault?.template?.reason ?? error.context ?? error.code;
+    final String title = switch (fault) {
+      null => strings.graphLoadFailed,
+      ConfigFault(setting: null) => strings.graphFileBroken,
+      ConfigFault(:final String setting) => _isTemplate(setting) ? strings.graphSettingBroken : strings.graphLoadFailed,
+    };
+    // jj's TOML message ends with a line break, which would show as an empty line.
+    final String reason = (fault?.template?.reason ?? error.context ?? error.code).trimRight();
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -74,7 +79,7 @@ class _GraphErrorCardState extends State<GraphErrorCard> {
                   label: title,
                   child: SingleChildScrollView(
                     controller: _scroll,
-                    child: _Details(error: error, reason: reason, template: template),
+                    child: _Details(error: error, reason: reason),
                   ),
                 ),
               ),
@@ -114,13 +119,12 @@ class _Title extends StatelessWidget {
   }
 }
 
-/// The sentence about the setting, the box with jj's words and the file's path.
+/// The sentence about the setting or the file, the box with jj's words and the file's path.
 class _Details extends StatelessWidget {
-  const _Details({required this.error, required this.reason, required this.template});
+  const _Details({required this.error, required this.reason});
 
   final ZanshinFfiException error;
   final String reason;
-  final bool template;
 
   @override
   Widget build(BuildContext context) {
@@ -134,15 +138,18 @@ class _Details extends StatelessWidget {
         if (fault != null)
           Text.rich(
             TextSpan(
-              children: slotSpans(
-                template ? strings.graphTemplateFault(slot(0)) : strings.graphSettingFault(slot(0)),
-                <InlineSpan>[
-                  TextSpan(
-                    text: fault.setting,
-                    style: ZsType.id.copyWith(color: colors.text),
-                  ),
-                ],
-              ),
+              children: switch (fault.setting) {
+                null => <InlineSpan>[TextSpan(text: strings.graphFileFault)],
+                final String setting => slotSpans(
+                  _isTemplate(setting) ? strings.graphTemplateFault(slot(0)) : strings.graphSettingFault(slot(0)),
+                  <InlineSpan>[
+                    TextSpan(
+                      text: setting,
+                      style: ZsType.id.copyWith(color: colors.text),
+                    ),
+                  ],
+                ),
+              },
             ),
             style: ZsType.body.copyWith(color: colors.textMuted),
           ),

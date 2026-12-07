@@ -800,6 +800,7 @@ fn import_head_into_destination(
     let lock = snapshot::lock_git_import_export(workspace, false).map_err(convert_failed)?;
     let ctx = mutate::FinishCtx {
         immutable: &env.immutable,
+        trace: None,
         colocated: false,
         _lock: &lock,
     };

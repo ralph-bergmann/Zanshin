@@ -44,6 +44,7 @@ use jj_lib::transaction::Transaction;
 use jj_lib::working_copy::LockedWorkingCopy;
 use jj_lib::workspace::{LockedWorkspace, Workspace};
 
+use crate::alias_trace::AliasTrace;
 use crate::commit::{advance_bookmarks, advance_bookmarks_matcher, advanceable_bookmarks};
 use crate::git::{map_export_err, project_failures};
 use crate::op_support::{
@@ -826,6 +827,9 @@ pub(crate) fn guard_rewritable(
 pub(crate) struct FinishCtx<'a> {
     /// `::(immutable_heads() | root())` as the effective config defines it.
     pub(crate) immutable: &'a Arc<UserRevsetExpression>,
+    /// Finds the alias at fault when that set fails on evaluation; `None` outside the pre-verb
+    /// snapshot, where the failure stays a [`MutateError::Backend`].
+    pub(crate) trace: Option<&'a AliasTrace>,
     /// Whether the working copy is shared with a Git work tree.
     pub(crate) colocated: bool,
     /// Proof that the Git import/export lock is held for the whole finish — never read, like the
@@ -902,18 +906,17 @@ pub(crate) fn export_refs_into(
 /// Whether `wc_commit` is inside the immutable set as `tx.repo()` sees it. An immutable set that
 /// does not RESOLVE counts as "not immutable": the CLI skips the step on that failure
 /// (`if let Ok(immutable_expr) = …`, `cli_util.rs:2371-2376`).
-fn wc_is_immutable(
-    tx: &Transaction,
-    immutable: &Arc<UserRevsetExpression>,
-    wc_commit: &Commit,
-) -> Result<bool, MutateError> {
-    let Ok(resolved) = resolve_immutable(tx.repo(), immutable) else {
+fn wc_is_immutable(tx: &Transaction, ctx: &FinishCtx<'_>, wc_commit: &Commit) -> Result<bool, MutateError> {
+    let Ok(resolved) = resolve_immutable(tx.repo(), ctx.immutable) else {
         return Ok(false);
     };
     let set = resolved
         .intersection(&RevsetExpression::commit(wc_commit.id().clone()))
         .evaluate(tx.repo())
-        .map_err(be)?;
+        .map_err(|e| match ctx.trace {
+            Some(trace) => MutateError::Precondition(trace.step_error(tx.repo(), flatten_chain(&e))),
+            None => be(e),
+        })?;
     Ok(!pollster::block_on(set.is_empty()).map_err(be)?)
 }
 
@@ -947,6 +950,7 @@ fn wc_is_immutable(
 /// - [`MutateError::Backend`] — a store read, the Git reset, the commit or the checkout failed
 ///   ("Failed to check out commit …"), or a conflicted path of the new `@` could not be read.
 /// - [`MutateError::NotAGitRepo`] — the colocated export found no Git backend.
+/// - [`MutateError::Precondition`] — with `ctx.trace`, the immutable set cannot be evaluated.
 pub(crate) fn finish_transaction(
     workspace: &mut Workspace,
     mut tx: Transaction,
@@ -967,7 +971,7 @@ pub(crate) fn finish_transaction(
 
     let mut facts = FinishFacts::default();
     let maybe_new_wc_commit = match maybe_new_wc_commit {
-        Some(wc_commit) if wc_is_immutable(&tx, ctx.immutable, &wc_commit)? => {
+        Some(wc_commit) if wc_is_immutable(&tx, ctx, &wc_commit)? => {
             let new_wc_commit = pollster::block_on(
                 tx.repo_mut()
                     .new_commit(vec![wc_commit.id().clone()], wc_commit.tree())
@@ -1092,6 +1096,7 @@ pub(crate) fn finish_verb(
         description,
         &FinishCtx {
             immutable: &ctx.immutable,
+            trace: None,
             colocated: ctx.colocated,
             _lock: &lock,
         },
@@ -2641,6 +2646,7 @@ mod tests {
         let tx = crate::op_support::start_repo_transaction(&head, &workspace_name);
         let ctx = super::FinishCtx {
             immutable: &immutable,
+            trace: None,
             colocated: false,
             _lock: &lock,
         };

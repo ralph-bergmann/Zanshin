@@ -27,6 +27,7 @@
 //! mechanically; `crates/zanshin-jj/tests/it/api_stability.rs` asserts the
 //! complete surface structurally.
 
+pub(crate) mod alias_trace;
 pub(crate) mod arrange;
 pub(crate) mod bookmark_ops;
 pub(crate) mod bookmarks;

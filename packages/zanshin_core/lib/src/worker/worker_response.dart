@@ -180,9 +180,10 @@ final class ZanshinFfiException implements Exception {
   /// and a `revsetCounts` entry's own error; `null` for every other error.
   final RevsetErrorDetail? revsetError;
 
-  /// The setting a `jj.config_error` is about and the file that sets it; `null`
-  /// for every other error, for a file that is no TOML, for a value of jj's own
-  /// defaults, and for an error that a verb raised after its start.
+  /// The setting a `jj.config_error` is about and the file that sets it, or the
+  /// file that is no TOML; `null` for every other error, for a file that cannot
+  /// be read, for a value of jj's own defaults, and for an error that a verb
+  /// raised after its start.
   final ConfigFault? configFault;
 
   @override

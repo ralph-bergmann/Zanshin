@@ -23,8 +23,8 @@ use jj_lib::repo::{ReadonlyRepo, Repo as _};
 use jj_lib::workspace::Workspace;
 use tempfile::TempDir;
 use zanshin_jj::{
-    Backend, ChangeId, PreconditionError, Repo, RevisionRef, StaleCause, StaleRecoveryOutcome, StatusError,
-    UntrackedPath, UntrackedReason, WarningKind,
+    Backend, ChangeId, MutateError, PreconditionError, Repo, RevisionRef, StaleCause, StaleRecoveryOutcome,
+    StatusError, UntrackedPath, UntrackedReason, WarningKind,
 };
 
 /// A fresh internal-git (NON-colocated) workspace whose legacy repo-level config is `config`.
@@ -618,6 +618,36 @@ fn a_working_copy_at_a_missing_operation_is_refused() {
     let err = repo.snapshot().expect_err("not found");
 
     assert_stale(&err, StaleCause::OperationNotFound);
+}
+
+/// An operation that exists but cannot be read is no missing one, so an ordinary verb does not call
+/// the working copy stale: `workspace update-stale` would not help.
+#[test]
+fn a_working_copy_at_an_unreadable_operation_is_a_backend_error() {
+    let fx = git_fx("");
+    let mut repo = Repo::open(&fx.root).expect("open");
+    let unreadable = JjOperationId::new(vec![0xab; 64]);
+    let operations = fx.root.join(".jj").join("repo").join("op_store").join("operations");
+    fs::write(operations.join(unreadable.hex()), "no operation").expect("write");
+    {
+        let (mut workspace, _repo) = load(&fx.root);
+        let locked = pollster::block_on(workspace.start_working_copy_mutation()).expect("lock");
+        pollster::block_on(locked.finish(unreadable.clone())).expect("finish");
+    }
+    let before = raw_ops(&fx.root).len();
+
+    let err = repo
+        .bookmark_create(&["b".to_owned()], None)
+        .expect_err("unreadable operation");
+
+    assert!(
+        matches!(
+            &err,
+            MutateError::Precondition(PreconditionError::Backend(reason)) if reason.contains(&unreadable.hex())
+        ),
+        "{err:?}"
+    );
+    assert_eq!(raw_ops(&fx.root).len(), before, "nothing is written");
 }
 
 /// Story 9.23: the pre-verb snapshot loads the head the CLI's way (`resolve_operation`,

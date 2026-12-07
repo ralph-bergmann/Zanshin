@@ -754,13 +754,25 @@ abstract class AppLocalizations {
   /// **'jj can\'t read {setting}, so it refuses every command in this repository. Your changes are safe.'**
   String graphTemplateFault(String setting);
 
+  /// Title of the error card when jj cannot read one of its config files; jj and config are jj's terms.
+  ///
+  /// In en, this message translates to:
+  /// **'A jj config file is broken'**
+  String get graphFileBroken;
+
+  /// Error card: what a broken config file means; the file's path stands below jj's message.
+  ///
+  /// In en, this message translates to:
+  /// **'jj can\'t read this file, so it refuses every command in this repository. Your changes are safe.'**
+  String get graphFileFault;
+
   /// Error card: the setting that made the graph's load fail; setting is the name of the jj setting.
   ///
   /// In en, this message translates to:
   /// **'jj can\'t use the setting {setting}.'**
   String graphSettingFault(String setting);
 
-  /// Error card's button: opens the jj config file that holds the broken setting, in Settings.
+  /// Error card's button: opens the broken jj config file, or the one that holds the broken setting, in Settings.
   ///
   /// In en, this message translates to:
   /// **'Open config file'**

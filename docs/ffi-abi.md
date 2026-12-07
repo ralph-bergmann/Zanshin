@@ -75,7 +75,7 @@ Warning { code: string; message: string; }
 **Error:** `ok = false`, `error.code` holds the dotted AR-P-4 code, `error.context`
 holds human-readable detail, `error.hints` the CLI's hint lines, `error.left_behind` what a
 failed init or conversion left on disk, `error.revset` a revset error's structured detail,
-`error.config_fault` the setting a config error is about. See `docs/rust-error-codes.md` for the full registry.
+`error.config_fault` the setting or the file a config error is about. See `docs/rust-error-codes.md` for the full registry.
 
 ### `FfiError.left_behind` — what a failed init or conversion left on disk (Stories 9.57, 9.58)
 
@@ -158,19 +158,22 @@ bytes. It is sourced from the FFI `CallReport.revset`, which `precondition_envel
 attaches the verb's report. On the Dart side the thrown `ZanshinFfiException.revsetError`
 (`RevsetErrorDetail?`, `null` when absent) carries it; a counts entry's own exception does too.
 
-### `FfiError.config_fault` — the setting a config error is about
+### `FfiError.config_fault` — the setting or the file a config error is about
 
 jj's text for a broken template names neither the setting nor its file. A `jj.config_error` from a
 call's start (the pre-verb step every workspace call shares), and any from `zanshin_graph_topology`,
 `zanshin_log_defaults`, `zanshin_bookmarks`, `zanshin_tags`, `zanshin_revset_counts` or
 `zanshin_find_changes`, therefore carries a `ConfigFault` beside its verbatim `context` and `hints`,
-when it is about one setting. An error that another verb raises after its start has only `context`
-and `hints`.
+when it is about one setting or one file. An error that another verb raises after its start has only
+`context` and `hints`.
 
 - `setting` — the dotted name as the file writes it: `templates.op_summary`, `revsets.log`, or
   `template-aliases.<declaration>`. For a fault inside an alias it is the deepest text that the user
-  set: a user's template that calls a built-in alias wrongly is named, not the alias.
-- `path` — the file that sets it; ABSENT for a value that comes from no file.
+  set: a user's template that calls a built-in alias wrongly is named, not the alias. The same holds
+  for a name that does not resolve in an alias below `immutable_heads()`. An `immutable_heads()` that
+  jj cannot evaluate has no faulty word, so there it is the outermost alias that the user set. ABSENT
+  when the file itself is at fault: it is no valid TOML, so it sets nothing.
+- `path` — the file that sets it, or the broken file; ABSENT for a value that comes from no file.
 - `scope` — `User` or `Repo` when `path` is the file `zanshin_config_file_read` opens for that scope,
   so the app can edit it. `Unspecified` for every other file (`conf.d`, the system's, the
   workspace's, a second `JJ_CONFIG` file).
@@ -178,9 +181,9 @@ and `hints`.
   position without a width is widened to one visible character.
 - `reason` — jj's reason for a template in one sentence, without its text or a position.
 
-The last four are ABSENT for a setting that is no template, or no string. The table is **absent** on
-every other error, for a fault in no single setting (a file that is no TOML) and for a value of jj's own
-defaults, so those errors and `PANIC_FALLBACK_ENVELOPE` keep their bytes. On the Dart side the thrown
+The last four are ABSENT for a file, and for a setting that is no template, or no string. The table is
+**absent** on every other error, for a fault in no single setting or file (a file that cannot be read)
+and for a value of jj's own defaults, so those errors and `PANIC_FALLBACK_ENVELOPE` keep their bytes. On the Dart side the thrown
 `ZanshinFfiException.configFault` (`ConfigFault?`, `null` when absent) carries it, the template's
 fields as `ConfigFault.template`.
 
@@ -1336,7 +1339,8 @@ request is read BEFORE the handle is borrowed). Every argument is a caller pass-
   `prioritize` and every anchor — one id-prefix context per call, as the CLI's
   `default_symbol_resolver` — so a short id prefix unique within it resolves; a set that fails
   to load then refuses an id-prefix-shaped symbol with `jj.revset_resolution_error`, or with
-  `jj.config_error` when an `immutable_heads()` that does not resolve is the cause.)*
+  `jj.config_error` when an `immutable_heads()` that does not resolve or cannot be evaluated is
+  the cause.)*
 - `anchors` — an ordered list of revsets, each intersected with `revset` and evaluated
   once; the layout's priority rule reads the node indices each selects. An ABSENT vector is
   the empty list. The editable pre-fill is the Dart constant `defaultGraphAnchors`
