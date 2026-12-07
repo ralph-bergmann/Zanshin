@@ -491,6 +491,15 @@ fn a_fault_in_the_search_is_not_blamed_on_a_broken_immutable_heads() {
                 "{toml}{revset}: {err:?}"
             );
         }
+        // Every name of this one resolves; it fails when jj evaluates it.
+        let err = fx
+            .repo
+            .graph_topology("all()", "exactly(none(), 1)", short, &[], false)
+            .expect_err("no revision where one is expected");
+        assert!(
+            matches!(&err, RevsetError::JjLibError(reason) if reason.contains("fewer than the expected 1 revisions")),
+            "{toml}{err:?}"
+        );
     }
 }
 

@@ -1801,16 +1801,30 @@ mod tests {
             [Some("self"), Some(".nope"), Some("()"), Some("why")]
         );
 
-        let buf = written(zanshin_jj::ConfigFault {
-            setting: "s".to_owned(),
-            path: None,
-            scope: None,
-            template: None,
-        });
-        let env = verified_envelope(&buf);
-        let fault = env.error().and_then(|e| e.config_fault()).expect("a fault");
-        assert_eq!((fault.path(), fault.scope()), (None, fbs::ConfigScope::Unspecified));
-        assert_eq!((fault.text_before(), fault.reason()), (None, None));
+        for (scope, wire) in [
+            (None, fbs::ConfigScope::Unspecified),
+            (Some(zanshin_jj::ConfigScope::User), fbs::ConfigScope::User),
+            (Some(zanshin_jj::ConfigScope::Workspace), fbs::ConfigScope::Workspace),
+        ] {
+            let buf = written(zanshin_jj::ConfigFault {
+                setting: "s".to_owned(),
+                path: None,
+                scope,
+                template: None,
+            });
+            let env = verified_envelope(&buf);
+            let fault = env.error().and_then(|e| e.config_fault()).expect("a fault");
+            assert_eq!((fault.path(), fault.scope()), (None, wire));
+            assert_eq!(
+                [
+                    fault.text_before(),
+                    fault.text_faulty(),
+                    fault.text_after(),
+                    fault.reason()
+                ],
+                [None; 4]
+            );
+        }
     }
 
     #[test]

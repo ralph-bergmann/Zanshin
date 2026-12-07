@@ -314,6 +314,53 @@ fn a_working_copy_at_a_lost_operation_gets_a_recovery_commit() {
     assert_eq!(fs::read_to_string(fx.root.join("f.txt")).expect("kept"), "edited");
 }
 
+/// An operation that exists but cannot be read is not a lost one: the update refuses and makes no
+/// recovery commit. The broken template shows where it refuses: before the template check, which
+/// reads the repository at that operation.
+#[test]
+fn a_working_copy_at_an_unreadable_operation_is_refused() {
+    let (fx, mut repo) = two_workspaces(false, "");
+    fs::write(
+        fx.root.join(".jj").join("repo").join("config.toml"),
+        "templates.op_summary = 'self.id('\n",
+    )
+    .expect("repo config");
+    let err = repo.workspace_update_stale().expect_err("broken template");
+    assert!(
+        matches!(
+            &err,
+            MutateError::Precondition(PreconditionError::Config { fault: Some(fault), .. })
+                if fault.setting == "templates.op_summary"
+        ),
+        "{err:?}"
+    );
+    let unreadable = JjOperationId::new(vec![0xab; 64]);
+    let operations = fx.root.join(".jj").join("repo").join("op_store").join("operations");
+    fs::write(operations.join(unreadable.hex()), "no operation").expect("write");
+    {
+        let (mut workspace, _repo) = load(&fx.root);
+        let locked = pollster::block_on(workspace.start_working_copy_mutation()).expect("lock");
+        pollster::block_on(locked.finish(unreadable.clone())).expect("finish");
+    }
+    let head = head_op(&fx.root);
+
+    let err = repo.workspace_update_stale().expect_err("unreadable operation");
+
+    assert!(
+        matches!(
+            &err,
+            MutateError::Precondition(PreconditionError::Backend(reason)) if reason.contains(&unreadable.hex())
+        ),
+        "{err:?}"
+    );
+    assert_eq!(head_op(&fx.root), head, "nothing is written");
+    assert_eq!(
+        wc_op(&fx.root),
+        unreadable.hex(),
+        "the working copy keeps its operation"
+    );
+}
+
 #[test]
 fn a_colocated_recovery_resets_git_head_before_the_checkout() {
     let (fx, mut repo) = two_workspaces(true, "");
