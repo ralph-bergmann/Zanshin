@@ -916,6 +916,30 @@ fn a_row_and_the_sign_plan_carry_the_offset_of_a_divergent_commit() {
     assert_eq!((to_sign[0].change_prefix_len, to_sign[0].change_offset), look);
 }
 
+/// A pushed commit rewritten since: the row moves the bookmark off a hidden commit, whose `/n` tells
+/// it from the visible one of the same change.
+#[test]
+fn a_row_carries_the_offset_of_the_hidden_commit_it_moves_off() {
+    let mut w = world();
+    let pushed = w.hex("main@origin");
+    let rewritten = test_helpers::describe_commit(&w.root, &pushed, "reworded");
+    w.reopen();
+    let plan = w
+        .push(&GitPushArgs {
+            bookmarks: vec!["main".to_owned()],
+            dry_run: true,
+            ..Default::default()
+        })
+        .expect("plans");
+    let row = &plan.remotes[0].refs[0];
+    assert_eq!(
+        (row.before.as_deref(), row.after.as_deref()),
+        (Some(pushed.as_str()), Some(rewritten.as_str()))
+    );
+    assert_eq!(row.before_change_id, row.after_change_id);
+    assert_eq!((row.before_change_offset, row.after_change_offset), (Some(1), None));
+}
+
 /// A `--named` revision resolving to several commits: `resolve_single_rev`'s refusal with its
 /// summary hint (`revset_util.rs:303-331` @ v0.46.0), one line per commit.
 #[test]

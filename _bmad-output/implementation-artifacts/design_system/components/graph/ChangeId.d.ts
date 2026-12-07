@@ -5,7 +5,7 @@ export interface ChangeIdProps {
   id: string;
   /** characters shown, default 5 (8 in detailed cards, menus, toasts, search rows) */
   length?: number;
-  /** characters set bold, default 2; a search row bolds what was typed (e.g. 4 for "plkm") */
+  /** length of the unique prefix, set bold, default 2; in a search row too, whatever was typed; 0 when it is unknown */
   prefix?: number;
   /** jj's `/n` of a divergent or hidden change (0 is its newest commit), bold like the prefix; omit it for any other change */
   offset?: number;

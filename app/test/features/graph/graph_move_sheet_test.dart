@@ -109,6 +109,7 @@ void main() {
       String target = _z,
       GraphUnsignedRead? unsigned,
       GraphLayout? layout,
+      ZsChangeId? id,
     }) async {
       confirmed = <GraphAction>[];
       cancelled = 0;
@@ -124,7 +125,7 @@ void main() {
                   tag: tag,
                   anchor: (card: const Rect.fromLTWH(40, 100, 300, 80), chip: const Rect.fromLTWH(300, 90, 20, 20)),
                   targetKey: target,
-                  id: ZsChangeId(target, prefix: 2),
+                  id: id ?? ZsChangeId(target, prefix: 2),
                   layout: layout ?? _layout,
                   drops: drops,
                   read: read,
@@ -226,6 +227,30 @@ void main() {
         contains('now on *ww*wwwwww*/3*'),
         reason: "outside the layout the row's own fields name its commit",
       );
+    });
+
+    testWidgets('on a divergent card the command names its change id with /n, and Move runs on its commit', (
+      tester,
+    ) async {
+      const key = '0123456789abcdef0123456789abcdef01234567';
+      final GraphLayout divergent = handLayout(
+        <(String, int, int)>[(key, 1, 0), (_y, 0, 0)],
+        edges: const <(int, int)>[(0, 1)],
+        changeIds: const <String>[_w, _y],
+        flags: const <int>[RecordedGraphLayout.flagDivergent, 0],
+        offsets: const <int?>[1, null],
+      );
+      await pump(
+        tester,
+        target: key,
+        id: const ZsChangeId(_w, prefix: 2, offset: 1),
+        layout: divergent,
+        read: () async => <Bookmark>[localRow('main', _y)],
+      );
+      expect(text(tester, 'move-sheet-command'), 'jj bookmark move main --to wwwwwwww/1');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(confirmed.single, isA<GraphBookmarkMove>().having((a) => a.to, 'to', key));
     });
 
     testWidgets('on a divergent @ (its card keyed by its commit id) Move runs `--to @`', (tester) async {

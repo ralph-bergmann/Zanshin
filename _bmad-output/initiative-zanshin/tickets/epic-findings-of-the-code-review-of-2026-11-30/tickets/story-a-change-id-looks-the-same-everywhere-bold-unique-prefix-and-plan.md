@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-a-change-id-looks-the-same-everywhere-bold-unique-prefix-and.md
@@ -214,6 +214,67 @@ Short forms: JJ = `crates/zanshin-jj/src`, FFI = `crates/zanshin-ffi/src`, CORE 
     - `[low]` `[defer]` DS ghost, peek card and stack card cut ids themselves, `ChangeCard` passes no offset — existed before the story; see `deferred`
     - `[low]` `[patch]` The DS `ChangeId` comment still says that search rows bold the typed prefix — corrected in the component and the bundle
 
+### 2026-12-07 — Review pass (follow-up)
+- verdicts: 52 findings — high 0, medium 11, low 30, false 11, maybe-false 0
+- findings:
+  - Blind Hunter
+    - `[false]` `[reject]` The inspector header sets the commit id's prefix at 600 beside the change id's 700 — the story forbids changing how commit ids look
+    - `[false]` `[reject]` The header reads its two ids out differently — carried: the story forbids changing how commit ids read
+    - `[false]` `[reject]` The bookmark list's bold parts are `textMuted`, not `--text` — the story fixes the weight, not the colour; that line was `textMuted` before, and cards have their own colour too
+    - `[false]` `[reject]` A verb waits for the name read without a time limit — carried: measured, 62 ms with 10 002 commits
+    - `[false]` `[reject]` An unexpected error in the name read discards the success — carried: only the two caught types can come out of it
+    - `[low]` `[reject]` A change id that became divergent gets one of several names — carried: only when it became divergent since
+    - `[low]` `[reject]` `graphKeysLookup` may cut its answer at four commits per key — needs more than four visible commits of each change on average
+    - `[low]` `[reject]` Abandoning both commits of a divergent change plus a hidden one jj skips loses the prefix and `/n` in the toast — rare, and the fix adds a branch
+    - `[low]` `[reject]` A bad `revsets.short-prefixes` is swallowed in more reads — the graph already warns about it, and the lengths are the CLI's fallback, which the parity test now compares
+    - `[false]` `[reject]` The prefix index can fail a whole read — only a failing index or store does that; a set that does not resolve falls back
+    - `[low]` `[reject]` `since` does not follow operations without recorded predecessors — needs an old jj's operation between the layout and the verb
+    - `[low]` `[patch]` The DS contradicts itself about search rows — `ChangeId.d.ts`, `ChangeId.prompt.md` and the ui kit's `search.jsx` (with its part of the bundle) now set the unique prefix bold, whatever was typed
+    - `[low]` `[defer]` DS `ChangeCard`, menu and Push dialog pass no offset — carried: see `deferred`
+    - `[low]` `[reject]` U+E000 in a subject is taken for a slot — carried: no one types it
+    - `[medium]` `[patch]` A Recent row that jj finds late moves the rows below it under the keyboard row, so ↩ goes to another change — the keyboard row now stays on its entry
+  - Edge Case Hunter
+    - `[medium]` `[patch]` Go-to of a hidden commit whose change sits in a folded stack of `all()` lands nowhere — the request kept only the commit id's stack open; it now keeps the change id's open too
+    - `[low]` `[reject]` After a Redo the toast and the menu show the `/n` of a commit hidden again — decided in the Design Notes: resolved at the new operation, as `jj log` prints it there
+    - `[medium]` `[patch]` The Recent lookup answers after the keyboard row moved — as Blind Hunter's last
+    - `[low]` `[reject]` Go-to where `all()` has neither key selects nothing — as before the story; the fix adds another request
+    - `[low]` `[reject]` Settings loses its heads line when a config read fails — carried: unlikely, and the fix adds guards
+    - `[low]` `[reject]` The check misses a cut through a variable (`chars.take(8)`) — carried: documented in the test
+    - `[false]` `[reject]` An undo timeline row shows the raw command — `jj op log` prints the recorded arguments as they are
+  - Verification Gap
+    - `[low]` `[patch]` The commit id's prefix in the inspector header is untested — tests with a prefix of 3 and of 10 added
+    - `[low]` `[patch]` The new change in the toast of a split is untested — toast test added
+    - `[medium]` `[patch]` No test asks `since` about a commit squashed into another change — `since_answers_a_commit_squashed_into_another_change_as_itself` added
+    - `[low]` `[patch]` No test shows Recent with a full change id beyond the view — widget test added
+    - `[medium]` `[patch]` No test drags a divergent or hidden card — widget test added: the command shows `/n`, the verb gets the commit id
+  - Intent Alignment
+    - `[medium]` `[patch]` "As `jj log` prints" is compared with Zanshin's own topology, not with the CLI — true, and the first pass was wrong to reject it: the goldens of `graph.rs` have no `/n` and do not react to a prefix of at most 8. The parity oracle now compares changes, parents, topology rows, search hits, bookmarks and tags with the pinned CLI (`zanshin-parity`, `change_id_look.rs`), with the default, a custom and an unresolvable `revsets.short-prefixes`. No difference found
+    - `[low]` `[patch]` The inspector's commands are untested for a divergent change — widget test added
+    - `[medium]` `[patch]` The drag source is untested — as Verification Gap's last
+    - `[low]` `[patch]` `ChangeId.d.ts` says that a search row bolds what was typed — as Blind Hunter's
+    - `[false]` `[reject]` The card menu's verbs are tested through `onSelected`, not a click — that callback is what a click calls, and the menu's own tests click
+    - `[low]` `[reject]` The check works on text patterns — carried: documented in the test
+    - `[false]` `[reject]` A verb on the working copy shows `@`, not its change id — the command that runs says `@`
+    - `[false]` `[reject]` Commands carry no bold — carried: plain text in every place (Design Notes)
+    - `[false]` `[reject]` A commit id jj does not find stays 12 digits — decided in the Design Notes
+  - Witness audit (this run's request: 78 entries read against their tests; 72 can fail on the change they are listed for)
+    - `[medium]` `[patch]` `a_change_and_its_parents_…` cannot fail on a parent's `/n`: no parent in it has one — parity test and a core test with a divergent parent added
+    - `[medium]` `[patch]` `bookmark_and_tag_rows_…` cannot fail on the look of a remote row — parity test and a core test with a rewritten remote bookmark added
+    - `[medium]` `[patch]` `a_row_and_the_sign_plan_…` cannot fail on the `/n` of the commit a push moves off — `push::a_row_carries_the_offset_of_the_hidden_commit_it_moves_off` added
+    - `[low]` `[patch]` No entry for the prefix lengths within a custom or unresolvable `revsets.short-prefixes` — the two parity tests
+    - `[low]` `[patch]` No entry for the short-prefixes of the name read — the stand-in records them, the toast test asserts them
+    - `[low]` `[patch]` No entry for an absorb source that jj rewrote — toast test added
+    - `[low]` `[patch]` No entry for the new change of a split — as Verification Gap's second
+    - `[low]` `[patch]` No entry for the menu's Redo, and Undo after a Redo, of a commit the graph does not show — menu test added
+    - `[medium]` `[patch]` No entry for the drag source — as Verification Gap's last
+    - `[low]` `[patch]` No entry for the commands of the name popover and Move to… on a divergent card — widget tests added
+    - `[low]` `[patch]` No entry for the `/n` of a divergent head in Settings — the real-worker test now makes one
+    - `[low]` `[patch]` No entry for a full change id in Recent — as Verification Gap's fourth
+    - `[low]` `[patch]` No entry for "no `/n` in the bookmark list, no lookup" — model test added
+    - `[low]` `[patch]` No entry for a change id in an undone command, and for a project that closes during the operation view's name read — both tested now
+    - `[low]` `[reject]` Four small branches have no entry: the limit of the key lookup, the order of its keys, two commits of one change in one outcome, a bookmark's target that left the graph — each needs a state that everyday use hardly reaches
+    - `[low]` `[patch]` Six tests of the story are missing from "Witnesses" — each seen failing in this run and listed
+
 ## Auto Run Result
 
 Status: built
@@ -229,18 +290,25 @@ Status: built
 - `app/lib/src/features/{graph,bookmarks,sync,undo_timeline,settings,home}`, `app/lib/src/app/menu`: each place uses the renderer; `graph_menu_id.dart` is gone
 - `app/test/change_id_guard_test.dart`: the check; further tests, stand-ins and catalogue pages in `app/test` and `app/widgetbook`
 - `_bmad-output/implementation-artifacts/design_system`: `ChangeId` takes `offset`, the "Ids." rule, a Sync line for #44
+- Follow-up review: `graph_view_model.dart` and `graph_search_field.dart` (two fixes), `crates/zanshin-parity/tests/oracle/change_id_look.rs` (new: the looks against the pinned CLI), tests in `zanshin-jj`, `zanshin_core` and `app`, and the DS texts and ui kit about search rows
 
-**Review findings:** 38 from four lenses.
+**Review findings, follow-up pass:** 52 from four lenses and an audit of the "Witnesses" list.
+- Patched: 22 entries, none high, 8 medium and 14 low. Two are defects in the app, both medium: a go-to of a hidden commit landed nowhere when its change sat in a folded stack of `all()`, and a Recent row that arrived late moved the keyboard row to another entry. One corrects the design system's text about search rows. The other 19 add tests or "Witnesses" entries; three of them replace entries whose test could not fail on the change it was listed for (a parent's `/n`, the looks of remote bookmark and tag rows, the `/n` of the commit a push moves off).
+- Deferred: none new; one finding is already in `deferred`.
+- Rejected: 23. Each row of the triage log with `[reject]` gives its reason.
+
+**Review findings, first pass:** 38 from four lenses.
 - Patched: 13 entries, 7 of them medium and 6 low. Medium: go-to of a hidden commit, "divergent" on a hidden remote target, commit ids in Recent, the toast of an absorb that emptied its source, the old `/n` in the menu's Undo, and two missing tests (a divergent `@` run as `@`, a layout in flight during the name read). Low: the `@` key of an outcome, three missing tests, comments, the DS comment.
 - Deferred: 1, the design-system components that draw a change id without its real prefix and `/n`.
 - Rejected: 18. Each row of the triage log with `[reject]` gives its reason.
 
-**Follow-up review recommendation:** true. This first pass patched 7 medium entries. The unverified risk: the lookups and go-to rules that the patches added (Recent beyond the view, refs and hits on hidden commits, the count of visible commits in the bookmark list) are tested against stand-ins only, and no reviewer has read them.
+**Follow-up review recommendation:** false. The follow-up pass patched no high entry (8 medium, 14 low). The first pass had recommended it because no reviewer had read the lookups and go-to rules that its patches added; they have been read now, and both app defects of this pass were in them.
 
 **Verification:** the targeted checks under "Verification notes" passed. The full gate did not run, by the loop's gate rule.
 
 **Residual risks:**
 - The coverage ratchet has not measured the new Rust lines.
+- The go-to rules and the Recent lookup are tested against stand-ins only, the folded stack by the keys of the request.
 - The looks were checked only in images of the catalogue in Night. The Paper theme, the running catalogue and the DS card in a browser were not checked.
 
 ## Design Notes
@@ -370,6 +438,40 @@ Review patches (each change taken back for one run):
 - `push_sheet_test.dart`, `nothing to push names a divergent change with its /n, and the check of its row runs with the commit id`: expected `… push *xs*ytzwlp*/1* as a new one.`, actual without bold; with the check given the shown id: expected `{6f0da207…}`, actual `{xsytzwlp/1}`
 - `change_id_look::since_answers_the_prefix_of_the_later_operation`: left `1`, right `2`
 
+Follow-up review, the two fixes (test first):
+- `graph_view_model_test.dart`, `goToHidden keeps the stack open that holds the target under its other key`: expected `{cid, h}`, actual `{cid}`
+- `graph_search_field_test.dart`, `a Recent row that arrives late leaves the keyboard row on its entry`: expected `k2` selected, actual `k1`
+
+Follow-up review, tests for behaviour of the story that no test could fail on (each production line taken back for one run):
+- A parent's `/n` (`a_change_and_its_parents_…` stays green without it): `zanshin-parity`, `change_id_look::` all three tests, the parents' `/1` missing beside the CLI's; core `a divergent parent`: expected `(2, 1)`, actual `(2, null)`
+- The `/n` of a remote bookmark (`bookmark_and_tag_rows_…` stays green without it): parity, left `"on-divergent@origin": "2 xsytzwlp"`, right `"2 xsytzwlp/1"`; core `a remote bookmark whose commit was rewritten since, and the push that moves it`: expected `(2a2bc917…, 1)`, actual `(2a2bc917…, null)`
+- The `/n` of a remote tag: parity, left `"on-hidden@other": "1 mtvmklpo"`, right `"1 mtvmklpo/1"`
+- The `/n` of the commit a push moves off: `push::a_row_carries_the_offset_of_the_hidden_commit_it_moves_off`: left `(None, None)`, right `(Some(1), None)`; the core test above: expected `(2a2bc917…, 1, 1)`, actual `(2a2bc917…, 1, null)`
+- The prefix index: parity `prefixes_within_a_custom_short_prefixes_look_like_the_clis` (the set ignored): left `2 xsytzwlp/1`, right `1 xsytzwlp/1`; `prefixes_with_an_unresolvable_short_prefixes_look_like_the_clis` (no fallback): a panic on `NoSuchRevision { name: "missing" }`
+- `change_id_look::since_answers_a_commit_squashed_into_another_change_as_itself` (a commit of another change accepted): left `"7387630a…"`, right `"6f0da207…"`
+- `graph_inspector_test.dart`, `the header sets the unique prefix of 3 of the commit id off, …`: expected `cmm` in weight 600, actual `cmmmmmmm` without one; `… of 10 …`: expected `cmmmmmmmmm` in weight 600, actual without one
+- `graph_inspector_test.dart`, `the commands of a divergent change name it with /n, and run on its commit`: expected `jj edit vvvvvvvv/1`, actual `jj edit d0d0d0d0…`
+- `graph_toasts_test.dart`, `the change a split made, which no layout has yet`: expected `*tt*tttttt`, actual `tttttttt`
+- `graph_toasts_test.dart`, `an absorb's source that jj rewrote, with the /n it has now`: expected `*nnn*nnnnn*/0*`, actual `*nn*nnnnnn*/1*`
+- `graph_toasts_test.dart`, `a change id in an undone command names its change: no /n, …`: expected `Undid jj abandon vruxwmqvz`, actual `…/0`
+- `graph_toasts_test.dart`, `the offset the verb moved, …`, its short-prefixes: expected `S`, actual the empty string
+- `graph_search_field_test.dart`, `a Recent go-to of a change beyond the view shows its unique prefix once jj found it`: expected `*qqo*nrsvt`, actual `qqonrsvt`
+- `graph_drag_test.dart`, `a dragged card keyed by its commit id (vvvvvvvv/1) …` and `(hhhhhhhh/2) …`: no row `jj rebase -r vvvvvvvv/1 -o b`, no row `jj rebase -r hhhhhhhh/2 -o b`
+- `graph_card_menu_test.dart`, `a divergent card: Create bookmark here… shows its change id with /n and runs on its commit`: expected `… -r vvvvvvvv/1`, actual `… -r vvvvvvvv`
+- `graph_move_sheet_test.dart`, `on a divergent card the command names its change id with /n, …`: expected `… --to wwwwwwww/1`, actual `… --to wwwwwwww`
+- `app_menu_model_test.dart`, `Redo, and Undo after a Redo, name a commit the graph does not show by its change id and /n`: `Bad state: No element` (no item "Redo Abandon kmnvxoqp/1"), once without the outcome in Redo and once without it in the undone action
+- `repo_settings_reads_test.dart`, `revsetMembers maps …`, now with a divergent change: expected `{szkvnvuq/0, szkvnvuq/1}`, actual `{szkvnvuq}`
+- `list_model_test.dart`, `without a /n in the list nothing is asked about divergence`: expected no lookup, actual one
+- `operation_changes_model_test.dart`, `at the summaries and the files: …`, now with the name read closed too: an uncaught `RepoHandleClosedError`
+
+Follow-up review, tests of the story that this list lacked (production line taken back for one run):
+- `zs_change_id_test.dart`, `an unknown prefix makes nothing bold, /n included`: expected `xsytzwlp/1`, actual `xsytzwlp*/1*`
+- `zs_change_id_test.dart`, `a sentence that names the id shows it with its bold parts; …` (first instead of last match): expected `… named xsytzwlp/1 too, on *xs*ytzwlp*/1*.`, actual the first one bold
+- `immutable_heads_test.dart`, `heads: … two divergent commits stay two`: expected the labels `kxyzlmno/0` and `kxyzlmno/1`, actual without `/n`
+- `graph_toasts_test.dart`, ``a verb run as `@` from a divergent @ …``: expected `Created main on ovknlmro/1`, actual `Created main on ovknlmro`
+- `graph_card_menu_test.dart`, `a card keyed by its commit id shows its change id with /n in each command`: expected `jj new vvvvvvvv/1`, actual `jj new d0d0d0d0…`
+- `graph_drag_test.dart`, `a card dropped on a card keyed by its commit id …`: no row `jj rebase -s b -o vvvvvvvv/1`
+
 The check, `app/test/change_id_guard_test.dart`, `only ZsChangeId cuts a change id`, first run on the code before the app changes: 45 cuts named. Today's change id cutters among them: `bookmark_row_tile.dart:726`, `list_model.dart:396`, `list_rail_item.dart:222`, `graph_card.dart:326` and `:489`, `graph_gap_callout.dart:259` and `:303`, `graph_inspector.dart:2779`, `:3880` and `:4201`, `graph_menu_id.dart:28`, `graph_move_sheet.dart:624`, `graph_peek.dart:435`, `graph_search_field.dart:2259`, `graph_stack_popover.dart:455`, `graph_toasts.dart:710` and `:734`, `graph_view_model.dart:1527`, `settings_view_model.dart:857`, `push_sheet.dart:1515` and `:1519`, `operation_changes_model.dart:76`, `zs_drag_ghost.dart:401`. The rest cut commit ids, operation ids, paths and other text.
 
 **Checks**
@@ -392,4 +494,12 @@ The check, `app/test/change_id_guard_test.dart`, `only ZsChangeId cuts a change 
   - clippy for the three crates and `cargo fmt --all --check`: clean; `cargo make codegen`: only the reworded comment of `PushRef`
   - `flutter test` in `packages/zanshin_ui`: 587 passed; `cargo make --allow-private test-core`: 1258 passed
   - the three analyze steps: 0 findings (one in `graph_search_field.dart`, `prefer_typedefs_for_callbacks`, fixed); `dart format` in the three packages: clean after it reformatted 3 test files; `node --check` of the bundle: ok
+- After the follow-up review (production code changed only in `graph_search_field.dart` and `graph_view_model.dart`):
+  - `flutter test` in `app/`: 3536 passed, 44 skipped, because a plain run leaves the jj config unpinned; the 9 test files that need it, through `cargo make test-app`: 177 passed, none skipped
+  - `cargo test -p zanshin-parity --test oracle`: 643 passed
+  - `cargo test -p zanshin-jj --test it`, `change_id_look::` 9 and `push::` 53 passed
+  - `dart test test/worker/change_id_look_test.dart` in `packages/zanshin_core` (the one touched file): 7 passed; `zs_change_id_test.dart` in `packages/zanshin_ui`: 7 passed
+  - `cargo clippy -p zanshin-jj -p zanshin-parity --all-targets -- -D warnings`: one finding in the new parity file (`similar_names`), fixed, then clean; `cargo fmt --all --check`: clean after `cargo fmt --all` reformatted one new test
+  - `test-dart-analyze`, `test-core-analyze`: 0 findings each; `dart format --set-exit-if-changed` in `app`, `zanshin_core` and `zanshin_ui`: 0 changed
+  - `node --check` of `_ds_bundle.js`: ok
 - Not run: the parity oracle, because no jj verb changed, and the full gate with its coverage ratchet

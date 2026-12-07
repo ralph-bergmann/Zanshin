@@ -1004,6 +1004,51 @@ void main() {
       });
     }
 
+    for (final (String key, String short) in <(String, String)>[(_div, 'vvvvvvvv/1'), (_hid, 'hhhhhhhh/2')]) {
+      testWidgets('a dragged card keyed by its commit id ($short) runs on its full key; the command shows its change '
+          'id with /n', (tester) async {
+        useShellWindow(tester);
+        final source = ScriptedGraphSource(respond: (_) => _opLayout(<String>['a', 'b', 'c'], 'op1'));
+        final actions = _Actions();
+        // b descends from the dragged card, so jj refuses to take the descendants along.
+        final drops = _Drops()
+          ..answer = (_, _) => _changeRows(
+            _available,
+            except: <(DropVerb, int), ActionOutcome>{
+              (DropVerb.rebaseSource, 0): _refused(const ActionRefusal('jj.invalid_input', 'onto its descendant')),
+            },
+          );
+        final model = GraphViewModel()..init(source, actions: actions, drops: drops);
+        await tester.pumpWidget(shellHost(GraphView(model: model)));
+        await tester.pumpAndSettle();
+        final Offset from = _centre(tester, key);
+        final Offset to = _centre(tester, 'b');
+        final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+        await mouse.moveTo(Offset.lerp(from, to, .5)!);
+        await tester.pump();
+        await mouse.moveTo(to);
+        await tester.pump(graphDropDebounce);
+        await tester.pump(graphDropMenuDelay);
+        await tester.pump(const Duration(milliseconds: 300));
+        final Finder row = find.text('jj rebase -r $short -o b');
+        expect(row, findsWidgets);
+        await mouse.moveTo(tester.getCenter(row.last));
+        await tester.pump();
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(
+          actions.ran.single,
+          isA<GraphRebase>().having((r) => r.revisions, 'revisions', <String>[key]).having(
+            (r) => r.onto,
+            'onto',
+            <String>['b'],
+          ),
+        );
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      });
+    }
+
     testWidgets("a card drag holds the shell's item drag until the drag is over", (tester) async {
       useShellWindow(tester);
       final source = ScriptedGraphSource(respond: (_) => _opLayout(<String>['a', 'b', 'c'], 'op1'));

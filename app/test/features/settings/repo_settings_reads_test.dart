@@ -38,6 +38,16 @@ void main() {
       await repo.handle.describe(changeId: at, description: 'now');
       expect((await reads.revsetMembers(hidden)).single.changeId, ZsChangeId(at, prefix: 1, offset: 1));
 
+      final String described = (await repo.handle.show(revset: '@')).single.change.commitId;
+      // Editing the hidden commit makes it visible beside the described one: the change is divergent.
+      await repo.handle.edit(hidden);
+      expect(
+        <ZsChangeId>{
+          for (final commit in <String>[described, hidden]) (await reads.revsetMembers(commit)).single.changeId,
+        },
+        <ZsChangeId>{ZsChangeId(at, prefix: 1, offset: 0), ZsChangeId(at, prefix: 1, offset: 1)},
+      );
+
       final RevsetMember root = (await reads.revsetMembers('root()')).single;
       expect(root.isRoot, isTrue);
       expect(headLabels(<RevsetMember>[root]), <HeadLabel>[(name: 'root()', changeId: null)]);

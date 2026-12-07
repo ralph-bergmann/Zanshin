@@ -226,8 +226,9 @@ void main() {
       await at(tester, const <FoundChange>[moved]);
       await run(tester, const GraphRebase(source: <String>[_d], onto: <String>[_c]));
       expect(boldMarks(shown(tester)!.message), 'Moved *nnn*nnnnn*/0* onto *kx*qpsytn');
-      final ({String operationId, String expression, String? since}) read = source.finds.single;
+      final ({String operationId, String expression, String shortPrefixes, String? since}) read = source.finds.single;
       expect((read.operationId, read.since), (actions.head, 'before'));
+      expect(read.shortPrefixes, source.defaults.shortPrefixes, reason: "the graph's prefixes");
     });
 
     toastTest('a read jj refuses leaves the success, with what the layout knew', (tester) async {
@@ -281,6 +282,23 @@ void main() {
       actions.born = const <String>[inverse];
       await run(tester, const GraphRevert(_b));
       expect(boldMarks(shown(tester)!.message), 'Reverted *vruxwmqvz* — *tt*tttttt undoes it');
+    });
+
+    toastTest('the change a split made, which no layout has yet', (tester) async {
+      const rest = 'ttttttttzzkkkkkkkkkkkkkkkkkkkkkk';
+      await at(tester, const <FoundChange>[
+        FoundChange(commitId: 'ct', changeId: rest, commitPrefixLen: 1, changePrefixLen: 2),
+      ]);
+      actions.born = const <String>[rest];
+      await run(tester, const GraphSplit(_b, message: <String>['x'], paths: <String>['a.txt']));
+      expect(boldMarks(shown(tester)!.message), contains('*tt*tttttt'));
+    });
+
+    toastTest('an absorb\'s source that jj rewrote, with the /n it has now', (tester) async {
+      await at(tester, const <FoundChange>[moved]);
+      actions.absorbedInto = const <String>[_c];
+      await run(tester, const GraphAbsorb(_d));
+      expect(boldMarks(shown(tester)!.message), 'Absorbed *nnn*nnnnn*/0* into 1 change');
     });
 
     toastTest('an absorb\'s emptied source too, which jj\'s answer does not list as abandoned', (tester) async {
@@ -340,6 +358,16 @@ void main() {
       await tester.pump();
       expect(text(tester), 'Redid jj abandon nnnnnnnn/3');
       expect(source.finds.map((read) => read.since), <String?>[null, null]);
+    });
+
+    toastTest('a change id in an undone command names its change: no /n, also once it is divergent', (tester) async {
+      await at(tester, const <FoundChange>[
+        FoundChange(commitId: 'c$_b', changeId: _b, commitPrefixLen: 1, changePrefixLen: 9, changeOffset: 0),
+      ]);
+      await run(tester, const GraphAbandon(<String>[_b]));
+      await tester.runAsync(model.undoLast);
+      await tester.pump();
+      expect(text(tester), 'Undid jj abandon vruxwmqvz');
     });
   });
 

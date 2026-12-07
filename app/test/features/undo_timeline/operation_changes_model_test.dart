@@ -674,6 +674,7 @@ void main() {
     testWidgets('at the summaries and the files: no error text in place of the files', (tester) async {
       final FakeOperationChangesSource changes = rewriteSource()
         ..refuseShow = RepoHandleClosedError()
+        ..refuseNames = RepoHandleClosedError()
         ..refuseDiff = RepoHandleClosedError();
       await withView(tester, changes, () async {
         expect(find.text('Changed commits:'), findsOneWidget);

@@ -200,6 +200,7 @@ class _SearchFieldController extends ChangeNotifier {
   // What the open list shows: menu rows, or suggestion rows (with the Recent entries they stand for).
   var _menu = const <_MenuRow>[];
   var _rows = const <GraphSearchRow>[];
+  var _recents = const <GraphRecent>[];
 
   /// The suggestions the open list shows; null for Recent or no list.
   GraphSuggestions? suggestions;
@@ -423,7 +424,9 @@ class _SearchFieldController extends ChangeNotifier {
     if (_disposed) {
       return;
     }
-    final int keep = _list.active;
+    int keep = _list.active;
+    final GraphRecent? kept = keep < 0 ? null : _recents.elementAtOrNull(keep);
+    _recents = const <GraphRecent>[];
     var start = -1;
     var count = 0;
     ZsRowEnabled? enabled;
@@ -439,6 +442,10 @@ class _SearchFieldController extends ChangeNotifier {
         enabled = (i) => _menu[i] != _MenuRow.edit || _canEdit;
       case _Popup.suggestions:
         _fillSuggestions();
+        // A Recent row whose change jj found late moves the rows below it.
+        if (kept != null && suggestions == null) {
+          keep = _recents.indexOf(kept);
+        }
         count = _rows.length;
         enabled = (i) => _rows[i] is! GraphRefusalRow;
         start = _rows.indexWhere((r) => r is! GraphRefusalRow);
@@ -462,9 +469,12 @@ class _SearchFieldController extends ChangeNotifier {
       suggestions = null;
       _search.lookupRecent();
       final GraphSearchIndex index = _search.index(_scope, '');
-      _rows = <GraphSearchRow>[
-        for (final GraphRecent r in _search.recentFor(_scope)) ?_recentRow(index, r, _search),
+      final shown = <(GraphRecent, GraphSearchRow)>[
+        for (final GraphRecent r in _search.recentFor(_scope))
+          if (_recentRow(index, r, _search) case final GraphSearchRow row) (r, row),
       ];
+      _recents = <GraphRecent>[for (final (GraphRecent r, _) in shown) r];
+      _rows = <GraphSearchRow>[for (final (_, GraphSearchRow row) in shown) row];
     } else {
       _search.lookup(_scope, q);
       final GraphSearchFinds? finds = _search.finds(_scope, q);

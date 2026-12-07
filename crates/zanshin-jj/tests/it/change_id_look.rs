@@ -2,8 +2,9 @@
 
 //! Every reply that carries a change id also carries what `jj log` prints it with: the length of its
 //! shortest unique prefix, and the offset (`/n`) of a hidden or divergent commit. The expected values
-//! come from the topology, whose rows `graph.rs` compares with the CLI's, through the CLI's rule
-//! (`format_short_change_id_with_change_offset`, `cli/src/config/templates.toml` @ v0.48.0).
+//! come from the topology, through the CLI's rule (`format_short_change_id_with_change_offset`,
+//! `cli/src/config/templates.toml` @ v0.48.0); `crates/zanshin-parity/tests/oracle/change_id_look.rs`
+//! compares the topology and the replies with the CLI's own output.
 
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -226,6 +227,35 @@ fn since_follows_rewrites_of_every_operation_in_between() {
     };
     assert_eq!(of(&older), (second, Some(0)));
     assert_eq!(of(&newest), (twice, Some(1)));
+}
+
+/// jj records a squashed commit as a predecessor of the commit it went into. That one is of another
+/// change, so the squashed commit answers as itself, hidden.
+#[test]
+fn since_answers_a_commit_squashed_into_another_change_as_itself() {
+    let (fixture, mut repo, _) = open();
+    let [_, older] = divergent(&mut repo);
+    let into = changes(&mut repo, r#"description(exact:"Write notes")"#).remove(0);
+    let since = head(&fixture.path);
+    repo.squash(&zanshin_jj::SquashOptions {
+        from: vec![ChangeId(older.clone())],
+        into: Some(into.id.clone()),
+        use_destination_message: true,
+        ..Default::default()
+    })
+    .unwrap();
+    let at = head(&fixture.path);
+    let mut repo = Repo::open(&fixture.path).unwrap();
+
+    let found = find(&mut repo, (&at, &since), &format!("{older} | {}", into.commit_id.0));
+    let of = |id: &str| found.iter().find(|entry| entry.since_commit_id.0 == id).unwrap();
+    assert_eq!(of(&older).commit_id.0, older);
+    assert!(of(&older).change_offset.is_some(), "hidden: {found:?}");
+    assert_ne!(
+        of(&into.commit_id.0).commit_id,
+        into.commit_id,
+        "rewritten by the squash"
+    );
 }
 
 /// `short_prefixes` decides how long a unique prefix is. Only the expression reads the earlier

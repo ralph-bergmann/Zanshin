@@ -1237,6 +1237,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     keepOpenKeys: <String>{
       ?_selected,
       ?_explicit?.key,
+      ?_hiddenGoTo?.other,
       if (_gap case final gap?)
         for (final _HiddenParent p in gap.hidden) ...<String>[
           p.commit,

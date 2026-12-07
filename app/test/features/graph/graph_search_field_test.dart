@@ -1206,6 +1206,54 @@ void main() {
       },
     );
 
+    _testWidgets('a Recent go-to of a change beyond the view shows its unique prefix once jj found it', (tester) async {
+      const change = 'qqonrsvtpmwlqqonrsvtpmwlqqonrsvt';
+      final _Rig rig = await _start(tester, recent: <GraphRecent>[const GraphRecentGoTo(change)]);
+      rig.searchSource.find = (expression, limit) => FoundChanges(
+        entries: <FoundChange>[
+          if (expression.contains('change_id($change)'))
+            const FoundChange(commitId: 'c0ffee', changeId: change, commitPrefixLen: 2, changePrefixLen: 3),
+        ],
+        truncated: false,
+        warnings: const <ZanshinWarning>[],
+      );
+      await tester.tap(_field());
+      await tester.pump();
+      await tester.pump(_pause);
+      await tester.pump();
+      expect(paintedMarks(tester, of: id('graph-search-row-0')), contains('*qqo*nrsvt'));
+    });
+
+    _testWidgets('a Recent row that arrives late leaves the keyboard row on its entry', (tester) async {
+      const commit = '6f0da20758eb351bc9bc22c5fd04eb23042f0595';
+      final _Rig rig = await _start(
+        tester,
+        recent: <GraphRecent>[const GraphRecentGoTo(commit), const GraphRecentGoTo('k1'), const GraphRecentGoTo('k2')],
+      );
+      rig.searchSource.find = (expression, limit) => const FoundChanges(
+        entries: <FoundChange>[
+          FoundChange(
+            commitId: commit,
+            changeId: 'qqonrsvtpmwlqqonrsvtpmwlqqonrsvt',
+            commitPrefixLen: 2,
+            changePrefixLen: 3,
+            changeOffset: 1,
+          ),
+        ],
+        truncated: false,
+        warnings: <ZanshinWarning>[],
+      );
+      await tester.tap(_field());
+      await tester.pump();
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(find.byType(ZsFieldListRow), findsNWidgets(2));
+      await tester.pump(_pause);
+      await tester.pump();
+      expect(find.byType(ZsFieldListRow), findsNWidgets(3), reason: 'the first entry arrived');
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(rig.model.selected, 'k2');
+    });
+
     _testWidgets('⌘↩ on a row without New does nothing; plain ↩ still picks', (tester) async {
       final _Rig rig = await _start(tester);
       await tester.tap(_field());

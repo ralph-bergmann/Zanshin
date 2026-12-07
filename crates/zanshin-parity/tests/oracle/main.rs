@@ -13,6 +13,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 mod card_menu_commands;
+mod change_id_look;
 mod compare;
 mod diff_color_words;
 mod diff_revisions;

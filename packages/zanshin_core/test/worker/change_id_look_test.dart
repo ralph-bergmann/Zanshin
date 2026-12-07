@@ -4,7 +4,7 @@
 // prints it with: the unique prefix length, and the offset (`/n`) of a divergent
 // or hidden commit. The REAL worker answers on the `real-shapes` fixture, which
 // has a divergent change and a hidden commit. The expected values come from the
-// topology, whose rows the Rust suite compares with the CLI's.
+// topology, whose rows the parity oracle compares with the CLI's.
 
 import 'dart:io';
 
@@ -118,6 +118,32 @@ void main() {
       }
       expect(tags.firstWhere((row) => row.name == 'divergent-tag').targetOffset, 0);
       expect(tags.firstWhere((row) => row.name == 'v1').targetOffset, isNull);
+    });
+
+    test('a divergent parent', () async {
+      await handle.newChange([divergent.last]);
+      final Change child = (await handle.show(revset: '@')).single.change;
+      expect(child.parentCommitIds, [divergent.last]);
+      expect((child.parentPrefixLens.single, child.parentOffsets.single), (2, 1));
+    });
+
+    test('a remote bookmark whose commit was rewritten since, and the push that moves it', () async {
+      // `main@origin` is trunk, which the default keeps immutable.
+      File('${tempDir.path}/.jj/repo/config.toml').writeAsStringSync(
+        '[revset-aliases]\n"immutable_heads()" = "none()"\n',
+      );
+      Future<Bookmark> remote() async => (await handle.bookmarks(allRemotes: true)).firstWhere(
+        (row) => row.name == 'main' && row.kind is RemoteBookmark,
+      );
+      final String pushed = (await remote()).targetCommitId!;
+      await handle.describe(changeId: pushed, description: 'reworded');
+
+      final Bookmark row = await remote();
+      expect((row.targetCommitId, row.targetOffset), (pushed, 1));
+      final GitPushResult plan = await handle.gitPush(bookmarks: const ['main'], dryRun: true).result;
+      final PushRef move = plan.remotes.single.refs.single;
+      expect((move.before, move.beforeChangePrefixLen, move.beforeChangeOffset), (pushed, row.targetPrefixLen, 1));
+      expect(move.afterChangeOffset, isNull);
     });
 
     test('search hits, and since follows a rewritten commit', () async {

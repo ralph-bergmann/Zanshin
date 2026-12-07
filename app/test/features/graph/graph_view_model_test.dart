@@ -710,6 +710,15 @@ void main() {
     });
   });
 
+  test('goToHidden keeps the stack open that holds the target under its other key', () {
+    fakeAsync((async) {
+      final GraphViewModel model = start(async)..goToHidden('cid', otherKey: 'h');
+      async.flushMicrotasks();
+      expect(source.requests.last.keepOpenKeys, <String>{'cid', 'h'});
+      model.dispose();
+    });
+  });
+
   test('Story 10.21: goToHidden asks for all() once and selects, reveals and pulses the key when it lands', () {
     fakeAsync((async) {
       source.respond = (request) => keysLayout(<String>[

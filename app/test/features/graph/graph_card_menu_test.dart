@@ -1058,6 +1058,31 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('a divergent card: Create bookmark here… shows its change id with /n and runs on its commit', (
+      tester,
+    ) async {
+      await pump(tester, bookmarks: () async => const <Bookmark>[]);
+      cards(tester).openBookmarks(_div, Rect.fromCenter(center: tester.getCenter(card(_div)), width: 40, height: 16));
+      await settle(tester);
+      await tester.tap(find.text('Create bookmark here…'));
+      await tester.pump(m.durBlink);
+      await tester.pump(m.durBlink);
+      await tester.pump();
+      await tester.pump(m.durPop);
+      await tester.enterText(find.byType(EditableText), 'feature');
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey<String>('name-sheet-command'))).data,
+        'jj bookmark create feature -r ${_changeOf[_div]!.substring(0, 8)}/1',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump(m.durExitLg);
+      await tester.pump();
+      expect(actions.ran.last, isA<GraphBookmarkCreate>().having((a) => a.revision, 'revision', _div));
+      await finish(tester);
+    });
+
     testWidgets('a divergent @ (its card keyed by its commit id): Create bookmark here… runs and shows `-r @`', (
       tester,
     ) async {

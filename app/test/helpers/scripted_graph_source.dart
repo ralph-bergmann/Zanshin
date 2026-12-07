@@ -47,7 +47,7 @@ class ScriptedGraphSource implements GraphSource {
   final shows = <String>[];
 
   /// Every `findChanges`, oldest first.
-  final finds = <({String operationId, String expression, String? since})>[];
+  final finds = <({String operationId, String expression, String shortPrefixes, String? since})>[];
 
   /// The answer to a request.
   GraphLayoutReply respond;
@@ -171,7 +171,7 @@ class ScriptedGraphSource implements GraphSource {
     required String shortPrefixes,
     String? since,
   }) async {
-    finds.add((operationId: operationId, expression: expression, since: since));
+    finds.add((operationId: operationId, expression: expression, shortPrefixes: shortPrefixes, since: since));
     await findGate?.future;
     if (findFailure case final error?) {
       throw error;

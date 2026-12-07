@@ -237,9 +237,9 @@ function ZKSearch({ D, revset, setRevset, home, configs, changes, visible, size,
   const row = (r, i) => {
     const p = { key: r.key, id: "zs-gs-pop-" + i, "data-i": i, active: i === hiN, onClick: () => pick(r) };
     if (r.kind === "change") {
-      const c = r.c, n = r.how === "id" ? r.q.length : 2;
+      const c = r.c;
       return <SearchRow {...p} icon="change" dim={!c.subject}
-        before={<>{c.id === D.wc && <AtBadge/>}<ChangeId id={c.id} length={8} prefix={n}/>{r.how === "hash" && <span className="zs-cid zs-gs-hash"><b>{c.commit.slice(0, r.q.length)}</b>{c.commit.slice(r.q.length, 8)}</span>}</>}
+        before={<>{c.id === D.wc && <AtBadge/>}<ChangeId id={c.id} length={8}/>{r.how === "hash" && <span className="zs-cid zs-gs-hash"><b>{c.commit.slice(0, r.q.length)}</b>{c.commit.slice(r.q.length, 8)}</span>}</>}
         label={r.how === "subject" ? <SearchMatch text={c.subject} match={r.r}/> : c.subject || "(no description set)"}
         meta={<>{notInView(c)}<span>{(c.author || "").split(" ")[0]}{c.date ? " · " + c.date : ""}</span></>}/>;
     }

@@ -753,6 +753,26 @@ void main() {
     rig.unbindGraph();
   });
 
+  testWidgets('Redo, and Undo after a Redo, name a commit the graph does not show by its change id and /n', (
+    tester,
+  ) async {
+    const commit = '0123456789abcdef0123456789abcdef01234567';
+    final rig = _Rig();
+    await rig.setUp(tester);
+    await rig.bindGraph(tester);
+    rig.source!.commits = const <FoundChange>[
+      FoundChange(commitId: commit, changeId: _mid, commitPrefixLen: 1, changePrefixLen: 2, changeOffset: 1),
+    ];
+    await tester.runAsync(() => rig.model!.run(const GraphAbandon(<String>[commit])));
+    await tester.runAsync(rig.model!.undoLast);
+    await tester.pump();
+    expect(rig.enabled('Redo Abandon kmnvxoqp/1'), isTrue);
+    await tester.runAsync(rig.model!.redoLast);
+    await tester.pump();
+    expect(rig.enabled('Undo Abandon kmnvxoqp/1'), isTrue);
+    rig.unbindGraph();
+  });
+
   testWidgets("the Undo Timeline's verbs name themselves: Redo ‹command› after an undo, Undo Restore to ‹id›", (
     tester,
   ) async {

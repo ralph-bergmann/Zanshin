@@ -678,6 +678,45 @@ void main() {
     await unmount(tester);
   });
 
+  for (final (int prefix, String strong, String rest) in const <(int, String, String)>[
+    (3, 'cmm', 'mmmmm'),
+    (10, 'cmmmmmmmmm', ''),
+  ]) {
+    testWidgets('the header sets the unique prefix of $prefix of the commit id off, at max(prefix, 8)', (
+      tester,
+    ) async {
+      source.respond = (_) => _layout('op${details.ops}', commitPrefix: prefix);
+      await pump(tester);
+      final Finder id = find.byKey(const ValueKey<String>('inspector-commit-id'));
+      final looks = <(String, FontWeight?, List<FontVariation>?, Color?)>[];
+      tester.widget<RichText>(find.descendant(of: id, matching: find.byType(RichText)).first).text.visitChildren((
+        span,
+      ) {
+        if (span case TextSpan(:final String text, :final TextStyle? style) when text.isNotEmpty) {
+          looks.add((text, style?.fontWeight, style?.fontVariations, style?.color));
+        }
+        return true;
+      });
+      final (String text, FontWeight? weight, List<FontVariation>? axes, Color? color) = looks.first;
+      expect((text, weight, color), (strong, FontWeight.w600, ZsColors.of(tester.element(id)).text));
+      expect(axes, const <FontVariation>[FontVariation.weight(600)]);
+      expect(looks.skip(1).map((look) => look.$1).join(), rest);
+      await unmount(tester);
+    });
+  }
+
+  testWidgets('the commands of a divergent change name it with /n, and run on its commit', (tester) async {
+    await pump(tester, select: _div);
+    expect(_tooltipOf(tester, 'inspector-edit').$2, 'jj edit vvvvvvvv/1');
+    expect(tester.widget<ZsSplitButton>(_squashMenu).cmd, 'jj squash -r vvvvvvvv/1');
+    expect(_squashRow(tester, 'inspector-absorb').cmd, 'jj absorb --from vvvvvvvv/1');
+    expect(_tooltipOf(tester, 'inspector-abandon').$2, 'jj abandon vvvvvvvv/1');
+    await tester.tap(_button('inspector-edit'));
+    await tester.pump();
+    expect(actions.ran.single, isA<GraphEdit>().having((a) => a.id, 'id', _div));
+    await unmount(tester);
+  });
+
   group('Story 10.30: copying an id', () {
     final Finder copyBubble = find.byWidgetPredicate((w) => w is ZsTooltipBubble && w.message == 'Click to copy');
     final Finder copied = find.byWidgetPredicate((w) => w is ZsTooltipBubble && w.message == 'Copied');
@@ -8706,13 +8745,14 @@ class _Actions implements GraphActions {
 /// merge and [_hid] (hidden) on [_div] over an indirect edge (its parent [_elided] is not shown), both keyed by their
 /// commit ids; [changeIds] (one per key of [_keys]) replace those keys' change ids. The [unloaded] keys carry no inline
 /// content. Once a commit or a split of @ started [_newAt], it is @ on top of [_at]. [mutablePrefix] is m's unique
-/// change-id prefix length.
+/// change-id prefix length, [commitPrefix] every commit id's.
 RecordedGraphLayout _layout(
   String op, {
   List<String>? changeIds,
   Set<String> unloaded = const <String>{},
   Map<String, String> descriptions = const <String, String>{},
   int mutablePrefix = 3,
+  int? commitPrefix,
 }) {
   final keys = <String>[?_newAt, ..._keys, ..._commitKeyed.keys];
   // The new working copy goes on top: every other node moves one down.
@@ -8727,6 +8767,7 @@ RecordedGraphLayout _layout(
     parentCounts: _onTop(1, const <int>[1, 1, 2, 1, 1, 0, 1, 1]),
     flags: _onTop(0, const <int>[0, 0, 0, _imm, _imm, _imm, RecordedGraphLayout.flagDivergent, _hidden]),
     prefixLengths: _onTop(1, <int>[1, mutablePrefix, 2, 2, 2, 1, 1, 1]),
+    commitPrefixLengths: commitPrefix == null ? null : <int>[for (final _ in keys) commitPrefix],
     offsets: _onTop(null, const <int?>[null, null, null, null, null, null, 1, 2]),
     commitIds: <String>[
       for (final key in keys)

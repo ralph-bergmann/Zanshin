@@ -267,6 +267,15 @@ void main() {
     expect(rig.graph.selected, 'hid');
   });
 
+  test('without a /n in the list nothing is asked about divergence', () async {
+    final source = FakeBookmarkListSource(<Bookmark>[localRow('main', 'k1'), remoteRow('main', 'origin', 'k1')]);
+    final rig = BookmarkRig(source);
+    addTearDown(rig.dispose);
+    await pumpEventQueue();
+    expect(rig.model.rows, hasLength(2));
+    expect(source.finds, isEmpty);
+  });
+
   test('a bookmark whose name a tag shares hints at the tag, and New hangs on the tag\'s card', () async {
     final rig = BookmarkRig(
       FakeBookmarkListSource(<Bookmark>[
