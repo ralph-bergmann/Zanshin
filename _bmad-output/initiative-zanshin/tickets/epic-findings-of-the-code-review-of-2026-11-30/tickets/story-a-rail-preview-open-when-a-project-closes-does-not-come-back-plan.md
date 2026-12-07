@@ -28,6 +28,9 @@ deferred:
     location: >-
       app/lib/src/features/shell/shell_controller.dart (_pinnedId, _flyoutOpen, _flyoutHold)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-07 — handed on: Story 14.61, item 3. Reproduced in the running app: the open flyout stays after a switch
+      through File › Open Recent. A pin stays too, as part of the window's layout.
 ---
 
 <intent-contract>

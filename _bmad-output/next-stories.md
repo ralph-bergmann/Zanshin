@@ -99,6 +99,11 @@ Stories und in den Notes des Epics.
 - [ ] **14.57** Die Ampelknöpfe reagieren auch auf Bedienungshilfen wie VoiceOver. Die Fehlerkarte im Graph liest sich
   gut vor, und jjs Markierung steht unter der richtigen Stelle. In der Glockenliste bricht „Happened 3 times“ nicht um.
   Ein Toast, der geht, behält seine Knöpfe, bis er weg ist.
+- [ ] **14.61** Sieben kleine Mängel aus den App-Checks: letzte Diff-Zeile unter dem Scrollbalken, ✓ am lokalen
+  Bookmark, Flyout beim Projektwechsel, Markierung in langen Menüs, Pille über dem Flyout, Zähler ohne
+  Tausendertrennzeichen, zu breite Zeilen im UI-Kit.
+- [ ] **14.60** Tab geht in jeder Insel in der sichtbaren Reihenfolge: Ziehkanten nach dem Inhalt, die Pille „Working
+  copy“ nicht mittendrin, geänderte Timeline-Zeilen an ihrem Platz. Erst nachstellen. Am besten vor 14.27.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
