@@ -31,6 +31,9 @@ deferred:
       _bmad-output/implementation-artifacts/design_system/components: overlays/DragGhost.jsx:40,
       overlays/PeekCard.jsx:24, graph/StackCard.jsx:17, graph/ChangeCard.jsx:31
     severity: low
+    resolved: >-
+      2026-12-07 — fixed (plan-14-53-closing-run, commit b40338e9): the four components take the prefix length and the
+      offset, and ChangeId draws every id.
 ---
 
 <intent-contract>
