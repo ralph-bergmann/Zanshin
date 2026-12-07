@@ -18,6 +18,8 @@ import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
+import '../../helpers/test_worker.dart';
+
 void main() {
   late ZanshinWorker worker;
   late Directory dir;
@@ -27,7 +29,7 @@ void main() {
   late SettingsViewModel vm;
 
   setUp(() async {
-    worker = await ZanshinWorker.start();
+    worker = await startTestWorker();
     dir = Directory.systemTemp.createTempSync('zanshin_settings_real_');
     path = dir.resolveSymbolicLinksSync();
     await (await worker.initRepo(path, backend: 0)).close();

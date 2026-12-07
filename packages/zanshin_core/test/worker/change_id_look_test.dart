@@ -19,6 +19,8 @@ import 'package:zanshin_core/src/ffi/tag.dart';
 import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 /// Prefix length and shown offset.
 typedef _Look = (int, int?);
 
@@ -57,6 +59,7 @@ void main() {
     }
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_change_id_look_test_');
       final ProcessResult tar = await Process.run('tar', [
         '-xf',
@@ -65,7 +68,6 @@ void main() {
         tempDir.path,
       ]);
       expect(tar.exitCode, 0, reason: '${tar.stderr}');
-      worker = await ZanshinWorker.start();
       handle = await worker.openRepo(tempDir.path);
       await readLooks();
     });

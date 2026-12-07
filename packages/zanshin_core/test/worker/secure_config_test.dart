@@ -21,23 +21,19 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   group('Story 9.37 secure-config fix-up (real cdylib)', () {
     late ZanshinWorker worker;
     late Directory tempDir;
     late String root;
 
-    // The Makefile's XDG_CONFIG_HOME pin: without it the migrations below would create
-    // secure config under the developer's real ~/.config/jj — refuse before the first call.
-    setUpAll(() {
-      Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
-    });
-
     /// A fresh workspace (Zanshin's init writes no `config-id`) with a legacy
     /// repo config.
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_secure_config_test_');
-      worker = await ZanshinWorker.start();
       final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
       await handle.close();
       root = tempDir.resolveSymbolicLinksSync();

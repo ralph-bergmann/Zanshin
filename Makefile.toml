@@ -201,11 +201,11 @@ TEST_RUNNER_CFFIXED_USER_HOME="$test_home" xcodebuild test -workspace macos/Runn
 cwd = "app"
 
 [tasks.test-core]
-private = true
-description = "Run the pure-Dart zanshin_core bridge suite (real worker isolate + real cdylib) under `dart test`."
+description = "Run the pure-Dart zanshin_core bridge suite (real worker isolate + real cdylib) under `dart test` with the gate's pinned environment. Optional paths, relative to packages/zanshin_core, run single files or folders: `cargo make test-core test/worker/tags_test.dart`."
+# A plain `dart test` leaves jj/git config unpinned.
 # WHY: not in the gate flow — `coverage` runs this suite against the instrumented cdylib; kept for manual runs.
 command = "dart"
-args = ["test"]
+args = ["test", "${@}"]
 cwd = "packages/zanshin_core"
 # WHY: pin jj/git global config + redirect the tracing sink so the worker-isolate tests
 # (which drive real zanshin_repo_init/open through the cdylib and call zanshin_logging_init)

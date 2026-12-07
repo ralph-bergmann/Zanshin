@@ -42,6 +42,8 @@ import 'package:zanshin_core/src/worker/worker_command.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 Matcher ffiError(String code) => throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', code));
 
 const ConfigTarget repoScope = ConfigScopeTarget(ConfigScope.repo);
@@ -63,11 +65,8 @@ void main() {
     late String bare;
     late String source;
 
-    setUpAll(() {
-      Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
-    });
-
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_network_test_');
       source = '${tempDir.resolveSymbolicLinksSync()}/src';
       Directory(source).createSync();
@@ -81,7 +80,6 @@ void main() {
       }
       bare = '${tempDir.resolveSymbolicLinksSync()}/remote.git';
       await git(['clone', '--bare', source, bare], tempDir.path);
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {

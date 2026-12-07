@@ -23,18 +23,16 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   group('Story 9.33 creation reports (real cdylib)', () {
     late ZanshinWorker worker;
     late Directory tempDir;
 
-    setUpAll(() {
-      Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
-    });
-
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_creation_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {

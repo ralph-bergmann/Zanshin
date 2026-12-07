@@ -33,6 +33,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 const fLeft = 'a\nb\nc\nd\ne\n';
 const fRight = 'A\nb\nC\nd\nE\n';
 const fOneAndThree = 'A\nb\nc\nd\nE\n';
@@ -52,8 +54,8 @@ void main() {
     late String a;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_select_tree_test_');
-      worker = await ZanshinWorker.start();
       repo = await worker.initRepo(tempDir.path, backend: 0);
       File('${tempDir.path}/f.txt').writeAsStringSync(fLeft);
       a = (await repo.status()).workingCopyChangeId!;

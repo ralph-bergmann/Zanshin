@@ -2,8 +2,7 @@
 
 // The adapter against the REAL worker isolate and cdylib (project-context "Worker / isolate testing"): temp
 // repositories made with the native backend; JJ_CONFIG, GIT_CONFIG_GLOBAL and XDG_CONFIG_HOME are pinned by
-// Makefile.toml's test-flutter. The tracking tests (Story 9.29) write repo-scope jj config, which jj keeps under
-// XDG_CONFIG_HOME, so they fail before any write when it is not pinned.
+// Makefile.toml's test-flutter.
 
 import 'dart:async';
 import 'dart:io';
@@ -14,7 +13,7 @@ import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
-import '../../helpers/pinned_jj_config.dart';
+import '../../helpers/test_worker.dart';
 
 /// Runs `git` with [args] in one repository and returns its trimmed stdout.
 typedef _Git = Future<String> Function(List<String> args);
@@ -255,7 +254,7 @@ void main() {
     late Directory temp;
 
     setUpAll(() async {
-      worker = await ZanshinWorker.start();
+      worker = await startTestWorker();
       repos = WorkerProjectRepos(worker);
     });
 
@@ -509,12 +508,6 @@ void main() {
     /// through repo-scope `remotes.origin.auto-track-bookmarks` (zanshin_core's test/worker/bookmarks_test.dart recipe);
     /// the git remote-tracking ref is imported by the next verb's precondition.
     Future<(ProjectRepo, _Git)> trackedMain(String name) async {
-      // The repo-scope write lands in jj's secure store under XDG_CONFIG_HOME, so it must be the gate's throwaway dir
-      // (Makefile.toml test-flutter), never the developer's own config.
-      final String? xdg = Platform.environment['XDG_CONFIG_HOME'];
-      if (xdg == null || !xdg.endsWith('/target/test-xdg-config')) {
-        fail('XDG_CONFIG_HOME is not pinned to target/test-xdg-config — run via `cargo make test-app`');
-      }
       final path = '${temp.resolveSymbolicLinksSync()}/$name';
       await Directory(path).create();
       await gitWithCommit(path);
@@ -576,7 +569,7 @@ void main() {
       await moveLocalMain(repo, git, await commitOn(git, 'refs/remotes/origin/main~1'));
 
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.diverged, bookmark: 'main'));
-    }, skip: unpinnedJjConfigSkip);
+    });
 
     test('a local main moved to a child of the tracked commit reads ahead', () async {
       final (ProjectRepo repo, _Git git) = await trackedMain('ahead');
@@ -584,7 +577,7 @@ void main() {
       await moveLocalMain(repo, git, await commitOn(git, 'refs/remotes/origin/main'));
 
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.ahead, bookmark: 'main'));
-    }, skip: unpinnedJjConfigSkip);
+    });
 
     test('a local main moved back to the parent of the tracked commit reads behind', () async {
       final (ProjectRepo repo, _Git git) = await trackedMain('behind');
@@ -592,19 +585,13 @@ void main() {
       await moveLocalMain(repo, git, 'refs/remotes/origin/main~1');
 
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.behind, bookmark: 'main'));
-    }, skip: unpinnedJjConfigSkip);
+    });
 
     /// Story 9.54's closing run: a Git-backed workspace with remotes `origin` and `upstream` (so `origin` is the default
     /// push target, `RepoHandle.gitPushRemotes`), repo-scope `remotes.<[autoTrackOn]>.auto-track-created-bookmarks`, and
     /// `feature` created on a commit with a file, under a new empty @. `bookmark create` auto-tracks it on
     /// [autoTrackOn] as a target-less row — the CLI's `(not created yet)`.
     Future<ProjectRepo> autoTrackedFeature(String name, String autoTrackOn) async {
-      // The repo-scope write lands in jj's secure store under XDG_CONFIG_HOME, so it must be the gate's throwaway dir
-      // (Makefile.toml test-flutter), never the developer's own config.
-      final String? xdg = Platform.environment['XDG_CONFIG_HOME'];
-      if (xdg == null || !xdg.endsWith('/target/test-xdg-config')) {
-        fail('XDG_CONFIG_HOME is not pinned to target/test-xdg-config — run via `cargo make test-app`');
-      }
       final path = '${temp.resolveSymbolicLinksSync()}/$name';
       await Directory(path).create();
       final ProjectCreation creation = await repos.init(path);
@@ -637,13 +624,13 @@ void main() {
       final ProjectRepo repo = await autoTrackedFeature('auto-track-origin', 'origin');
 
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.ahead, bookmark: 'feature'));
-    }, skip: unpinnedJjConfigSkip);
+    });
 
     test('a bookmark auto-tracked only on a remote that is not a push target reads clean', () async {
       final ProjectRepo repo = await autoTrackedFeature('auto-track-upstream', 'upstream');
 
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.clean, bookmark: 'feature'));
-    }, skip: unpinnedJjConfigSkip);
+    });
 
     test('init creates a Git-backed workspace whose Git store stays inside .jj', () async {
       final path = '${temp.resolveSymbolicLinksSync()}/plain';

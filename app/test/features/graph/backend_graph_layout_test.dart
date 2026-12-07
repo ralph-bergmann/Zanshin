@@ -17,6 +17,8 @@ import 'package:zanshin/src/features/graph/graph_metrics.dart';
 import 'package:zanshin/src/features/graph/layout_invariant.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+import '../../helpers/test_worker.dart';
+
 typedef _Reply = ({GraphTopologyView topology, GraphGridView grid});
 
 const _utcOffset = 120;
@@ -25,7 +27,7 @@ void main() {
   late ZanshinWorker worker;
 
   setUpAll(() async {
-    worker = await ZanshinWorker.start();
+    worker = await startTestWorker();
   });
 
   tearDownAll(() => worker.close());

@@ -27,6 +27,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   // ── Round-trip ─────────────────────────────────────────────────────────────
 
@@ -35,8 +37,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_worker_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -68,7 +70,7 @@ void main() {
     late ZanshinWorker worker;
 
     setUp(() async {
-      worker = await ZanshinWorker.start();
+      worker = await startTestWorker();
     });
 
     tearDown(() async {
@@ -116,8 +118,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_handle_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -168,7 +170,7 @@ void main() {
 
   group('ZanshinWorker command after close', () {
     test('worker_send_after_close_throws_state_error', () async {
-      final ZanshinWorker worker = await ZanshinWorker.start();
+      final ZanshinWorker worker = await startTestWorker();
       await worker.close();
 
       await expectLater(
@@ -188,14 +190,14 @@ void main() {
 
   group('ZanshinWorker shutdown', () {
     test('worker_close_completes_cleanly', () async {
-      final ZanshinWorker worker = await ZanshinWorker.start();
+      final ZanshinWorker worker = await startTestWorker();
       // Should complete cleanly without throwing; idempotent.
       await worker.close();
       await worker.close();
     });
 
     test('worker_close_fails_in_flight_commands', () async {
-      final ZanshinWorker worker = await ZanshinWorker.start();
+      final ZanshinWorker worker = await startTestWorker();
 
       // Fire an open command, then close immediately after — no await between
       // the two, so both are sent to the worker before this isolate yields.

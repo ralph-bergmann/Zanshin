@@ -32,9 +32,9 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_projects_environment.dart';
 import '../../helpers/icon_registry.dart';
-import '../../helpers/pinned_jj_config.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/test_worker.dart';
 import '../../helpers/toast_lines.dart';
 import '../../helpers/word_marks.dart';
 
@@ -46,7 +46,7 @@ void main() {
   ) async {
     useShellWindow(tester);
     final (ZanshinWorker worker, Directory dir, ProjectRepo repo) = (await tester.runAsync(() async {
-      final ZanshinWorker worker = await ZanshinWorker.start();
+      final ZanshinWorker worker = await startTestWorker();
       final Directory dir = Directory.systemTemp.createTempSync('zanshin_graph_real_repo_');
       final String path = dir.resolveSymbolicLinksSync();
       await (await worker.initRepo(path, backend: 0)).close();
@@ -127,7 +127,7 @@ void main() {
     tester,
   ) async {
     final (ZanshinWorker worker, Directory dir, ProjectRepo repo) = (await tester.runAsync(() async {
-      final ZanshinWorker worker = await ZanshinWorker.start();
+      final ZanshinWorker worker = await startTestWorker();
       final Directory dir = Directory.systemTemp.createTempSync('zanshin_word_marks_');
       final String path = dir.resolveSymbolicLinksSync();
       await (await worker.initRepo(path, backend: 0)).close();
@@ -217,7 +217,7 @@ void main() {
   testWidgets('Move to… a typed `@-` confirmed with ↩ moves the bookmark there and toasts what ran', (tester) async {
     useShellWindow(tester);
     final (ZanshinWorker worker, Directory dir, ProjectRepo repo) = (await tester.runAsync(() async {
-      final ZanshinWorker worker = await ZanshinWorker.start();
+      final ZanshinWorker worker = await startTestWorker();
       final Directory dir = Directory.systemTemp.createTempSync('zanshin_move_to_');
       final String path = dir.resolveSymbolicLinksSync();
       await (await worker.initRepo(path, backend: 0)).close();
@@ -360,7 +360,7 @@ void main() {
     expect(lines.last, 'This operation would rewrite 1 immutable commits.');
     r.expectLinesPainted();
     await r.close();
-  }, skip: unpinnedJjConfigSkip != null);
+  });
 
   testWidgets("jj's refusal to edit an immutable change paints the CLI's sentence, then its hints, one per line", (
     tester,
@@ -386,7 +386,7 @@ void main() {
     ]);
     r.expectLinesPainted();
     await r.close();
-  }, skip: unpinnedJjConfigSkip != null);
+  });
 
   testWidgets("a tag on @ paints the whole of jj's one-line warning that @ became immutable", (tester) async {
     final r = _ToastRepo(tester);
@@ -401,7 +401,7 @@ void main() {
     );
     r.expectLinesPainted();
     await r.close();
-  }, skip: unpinnedJjConfigSkip != null);
+  });
 
   testWidgets("a failed update-stale paints every line of jj's error and its hint", (tester) async {
     final r = _ToastRepo(tester);
@@ -428,7 +428,7 @@ void main() {
     expect(lines.last, startsWith('Check the config file: '));
     r.expectLinesPainted();
     await r.close();
-  }, skip: unpinnedJjConfigSkip != null);
+  });
 
   for (final (String verb, GraphAction Function(String root) action) in <(String, GraphAction Function(String))>[
     ('edit', GraphEdit.new),
@@ -459,7 +459,6 @@ void main() {
       r.expectLinesPainted();
       await r.close();
     },
-    skip: unpinnedJjConfigSkip != null,
   );
 
   testWidgets(
@@ -475,7 +474,6 @@ void main() {
       expect(r.monoLeaves, isEmpty);
       await r.close();
     },
-    skip: unpinnedJjConfigSkip != null,
   );
 
   testWidgets(
@@ -493,7 +491,6 @@ void main() {
       expect(r.monoLeaves, <String>[id]);
       await r.close();
     },
-    skip: unpinnedJjConfigSkip != null,
   );
 
   testWidgets(
@@ -507,7 +504,6 @@ void main() {
       expect(r.monoLeaves, <String>[id]);
       await r.close();
     },
-    skip: unpinnedJjConfigSkip != null,
   );
 
   testWidgets(
@@ -523,14 +519,13 @@ void main() {
       r.expectLinesPainted();
       await r.close();
     },
-    skip: unpinnedJjConfigSkip != null,
   );
 
   testWidgets('an untouched composer whose description changed unseen commits nothing and shows the hint; a second '
       'Commit writes the text it shows', (tester) async {
     useShellWindow(tester);
     final (ZanshinWorker worker, Directory dir, ProjectRepo repo, String path) = (await tester.runAsync(() async {
-      final ZanshinWorker worker = await ZanshinWorker.start();
+      final ZanshinWorker worker = await startTestWorker();
       final Directory dir = Directory.systemTemp.createTempSync('zanshin_composer_race_');
       final String path = dir.resolveSymbolicLinksSync();
       await (await worker.initRepo(path, backend: 0)).close();
@@ -659,7 +654,7 @@ class _ToastRepo {
   Future<void> open() async {
     useShellWindow(tester);
     await tester.runAsync(() async {
-      worker = await ZanshinWorker.start();
+      worker = await startTestWorker();
       dir = Directory.systemTemp.createTempSync('zanshin_graph_toasts_');
       path = dir.resolveSymbolicLinksSync();
       await (await worker.initRepo(path, backend: 0)).close();

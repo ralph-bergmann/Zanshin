@@ -18,8 +18,8 @@ import 'package:zanshin_core/zanshin_core.dart';
 
 import '../../widgetbook/folders/sync.dart' show gitSwitcherPlan;
 import '../helpers/fake_remote_sync.dart';
-import '../helpers/pinned_jj_config.dart';
 import '../helpers/push_answers.dart';
+import '../helpers/test_worker.dart';
 
 const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMode.deleted];
 
@@ -41,7 +41,7 @@ void main() {
     final real = <String, List<String>>{};
 
     setUpAll(() async {
-      worker = await ZanshinWorker.start();
+      worker = await startTestWorker();
       temp = Directory.systemTemp.createTempSync('zanshin_push_conformance_');
       final (path: _, :RepoHandle handle, :RemoteSync sync) = await _ralphsRepo(worker, temp);
       final List<Bookmark> rows = await handle.bookmarks(allRemotes: true);
@@ -85,7 +85,7 @@ void main() {
         });
       }
     }
-  }, skip: unpinnedJjConfigSkip);
+  });
 
   final cancelCases = <String, AsyncValueSetter<_CancelSubject>>{
     // Nothing holds a real dry run; `a_dry_run_cancelled_before_it_starts_answers_its_plan` in
@@ -149,7 +149,7 @@ void main() {
     late _CancelSubject subject;
 
     setUpAll(() async {
-      worker = await ZanshinWorker.start();
+      worker = await startTestWorker();
     });
 
     tearDownAll(() => worker.close());
@@ -191,7 +191,7 @@ void main() {
     });
 
     cancelCases.forEach((name, run) => test(name, () => run(subject)));
-  }, skip: unpinnedJjConfigSkip);
+  });
 }
 
 String? _refusal(PushRefusal? r) => r == null ? null : '${r.kind.name}: ${r.message} / ${r.hint}';

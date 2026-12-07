@@ -16,6 +16,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   // ── Round-trip ────────────────────────────────────────────────────────────
 
@@ -24,8 +26,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_op_log_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -135,8 +137,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_op_log_guard_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {

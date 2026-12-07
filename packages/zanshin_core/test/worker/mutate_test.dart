@@ -26,14 +26,16 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   group('ZanshinWorker mutation round-trips (real cdylib)', () {
     late ZanshinWorker worker;
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_mutate_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -556,8 +558,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_mutate_guard_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {

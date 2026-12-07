@@ -18,6 +18,8 @@ import 'package:zanshin_core/src/worker/repo_event.dart';
 import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 // Generous timeout so these tests aren't flaky on a loaded CI host — arrival
 // is what's asserted, never a tight latency bound (R7).
 const _eventTimeout = Duration(seconds: 10);
@@ -30,8 +32,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_events_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -128,7 +130,7 @@ void main() {
           tempDir.deleteSync(recursive: true);
         }
       });
-      final ZanshinWorker worker = await ZanshinWorker.start();
+      final ZanshinWorker worker = await startTestWorker();
       // A real open repo makes the no-events-after-close assertion below
       // non-vacuous (AC 15): its watcher is live until close() tears it down.
       await worker.initRepo(tempDir.path, backend: 0);
@@ -170,13 +172,14 @@ void main() {
       // organic hook is this story's registerEventSink call, which now runs
       // before the handshake send.
       await expectLater(
-        ZanshinWorker.start(failBeforeHandshake: true).timeout(const Duration(seconds: 3)),
-        throwsA(isA<Object>()),
+        startTestWorker(failBeforeHandshake: true).timeout(const Duration(seconds: 3)),
+        // Not any error: startTestWorker's own refusal must fail this test.
+        throwsA(isA<StateError>()),
       );
     });
 
     test('uncaught async error after handshake fails pending commands and kills the worker (AC 15b)', () async {
-      final ZanshinWorker worker = await ZanshinWorker.start(throwAsyncErrorAfterHandshake: true);
+      final ZanshinWorker worker = await startTestWorker(throwAsyncErrorAfterHandshake: true);
 
       // A command in flight when the async error hits must not hang — either
       // the worker answers it first (FIFO) or _onWorkerDeath's failAll does.

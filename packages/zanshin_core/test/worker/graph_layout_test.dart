@@ -30,6 +30,7 @@ import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 import '../graph_layout/support/spec_json.dart';
+import '../support/test_worker.dart';
 
 const _nul = '\u0000';
 const _goldens = 'test/graph_layout/goldens';
@@ -58,8 +59,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_graph_layout_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -363,7 +364,7 @@ void main() {
     });
 
     test('a_graph_layout_after_the_worker_closes_is_a_state_error', () async {
-      final ZanshinWorker closed = await ZanshinWorker.start();
+      final ZanshinWorker closed = await startTestWorker();
       await closed.close();
 
       await expectLater(
@@ -394,13 +395,22 @@ void main() {
     ('medium-all', 'medium-1k-commits', 'all()', false),
     ('large-all', 'large-10k-commits', 'all()', false),
   ]) {
+    final record = hashes[name]! as Map<String, Object?>;
+
+    // Outside the group, whose setUpAll starts a worker: this test needs none. The group's name as a prefix keeps the
+    // test's full name.
+    test('$name equals the goldens ${name}_golden_record_names_this_fixture_and_revset', () {
+      // A dumper revset change shows up here, not as an opaque hash mismatch below.
+      expect([record['fixture'], record['revset']], [fixture, revset]);
+    });
+
     group('$name equals the goldens', () {
       late ZanshinWorker worker;
       late Directory tempDir;
       late RepoHandle handle;
-      final record = hashes[name]! as Map<String, Object?>;
 
       setUpAll(() async {
+        worker = await startTestWorker();
         tempDir = Directory.systemTemp.createTempSync('zanshin_graph_layout_fixture_');
         final ProcessResult tar = await Process.run('tar', [
           '-xf',
@@ -409,7 +419,6 @@ void main() {
           tempDir.path,
         ]);
         expect(tar.exitCode, 0, reason: '${tar.stderr}');
-        worker = await ZanshinWorker.start();
         handle = await worker.openRepo(tempDir.path);
       });
 
@@ -431,11 +440,6 @@ void main() {
           expect([fnv1a64Hex(bytes), bytes.length], [digest['fnv1a64'], digest['bytes']], reason: suffix);
         }
       }
-
-      test('${name}_golden_record_names_this_fixture_and_revset', () {
-        // A dumper revset change shows up here, not as an opaque hash mismatch below.
-        expect([record['fixture'], record['revset']], [fixture, revset]);
-      });
 
       for (final LayoutMode mode in LayoutMode.values) {
         test(

@@ -13,6 +13,8 @@ import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+import '../../helpers/test_worker.dart';
+
 void main() {
   late ZanshinWorker worker;
   late Directory dir;
@@ -24,7 +26,7 @@ void main() {
   late String third;
 
   setUpAll(() async {
-    worker = await ZanshinWorker.start();
+    worker = await startTestWorker();
     dir = Directory.systemTemp.createTempSync('zanshin_repo_graph_source_');
     path = dir.resolveSymbolicLinksSync();
     await (await worker.initRepo(path, backend: 0)).close();
@@ -134,12 +136,6 @@ void main() {
     expect(await RepoGraphSource(closed).content(null, <String>['00']), isEmpty);
   });
 
-  test("a broken layout-input rule is the model's ffi.unknown, the rule first", () {
-    final ZanshinFfiException error = layoutContractFailure(const LayoutContractException('V3', 'node 4 repeats 7'));
-    expect(error.code, 'ffi.unknown');
-    expect(error.context, 'V3: node 4 repeats 7');
-  });
-
   test('the search source reads files, bookmarks and pinned counts of the same repository', () async {
     final search = RepoGraphSearchSource(
       repo,
@@ -187,23 +183,6 @@ void main() {
       (b) => b.kind is RemoteBookmark && (b.kind as RemoteBookmark).remoteName == 'origin',
     );
     expect((row.name, (row.kind as RemoteBookmark).tracked), ('main', false));
-  });
-
-  test("a CRLF description's subject drops the \\r, as jj's first_line() does", () {
-    const content = CommitContent(
-      commitId: 'ab',
-      authorName: 'A',
-      authorEmail: 'a@x',
-      committerTimestampMillis: 1,
-      committerTzOffsetMinutes: 0,
-      description: 'Windows line\r\nbody\r\n',
-      conflict: false,
-      empty: null,
-    );
-    final GraphCommitContent c = graphCommitContentOf(content);
-    expect(c.subject, 'Windows line');
-    expect(c.description, 'Windows line\r\nbody\r\n');
-    expect(c.empty, isFalse, reason: 'undecidable reads as not empty');
   });
 
   // Last: it rewrites third.

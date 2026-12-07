@@ -19,6 +19,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   // ── detect round-trip ─────────────────────────────────────────────────────
 
@@ -26,7 +28,7 @@ void main() {
     late ZanshinWorker worker;
 
     setUp(() async {
-      worker = await ZanshinWorker.start();
+      worker = await startTestWorker();
     });
 
     tearDown(() async {
@@ -111,7 +113,7 @@ void main() {
     late ZanshinWorker worker;
 
     setUp(() async {
-      worker = await ZanshinWorker.start();
+      worker = await startTestWorker();
     });
 
     tearDown(() async {

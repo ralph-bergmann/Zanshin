@@ -23,6 +23,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 Future<String> head(RepoHandle handle) async => (await handle.opLog(limit: 1)).single.id;
 
 Future<String> headDescription(RepoHandle handle) async => (await handle.opLog(limit: 1)).single.description;
@@ -33,8 +35,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_tags_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -91,8 +93,6 @@ void main() {
     });
 
     test('tagUnsigned_lists_the_unsigned_commits_a_tag_would_make_immutable_with_sign_on_push', () async {
-      // The Makefile's XDG_CONFIG_HOME pin keeps the repo-scope config write out of ~/.config/jj.
-      Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
       final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
       final String at = (await handle.status()).workingCopyChangeId!;
       expect(await handle.tagUnsigned('v1'), isEmpty, reason: 'revsets.git-sign-on-push is none()');
@@ -167,8 +167,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_tags_guard_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {

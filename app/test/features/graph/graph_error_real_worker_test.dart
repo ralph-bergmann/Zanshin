@@ -33,9 +33,9 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
-import '../../helpers/pinned_jj_config.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/test_worker.dart';
 
 void main() {
   setUpIconRegistry();
@@ -47,7 +47,7 @@ void main() {
     const broken = 'description.frst_line()';
     const repoTarget = ConfigScopeTarget(ConfigScope.repo);
     final (ZanshinWorker worker, Directory dir, String path, SettingsStore store) = (await tester.runAsync(() async {
-      final ZanshinWorker worker = await ZanshinWorker.start();
+      final ZanshinWorker worker = await startTestWorker();
       final Directory dir = Directory.systemTemp.createTempSync('zanshin_graph_error_');
       final path = '${dir.resolveSymbolicLinksSync()}/repo';
       Directory(path).createSync();
@@ -141,14 +141,14 @@ void main() {
       await worker.close();
       dir.deleteSync(recursive: true);
     });
-  }, skip: unpinnedJjConfigSkip != null);
+  });
 
   testWidgets('with nothing to snapshot, an immutable_heads() that does not resolve is the card\'s, not the search '
       'field\'s; a search for a missing name stays the field\'s', (tester) async {
     useShellWindow(tester);
     const repoTarget = ConfigScopeTarget(ConfigScope.repo);
     final (ZanshinWorker worker, Directory dir, String path, SettingsStore store) = (await tester.runAsync(() async {
-      final ZanshinWorker worker = await ZanshinWorker.start();
+      final ZanshinWorker worker = await startTestWorker();
       final Directory dir = Directory.systemTemp.createTempSync('zanshin_graph_alias_');
       final path = '${dir.resolveSymbolicLinksSync()}/repo';
       Directory(path).createSync();
@@ -231,7 +231,7 @@ void main() {
       await worker.close();
       dir.deleteSync(recursive: true);
     });
-  }, skip: unpinnedJjConfigSkip != null);
+  });
 }
 
 /// Says when the reads after a save are done: the worker must not close before them.

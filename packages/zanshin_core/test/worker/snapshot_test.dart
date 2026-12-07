@@ -24,6 +24,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 /// Descriptions of every operation, newest first.
 Future<List<String>> opDescriptions(RepoHandle handle) async {
   final List<Operation> ops = await handle.opLog();
@@ -35,16 +37,9 @@ void main() {
     late ZanshinWorker worker;
     late Directory tempDir;
 
-    // The Makefile's XDG_CONFIG_HOME pin: the legacy repo config written below is migrated by
-    // the next verb's start-up fix-up (Story 9.37) — refuse before it lands under the
-    // developer's real ~/.config/jj.
-    setUpAll(() {
-      Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
-    });
-
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_snapshot_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -151,8 +146,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_snapshot_guard_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {

@@ -33,22 +33,18 @@ import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
 import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   group('Story 9.32 warnings (real cdylib)', () {
     late ZanshinWorker worker;
     late Directory tempDir;
     late String root;
 
-    // The Makefile's XDG_CONFIG_HOME pin: without it the repo-scope writes below would create
-    // secure config under the developer's real ~/.config/jj — refuse before the first call.
-    setUpAll(() {
-      Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
-    });
-
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_warnings_test_');
       root = tempDir.resolveSymbolicLinksSync();
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {

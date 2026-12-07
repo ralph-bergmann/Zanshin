@@ -21,6 +21,8 @@ import 'package:zanshin_core/src/worker/worker_command.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 const _nul = 'a\u0000b';
 
 final Matcher _nulRefused = throwsA(isA<ArgumentError>().having((e) => e.invalidValue, 'invalidValue', _nul));
@@ -30,8 +32,8 @@ void main() {
   late Directory tempDir;
 
   setUp(() async {
+    worker = await startTestWorker();
     tempDir = Directory.systemTemp.createTempSync('zanshin_bridge_guards_test_');
-    worker = await ZanshinWorker.start();
   });
 
   tearDown(() async {

@@ -99,6 +99,30 @@ final _rigs = <_Rig>[];
 void main() {
   setUpIconRegistry();
 
+  test('requests that differ only in their track lists are not equal', () {
+    const base = PushRequest(mode: PushMode.custom, bookmarks: <String>['x'], tags: <String>['v'], dryRun: true);
+    const bookmarks = PushRequest(
+      mode: PushMode.custom,
+      bookmarks: <String>['x'],
+      tags: <String>['v'],
+      dryRun: true,
+      trackBookmarks: <String>['x@origin'],
+    );
+    const tags = PushRequest(
+      mode: PushMode.custom,
+      bookmarks: <String>['x'],
+      tags: <String>['v'],
+      dryRun: true,
+      trackTags: <String>['v@origin'],
+    );
+    expect(bookmarks, isNot(base));
+    expect(tags, isNot(base));
+    expect(tags, isNot(bookmarks));
+    final PushRequest same = base.dryRunTracking(bookmarks: <String>['x@origin'], tags: const <String>[]);
+    expect(same, bookmarks);
+    expect(same.hashCode, bookmarks.hashCode);
+  });
+
   group('fetch', () {
     _rigTest('runs once with the default remotes; busy and syncing until the result; then the toast', (
       tester,

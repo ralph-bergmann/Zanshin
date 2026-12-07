@@ -32,6 +32,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 /// The poll's result, or `null` when the VM's child reaping failed git's wait
 /// (see the file comment) — the one failure the success rows accept.
 Future<List<RemoteRefChange>?> resultOrReaped(NetworkOperation<WarnedList<RemoteRefChange>> poll) async {
@@ -59,11 +61,8 @@ void main() {
     late String bare;
     late String root;
 
-    setUpAll(() {
-      Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
-    });
-
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_remote_changes_test_');
       final String base = tempDir.resolveSymbolicLinksSync();
       source = '$base/src';
@@ -80,7 +79,6 @@ void main() {
       await git(['remote', 'add', 'origin', bare], source);
       root = '$base/ws';
       await git(['clone', bare, root], base);
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {

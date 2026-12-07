@@ -522,6 +522,11 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   `~/.gitconfig`. All test runs pin `JJ_CONFIG` / `GIT_CONFIG_GLOBAL` to a
   fixture-controlled location. Reason: the same `cargo make test` must produce
   identical results on a clean CI runner and on a developer's machine.
+- A Dart test starts a real worker only through `startTestWorker` (`app/test/helpers/test_worker.dart`,
+  `packages/zanshin_core/test/support/test_worker.dart`). It fails the test before the worker starts unless
+  `XDG_CONFIG_HOME` is the gate's `target/test-xdg-config`. Reason: jj keeps repository config there, so an
+  unpinned run writes into the developer's `~/.config/jj`. `test_worker_guard_test.dart` in each package names
+  every file that goes around the helper.
 - No test reaches the network. No `git fetch` / `git push` against real remotes.
   Use the `tiny-3-commits` fixture's git backend or a `git daemon` on localhost.
 - Tests run in parallel by default. Any test that requires serialization opts
@@ -681,6 +686,9 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   manifests / toolchains / the gate itself / unknown paths run everything. A test
   that reads a file outside its own package needs that path in the rules.
 - `cargo make test-full` — every gate step, whatever changed.
+- `cargo make test-app <path>` / `cargo make test-core <path>` — single test files or folders of `app` /
+  `packages/zanshin_core` with the gate's pinned environment; paths are relative to the package, no path runs
+  the whole suite. Use them instead of a plain `flutter test` / `dart test`.
 - `cargo make coverage` — measure unified Rust coverage (FFI-path + cargo tests)
   and gate it against `coverage-baseline.txt`; raises the baseline on improvement.
   Standalone form of the ratchet that `cargo make test` also runs.

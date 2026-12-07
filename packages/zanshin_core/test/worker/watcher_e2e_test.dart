@@ -19,6 +19,8 @@ import 'package:zanshin_core/src/worker/repo_event.dart';
 import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 // Generous timeout so these tests aren't flaky on a loaded host — arrival is
 // what's asserted, never a tight latency bound (R7).
 const _eventTimeout = Duration(seconds: 10);
@@ -29,8 +31,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_watcher_e2e_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -72,8 +74,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_watcher_storm_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {

@@ -11,7 +11,7 @@ import 'package:zanshin/src/features/projects/projects_environment.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../helpers/fake_projects_environment.dart';
-import '../helpers/pinned_jj_config.dart';
+import '../helpers/test_worker.dart';
 
 /// A key no default config holds.
 const _key = 'conformance.answer';
@@ -62,7 +62,7 @@ void main() {
     late _Env subject;
 
     setUpAll(() async {
-      worker = await ZanshinWorker.start();
+      worker = await startTestWorker();
     });
 
     tearDownAll(() => worker.close());
@@ -83,5 +83,5 @@ void main() {
     });
 
     cases.forEach((name, run) => test(name, () => run(subject)));
-  }, skip: unpinnedJjConfigSkip);
+  });
 }

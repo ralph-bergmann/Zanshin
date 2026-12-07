@@ -27,6 +27,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   group('RepoHandle.gitPush round-trips (real cdylib)', () {
     late ZanshinWorker worker;
@@ -34,8 +36,8 @@ void main() {
     late RepoHandle repo;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_push_test_');
-      worker = await ZanshinWorker.start();
       repo = await worker.initRepo(tempDir.path, backend: 1, noColocate: true);
     });
 

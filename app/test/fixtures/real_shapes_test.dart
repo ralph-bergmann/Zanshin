@@ -6,12 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../helpers/fixture_repos.dart';
+import '../helpers/test_worker.dart';
 
 void main() {
   late ZanshinWorker worker;
 
   setUpAll(() async {
-    worker = await ZanshinWorker.start();
+    worker = await startTestWorker();
   });
 
   tearDownAll(() => worker.close());

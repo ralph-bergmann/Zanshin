@@ -218,6 +218,11 @@ line coverage drops ([docs/coverage.md](docs/coverage.md)).
 It runs only the steps the changes since its last green run need (`cargo xtask gate-plan`); `cargo make test-full` runs
 every step.
 
+To run single Dart test files, use `cargo make test-app <path>` for `app` or `cargo make test-core <path>` for
+`packages/zanshin_core`; paths are relative to the package. Both keep jj away from your own config. A plain
+`flutter test` or `dart test` that needs a real worker fails before the worker starts, and its output names the command
+to use.
+
 ### The FFI wire format (ADR-0001)
 
 Data crossing the Rust ↔ Dart boundary is shaped by its **type**, not by a

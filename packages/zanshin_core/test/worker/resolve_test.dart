@@ -32,6 +32,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   group('RepoHandle resolveList / resolve round-trips (real cdylib)', () {
     late ZanshinWorker worker;
@@ -56,8 +58,8 @@ void main() {
     }
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_resolve_test_');
-      worker = await ZanshinWorker.start();
       repo = await worker.initRepo(tempDir.path, backend: 0);
       File('${tempDir.path}/a.txt').writeAsStringSync('a\n');
       a = (await repo.status()).workingCopyChangeId!;

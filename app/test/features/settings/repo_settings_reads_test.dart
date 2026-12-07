@@ -14,10 +14,11 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../../helpers/fake_projects_environment.dart';
+import '../../helpers/test_worker.dart';
 
 void main() {
   test("revsetMembers maps each commit's refs, change id with prefix and /n, and root flag", () async {
-    final ZanshinWorker worker = await ZanshinWorker.start();
+    final ZanshinWorker worker = await startTestWorker();
     final Directory dir = Directory.systemTemp.createTempSync('zanshin_settings_reads_');
     final String path = dir.resolveSymbolicLinksSync();
     await (await worker.initRepo(path, backend: 0)).close();
@@ -59,7 +60,7 @@ void main() {
   });
 
   test('the prefix follows the effective revsets.short-prefixes, here and in the operation view', () async {
-    final ZanshinWorker worker = await ZanshinWorker.start();
+    final ZanshinWorker worker = await startTestWorker();
     final Directory dir = Directory.systemTemp.createTempSync('zanshin_settings_prefixes_');
     final String path = dir.resolveSymbolicLinksSync();
     await (await worker.initRepo(path, backend: 0)).close();
@@ -95,7 +96,7 @@ void main() {
   });
 
   test('the remote verbs add, rename, set the URL of and remove a remote; remotes() reflects each', () async {
-    final ZanshinWorker worker = await ZanshinWorker.start();
+    final ZanshinWorker worker = await startTestWorker();
     final Directory dir = Directory.systemTemp.createTempSync('zanshin_settings_remotes_');
     final String path = dir.resolveSymbolicLinksSync();
     await (await worker.initRepo(path, backend: 1, noColocate: true)).close();

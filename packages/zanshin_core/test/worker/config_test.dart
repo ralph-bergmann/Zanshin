@@ -19,6 +19,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 Matcher ffiError(String code) => throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', code));
 
 const ConfigTarget repo = ConfigScopeTarget(ConfigScope.repo);
@@ -30,15 +32,10 @@ void main() {
     late String root;
     late String xdg;
 
-    // The Makefile's XDG_CONFIG_HOME pin: without it the repo-scope calls below would create
-    // secure config under the developer's real ~/.config/jj — refuse before the first call.
-    setUpAll(() {
-      xdg = Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
-    });
-
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_config_test_');
-      worker = await ZanshinWorker.start();
+      xdg = Platform.environment['XDG_CONFIG_HOME']!;
       final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
       await handle.close();
       root = tempDir.resolveSymbolicLinksSync();

@@ -14,6 +14,7 @@ import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../helpers/fake_projects.dart';
+import '../helpers/test_worker.dart';
 
 /// What a [RepoHandle] call after its close throws.
 final Matcher _closed = throwsA(
@@ -87,7 +88,7 @@ void main() {
     late ProjectRepo repo;
 
     setUpAll(() async {
-      worker = await ZanshinWorker.start();
+      worker = await startTestWorker();
     });
 
     tearDownAll(() => worker.close());

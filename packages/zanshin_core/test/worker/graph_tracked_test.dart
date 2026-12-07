@@ -18,6 +18,8 @@ import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
 import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 Future<void> git(List<String> args, String dir) async {
   final ProcessResult result = await Process.run('git', ['-C', dir, ...args]);
   if (result.exitCode != 0) {
@@ -29,13 +31,9 @@ void main() {
   late ZanshinWorker worker;
   late Directory tempDir;
 
-  setUpAll(() {
-    Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
-  });
-
   setUp(() async {
+    worker = await startTestWorker();
     tempDir = Directory.systemTemp.createTempSync('zanshin_graph_tracked_test_');
-    worker = await ZanshinWorker.start();
   });
 
   tearDown(() async {

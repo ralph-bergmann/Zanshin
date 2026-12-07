@@ -20,13 +20,15 @@ import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
 import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   late ZanshinWorker worker;
   late Directory tempDir;
 
   setUp(() async {
+    worker = await startTestWorker();
     tempDir = Directory.systemTemp.createTempSync('zanshin_graph_ids_test_');
-    worker = await ZanshinWorker.start();
   });
 
   tearDown(() async {

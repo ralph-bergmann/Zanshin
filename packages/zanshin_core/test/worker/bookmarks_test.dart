@@ -21,6 +21,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   // ── Round-trip ────────────────────────────────────────────────────────────
 
@@ -29,8 +31,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_bookmarks_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -91,9 +93,6 @@ void main() {
     // fetch cannot run under `dart test` — see mutate_test.dart's `gitFetch` note), then a
     // local rewrite keeps the change id while both sides gain a commit the other lacks.
     test('a_local_rewrite_reads_ahead_one_behind_one_under_the_same_change_id', () async {
-      // The Makefile's XDG_CONFIG_HOME pin: without it the repo-scope write below would create
-      // secure config under the developer's real ~/.config/jj — refuse before the first call.
-      Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
       final String root = tempDir.resolveSymbolicLinksSync();
       Future<void> git(List<String> args) async {
         final ProcessResult result = await Process.run('git', ['-C', root, ...args]);
@@ -216,8 +215,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_bookmarks_guard_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {

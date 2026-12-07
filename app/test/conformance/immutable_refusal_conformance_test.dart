@@ -10,13 +10,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../helpers/immutable_refusal.dart';
-import '../helpers/pinned_jj_config.dart';
+import '../helpers/test_worker.dart';
 
 void main() {
   late ZanshinWorker worker;
   late RepoHandle handle;
 
-  setUpAll(() async => worker = await ZanshinWorker.start());
+  setUpAll(() async => worker = await startTestWorker());
 
   tearDownAll(() => worker.close());
 
@@ -62,7 +62,7 @@ void main() {
         rewrites: 2,
       ),
     );
-  }, skip: unpinnedJjConfigSkip);
+  });
 
   test('the root commit', () async {
     final Change root = (await handle.show(revset: 'root()')).single.change;

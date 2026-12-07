@@ -38,6 +38,7 @@ import 'fake_windows.dart';
 import 'icon_registry.dart';
 import 'settle_settings.dart';
 import 'test_component.inject.dart' as g;
+import 'test_worker.dart';
 
 /// The test bindings that win over the app's: the repositories and the Projects environment, fakes unless given, and
 /// what an open repository's graph and sync read through, the app's unless given.
@@ -182,7 +183,7 @@ late ZanshinWorker testWorker;
 /// Starts [testWorker] once for the test file (a `setUpAll`) and closes it after the file (a `tearDownAll`). Load
 /// [testIconRegistry] with `setUpIconRegistry` as well: [testComponent] hands both to the graph.
 void setUpTestWorker() {
-  setUpAll(() async => testWorker = await ZanshinWorker.start());
+  setUpAll(() async => testWorker = await startTestWorker());
   tearDownAll(() => testWorker.close());
 }
 

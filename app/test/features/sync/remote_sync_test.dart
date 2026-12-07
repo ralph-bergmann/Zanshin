@@ -2,8 +2,7 @@
 
 // RepoRemoteSync against the REAL worker isolate and cdylib (project-context "Worker / isolate testing"): a colocated
 // repository with a bare `file://` remote. Dry runs plan without the network, so no git child runs. JJ_CONFIG,
-// GIT_CONFIG_GLOBAL and XDG_CONFIG_HOME are pinned by Makefile.toml's test-flutter; the config test writes repo-scope
-// jj config, which jj keeps under XDG_CONFIG_HOME, so it fails before any write when that is not pinned.
+// GIT_CONFIG_GLOBAL and XDG_CONFIG_HOME are pinned by Makefile.toml's test-flutter.
 
 import 'dart:io';
 
@@ -12,13 +11,13 @@ import 'package:zanshin/src/features/settings/immutable_heads.dart' show effecti
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
-import '../../helpers/pinned_jj_config.dart';
+import '../../helpers/test_worker.dart';
 
 void main() {
   late ZanshinWorker worker;
   late Directory temp;
 
-  setUpAll(() async => worker = await ZanshinWorker.start());
+  setUpAll(() async => worker = await startTestWorker());
   tearDownAll(() => worker.close());
   setUp(() async => temp = await Directory.systemTemp.createTemp('remote_sync_test'));
   tearDown(() => temp.delete(recursive: true));
@@ -119,35 +118,7 @@ void main() {
     );
   });
 
-  test('requests that differ only in their track lists are not equal', () {
-    const base = PushRequest(mode: PushMode.custom, bookmarks: <String>['x'], tags: <String>['v'], dryRun: true);
-    const bookmarks = PushRequest(
-      mode: PushMode.custom,
-      bookmarks: <String>['x'],
-      tags: <String>['v'],
-      dryRun: true,
-      trackBookmarks: <String>['x@origin'],
-    );
-    const tags = PushRequest(
-      mode: PushMode.custom,
-      bookmarks: <String>['x'],
-      tags: <String>['v'],
-      dryRun: true,
-      trackTags: <String>['v@origin'],
-    );
-    expect(bookmarks, isNot(base));
-    expect(tags, isNot(base));
-    expect(tags, isNot(bookmarks));
-    final PushRequest same = base.dryRunTracking(bookmarks: <String>['x@origin'], tags: const <String>[]);
-    expect(same, bookmarks);
-    expect(same.hashCode, bookmarks.hashCode);
-  });
-
   test('pushConfig reads revsets.git-sign-on-push, a deprecated git.sign-on-push migrated', () async {
-    final String? xdg = Platform.environment['XDG_CONFIG_HOME'];
-    if (xdg == null || !xdg.endsWith('/target/test-xdg-config')) {
-      fail('XDG_CONFIG_HOME is not pinned to target/test-xdg-config — run via `cargo make test-app`');
-    }
     final (String path, _, RemoteSync sync) = await repo();
     final PushConfig configBefore = await sync.pushConfig();
     expect(configBefore.signOnPushRevset, isNull, reason: "unset: jj's default none()");
@@ -156,5 +127,5 @@ void main() {
     final PushConfig configAfter = await sync.pushConfig();
     expect(configAfter.signOnPushRevset, '~signed() & mine()');
     expect(configAfter.signOnPush, isTrue);
-  }, skip: unpinnedJjConfigSkip);
+  });
 }

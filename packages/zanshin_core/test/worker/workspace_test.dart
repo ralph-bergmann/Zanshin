@@ -40,6 +40,8 @@ import 'package:zanshin_core/src/worker/repo_handle.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 void main() {
   group('ZanshinWorker workspace round-trips (real cdylib)', () {
     late ZanshinWorker worker;
@@ -55,9 +57,9 @@ void main() {
     late String repoPath;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_workspace_test_');
       repoPath = tempDir.path;
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -218,10 +220,10 @@ void main() {
     late String mainPath;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_workspace_add_test_');
       mainPath = '${tempDir.path}/main';
       Directory(mainPath).createSync();
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
@@ -363,8 +365,6 @@ void main() {
     });
 
     test('auto_update_stale_recovers_in_front_of_a_verb_and_reports_it', () async {
-      // The Makefile's XDG_CONFIG_HOME pin keeps the repo-scope config write out of ~/.config/jj.
-      Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
       final RepoHandle a = await worker.initRepo(mainPath, backend: 0);
       File('$mainPath/f.txt').writeAsStringSync('f');
       final String aChange = (await a.status()).workingCopyChangeId!;
@@ -414,10 +414,10 @@ void main() {
     late String mainPath;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_workspace_ops_test_');
       mainPath = '${tempDir.resolveSymbolicLinksSync()}/main';
       Directory(mainPath).createSync();
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {

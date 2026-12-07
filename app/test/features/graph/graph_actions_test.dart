@@ -39,8 +39,8 @@ import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_projects_environment.dart';
 import '../../helpers/fake_undo_timeline.dart' show testOperation;
 import '../../helpers/icon_registry.dart';
-import '../../helpers/pinned_jj_config.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/test_worker.dart';
 
 /// [RepoGraphSource] recording every layout request.
 class _Counting implements GraphSource {
@@ -136,16 +136,14 @@ Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 600))
 
 void main() {
   setUpIconRegistry();
-  late ZanshinWorker worker;
-  late WorkerProjectRepos repos;
+  ZanshinWorker? started;
   late Directory temp;
 
-  setUpAll(() async {
-    worker = await ZanshinWorker.start();
-    repos = WorkerProjectRepos(worker);
-  });
+  // Not in a setUpAll: the tests that only build commands need no worker, so they also run without the pinned config.
+  Future<ZanshinWorker> worker() async => started ??= await startTestWorker();
+  Future<WorkerProjectRepos> repos() async => WorkerProjectRepos(await worker());
 
-  tearDownAll(() => worker.close());
+  tearDownAll(() => started?.close());
 
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('graph_actions_test');
@@ -160,8 +158,8 @@ void main() {
   Future<ProjectRepo> openRepo(String name, {bool git = false}) async {
     final String path = pathOf(name);
     await Directory(path).create();
-    await (await worker.initRepo(path, backend: git ? 1 : 0, noColocate: git)).close();
-    final ProjectRepo repo = await repos.open(path);
+    await (await (await worker()).initRepo(path, backend: git ? 1 : 0, noColocate: git)).close();
+    final ProjectRepo repo = await (await repos()).open(path);
     addTearDown(repo.close);
     return repo;
   }
@@ -743,11 +741,6 @@ void main() {
 
     test('Story 10.41: text_field.dart under -w shows exactly the ignoring read: one block, one gap of 21, +4 −1, one '
         'part tying both exact sections; committing that part commits the new file whole', () async {
-      // The gap of 21 assumes jj's default 3 context lines; a developer's own jj config may set more.
-      final String? xdg = Platform.environment['XDG_CONFIG_HOME'];
-      if (xdg == null || !xdg.endsWith('/target/test-xdg-config')) {
-        fail('XDG_CONFIG_HOME is not pinned to target/test-xdg-config — run via `cargo make test-app`');
-      }
       final (ProjectRepo repo, GraphViewModel model, String at, ShowEntry entry) = await rewriteRepo(
         'text-field',
         _textFieldOld,
@@ -799,7 +792,7 @@ void main() {
         (await repo.handle.fileShow(paths: const <String>['x.txt'], revision: at)).files.single.content,
       );
       expect(committed, _textFieldNew(), reason: 'no field twice, balanced brackets');
-    }, skip: unpinnedJjConfigSkip);
+    });
 
     test('Story 10.41: under -w a section no row touches joins the pick; committing the hunk commits the new file '
         'whole', () async {
@@ -1034,7 +1027,7 @@ void main() {
       expect(underW, picked);
       expect(underW.$1, isNot(anyOf(before, after)), reason: 'the split keeps a part only');
       expect(underW.$2, after);
-    }, skip: unpinnedJjConfigSkip);
+    });
 
     test('Story 10.26: split -i through the runner keeps the hunk on the change, the rest on its child', () async {
       final (ProjectRepo repo, GraphViewModel model, String at, List<HunkKey> sections, List<String> left) =
@@ -1592,7 +1585,7 @@ void main() {
     await git(<String>['add', '.']);
     await git(<String>['commit', '-m', 'init', '--no-gpg-sign']);
     await git(<String>['update-ref', 'refs/remotes/origin/main', 'HEAD']);
-    final ProjectCreation creation = await repos.convert(path);
+    final ProjectCreation creation = await (await repos()).convert(path);
     final ProjectRepo repo = creation.repo;
     addTearDown(repo.close);
 
@@ -1708,7 +1701,7 @@ void main() {
         path,
       ]);
       expect(tar.exitCode, 0, reason: '${tar.stderr}');
-      final ProjectRepo repo = await repos.open(path);
+      final ProjectRepo repo = await (await repos()).open(path);
       addTearDown(repo.close);
       final ShowEntry again = (await repo.handle.show(revset: 'divergent()')).singleWhere(
         (e) => e.change.description.startsWith('Refactor the parser again'),

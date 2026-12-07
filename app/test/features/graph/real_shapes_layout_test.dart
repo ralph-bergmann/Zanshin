@@ -18,9 +18,9 @@ import 'package:zanshin_core/zanshin_core.dart';
 
 import '../../helpers/fixture_repos.dart';
 import '../../helpers/icon_registry.dart';
-import '../../helpers/pinned_jj_config.dart';
 import '../../helpers/recorded_fixture_layout.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/test_worker.dart';
 import 'graph_card_test.dart' as card_test;
 
 void main() {
@@ -28,7 +28,7 @@ void main() {
     late ZanshinWorker worker;
 
     setUpAll(() async {
-      worker = await ZanshinWorker.start();
+      worker = await startTestWorker();
     });
 
     tearDownAll(() => worker.close());
@@ -61,8 +61,6 @@ void main() {
         expect(json, file.readAsStringSync());
         expect(recordedFixtureLayout('real-shapes').indexOfKey(hidden), isNotNull);
       },
-      // jj's default config decides immutability and the id prefixes.
-      skip: unpinnedJjConfigSkip,
     );
   });
 

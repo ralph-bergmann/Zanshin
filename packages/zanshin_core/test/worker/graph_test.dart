@@ -35,6 +35,8 @@ import 'package:zanshin_core/src/worker/worker_command.dart';
 import 'package:zanshin_core/src/worker/worker_response.dart';
 import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
+import '../support/test_worker.dart';
+
 const _nul = '\u0000';
 
 void main() {
@@ -43,8 +45,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
+      worker = await startTestWorker();
       tempDir = Directory.systemTemp.createTempSync('zanshin_graph_test_');
-      worker = await ZanshinWorker.start();
     });
 
     tearDown(() async {
