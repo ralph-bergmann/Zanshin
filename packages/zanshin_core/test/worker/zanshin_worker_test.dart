@@ -14,7 +14,7 @@
 //
 // NOTE on JJ_CONFIG / GIT_CONFIG_GLOBAL: Dart cannot set process env vars in
 // itself (Platform.environment is read-only), so determinism is pinned
-// externally — `[tasks.test-flutter]` in Makefile.toml exports JJ_CONFIG="" and
+// externally — `[tasks.test-core]` and `[tasks.coverage]` in Makefile.toml export JJ_CONFIG="" and
 // GIT_CONFIG_GLOBAL="" (matching the Rust suites), so this suite never reads a
 // developer's global jj/git config (project-context "Property of every test
 // suite"; AC-16). User identity for `init` is supplied by zanshin-jj

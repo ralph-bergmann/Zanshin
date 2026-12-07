@@ -14,8 +14,8 @@
 // packages/zanshin_core test calling it through the library
 // (mem:project-coverage-extern-fn-needs-zanshin-core-test).
 //
-// JJ_CONFIG / GIT_CONFIG_GLOBAL are pinned externally by [tasks.test-flutter]
-// in Makefile.toml (project-context "Property of every test suite").
+// JJ_CONFIG / GIT_CONFIG_GLOBAL are pinned externally by [tasks.test-core] and
+// [tasks.coverage] in Makefile.toml (project-context "Property of every test suite").
 
 import 'dart:io';
 

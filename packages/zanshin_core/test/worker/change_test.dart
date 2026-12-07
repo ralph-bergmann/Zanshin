@@ -7,8 +7,8 @@
 // (project-context: "Worker / isolate testing"). Mirrors the patterns from
 // app/test/worker/status_test.dart.
 //
-// JJ_CONFIG / GIT_CONFIG_GLOBAL are pinned externally by [tasks.test-flutter]
-// in Makefile.toml (project-context "Property of every test suite").
+// JJ_CONFIG / GIT_CONFIG_GLOBAL are pinned externally by [tasks.test-core] and
+// [tasks.coverage] in Makefile.toml (project-context "Property of every test suite").
 
 import 'dart:io';
 

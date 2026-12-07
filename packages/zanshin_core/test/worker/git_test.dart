@@ -16,8 +16,8 @@
 // crates/zanshin-ffi/tests/it/git_ffi.rs. What is asserted here is the seam: a real
 // cdylib call, a decoded payload, and the three refusal shapes a UI must handle.
 //
-// JJ_CONFIG / GIT_CONFIG_GLOBAL are pinned externally by [tasks.test-flutter]
-// in Makefile.toml (project-context "Property of every test suite").
+// JJ_CONFIG / GIT_CONFIG_GLOBAL are pinned externally by [tasks.test-core] and
+// [tasks.coverage] in Makefile.toml (project-context "Property of every test suite").
 
 import 'dart:io';
 

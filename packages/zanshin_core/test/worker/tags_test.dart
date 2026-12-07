@@ -9,8 +9,8 @@
 // #[no_mangle] extern fn hit from a Rust integration test is not attributed to
 // the cdylib, so each extern fn needs a test calling it through this library.
 //
-// JJ_CONFIG / GIT_CONFIG_GLOBAL are pinned externally by [tasks.test-flutter]
-// in Makefile.toml (project-context "Property of every test suite").
+// JJ_CONFIG / GIT_CONFIG_GLOBAL are pinned externally by [tasks.test-core] and
+// [tasks.coverage] in Makefile.toml (project-context "Property of every test suite").
 
 import 'dart:io';
 
