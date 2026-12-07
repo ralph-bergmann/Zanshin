@@ -113,6 +113,8 @@ Stories und in den Notes des Epics.
   damit sie keinen Test umschreibt, den ein Fix gerade ändert. Vor 14.13, das sich auf diese Tests stützt.
 - [ ] **14.30** Das Parity-Orakel vergleicht mehr Aspekte (Vorgänger, Signaturen, Art der Ablehnung,
   Executable-Bit, fehlende Verben). Braucht 14.1 und 14.2.
+- [ ] **14.58** Ein Test findet jedes Bedienelement ohne VoiceOver-Namen. Zeilen in Bookmarks, Tags und Projects
+  verlieren ihr zweites, namenloses Element.
 
 ### Block 5: Umbauten ohne Verhaltensänderung
 
