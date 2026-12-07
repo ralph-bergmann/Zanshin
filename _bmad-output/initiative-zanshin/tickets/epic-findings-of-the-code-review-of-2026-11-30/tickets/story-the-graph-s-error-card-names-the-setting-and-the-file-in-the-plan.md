@@ -26,6 +26,9 @@ deferred:
     location: >-
       crates/zanshin-jj/src/revset_search.rs:178
     severity: medium
+    resolved: >-
+      2026-12-07 — fixed (plan-14-55-closing-run, commit ac94e96d): the failure is the error of its own entry. It showed
+      in the configurations window, not in the search menu.
   - summary: >-
       A project whose jj config file is not valid TOML before it opens does not open, and the message has no button that
       leads to the file.
@@ -42,6 +45,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_view_model.dart:1380
     severity: medium
+    resolved: >-
+      2026-12-07 — fixed (plan-14-55-closing-run, commit ac94e96d): without a search, a broken `revsets.log` shows the
+      graph's error card.
   - summary: >-
       The real-worker test "an untouched composer whose description changed unseen …" failed once on a busy machine.
     evidence: |-
@@ -49,6 +55,9 @@ deferred:
     location: >-
       app/test/features/graph/graph_real_repo_test.dart:524
     severity: low
+    resolved: >-
+      2026-12-07 — fixed (plan-14-55-closing-run, commit ac94e96d): the test holds the watcher's events back until it has
+      pressed the button.
 ---
 
 <intent-contract>
