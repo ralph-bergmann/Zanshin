@@ -8,13 +8,15 @@
 //! Every test repoints `JJ_CONFIG`, so each runs in a child process of its own.
 
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
 use tempfile::TempDir;
 use zanshin_jj::{
-    config_file_read, config_file_write, config_path, config_set, Backend, ChangeId, ConfigFault, ConfigScope,
-    ConfigTarget, InitOptions, MutateError, PreconditionError, Repo, TemplateFault, DEFAULT_GRAPH_PRIORITIZE,
+    config_file_read, config_file_write, config_path, config_set, Backend, ChangeId, ConfigError, ConfigFault,
+    ConfigScope, ConfigTarget, InitOptions, MutateError, PreconditionError, Repo, RevsetError, RevsetErrorKind,
+    TemplateFault, DEFAULT_GRAPH_PRIORITIZE, DEFAULT_LOG_REVSET,
 };
 
 /// The alias behind the short change id in jj's messages.
@@ -360,6 +362,136 @@ fn an_unresolvable_immutable_heads_is_named_at_the_git_import_too() {
     let found = fault(&mut fx.repo, &fx.at);
     assert_eq!(found.setting, "revset-aliases.immutable_heads()");
     assert_eq!(found.path.as_ref(), Some(&fx.user));
+}
+
+/// With nothing to snapshot, the graph itself resolves `immutable_heads()` first. It refuses as the
+/// snapshot does on a changed file, whatever the search: the alias is at fault, not the search.
+#[test]
+fn the_graph_names_an_unresolvable_immutable_heads_as_the_snapshot_does() {
+    test_helpers::own_process!("the_graph_names_an_unresolvable_immutable_heads_as_the_snapshot_does");
+    // Hex digits could be an id, so jj loads the short-prefixes set for them, which uses the alias
+    // too. There are enough of them that no commit id of the fixture starts with them by chance.
+    for alias in ["nope", "abcabcabcabcabc"] {
+        let mut fx = fx();
+        fs::write(&fx.user, format!("revset-aliases.'immutable_heads()' = '{alias}'\n"))
+            .expect("break the user config");
+        let text = format!(
+            "Invalid `revset-aliases.immutable_heads()`: cannot resolve revset: Revision `{alias}` doesn't exist"
+        );
+        let named = ConfigFault {
+            setting: "revset-aliases.immutable_heads()".to_owned(),
+            path: Some(fx.user.clone()),
+            scope: Some(ConfigScope::User),
+            template: None,
+        };
+        let is_the_aliass = |err: &RevsetError| {
+            matches!(
+                err,
+                RevsetError::Config(ConfigError::Load { reason, hints, fault })
+                | RevsetError::Precondition(PreconditionError::Config { reason, hints, fault })
+                    if *reason == text && hints.is_empty() && fault.as_deref() == Some(&named)
+            )
+        };
+
+        let id_prefix = fx.at.0[..6].to_owned();
+        let mut wrong = Vec::new();
+        for (revset, prioritize) in [
+            (DEFAULT_LOG_REVSET, DEFAULT_GRAPH_PRIORITIZE),
+            ("all()", DEFAULT_GRAPH_PRIORITIZE),
+            ("all()", "heads(mutable())"),
+            ("mutable() | missing", DEFAULT_GRAPH_PRIORITIZE),
+            (&id_prefix, DEFAULT_GRAPH_PRIORITIZE),
+        ] {
+            let err = fx
+                .repo
+                .graph_topology(revset, prioritize, DEFAULT_LOG_REVSET, &[], false)
+                .expect_err(revset);
+            if !is_the_aliass(&err) || matches!(err, RevsetError::Precondition(_)) {
+                wrong.push((revset.to_owned(), prioritize, err));
+            }
+        }
+        assert!(wrong.is_empty(), "{alias}: {wrong:#?}");
+        let walked = fx
+            .repo
+            .walk_graph(DEFAULT_LOG_REVSET, DEFAULT_GRAPH_PRIORITIZE, DEFAULT_LOG_REVSET, |_| {
+                ControlFlow::Continue(())
+            })
+            .expect_err("walk");
+        assert!(is_the_aliass(&walked), "{alias}: {walked:?}");
+
+        fs::write(fx.root.join("a.txt"), "changed\n").expect("dirty");
+        let snapshot = fx
+            .repo
+            .graph_topology(
+                DEFAULT_LOG_REVSET,
+                DEFAULT_GRAPH_PRIORITIZE,
+                DEFAULT_LOG_REVSET,
+                &[],
+                false,
+            )
+            .expect_err("dirty");
+        assert!(matches!(snapshot, RevsetError::Precondition(_)), "{snapshot:?}");
+        assert!(is_the_aliass(&snapshot), "{alias}: {snapshot:?}");
+    }
+}
+
+/// A misspelled name in `immutable_heads()` keeps the CLI's hint with the similar name.
+#[test]
+fn the_graph_keeps_the_hint_for_a_misspelled_immutable_heads() {
+    test_helpers::own_process!("the_graph_keeps_the_hint_for_a_misspelled_immutable_heads");
+    let mut fx = fx();
+    fx.repo
+        .bookmark_create(&["main".to_owned()], Some(&fx.at))
+        .expect("bookmark");
+    fs::write(&fx.user, "revset-aliases.'immutable_heads()' = 'mainn'\n").expect("break the user config");
+    let err = fx
+        .repo
+        .graph_topology(
+            DEFAULT_LOG_REVSET,
+            DEFAULT_GRAPH_PRIORITIZE,
+            DEFAULT_LOG_REVSET,
+            &[],
+            false,
+        )
+        .expect_err("misspelled");
+    assert!(matches!(err, RevsetError::Config(_)), "{err:?}");
+    assert_eq!(err.hints(), ["Did you mean `main`?"]);
+}
+
+/// What is wrong in the caller's own revsets stays their error, with a broken `immutable_heads()` as
+/// without one.
+#[test]
+fn a_fault_in_the_search_is_not_blamed_on_a_broken_immutable_heads() {
+    test_helpers::own_process!("a_fault_in_the_search_is_not_blamed_on_a_broken_immutable_heads");
+    let mut fx = fx();
+    let id_prefix = fx.at.0[..6].to_owned();
+    let (missing, other) = (RevsetErrorKind::NoSuchRevision, RevsetErrorKind::Other);
+    let (prio, short) = (DEFAULT_GRAPH_PRIORITIZE, DEFAULT_LOG_REVSET);
+    for toml in ["", "revset-aliases.'immutable_heads()' = 'nope'\n"] {
+        fs::write(&fx.user, toml).expect("user config");
+        for (revset, prioritize, short_prefixes, kind, symbol) in [
+            ("missing", prio, short, missing, Some("missing")),
+            ("missing | mutable()", prio, short, missing, Some("missing")),
+            ("all()", "missing", short, missing, Some("missing")),
+            // The kind jj also gives a short-prefixes set that does not load.
+            ("at_operation(missing, @)", prio, short, other, None),
+            // A short-prefixes set that does not load for a reason of its own.
+            (&id_prefix, prio, "missing", other, None),
+        ] {
+            let err = fx
+                .repo
+                .graph_topology(revset, prioritize, short_prefixes, &[], false)
+                .expect_err(revset);
+            assert!(
+                matches!(
+                    &err,
+                    RevsetError::ResolutionError { detail, .. }
+                        if detail.kind == kind && detail.symbol.as_deref() == symbol
+                ),
+                "{toml}{revset}: {err:?}"
+            );
+        }
+    }
 }
 
 /// The scope is the one whose Config file page opens the file. No page opens a second user file, a

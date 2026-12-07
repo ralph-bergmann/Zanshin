@@ -204,8 +204,8 @@ final class RepoHandle {
   /// Throws [StateError] synchronously if the handle is already [_closed].
   /// Throws [ArgumentError] on an interior NUL in any expression. Throws
   /// [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
-  /// `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.jj_lib_error`;
-  /// full list: `docs/ffi-abi.md` § `zanshin_graph_topology`).
+  /// `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.config_error`,
+  /// `jj.jj_lib_error`; full list: `docs/ffi-abi.md` § `zanshin_graph_topology`).
   Future<GraphTopologyView> graphTopology({
     required String revset,
     required List<String> anchors,

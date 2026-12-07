@@ -134,7 +134,8 @@ fn jj<E: std::fmt::Display>(e: E) -> RevsetError {
 ///   raised before any repo I/O.
 /// - [`RevsetError::ResolutionError`] — a symbol in `revset`, `prioritize` or an anchor cannot
 ///   be resolved.
-/// - [`RevsetError::Config`] — the repo's effective jj config is malformed or unreadable.
+/// - [`RevsetError::Config`] — the repo's effective jj config is malformed or unreadable, or its
+///   `immutable_heads()` alias does not parse or resolve.
 /// - [`RevsetError::DanglingEdge`] — a Direct/Indirect edge names a target outside the node
 ///   set (jj-lib's stream contract rules it out).
 /// - [`RevsetError::JjLibError`] — the head load, evaluation, a view-half lookup, a stream

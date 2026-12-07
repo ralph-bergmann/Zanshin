@@ -2743,7 +2743,9 @@ external ffi.Pointer<ZanshinBuf> zanshin_git_remote_set_url(
 /// the cause and both operation ids in `context`, nothing is written.
 /// - `jj.config_error` — the repo's effective jj config is unreadable, not valid TOML, has a
 /// malformed `config-id`, or holds a wrong-typed value; `context` is the CLI's text (the key, or
-/// a read error's path), a parse or wrong-typed value's file in the hint.
+/// a read error's path), a parse or wrong-typed value's file in the hint. Also an
+/// `immutable_heads()` alias that does not resolve, with or without something to snapshot;
+/// `config_fault` names the setting and its file when the user set the alias.
 /// - `jj.jj_lib_error` — a jj-lib load, evaluation, index or commit-load failure; detail in
 /// `context`.
 /// - `graph.dangling_edge` — a Direct/Indirect edge names a target outside the node set (jj-lib's

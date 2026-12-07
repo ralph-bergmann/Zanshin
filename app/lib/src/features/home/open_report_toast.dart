@@ -72,16 +72,18 @@ InlineSpan _untrackedMessage(
   ],
 );
 
-/// The toast's tooltip: [report]'s warnings, with the CLI's hint for the [untracked] remote bookmarks and their
-/// [track] command where the CLI prints it.
+/// The toast's tooltip: [report]'s warnings, each text once, with the CLI's hint for the [untracked] remote bookmarks
+/// and their [track] command where the CLI prints it.
 String _openReportTooltip(
   AppLocalizations strings,
   ProjectOpenReport report, {
   required List<String> untracked,
   required String track,
 }) => <String>[
-  for (final ZanshinWarning w in report.warnings)
-    if (!_afterHint(w)) w.message,
+  ...<String>{
+    for (final ZanshinWarning w in report.warnings)
+      if (!_afterHint(w)) w.message,
+  },
   if (untracked.isNotEmpty) ...<String>[
     "Hint: The following remote bookmarks aren't associated with the existing local bookmarks:", // l10n-ignore: jj's text
     for (final String symbol in untracked) '  $symbol',

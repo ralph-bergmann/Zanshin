@@ -1335,7 +1335,8 @@ request is read BEFORE the handle is borrowed). Every argument is a caller pass-
   *(2026-10-25, Story 9.25 closing run: the set also disambiguates the SYMBOLS of `revset`,
   `prioritize` and every anchor — one id-prefix context per call, as the CLI's
   `default_symbol_resolver` — so a short id prefix unique within it resolves; a set that fails
-  to load then refuses an id-prefix-shaped symbol with `jj.revset_resolution_error`.)*
+  to load then refuses an id-prefix-shaped symbol with `jj.revset_resolution_error`, or with
+  `jj.config_error` when an `immutable_heads()` that does not resolve is the cause.)*
 - `anchors` — an ordered list of revsets, each intersected with `revset` and evaluated
   once; the layout's priority rule reads the node indices each selects. An ABSENT vector is
   the empty list. The editable pre-fill is the Dart constant `defaultGraphAnchors`

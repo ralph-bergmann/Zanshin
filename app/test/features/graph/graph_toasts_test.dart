@@ -314,11 +314,29 @@ void main() {
     await run(tester, const GraphDescribe(_b, 'x'));
     expect(toasts.current, isNull);
 
-    actions.warnings = const <ZanshinWarning>[_warning, _warning];
+    actions.warnings = const <ZanshinWarning>[_warning, _otherWarning];
     await run(tester, const GraphEdit(_b));
     expect(shown(tester)!.tone, ZsToastTone.warn);
-    expect(text(tester), 'Name and email not configured. · Name and email not configured.');
+    expect(text(tester), 'Name and email not configured. · Method `x` is deprecated.');
     expect(buttons(tester), isEmpty);
+  });
+
+  toastTest('a warning jj gives several times shows once, where it came first, with and without an outcome', (
+    tester,
+  ) async {
+    actions.warnings = const <ZanshinWarning>[_warning, _warning, _otherWarning, _warning];
+    await run(tester, const GraphAbandon(<String>[_a]));
+    expect(
+      find.text(
+        'Abandoned ovknlmro · Name and email not configured. · Method `x` is deprecated.',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+
+    actions.warnings = const <ZanshinWarning>[_warning, _warning];
+    await run(tester, const GraphEdit(_b));
+    expect(find.text('Name and email not configured.', findRichText: true), findsOneWidget);
   });
 
   toastTest('a success with warnings adds a warn clause', (tester) async {
@@ -1172,6 +1190,11 @@ class _Actions implements GraphActions {
 }
 
 const _warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.');
+
+const _otherWarning = ZanshinWarning(
+  code: ZanshinWarningCode.templateDiagnostic,
+  message: 'Method `x` is deprecated.',
+);
 
 /// A warning without a line break that is wider than the toast, as `zanshin-jj` sends it.
 const _wideWarning = ZanshinWarning(

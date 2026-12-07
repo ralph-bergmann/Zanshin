@@ -16,6 +16,7 @@
 //! the index-only [`crate::topology::graph_topology`] (Story 4.10); `walk_graph` keeps its
 //! per-row commit load and full rows.
 
+use std::error::Error as _;
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
@@ -30,12 +31,14 @@ use jj_lib::repo::{ReadonlyRepo, Repo as _};
 use jj_lib::revset::{ResolvedRevsetExpression, Revset, RevsetEvaluationError, RevsetExtensions, UserRevsetExpression};
 
 use crate::commit_meta::LogMetaIndex;
+use crate::config_fault::SettingText;
+use crate::op_support::resolve_immutable;
 use crate::revset::{
     evaluate_revset, immutable_expression, parse_diagnosed, parse_revset_with, parse_short_prefixes,
     resolve_for_evaluation, revset_config, RevsetConfig, IN_SHORT_PREFIXES,
 };
 use crate::warning::{self, WarningKind, Warnings};
-use crate::{CommitId, CommitMeta, Repo, RevsetError};
+use crate::{CommitId, CommitMeta, ConfigError, MutateError, Repo, RevsetError};
 
 /// The jj CLI's default `revsets.log-graph-prioritize` (`cli/src/config/revsets.toml` at
 /// v0.42.0): emit the working-copy branch first.
@@ -180,6 +183,8 @@ pub(crate) struct LogParse {
     /// The ONE alias map (+ `mine()`'s email) every expression of the call parses against.
     pub(crate) config: RevsetConfig,
     immutable: Arc<UserRevsetExpression>,
+    /// The `immutable_heads()` behind [`Self::immutable`], for the error when it does not resolve.
+    immutable_heads: SettingText,
     short: Option<Arc<UserRevsetExpression>>,
     /// The caller's `revset`.
     pub(crate) log: Arc<UserRevsetExpression>,
@@ -239,6 +244,7 @@ impl LogParse {
         Ok(Self {
             config: parse_config,
             immutable,
+            immutable_heads: crate::config_fault::immutable_heads(&config),
             short,
             log,
             prioritize,
@@ -262,16 +268,18 @@ impl LogParse {
     ///
     /// - [`RevsetError::ResolutionError`] — a symbol in `revset` or `prioritize` cannot be
     ///   resolved.
+    /// - [`RevsetError::Config`] — the config's `immutable_heads()` alias does not resolve.
     /// - [`RevsetError::JjLibError`] — evaluation failed.
     pub(crate) fn evaluate<'r>(&self, repo_dyn: &'r dyn jj_lib::repo::Repo) -> Result<LogSetup<'r>, RevsetError> {
         let prefix_ctx = prefix_context(self.short.as_ref());
-        let resolved = resolve_for_evaluation(repo_dyn, &self.log, Some(&prefix_ctx))?;
+        let blame = |e| self.blame_immutable_heads(repo_dyn, &prefix_ctx, e);
+        let resolved = resolve_for_evaluation(repo_dyn, &self.log, Some(&prefix_ctx)).map_err(blame)?;
         let set = resolved.evaluate().map_err(jj)?;
         let (resolved, other_repos) = resolved.into_inner();
         let prio = self.prioritize.intersection(&self.log.within_visibility(repo_dyn));
-        let prio_set = evaluate_revset(repo_dyn, &prio, Some(&prefix_ctx))?;
+        let prio_set = evaluate_revset(repo_dyn, &prio, Some(&prefix_ctx)).map_err(blame)?;
         let prio_ids: Vec<JjCommitId> = pollster::block_on(prio_set.stream().try_collect()).map_err(jj)?;
-        let immutable_set = evaluate_revset(repo_dyn, &self.immutable, Some(&prefix_ctx))?;
+        let immutable_set = evaluate_revset(repo_dyn, &self.immutable, Some(&prefix_ctx)).map_err(blame)?;
         Ok(LogSetup {
             resolved,
             other_repos,
@@ -280,6 +288,43 @@ impl LogParse {
             prefix_ctx,
             immutable_set,
         })
+    }
+
+    /// `error`, or the config error the pre-verb snapshot gives for an `immutable_heads()` that does
+    /// not resolve, when `error` comes from that alias: the caller's revset is then not at fault.
+    ///
+    /// Asked only once something failed, not before: a misspelled revset must keep its own error
+    /// while the alias is broken, as in `jj log -r`.
+    ///
+    /// shortcut: jj does not say which text an unknown name comes from, so a revset that names the
+    /// very name the alias misses counts as the alias's error; upgrade when jj-lib reports the origin.
+    fn blame_immutable_heads(
+        &self,
+        repo_dyn: &dyn jj_lib::repo::Repo,
+        prefix_ctx: &IdPrefixContext,
+        error: RevsetError,
+    ) -> RevsetError {
+        let RevsetError::ResolutionError { reason: failed, .. } = &error else {
+            return error;
+        };
+        let Err(MutateError::Config { reason, .. }) = resolve_immutable(repo_dyn, &self.immutable) else {
+            return error;
+        };
+        // An id in the caller's revset loads the short-prefixes set, which uses the alias by default.
+        // That failure hides its cause, so the cause is compared. The text tells the failure from
+        // others of the same kind, such as an unknown operation.
+        let cause = match pollster::block_on(prefix_ctx.populate(repo_dyn)) {
+            Err(e) if e.to_string() == *failed => e.source().map(ToString::to_string),
+            _ => None,
+        };
+        if reason.ends_with(cause.as_ref().unwrap_or(failed)) {
+            return RevsetError::Config(ConfigError::Load {
+                reason,
+                hints: error.hints(),
+                fault: self.immutable_heads.clone().user_fault(),
+            });
+        }
+        error
     }
 }
 
@@ -348,7 +393,8 @@ impl<'r> LogSetup<'r> {
 /// - [`RevsetError::ResolutionError`] — a symbol in `revset` or `prioritize` cannot be
 ///   resolved. NOT raised for `short_prefixes`: an unresolvable disambiguation set only
 ///   warns and degrades (see [`short_prefix_index`]).
-/// - [`RevsetError::Config`] — the repo's effective jj config is malformed or unreadable.
+/// - [`RevsetError::Config`] — the repo's effective jj config is malformed or unreadable, or its
+///   `immutable_heads()` alias does not parse or resolve.
 /// - [`RevsetError::JjLibError`] — the head load, evaluation, metadata extraction, or a
 ///   per-item stream failure.
 pub(crate) fn walk_graph(

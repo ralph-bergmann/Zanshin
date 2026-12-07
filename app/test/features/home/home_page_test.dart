@@ -720,6 +720,21 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
+  testWidgets('the open toast and its tooltip say a warning jj gives twice once', (tester) async {
+    const warning = ZanshinWarning(
+      code: ZanshinWarningCode.identityMissing,
+      message: 'Name and email not configured.',
+    );
+    final repos = FakeProjectRepos()..creationWarnings['/r/git'] = const <ZanshinWarning>[warning, warning];
+    final ProjectSession session = await pumpHome(tester, repos: repos);
+
+    await tester.runAsync(() => session.convert('/r/git'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final ZsToast toast = tester.widget(find.byType(ZsToast));
+    expect((toast.message.toPlainText(), toast.tooltip), ('Opened git · ${warning.message}', warning.message));
+  });
+
   testWidgets("Story 11.22 closing: the linked-worktree warning follows jj's trackable hint in the tooltip", (
     tester,
   ) async {
