@@ -26,6 +26,9 @@ deferred:
     location: >-
       app/test/features/graph/graph_view_controls_test.dart:907
     severity: low
+    resolved: >-
+      2026-12-08 — fixed (plan-14-61-closing-run, commit 2aef2070): each rig registers its own teardowns, which also run
+      after a failure, so a failing test ends with its failure.
 ---
 
 <intent-contract>
