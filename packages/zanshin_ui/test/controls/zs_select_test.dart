@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -239,6 +240,27 @@ void main() {
     await tester.pump(_m.durBlink * 2 + const Duration(milliseconds: 1));
     expect(picked, <String>['r34'], reason: '↩ picks the row the user sees highlighted');
     await tester.pump(_m.durTypeahead);
+    handle.dispose();
+  });
+
+  testWidgets('End with the mouse resting on the list: the highlight stays on the last row and ↩ picks it', (
+    tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final picked = <String>[];
+    await tester.pumpWidget(_select(value: 'r20', onChanged: picked.add, count: 40));
+    await hover(tester, find.byType(ZsSelect<String>));
+    await tester.tap(find.byType(ZsSelect<String>), kind: PointerDeviceKind.mouse);
+    await _settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+    }
+    expect(_fullyVisible(tester, 'remote-39'), isTrue);
+    expect(tester.getSemantics(find.bySemanticsLabel('remote-39').last), isSemantics(isSelected: true));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump(_m.durBlink * 2 + const Duration(milliseconds: 1));
+    expect(picked, <String>['r39']);
     handle.dispose();
   });
 

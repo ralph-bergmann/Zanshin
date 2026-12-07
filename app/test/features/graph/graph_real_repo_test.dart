@@ -10,6 +10,8 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/bookmarks/bookmark_chip_state.dart';
+import 'package:zanshin/src/features/bookmarks/list_model.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_canvas.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
@@ -18,6 +20,8 @@ import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_metrics.dart';
 import 'package:zanshin/src/features/graph/graph_name_sheet.dart';
+import 'package:zanshin/src/features/graph/graph_search_controller.dart';
+import 'package:zanshin/src/features/graph/graph_search_store.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_toasts.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
@@ -31,6 +35,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting, SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/fake_graph_search_source.dart';
 import '../../helpers/fake_projects_environment.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/settle_settings.dart';
@@ -521,6 +526,63 @@ void main() {
       await r.close();
     },
   );
+
+  testWidgets('a bookmark jj calls synced because no remote tracks it reads "local" on its chip, never ✓', (
+    tester,
+  ) async {
+    final r = _ToastRepo(tester);
+    await r.open();
+    final String at = (await tester.runAsync(() async {
+      final String at = (await r.handle.status()).workingCopyChangeId!;
+      await r.handle.bookmarkCreate(<String>['solo'], revision: at);
+      return at;
+    }))!;
+    final SettingsStore settings = (await tester.runAsync(
+      () => SettingsStore.load(File('${r.dir.path}/settings.json')),
+    ))!;
+    await r.show();
+    final search = GraphSearchController(
+      model: r.model,
+      source: FakeGraphSearchSource(),
+      store: MemoryGraphSearchStore(),
+    );
+    final bookmarks = ListModel.bookmark(RepoBookmarkListSource(r.repo), search: search);
+    final inspector = InspectorViewModel(
+      graph: r.model,
+      details: RepoGraphDetails(r.repo, FakeProjectsEnvironment(), root: r.path),
+      viewed: ProjectViewedStore(settings, r.path),
+      settings: settings,
+    );
+    await tester.pumpWidget(
+      shellHost(
+        SizedBox(
+          width: 460,
+          height: 840,
+          child: GraphInspector(
+            model: inspector,
+            bookmarkState: (name) => BookmarkChipState(model: bookmarks, name: name),
+          ),
+        ),
+      ),
+    );
+    await _settle(tester, () => r.model.layout != null && bookmarks.loaded);
+    final GraphLayout layout = r.model.layout!;
+    final GraphRef ref = layout.refsOf(layout.indexOfKey(at)!).single;
+    expect((ref.name, ref.synced), ('solo', true));
+    r.model.select(at);
+    await tester.pump();
+
+    expect(find.text('solo'), findsOneWidget);
+    expect(find.text('local'), findsOneWidget);
+    expect(find.text('✓'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    inspector.dispose();
+    bookmarks.dispose();
+    search.dispose();
+    await settleSettingsWrites(tester, settings);
+    await r.close();
+  });
 
   testWidgets('an untouched composer whose description changed unseen commits nothing and shows the hint; a second '
       'Commit writes the text it shows', (tester) async {

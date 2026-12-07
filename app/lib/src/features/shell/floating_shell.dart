@@ -37,8 +37,9 @@ const _minimapResize = Duration(milliseconds: 200);
 /// [ShellScope.insetsOf] and reach the [controller] through [ShellScope.of]. The inspector sits at right 12 with the
 /// effective width, the minimap at right 12, both from `--chrome-top` to 12 above the bottom; the stale notice
 /// centred at `--chrome-top`; the @ pill and the toast centred on the visible rect, 20 above the bottom (DS
-/// ui_kits/desktop/kit.css:167, :169), the pill hidden while a toast shows. The corner item's island sits 12 from the
-/// left and the bottom edge, under the rail.
+/// ui_kits/desktop/kit.css:167, :169), the pill hidden while a toast shows and faded out while the flyout, which may lie
+/// there, is open; a toast stays above the flyout. The corner item's island sits 12 from the left and the bottom edge,
+/// under the rail.
 ///
 /// **Calm scrolling** (decisions 16.4, 16.45; DS tokens/motion.css:65-69; kit.css:177-187). The listener around the
 /// canvas and the graph counts wheel scrolling (|dx| + |dy|) and the trackpad's pan (|pan delta|, only while it
@@ -156,7 +157,8 @@ class FloatingShell extends StatefulWidget {
   /// What the inspector's models belong to, such as the open project, compared by identity: pass the same object for
   /// as long as those models live. When [inspector] turns null, the last inspector is kept for its exit only while
   /// the owner stays; under another owner it goes at once, because its models went with the old one. A change of
-  /// owner also closes the rail preview: the next owner shows none until the pointer enters a rail item.
+  /// owner also closes the rail preview and the flyout at once: the next owner shows no preview until the pointer enters
+  /// a rail item, and no flyout until a click. The pin and the panel's width stay.
   final Object? inspectorOwner;
 
   /// The minimap (10.16).
@@ -185,7 +187,7 @@ class _FloatingShellState extends State<FloatingShell> {
   @override
   void initState() {
     super.initState();
-    widget.controller.calm.decideInspectorPinned = _view.typingInInspector;
+    _view.attach(widget.controller);
   }
 
   @override
@@ -198,23 +200,29 @@ class _FloatingShellState extends State<FloatingShell> {
   void didUpdateWidget(FloatingShell oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.calm.decideInspectorPinned = null;
-      widget.controller.calm.decideInspectorPinned = _view.typingInInspector;
+      _view
+        ..detach()
+        ..attach(widget.controller);
       widget.controller.inactive = ZsAppearance.of(context).inactive;
     }
     // The rail button under the pointer may be gone with the old owner, so no exit would close its preview. The
-    // notify is safe here: the controller's listeners all sit below the shell.
+    // notify is safe here: the controller's listeners all sit in or below the shell.
     if (!identical(oldWidget.inspectorOwner, widget.inspectorOwner)) {
-      widget.controller.closePreview();
-      // No exit either: it would play over the new owner's items.
+      widget.controller
+        ..closePreview()
+        ..closeFlyout()
+        // No exit either: the flyout's item reads models that went with the old owner, and the preview's would play
+        // over the new owner's items.
+        ..shownFlyout = null;
       _view.shownPreview = null;
     }
   }
 
   @override
   void dispose() {
-    widget.controller.calm.decideInspectorPinned = null;
-    _view.dispose();
+    _view
+      ..detach()
+      ..dispose();
     super.dispose();
   }
 
@@ -246,9 +254,10 @@ class _FloatingShellState extends State<FloatingShell> {
 /// Whether ⌃ is held: a scroll or pan with it is no user scrolling.
 bool get _controlHeld => HardwareKeyboard.instance.isControlPressed;
 
-/// What the shell owns beside its controller: the focus of the View island, the inspector slot, the bottom slot and
-/// the shell itself, the rail's tap-region group, the last inspector, stale notice and preview kept for their exits,
-/// and where focus was before F6. Its handlers take the shell or its controller as an argument.
+/// What the shell owns beside its controller: the focus of the View island, the inspector slot, the bottom slot, the @
+/// pill and the shell itself, the rail's tap-region group, the last inspector, stale notice and preview kept for their
+/// exits, and where focus was before F6. Its handlers take the shell or its controller as an argument; only
+/// [_takeFocusFromPill] hears the controller [attach] gave it.
 class _ShellView {
   /// The View island's focus: VIEW stays while focus is inside it.
   final viewFocus = FocusNode(debugLabel: 'View island', canRequestFocus: false, skipTraversal: true);
@@ -258,6 +267,9 @@ class _ShellView {
 
   /// The bottom slot's focus: F6 moves into it.
   final bottomFocus = FocusNode(debugLabel: 'Bottom slot', canRequestFocus: false, skipTraversal: true);
+
+  /// The @ pill's focus, which an opening flyout takes away.
+  final pillFocus = FocusNode(debugLabel: '@ pill', canRequestFocus: false, skipTraversal: true);
 
   /// The shell's own focus, which hears Esc and F6.
   final escape = FocusNode(debugLabel: 'FloatingShell', skipTraversal: true);
@@ -279,6 +291,23 @@ class _ShellView {
 
   /// Where focus was before F6, until it leaves the toast.
   FocusNode? _beforeToast;
+
+  ShellController? _controller;
+
+  /// Hears [controller] until [detach].
+  void attach(ShellController controller) {
+    _controller = controller
+      ..addListener(_takeFocusFromPill)
+      ..calm.decideInspectorPinned = typingInInspector;
+  }
+
+  /// Lets go of the controller [attach] took.
+  void detach() {
+    _controller!
+      ..removeListener(_takeFocusFromPill)
+      ..calm.decideInspectorPinned = null;
+    _controller = null;
+  }
 
   /// Whether a text field inside the inspector slot has focus (the phase pins the inspector, GV:944-946).
   bool typingInInspector() {
@@ -355,7 +384,16 @@ class _ShellView {
     viewFocus.dispose();
     inspectorFocus.dispose();
     bottomFocus.dispose();
+    pillFocus.dispose();
     escape.dispose();
+  }
+
+  /// An opening flyout takes the pill out of focus. Left to Flutter, focus would go back to where it was before, such as
+  /// the inspector, which takes Esc for itself; on the shell, Esc closes the flyout.
+  void _takeFocusFromPill() {
+    if (_controller!.flyoutOpen && pillFocus.hasFocus) {
+      escape.requestFocus();
+    }
   }
 
   /// F6 moves to the toast region (DS components/overlays/Toast.prompt.md:15) while the shell [hasToast]: focus lands
@@ -776,17 +814,27 @@ class _BottomSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // The @ pill fades out on `--dur-exit` while calm and returns with the others (DS ui_kits/desktop/kit.css:185;
-    // Claude's proposal for the return); none while a toast shows.
+    // Claude's proposal for the return); none while a toast shows. It fades the same way while the flyout is open, which
+    // it would otherwise cover.
     final Widget? pill = shell.atPill;
+    final ShellController controller = shell.controller;
+    final bool flyoutOpen = controller.flyoutOpen;
     final Widget? bottom =
         shell.toast ??
         (pill == null
             ? null
             : _CalmGroup(
-                aside: shell.controller.calm.value.calm,
+                aside: controller.calm.value.calm || flyoutOpen,
                 drift: Offset.zero,
                 outDuration: ZsMotion.of(context).durExit,
-                child: pill,
+                // Only the flyout takes the pill out of focus and semantics: a calm phase comes with every scroll and must
+                // not drop the focus.
+                child: Focus(
+                  focusNode: view.pillFocus,
+                  descendantsAreFocusable: !flyoutOpen,
+                  includeSemantics: false,
+                  child: ExcludeSemantics(excluding: flyoutOpen, child: pill),
+                ),
               ));
     return Positioned(
       left: insets.left,

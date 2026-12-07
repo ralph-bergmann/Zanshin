@@ -8,6 +8,7 @@ import 'package:zanshin/src/features/bookmarks/list_model.dart' show RefKind;
 import 'package:zanshin/src/features/bookmarks/ref_delete_flow.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
+import 'package:zanshin/src/features/graph/graph_layout.dart' show GraphRef;
 import 'package:zanshin/src/features/graph/graph_minimap.dart';
 import 'package:zanshin/src/features/graph/graph_out_of_date_notice.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
@@ -25,9 +26,16 @@ import 'package:zanshin/src/features/sync/push_sheet_model.dart' show PushChange
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart';
 import 'package:zanshin_core/zanshin_core.dart'
-    show Bookmark, LocalBookmark, OpHeadsChangedEvent, RemoteBookmark, WatchErrorEvent, ZanshinFfiException;
+    show
+        Bookmark,
+        LocalBookmark,
+        OpHeadsChangedEvent,
+        RefDistance,
+        RemoteBookmark,
+        WatchErrorEvent,
+        ZanshinFfiException;
 import 'package:zanshin_settings/zanshin_settings.dart';
-import 'package:zanshin_ui/zanshin_ui.dart' show ZsButton, ZsChangeId, ZsIconButton, ZsTooltip;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsButton, ZsChangeId, ZsColors, ZsIconButton, ZsTooltip;
 
 import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/fake_projects.dart';
@@ -435,6 +443,146 @@ void main() {
     await tester.pump();
     expect(one.bookmarks.rows.singleWhere((row) => row.display == 'v1').tag?.changeId.id, 'k0');
   });
+
+  testWidgets(
+    "the inspector's bookmark chips show the Bookmarks panel's states once the list is read; a local bookmark "
+    'without a tracked remote reads "local"',
+    (tester) async {
+      useShellWindow(tester);
+      RefDistance exactly(int count) => RefDistance(lower: count, upper: count);
+      // A tracked remote's counts are the remote's: its `behind` is what the local bookmark has more.
+      Bookmark origin(String name, {int ahead = 0, int behind = 0}) =>
+          remoteRow(name, 'origin', 'b', synced: false, ahead: exactly(ahead), behind: exactly(behind));
+      final list = FakeBookmarkListSource(<Bookmark>[
+        for (final name in const <String>['up', 'down', 'both', 'fresh']) localRow(name, 'a', synced: false),
+        origin('up', behind: 2),
+        origin('down', ahead: 1),
+        origin('both', ahead: 1, behind: 2),
+        remoteRow('fresh', 'origin', null, synced: false),
+        localRow('main', 'a'),
+        remoteRow('main', 'origin', 'a'),
+        localRow('solo', 'a'),
+        localRow('clash', 'a', synced: false, conflicted: true),
+        localRow('torn', 'a', synced: false, conflicted: true),
+        localRow('other', 'a', synced: false),
+        remoteRow('other', 'origin', 'b', synced: false),
+        localRow('twin', 'b'),
+      ])..gate = Completer<void>();
+      final source = ScriptedGraphSource(
+        respond: (_) => handLayout(
+          const <(String, int, int)>[('a', 1, 0), ('b', 0, 0)],
+          edges: const <(int, int)>[(0, 1)],
+          workingCopy: 0,
+          operationId: 'op1',
+          // jj calls a bookmark without a tracked remote synced.
+          refs: const <List<GraphRef>>[
+            <GraphRef>[
+              GraphRef('up', synced: false),
+              GraphRef('down', synced: false),
+              GraphRef('both', synced: false),
+              GraphRef('fresh', synced: false),
+              GraphRef('main'),
+              GraphRef('solo'),
+              GraphRef('unlisted'),
+              GraphRef('main', remote: 'origin'),
+              GraphRef('clash', synced: false, conflicted: true),
+              // The list read the conflict first.
+              GraphRef('torn', synced: false),
+              GraphRef('other', synced: false),
+            ],
+            <GraphRef>[GraphRef('twin')],
+          ],
+          flags: const <int>[0, RecordedGraphLayout.flagDivergent],
+          offsets: const <int?>[null, 0],
+        ),
+      );
+      final TestComponent component = await testComponent(
+        tester,
+        testModule: TestModule(
+          graphSources: (_) => source,
+          refListSources: (_, kind) => kind == RefKind.bookmark ? list : FakeBookmarkListSource(const <Bookmark>[]),
+        ),
+      );
+      addTearDown(component.session.dispose);
+      addTearDown(component.activeGraph.dispose);
+      await tester.runAsync(() => component.session.open('/r/zanshin'));
+      await tester.pumpWidget(
+        shellHost(
+          component.graphHosts.create(
+            builder: (context, slots) => Align(
+              alignment: Alignment.topRight,
+              child: SizedBox(width: 460, height: 840, child: slots.inspector),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      component.activeGraph.value!.model.select('a');
+      await tester.pump();
+
+      /// What the chip of [name] shows after the name, its colour, and what VoiceOver reads after the name.
+      (String, Color?, String) stateOf(String name) {
+        final Finder label = find.text(name);
+        final List<Text> texts = tester
+            .widgetList<Text>(
+              find.descendant(
+                of: find.ancestor(of: label, matching: find.byType(Row)).first,
+                matching: find.byType(Text),
+              ),
+            )
+            .toList();
+        expect(texts.first.data, name);
+        final Text? state = texts.elementAtOrNull(1);
+        final String spoken = tester.getSemantics(label).label;
+        expect(spoken, startsWith(name));
+        return (state?.data ?? '', state?.style?.color, spoken.substring(name.length).trim());
+      }
+
+      final ZsColors colors = ZsColors.of(tester.element(find.text('main')));
+      void expectOwnWords() {
+        expect(stateOf('main@origin'), ('remote', colors.remote, 'remote'));
+        expect(stateOf('clash'), ('conflicted', colors.conflict, 'conflicted'));
+      }
+
+      for (final name in const <String>[
+        'up',
+        'down',
+        'both',
+        'fresh',
+        'main',
+        'solo',
+        'torn',
+        'other',
+        'unlisted',
+      ]) {
+        expect(stateOf(name), ('', null, ''), reason: 'the list is not read yet');
+      }
+      expectOwnWords();
+
+      list.gate!.complete();
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+      final states = <String, (String, Color?, String)>{
+        'up': ('↑2', colors.add, 'ahead of origin by 2'),
+        'down': ('↓1', colors.rem, 'behind origin by 1'),
+        'both': ('↕', colors.textDim, 'diverged from origin'),
+        'fresh': ('↑', colors.add, 'not on origin yet'),
+        'main': ('✓', colors.textDim, 'in sync with origin'),
+        'solo': ('local', colors.textDim, 'local only'),
+        'torn': ('conflicted', colors.conflict, 'conflicted'),
+        'other': ('*', colors.textDim, 'differs from origin'),
+        // The list lacks the name.
+        'unlisted': ('', null, ''),
+      };
+      expect(<String, (String, Color?, String)>{for (final String name in states.keys) name: stateOf(name)}, states);
+      expectOwnWords();
+
+      component.activeGraph.value!.model.select('b');
+      await tester.pump();
+      expect(stateOf('twin'), ('divergent', colors.textDim, 'divergent'), reason: 'before "local", as in the panel');
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets("the Undo Timeline reads again when the scope's graph loads after a failed load", (tester) async {
     final source = ScriptedGraphSource()..respond = (_) => throw const ZanshinFfiException('jj.config_error');

@@ -202,6 +202,18 @@ void main() {
     );
   });
 
+  testWidgets('a conflicted row shows the conflict glyph in the conflict colour', (tester) async {
+    await withPanel(tester, <Bookmark>[localRow('main', 'k1', synced: false, conflicted: true)], (rig) async {
+      final ZanshinIcon glyph = tester.widget(
+        find.descendant(
+          of: _tileOf('main'),
+          matching: find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == ZI.conflict),
+        ),
+      );
+      expect(glyph.color, ZsColors.night.conflict);
+    });
+  });
+
   testWidgets('a folder toggles on click, ↩ and Space; its leaves hide while it is folded', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await withPanel(tester, _rows(), (rig) async {

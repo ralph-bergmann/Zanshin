@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerScrollEvent;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -238,6 +239,207 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(activated, <int>[39]);
+    handle.dispose();
+  });
+
+  for (final (String name, List<LogicalKeyboardKey> keys, String moved) in <(String, List<LogicalKeyboardKey>, String)>[
+    ('End', <LogicalKeyboardKey>[LogicalKeyboardKey.end], 'Item 39'),
+    ('↑', <LogicalKeyboardKey>[LogicalKeyboardKey.home, LogicalKeyboardKey.arrowUp], 'Item 39'),
+    ('typeahead', <LogicalKeyboardKey>[LogicalKeyboardKey.keyZ], 'Zoom'),
+  ]) {
+    testWidgets(
+      '$name scrolls the rows under a resting pointer: the highlight stays on its row until the pointer moves, '
+      'in the row under it or to another one',
+      (tester) async {
+        handle = tester.ensureSemantics();
+        await tester.pumpWidget(
+          _host(
+            button: button,
+            controller: menu,
+            alignment: Alignment.topCenter,
+            entries: <ZsMenuEntry>[
+              for (var i = 0; i < 39; i++) ZsMenuItem(label: 'Item $i'),
+              ZsMenuItem(label: moved),
+            ],
+          ),
+        );
+        await _openByKey(tester, button);
+        final TestGesture mouse = await hover(tester, find.text('Item 3'));
+        await tester.pump();
+        expect(_highlighted(tester, 'Item 3'), isTrue);
+        final Offset at = tester.getCenter(find.text('Item 3'));
+
+        Future<void> press() async {
+          for (final key in keys) {
+            await tester.sendKeyEvent(key);
+          }
+          await _pumpScroll(tester);
+          await tester.pump(_m.durTypeahead);
+        }
+
+        await press();
+        expect(_rowFullyVisible(tester, moved), isTrue);
+        expect(_highlighted(tester, moved), isTrue, reason: 'the pointer rests');
+
+        // 2 right: the row under the pointer gets no new enter event.
+        final String row = _itemUnder(tester, at);
+        expect(row, isNot('Item 3'), reason: 'the list scrolled');
+        await mouse.moveTo(at + const Offset(2, 0));
+        await tester.pump();
+        expect(_highlighted(tester, row), isTrue, reason: 'the pointer moved in its row');
+        expect(_highlighted(tester, moved), isFalse);
+
+        await press();
+        expect(_highlighted(tester, moved), isTrue);
+        final Offset next = at + const Offset(2, 29);
+        await mouse.moveTo(next);
+        await tester.pump();
+        expect(_highlighted(tester, _itemUnder(tester, next)), isTrue, reason: 'the pointer moved to another row');
+        handle.dispose();
+      },
+    );
+  }
+
+  for (final trackpad in <bool>[false, true]) {
+    testWidgets(
+      'after End under a resting pointer a ${trackpad ? 'trackpad' : 'wheel'} scroll gives the highlight to the row it '
+      'brings under the pointer',
+      (tester) async {
+        handle = tester.ensureSemantics();
+        await tester.pumpWidget(
+          _host(
+            button: button,
+            controller: menu,
+            alignment: Alignment.topCenter,
+            entries: <ZsMenuEntry>[for (var i = 0; i < 40; i++) ZsMenuItem(label: 'Item $i')],
+          ),
+        );
+        await _openByKey(tester, button);
+        final TestGesture mouse = await hover(tester, find.text('Item 3'));
+        final Offset at = tester.getCenter(find.text('Item 3'));
+
+        Future<void> pressEnd() async {
+          await tester.sendKeyEvent(LogicalKeyboardKey.end);
+          await _pumpScroll(tester);
+          expect(_highlighted(tester, 'Item 39'), isTrue);
+        }
+
+        Future<void> scrollUp(double by) async {
+          if (trackpad) {
+            final TestGesture pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+            await pad.panZoomStart(at);
+            await pad.panZoomUpdate(at, pan: Offset(0, by));
+            await pad.panZoomEnd();
+          } else {
+            await tester.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: Offset(0, -by)));
+          }
+          await _pumpScroll(tester);
+        }
+
+        await pressEnd();
+        final String before = _itemUnder(tester, at);
+        await scrollUp(300);
+        final String row = _itemUnder(tester, at);
+        expect(row, isNot(before), reason: 'the list scrolled');
+        expect(_highlighted(tester, row), isTrue);
+        expect(_highlighted(tester, 'Item 39'), isFalse);
+
+        // Too short to bring another row under the pointer: its next move still takes the highlight.
+        await pressEnd();
+        await scrollUp(1);
+        await mouse.moveBy(const Offset(1, 0));
+        await tester.pump();
+        expect(_highlighted(tester, _itemUnder(tester, at)), isTrue);
+        handle.dispose();
+      },
+    );
+  }
+
+  testWidgets('End keeps the highlight on the last row where the mouse rested on a header before the menu opened', (
+    tester,
+  ) async {
+    handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _host(
+        button: button,
+        controller: menu,
+        alignment: Alignment.topCenter,
+        entries: <ZsMenuEntry>[
+          for (var i = 0; i < 3; i++) ZsMenuItem(label: 'Item $i'),
+          const ZsMenuHeader('Show'),
+          for (var i = 3; i < 40; i++) ZsMenuItem(label: 'Item $i'),
+        ],
+      ),
+    );
+    await _openByKey(tester, button);
+    final Finder header = find.text('SHOW');
+    final Offset at = tester.getCenter(header);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await hover(tester, find.text('Actions'), at: at);
+
+    await _openByKey(tester, button);
+    expect(tester.getCenter(header), at);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await _pumpScroll(tester);
+    expect(_itemUnder(tester, at), isNot('Item 39'), reason: 'another row is under the mouse now');
+    expect(_highlighted(tester, 'Item 39'), isTrue);
+    handle.dispose();
+  });
+
+  for (final (String name, LogicalKeyboardKey key, String moved) in <(String, LogicalKeyboardKey, String)>[
+    ('↑', LogicalKeyboardKey.arrowUp, 'Compare'),
+    ('↓', LogicalKeyboardKey.arrowDown, 'Commit'),
+    ('Home', LogicalKeyboardKey.home, 'New change, jj new'),
+    ('End', LogicalKeyboardKey.end, 'Commit'),
+    ('typeahead', LogicalKeyboardKey.keyN, 'New change, jj new'),
+  ]) {
+    testWidgets('$name closes the open submenu and ends the wait of a pointer that aims at it', (tester) async {
+      handle = tester.ensureSemantics();
+      await tester.pumpWidget(_host(button: button, controller: menu, alignment: Alignment.topLeft));
+      final TestGesture mouse = await _openSubmenuByPointer(tester);
+      final Offset point = _inTriangle(tester, tester.getCenter(find.text('More')), .3, .1, .6);
+      expect(tester.getRect(find.bySemanticsLabel('Commit')).contains(point), isTrue);
+      await mouse.moveTo(point);
+      await tester.pump();
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+      expect(find.text('Change id'), findsNothing);
+      expect(_highlighted(tester, moved), isTrue);
+      await tester.pump(_m.delaySubmenuOut);
+      await tester.pump();
+      expect(_highlighted(tester, moved), isTrue, reason: 'the row the pointer crossed does not take it');
+      await tester.pump(_m.durTypeahead);
+      handle.dispose();
+    });
+
+    testWidgets('$name ends the wait for the submenu of the row under the pointer', (tester) async {
+      handle = tester.ensureSemantics();
+      await tester.pumpWidget(_host(button: button, controller: menu));
+      await _openByKey(tester, button);
+      await hover(tester, find.text('More'));
+      await tester.sendKeyEvent(key);
+      await tester.pump(_m.delaySubmenu);
+      await tester.pump();
+      expect(find.text('Change id'), findsNothing);
+      expect(_highlighted(tester, moved), isTrue);
+      await tester.pump(_m.durTypeahead);
+      handle.dispose();
+    });
+  }
+
+  testWidgets('a key moves the highlight off the row under the pointer without a scroll; a move in that row takes it '
+      'back', (tester) async {
+    handle = tester.ensureSemantics();
+    await tester.pumpWidget(_host(button: button, controller: menu));
+    await _openByKey(tester, button);
+    final TestGesture mouse = await hover(tester, find.text('Copy id'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pump();
+    expect(_highlighted(tester, 'Commit'), isTrue);
+    await mouse.moveBy(const Offset(1, 0));
+    await tester.pump();
+    expect(_highlighted(tester, 'Copy id'), isTrue);
     handle.dispose();
   });
 
@@ -1138,6 +1340,19 @@ bool _rowFullyVisible(WidgetTester tester, String label) {
   );
   final Rect row = tester.getRect(find.bySemanticsLabel(label));
   return row.top >= view.top - .01 && row.bottom <= view.bottom + .01;
+}
+
+/// The label "Item n" of the 28 high row at [point].
+String _itemUnder(WidgetTester tester, Offset point) => tester
+    .widgetList<Text>(find.textContaining(RegExp(r'^Item \d+$')))
+    .map((text) => text.data!)
+    .singleWhere((label) => (tester.getCenter(find.text(label)).dy - point.dy).abs() < 14);
+
+/// Pumps a scroll of the menu, then the enter events its rows get from it.
+Future<void> _pumpScroll(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.pump();
+  }
 }
 
 Future<void> _openByKey(WidgetTester tester, FocusNode button) async {

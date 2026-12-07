@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:inject_flutter/inject_flutter.dart';
 
+import '../bookmarks/bookmark_chip_state.dart';
 import '../bookmarks/list_model.dart' show RefKind;
 import '../bookmarks/ref_delete_flow.dart';
 import '../graph/active_graph.dart';
@@ -111,7 +112,7 @@ class ProjectGraphSlots {
       sync: SyncIsland(onReload: onReload, sync: scope.sync),
       newChange: NewChangeButton(model: model),
       // The shell plays the inspector's exit and fades the stale notice out when their slot turns null.
-      inspector: scope.inspector.graph.selected == null ? null : GraphInspector(model: scope.inspector),
+      inspector: model.selected == null ? null : GraphInspector(model: scope.inspector, bookmarkState: _chipOf(scope)),
       minimap: preferences.showMinimap ? GraphMinimap(model: model, key: ObjectKey(scope)) : null,
       atPill: GraphAtPill(model: model),
       staleNotice: switch ((model.stale, model.degraded)) {
@@ -158,6 +159,10 @@ class ProjectGraphSlots {
   /// stale notice wins: jj refuses until the working copy is updated, and a Reload cannot help.
   final Widget? staleNotice;
 }
+
+/// What the inspector's bookmark chips show of [scope]'s bookmark list.
+InspectorBookmarkState _chipOf(ProjectScope scope) =>
+    (name) => BookmarkChipState(model: scope.bookmarks, name: name);
 
 /// The graph's slots of [vm]'s scope, handed to [builder].
 class _Slots extends StatelessWidget {

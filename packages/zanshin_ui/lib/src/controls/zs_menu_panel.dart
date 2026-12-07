@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -303,6 +304,13 @@ class ZsMenuPanelController extends ChangeNotifier {
   Timer? _subTimer;
   Offset? _lastPointer;
 
+  /// Where the pointer was last seen over the panel.
+  Offset? _pointer;
+
+  /// [_pointer] at the last key move, until the pointer moves: a scroll under a resting pointer sends enter events from
+  /// this position, and they must not take the highlight from the key's row.
+  Offset? _restingAt;
+
   var _typed = '';
   Timer? _typeTimer;
 
@@ -506,8 +514,50 @@ class ZsMenuPanelController extends ChangeNotifier {
     return _inTriangle(point, last, Offset(nearX, rect.top), Offset(nearX, rect.bottom));
   }
 
+  /// Records the pointer at [position]; whether it still rests where the last key move found it.
+  bool _rests(Offset position) {
+    _pointer = position;
+    if (position == _restingAt) {
+      return true;
+    }
+    _restingAt = null;
+    return false;
+  }
+
+  /// The wheel or the trackpad scrolls the rows: the next row under the pointer takes the highlight, though the pointer
+  /// rests. Not null, which would leave a first move inside the row to no one ([_hoverRow]).
+  void _userScrolls() {
+    if (_restingAt != null) {
+      _restingAt = Offset.infinite;
+    }
+  }
+
+  void _signal(PointerSignalEvent event) {
+    if (event is PointerScrollEvent) {
+      _userScrolls();
+    }
+  }
+
+  /// A key moved the highlight to [index]: its row scrolls into view and keeps the highlight while the pointer rests.
+  /// What the pointer was waiting for, a submenu or the row it crossed, is off.
+  void _moveTo(int index) {
+    _subTimer?.cancel();
+    _closeSub();
+    _keyboard = true;
+    _reveal = true;
+    _restingAt = _pointer;
+    _hi = index;
+    notifyListeners();
+  }
+
+  /// The pointer entered the panel, perhaps beside a row, on the padding or a separator: [then] runs.
+  void _enterPanel(Offset position, VoidCallback? then) {
+    _rests(position);
+    then?.call();
+  }
+
   void _enter(int index, Offset position, ZsMotion motion) {
-    if (_busy) {
+    if (_rests(position) || _busy) {
       return;
     }
     final ZsMenuEntry entry = _entries[index];
@@ -554,7 +604,18 @@ class ZsMenuPanelController extends ChangeNotifier {
     }
   }
 
+  /// The pointer's first move after a key move takes the highlight back to the row at [index], also where it stays
+  /// inside the row and so enters none.
+  void _hoverRow(int index, Offset position, ZsMotion motion) {
+    if (_restingAt != null) {
+      _enter(index, position, motion);
+    }
+  }
+
   void _hover(Offset position) {
+    if (_rests(position)) {
+      return;
+    }
     if (_keyboard) {
       _keyboard = false;
       notifyListeners();
@@ -581,10 +642,7 @@ class ZsMenuPanelController extends ChangeNotifier {
       final int j = (from + n) % entries.length;
       if (entries[j] case final ZsMenuItem item
           when item.actionable && (item.text ?? item.label).toLowerCase().startsWith(_typed)) {
-        _keyboard = true;
-        _reveal = true;
-        _hi = j;
-        notifyListeners();
+        _moveTo(j);
         return;
       }
     }
@@ -618,20 +676,15 @@ class ZsMenuPanelController extends ChangeNotifier {
     final List<ZsMenuEntry> entries = _entries;
     if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
       final down = key == LogicalKeyboardKey.arrowDown;
-      _closeSub();
-      _keyboard = true;
-      _reveal = true;
-      _hi = ZsMenuPanel._step(entries, _hi < 0 && !down ? 0 : _hi, down ? 1 : -1);
-      notifyListeners();
+      _moveTo(ZsMenuPanel._step(entries, _hi < 0 && !down ? 0 : _hi, down ? 1 : -1));
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.home || key == LogicalKeyboardKey.end) {
-      _keyboard = true;
-      _reveal = true;
-      _hi = key == LogicalKeyboardKey.home
-          ? ZsMenuPanel._step(entries, -1, 1)
-          : ZsMenuPanel._step(entries, entries.length, -1);
-      notifyListeners();
+      _moveTo(
+        key == LogicalKeyboardKey.home
+            ? ZsMenuPanel._step(entries, -1, 1)
+            : ZsMenuPanel._step(entries, entries.length, -1),
+      );
       return KeyEventResult.handled;
     }
     return null;
@@ -739,14 +792,18 @@ class _Panel extends StatelessWidget {
           skipTraversal: true,
           includeSemantics: false,
           child: MouseRegion(
-            onEnter: (_) => widget.onPointerEnter?.call(),
+            onEnter: (event) => controller._enterPanel(event.position, widget.onPointerEnter),
             onHover: (event) => controller._hover(event.position),
             onExit: (_) => controller._leave(),
-            child: DefaultTextStyle.merge(
-              style: TextStyle(color: colors.text),
-              child: ZsMenuMaterial(
-                padding: const EdgeInsets.all(_padding),
-                child: _PanelBody(panel: panel, controller: controller, rowKeys: rowKeys, scroll: scroll),
+            child: Listener(
+              onPointerSignal: controller._signal,
+              onPointerPanZoomUpdate: (_) => controller._userScrolls(),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(color: colors.text),
+                child: ZsMenuMaterial(
+                  padding: const EdgeInsets.all(_padding),
+                  child: _PanelBody(panel: panel, controller: controller, rowKeys: rowKeys, scroll: scroll),
+                ),
               ),
             ),
           ),
@@ -830,6 +887,7 @@ class _PanelRow extends StatelessWidget {
       blinking: index == controller._blinkAt,
       submenuOpen: index == controller._sub,
       onEnter: (position) => controller._enter(index, position, ZsMotion.of(context)),
+      onHover: (position) => controller._hoverRow(index, position, ZsMotion.of(context)),
       onTap: () => controller._tap(
         index,
         blink: panel.blink,
@@ -973,6 +1031,7 @@ class _Row extends StatelessWidget {
     required this.blinking,
     required this.submenuOpen,
     required this.onEnter,
+    required this.onHover,
     required this.onTap,
     super.key,
   });
@@ -986,6 +1045,7 @@ class _Row extends StatelessWidget {
   final bool blinking;
   final bool submenuOpen;
   final ValueChanged<Offset> onEnter;
+  final ValueChanged<Offset> onHover;
   final VoidCallback onTap;
 
   @override
@@ -1027,6 +1087,7 @@ class _Row extends StatelessWidget {
       highlighted: highlighted,
       submenuOpen: submenuOpen,
       onEnter: onEnter,
+      onHover: onHover,
       onTap: onTap,
       child: row,
     );
@@ -1257,6 +1318,7 @@ class _RowSemantics extends StatelessWidget {
     required this.highlighted,
     required this.submenuOpen,
     required this.onEnter,
+    required this.onHover,
     required this.onTap,
     required this.child,
   });
@@ -1265,6 +1327,7 @@ class _RowSemantics extends StatelessWidget {
   final bool highlighted;
   final bool submenuOpen;
   final ValueChanged<Offset> onEnter;
+  final ValueChanged<Offset> onHover;
   final VoidCallback onTap;
   final Widget child;
 
@@ -1287,6 +1350,7 @@ class _RowSemantics extends StatelessWidget {
       child: ExcludeSemantics(
         child: MouseRegion(
           onEnter: (event) => onEnter(event.position),
+          onHover: (event) => onHover(event.position),
           child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: item.enabled ? onTap : null, child: child),
         ),
       ),

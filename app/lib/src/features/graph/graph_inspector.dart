@@ -74,7 +74,8 @@ final _log = Logger('zanshin.inspector');
 ///   change it is a control that opens the describe form (the pen on hover or focus), an undescribed one reading
 ///   "Describe this change…". The form replaces it in place: Summary and Details, ↩ in Summary or ⌘↩ save, the
 ///   command, Cancel and the gold Save.
-/// - **Meta:** author · date · parents; **chips:** the bookmarks with ✓ / local / remote.
+/// - **Meta:** author · date · parents; **chips:** the bookmarks, a local one with its [bookmarkState], else "remote" or
+///   "conflicted".
 /// - **Actions** (hidden while the form is open): immutable "New change on top"; @ "New change", "Squash ▾",
 ///   "Abandon"; else "Edit", "Squash ▾", "Abandon" — each tooltip the full command. The Squash menu button (Story
 ///   10.36) opens "Squash into parent" and "Absorb into ancestors", each row's command its hint and its tooltip the
@@ -94,14 +95,21 @@ final _log = Logger('zanshin.inspector');
 // ignore: extra_lints/avoid_stateful_widget
 class GraphInspector extends StatefulWidget {
   /// The inspector of [model].
-  const GraphInspector({required this.model, super.key});
+  const GraphInspector({required this.model, this.bookmarkState, super.key});
 
   /// The model.
   final InspectorViewModel model;
 
+  /// Builds a local bookmark's state on its chip; null shows the name alone.
+  final InspectorBookmarkState? bookmarkState;
+
   @override
   State<GraphInspector> createState() => _GraphInspectorState();
 }
+
+/// Builds the state of the local bookmark [name]. A graph's ref cannot tell it: jj calls a bookmark without a tracked
+/// remote in sync, and only the bookmark list has the counts.
+typedef InspectorBookmarkState = Widget Function(String name);
 
 /// The describe form's two fields.
 typedef InspectorDraft = ({String summary, String details});
@@ -2048,7 +2056,13 @@ class _GraphInspectorState extends State<GraphInspector> {
         if (node == null) {
           return _last ?? const SizedBox.shrink();
         }
-        return _last = _Panel(inspector: _inspector, model: model, layout: layout!, node: node);
+        return _last = _Panel(
+          inspector: _inspector,
+          model: model,
+          bookmarkState: widget.bookmarkState,
+          layout: layout!,
+          node: node,
+        );
       },
     );
   }
@@ -2149,10 +2163,17 @@ class _InspectorController {
 
 /// The inspector's panel of [node] in [layout].
 class _Panel extends StatelessWidget {
-  const _Panel({required this.inspector, required this.model, required this.layout, required this.node});
+  const _Panel({
+    required this.inspector,
+    required this.model,
+    required this.bookmarkState,
+    required this.layout,
+    required this.node,
+  });
 
   final _InspectorController inspector;
   final InspectorViewModel model;
+  final InspectorBookmarkState? bookmarkState;
   final GraphLayout layout;
   final int node;
 
@@ -2178,6 +2199,7 @@ class _Panel extends StatelessWidget {
           builder: (context, constraints) => _PanelIsland(
             inspector: inspector,
             model: model,
+            bookmarkState: bookmarkState,
             layout: layout,
             node: node,
             data: data,
@@ -2201,6 +2223,7 @@ class _PanelIsland extends StatelessWidget {
   const _PanelIsland({
     required this.inspector,
     required this.model,
+    required this.bookmarkState,
     required this.layout,
     required this.node,
     required this.data,
@@ -2214,6 +2237,7 @@ class _PanelIsland extends StatelessWidget {
 
   final _InspectorController inspector;
   final InspectorViewModel model;
+  final InspectorBookmarkState? bookmarkState;
   final GraphLayout layout;
   final int node;
   final GraphCardData data;
@@ -2236,6 +2260,7 @@ class _PanelIsland extends StatelessWidget {
             builder: (context, body) => _PanelSplit(
               inspector: inspector,
               model: model,
+              bookmarkState: bookmarkState,
               layout: layout,
               node: node,
               data: data,
@@ -2272,6 +2297,7 @@ class _PanelSplit extends StatelessWidget {
   const _PanelSplit({
     required this.inspector,
     required this.model,
+    required this.bookmarkState,
     required this.layout,
     required this.node,
     required this.data,
@@ -2285,6 +2311,7 @@ class _PanelSplit extends StatelessWidget {
 
   final _InspectorController inspector;
   final InspectorViewModel model;
+  final InspectorBookmarkState? bookmarkState;
   final GraphLayout layout;
   final int node;
   final GraphCardData data;
@@ -2310,6 +2337,7 @@ class _PanelSplit extends StatelessWidget {
             child: _PanelTop(
               inspector: inspector,
               model: model,
+              bookmarkState: bookmarkState,
               layout: layout,
               node: node,
               data: data,
@@ -2334,6 +2362,7 @@ class _PanelTop extends StatelessWidget {
   const _PanelTop({
     required this.inspector,
     required this.model,
+    required this.bookmarkState,
     required this.layout,
     required this.node,
     required this.data,
@@ -2345,6 +2374,7 @@ class _PanelTop extends StatelessWidget {
 
   final _InspectorController inspector;
   final InspectorViewModel model;
+  final InspectorBookmarkState? bookmarkState;
   final GraphLayout layout;
   final int node;
   final GraphCardData data;
@@ -2388,6 +2418,7 @@ class _PanelTop extends StatelessWidget {
         if (data.refs.isNotEmpty || data.tags.isNotEmpty)
           _Chips(
             model: model,
+            bookmarkState: bookmarkState,
             refs: data.refs,
             tags: data.tags,
             drag: graph.actionsEnabled ? graph.drag : null,
@@ -4558,13 +4589,22 @@ class _ParentPeekController extends ChangeNotifier {
 }
 
 /// The bookmark chips (DS BookmarkChip tag; kit.css:110; graph.css:55-57): padding 12 20 0, gap 6; each chip padding
-/// 4 9, `--radius-chip`, `--fl-hover`, the filled bookmark, the name mono `--fs-id` and the state ✓ / local / remote
-/// mono `--fs-xs`. The tag chips follow (Story 10.45): the same chip with the tag glyph, no state word, not draggable.
+/// 4 9, `--radius-chip`, `--fl-hover`, the filled bookmark, the name mono `--fs-id` and the state mono `--fs-xs`. The tag
+/// chips follow: the same chip with the tag glyph, no state word, not draggable.
 class _Chips extends StatelessWidget {
-  const _Chips({required this.model, required this.refs, this.tags = const <GraphRef>[], this.drag});
+  const _Chips({
+    required this.model,
+    required this.bookmarkState,
+    required this.refs,
+    this.tags = const <GraphRef>[],
+    this.drag,
+  });
 
   /// The inspector's view model, which keeps each chip's menu.
   final InspectorViewModel model;
+
+  /// Builds a local bookmark's state.
+  final InspectorBookmarkState? bookmarkState;
 
   final List<GraphRef> refs;
 
@@ -4592,7 +4632,9 @@ class _Chips extends StatelessWidget {
               child: _ChipBody(
                 glyph: ZI.bookmarkFilled,
                 ref: ref,
-                state: _BookmarkState(ref: ref),
+                state: ref.conflicted || ref.remote != null
+                    ? _BookmarkState(conflicted: ref.conflicted)
+                    : bookmarkState?.call(ref.name),
               ),
             ),
           ),
@@ -4608,32 +4650,19 @@ class _Chips extends StatelessWidget {
   );
 }
 
-/// A bookmark chip's state word for [ref]: conflicted, remote, ✓ in sync, or local.
+/// The state word of a [conflicted] bookmark's chip, else of a remote one's.
 class _BookmarkState extends StatelessWidget {
-  const _BookmarkState({required this.ref});
+  const _BookmarkState({required this.conflicted});
 
-  final GraphRef ref;
+  final bool conflicted;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     return Text(
-      ref.conflicted
-          ? strings.inspectorBookmarkConflicted
-          : ref.remote != null
-          ? strings.inspectorBookmarkRemote
-          : ref.synced
-          ? '✓' // l10n-ignore: a symbol for "in sync"
-          : strings.inspectorBookmarkLocal,
-      style: ZsType.id.copyWith(
-        fontSize: ZsType.fsXs,
-        color: ref.conflicted
-            ? colors.conflict
-            : ref.remote != null
-            ? colors.remote
-            : colors.textDim,
-      ),
+      conflicted ? strings.inspectorBookmarkConflicted : strings.inspectorBookmarkRemote,
+      style: ZsType.id.copyWith(fontSize: ZsType.fsXs, color: conflicted ? colors.conflict : colors.remote),
     );
   }
 }

@@ -564,7 +564,11 @@ void main() {
       settings: settings,
       files: files,
     );
-    Widget body = GraphInspector(model: inspector);
+    Widget body = GraphInspector(
+      model: inspector,
+      // In place of the bookmark list, which the app reads the states from: `main` in sync, `dev` local.
+      bookmarkState: (name) => Text(name == 'main' ? '✓' : 'local', style: ZsType.id.copyWith(fontSize: ZsType.fsXs)),
+    );
     if (windowActions != null) {
       body = AppWindowActionsScope(actions: windowActions, child: body);
     }
@@ -1946,9 +1950,8 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('the chips and the files: ✓ / local / remote, the count, a rename, ↑ ↓ show the next file', (
-    tester,
-  ) async {
+  testWidgets("the chips and the files: a local bookmark's built state, remote, the count, a rename, ↑ ↓ show the next "
+      'file', (tester) async {
     await pump(tester);
     expect(find.text('main'), findsOneWidget);
     expect(find.text('✓'), findsOneWidget);

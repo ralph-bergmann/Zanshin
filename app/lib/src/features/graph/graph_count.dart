@@ -3,6 +3,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
@@ -10,7 +11,7 @@ import 'graph_view_model.dart';
 
 /// The count (DS kit.css:59-60): "**N** of M" while the view shows fewer than `|all()|` changes, else "**M** changes"
 /// ("**N** changes" while M is unknown); nothing without a layout. 12 px sans with tabular figures in `--text-dim`,
-/// the number 600 in `--text-muted`; the tooltip "N of M changes shown" once M is known.
+/// the number 600 in `--text-muted`; the tooltip "N of M changes shown" once M is known. Both have thousands separators.
 class GraphCount extends StatelessWidget {
   /// The count of [model]'s layout.
   const GraphCount({required this.model, super.key});
@@ -72,7 +73,7 @@ class _CountLabel extends StatelessWidget {
           style: style,
           children: <InlineSpan>[
             for (var i = 0; i < parts.length; i++) ...<InlineSpan>[
-              if (i > 0) TextSpan(text: '$number', style: bold),
+              if (i > 0) TextSpan(text: NumberFormat.decimalPattern(strings.localeName).format(number), style: bold),
               TextSpan(text: parts[i]),
             ],
           ],

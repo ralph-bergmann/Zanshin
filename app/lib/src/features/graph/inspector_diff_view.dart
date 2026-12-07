@@ -2163,8 +2163,9 @@ class _DiffHunkColumn extends StatelessWidget {
     final HunkLinesRead? readLines = body.readLines;
     final ({int hunk, int part})? hot = controller.hot;
     final ({int hunk, int part})? grip = controller.grip;
-    // 4 points above the first row and below the last, as the hunks had before their header went: the overlay
-    // scroll bar stays off the last row.
+    // 4 points keep the first row off the edge above it. Below the last row the bottom scroll bar's gutter stays free:
+    // the bar is an overlay and would cover the row at the diff's end. Every diff has the space, so none changes its
+    // height when a line gets too long.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -2196,7 +2197,7 @@ class _DiffHunkColumn extends StatelessWidget {
               onLineMenu: onLineMenu,
             ),
           ),
-        const SizedBox(height: 4),
+        SizedBox(height: ZsMetrics.of(context).scrollGutter),
       ],
     );
   }

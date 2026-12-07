@@ -619,7 +619,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String graphCountFiltered(String shown, int total) {
-    return '$shown of $total';
+    final intl.NumberFormat totalNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String totalString = totalNumberFormat.format(total);
+
+    return '$shown of $totalString';
   }
 
   @override
@@ -635,11 +638,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String graphCountTooltip(int shown, int total) {
+    final intl.NumberFormat shownNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String shownString = shownNumberFormat.format(shown);
+    final intl.NumberFormat totalNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String totalString = totalNumberFormat.format(total);
+
     String _temp0 = intl.Intl.pluralLogic(
       total,
       locale: localeName,
-      other: '$shown of $total changes shown',
-      one: '$shown of 1 change shown',
+      other: '$shownString of $totalString changes shown',
+      one: '$shownString of 1 change shown',
     );
     return '$_temp0';
   }

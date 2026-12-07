@@ -2080,7 +2080,7 @@ abstract class AppLocalizations {
   /// **'This change has no file changes.'**
   String get inspectorEmpty;
 
-  /// Bookmark chip state: the local bookmark is not in sync with a remote.
+  /// Bookmark chip state: a local bookmark without a tracked remote.
   ///
   /// In en, this message translates to:
   /// **'local'**

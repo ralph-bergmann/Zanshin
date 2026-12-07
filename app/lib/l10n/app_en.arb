@@ -439,7 +439,7 @@
   "graphCountFiltered": "{shown} of {total}",
   "@graphCountFiltered": {
     "description": "The top bar's count while the graph shows fewer than all changes; shown is the bold number of changes shown, total the number of all changes.",
-    "placeholders": {"shown": {"type": "String", "example": "12"}, "total": {"type": "int"}}
+    "placeholders": {"shown": {"type": "String", "example": "12,502"}, "total": {"type": "int", "format": "decimalPattern", "example": "20,000"}}
   },
   "graphCountAll": "{count, plural, =1{{number} change} other{{number} changes}}",
   "@graphCountAll": {
@@ -449,7 +449,7 @@
   "graphCountTooltip": "{total, plural, =1{{shown} of 1 change shown} other{{shown} of {total} changes shown}}",
   "@graphCountTooltip": {
     "description": "Tooltip of the top bar's count: changes shown out of all changes.",
-    "placeholders": {"shown": {"type": "int"}, "total": {"type": "int"}}
+    "placeholders": {"shown": {"type": "int", "format": "decimalPattern", "example": "12,502"}, "total": {"type": "int", "format": "decimalPattern", "example": "20,000"}}
   },
   "graphViewOptions": "View options",
   "@graphViewOptions": {"description": "The top bar's button (and its popover's VoiceOver name) with the graph's view options."},
@@ -854,7 +854,7 @@
   "inspectorEmpty": "This change has no file changes.",
   "@inspectorEmpty": {"description": "File list of any other empty change."},
   "inspectorBookmarkLocal": "local",
-  "@inspectorBookmarkLocal": {"description": "Bookmark chip state: the local bookmark is not in sync with a remote."},
+  "@inspectorBookmarkLocal": {"description": "Bookmark chip state: a local bookmark without a tracked remote."},
   "inspectorBookmarkRemote": "remote",
   "@inspectorBookmarkRemote": {"description": "Bookmark chip state: a remote-tracking bookmark."},
   "inspectorBookmarkConflicted": "conflicted",

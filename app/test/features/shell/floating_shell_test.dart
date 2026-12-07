@@ -4,6 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/at_pill.dart';
+import 'package:zanshin/src/features/graph/graph_view_model.dart' show GraphDirection;
 import 'package:zanshin/src/features/shell/calm_controller.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/graph_insets.dart';
@@ -675,6 +677,189 @@ void main() {
     expect(preview, findsNothing, reason: 'another owner: a pending open is cancelled');
   });
 
+  for (final leaving in <bool>[false, true]) {
+    testWidgets(
+      'a new owner takes ${leaving ? 'a flyout that plays its exit' : 'an open flyout'} away at once, with its '
+      'calm hold; the pin and the width stay, and only a click brings it back',
+      (tester) async {
+        final rig = _Rig()..inspectorOwner = Object();
+        await _pump(tester, rig);
+        useShellWindow(tester, const Size(1000, 900));
+        await tester.pumpAndSettle();
+        final ShellController controller = rig.controller..panelWidth = 280;
+        final Finder flyout = find.byType(PinnedPanel);
+        await tester.tap(_button('undo'));
+        await tester.pumpAndSettle();
+        expect(flyout, findsOneWidget);
+
+        await tester.pumpWidget(rig.shell());
+        await tester.pumpAndSettle();
+        expect(flyout, findsOneWidget, reason: 'the same owner: a rebuild keeps the flyout');
+        expect(controller.calm.held, isTrue);
+
+        if (leaving) {
+          controller.closeFlyout();
+          await _ms(tester, 50);
+          expect(flyout, findsOneWidget, reason: 'its exit plays');
+        }
+        rig.inspectorOwner = Object();
+        await tester.pumpWidget(rig.shell());
+        expect(flyout, findsNothing, reason: "another owner: the old one's models are gone, so no exit");
+        expect(controller.flyoutOpen, isFalse);
+        expect(controller.calm.held, isFalse);
+        expect((controller.pinnedId, controller.panelWidth), ('undo', 280));
+        await tester.pumpAndSettle();
+        expect(flyout, findsNothing);
+
+        await tester.tap(_button('undo'));
+        await tester.pumpAndSettle();
+        expect(flyout, findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets(
+    'the @ pill goes while the flyout is open: faded, no click, no Tab stop, not in the semantics; it is back '
+    'after the flyout closed',
+    (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      var presses = 0;
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      final rig = _Rig()..pillContent = ZsButton(label: 'Working copy', focusNode: focus, onPressed: () => presses++);
+      await _pump(tester, rig);
+      useShellWindow(tester, const Size(1000, 900));
+      await tester.pumpAndSettle();
+      final Offset pill = tester.getCenter(find.byKey(_pill));
+      // The tree VoiceOver reads: a widget's own node outlives its exclusion.
+      final SemanticsFinder spoken = find.semantics.byLabel('Working copy');
+
+      /// Whether Tab reaches the pill in one round from the rail's first button.
+      Future<bool> tabReachesPill() async {
+        final Finder button = find.descendant(of: _button('bookmarks'), matching: find.byType(MouseRegion)).last;
+        final FocusNode start = Focus.of(tester.element(button))..requestFocus();
+        await tester.pump();
+        expect(start.hasPrimaryFocus, isTrue);
+        for (var presses = 0; presses < 50; presses++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          if (focus.hasFocus || start.hasPrimaryFocus) {
+            return focus.hasFocus;
+          }
+        }
+        fail('50 Tabs reached neither the pill nor the first rail button again');
+      }
+
+      Future<void> expectPill({required bool there}) async {
+        expect(_fade(tester, _pill), there ? 1 : 0);
+        expect(spoken, there ? findsOne : findsNothing);
+        expect(await tabReachesPill(), there);
+        presses = 0;
+        await tester.tapAt(pill);
+        await tester.pumpAndSettle();
+        expect(presses, there ? 1 : 0);
+      }
+
+      await expectPill(there: true);
+      rig.controller.activate('undo');
+      await tester.pump();
+      expect(_fade(tester, _pill), 1);
+      expect(spoken, findsNothing, reason: 'VoiceOver loses it at once, not once it has faded');
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(PinnedPanel)).contains(pill), isTrue, reason: 'the flyout covers its place');
+      await expectPill(there: false);
+      expect(rig.controller.flyoutOpen, isTrue);
+
+      rig.controller.closeFlyout();
+      await tester.pumpAndSettle();
+      await expectPill(there: true);
+      semantics.dispose();
+    },
+  );
+
+  testWidgets('during calm scrolling the faded @ pill keeps its focus and stays in the semantics', (tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    // The app's own pill: its semantics lie outside its glass, which drops those of its content at opacity 0.
+    final rig = _Rig()..pill = AtPill(key: _pill, direction: GraphDirection.down, onPressed: () {});
+    await _pump(tester, rig);
+    await tester.pumpAndSettle();
+    final FocusNode focus = Focus.of(
+      tester.element(find.descendant(of: find.byKey(_pill), matching: find.byType(ZsSurface))),
+    )..requestFocus();
+    await tester.pump();
+    expect(focus.hasPrimaryFocus, isTrue);
+    await _wheel(tester, 40);
+    await _ms(tester, 200);
+    expect(rig.controller.calm.value.calm, isTrue);
+    expect(_fade(tester, _pill), 0);
+    expect(focus.hasPrimaryFocus, isTrue);
+    expect(find.semantics.byLabel('Working copy, below'), findsOne);
+    await _ms(tester, 1100);
+    semantics.dispose();
+  });
+
+  testWidgets(
+    'a flyout that opens while the @ pill has focus closes on Esc, also when focus was in the inspector before',
+    (tester) async {
+      final inspector = FocusNode();
+      final pill = FocusNode();
+      addTearDown(inspector.dispose);
+      addTearDown(pill.dispose);
+      var inspectorEscapes = 0;
+      // As the app's inspector: it takes Esc for itself.
+      KeyEventResult onInspectorKey(FocusNode _, KeyEvent event) {
+        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+          inspectorEscapes++;
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      }
+
+      final rig = _Rig()
+        ..pillContent = ZsButton(label: 'Working copy', focusNode: pill, onPressed: () {})
+        ..inspectorContent = Focus(
+          focusNode: inspector,
+          onKeyEvent: onInspectorKey,
+          child: const SizedBox.expand(),
+        );
+      await _pump(tester, rig);
+      useShellWindow(tester, const Size(1000, 900));
+      await tester.pumpAndSettle();
+      inspector.requestFocus();
+      await tester.pump();
+      pill.requestFocus();
+      await tester.pump();
+      expect(pill.hasPrimaryFocus, isTrue);
+
+      rig.controller.activate('undo');
+      await tester.pumpAndSettle();
+      expect(rig.controller.flyoutOpen, isTrue);
+      expect(pill.hasFocus, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect((rig.controller.flyoutOpen, inspectorEscapes), (false, 0));
+    },
+  );
+
+  testWidgets('a toast shows above the open flyout, and its button works', (tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    var undone = 0;
+    final rig = _Rig(toast: true)..toastContent = ZsButton(label: 'Undo it', onPressed: () => undone++);
+    await _pump(tester, rig);
+    useShellWindow(tester, const Size(1000, 900));
+    await tester.pumpAndSettle();
+    rig.controller.activate('undo');
+    await tester.pumpAndSettle();
+    final Offset toast = tester.getCenter(find.text('Undo it'));
+    expect(tester.getRect(find.byType(PinnedPanel)).contains(toast), isTrue);
+    expect(_fade(tester, _toast), 1);
+    expect(find.semantics.byLabel('Undo it'), findsOne);
+    await tester.tapAt(toast);
+    await tester.pumpAndSettle();
+    expect(undone, 1);
+    semantics.dispose();
+  });
+
   group('the inspector (Story 10.8)', () {
     Rect island(WidgetTester tester) =>
         tester.getRect(find.ancestor(of: find.byKey(_inspector), matching: find.byType(ZsIsland)));
@@ -927,6 +1112,13 @@ class _Rig {
   /// Put into the View slot when set.
   Widget? viewContent;
 
+  /// Stands in for the demo @ pill when set.
+  Widget? pill;
+
+  /// Put into the @ pill and the toast when set.
+  Widget? pillContent;
+  Widget? toastContent;
+
   void dispose() {
     controller.dispose();
     scroll.dispose();
@@ -972,17 +1164,17 @@ class _Rig {
             )
           : null,
       minimapWidth: minimapWidth,
-      atPill: atPill ? _island(_pill, 60) : null,
-      toast: toast ? _island(_toast, 200) : null,
+      atPill: atPill ? pill ?? _island(_pill, pillContent == null ? 60 : 200, child: pillContent) : null,
+      toast: toast ? _island(_toast, 200, child: toastContent) : null,
       staleNotice: stale ? _island(_stale, 240) : null,
     ),
     appearance: appearance,
   );
 }
 
-/// A glass bar island of [width] around nothing, keyed [key].
-Widget _island(Key key, double width) => ZsIsland(
-  child: SizedBox(key: key, width: width, height: 20),
+/// A glass bar island of [width] around [child], keyed [key].
+Widget _island(Key key, double width, {Widget? child}) => ZsIsland(
+  child: SizedBox(key: key, width: width, height: 20, child: child),
 );
 
 Future<_Rig> _pump(WidgetTester tester, _Rig rig, {ZsAppearance appearance = const ZsAppearance()}) async {

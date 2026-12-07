@@ -35,6 +35,7 @@ import 'package:zanshin_ui/zanshin_ui.dart'
         ZsMenuItem,
         ZsMenuNote,
         ZsMenuSeparator,
+        ZsMetrics,
         ZsScrollArea,
         ZsShellScope,
         ZsTheme,
@@ -1758,6 +1759,48 @@ void main() {
     final double shortExtent = extent();
     expect(shortExtent, 0);
   });
+
+  for (final bounded in <bool>[true, false]) {
+    for (final (DiffLayoutSetting layout, bool together, String name) in const <(DiffLayoutSetting, bool, String)>[
+      (DiffLayoutSetting.unified, true, 'unified'),
+      (DiffLayoutSetting.sideBySide, true, 'side by side, the sides together'),
+      (DiffLayoutSetting.sideBySide, false, 'side by side, the sides apart'),
+    ]) {
+      testWidgets(
+        '$name, ${bounded ? 'bounded' : 'unbounded'}: at the end of a diff that scrolls sideways the last row '
+        'ends above the bottom scroll bar\'s gutter',
+        (tester) async {
+          await tester.pumpWidget(
+            _ZoomedDiff(
+              diff: _file(
+                hunks: <Hunk>[
+                  _hunk(<HunkLine>[
+                    for (var i = 1; i <= 40; i++) _line('+${'$i'.padLeft(9)}|{+line $i ${'.' * 120}+}'),
+                  ]),
+                ],
+              ),
+              layout: layout,
+              bounded: bounded,
+              scrollTogether: together,
+            ),
+          );
+          final Finder areaFinder = find.byType(ZsScrollArea);
+          final ZsScrollArea area = tester.widget(areaFinder);
+          final ScrollController sideways = area.trailingHorizontalController ?? area.horizontalController!;
+          expect(sideways.position.maxScrollExtent, greaterThan(0), reason: 'the bar shows');
+          if (bounded) {
+            final ScrollController vertical = area.controller!;
+            expect(vertical.position.maxScrollExtent, greaterThan(0));
+            vertical.jumpTo(vertical.position.maxScrollExtent);
+            await tester.pump();
+          }
+          final double gutter = ZsMetrics.of(tester.element(areaFinder)).scrollGutter;
+          final Rect row = tester.getRect(_rowOf('line 40 ${'.' * 120}', layout));
+          expect(row.bottom, lessThanOrEqualTo(tester.getRect(areaFinder).bottom - gutter));
+        },
+      );
+    }
+  }
 
   testWidgets('a CRLF line loses its \\r; a last line without its newline gets jj\'s marker in both layouts', (
     tester,

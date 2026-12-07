@@ -78,6 +78,23 @@ void main() {
       expect(find.byWidgetPredicate((w) => w is ZsTooltip && w.message == '12 of 12 changes shown'), findsOneWidget);
     });
 
+    for (final (int shown, int? total, String text, String? tooltip) in const <(int, int?, String, String?)>[
+      (12502, 20000, '12,502 of 20,000', '12,502 of 20,000 changes shown'),
+      (1502, 1502, '1,502 changes', '1,502 of 1,502 changes shown'),
+      (1502, null, '1,502 changes', null),
+      (999, 1000, '999 of 1,000', '999 of 1,000 changes shown'),
+      (999, 999, '999 changes', '999 of 999 changes shown'),
+    ]) {
+      _testWidgets('$shown of $total: "$text", the tooltip "$tooltip"', (tester) async {
+        await _start(tester, respond: (_) => _layout(shown, total: total));
+        expect(_countText(tester), text);
+        final Iterable<ZsTooltip> tooltips = tester.widgetList<ZsTooltip>(
+          find.descendant(of: find.byType(GraphCount), matching: find.byType(ZsTooltip)),
+        );
+        expect(tooltips.map((t) => t.message), <String>[?tooltip]);
+      });
+    }
+
     _testWidgets('one change reads singular', (tester) async {
       await _start(tester, respond: (_) => _layout(1, total: 1));
       expect(_countText(tester), '1 change');

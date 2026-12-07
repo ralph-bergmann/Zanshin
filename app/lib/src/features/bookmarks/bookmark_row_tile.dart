@@ -360,6 +360,14 @@ String bookmarkStateLong(AppLocalizations strings, BookmarkRow row) {
   };
 }
 
+/// The colour of a [state]'s mark: `--add` ahead, `--rem` behind (DS graph.css:56-57), `--conflict` for a conflict.
+Color bookmarkStateColor(ZsColors colors, BookmarkRowState state) => switch (state) {
+  BookmarkRowState.ahead || BookmarkRowState.notPushed => colors.add,
+  BookmarkRowState.behind => colors.rem,
+  BookmarkRowState.conflicted => colors.conflict,
+  _ => colors.textDim,
+};
+
 /// ↩ and Space run [activate]; other keys pass on.
 KeyEventResult rowActivateKey(KeyEvent event, VoidCallback activate) {
   if (event is KeyDownEvent &&
@@ -546,8 +554,7 @@ List<RefRowAction> _actions(BookmarkRow row, ListModel model) => <RefRowAction>[
     if (action != RefRowAction.delete || model.deletes != null) action,
 ];
 
-/// The state mark: `.zs-bm-state`, mono `--fs-xs`, `--add` ahead, `--rem` behind (DS graph.css:56-57); the conflict
-/// glyph for a conflict.
+/// The state mark: `.zs-bm-state`, mono `--fs-xs`, in [bookmarkStateColor]; the conflict glyph for a conflict.
 class _RowState extends StatelessWidget {
   const _RowState({required this.row});
 
@@ -557,19 +564,13 @@ class _RowState extends StatelessWidget {
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final String? short = bookmarkStateShort(context.l10n, row);
+    final Color color = bookmarkStateColor(colors, row.state);
     if (short == null) {
-      return ZanshinIcon(ZI.conflict, size: ZsIconSize.sm, color: colors.conflict);
+      return ZanshinIcon(ZI.conflict, size: ZsIconSize.sm, color: color);
     }
     return Text(
       short,
-      style: ZsType.id.copyWith(
-        fontSize: ZsType.fsXs,
-        color: switch (row.state) {
-          BookmarkRowState.ahead || BookmarkRowState.notPushed => colors.add,
-          BookmarkRowState.behind => colors.rem,
-          _ => colors.textDim,
-        },
-      ),
+      style: ZsType.id.copyWith(fontSize: ZsType.fsXs, color: color),
     );
   }
 }

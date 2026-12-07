@@ -6,7 +6,7 @@ export interface BookmarkChipProps extends React.HTMLAttributes<HTMLSpanElement>
   name: string;
   /** legend: number of further bookmarks on the same change (+N) */
   more?: number;
-  /** tag: synced ✓ · ahead ↑n · behind ↓ · diverged ↕ · local · remote */
+  /** tag: the Bookmarks panel's state — synced ✓ (only with a tracked remote) · ahead ↑n · behind ↓ · diverged ↕ · local (no tracked remote) · remote; leave it out while the state is unknown */
   state?: "synced" | "ahead" | "behind" | "local" | "remote" | "diverged";
   /** commits ahead of the remote (state "ahead") */
   ahead?: number;

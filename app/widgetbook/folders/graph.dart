@@ -10,6 +10,8 @@ import 'package:flutter/widgets.dart';
 import 'package:inject_flutter/inject_flutter.dart';
 import 'package:material_ui/material_ui.dart' show Theme, ThemeData;
 import 'package:widgetbook/widgetbook.dart';
+import 'package:zanshin/src/features/bookmarks/bookmark_chip_state.dart';
+import 'package:zanshin/src/features/bookmarks/list_model.dart' show ListModel;
 import 'package:zanshin/src/features/graph/at_pill.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_at_pill.dart';
@@ -1113,7 +1115,9 @@ class _ShellControlsDemo extends StatelessWidget {
             view: GraphViewControls(model: graph, preferences: preferences, search: model.search),
             syncGroup: SyncIsland(onReload: graph.reload),
             newChange: NewChangeButton(model: graph),
-            inspector: inspector.graph.selected == null ? null : GraphInspector(model: inspector),
+            inspector: inspector.graph.selected == null
+                ? null
+                : _DemoInspector(model: inspector, bookmarks: model.bookmarks),
             atPill: GraphAtPill(model: graph),
             toast: model.toasts.occupied ? ShellToastView(toasts: model.toasts) : null,
           ),
@@ -1122,6 +1126,34 @@ class _ShellControlsDemo extends StatelessWidget {
     },
   );
 }
+
+/// The inspector of [model] with the states of [bookmarks] on its chips, as the project window wires it.
+class _DemoInspector extends StatelessWidget {
+  const _DemoInspector({required this.model, required this.bookmarks});
+
+  final InspectorViewModel model;
+  final ListModel bookmarks;
+
+  @override
+  Widget build(BuildContext context) => GraphInspector(
+    model: model,
+    bookmarkState: (name) => BookmarkChipState(model: bookmarks, name: name),
+  );
+}
+
+/// The search and bookmark reads over the `all()` recording.
+FakeGraphSearchSource _demoSearchSource() => FakeGraphSearchSource(
+  () => requestedLayout(
+    'design-all',
+    GraphRequest(
+      revset: 'all()',
+      prioritize: FakeGraphSource.defaults.logGraphPrioritize,
+      shortPrefixes: FakeGraphSource.defaults.shortPrefixes,
+      anchors: const <String>[],
+      utcOffsetMin: 0,
+    ),
+  ),
+);
 
 /// [_ShellControlsDemo]'s graph, search, shell, toasts and capsule menu, and the View options and inspector once the
 /// settings file in its temp folder loads.
@@ -1135,20 +1167,10 @@ class _ShellControlsDemoModel extends ChangeNotifier {
   final graph = GraphViewModel();
   late final search = GraphSearchController(
     model: graph,
-    source: FakeGraphSearchSource(
-      () => requestedLayout(
-        'design-all',
-        GraphRequest(
-          revset: 'all()',
-          prioritize: FakeGraphSource.defaults.logGraphPrioritize,
-          shortPrefixes: FakeGraphSource.defaults.shortPrefixes,
-          anchors: const <String>[],
-          utcOffsetMin: 0,
-        ),
-      ),
-    ),
+    source: _demoSearchSource(),
     store: MemoryGraphSearchStore(),
   );
+  late final bookmarks = ListModel.bookmark(_demoSearchSource(), search: search);
   final shell = ShellController();
   // Story 10.23: the graph's toasts, as the project window wires them.
   final toasts = ShellToasts();
@@ -1165,6 +1187,7 @@ class _ShellControlsDemoModel extends ChangeNotifier {
     graph.removeListener(_selectFirst);
     inspector?.dispose();
     preferences?.dispose();
+    bookmarks.dispose();
     search.dispose();
     _graphToasts.dispose();
     graph.dispose();
@@ -3118,8 +3141,10 @@ class _InspectorAt extends StatelessWidget {
                   width: width,
                   height: 760,
                   child: checksShown
-                      ? InspectorChecksShown(child: GraphInspector(model: inspector))
-                      : GraphInspector(model: inspector),
+                      ? InspectorChecksShown(
+                          child: _DemoInspector(model: inspector, bookmarks: model.bookmarks),
+                        )
+                      : _DemoInspector(model: inspector, bookmarks: model.bookmarks),
                 ),
               ),
             ),
@@ -3139,6 +3164,12 @@ class _InspectorAtModel extends ChangeNotifier {
   final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_inspector');
   final _source = FakeGraphSource((request) => requestedLayout('design-default', request))..parentsLayout = _allParents;
   final _model = GraphViewModel();
+  late final _search = GraphSearchController(
+    model: _model,
+    source: _demoSearchSource(),
+    store: MemoryGraphSearchStore(),
+  );
+  late final bookmarks = ListModel.bookmark(_demoSearchSource(), search: _search);
   final _descriptions = <String, String>{};
   InspectorViewModel? inspector;
   var _disposed = false;
@@ -3148,6 +3179,8 @@ class _InspectorAtModel extends ChangeNotifier {
     _disposed = true;
     _model.removeListener(_selectFirst);
     inspector?.dispose();
+    bookmarks.dispose();
+    _search.dispose();
     _model.dispose();
     _dir.deleteSync(recursive: true);
     super.dispose();

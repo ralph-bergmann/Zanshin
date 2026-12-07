@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:zanshin/src/features/bookmarks/list_model.dart' show BookmarkListSource;
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -12,9 +13,10 @@ import 'fake_content.dart';
 /// The catalogue's [GraphSearchSource] (Story 10.21) over the `all()` recording [all]: counts are a deterministic
 /// sample of each expression (every fifth one zero, a `files()` count capped), the lookups resolve a change-id prefix
 /// against [all] (two hits are jj's ambiguity refusal), bookmarks and tags are [all]'s refs (a remote one untracked
-/// unless synced, so `b:` and `t:` show Track), @'s paths a fixed tree, and `user.email` is the design's first author.
-/// Each answer takes [latency].
-class FakeGraphSearchSource implements GraphSearchSource {
+/// unless synced, so `b:` and `t:` show Track), and a local bookmark out of sync also gets a tracked `origin` row; @'s
+/// paths are a fixed tree, and `user.email` is the design's first author. Each answer takes [latency]. The bookmark list
+/// of the same demo reads it too.
+class FakeGraphSearchSource implements GraphSearchSource, BookmarkListSource {
   /// The search reads over [all].
   FakeGraphSearchSource(this.all, {this.latency = const Duration(milliseconds: 250)});
 
@@ -98,7 +100,7 @@ class FakeGraphSearchSource implements GraphSearchSource {
     final GraphLayout layout = all();
     return <Bookmark>[
       for (var node = 0; node < layout.nodeCount; node++)
-        for (final GraphRef ref in layout.refsOf(node))
+        for (final GraphRef ref in layout.refsOf(node)) ...<Bookmark>[
           Bookmark(
             name: ref.name,
             target: layout.keyOf(node),
@@ -109,6 +111,21 @@ class FakeGraphSearchSource implements GraphSearchSource {
             conflicted: ref.conflicted,
             synced: ref.synced,
           ),
+          // A local bookmark is out of sync only with a tracked remote.
+          if (ref.remote == null && !ref.synced)
+            Bookmark(
+              name: ref.name,
+              target: layout.keyOf(layout.nodeCount - 1),
+              kind: const RemoteBookmark(
+                'origin',
+                tracked: true,
+                ahead: RefDistance(lower: 0, upper: 0),
+                behind: RefDistance(lower: 2, upper: 2),
+              ),
+              conflicted: false,
+              synced: false,
+            ),
+        ],
     ];
   }
 

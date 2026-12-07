@@ -521,6 +521,69 @@ void main() {
     });
   }
 
+  for (final close in <bool>[true, false]) {
+    testWidgets(
+      '${close ? 'closing the project' : 'a switch to another project'} with the flyout open: it goes at once '
+      'with its calm hold, the pin and the width stay, and the next project shows it only after a click',
+      (tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        final ProjectSession session = await pumpHome(tester, graphSources: (_) => ScriptedGraphSource());
+        useShellWindow(tester, const Size(1000, 900));
+        await tester.runAsync(() => session.open('/r/jj'));
+        await tester.runAsync(() => session.open('/r/zanshin'));
+        await tester.pump();
+        await tester.pump();
+        final Finder flyout = find.byWidgetPredicate((w) => w is PinnedPanel && w.identifier == 'flyout');
+        ShellController controller() => tester.widget<FloatingShell>(find.byType(FloatingShell)).controller;
+        // The inspector takes the room a pinned panel needs.
+        Future<void> openInspector() async {
+          activeGraph.value!.model.select('b');
+          await tester.pump();
+          await tester.pump(ZsMotion.full.durExitLg);
+        }
+
+        Future<void> clickBookmarks() async {
+          await tester.tap(find.bySemanticsIdentifier('rail-bookmarks'));
+          await tester.pump();
+          await tester.pump(ZsMotion.full.durExitLg);
+        }
+
+        controller().panelWidth = 280;
+        await openInspector();
+        await clickBookmarks();
+        expect(flyout, findsOneWidget);
+        expect(controller().calm.held, isTrue);
+
+        void expectGone() {
+          expect(flyout, findsNothing, reason: "the old project's flyout plays no exit");
+          expect(controller().flyoutOpen, isFalse);
+          expect(controller().calm.held, isFalse);
+          expect((controller().pinnedId, controller().panelWidth), ('bookmarks', 280));
+        }
+
+        if (close) {
+          await tester.runAsync(session.closeProject);
+          await tester.pump();
+          expect(session.current, isNull);
+          expectGone();
+        }
+        await tester.runAsync(() => session.open('/r/jj'));
+        await tester.pump();
+        expect(capsuleName('jj'), findsOneWidget);
+        expectGone();
+        await tester.pump();
+        await openInspector();
+        expectGone();
+
+        await clickBookmarks();
+        expect(flyout, findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        handle.dispose();
+      },
+    );
+  }
+
   testWidgets("Edit › Find's binding focuses the graph search field", (tester) async {
     final ProjectSession session = await pumpHome(tester);
     await tester.runAsync(() => session.open('/r/zanshin'));
