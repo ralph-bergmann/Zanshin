@@ -38,7 +38,7 @@
 
 /* ChangeId — the unique prefix and a divergent or hidden change's /n carry the identity: both are <b> */
 .zs-cid{display:inline-flex;align-items:center;flex-shrink:0;font:var(--type-id);color:var(--text-faint);letter-spacing:.01em}
-.zs-cid b{color:var(--text);font-weight:700}
+.zs-cid b{color:var(--text);font-weight:700} .zs-cid b:empty{display:none} /* an unknown prefix: an empty first item would move the id's baseline */
 .zs-cid.is-link{cursor:pointer;text-decoration:underline dotted color-mix(in oklch,var(--text-faint) 70%,transparent);text-underline-offset:3px}
 .zs-cid.is-link:hover,.zs-cid.is-link.is-open{color:var(--text);text-decoration:underline solid var(--accent)}
 

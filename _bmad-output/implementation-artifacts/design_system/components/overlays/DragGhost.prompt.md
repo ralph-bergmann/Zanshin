@@ -8,6 +8,7 @@ The drag chip that follows the pointer during direct manipulation (rebase by dra
 ~~~
 
 - Chip: 34px, `--card-solid-hi`, moon border + 3px ring, tilted −1.5°. Offset 14px / 12px from the pointer.
+- A change's id is drawn by `ChangeId`: pass its `prefix` (length of the unique prefix) and, when it is divergent or hidden, its `offset` (`/n`).
 - Under it, the command a plain drop would run (moon border) — or the hint while nothing is targeted.
 - A list move runs no jj command: `kind="project"` (status dot) / `"group"` (folder) with the name as `label`, and `target` says where it goes in plain words (moon border, sans): "Into Backend", "To the top level"; the hint "Drop between rows or on a group" while nothing valid is under the pointer.
 - Items keep the arrow cursor while dragging (Finder does); only a held canvas shows the closed hand.

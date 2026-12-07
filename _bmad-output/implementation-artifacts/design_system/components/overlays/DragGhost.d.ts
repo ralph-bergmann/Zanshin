@@ -3,8 +3,12 @@ import * as React from "react";
 /** The chip under the pointer while dragging a change, bookmark, file or hunk — plus the command a drop would run — or a row of the Projects tree, plus where it goes. States: dragging · over a target (its command or target, accent edge) · over the drop menu (muted). */
 export interface DragGhostProps {
   kind?: "change" | "bookmark" | "diff" | "project" | "group";
-  /** change: id, subject, workingCopy */
+  /** change: id, prefix, offset, subject, workingCopy */
   id?: string;
+  /** length of the id's unique prefix, as ChangeId: default 2; 0 when it is unknown */
+  prefix?: number;
+  /** the id's `/n` when the change is divergent or hidden, as ChangeId */
+  offset?: number;
   subject?: string;
   workingCopy?: boolean;
   /** bookmark: the leading part (ticket id or last segment) and the rest */

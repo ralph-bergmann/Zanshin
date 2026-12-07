@@ -103,8 +103,8 @@
         "message": "<Callout> doesn't accept that prop. Declared props: icon, title, count, arrow, className, style, children."
       },
       {
-        "selector": "JSXOpeningElement[name.name='ChangeCard'] > JSXAttribute > JSXIdentifier[name!=/^(?:id|subject|author|date|bookmarks|tags|workspaces|ownWorkspace|workingCopy|selected|hover|immutable|empty|root|conflict|merge|detailed|width|dim|drop|dragging|flash|menuOpen|onBookmark|onTags|children|key|ref|className|style|children)$/]",
-        "message": "<ChangeCard> doesn't accept that prop. Declared props: id, subject, author, date, bookmarks, tags, workspaces, ownWorkspace, workingCopy, selected, hover, immutable, empty, root, conflict, merge, detailed, width, dim, drop, dragging, flash, menuOpen, onBookmark, onTags, children."
+        "selector": "JSXOpeningElement[name.name='ChangeCard'] > JSXAttribute > JSXIdentifier[name!=/^(?:id|prefix|offset|subject|author|date|bookmarks|tags|workspaces|ownWorkspace|workingCopy|selected|hover|immutable|empty|root|conflict|merge|detailed|width|dim|drop|dragging|flash|menuOpen|onBookmark|onTags|children|key|ref|className|style|children)$/]",
+        "message": "<ChangeCard> doesn't accept that prop. Declared props: id, prefix, offset, subject, author, date, bookmarks, tags, workspaces, ownWorkspace, workingCopy, selected, hover, immutable, empty, root, conflict, merge, detailed, width, dim, drop, dragging, flash, menuOpen, onBookmark, onTags, children."
       },
       {
         "selector": "JSXOpeningElement[name.name='ChangeCard'] > JSXAttribute[name.name='dragging'] > Literal[value!=/^(?:src|from)$/]",
@@ -171,8 +171,8 @@
         "message": "<Disclosure> doesn't accept that prop. Declared props: label, open, defaultOpen, onToggle, meta, children, className."
       },
       {
-        "selector": "JSXOpeningElement[name.name='DragGhost'] > JSXAttribute > JSXIdentifier[name!=/^(?:kind|id|subject|workingCopy|bookmark|rest|status|label|added|removed|command|target|hint|className|style|key|ref|className|style|children)$/]",
-        "message": "<DragGhost> doesn't accept that prop. Declared props: kind, id, subject, workingCopy, bookmark, rest, status, label, added, removed, command, target, hint, className, style."
+        "selector": "JSXOpeningElement[name.name='DragGhost'] > JSXAttribute > JSXIdentifier[name!=/^(?:kind|id|prefix|offset|subject|workingCopy|bookmark|rest|status|label|added|removed|command|target|hint|className|style|key|ref|className|style|children)$/]",
+        "message": "<DragGhost> doesn't accept that prop. Declared props: kind, id, prefix, offset, subject, workingCopy, bookmark, rest, status, label, added, removed, command, target, hint, className, style."
       },
       {
         "selector": "JSXOpeningElement[name.name='DragGhost'] > JSXAttribute[name.name='kind'] > Literal[value!=/^(?:change|bookmark|diff|project|group)$/]",
@@ -267,8 +267,8 @@
         "message": "<NamiMark> doesn't accept that prop. Declared props: size, chip, bare, title."
       },
       {
-        "selector": "JSXOpeningElement[name.name='PeekCard'] > JSXAttribute > JSXIdentifier[name!=/^(?:id|commit|subject|description|author|date|files|added|removed|hint|immutable|immutableWhy|className|style|key|ref|className|style|children)$/]",
-        "message": "<PeekCard> doesn't accept that prop. Declared props: id, commit, subject, description, author, date, files, added, removed, hint, immutable, immutableWhy, className, style."
+        "selector": "JSXOpeningElement[name.name='PeekCard'] > JSXAttribute > JSXIdentifier[name!=/^(?:id|prefix|offset|commit|subject|description|author|date|files|added|removed|hint|immutable|immutableWhy|className|style|key|ref|className|style|children)$/]",
+        "message": "<PeekCard> doesn't accept that prop. Declared props: id, prefix, offset, commit, subject, description, author, date, files, added, removed, hint, immutable, immutableWhy, className, style."
       },
       {
         "selector": "JSXOpeningElement[name.name='Popover'] > JSXAttribute > JSXIdentifier[name!=/^(?:width|children|key|ref|className|style|children)$/]",
@@ -387,8 +387,8 @@
         "message": "<Spinner> doesn't accept that prop. Declared props: size, label, className, style."
       },
       {
-        "selector": "JSXOpeningElement[name.name='StackCard'] > JSXAttribute > JSXIdentifier[name!=/^(?:count|subject|from|to|author|date|detailed|immutable|width|key|ref|className|style|children)$/]",
-        "message": "<StackCard> doesn't accept that prop. Declared props: count, subject, from, to, author, date, detailed, immutable, width."
+        "selector": "JSXOpeningElement[name.name='StackCard'] > JSXAttribute > JSXIdentifier[name!=/^(?:count|subject|from|to|author|date|detailed|immutable|width|fromPrefix|toPrefix|fromOffset|toOffset|key|ref|className|style|children)$/]",
+        "message": "<StackCard> doesn't accept that prop. Declared props: count, subject, from, to, author, date, detailed, immutable, width, fromPrefix, toPrefix, fromOffset, toOffset."
       },
       {
         "selector": "JSXOpeningElement[name.name='StaleNotice'] > JSXAttribute > JSXIdentifier[name!=/^(?:command|onUpdate|onCopy|watcher|onReload|busy|className|style|key|ref|className|style|children)$/]",

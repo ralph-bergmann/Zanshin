@@ -15,7 +15,7 @@ import { BookmarkChip } from "./BookmarkChip.jsx";
 // workspaces: the workspaces whose working copy is this commit — pass them only when the repo has two or more (jj prints no marker
 // with one). Ours (ownWorkspace) is the saffron name@ badge; the others are quiet name@ tags, two at most, then +N (its title lists them).
 export function ChangeCard({
-  id, subject, author, date, bookmarks = [], tags = [], workspaces, ownWorkspace, workingCopy, selected, hover, immutable, empty, root, conflict, merge,
+  id, prefix, offset, subject, author, date, bookmarks = [], tags = [], workspaces, ownWorkspace, workingCopy, selected, hover, immutable, empty, root, conflict, merge,
   detailed = true, width, dim, drop, dragging, flash, menuOpen, onBookmark, onTag, onTags, className = "", style, children, ...rest
 }) {
   const quiet = !subject || root;
@@ -28,7 +28,7 @@ export function ChangeCard({
   );
   const cls = ["zs-card", !detailed && "is-compact", workingCopy && "is-wc", selected && "is-sel", hover && "is-hover", immutable && "is-immutable", root && "is-root",
     dim && "is-dim", drop && "is-drop", dragging && "is-drag-" + dragging, flash && "is-flash", menuOpen && "is-menu", className].filter(Boolean).join(" ");
-  const cid = <ChangeId id={id} length={detailed && !workingCopy ? 8 : 5} />;
+  const cid = <ChangeId id={id} length={detailed && !workingCopy ? 8 : 5} prefix={prefix} offset={offset} />;
   const stop = (e) => e.stopPropagation();
   const others = (workspaces || []).filter((w) => w !== ownWorkspace).sort();
   const named = workspaces && workspaces.length > 0;

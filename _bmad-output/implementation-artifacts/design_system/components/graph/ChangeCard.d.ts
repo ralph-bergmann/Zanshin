@@ -4,8 +4,12 @@ import * as React from "react";
  * One jj change in the graph.
  * States: rest · hover · selected (accent edge + 3px ring) · @ (saffron edge, wash, glow) · @ + selected · focus-visible (3px outside) · drop target · drag source · dragged from · menu open · dim · flash (the moon ring fading) · immutable (the hatch — 135°, 1px every 6px in --hatch — on the normal card in every state; no ◆, no colour; VoiceOver "Immutable, …") · root · compact / detailed · conflict · workspaces (name@) · inactive window (the ring goes neutral).
  */
-export interface ChangeCardProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface ChangeCardProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "prefix"> {
   id: string;
+  /** length of the id's unique prefix, as ChangeId: default 2; 0 when it is unknown */
+  prefix?: number;
+  /** the id's `/n` when the change is divergent or hidden, as ChangeId */
+  offset?: number;
   /** first line of the description; omit for "(no description set)" */
   subject?: string;
   author?: string;

@@ -1,4 +1,5 @@
 import React from "react";
+import { ChangeId } from "../graph/ChangeId.jsx";
 import { HatchSwatch } from "../graph/HatchSwatch.jsx";
 import { Icon } from "../brand/Icon.jsx";
 
@@ -7,7 +8,7 @@ import { Icon } from "../brand/Icon.jsx";
 // line as a whole when it doesn't fit and ellipsizes beyond that. The hint then leaves out "Double-click: jj edit".
 // The parent peek (the inspector's parent link): descLines clamps the description, distance says how far back the parent is,
 // actions takes the hint's place (Copy change id · Select parent).
-export function PeekCard({ id = "", commit, subject, description, descLines, author, date, files, added = 0, removed = 0, hint, distance, actions, immutable = false, immutableWhy, className = "", style }) {
+export function PeekCard({ id = "", prefix, offset, commit, subject, description, descLines, author, date, files, added = 0, removed = 0, hint, distance, actions, immutable = false, immutableWhy, className = "", style }) {
   const f = files || {};
   const has = (f.a || 0) + (f.m || 0) + (f.d || 0) > 0;
   return (
@@ -21,7 +22,7 @@ export function PeekCard({ id = "", commit, subject, description, descLines, aut
       <div className="zs-peek-subj">{subject}</div>
       {description && <div className={"zs-peek-desc" + (descLines ? " is-clamped" : "")} style={descLines ? { WebkitLineClamp: descLines } : undefined}>{description}</div>}
       <div className="zs-peek-meta">
-        {id && <span className="zs-cid"><b>{id.slice(0, 2)}</b>{id.slice(2, 8)}</span>}
+        {id && <ChangeId id={id} length={8} prefix={prefix} offset={offset} />}
         {commit && <span className="zs-peek-dim">{commit}</span>}
         {author && <span>{author}</span>}
         {date && <span className="zs-peek-dim">{date}</span>}

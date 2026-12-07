@@ -18,12 +18,12 @@
   const Demo = () => (
     <div>
       <div className="g">
-        <PeekCard id="plkmnvxo" commit="3c4d5e6f" subject="feat(onboarding): swipe gestures + haptic feedback"
+        <PeekCard id="plkmnvxo" prefix={3} offset={1} commit="3c4d5e6f" subject="feat(onboarding): swipe gestures + haptic feedback"
           description={"Pages can now be swiped; each page change triggers a light haptic.\nRespects the system haptics setting."} author="Ralph Stein" date="3h"
           files={{ a: 1, m: 3, d: 0 }} added={142} removed={18}
           hint="Click: details · Double-click: jj edit · Drag: onto another change · Right-click: actions"/>
         <div className="ghosts">
-          <DragGhost id="ovknlmro" workingCopy command="jj rebase -s ovknlmro -o vruxwmqv"/>
+          <DragGhost id="ovknlmro" prefix={3} offset={1} workingCopy command="jj rebase -s ovknlmro/1 -o vruxwmqv"/>
           <DragGhost kind="bookmark" bookmark="ZAN-412" rest="onboarding-swipe-gestures" hint="Drop on the change it should point to"/>
           <DragGhost kind="diff" status="M" label="swipe_controller.dart" added={42} removed={7} hint="Drop on the change it belongs to"/>
           <DragGhost kind="project" status="clean" label="dotfiles" target="Into Backend"/>

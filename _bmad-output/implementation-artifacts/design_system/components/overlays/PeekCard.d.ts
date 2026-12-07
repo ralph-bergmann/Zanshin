@@ -2,8 +2,12 @@ import * as React from "react";
 
 /** Hover card for a change (graph peek, stack rows, gap callouts, the inspector's parent link). States: shown after --delay-peek · flipped left near the right edge · immutable (eyebrow) · parent peek (distance line, action row). */
 export interface PeekCardProps {
-  /** change id (first 2 bold, 8 shown) */
+  /** change id, at least 8 characters shown */
   id?: string;
+  /** length of the id's unique prefix, as ChangeId: default 2; 0 when it is unknown */
+  prefix?: number;
+  /** the id's `/n` when the change is divergent or hidden, as ChangeId */
+  offset?: number;
   /** commit hash, dim mono */
   commit?: string;
   subject: React.ReactNode;
