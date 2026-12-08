@@ -13,15 +13,18 @@ import 'package:zanshin/src/features/graph/graph_search_controller.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
 import 'package:zanshin/src/features/graph/graph_shown_view.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
+import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_draft.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_window.dart';
+import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../../helpers/fake_graph_search_source.dart';
+import '../../../helpers/fake_window_actions.dart';
 import '../../../helpers/icon_registry.dart';
 import '../../../helpers/jj_marker.dart';
 import '../../../helpers/scripted_graph_source.dart';
@@ -185,23 +188,36 @@ class _Rig {
     }
   }
 
-  /// Pumps the window, 880 × 580, in the shell host.
-  Future<void> _pumpWindow(WidgetTester tester) => tester.pumpWidget(
-    shellHost(
-      Center(
-        child: SizedBox(
-          width: 880,
-          height: 580,
-          child: RevsetConfigsWindow(
-            key: key,
-            settings: store,
-            graph: graph,
-            windows: windows,
-            openUrl: (url) async => urls.add(url),
-          ),
+  /// Pumps the project window's graph, whose window actions are [actions], above the window, which stays mounted.
+  Future<void> pumpGraph(WidgetTester tester, AppWindowActions actions) {
+    useShellWindow(tester, const Size(1000, 1100));
+    return tester.pumpWidget(
+      shellHost(
+        Column(
+          children: <Widget>[
+            Expanded(
+              child: AppWindowActionsScope(
+                actions: actions,
+                child: GraphView(model: model, search: search),
+              ),
+            ),
+            SizedBox(width: 880, height: 580, child: _window()),
+          ],
         ),
       ),
-    ),
+    );
+  }
+
+  /// Pumps the window, 880 × 580, in the shell host.
+  Future<void> _pumpWindow(WidgetTester tester) =>
+      tester.pumpWidget(shellHost(Center(child: SizedBox(width: 880, height: 580, child: _window()))));
+
+  Widget _window() => RevsetConfigsWindow(
+    key: key,
+    settings: store,
+    graph: graph,
+    windows: windows,
+    openUrl: (url) async => urls.add(url),
   );
 }
 
@@ -914,6 +930,50 @@ void main() {
     otherSearch.dispose();
     otherPreferences.dispose();
     otherModel.dispose();
+  });
+
+  for (final (GraphShownView view, String home) in <(GraphShownView, String)>[
+    (const GraphConfigView('c2'), revsetDefaultLog),
+    (GraphShownView.defaultSearch, 'c2'),
+  ]) {
+    _testWindow("the error card's Edit search brings an open window to the failing configuration and keeps its edits "
+        '(shown as ${view.runtimeType})', (tester, rig) async {
+      rig.source.respond = (_) => throw const ZanshinFfiException('jj.revset_resolution_error', 'No such author');
+      await rig.setUp(tester, view: view, home: home);
+      await tester.tap(find.text('Mine'));
+      await rig.settle(tester);
+      final RevsetConfigsDraft draft = rig.state.draft;
+      await rig.type(tester, 'revset-configs-name', 'Mine, edited');
+      expect((draft.selected, draft.dirty), ('c1', true));
+
+      final actions = FakeWindowActions();
+      await rig.pumpGraph(tester, actions);
+      await tester.tap(find.bySemanticsIdentifier('graph.edit-search'));
+      await rig.settle(tester);
+
+      expect((draft.selected, actions.configurations), ('c2', 1));
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(
+                of: find.bySemanticsIdentifier('revset-configs-name'),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .controller
+            .text,
+        'Lena',
+      );
+      expect(draft.configs.first.name, 'Mine, edited');
+    });
+  }
+
+  _testWindow('a window lets go of a search it no longer follows', (tester, rig) async {
+    await rig.setUp(tester);
+    expect(rig.search.selectConfiguration, isNotNull);
+    rig.graph.value = null;
+    await tester.pump();
+    expect(rig.search.selectConfiguration, isNull);
   });
 
   _testWindow('the list sections read BUILT-IN and CUSTOM', (tester, rig) async {

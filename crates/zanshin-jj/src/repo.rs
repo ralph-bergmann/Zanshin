@@ -1338,7 +1338,8 @@ impl Repo {
     ///   then refuses, as in [`Repo::walk_graph`]).
     /// - [`crate::RevsetError::Config`] — the repo's effective jj config is malformed or
     ///   unreadable, or its `immutable_heads()` alias does not resolve or cannot be evaluated, as in
-    ///   [`Repo::walk_graph`].
+    ///   [`Repo::walk_graph`]. Also when an anchor calls a user's alias that does not parse, or an id
+    ///   in a text beside `revset` needs the config's short-prefixes set and that does not load.
     /// - [`crate::RevsetError::DanglingEdge`] — an edge names a target outside the node set
     ///   (jj-lib's stream contract rules it out).
     /// - [`crate::RevsetError::JjLibError`] — the head load, the evaluation of `prioritize` or an

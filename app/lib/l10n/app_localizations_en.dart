@@ -430,6 +430,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get graphSearchFails => 'This search fails';
+
+  @override
+  String get graphEditSearch => 'Edit search';
+
+  @override
   String get jjDiagram => 'Diagram';
 
   @override

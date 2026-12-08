@@ -803,6 +803,298 @@ fn a_fault_in_the_search_is_not_blamed_on_a_broken_immutable_heads() {
     }
 }
 
+/// The graph as the app loads it: `search`, or the config's own `revsets.log`.
+fn configured_graph(repo: &mut Repo, search: Option<&str>) -> Result<(), RevsetError> {
+    let defaults = repo.log_defaults().expect("log defaults");
+    let revset = search.unwrap_or(&defaults.log);
+    let (prioritize, short) = (&defaults.log_graph_prioritize, &defaults.short_prefixes);
+    let anchors = ["trunk()".to_owned(), "present(@)".to_owned()];
+    repo.graph_topology(revset, prioritize, short, &anchors, false)
+        .map(drop)
+}
+
+/// The variant, text and fault of a revset error.
+fn revset_error(err: &RevsetError) -> Option<(&'static str, &str, Option<&ConfigFault>)> {
+    match err {
+        RevsetError::ParseError { reason, detail } => Some(("parse", reason, detail.fault.as_deref())),
+        RevsetError::ResolutionError { reason, detail } => Some(("resolution", reason, detail.fault.as_deref())),
+        _ => None,
+    }
+}
+
+/// The fault that names `setting` in the file of `scope`.
+fn named(setting: &str, path: &Path, scope: Option<ConfigScope>) -> ConfigFault {
+    ConfigFault {
+        setting: Some(setting.to_owned()),
+        path: Some(path.to_owned()),
+        scope,
+        template: None,
+    }
+}
+
+fn log(text: &str) -> String {
+    format!("revsets.log = '{text}'\n")
+}
+
+fn short(text: &str) -> String {
+    format!("revsets.short-prefixes = '{text}'\n")
+}
+
+fn alias(declaration: &str, definition: &str) -> String {
+    aliases(&[(declaration, definition)])
+}
+
+/// The user's and the repository's file, the variant of jj's error and a part of its text, then the
+/// setting at fault and its scope.
+type LogRow<'a> = (String, String, &'a str, &'a str, &'a str, ConfigScope);
+
+/// The graph without a search fails for each row with jj's revset error and the row's setting beside it.
+fn assert_the_log_revset_names(rows: &[LogRow<'_>]) {
+    let mut wrong = Vec::new();
+    for (user, repository, variant, text, setting, scope) in rows {
+        let mut fx = fx();
+        let repo_file = config_path(Some(&fx.root), ConfigScope::Repo)
+            .result
+            .expect("path")
+            .remove(0);
+        fs::write(&fx.user, user).expect("user config");
+        fs::write(&repo_file, repository).expect("repository config");
+        let path = if *scope == ConfigScope::User {
+            &fx.user
+        } else {
+            &repo_file
+        };
+        let fault = named(setting, path, Some(*scope));
+        let result = configured_graph(&mut fx.repo, None);
+        let found = result.as_ref().err().and_then(revset_error);
+        if !matches!(found, Some((v, reason, f)) if v == *variant && reason.contains(text) && f == Some(&fault)) {
+            wrong.push((user, repository, result));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A fault that stands in one text is named there: in the alias that holds it, in the caller for an
+/// argument, or in the short-prefixes set that an id loads.
+#[test]
+fn the_graph_names_the_text_that_breaks_the_log_revset() {
+    use ConfigScope::{Repo as Repository, User};
+    test_helpers::own_process!("the_graph_names_the_text_that_breaks_the_log_revset");
+    let missing = "Revision `missing` doesn't exist";
+    assert_the_log_revset_names(&[
+        // Without the second setting jj reads `revsets.log` at its start, and that refuses it.
+        (
+            log("nope(") + &short("all()"),
+            String::new(),
+            "parse",
+            "expected <",
+            "revsets.log",
+            User,
+        ),
+        (
+            log("a") + &short("all()"),
+            alias("a", "nope("),
+            "parse",
+            "expected <",
+            "revset-aliases.a",
+            Repository,
+        ),
+        (
+            String::new(),
+            log("@ | missing"),
+            "resolution",
+            missing,
+            "revsets.log",
+            Repository,
+        ),
+        (
+            log("a") + &alias("a", "b"),
+            alias("b", "missing"),
+            "resolution",
+            missing,
+            "revset-aliases.b",
+            Repository,
+        ),
+        (
+            log("f(missing)"),
+            alias("f(x)", "x-"),
+            "resolution",
+            missing,
+            "revsets.log",
+            User,
+        ),
+        // jj's own `revsets.log` calls an alias that the user may set.
+        (
+            alias("builtin_log()", "missing"),
+            String::new(),
+            "resolution",
+            missing,
+            "revset-aliases.builtin_log()",
+            User,
+        ),
+        // What could be an id loads the short-prefixes set, and that fails first.
+        (
+            log("kkkkkkkkkkkk"),
+            String::new(),
+            "resolution",
+            "short-prefixes",
+            "revsets.log",
+            User,
+        ),
+        (
+            log("kkkkkkkkkkkk"),
+            short("missing"),
+            "resolution",
+            "short-prefixes",
+            "revsets.short-prefixes",
+            Repository,
+        ),
+    ]);
+}
+
+/// What fails on evaluation is no single word: it is named where the user hooked it in.
+#[test]
+fn the_graph_names_a_log_revset_that_fails_on_evaluation() {
+    use ConfigScope::{Repo as Repository, User};
+    test_helpers::own_process!("the_graph_names_a_log_revset_that_fails_on_evaluation");
+    let fails = "exactly(none(), 1)";
+    let fewer = "The revset has fewer than the expected 1 revisions (got 0)";
+    assert_the_log_revset_names(&[
+        (log(fails), String::new(), "resolution", fewer, "revsets.log", User),
+        (log("a"), alias("a", fails), "resolution", fewer, "revsets.log", User),
+        (
+            alias("a", fails),
+            alias("builtin_log()", "a"),
+            "resolution",
+            fewer,
+            "revset-aliases.builtin_log()",
+            Repository,
+        ),
+    ]);
+}
+
+/// What the new information must not change: the errors jj's start and a broken `immutable_heads()`
+/// give, and a search with a text of its own. A file the app does not edit has no scope.
+#[test]
+fn only_the_configs_own_log_revset_is_named() {
+    test_helpers::own_process!("only_the_configs_own_log_revset_is_named");
+    let mut fx = fx();
+    let in_user = |setting: &str| named(setting, &fx.user, Some(ConfigScope::User));
+
+    fs::write(&fx.user, "revsets.log = 'nope('\n").expect("user config");
+    let err = configured_graph(&mut fx.repo, None).expect_err("jj's start");
+    let (_, _, fault) = config_error(&err).expect("a config error");
+    assert_eq!(fault, Some(&in_user("revsets.log")));
+
+    let broken_heads =
+        "revsets.log = 'immutable_heads() | @'\n".to_owned() + &aliases(&[("immutable_heads()", "gone")]);
+    fs::write(&fx.user, broken_heads).expect("user config");
+    let err = configured_graph(&mut fx.repo, None).expect_err("the alias");
+    let (_, _, fault) = config_error(&err).expect("a config error");
+    assert_eq!(fault, Some(&in_user("revset-aliases.immutable_heads()")));
+
+    fs::write(&fx.user, "revsets.log = 'gone'\nrevsets.short-prefixes = 'all()'\n").expect("user config");
+    for search in ["missing", "nope(", "exactly(none(), 1)"] {
+        let err = configured_graph(&mut fx.repo, Some(search)).expect_err(search);
+        let (_, _, fault) = revset_error(&err).expect("a revset error");
+        assert_eq!(fault, None, "{search}");
+    }
+
+    fs::write(&fx.user, "").expect("repair");
+    let workspace_file = config_path(Some(&fx.root), ConfigScope::Workspace)
+        .result
+        .expect("path")
+        .remove(0);
+    fs::write(&workspace_file, "revsets.log = 'gone'\n").expect("workspace config");
+    let err = configured_graph(&mut fx.repo, None).expect_err("the workspace's setting");
+    let (_, _, fault) = revset_error(&err).expect("a revset error");
+    assert_eq!(fault, Some(&named("revsets.log", &workspace_file, None)));
+}
+
+/// `revsets.log-graph-prioritize` goes with every search, so it is always named itself: the app can
+/// then tell its error from the search's.
+#[test]
+fn the_graph_names_a_broken_prioritize_setting_whatever_the_search() {
+    test_helpers::own_process!("the_graph_names_a_broken_prioritize_setting_whatever_the_search");
+    let mut fx = fx();
+    let setting = "revsets.log-graph-prioritize";
+    let fault = named(setting, &fx.user, Some(ConfigScope::User));
+    for (text, variant) in [("nope(", "parse"), ("missing", "resolution"), ("a", "resolution")] {
+        let toml = format!("{setting} = '{text}'\n") + &aliases(&[("a", "missing")]);
+        fs::write(&fx.user, toml).expect("user config");
+        for search in [None, Some("all()")] {
+            let err = configured_graph(&mut fx.repo, search).expect_err(text);
+            let (found, _, named) = revset_error(&err).expect("a revset error");
+            assert_eq!((found, named), (variant, Some(&fault)), "{text} {search:?}");
+        }
+        // Another text than the setting's is the caller's own.
+        let err = fx
+            .repo
+            .graph_topology("all()", "gone", "", &[], false)
+            .expect_err("gone");
+        assert_eq!(revset_error(&err).expect("a revset error").2, None);
+    }
+    fs::write(&fx.user, format!("{setting} = 'exactly(none(), 1)'\n")).expect("user config");
+    let err = configured_graph(&mut fx.repo, Some("all()")).expect_err("evaluation");
+    assert!(matches!(err, RevsetError::JjLibError(_)), "{err:?}");
+}
+
+/// `trunk()`, an anchor of every request, and `immutable_heads()` go with every search. Their failure
+/// is a config error, so the app does not take it for the search's.
+#[test]
+fn a_broken_text_beside_a_sound_search_is_a_config_error() {
+    test_helpers::own_process!("a_broken_text_beside_a_sound_search_is_a_config_error");
+    let mut fx = fx();
+    // Settings of their own, so that jj's start reads no `trunk()`.
+    let own = log("all()") + &short("all()");
+    let heads = |definition| ("immutable_heads()", definition);
+    let found = fx
+        .repo
+        .graph_topology("root()", "none()", "", &[], false)
+        .expect("topology");
+    let id = found.nodes[0].meta.change_id.as_str();
+    let rows = [
+        (
+            own.clone() + &aliases(&[heads("none()"), ("trunk()", "nope(")]),
+            "expected <",
+            "revset-aliases.trunk()",
+        ),
+        (
+            own + &aliases(&[heads("none()"), ("trunk()", "a"), ("a", "nope(")]),
+            "expected <",
+            "revset-aliases.a",
+        ),
+        // What could be an id loads the short-prefixes set, and that fails first.
+        (
+            log("all()") + &short("missing") + &aliases(&[heads(id)]),
+            "short-prefixes",
+            "revsets.short-prefixes",
+        ),
+        (log("missing") + &aliases(&[heads(id)]), "short-prefixes", "revsets.log"),
+        (
+            log("missing") + &aliases(&[heads("none()"), ("trunk()", id)]),
+            "short-prefixes",
+            "revsets.log",
+        ),
+        (
+            log("missing") + &format!("revsets.log-graph-prioritize = '{id}'\n") + &aliases(&[heads("none()")]),
+            "short-prefixes",
+            "revsets.log",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (toml, text, setting) in rows {
+        fs::write(&fx.user, &toml).expect("user config");
+        let fault = named(setting, &fx.user, Some(ConfigScope::User));
+        let result = configured_graph(&mut fx.repo, Some("root()"));
+        let found = result.as_ref().err().and_then(config_error);
+        if !matches!(found, Some((reason, _, f)) if reason.contains(text) && f == Some(&fault)) {
+            wrong.push((toml, result));
+        }
+    }
+    assert!(wrong.is_empty(), "{} rows: {wrong:#?}", wrong.len());
+}
+
 /// The fault of an open, a creation or a conversion that the config refuses.
 #[track_caller]
 fn refused(outcome: CreationOutcome) -> ConfigFault {

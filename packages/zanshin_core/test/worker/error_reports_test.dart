@@ -306,6 +306,34 @@ void main() {
       await handle.close();
     });
 
+    for (final (String name, String log, String code, String message) in const <(String, String, String, String)>[
+      ('does_not_parse', 'nope(', 'jj.revset_parse_error', 'Syntax error at 6: expected <argument>'),
+      ('names_a_missing_revision', 'gone', 'jj.revset_resolution_error', "Revision `gone` doesn't exist"),
+      (
+        'fails_on_evaluation',
+        'exactly(none(), 1)',
+        'jj.revset_resolution_error',
+        'The revset has fewer than the expected 1 revisions (got 0)',
+      ),
+    ]) {
+      test('a_log_revset_that_${name}_names_its_setting_and_file', () async {
+        await initGit();
+        final RepoHandle handle = await worker.openRepo(root);
+        await writeRepoConfig("revsets.log = '$log'\nrevsets.short-prefixes = 'all()'\n");
+        final String path = (await worker.configPath(ConfigScope.repo, workspaceRoot: root)).single;
+
+        final ZanshinFfiException e = await _thrown(_topology(handle, (await handle.logDefaults()).log));
+
+        expect((e.code, e.revsetError?.message), (code, message), reason: "jj's error stays");
+        final ConfigFault? fault = e.configFault;
+        expect((fault?.setting, fault?.path, fault?.scope), ('revsets.log', path, ConfigScope.repo));
+
+        // A search with a text of its own is not the setting's.
+        expect((await _thrown(_topology(handle, 'missing'))).configFault, isNull);
+        await handle.close();
+      });
+    }
+
     test('a_search_that_cannot_be_evaluated_is_a_revset_error', () async {
       await initGit();
       final RepoHandle handle = await worker.openRepo(root);

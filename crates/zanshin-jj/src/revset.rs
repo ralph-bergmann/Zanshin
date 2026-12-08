@@ -115,6 +115,34 @@ impl RevsetError {
         }
         self
     }
+
+    /// This error with `fault` as the setting to repair, when a text is at fault: not for a config
+    /// error, which has its own, and not for a failure of the commit backend.
+    pub(crate) fn with_fault(mut self, fault: impl FnOnce() -> Option<Box<ConfigFault>>) -> Self {
+        if let Self::ParseError { detail, .. } | Self::ResolutionError { detail, .. } = &mut self {
+            if detail.kind != RevsetErrorKind::Backend {
+                detail.fault = fault();
+            }
+        }
+        self
+    }
+
+    /// This error as a config error about `fault`, its text and hints kept; unchanged without one.
+    pub(crate) fn into_config(self, fault: impl FnOnce() -> Option<Box<ConfigFault>>) -> Self {
+        let hints = self.hints();
+        match self.with_fault(fault) {
+            Self::ParseError { reason, detail } | Self::ResolutionError { reason, detail }
+                if detail.fault.is_some() =>
+            {
+                Self::Config(ConfigError::Load {
+                    reason,
+                    hints,
+                    fault: detail.fault,
+                })
+            }
+            other => other,
+        }
+    }
 }
 
 /// Which jj-lib revset failure a [`RevsetErrorDetail`] describes (Story 9.25) — jj-lib's
@@ -177,6 +205,7 @@ impl RevsetErrorDetail {
             candidates: Vec::new(),
             hints: Vec::new(),
             message: String::new(),
+            fault: None,
         }
     }
 }
@@ -212,6 +241,11 @@ pub struct RevsetErrorDetail {
     /// (without ` at N` when the span was dropped), followed by `: <cause>` per level of its source
     /// chain (the CLI's "Caused by:" lines, no column); a resolution error is jj-lib's one-line text.
     pub message: String,
+    /// The setting or alias to repair and its file. Only [`Repo::walk_graph`] and
+    /// [`Repo::graph_topology`] set it: for a `revset` with the text of the effective `revsets.log`
+    /// and for a `prioritize` with that of `revsets.log-graph-prioritize`, when the user set a text on
+    /// the way to the fault.
+    pub fault: Option<Box<ConfigFault>>,
 }
 
 /// Resolve a jj revset expression to a deduplicated, fully materialized list of change ids.
@@ -755,6 +789,7 @@ fn parse_detail(expr: &str, e: &RevsetParseError) -> RevsetErrorDetail {
         candidates,
         hints: parse_hint(e).into_iter().collect(),
         message,
+        fault: None,
     }
 }
 
@@ -807,6 +842,7 @@ fn resolution_detail(e: &RevsetResolutionError) -> RevsetErrorDetail {
         candidates,
         hints: resolution_hints(e),
         message: e.to_string(),
+        fault: None,
     }
 }
 

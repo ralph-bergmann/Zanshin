@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1080x1500" name="The graph could not be loaded" subtitle="A card over the dimmed graph: what is broken, where, and the way to repair it. A broken template, another setting, a broken file, any other failure, a wide diagram" -->
+<!-- @dsCard group="Components" viewport="1080x1985" name="The graph could not be loaded" subtitle="A card over the dimmed graph: what is broken, where, and the way to repair it. A broken template, another setting, a broken file, any other failure, a wide diagram, a failing search" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -48,20 +48,22 @@ body{margin:0;background:var(--canvas);min-height:100vh;color:var(--text);font-f
       </ScrollArea>
     );
   };
-  const ErrorCard = ({ title, text, path, open, children }) => (
+  const ErrorCard = ({ title, text, path, open, search, children }) => (
     <div className="err zs-glass" role="alert">
       <div className="err-title"><Icon name="alert" size="lg"/>{title}</div>
       {text && <div className="err-text">{text}</div>}
-      <div className="err-box">{children}</div>
+      <div className="err-box">{search && <div className="tpl">{search}</div>}{children}</div>
       {path && <div className="err-path">{path}</div>}
-      <div className="err-actions"><Button size="md">Retry</Button>{open && <Button size="md" variant="primary">Open config file</Button>}</div>
+      {search
+        ? <div className="err-actions"><Button size="md">all()</Button><Button size="md" variant="primary">Edit search</Button></div>
+        : <div className="err-actions"><Button size="md">Retry</Button>{open && <Button size="md" variant="primary">Open config file</Button>}</div>}
     </div>
   );
-  const Stage = ({ name, note, theme, children }) => (
+  const Stage = ({ name, note, theme, first, children }) => (
     <div>
       <div className="lbl"><b>{name}</b>{note}</div>
       <div className="stage" data-theme={theme}>
-        <div className="behind">
+        <div className="behind" hidden={first}>
           <ChangeCard style={{ position: "absolute", left: 30, top: 30 }} id="ovknlmro" subject="feat(onboarding): swipe gestures" author="Ralph Stein" date="now" workingCopy/>
           <ChangeCard style={{ position: "absolute", left: 200, top: 170 }} id="xyzrmwpo" subject="feat(onboarding): animated page indicator" author="Ralph Stein" date="5h"/>
           <ChangeCard style={{ position: "absolute", left: 30, top: 330 }} id="vruxwmqv" subject="chore: release 1.4.2" author="Lena König" date="2d"/>
@@ -76,6 +78,12 @@ body{margin:0;background:var(--canvas);min-height:100vh;color:var(--text);font-f
       <div className="tpl">separate(" ", id.short(), description.<mark>frst_line</mark>())</div>
       <div>Method `frst_line` doesn't exist for type `String`</div>
       <div>Did you mean `first_line`?</div>
+    </ErrorCard>
+  );
+  const Search = () => (
+    <ErrorCard title="This search fails" search={'release-2.0.. & author(substring:"lena")'}>
+      <div>Revision `release-2.0` doesn't exist</div>
+      <div>Did you mean `release-2.1`?</div>
     </ErrorCard>
   );
   const Demo = () => (
@@ -106,6 +114,8 @@ body{margin:0;background:var(--canvas);min-height:100vh;color:var(--text);font-f
           <div>Did you mean `bookmarks`, `remote_bookmarks`?</div>
         </ErrorCard>
       </Stage>
+      <Stage name="A failing search" note="only while no graph shows yet; over a graph the search field alone says it" theme="night" first><Search/></Stage>
+      <Stage name="A failing search on paper" note="the same card" theme="paper" first><Search/></Stage>
     </div>
   );
   ReactDOM.createRoot(document.getElementById("root")).render(<Demo/>);

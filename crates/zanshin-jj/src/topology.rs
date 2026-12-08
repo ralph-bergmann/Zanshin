@@ -22,7 +22,7 @@ use jj_lib::repo::{ReadonlyRepo, Repo as _};
 use jj_lib::revset::{optimize, ResolvedRevsetExpression, RevsetFilterPredicate};
 
 use crate::graph::{edge_kind, LogParse};
-use crate::revset::{evaluate_revset, parse_revset_with};
+use crate::revset::evaluate_revset;
 use crate::warning::Warnings;
 use crate::{CommitId, CommitRef, GraphEdgeKind, OperationId, Repo, RevsetError};
 
@@ -135,7 +135,9 @@ fn jj<E: std::fmt::Display>(e: E) -> RevsetError {
 /// - [`RevsetError::ResolutionError`] — a symbol in `revset`, `prioritize` or an anchor cannot
 ///   be resolved, or `revset` cannot be evaluated.
 /// - [`RevsetError::Config`] — the repo's effective jj config is malformed or unreadable, or its
-///   `immutable_heads()` alias does not parse or resolve, or cannot be evaluated.
+///   `immutable_heads()` alias does not parse or resolve, or cannot be evaluated; an anchor calls a
+///   user's alias that does not parse; or an id in a text beside `revset` needs a short-prefixes set
+///   of the config that fails.
 /// - [`RevsetError::DanglingEdge`] — a Direct/Indirect edge names a target outside the node
 ///   set (jj-lib's stream contract rules it out).
 /// - [`RevsetError::JjLibError`] — the head load, the evaluation of `prioritize` or an anchor, the
@@ -153,11 +155,7 @@ pub(crate) fn graph_topology(
     let parsed = LogParse::new(repo, sink, revset, prioritize, short_prefixes)?;
     let anchor_exprs = anchors
         .iter()
-        .map(|anchor| {
-            let expr =
-                parse_revset_with(repo, &parsed.trace.revset, anchor, sink).map_err(RevsetError::without_span)?;
-            Ok(expr.intersection(&parsed.log))
-        })
+        .map(|anchor| Ok(parsed.anchor(repo, sink, anchor)?.intersection(&parsed.log)))
         .collect::<Result<Vec<_>, RevsetError>>()?;
 
     // (2) Reload to head (ADR-0002), evaluate, resolve the anchors once.
@@ -168,7 +166,8 @@ pub(crate) fn graph_topology(
     let anchor_ids = anchor_exprs
         .iter()
         .map(|expr| {
-            let set = evaluate_revset(repo_dyn, expr, Some(&setup.prefix_ctx))?;
+            let set = evaluate_revset(repo_dyn, expr, Some(&setup.prefix_ctx))
+                .map_err(|e| parsed.blame_short_prefixes(repo_dyn, &setup.prefix_ctx, e))?;
             pollster::block_on(set.stream().try_collect::<Vec<_>>()).map_err(jj)
         })
         .collect::<Result<Vec<_>, RevsetError>>()?;

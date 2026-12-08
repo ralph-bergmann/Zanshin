@@ -6,6 +6,7 @@
 //! not. The parsed text still has them, so [`AliasTrace`] tries the parts of the text on their own
 //! and follows the part that fails.
 
+use std::iter;
 use std::path::PathBuf;
 
 use jj_lib::config::StackedConfig;
@@ -18,7 +19,7 @@ use jj_lib::revset::{
 };
 use jj_lib::workspace::Workspace;
 
-use crate::config_fault::{self, ConfigFault};
+use crate::config_fault::{self, ConfigFault, SettingText};
 use crate::revset::{resolve_for_evaluation, with_parse_context, RevsetConfig, RevsetErrorKind};
 use crate::{PreconditionError, RevsetError};
 
@@ -31,7 +32,7 @@ pub(crate) struct AliasTrace {
     workspace_name: WorkspaceNameBuf,
     /// The ONE alias map (+ `mine()`'s email) every expression of the call parses against.
     pub(crate) revset: RevsetConfig,
-    config: StackedConfig,
+    pub(crate) config: StackedConfig,
 }
 
 /// How a revset failed. A failure of the commit backend is none: no text is at fault.
@@ -63,19 +64,47 @@ impl AliasTrace {
     /// The failure of `text` over `repo`, when `immutable_heads()` causes it. `None` when another
     /// part of `text` does, or when `text` does not fail. `prefixes` as in
     /// [`resolve_for_evaluation`].
-    ///
-    /// A missing name is repaired in the text that holds it, so the innermost alias that the user
-    /// set is named. What fails on evaluation is no single word, so the outermost one is.
-    ///
-    /// shortcut: the parts of `at_operation(op, x)` are tried at the current operation, so an alias
-    /// in `x` that fails only at `op` is not found and the text that calls `at_operation` is named;
-    /// upgrade when jj-lib reports the alias.
     pub(crate) fn immutable_heads_failure(
         &self,
         repo: &dyn Repo,
         prefixes: Option<&IdPrefixContext>,
         text: &str,
     ) -> Option<ImmutableHeadsFailure> {
+        let (failure, way) = self.descend(repo, prefixes, text)?;
+        let heads = way.iter().position(|id| id == IMMUTABLE_HEADS)?;
+        let fault = to_repair(&failure, self.definitions(&way[heads..]));
+        Some(ImmutableHeadsFailure { failure, fault })
+    }
+
+    /// The text to repair when the setting `top` fails over `repo`: `top` itself or an alias below it.
+    /// `None` when jj's defaults set all of them, or when `top` does not fail. `prefixes` as in
+    /// [`resolve_for_evaluation`].
+    pub(crate) fn setting_fault(
+        &self,
+        repo: &dyn Repo,
+        prefixes: Option<&IdPrefixContext>,
+        top: SettingText,
+    ) -> Option<Box<ConfigFault>> {
+        let (failure, way) = self.descend(repo, prefixes, &top.text)?;
+        to_repair(&failure, iter::once(top).chain(self.definitions(&way)))
+    }
+
+    /// The definitions of the aliases `ids`.
+    fn definitions<'s>(&'s self, ids: &'s [String]) -> impl DoubleEndedIterator<Item = SettingText> + 's {
+        ids.iter().map(|id| config_fault::revset_alias(&self.config, id))
+    }
+
+    /// How `text` fails over `repo`, and the aliases that lead to the part that does, outermost first.
+    ///
+    /// shortcut: the parts of `at_operation(op, x)` are tried at the current operation, so an alias
+    /// in `x` that fails only at `op` is not found and the text that calls `at_operation` is named;
+    /// upgrade when jj-lib reports the alias.
+    fn descend(
+        &self,
+        repo: &dyn Repo,
+        prefixes: Option<&IdPrefixContext>,
+        text: &str,
+    ) -> Option<(Failure, Vec<String>)> {
         let workspace = (self.workspace_root.as_path(), self.workspace_name.as_ref());
         with_parse_context(workspace, &self.revset, &[], |context| {
             let root = expand_aliases(revset::parse_program(text).ok()?, context.aliases_map).ok()?;
@@ -90,7 +119,7 @@ impl AliasTrace {
                         Some(argument)
                     }
                     ExpressionKind::AliasExpanded(id, definition) => {
-                        way.push(*id);
+                        way.push(id.to_string());
                         Some(definition)
                     }
                     kind => parts(kind)
@@ -98,17 +127,7 @@ impl AliasTrace {
                         .find(|part| failure_of(part, &context, repo, prefixes).as_ref() == Some(&failure)),
                 };
             }
-            let heads = way
-                .iter()
-                .position(|id| *id == AliasId::Function("immutable_heads", &[]))?;
-            let mut set_by_user = way[heads..]
-                .iter()
-                .filter_map(|id| config_fault::revset_alias(&self.config, &id.to_string()).user_fault());
-            let fault = match failure {
-                Failure::Resolution(_) => set_by_user.next_back(),
-                Failure::Evaluation(_) => set_by_user.next(),
-            };
-            Some(ImmutableHeadsFailure { failure, fault })
+            Some((failure, way))
         })
     }
 
@@ -126,6 +145,18 @@ impl AliasTrace {
             },
             _ => PreconditionError::Backend(reason),
         }
+    }
+}
+
+/// The one of `texts`, outermost first, to repair for `failure`.
+///
+/// A missing name is repaired in the text that holds it, so the innermost text that the user set is
+/// named. What fails on evaluation is no single word, so the outermost one is.
+fn to_repair(failure: &Failure, texts: impl DoubleEndedIterator<Item = SettingText>) -> Option<Box<ConfigFault>> {
+    let mut set_by_user = texts.filter_map(SettingText::user_fault);
+    match failure {
+        Failure::Resolution(_) => set_by_user.next_back(),
+        Failure::Evaluation(_) => set_by_user.next(),
     }
 }
 

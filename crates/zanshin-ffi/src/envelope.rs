@@ -571,8 +571,8 @@ pub struct CallReport {
     /// The structured detail of a revset parse or resolution error (Story 9.25), written as
     /// `FfiError.revset` by the error writer only; `None` (no field) everywhere else.
     pub revset: Option<zanshin_jj::RevsetErrorDetail>,
-    /// The setting a config error is about, written as `FfiError.config_fault` by the error writer
-    /// only; `None` (no field) everywhere else.
+    /// The setting a config error, or a revset error of the graph, is about, written as
+    /// `FfiError.config_fault` by the error writer only; `None` (no field) everywhere else.
     pub config_fault: Option<Box<zanshin_jj::ConfigFault>>,
 }
 
@@ -595,10 +595,12 @@ impl CallReport {
         }
     }
 
-    /// The report of an error that carries only a revset error's detail (Story 9.25).
+    /// The report of an error that carries only a revset error's detail, the setting it names written
+    /// as `FfiError.config_fault` like a config error's.
     #[must_use]
-    pub fn revset(detail: zanshin_jj::RevsetErrorDetail) -> Self {
+    pub fn revset(mut detail: zanshin_jj::RevsetErrorDetail) -> Self {
         Self {
+            config_fault: detail.fault.take(),
             revset: Some(detail),
             ..Self::default()
         }
@@ -2856,6 +2858,7 @@ mod tests {
             candidates: Vec::new(),
             hints: Vec::new(),
             message: String::new(),
+            fault: None,
         };
         let kinds = [
             (K::SyntaxError, fbs::RevsetErrorKind::SyntaxError),

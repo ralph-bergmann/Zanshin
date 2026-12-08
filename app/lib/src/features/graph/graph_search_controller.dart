@@ -143,6 +143,9 @@ class GraphSearchController extends ChangeNotifier {
   /// How the field takes focus; the field sets it (null on dispose).
   SearchFieldFocus? fieldFocus;
 
+  /// How an open jj log Configurations window selects a configuration by its id; the window sets it (null without one).
+  ValueChanged<String>? selectConfiguration;
+
   String? _preparedOp;
   var _bookmarks = const <Bookmark>[];
   var _tags = const <Tag>[];
@@ -157,6 +160,13 @@ class GraphSearchController extends ChangeNotifier {
 
   /// The revset [view] sends; null for the effective `revsets.log`. Pass it to the model's first request.
   String? get revset => revsetOf(_view);
+
+  /// The id of the configuration [view] shows, also as the default search; null when it shows none.
+  String? get shownConfiguration => switch (_view) {
+    GraphDefaultSearch() => _configuration(configurations, defaultSearch)?.id,
+    GraphConfigView(:final String id) => id,
+    GraphLogView() || GraphAllView() || GraphFilterView() => null,
+  };
 
   /// The configurations and the default search, as stored.
   GraphSettings get configurations => _settings?.value.graph ?? const GraphSettings();
@@ -207,6 +217,12 @@ class GraphSearchController extends ChangeNotifier {
 
   /// `all()`: one request.
   void showAll() => show(const GraphAllView());
+
+  /// [showAll] that leaves the stored view as it is: the way out of a failing search must not lose it.
+  void showAllForNow() {
+    _setView(const GraphAllView(), save: false);
+    model.setRevset(_sent);
+  }
 
   /// The configuration [id]: one request for its expression (the default search's when it is gone).
   void showConfig(String id) => show(GraphConfigView(id));
@@ -452,10 +468,12 @@ class GraphSearchController extends ChangeNotifier {
     _notify();
   }
 
-  void _setView(GraphShownView view) {
+  void _setView(GraphShownView view, {bool save = true}) {
     _view = view;
     _sent = revsetOf(view);
-    _store.saveView(view);
+    if (save) {
+      _store.saveView(view);
+    }
     _notify();
   }
 

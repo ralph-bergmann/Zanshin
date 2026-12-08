@@ -228,6 +228,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   Precondition? _precondition;
   ZanshinFfiException? _revsetError;
   ZanshinFfiException? _error;
+  String? _failedSearch;
   GraphStale? _stale;
   String? _degraded;
   var _staleUpdating = false;
@@ -273,14 +274,18 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// Whether the revset matched nothing (not an error).
   bool get empty => _layout?.shownCount == 0;
 
-  /// A `jj.revset_parse_error` / `jj.revset_resolution_error` of the last request; the last layout stays. Without a
-  /// search the failing text is one of jj's settings, such as `revsets.log`, and the failure is the [error] too.
+  /// A `jj.revset_parse_error` / `jj.revset_resolution_error` of the last request's revset; the last layout stays.
+  /// Without a search the failing text is that of `revsets.log`. Then, and while there is no layout, the failure is the
+  /// [error] too.
   ZanshinFfiException? get revsetError => _revsetError;
 
-  /// Any other failure of the last request, and a [revsetError] without a search; the last layout stays, [retry]
-  /// requests again.
+  /// Any other failure of the last request, and a [revsetError] without a search or without a layout; the last layout
+  /// stays, [retry] requests again.
   @override
   ZanshinFfiException? get error => _error;
+
+  /// The search whose failure is the [error]; null when something else is at fault.
+  String? get failedSearch => _failedSearch;
 
   /// The stale working copy, while jj refuses for it.
   GraphStale? get stale => _stale;
@@ -1262,6 +1267,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     _precondition = load.precondition;
     _revsetError = null;
     _error = null;
+    _failedSearch = null;
     _stale = null;
     _followHiddenGoTo(layout);
     _landGap(layout);
@@ -1376,13 +1382,17 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     _gap = null;
     _revsetError = null;
     _error = null;
+    _failedSearch = null;
     _stale = null;
     switch (error.code) {
-      case 'jj.revset_parse_error' || 'jj.revset_resolution_error':
+      // `revsets.log-graph-prioritize` goes with every request, so its fault is not that of the request's revset.
+      case 'jj.revset_parse_error' || 'jj.revset_resolution_error'
+          when error.configFault?.setting != 'revsets.log-graph-prioritize': // l10n-ignore: a jj setting
         _revsetError = error;
-        // Without a search one of jj's settings is at fault, such as `revsets.log`: that needs the card too, because
-        // nobody opens the search field for it.
-        if (_revset == null) {
+        // Nobody opens the search field for a broken `revsets.log`, nor to learn why there is no graph at all: both
+        // need the card too.
+        if (_revset == null || _layout == null) {
+          _failedSearch = _revset;
           _failWith(error);
         }
       case 'jj.stale_working_copy':

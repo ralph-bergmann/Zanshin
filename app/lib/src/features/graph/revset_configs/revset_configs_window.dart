@@ -242,16 +242,25 @@ class RevsetConfigsWindowController extends ChangeNotifier {
 
   void _bind() {
     _bound = _graph.value;
-    _bound?.search?.addListener(_rebuild);
+    _bound?.search
+      ?..addListener(_rebuild)
+      ..selectConfiguration = _select;
     _bound?.model.addListener(_modelChanged);
     _modelChanged();
   }
 
   void _unbind() {
-    _bound?.search?.removeListener(_rebuild);
+    final GraphSearchController? search = _search;
+    search?.removeListener(_rebuild);
+    if (search?.selectConfiguration == _select) {
+      search?.selectConfiguration = null;
+    }
     _bound?.model.removeListener(_modelChanged);
     _bound = null;
   }
+
+  // A method, not `draft.select`: the first [_bind] runs before there is a draft.
+  void _select(String id) => draft.select(id);
 
   /// A layout landed: `user.email` is read once per operation (the search guards it), and the preview counts at it.
   void _modelChanged() {

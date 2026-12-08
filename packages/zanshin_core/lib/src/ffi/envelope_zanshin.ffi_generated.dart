@@ -2610,7 +2610,11 @@ class _PayloadTypeIdReader extends fb.Reader<PayloadTypeId> {
 ///  config_fault: the setting or the file a `jj.config_error` is about — see `ConfigFault`. Absent =
 ///  none: the error is about no single setting or file (a file that cannot be read) or about a value
 ///  of jj's own defaults, or a verb raised it after its start (docs/ffi-abi.md names the calls that
-///  carry one, the open, init, clone and conversion of a project among them).
+///  carry one, the open, init, clone and conversion of a project among them). A
+///  `jj.revset_parse_error` / `jj.revset_resolution_error` of `zanshin_graph_topology` carries one
+///  beside `revset` when the failing text is the config's own `revsets.log` or
+///  `revsets.log-graph-prioritize`; it names the text to repair, which can be an alias or the
+///  short-prefixes setting.
 class FfiError {
   FfiError._(this._bc, this._bcOffset);
   factory FfiError(List<int> bytes) {
@@ -10718,8 +10722,8 @@ class WorkspaceRenameRequestObjectBuilder extends fb.ObjectBuilder {
   }
 }
 
-///  The setting a `jj.config_error` is about and the file that sets it (`FfiError.config_fault`), so
-///  the UI can lead there: jj's own text often names neither.
+///  The setting a `jj.config_error`, or a revset error of the graph, is about and the file that sets it
+///  (`FfiError.config_fault`), so the UI can lead there: jj's own text often names neither.
 ///
 ///    setting      the dotted name as the file writes it: `templates.op_summary`, or
 ///                 `template-aliases.<declaration>`; ABSENT when the file itself is at fault: it is no

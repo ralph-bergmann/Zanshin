@@ -3604,7 +3604,7 @@ const _brokenTemplate = ZanshinFfiException.withReport(
 );
 
 /// The error card for a broken template, one in a file Zanshin does not edit, another broken setting, a broken file, a
-/// diagram wider than the card, a failure without a setting, and the card with little room.
+/// diagram wider than the card, a failure without a setting, a failing search, and the card with little room.
 class _LoadErrors extends StatelessWidget {
   const _LoadErrors();
 
@@ -3681,6 +3681,18 @@ class _LoadErrors extends StatelessWidget {
                 onRetry: () {},
                 onOpenConfigFile: error.configFault?.scope == null ? null : () {},
               ),
+            GraphErrorCard.search(
+              error: const ZanshinFfiException.withReport(
+                'jj.revset_resolution_error',
+                "Revision `release-2.0` doesn't exist",
+                precondition: null,
+                warnings: <ZanshinWarning>[],
+                hints: <String>['Did you mean `release-2.1`?'],
+              ),
+              search: 'release-2.0.. & author(substring:"lena")',
+              onShowAll: () {},
+              onEditSearch: () {},
+            ),
             // As wide as in the smallest window with the inspector open, and too low: the message scrolls between the
             // title and the buttons.
             SizedBox(

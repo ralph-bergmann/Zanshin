@@ -65,7 +65,8 @@ class GraphView extends StatefulWidget {
     super.key,
   });
 
-  /// The graph search a gap's "Show in `all()`" switches (Story 10.19); without one the model switches alone.
+  /// The graph search a gap's "Show in `all()`" switches; without one the model switches alone. The card of a failing
+  /// search leads to it.
   final GraphSearchController? search;
 
   /// The view model; its owner initialises and disposes it.
@@ -537,15 +538,34 @@ class _GraphBody extends StatelessWidget {
           Padding(
             padding: insets + const EdgeInsets.all(12),
             child: Center(
-              child: GraphErrorCard(
-                error: error,
-                onRetry: model.retry,
-                onOpenConfigFile: _openConfigFile(context, error.configFault),
-              ),
+              child: switch ((model.failedSearch, graph.search)) {
+                (final String failed, final GraphSearchController search) => GraphErrorCard.search(
+                  error: error,
+                  search: failed,
+                  onShowAll: search.showAllForNow,
+                  onEditSearch: () => _editSearch(search, AppWindowActionsScope.maybeOf(context)),
+                ),
+                _ => GraphErrorCard(
+                  error: error,
+                  onRetry: model.retry,
+                  onOpenConfigFile: _openConfigFile(context, error.configFault),
+                ),
+              },
             ),
           ),
       ],
     );
+  }
+}
+
+/// Leads to where the view [search] shows is edited: its configuration in the jj log Configurations window, which opens
+/// there or goes there when it is open; the search field for every other view.
+void _editSearch(GraphSearchController search, AppWindowActions? windows) {
+  if (search.shownConfiguration case final String id) {
+    search.selectConfiguration?.call(id);
+    unawaited(windows?.openRevsetConfigs());
+  } else {
+    search.focusField();
   }
 }
 

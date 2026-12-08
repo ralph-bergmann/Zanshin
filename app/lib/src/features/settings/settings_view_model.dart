@@ -281,7 +281,9 @@ class SettingsViewModel extends ChangeNotifier {
     _notify();
   }
 
-  /// [revset]'s own error, or null when jj resolves it (`revsetCounts`, cap 0); a failed call is its error.
+  /// [revset]'s own error, or null when jj evaluates it, also to nothing; a failed call is its error.
+  ///
+  /// Cap 1, because `revsetCounts` with a cap of 0 only resolves: `exactly(none(), 1)` would pass.
   ///
   /// The bridge's one-line message where it has one: jj's diagram does not fit the line under a field.
   Future<String?> revsetError(String revset) async {
@@ -290,7 +292,7 @@ class SettingsViewModel extends ChangeNotifier {
       return null;
     }
     try {
-      final RevsetCount? count = (await reads.revsetCounts(<String>[revset], cap: 0)).firstOrNull;
+      final RevsetCount? count = (await reads.revsetCounts(<String>[revset], cap: 1)).firstOrNull;
       final ZanshinFfiException? error = count?.error;
       return error == null ? null : error.revsetError?.message ?? settingsErrorText(error);
     } on ZanshinFfiException catch (error) {

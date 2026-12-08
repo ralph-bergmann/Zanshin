@@ -32,9 +32,9 @@ use crate::ffi_strings::{vec_into_token, ZanshinBuf};
 // ── Error mapping ─────────────────────────────────────────────────────────────
 
 /// Maps a [`RevsetError`] onto its AR-P-4 code; the reason (or the dangling target) rides in
-/// `context`. A parse or resolution error also carries the CLI's hints and its structured detail
-/// (Story 9.25, `FfiError.revset`). A failed pre-verb snapshot goes through the shared
-/// [`map_precondition_err`]. Shared with `revset_search.rs`.
+/// `context`. A parse or resolution error also carries the CLI's hints, its structured detail
+/// (`FfiError.revset`) and the setting it names (`FfiError.config_fault`). A failed pre-verb
+/// snapshot goes through the shared [`map_precondition_err`]. Shared with `revset_search.rs`.
 pub(crate) fn map_topology_err(e: RevsetError) -> FfiErrorObj {
     let hints = e.hints();
     let (code, context, revset) = match e {
@@ -464,7 +464,9 @@ pub fn graph_topology_to_envelope(
 ///   names an unknown function; jj-lib's reason in `context`.
 /// - `jj.revset_resolution_error` — an expression names a symbol that cannot be resolved
 ///   (unknown bookmark/tag, missing `@`, ambiguous id), or `revset` resolves but cannot be
-///   evaluated (`exactly(none(), 1)`); reason in `context`.
+///   evaluated (`exactly(none(), 1)`); reason in `context`. This error and the parse error carry
+///   `config_fault` when `revset` is the effective `revsets.log`, or `prioritize` the effective
+///   `revsets.log-graph-prioritize`, and the user set the text to repair.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26);
 ///   the cause and both operation ids in `context`, nothing is written.
 /// - `jj.config_error` — the repo's effective jj config is unreadable, not valid TOML, has a
@@ -472,7 +474,8 @@ pub fn graph_topology_to_envelope(
 ///   a read error's path), a parse or wrong-typed value's file in the hint. Also an
 ///   `immutable_heads()` alias that does not resolve or cannot be evaluated, with or without
 ///   something to snapshot; `config_fault` names the alias to repair and its file when the user set
-///   one.
+///   one. Also an anchor that calls a user's alias which does not parse, and an id in a text beside
+///   `revset` when the config's short-prefixes set does not load.
 /// - `jj.jj_lib_error` — a jj-lib load, backend, index or commit-load failure, or a `prioritize` or
 ///   an anchor that cannot be evaluated; detail in `context`.
 /// - `graph.dangling_edge` — a Direct/Indirect edge names a target outside the node set (jj-lib's
@@ -966,7 +969,14 @@ mod tests {
             candidates: Vec::new(),
             hints: vec!["hint".to_owned()],
             message: String::new(),
+            fault: None,
         };
+        let fault = Box::new(zanshin_jj::ConfigFault {
+            setting: Some("revsets.log".to_owned()),
+            path: Some("/u/config.toml".into()),
+            scope: Some(zanshin_jj::ConfigScope::User),
+            template: None,
+        });
         for (error, code, kind) in [
             (
                 RevsetError::ParseError {
@@ -979,7 +989,10 @@ mod tests {
             (
                 RevsetError::ResolutionError {
                     reason: "no such bookmark".to_owned(),
-                    detail: Box::new(detail(zanshin_jj::RevsetErrorKind::NoSuchRevision)),
+                    detail: Box::new(zanshin_jj::RevsetErrorDetail {
+                        fault: Some(fault.clone()),
+                        ..detail(zanshin_jj::RevsetErrorKind::NoSuchRevision)
+                    }),
                 },
                 JJ_REVSET_RESOLUTION_ERROR,
                 zanshin_jj::RevsetErrorKind::NoSuchRevision,
@@ -989,6 +1002,8 @@ mod tests {
             assert_eq!(mapped.code, code);
             assert_eq!(mapped.hints, ["hint"], "the CLI's hints");
             let report = mapped.report.expect("the detail rides the report");
+            let named = (code == JJ_REVSET_RESOLUTION_ERROR).then(|| fault.clone());
+            assert_eq!(report.config_fault, named, "the fault rides beside the detail");
             assert_eq!(report.revset, Some(detail(kind)));
             assert!(report.precondition.is_none() && report.warnings.is_empty());
         }

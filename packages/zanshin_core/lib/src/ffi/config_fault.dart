@@ -3,9 +3,9 @@
 import 'config.dart' show ConfigScope;
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 
-/// The setting a `jj.config_error` is about and the file that sets it, or the
-/// file alone (mirrors `zanshin_jj::ConfigFault`), so the UI can lead there:
-/// jj's own text often names neither.
+/// The setting a `jj.config_error`, or a revset error of the graph, is about and
+/// the file that sets it, or the file alone (mirrors `zanshin_jj::ConfigFault`),
+/// so the UI can lead there: jj's own text often names neither.
 final class ConfigFault {
   const ConfigFault({this.setting, this.path, this.scope, this.template});
 

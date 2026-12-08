@@ -351,6 +351,7 @@ mod tests {
             candidates: vec!["foo".to_owned()],
             hints: vec!["Did you mean `foo`?".to_owned()],
             message: "Error at 4: Function `fooo` doesn't exist".to_owned(),
+            fault: None,
         }
     }
 

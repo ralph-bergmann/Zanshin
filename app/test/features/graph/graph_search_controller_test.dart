@@ -209,6 +209,37 @@ void main() {
       rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.author, value: 'lena')],
     );
 
+    test('showAllForNow sends all() once and leaves the stored view; a later start shows it again', () async {
+      const stored = GraphConfigView('c2');
+      final source = ScriptedGraphSource();
+      final model = GraphViewModel();
+      final settings = ValueNotifier<AppSettings>(
+        const AppSettings(graph: GraphSettings(revsetConfigs: <RevsetConfiguration>[mine, lena])),
+      );
+      final store = MemoryGraphSearchStore(view: stored);
+      GraphSearchController controller() =>
+          GraphSearchController(model: model, source: FakeGraphSearchSource(), store: store, settings: settings);
+      final GraphSearchController search = controller();
+      addTearDown(() {
+        search.dispose();
+        model.dispose();
+        settings.dispose();
+      });
+      model.init(source, revset: search.revset);
+      await pumpEventQueue();
+
+      search.showAllForNow();
+      await pumpEventQueue();
+      expect(source.requests.map((q) => q.revset), <String?>['author(substring:"lena")', 'all()']);
+      expect((search.view, store.loadView()), (const GraphAllView(), stored));
+      final GraphSearchController next = controller();
+      expect(next.view, stored);
+      next.dispose();
+
+      search.showAll();
+      expect(store.loadView(), const GraphAllView(), reason: "the menu's all() is stored");
+    });
+
     Future<({GraphSearchController search, ScriptedGraphSource source, ValueNotifier<AppSettings> settings})> rig({
       String home = revsetDefaultLog,
       GraphShownView view = GraphShownView.defaultSearch,
@@ -236,6 +267,23 @@ void main() {
       await pumpEventQueue();
       return (search: search, source: source, settings: settings);
     }
+
+    test('shownConfiguration is the configuration the graph shows, also as the default search', () async {
+      for (final (GraphShownView view, String home, String? shown) in <(GraphShownView, String, String?)>[
+        (const GraphConfigView('c2'), revsetDefaultLog, 'c2'),
+        (GraphShownView.defaultSearch, 'c1', 'c1'),
+        (GraphShownView.defaultSearch, revsetDefaultAll, null),
+        (const GraphLogView(), 'c1', null),
+        (const GraphAllView(), 'c1', null),
+        (GraphFilterView(GraphFilter.author('me')), 'c1', null),
+      ]) {
+        expect(
+          (await rig(view: view, home: home)).search.shownConfiguration,
+          shown,
+          reason: '$view, $home',
+        );
+      }
+    });
 
     test('the default search resolves through the settings: jj log, all() or a configuration', () async {
       expect((await rig()).source.requests.single.revset, 'L');

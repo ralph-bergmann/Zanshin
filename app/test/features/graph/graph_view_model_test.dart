@@ -143,14 +143,72 @@ void main() {
       final GraphViewModel model = start(async);
       expect(model.revsetError?.code, 'jj.revset_resolution_error');
       expect(model.error, same(model.revsetError));
-      expect(model.layout, isNull);
-      model.setRevset('gone');
-      async.flushMicrotasks();
-      expect(model.revsetError?.code, 'jj.revset_resolution_error');
-      expect(model.error, isNull, reason: 'a search');
+      expect((model.layout, model.failedSearch), (null, null));
       model.dispose();
     });
   });
+
+  test("without a layout a search's revset error is the error too; failedSearch is its text until the next result", () {
+    fakeAsync((async) {
+      source.respond = (_) => throw const ZanshinFfiException('jj.revset_resolution_error', 'x');
+      final model = GraphViewModel()..init(source, revset: 'gone');
+      async.flushMicrotasks();
+      expect(model.error?.code, 'jj.revset_resolution_error');
+      expect(model.error, same(model.revsetError));
+      expect((model.failedSearch, model.actionsEnabled), ('gone', false));
+
+      source.hold = true;
+      model.setRevset('all()');
+      async.flushMicrotasks();
+      expect(model.failedSearch, 'gone', reason: 'the failure that stands, not the request in flight');
+      source.held.removeLast().completeError(const ZanshinFfiException('jj.io_error'));
+      async.flushMicrotasks();
+      expect((model.error?.code, model.failedSearch), ('jj.io_error', null));
+
+      source.hold = false;
+      model.setRevset('gone');
+      async.flushMicrotasks();
+      expect(model.failedSearch, 'gone');
+      source.respond = (_) => keysLayout(<String>['a'], at: 'a');
+      model.setRevset('all()');
+      async.flushMicrotasks();
+      expect((model.error, model.failedSearch, model.actionsEnabled), (null, null, true));
+
+      source.respond = (_) => throw const ZanshinFfiException('jj.revset_resolution_error', 'x');
+      model.setRevset('gone');
+      async.flushMicrotasks();
+      expect(model.revsetError, isNotNull);
+      expect((model.error, model.failedSearch), (null, null), reason: 'a layout shows');
+      model.dispose();
+    });
+  });
+
+  for (final layout in <bool>[false, true]) {
+    test("an error that names revsets.log-graph-prioritize is never the search's, ${layout ? 'with' : 'without'} a "
+        'layout', () {
+      fakeAsync((async) {
+        GraphLayout broken(GraphRequest _) => throw const ZanshinFfiException.withReport(
+          'jj.revset_parse_error',
+          'bad',
+          precondition: null,
+          warnings: <ZanshinWarning>[],
+          configFault: ConfigFault(setting: 'revsets.log-graph-prioritize'),
+        );
+        if (!layout) {
+          source.respond = broken;
+        }
+        final model = GraphViewModel()..init(source, revset: 'all()');
+        async.flushMicrotasks();
+        if (layout) {
+          source.respond = broken;
+          heads(async);
+        }
+        expect(model.layout != null, layout);
+        expect((model.error?.code, model.failedSearch, model.revsetError), ('jj.revset_parse_error', null, null));
+        model.dispose();
+      });
+    });
+  }
 
   test('an empty layout is the empty state, not an error', () {
     fakeAsync((async) {

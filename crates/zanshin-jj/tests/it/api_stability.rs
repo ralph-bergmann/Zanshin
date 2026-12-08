@@ -3142,6 +3142,7 @@ fn graph_search_surface_resolves() {
         candidates: Vec::<String>::new(),
         hints: Vec::<String>::new(),
         message: String::new(),
+        fault: None::<Box<zanshin_jj::ConfigFault>>,
     };
     let parse = zanshin_jj::RevsetError::ParseError {
         reason: String::new(),

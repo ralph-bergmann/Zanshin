@@ -7,6 +7,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../jj_diagram.dart';
 import '../../jj_message.dart';
 import '../../l10n/strings.dart';
+import 'graph_shown_view.dart';
 
 /// Why the graph could not be loaded, as a card over the old graph (DS components/overlays/graph-error.card.html):
 /// glass like an island, at most 460 wide. A long message scrolls between the title and the buttons; a diagram of jj's
@@ -14,7 +15,8 @@ import '../../l10n/strings.dart';
 ///
 /// A broken template in jj's config gets its own title and shows the template with the faulty part marked. A config
 /// file that is no TOML gets its own title too. Every other failure shows jj's message, and the setting and its file
-/// when jj names them. [onOpenConfigFile] leads to that file.
+/// when jj names them. [onOpenConfigFile] leads to that file. A failing [search] gets its own title, its text above jj's
+/// message, and [onShowAll] and [onEditSearch] in place of the other buttons.
 ///
 /// VoiceOver: a live region that says the title and the reason in words ([JjMessage.spoken]); the template and the reason
 /// in the box are silent, so the reason is there once.
@@ -22,18 +24,40 @@ import '../../l10n/strings.dart';
 // ignore: extra_lints/avoid_stateful_widget
 class GraphErrorCard extends StatefulWidget {
   /// The card for [error].
-  const GraphErrorCard({required this.error, required this.onRetry, this.onOpenConfigFile, super.key});
+  const GraphErrorCard({required this.error, required VoidCallback this.onRetry, this.onOpenConfigFile, super.key})
+    : search = null,
+      onShowAll = null,
+      onEditSearch = null;
+
+  /// The card for [error] of the search [search].
+  const GraphErrorCard.search({
+    required this.error,
+    required String this.search,
+    required VoidCallback this.onShowAll,
+    required VoidCallback this.onEditSearch,
+    super.key,
+  }) : onRetry = null,
+       onOpenConfigFile = null;
 
   static const double _maxWidth = 460;
 
   /// What the load failed with.
   final ZanshinFfiException error;
 
+  /// The text of the failing search; null when something else is at fault.
+  final String? search;
+
   /// Loads the graph again.
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
 
   /// Opens the broken file or the one that sets the broken setting; null for a file Zanshin does not edit: no button.
   final VoidCallback? onOpenConfigFile;
+
+  /// Shows `all()` in place of [search].
+  final VoidCallback? onShowAll;
+
+  /// Leads to where [search] is edited.
+  final VoidCallback? onEditSearch;
 
   @override
   State<GraphErrorCard> createState() => _GraphErrorCardState();
@@ -52,8 +76,11 @@ class _GraphErrorCardState extends State<GraphErrorCard> {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZanshinFfiException error = widget.error;
-    final ConfigFault? fault = error.configFault;
+    final String? search = widget.search;
+    // A search with the text of `revsets.log` brings that setting too, but the search is what failed.
+    final ConfigFault? fault = search == null ? error.configFault : null;
     final String title = switch (fault) {
+      _ when search != null => strings.graphSearchFails,
       null => strings.graphLoadFailed,
       ConfigFault(setting: null) => strings.graphFileBroken,
       ConfigFault(:final String setting) => _isTemplate(setting) ? strings.graphSettingBroken : strings.graphLoadFailed,
@@ -83,11 +110,11 @@ class _GraphErrorCardState extends State<GraphErrorCard> {
                   label: title,
                   child: SingleChildScrollView(
                     controller: _scroll,
-                    child: _Details(error: error, reason: reason),
+                    child: _Details(fault: fault, search: search, reason: reason, hints: error.hints),
                   ),
                 ),
               ),
-              _Buttons(onRetry: widget.onRetry, onOpenConfigFile: widget.onOpenConfigFile),
+              _Buttons(card: widget),
             ],
           ),
         ),
@@ -125,16 +152,18 @@ class _Title extends StatelessWidget {
 
 /// The sentence about the setting or the file, the box with jj's words and the file's path.
 class _Details extends StatelessWidget {
-  const _Details({required this.error, required this.reason});
+  const _Details({required this.fault, required this.search, required this.reason, required this.hints});
 
-  final ZanshinFfiException error;
+  final ConfigFault? fault;
+  final String? search;
   final String reason;
+  final List<String> hints;
 
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final AppLocalizations strings = context.l10n;
-    final ConfigFault? fault = error.configFault;
+    final ConfigFault? fault = this.fault;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
@@ -157,7 +186,7 @@ class _Details extends StatelessWidget {
             ),
             style: ZsType.body.copyWith(color: colors.textMuted),
           ),
-        _Message(template: fault?.template, reason: reason, hints: error.hints),
+        _Message(template: fault?.template, search: search, reason: reason, hints: hints),
         if (fault?.path case final path?)
           Text(
             path,
@@ -168,11 +197,13 @@ class _Details extends StatelessWidget {
   }
 }
 
-/// The broken [template] with its faulty part marked, then jj's [reason] and [hints], on the canvas colour.
+/// The broken [template] with its faulty part marked or the failing [search], then jj's [reason] and [hints], on the
+/// canvas colour.
 class _Message extends StatelessWidget {
-  const _Message({required this.template, required this.reason, required this.hints});
+  const _Message({required this.template, required this.search, required this.reason, required this.hints});
 
   final TemplateFault? template;
+  final String? search;
   final String reason;
   final List<String> hints;
 
@@ -215,6 +246,7 @@ class _Message extends StatelessWidget {
                   style: ZsType.id.copyWith(color: colors.text),
                 ),
               ),
+            if (search case final String search) Text(search, style: ZsType.id.copyWith(color: colors.text)),
             _Reason(reason, style: muted),
             for (final String hint in hints) Text(hint, style: muted),
           ],
@@ -248,16 +280,22 @@ class _Reason extends StatelessWidget {
   );
 }
 
-/// Retry and, with a file to open, Open config file.
+/// The buttons [card] has a callback for: Retry and, with a file to open, Open config file; for a search `all()` and
+/// Edit search.
 class _Buttons extends StatelessWidget {
-  const _Buttons({required this.onRetry, required this.onOpenConfigFile});
+  const _Buttons({required this.card});
 
-  final VoidCallback onRetry;
-  final VoidCallback? onOpenConfigFile;
+  final GraphErrorCard card;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
+    final GraphErrorCard(
+      :VoidCallback? onRetry,
+      :VoidCallback? onOpenConfigFile,
+      :VoidCallback? onShowAll,
+      :VoidCallback? onEditSearch,
+    ) = card;
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Wrap(
@@ -265,12 +303,28 @@ class _Buttons extends StatelessWidget {
         spacing: 8,
         runSpacing: 8,
         children: <Widget>[
-          ZsButton(
-            label: strings.graphRetry,
-            size: ZsButtonSize.md,
-            onPressed: onRetry,
-            identifier: 'graph.retry',
-          ),
+          if (onRetry != null)
+            ZsButton(
+              label: strings.graphRetry,
+              size: ZsButtonSize.md,
+              onPressed: onRetry,
+              identifier: 'graph.retry',
+            ),
+          if (onShowAll != null)
+            ZsButton(
+              label: GraphAllView.expression,
+              size: ZsButtonSize.md,
+              onPressed: onShowAll,
+              identifier: 'graph.show-all',
+            ),
+          if (onEditSearch != null)
+            ZsButton(
+              label: strings.graphEditSearch,
+              size: ZsButtonSize.md,
+              variant: ZsButtonVariant.primary,
+              onPressed: onEditSearch,
+              identifier: 'graph.edit-search',
+            ),
           if (onOpenConfigFile != null)
             ZsButton(
               label: strings.openConfigFile,

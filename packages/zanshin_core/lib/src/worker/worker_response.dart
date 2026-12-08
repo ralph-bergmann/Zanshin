@@ -119,8 +119,8 @@ final class ZanshinFfiException implements Exception {
   /// the error's [hints] (Story 9.56), empty when it has none, and what a
   /// failed creation left on disk ([leftBehind], Stories 9.57/9.58), empty
   /// otherwise, a revset error's structured [revsetError] (Story 9.25) and a
-  /// config error's [configFault], `null` otherwise. Keeps the [warnings], [hints] and [leftBehind] lists it
-  /// is given as is.
+  /// config or graph revset error's [configFault], `null` otherwise. Keeps the
+  /// [warnings], [hints] and [leftBehind] lists it is given as is.
   const ZanshinFfiException.withReport(
     this.code,
     this.context, {
@@ -184,6 +184,11 @@ final class ZanshinFfiException implements Exception {
   /// file that is no TOML; `null` for every other error, for a file that cannot
   /// be read, for a value of jj's own defaults, and for an error that a verb
   /// raised after its start.
+  ///
+  /// A `jj.revset_parse_error` / `jj.revset_resolution_error` of `graphTopology`
+  /// or `graphLayout` has one beside its [revsetError] when the failing text is
+  /// that of `revsets.log`, also when the user typed the same text as a search,
+  /// or of `revsets.log-graph-prioritize`.
   final ConfigFault? configFault;
 
   @override

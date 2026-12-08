@@ -117,6 +117,14 @@ pub(crate) struct SettingText {
 }
 
 impl SettingText {
+    /// A text of Zanshin's own, which no setting holds but which can call a user's alias.
+    pub(crate) fn unnamed(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            ..Self::default()
+        }
+    }
+
     /// The fault that names this setting; `None` when jj's defaults set it.
     pub(crate) fn user_fault(self) -> Option<Box<ConfigFault>> {
         self.by_user.then(|| ConfigFault::new(Some(self.name), self.path))
@@ -136,6 +144,12 @@ pub(crate) fn setting(config: &StackedConfig, name: impl ToConfigNamePath) -> Se
         })
     });
     found.unwrap_or_default()
+}
+
+/// The setting `name`, when `text` is its effective value: a caller that passes on what the config
+/// says is not at fault, the setting is.
+pub(crate) fn setting_with(config: &StackedConfig, name: &'static str, text: &str) -> Option<SettingText> {
+    Some(setting(config, name)).filter(|found| found.text == text)
 }
 
 /// The setting `revsets.short-prefixes` is read from: itself, or `revsets.log` when it is absent.

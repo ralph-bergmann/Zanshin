@@ -75,7 +75,7 @@ Warning { code: string; message: string; }
 **Error:** `ok = false`, `error.code` holds the dotted AR-P-4 code, `error.context`
 holds human-readable detail, `error.hints` the CLI's hint lines, `error.left_behind` what a
 failed init or conversion left on disk, `error.revset` a revset error's structured detail,
-`error.config_fault` the setting or the file a config error is about. See `docs/rust-error-codes.md` for the full registry.
+`error.config_fault` the setting or the file a config error, or a revset error of the graph, is about. See `docs/rust-error-codes.md` for the full registry.
 
 ### `FfiError.left_behind` — what a failed init or conversion left on disk (Stories 9.57, 9.58)
 
@@ -169,11 +169,28 @@ when it is about one setting or one file. So does the config stack that `zanshin
 to the file although no project is open. An error that another verb raises after its start, or a
 creation in one of its operations, has only `context` and `hints`.
 
-- `setting` — the dotted name as the file writes it: `templates.op_summary`, `revsets.log`, or
-  `template-aliases.<declaration>`. For a fault inside an alias it is the deepest text that the user
+A `jj.revset_parse_error` or `jj.revset_resolution_error` of `zanshin_graph_topology` carries a
+`ConfigFault` too, beside `revset`, when the failing text is the config's own. Code, `context` and
+`hints` stay jj's.
+
+- A `revset` with the text of the effective `revsets.log` names `revsets.log` or an alias below it. Rust
+  compares the texts, so a search that the user typed with the same text gets the fault too. When an id
+  in it fails because the short-prefixes set does not load, the fault is in that set's setting.
+- A `prioritize` with the text of the effective `revsets.log-graph-prioritize` always names that setting,
+  never an alias below it. It goes with every request, so a caller can tell its error from the search's.
+  One that cannot be evaluated is `jj.jj_lib_error`, without a fault.
+
+The other texts that go with every `revset` fail as `jj.config_error`, so a caller never takes their
+error for the search's: an anchor that calls a user's alias which does not parse (`trunk()`), and an id
+in an anchor, in `prioritize` or in `immutable_heads()` when the short-prefixes set does not load.
+
+The fields of the table:
+
+- `setting` — the dotted name as the file writes it: `templates.op_summary`, `revsets.log`,
+  `revset-aliases.<declaration>` or `template-aliases.<declaration>`. For a fault inside an alias it is the deepest text that the user
   set: a user's template that calls a built-in alias wrongly is named, not the alias. The same holds
-  for a name that does not resolve in an alias below `immutable_heads()`. An `immutable_heads()` that
-  jj cannot evaluate has no faulty word, so there it is the outermost alias that the user set. ABSENT
+  for a name that does not resolve in an alias below `immutable_heads()` or `revsets.log`. A revset that
+  jj cannot evaluate has no faulty word, so there it is the outermost text that the user set. ABSENT
   when the file itself is at fault: it is no valid TOML, so it sets nothing.
 - `path` — the file that sets it, or the broken file; ABSENT for a value that comes from no file.
 - `scope` — `User` or `Repo` when `path` is the file `zanshin_config_file_read` opens for that scope,

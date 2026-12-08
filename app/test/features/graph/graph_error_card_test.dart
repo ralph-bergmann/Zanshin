@@ -8,13 +8,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_at_pill.dart';
 import 'package:zanshin/src/features/graph/graph_canvas.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
+import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_peek.dart';
+import 'package:zanshin/src/features/graph/graph_search_controller.dart';
+import 'package:zanshin/src/features/graph/graph_search_store.dart';
+import 'package:zanshin/src/features/graph/graph_shown_view.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/fake_graph_search_source.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart';
@@ -25,12 +32,38 @@ const _userPath = '/Users/me/.config/jj/config.toml';
 
 /// The graph over a scripted source, with the app's window actions recorded.
 class _Rig {
-  _Rig(this.tester);
+  _Rig(this.tester, {GraphShownView view = GraphShownView.defaultSearch, String query = 'all()'})
+    : store = MemoryGraphSearchStore(view: view),
+      _settings = ValueNotifier<AppSettings>(
+        AppSettings(
+          graph: GraphSettings(
+            revsetConfigs: <RevsetConfiguration>[
+              RevsetConfiguration(
+                id: 'own',
+                name: 'Own',
+                rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.revset, value: query)],
+              ),
+            ],
+          ),
+        ),
+      );
 
   final WidgetTester tester;
   final source = ScriptedGraphSource();
   final windows = FakeWindowActions();
-  late final model = GraphViewModel()..init(source, clock: () => DateTime.utc(2026, 12, 6, 12));
+  final model = GraphViewModel();
+
+  /// Holds the shown view.
+  final MemoryGraphSearchStore store;
+  final ValueNotifier<AppSettings> _settings;
+
+  /// The graph's search, whose configuration `own` is the query.
+  late final search = GraphSearchController(
+    model: model,
+    source: FakeGraphSearchSource(),
+    store: store,
+    settings: _settings,
+  );
   EdgeInsets insets = EdgeInsets.zero;
 
   GraphCardController get cards => tester.widget<GraphCanvas>(find.byType(GraphCanvas)).cards;
@@ -40,6 +73,7 @@ class _Rig {
   /// [extra] floats at the bottom, above the graph.
   Future<void> pump({Size size = const Size(1000, 700), ZsTheme theme = ZsTheme.night, Widget? extra}) async {
     useShellWindow(tester, size);
+    model.init(source, clock: () => DateTime.utc(2026, 12, 6, 12), revset: search.revset);
     await tester.pumpWidget(
       shellHost(
         // The focus scope of a window's route, from which Tab starts.
@@ -50,7 +84,7 @@ class _Rig {
             child: Stack(
               fit: StackFit.expand,
               children: <Widget>[
-                GraphView(model: model, insets: insets),
+                GraphView(model: model, insets: insets, search: search),
                 if (extra != null) Align(alignment: Alignment.bottomCenter, child: extra),
               ],
             ),
@@ -77,6 +111,8 @@ class _Rig {
   /// Unmounts the view before the model goes: its minute timer must not outlive the test.
   Future<void> finish() async {
     await tester.pumpWidget(const SizedBox());
+    search.dispose();
+    _settings.dispose();
     model.dispose();
   }
 }
@@ -278,11 +314,10 @@ void main() {
           <String>['The revset has fewer than the expected 1 revisions (got 0)'],
         ),
       ]) {
-    testWidgets("jj's own log revset that $fails gets the card; the same failure of a search does not", (
-      tester,
-    ) async {
-      final rig = _Rig(tester);
-      rig.source.respond = (_) => throw ZanshinFfiException.withReport(
+    testWidgets("jj's own log revset that $fails gets the card; a search that does gets its own while there is no "
+        'graph, and none over one', (tester) async {
+      final rig = _Rig(tester, query: revset);
+      GraphLayout failing(GraphRequest request) => throw ZanshinFfiException.withReport(
         code,
         message,
         precondition: null,
@@ -293,21 +328,75 @@ void main() {
           symbol: null,
           candidates: const <String>[],
         ),
+        configFault: const ConfigFault(setting: 'revsets.log', path: _userPath, scope: ConfigScope.user),
       );
+      rig.source.respond = failing;
       await rig.pump();
       expect(_text('The graph could not be loaded'), findsOneWidget);
       for (final part in shown) {
         expect(find.descendant(of: _card, matching: find.text(part)), findsOneWidget);
       }
-      expect(_retry, findsOneWidget);
+      expect((_retry.evaluate().length, _open.evaluate().length), (1, 1));
 
-      rig.model.setRevset(revset);
+      // A search with the text of `revsets.log` brings the setting too, which is not what failed.
+      rig.search.showConfig('own');
+      await tester.pumpAndSettle();
+      final parts = <Finder>[
+        _text('This search fails'),
+        find.descendant(of: _card, matching: find.text(revset)),
+        for (final part in shown) find.descendant(of: _card, matching: find.text(part)),
+        _edit,
+      ];
+      final tops = <double>[for (final Finder part in parts) tester.getTopLeft(part).dy];
+      expect(tops, [...tops]..sort(), reason: 'top to bottom');
+      expect(tester.getTopLeft(_all).dx, lessThan(tester.getTopLeft(_edit).dx), reason: 'all() stands left');
+      expect(tester.widget<ZsButton>(_edit).variant, ZsButtonVariant.primary);
+      expect((_retry.evaluate().length, _open.evaluate().length), (0, 0));
+      expect(_text('revsets.log'), findsNothing);
+      expect(_text(_userPath), findsNothing);
+
+      rig.source.respond = (request) =>
+          request.revset == 'all()' ? keysLayout(<String>['a', 'b'], at: 'a') : failing(request);
+      await tester.tap(_all);
       await tester.pumpAndSettle();
       expect(_card, findsNothing);
+      expect(rig.cardOf('a'), findsOneWidget);
+      expect((rig.search.view, rig.store.loadView()), (const GraphAllView(), const GraphConfigView('own')));
+
+      rig.search.showConfig('own');
+      await tester.pumpAndSettle();
+      expect(_card, findsNothing);
+      expect(rig.cardOf('a'), findsOneWidget);
       expect(rig.model.revsetError, isNotNull);
       await rig.finish();
     });
   }
+
+  testWidgets("VoiceOver is given the failing search's title, reason and text; Tab reaches its buttons", (
+    tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final rig = _Rig(tester, view: const GraphConfigView('own'), query: 'gone(');
+    rig.source.respond = (_) => throw _unparsed(_pest);
+    await rig.pump();
+
+    expect(_spoken(tester), <String>[
+      'This search fails. Expected <argument>.',
+      // The scroll area's name.
+      'This search fails',
+      'gone(',
+      'See the docs.',
+      'all()',
+      'Edit search',
+    ]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(rig.windows.configurations, 1);
+    await rig.finish();
+    handle.dispose();
+  });
 
   testWidgets('another setting at fault: the general title, the setting, its file and Open config file', (
     tester,
@@ -713,6 +802,10 @@ Finder get _sideways => find.descendant(
 Finder get _card => find.bySemanticsIdentifier('graph-error');
 Finder get _retry => find.text('Retry');
 Finder get _open => find.text('Open config file');
+Finder get _all => _button('graph.show-all');
+Finder get _edit => _button('graph.edit-search');
+
+Finder _button(String identifier) => find.byWidgetPredicate((w) => w is ZsButton && w.identifier == identifier);
 
 /// jj's refusal for a broken `templates.op_summary`, as the worker sends it.
 ZanshinFfiException _broken({

@@ -2742,7 +2742,9 @@ external ffi.Pointer<ZanshinBuf> zanshin_git_remote_set_url(
 /// names an unknown function; jj-lib's reason in `context`.
 /// - `jj.revset_resolution_error` — an expression names a symbol that cannot be resolved
 /// (unknown bookmark/tag, missing `@`, ambiguous id), or `revset` resolves but cannot be
-/// evaluated (`exactly(none(), 1)`); reason in `context`.
+/// evaluated (`exactly(none(), 1)`); reason in `context`. This error and the parse error carry
+/// `config_fault` when `revset` is the effective `revsets.log`, or `prioritize` the effective
+/// `revsets.log-graph-prioritize`, and the user set the text to repair.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale (Story 9.26);
 /// the cause and both operation ids in `context`, nothing is written.
 /// - `jj.config_error` — the repo's effective jj config is unreadable, not valid TOML, has a
@@ -2750,7 +2752,8 @@ external ffi.Pointer<ZanshinBuf> zanshin_git_remote_set_url(
 /// a read error's path), a parse or wrong-typed value's file in the hint. Also an
 /// `immutable_heads()` alias that does not resolve or cannot be evaluated, with or without
 /// something to snapshot; `config_fault` names the alias to repair and its file when the user set
-/// one.
+/// one. Also an anchor that calls a user's alias which does not parse, and an id in a text beside
+/// `revset` when the config's short-prefixes set does not load.
 /// - `jj.jj_lib_error` — a jj-lib load, backend, index or commit-load failure, or a `prioritize` or
 /// an anchor that cannot be evaluated; detail in `context`.
 /// - `graph.dangling_edge` — a Direct/Indirect edge names a target outside the node set (jj-lib's

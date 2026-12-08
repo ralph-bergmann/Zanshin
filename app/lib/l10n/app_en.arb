@@ -320,6 +320,10 @@
     "description": "Error card: the setting that made the graph's load fail; setting is the name of the jj setting.",
     "placeholders": {"setting": {"type": "String", "example": "revsets.log"}}
   },
+  "graphSearchFails": "This search fails",
+  "@graphSearchFails": {"description": "Title of the error card when the graph's search fails and no graph shows yet; the search's text and jj's reason stand below."},
+  "graphEditSearch": "Edit search",
+  "@graphEditSearch": {"description": "Button of the error card for a failing search: leads to the search field, or to the jj log Configurations window for a saved configuration."},
   "jjDiagram": "Diagram",
   "@jjDiagram": {"description": "VoiceOver's name for the drawn lines in a jj error message, the source line with a marker under the faulty part, when they scroll sideways: in the graph's error card and the notifications list."},
   "openConfigFile": "Open config file",

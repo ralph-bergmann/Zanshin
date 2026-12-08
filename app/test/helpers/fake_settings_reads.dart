@@ -9,16 +9,20 @@ import 'package:zanshin_core/zanshin_core.dart';
 
 /// The Settings window's repository reads for tests: two remotes, `origin` the default fetch remote, `main`, `dev` and
 /// `c++20` on it; [count], [errors] and [members] scripted. As jj, a revset count resolves only what the test
-/// registered in [resolves] (the page's own count is registered), and refuses everything else. The remote verbs log
-/// their call in [verbs] and change [remoteList] unless [verbError] fails them; an add answers [addWarnings].
+/// registered in [resolves] (the page's own count is registered), and refuses everything else; a cap of 0 only resolves,
+/// so it counts nothing and never sees [evaluationErrors]. The remote verbs log their call in [verbs] and change
+/// [remoteList] unless [verbError] fails them; an add answers [addWarnings].
 class FakeSettingsReads implements SettingsRepoReads {
   /// The Immutable commits count's expression.
   static const immutableCountExpression = '::immutable_heads() ~ root()';
 
-  /// Expressions whose count is an error.
+  /// Expressions that do not parse or resolve: their count is an error at any cap.
   final errors = <String, ZanshinFfiException>{};
 
-  /// Expressions jj resolves, each to [count].
+  /// Expressions that resolve and fail on evaluation: their count is an error above a cap of 0.
+  final evaluationErrors = <String, ZanshinFfiException>{};
+
+  /// Expressions jj resolves, each to [count] up to the call's cap.
   final resolves = <String>{immutableCountExpression};
 
   /// Each revset's members; an unscripted revset fails like an unread repository.
@@ -125,8 +129,14 @@ class FakeSettingsReads implements SettingsRepoReads {
         for (final String expression in expressions)
           if (errors[expression] case final ZanshinFfiException error)
             RevsetCount(n: 0, capped: false, error: error)
+          else if (evaluationErrors[expression] case final ZanshinFfiException error)
+            RevsetCount(n: 0, capped: false, error: cap == 0 ? null : error)
           else if (resolves.contains(expression))
-            count
+            switch (cap) {
+              0 => const RevsetCount(n: 0, capped: false, error: null),
+              _ when count.n > cap => RevsetCount(n: cap, capped: true, error: null),
+              _ => count,
+            }
           else
             RevsetCount(
               n: 0,

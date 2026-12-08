@@ -2,10 +2,12 @@
 
 // A broken setting or config file on the REAL worker isolate and cdylib: the project opens, jj refuses the graph's
 // load, the card names what is broken, and a save on Settings' Config file page brings the graph back. The search field
-// shows the faults of the search itself; those of `revsets.log` show on the card and in the field's menu.
+// shows the faults of the search itself, and so does the card while there is no graph; those of `revsets.log` show on
+// the card and in the field's menu.
 
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart';
@@ -14,6 +16,7 @@ import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_search_controller.dart';
 import 'package:zanshin/src/features/graph/graph_search_field.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
+import 'package:zanshin/src/features/graph/graph_shown_view.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
@@ -213,9 +216,6 @@ void main() {
       final _SearchRig(:GraphViewModel model, :Finder card, :Finder pill) = rig;
 
       final Finder fieldError = find.bySemanticsIdentifier('graph-search-error');
-      final ConfigFileText file = (await tester.runAsync(
-        () => rig.worker.configFileRead(_repoTarget, workspaceRoot: rig.path),
-      ))!;
       await tester.tap(pill);
       await tester.pump();
       expect(find.bySemanticsIdentifier('graph-search-menu-config-own'), findsOneWidget, reason: 'the menu is open');
@@ -224,13 +224,15 @@ void main() {
         expect(card, findsNothing);
       } else {
         expect(_text(card, "jj can't use the setting revset-aliases.immutable_heads()"), findsOneWidget);
-        expect(_text(card, file.path), findsOneWidget);
+        expect(_text(card, await rig.configFile(ConfigScope.repo)), findsOneWidget);
         expect(_text(card, 'Open config file'), findsOneWidget);
       }
 
       await tester.tap(find.bySemanticsIdentifier('graph-search-menu-config-own'));
       await _settle(tester, () => model.revsetError != null);
-      expect(card, findsNothing);
+      // Over a graph the field alone says it; without one the card does too.
+      expect(card, sound ? findsNothing : findsOneWidget);
+      expect(_text(card, "jj can't use the setting"), findsNothing);
       await tester.tap(pill);
       await tester.pump();
       expect(_text(fieldError, message), findsOneWidget);
@@ -243,15 +245,19 @@ void main() {
         String fails,
         Map<String, String> config,
         String code,
+        :String setting,
         :List<String> reason,
         :String spoken,
         :String message,
       )
-      in const <(String, Map<String, String>, String, {List<String> reason, String spoken, String message})>[
+      in const <
+        (String, Map<String, String>, String, {String setting, List<String> reason, String spoken, String message})
+      >[
         (
           'names a missing revision',
           <String, String>{'revsets.log': 'gone'},
           'jj.revset_resolution_error',
+          setting: 'revsets.log',
           reason: <String>["Revision `gone` doesn't exist"],
           spoken: "Revision `gone` doesn't exist",
           message: "Revision `gone` doesn't exist",
@@ -261,6 +267,7 @@ void main() {
           // Without a setting of its own, `revsets.short-prefixes` is the broken text too, and jj names that setting.
           <String, String>{'revsets.log': 'gone(', 'revsets.short-prefixes': 'none()'},
           'jj.revset_parse_error',
+          setting: 'revsets.log',
           reason: <String>[' --> 1:6', '  |\n1 | gone(\n  |      ^---\n  |', '  = expected <argument>'],
           spoken: 'Expected <argument>.',
           message: 'Syntax error at 6: expected <argument>',
@@ -273,6 +280,7 @@ void main() {
             'revsets.short-prefixes': 'none()',
           },
           'jj.revset_parse_error',
+          setting: 'revset-aliases.bad',
           reason: <String>[
             ' --> 1:10',
             '  |\n1 | none() | bad\n  |          ^-^\n  |',
@@ -287,6 +295,7 @@ void main() {
           'fails on evaluation',
           <String, String>{'revsets.log': 'exactly(none(), 1)'},
           'jj.revset_resolution_error',
+          setting: 'revsets.log',
           reason: <String>[evaluation],
           spoken: evaluation,
           message: evaluation,
@@ -306,6 +315,10 @@ void main() {
       expect(tester.getSemantics(card).label, 'The graph could not be loaded. $spoken');
       expect(_text(card, 'Retry'), findsOneWidget);
       expect(model.error?.code, code);
+      expect(_text(card, "jj can't use the setting $setting."), findsOneWidget);
+      expect(_text(card, await rig.configFile(ConfigScope.repo)), findsOneWidget);
+      await tester.tap(_text(card, 'Open config file'));
+      expect(rig.windows.settings, <SettingsTarget?>[SettingsTarget.projectConfigFile]);
       await tester.tap(pill);
       await tester.pump();
       expect(_text(log, 'Fails: $message'), findsOneWidget);
@@ -325,6 +338,155 @@ void main() {
       await rig.close();
     });
   }
+
+  testWidgets("a revsets.log in the workspace's config, which Zanshin does not edit: its path, no Open config file", (
+    tester,
+  ) async {
+    final rig = _SearchRig(tester);
+    await rig.open(<String, String>{'revsets.log': 'gone'}, scope: ConfigScope.workspace);
+
+    expect(_text(rig.card, "jj can't use the setting revsets.log."), findsOneWidget);
+    expect(_text(rig.card, await rig.configFile(ConfigScope.workspace)), findsOneWidget);
+    expect(_text(rig.card, 'Retry'), findsOneWidget);
+    expect(_text(rig.card, 'Open config file'), findsNothing);
+    await rig.close();
+  });
+
+  // A filter for a path outside the repository does not parse.
+  final outside = GraphFilterView(GraphFilter.files('../../outside'));
+  const own = GraphConfigView('own');
+  for (final (
+        String name,
+        :GraphShownView view,
+        :String query,
+        :String home,
+        :Map<String, String> config,
+        :String code,
+        :String reason,
+      )
+      in <
+        (
+          String, {
+          GraphShownView view,
+          String query,
+          String home,
+          Map<String, String> config,
+          String code,
+          String reason,
+        })
+      >[
+        (
+          'a configuration that does not parse',
+          view: own,
+          query: 'gone(',
+          home: revsetDefaultLog,
+          config: const <String, String>{},
+          code: 'jj.revset_parse_error',
+          reason: 'expected <argument>',
+        ),
+        (
+          'a configuration as the default search that names a missing revision',
+          view: GraphShownView.defaultSearch,
+          query: 'missing',
+          home: 'own',
+          config: const <String, String>{},
+          code: 'jj.revset_resolution_error',
+          reason: "Revision `missing` doesn't exist",
+        ),
+        (
+          'a configuration with the text of revsets.log that fails on evaluation',
+          view: own,
+          query: 'exactly(none(), 1)',
+          home: revsetDefaultLog,
+          config: const <String, String>{'revsets.log': 'exactly(none(), 1)'},
+          code: 'jj.revset_resolution_error',
+          reason: evaluation,
+        ),
+        (
+          'a filter',
+          view: outside,
+          query: 'all()',
+          home: revsetDefaultLog,
+          config: const <String, String>{},
+          code: 'jj.revset_parse_error',
+          reason: 'Invalid file pattern',
+        ),
+      ]) {
+    testWidgets('the first load fails because of the stored search, $name: the card says so without a click, Edit '
+        'search leads to it, and all() shows the graph and keeps it stored', (tester) async {
+      final rig = _SearchRig(tester);
+      await rig.open(config, query: query, view: view, home: home);
+      final _SearchRig(:GraphViewModel model, :Finder card) = rig;
+      final String text = view == outside ? outside.filter.revset : query;
+
+      expect(_text(card, 'This search fails'), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text(text)), findsOneWidget);
+      expect(_text(card, reason), findsWidgets);
+      expect(_text(card, 'Retry'), findsNothing);
+      expect(_text(card, 'Open config file'), findsNothing);
+      expect(_text(card, "jj can't use the setting"), findsNothing);
+      expect((model.error?.code, model.actionsEnabled), (code, false));
+
+      await tester.tap(find.bySemanticsIdentifier('graph.edit-search'));
+      await tester.pump();
+      final EditableText field = tester.widget<EditableText>(
+        find.descendant(of: find.byType(GraphSearchField), matching: find.byType(EditableText)),
+      );
+      if (view == outside) {
+        expect((field.focusNode.hasFocus, field.controller.text), (true, '../../outside'));
+        expect(rig.windows.configurations, 0);
+      } else {
+        expect((field.focusNode.hasFocus, rig.windows.configurations), (false, 1));
+      }
+
+      // A mouse press outside takes the focus from the field.
+      await tester.tap(find.bySemanticsIdentifier('graph.show-all'), kind: PointerDeviceKind.mouse);
+      await _settle(tester, () => model.layout != null);
+      expect(card, findsNothing);
+      expect((model.request?.revset, model.shown), ('all()', 2));
+      expect(find.descendant(of: find.byType(GraphSearchField), matching: find.text('all()')), findsOneWidget);
+      expect(field.controller.text, '', reason: 'the field reads the name alone');
+      expect(rig.store.loadView(), view, reason: 'the stored search stays');
+      await rig.close();
+    });
+  }
+
+  for (final (String setting, Map<String, String> config, String reason)
+      in const <(String, Map<String, String>, String)>[
+        (
+          'revsets.log-graph-prioritize',
+          <String, String>{'revsets.log-graph-prioritize': 'missing'},
+          "Revision `missing` doesn't exist",
+        ),
+        // An anchor of every request. The other settings keep jj's start from reading it first.
+        (
+          'revset-aliases.trunk()',
+          <String, String>{
+            'revsets.log': 'all()',
+            'revset-aliases."immutable_heads()"': 'none()',
+            'revset-aliases."trunk()"': 'gone(',
+          },
+          'expected <argument>',
+        ),
+      ]) {
+    testWidgets("a broken $setting under a sound stored search is the card of that setting, not the search's", (
+      tester,
+    ) async {
+      final rig = _SearchRig(tester);
+      await rig.open(config, query: 'root()', view: own);
+
+      expect(_text(rig.card, "jj can't use the setting $setting."), findsOneWidget);
+      expect(_text(rig.card, reason), findsOneWidget);
+      expect(_text(rig.card, 'Retry'), findsOneWidget);
+      expect(_text(rig.card, 'Open config file'), findsOneWidget);
+      expect(_text(rig.card, 'This search fails'), findsNothing);
+      await tester.tap(rig.pill);
+      await tester.pump();
+      expect(find.bySemanticsIdentifier('graph-search-menu-config-own'), findsOneWidget, reason: 'the menu is open');
+      expect(find.bySemanticsIdentifier('graph-search-error'), findsNothing);
+      await rig.close();
+    });
+  }
 }
 
 const _repoTarget = ConfigScopeTarget(ConfigScope.repo);
@@ -341,19 +503,31 @@ class _SearchRig {
   final model = GraphViewModel();
   final Finder card = find.bySemanticsIdentifier('graph-error');
   final Finder pill = find.bySemanticsIdentifier('graph-search-pill');
+  final windows = FakeWindowActions();
   final _shell = ShellController();
   late final ZanshinWorker worker;
   late final String path;
+
+  /// Holds the shown view.
+  late final MemoryGraphSearchStore store;
   late final Directory _dir;
   late final SettingsStore _store;
   late final ProjectSession _session;
   late final ValueNotifier<AppSettings> _settings;
   late final GraphSearchController _search;
 
-  /// Opens a repository whose own config sets [config] and waits for the first load; the saved search `own` is [query].
-  Future<void> open(Map<String, String> config, {String query = 'all()'}) async {
+  /// Opens a repository whose config of [scope] sets [config] and waits for the first load; the saved search `own` is
+  /// [query], the stored view is [view], the default search [home].
+  Future<void> open(
+    Map<String, String> config, {
+    String query = 'all()',
+    GraphShownView view = GraphShownView.defaultSearch,
+    String home = revsetDefaultLog,
+    ConfigScope scope = ConfigScope.repo,
+  }) async {
     useShellWindow(tester);
-    await tester.runAsync(() => _create(config));
+    await tester.runAsync(() => _create(config, scope));
+    store = MemoryGraphSearchStore(view: view);
     _session = ProjectSession(registry: ProjectRegistry(_store), repos: WorkerProjectRepos(worker));
     await tester.runAsync(() => _session.open(path));
     final source = RepoGraphSource(_session.repo!);
@@ -367,13 +541,14 @@ class _SearchRig {
               rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.revset, value: query)],
             ),
           ],
+          revsetDefault: home,
         ),
       ),
     );
     _search = GraphSearchController(
       model: model,
       source: RepoGraphSearchSource(_session.repo!, userEmail: () async => null, content: source.content),
-      store: MemoryGraphSearchStore(),
+      store: store,
       settings: _settings,
     );
     await tester.runAsync(
@@ -382,16 +557,24 @@ class _SearchRig {
     await tester.pumpWidget(
       shellHost(
         AppWindowActionsScope(
-          actions: FakeWindowActions(),
+          actions: windows,
           child: FloatingShell(
             controller: _shell,
-            graph: GraphView(model: model),
+            graph: GraphView(model: model, search: _search),
             view: GraphSearchField(search: _search),
           ),
         ),
       ),
     );
     await _settle(tester, () => model.error != null || model.revsetError != null || model.layout != null);
+  }
+
+  /// The path of the repository's config file of [scope].
+  Future<String> configFile(ConfigScope scope) async {
+    final ConfigFileText file = (await tester.runAsync(
+      () => worker.configFileRead(ConfigScopeTarget(scope), workspaceRoot: path),
+    ))!;
+    return file.path;
   }
 
   Future<void> close() async {
@@ -409,14 +592,14 @@ class _SearchRig {
     });
   }
 
-  Future<void> _create(Map<String, String> config) async {
+  Future<void> _create(Map<String, String> config, ConfigScope scope) async {
     worker = await startTestWorker();
     _dir = Directory.systemTemp.createTempSync('zanshin_graph_search_');
     path = '${_dir.resolveSymbolicLinksSync()}/repo';
     Directory(path).createSync();
     await (await worker.initRepo(path, backend: 0)).close();
     for (final MapEntry<String, String>(:key, :value) in config.entries) {
-      await worker.configSet(_repoTarget, key, value, workspaceRoot: path);
+      await worker.configSet(ConfigScopeTarget(scope), key, value, workspaceRoot: path);
     }
     _store = await SettingsStore.load(File('${_dir.path}/settings.json'));
   }

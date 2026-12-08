@@ -22,6 +22,7 @@ use std::sync::Arc;
 use futures::stream::LocalBoxStream;
 use futures::{StreamExt as _, TryStreamExt as _};
 use jj_lib::backend::CommitId as JjCommitId;
+use jj_lib::config::StackedConfig;
 use jj_lib::graph::{GraphEdge as JjGraphEdge, GraphEdgeType, GraphNode as JjGraphNodeOf, TopoGroupedGraph};
 use jj_lib::id_prefix::{IdPrefixContext, IdPrefixIndex};
 use jj_lib::object_id::ObjectId as _;
@@ -31,12 +32,13 @@ use jj_lib::revset::{ResolvedRevsetExpression, Revset, RevsetEvaluationError, Re
 
 use crate::alias_trace::{AliasTrace, Failure, ImmutableHeadsFailure, IMMUTABLE_HEADS};
 use crate::commit_meta::LogMetaIndex;
+use crate::config_fault::{self, SettingText};
 use crate::revset::{
-    evaluate_revset, evaluation_error, immutable_expression, parse_diagnosed, parse_revset_with, parse_short_prefixes,
-    resolve_for_evaluation, revset_config, IN_SHORT_PREFIXES,
+    evaluate_revset, evaluation_error, immutable_expression, parse_diagnosed, parse_fault, parse_revset_with,
+    parse_short_prefixes, resolve_for_evaluation, revset_config, IN_SHORT_PREFIXES,
 };
 use crate::warning::{self, WarningKind, Warnings};
-use crate::{CommitId, CommitMeta, ConfigError, Repo, RevsetError};
+use crate::{CommitId, CommitMeta, ConfigError, ConfigFault, Repo, RevsetError};
 
 /// The jj CLI's default `revsets.log-graph-prioritize` (`cli/src/config/revsets.toml` at
 /// v0.42.0): emit the working-copy branch first.
@@ -238,9 +240,16 @@ impl LogParse {
             })
             .transpose()
             .map_err(RevsetError::without_span)?;
-        let log = parse_revset_with(repo, &parse_config, revset, sink)?;
+        let log = parse_revset_with(repo, &parse_config, revset, sink).map_err(|e| {
+            e.with_fault(|| {
+                let workspace = (repo.workspace().workspace_root(), repo.workspace().workspace_name());
+                let top = config_fault::setting_with(&config, LOG, revset)?;
+                parse_fault(workspace, &parse_config, &config, top)
+            })
+        })?;
         let prioritize_text = prioritize.to_owned();
-        let prioritize = parse_revset_with(repo, &parse_config, prioritize, sink).map_err(RevsetError::without_span)?;
+        let prioritize = parse_revset_with(repo, &parse_config, prioritize, sink)
+            .map_err(|e| e.without_span().with_fault(|| prioritize_fault(&config, prioritize)))?;
         Ok(Self {
             trace: AliasTrace::new(repo.workspace(), parse_config, &config),
             immutable,
@@ -271,23 +280,24 @@ impl LogParse {
     /// - [`RevsetError::ResolutionError`] — a symbol in `revset` or `prioritize` cannot be
     ///   resolved, or `revset` resolves but cannot be evaluated.
     /// - [`RevsetError::Config`] — the config's `immutable_heads()` alias does not resolve or cannot
-    ///   be evaluated.
+    ///   be evaluated, or an id in it or in `prioritize` needs a short-prefixes set that fails.
     /// - [`RevsetError::JjLibError`] — `prioritize` cannot be evaluated, or the backend failed.
     pub(crate) fn evaluate<'r>(&self, repo_dyn: &'r dyn jj_lib::repo::Repo) -> Result<LogSetup<'r>, RevsetError> {
         let prefix_ctx = prefix_context(self.short.as_ref());
         let blame = |text, e| self.blame_immutable_heads(repo_dyn, &prefix_ctx, text, e);
-        let resolved =
-            resolve_for_evaluation(repo_dyn, &self.log, Some(&prefix_ctx)).map_err(|e| blame(&self.log_text, e))?;
-        let set = resolved
-            .evaluate()
-            .map_err(|e| blame(&self.log_text, evaluation_error(e)))?;
+        let log_error = |e| self.blame_log_setting(repo_dyn, &prefix_ctx, blame(&self.log_text, e));
+        let resolved = resolve_for_evaluation(repo_dyn, &self.log, Some(&prefix_ctx)).map_err(log_error)?;
+        let set = resolved.evaluate().map_err(|e| log_error(evaluation_error(e)))?;
         let (resolved, other_repos) = resolved.into_inner();
         let prio = self.prioritize.intersection(&self.log.within_visibility(repo_dyn));
-        let prio_set =
-            evaluate_revset(repo_dyn, &prio, Some(&prefix_ctx)).map_err(|e| blame(&self.prioritize_text, e))?;
+        let blame_beside = |text, e| self.blame_short_prefixes(repo_dyn, &prefix_ctx, blame(text, e));
+        let prio_set = evaluate_revset(repo_dyn, &prio, Some(&prefix_ctx)).map_err(|e| {
+            blame_beside(&self.prioritize_text, e)
+                .with_fault(|| prioritize_fault(&self.trace.config, &self.prioritize_text))
+        })?;
         let prio_ids: Vec<JjCommitId> = pollster::block_on(prio_set.stream().try_collect()).map_err(jj)?;
-        let immutable_set =
-            evaluate_revset(repo_dyn, &self.immutable, Some(&prefix_ctx)).map_err(|e| blame(IMMUTABLE_HEADS, e))?;
+        let immutable_set = evaluate_revset(repo_dyn, &self.immutable, Some(&prefix_ctx))
+            .map_err(|e| blame_beside(IMMUTABLE_HEADS, e))?;
         Ok(LogSetup {
             resolved,
             other_repos,
@@ -310,14 +320,7 @@ impl LogParse {
         text: &str,
         error: RevsetError,
     ) -> RevsetError {
-        // An id in `text` loads the short-prefixes set, which uses the alias by default. That
-        // failure hides its cause, so the set's own text is traced. The message tells the failure
-        // from others of the same kind, such as an unknown operation.
-        let prefixes_failed = matches!(
-            (&error, pollster::block_on(prefix_ctx.populate(repo_dyn))),
-            (RevsetError::ResolutionError { reason, .. }, Err(e)) if e.to_string() == *reason
-        );
-        let found = if prefixes_failed {
+        let found = if prefixes_failed(repo_dyn, prefix_ctx, &error) {
             self.trace.immutable_heads_failure(repo_dyn, None, &self.short_text)
         } else {
             self.trace.immutable_heads_failure(repo_dyn, Some(prefix_ctx), text)
@@ -334,6 +337,87 @@ impl LogParse {
             None => error,
         }
     }
+
+    /// `error` of the caller's `revset`, with the text to repair when `revset` is the effective
+    /// `revsets.log`.
+    fn blame_log_setting(
+        &self,
+        repo_dyn: &dyn jj_lib::repo::Repo,
+        prefix_ctx: &IdPrefixContext,
+        error: RevsetError,
+    ) -> RevsetError {
+        let Some(log) = config_fault::setting_with(&self.trace.config, LOG, &self.log_text) else {
+            return error;
+        };
+        let prefixes_failed = prefixes_failed(repo_dyn, prefix_ctx, &error);
+        error.with_fault(|| {
+            if prefixes_failed {
+                self.short_prefixes_fault(repo_dyn)
+            } else {
+                self.trace.setting_fault(repo_dyn, Some(prefix_ctx), log)
+            }
+        })
+    }
+
+    /// `error` of a text that goes with every `revset`, or a config error when it is the
+    /// short-prefixes set's: every `revset` then fails alike, so a caller must not blame its search.
+    pub(crate) fn blame_short_prefixes(
+        &self,
+        repo_dyn: &dyn jj_lib::repo::Repo,
+        prefix_ctx: &IdPrefixContext,
+        error: RevsetError,
+    ) -> RevsetError {
+        if prefixes_failed(repo_dyn, prefix_ctx, &error) {
+            error.into_config(|| self.short_prefixes_fault(repo_dyn))
+        } else {
+            error
+        }
+    }
+
+    /// The text to repair when the short-prefixes set fails; `None` when the caller passed a text of
+    /// its own.
+    fn short_prefixes_fault(&self, repo_dyn: &dyn jj_lib::repo::Repo) -> Option<Box<ConfigFault>> {
+        let short = config_fault::short_prefixes(&self.trace.config);
+        (short.text == self.short_text)
+            .then(|| self.trace.setting_fault(repo_dyn, None, short))
+            .flatten()
+    }
+
+    /// Parses `anchor`. A user's alias in it that does not parse is a config error: the anchors go
+    /// with every `revset`, so a caller must not blame its search.
+    pub(crate) fn anchor(
+        &self,
+        repo: &Repo,
+        sink: &mut Warnings,
+        anchor: &str,
+    ) -> Result<Arc<UserRevsetExpression>, RevsetError> {
+        parse_revset_with(repo, &self.trace.revset, anchor, sink).map_err(|e| {
+            e.without_span().into_config(|| {
+                let workspace = (repo.workspace().workspace_root(), repo.workspace().workspace_name());
+                let top = SettingText::unnamed(anchor);
+                parse_fault(workspace, &self.trace.revset, &self.trace.config, top)
+            })
+        })
+    }
+}
+
+/// The setting whose text the caller passes as `revset` when there is no search.
+const LOG: &str = "revsets.log";
+
+/// The fault of a `prioritize` with the text of its setting: always the setting, not an alias below
+/// it. It goes with every search, so a caller has to tell its error from the search's.
+fn prioritize_fault(config: &StackedConfig, prioritize: &str) -> Option<Box<ConfigFault>> {
+    config_fault::setting_with(config, "revsets.log-graph-prioritize", prioritize)?.user_fault()
+}
+
+/// Whether `error` is the short-prefixes set's, which an id in a text loads. It hides its cause, so
+/// the set's own text has to be traced. The message tells it from others of the same kind, such as an
+/// unknown operation.
+fn prefixes_failed(repo_dyn: &dyn jj_lib::repo::Repo, prefix_ctx: &IdPrefixContext, error: &RevsetError) -> bool {
+    matches!(
+        (error, pollster::block_on(prefix_ctx.populate(repo_dyn))),
+        (RevsetError::ResolutionError { reason, .. }, Err(e)) if e.to_string() == *reason
+    )
 }
 
 /// One walk's evaluated state over a repo borrowed for `'r`: the revset, the prioritised ids and

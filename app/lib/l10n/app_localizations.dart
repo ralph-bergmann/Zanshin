@@ -778,6 +778,18 @@ abstract class AppLocalizations {
   /// **'jj can\'t use the setting {setting}.'**
   String graphSettingFault(String setting);
 
+  /// Title of the error card when the graph's search fails and no graph shows yet; the search's text and jj's reason stand below.
+  ///
+  /// In en, this message translates to:
+  /// **'This search fails'**
+  String get graphSearchFails;
+
+  /// Button of the error card for a failing search: leads to the search field, or to the jj log Configurations window for a saved configuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit search'**
+  String get graphEditSearch;
+
   /// VoiceOver's name for the drawn lines in a jj error message, the source line with a marker under the faulty part, when they scroll sideways: in the graph's error card and the notifications list.
   ///
   /// In en, this message translates to:

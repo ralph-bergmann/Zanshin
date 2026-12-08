@@ -925,6 +925,29 @@ void main() {
       expect(find.textContaining('^---'), findsNothing);
     });
 
+    testWidgets("Trunk › Custom that fails only on evaluation shows jj's reason and writes nothing; none() is saved", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.reads
+        ..evaluationErrors[_failing] = _unevaluated
+        ..resolves.add('none()');
+      await rig.pump(target: SettingsTarget.project);
+      await rig.tap('settings-trunk');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Custom…'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await rig.settle();
+
+      await rig.submit('settings-trunk-custom', _failing);
+      expect(rig.calls, isEmpty);
+      expect(find.text(_unevaluated.context!), findsOneWidget);
+
+      await rig.submit('settings-trunk-custom', 'none()');
+      expect(rig.calls, <String>['set repo revset-aliases."trunk()" "none()"']);
+      expect(find.text(_unevaluated.context!), findsNothing);
+    });
+
     testWidgets("Trunk › Custom while another setting's diagram fails the check says that reason in words", (
       tester,
     ) async {
@@ -1187,6 +1210,25 @@ void main() {
       expect(find.text('No'), findsOneWidget);
     });
 
+    testWidgets("a custom revset that fails only on evaluation shows jj's reason and writes nothing; none() is saved", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.reads
+        ..evaluationErrors[_failing] = _unevaluated
+        ..evaluationErrors['builtin_immutable_heads() | $_failing'] = _unevaluated
+        ..resolves.add('builtin_immutable_heads() | none()');
+      await rig.pump(target: SettingsTarget.immutableCommits);
+
+      await rig.submit('settings-immutable-custom', _failing);
+      expect(rig.calls, isEmpty);
+      expect(find.text(_unevaluated.context!), findsOneWidget);
+
+      await rig.submit('settings-immutable-custom', 'none()');
+      expect(rig.calls, <String>['set repo revset-aliases."immutable_heads()" "builtin_immutable_heads() | none()"']);
+      expect(find.text(_unevaluated.context!), findsNothing);
+    });
+
     testWidgets('a pending valid custom revset is written when the window closes; the page goes with it', (
       tester,
     ) async {
@@ -1398,6 +1440,13 @@ ZanshinFfiException _unparsed(String revset) {
     ),
   );
 }
+
+/// A revset that resolves and fails on evaluation, and jj's error for it.
+const _failing = 'exactly(none(), 1)';
+const _unevaluated = ZanshinFfiException(
+  'jj.revset_resolution_error',
+  'The revset has fewer than the expected 1 revisions (got 0)',
+);
 
 ConfigEntry _entry(String name, String value, ConfigValueSource source) =>
     ConfigEntry(name: name, value: value, source: source, path: null, overridden: false);

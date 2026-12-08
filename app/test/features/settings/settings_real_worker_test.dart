@@ -113,6 +113,13 @@ void main() {
     );
   });
 
+  test("a revset that fails only on evaluation is jj's reason; one that matches nothing passes", () async {
+    const failing = 'The revset has fewer than the expected 1 revisions (got 0)';
+    expect(await vm.revsetError('exactly(none(), 1)'), failing);
+    expect(await vm.revsetError('present(none()) | exactly(none(), 1)'), failing);
+    expect(await vm.revsetError('none()'), isNull);
+  });
+
   test('a revsets.short-prefixes that does not parse fails the check of any revset with a diagram', () async {
     expect(await vm.setString(ConfigScope.repo, 'revsets.short-prefixes', 'gone(& x'), isTrue);
     final error = JjMessage((await vm.revsetError('root()'))!);
