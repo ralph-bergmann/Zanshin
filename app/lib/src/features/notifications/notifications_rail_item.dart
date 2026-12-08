@@ -371,7 +371,9 @@ class _RowFooter extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     final _Row(:ShellMessage message, :int index) = row;
     final int times = message.times;
-    final String when = lastOpenedLabel(strings, message.at, DateTime.fromMillisecondsSinceEpoch(row.now.value));
+    final now = DateTime.fromMillisecondsSinceEpoch(row.now.value);
+    final String when = lastOpenedLabel(strings, message.at, now);
+    final String spoken = spokenLastOpenedLabel(strings, message.at, now);
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: ZsMetrics.of(context).controlXs),
       child: Row(
@@ -379,7 +381,7 @@ class _RowFooter extends StatelessWidget {
           Expanded(
             child: Text(
               times > 1 ? '$when · ${strings.notificationsTimesShort(times)}' : when,
-              semanticsLabel: times > 1 ? '$when · ${strings.notificationsTimes(times)}' : null,
+              semanticsLabel: times > 1 ? '$spoken · ${strings.notificationsTimes(times)}' : spoken,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: ZsType.meta.copyWith(fontSize: ZsType.fsId, color: ZsColors.of(context).textDim),

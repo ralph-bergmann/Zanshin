@@ -548,6 +548,22 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets("VoiceOver gets a message's time in words; the row shows the short time", (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final _Rig rig = await _pump(tester);
+    rig.report('Fetched from origin');
+    await rig.toastsGone(tester);
+    await rig.toggleBell(tester);
+    rig.advance(const Duration(minutes: 3));
+    await tester.pump();
+    expect(_in(_panel, '3m ago'), findsOneWidget);
+    expect(spokenIn(tester, find.bySemanticsIdentifier('notification-0')), <String>[
+      'Fetched from origin',
+      '3 minutes ago',
+    ]);
+    handle.dispose();
+  });
+
   group("a message with a diagram of jj's", () {
     final String before = 'author(substring:"lena") & ' * 4;
     final diagram =
@@ -680,7 +696,7 @@ void main() {
       expect(paragraph(footer).didExceedMaxLines, isFalse, reason: 'whole');
       expect(paragraph(footer).getMaxIntrinsicWidth(double.infinity), lessThanOrEqualTo(tester.getSize(footer).width));
       expect(tester.getCenter(footer).dy, moreOrLessEquals(tester.getCenter(showMore).dy, epsilon: 1));
-      expect(tester.getSemantics(footer), isSemantics(label: '4m ago · Happened 3 times'));
+      expect(tester.getSemantics(footer), isSemantics(label: '4 minutes ago · Happened 3 times'));
 
       rig.advance(const Duration(minutes: 44));
       await tester.pump();

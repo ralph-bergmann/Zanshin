@@ -598,7 +598,7 @@ abstract class AppLocalizations {
   /// **'syncing'**
   String get statusSyncing;
 
-  /// When a project was last opened: under a minute ago.
+  /// When a project was last opened, an operation ran or a message came: under a minute ago. VoiceOver speaks it too.
   ///
   /// In en, this message translates to:
   /// **'now'**
@@ -616,7 +616,7 @@ abstract class AppLocalizations {
   /// **'{n}h ago'**
   String lastOpenedHours(int n);
 
-  /// When a project was last opened: the calendar day before.
+  /// When a project was last opened, an operation ran or a message came: the calendar day before. VoiceOver speaks it too.
   ///
   /// In en, this message translates to:
   /// **'yesterday'**
@@ -898,23 +898,41 @@ abstract class AppLocalizations {
   /// **'{n}d'**
   String relativeDays(int n);
 
-  /// A card's commit time as VoiceOver speaks it: minutes ago.
+  /// An abbreviated time as VoiceOver speaks it: minutes ago.
   ///
   /// In en, this message translates to:
   /// **'{n, plural, =1{1 minute ago} other{{n} minutes ago}}'**
   String spokenMinutesAgo(int n);
 
-  /// A card's commit time as VoiceOver speaks it: hours ago.
+  /// An abbreviated time as VoiceOver speaks it: hours ago.
   ///
   /// In en, this message translates to:
   /// **'{n, plural, =1{1 hour ago} other{{n} hours ago}}'**
   String spokenHoursAgo(int n);
 
-  /// A card's commit time as VoiceOver speaks it: days ago.
+  /// An abbreviated time as VoiceOver speaks it: days ago.
   ///
   /// In en, this message translates to:
   /// **'{n, plural, =1{1 day ago} other{{n} days ago}}'**
   String spokenDaysAgo(int n);
+
+  /// An abbreviated time as VoiceOver speaks it: weeks ago.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 week ago} other{{n} weeks ago}}'**
+  String spokenWeeksAgo(int n);
+
+  /// An abbreviated time as VoiceOver speaks it: months ago.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 month ago} other{{n} months ago}}'**
+  String spokenMonthsAgo(int n);
+
+  /// An abbreviated time as VoiceOver speaks it: years ago.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 year ago} other{{n} years ago}}'**
+  String spokenYearsAgo(int n);
 
   /// VoiceOver: the card is our workspace's working copy.
   ///

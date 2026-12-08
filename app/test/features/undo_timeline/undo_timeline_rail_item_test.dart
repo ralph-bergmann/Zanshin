@@ -800,17 +800,25 @@ void main() {
     });
   });
 
-  testWidgets('VoiceOver reads each row as one node: description, time and workspace', (tester) async {
+  testWidgets('VoiceOver reads each row as one node: description, time in words and workspace; the row shows the '
+      'short time', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
-    final source = FakeTimelineSource(_log(2));
+    final source = FakeTimelineSource(<Operation>[..._log(2), testOperation(2, now: _now, workspace: null)]);
     final FakeTimelineActions actions = timelineActions(source);
     await withTimeline(tester, source, actions: actions, (model) async {
+      expect(find.text('1h ago · default'), findsOneWidget);
+      expect(find.text('2h ago'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsIdentifier('undo-timeline-row-2')).label,
+        'operation 2, 2 hours ago',
+        reason: 'no workspace',
+      );
       final SemanticsNode row = tester.getSemantics(find.bySemanticsIdentifier('undo-timeline-row-1'));
       const restore = CustomSemanticsAction(label: 'Restore to here');
       expect(
         row,
         isSemantics(
-          label: 'operation 1, 1h ago, workspace default',
+          label: 'operation 1, 1 hour ago, workspace default',
           customActions: <CustomSemanticsAction>[
             restore,
             const CustomSemanticsAction(label: 'Show changes'),

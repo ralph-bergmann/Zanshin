@@ -242,13 +242,13 @@
   "@statusSyncing": {"description": "Project status: a fetch or push runs."},
 
   "lastOpenedNow": "now",
-  "@lastOpenedNow": {"description": "When a project was last opened: under a minute ago."},
+  "@lastOpenedNow": {"description": "When a project was last opened, an operation ran or a message came: under a minute ago. VoiceOver speaks it too."},
   "lastOpenedMinutes": "{n}m ago",
   "@lastOpenedMinutes": {"description": "When a project was last opened: minutes ago, abbreviated.", "placeholders": {"n": {"type": "int"}}},
   "lastOpenedHours": "{n}h ago",
   "@lastOpenedHours": {"description": "When a project was last opened: hours ago, abbreviated.", "placeholders": {"n": {"type": "int"}}},
   "lastOpenedYesterday": "yesterday",
-  "@lastOpenedYesterday": {"description": "When a project was last opened: the calendar day before."},
+  "@lastOpenedYesterday": {"description": "When a project was last opened, an operation ran or a message came: the calendar day before. VoiceOver speaks it too."},
   "lastOpenedDays": "{n}d ago",
   "@lastOpenedDays": {"description": "When a project was last opened: days ago, abbreviated.", "placeholders": {"n": {"type": "int"}}},
   "lastOpenedWeeks": "{n}w ago",
@@ -365,11 +365,17 @@
   "relativeDays": "{n}d",
   "@relativeDays": {"description": "A card's commit time: days ago, abbreviated.", "placeholders": {"n": {"type": "int"}}},
   "spokenMinutesAgo": "{n, plural, =1{1 minute ago} other{{n} minutes ago}}",
-  "@spokenMinutesAgo": {"description": "A card's commit time as VoiceOver speaks it: minutes ago.", "placeholders": {"n": {"type": "int"}}},
+  "@spokenMinutesAgo": {"description": "An abbreviated time as VoiceOver speaks it: minutes ago.", "placeholders": {"n": {"type": "int"}}},
   "spokenHoursAgo": "{n, plural, =1{1 hour ago} other{{n} hours ago}}",
-  "@spokenHoursAgo": {"description": "A card's commit time as VoiceOver speaks it: hours ago.", "placeholders": {"n": {"type": "int"}}},
+  "@spokenHoursAgo": {"description": "An abbreviated time as VoiceOver speaks it: hours ago.", "placeholders": {"n": {"type": "int"}}},
   "spokenDaysAgo": "{n, plural, =1{1 day ago} other{{n} days ago}}",
-  "@spokenDaysAgo": {"description": "A card's commit time as VoiceOver speaks it: days ago.", "placeholders": {"n": {"type": "int"}}},
+  "@spokenDaysAgo": {"description": "An abbreviated time as VoiceOver speaks it: days ago.", "placeholders": {"n": {"type": "int"}}},
+  "spokenWeeksAgo": "{n, plural, =1{1 week ago} other{{n} weeks ago}}",
+  "@spokenWeeksAgo": {"description": "An abbreviated time as VoiceOver speaks it: weeks ago.", "placeholders": {"n": {"type": "int"}}},
+  "spokenMonthsAgo": "{n, plural, =1{1 month ago} other{{n} months ago}}",
+  "@spokenMonthsAgo": {"description": "An abbreviated time as VoiceOver speaks it: months ago.", "placeholders": {"n": {"type": "int"}}},
+  "spokenYearsAgo": "{n, plural, =1{1 year ago} other{{n} years ago}}",
+  "@spokenYearsAgo": {"description": "An abbreviated time as VoiceOver speaks it: years ago.", "placeholders": {"n": {"type": "int"}}},
 
   "cardWorkingCopy": "Working copy",
   "@cardWorkingCopy": {"description": "VoiceOver: the card is our workspace's working copy."},
@@ -1678,7 +1684,7 @@
     "description": "VoiceOver label of an Undo Timeline row: the operation's description and when it ran.",
     "placeholders": {
       "description": {"type": "String", "example": "new empty commit"},
-      "when": {"type": "String", "example": "2h ago"}
+      "when": {"type": "String", "example": "2 hours ago"}
     }
   },
   "undoTimelineRowWorkspace": "{description}, {when}, workspace {workspace}",
@@ -1686,7 +1692,7 @@
     "description": "VoiceOver label of an Undo Timeline row with the jj workspace the operation ran in.",
     "placeholders": {
       "description": {"type": "String", "example": "new empty commit"},
-      "when": {"type": "String", "example": "2h ago"},
+      "when": {"type": "String", "example": "2 hours ago"},
       "workspace": {"type": "String", "example": "default"}
     }
   },

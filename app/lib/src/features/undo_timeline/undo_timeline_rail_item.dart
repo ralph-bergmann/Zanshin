@@ -397,6 +397,24 @@ String _firstLine(String text) {
 
 DateTime _time(Operation operation) => DateTime.fromMillisecondsSinceEpoch(operation.timestampMillis);
 
+/// What VoiceOver reads for [operation]'s row: its [description], and except on the root its age at [now] in words and
+/// its workspace.
+String _spokenRow(
+  AppLocalizations strings,
+  Operation operation, {
+  required String description,
+  required DateTime now,
+}) {
+  if (operation.rootOp) {
+    return description;
+  }
+  final String when = spokenLastOpenedLabel(strings, _time(operation), now);
+  final String? workspace = operation.workspaceName;
+  return workspace == null
+      ? strings.undoTimelineRow(description, when)
+      : strings.undoTimelineRowWorkspace(description, when, workspace);
+}
+
 /// A line of `--fs-sm` text in `--text-dim` (DS kit.css:68, `.zk-co-more`'s look).
 class _Note extends StatelessWidget {
   const _Note(this.text);
@@ -464,13 +482,9 @@ class _OperationRowBody extends StatelessWidget {
     final bool root = operation.rootOp;
     // jj op log shows the root as `root()` with no time (`format_root_operation`).
     final String description = root ? 'root()' : _firstLine(operation.description); // l10n-ignore: jj's text
-    final String? when = root ? null : lastOpenedLabel(strings, _time(operation), row.model.now);
-    final String? workspace = operation.workspaceName;
-    final String label = when == null
-        ? description
-        : workspace == null
-        ? strings.undoTimelineRow(description, when)
-        : strings.undoTimelineRowWorkspace(description, when, workspace);
+    final DateTime now = row.model.now;
+    final String? when = root ? null : lastOpenedLabel(strings, _time(operation), now);
+    final String label = _spokenRow(strings, operation, description: description, now: now);
     final FocusNode focus = Focus.of(context);
     final _UndoTimelinePanelController panel = row.panel;
     // The row's Focus counts a focused button inside it too.

@@ -7,28 +7,31 @@ import 'package:zanshin/src/features/projects/relative_time.dart';
 final _en = AppLocalizationsEn();
 
 void main() {
-  group('lastOpenedLabel', () {
+  group('lastOpenedLabel and spokenLastOpenedLabel', () {
     final now = DateTime(2026, 10, 18, 14, 30);
 
-    for (final (Duration ago, String label) in <(Duration, String)>[
-      (Duration.zero, 'now'),
-      (const Duration(seconds: 59), 'now'),
-      (const Duration(minutes: 1), '1m ago'),
-      (const Duration(minutes: 59), '59m ago'),
-      (const Duration(hours: 1), '1h ago'),
-      (const Duration(hours: 14, minutes: 29), '14h ago'),
-      (const Duration(hours: 23, minutes: 59), '23h ago'),
-      (const Duration(hours: 30), 'yesterday'),
-      (const Duration(hours: 39), '2d ago'),
-      (const Duration(days: 6), '6d ago'),
-      (const Duration(days: 7), '1w ago'),
-      (const Duration(days: 29), '4w ago'),
-      (const Duration(days: 30), '1mo ago'),
-      (const Duration(days: 364), '12mo ago'),
-      (const Duration(days: 365), '1y ago'),
-      (const Duration(days: 800), '2y ago'),
+    for (final (Duration ago, String label, String spoken) in <(Duration, String, String)>[
+      (Duration.zero, 'now', 'now'),
+      (const Duration(seconds: 59), 'now', 'now'),
+      (const Duration(minutes: 1), '1m ago', '1 minute ago'),
+      (const Duration(minutes: 59), '59m ago', '59 minutes ago'),
+      (const Duration(hours: 1), '1h ago', '1 hour ago'),
+      (const Duration(hours: 14, minutes: 29), '14h ago', '14 hours ago'),
+      (const Duration(hours: 23, minutes: 59), '23h ago', '23 hours ago'),
+      (const Duration(hours: 30), 'yesterday', 'yesterday'),
+      (const Duration(hours: 39), '2d ago', '2 days ago'),
+      (const Duration(days: 6), '6d ago', '6 days ago'),
+      (const Duration(days: 7), '1w ago', '1 week ago'),
+      (const Duration(days: 29), '4w ago', '4 weeks ago'),
+      (const Duration(days: 30), '1mo ago', '1 month ago'),
+      (const Duration(days: 364), '12mo ago', '12 months ago'),
+      (const Duration(days: 365), '1y ago', '1 year ago'),
+      (const Duration(days: 800), '2y ago', '2 years ago'),
     ]) {
-      test('$ago ago reads "$label"', () => expect(lastOpenedLabel(_en, now.subtract(ago), now), label));
+      test('$ago ago reads "$label", for VoiceOver "$spoken"', () {
+        expect(lastOpenedLabel(_en, now.subtract(ago), now), label);
+        expect(spokenLastOpenedLabel(_en, now.subtract(ago), now), spoken);
+      });
     }
 
     test('from 24 hours on it counts calendar days, so "1d ago" is never older than "yesterday"', () {
@@ -44,14 +47,12 @@ void main() {
     ].where((day) => DateTime(day.year, day.month, day.day + 1).difference(day) > const Duration(days: 1)).firstOrNull;
     test(
       'over 24 hours on the same date of a fall-back day reads in hours',
-      () => expect(
-        lastOpenedLabel(
-          _en,
-          fallBack!.add(const Duration(minutes: 5)),
-          DateTime(2026, fallBack.month, fallBack.day, 23, 55),
-        ),
-        '24h ago',
-      ),
+      () {
+        final DateTime at = fallBack!.add(const Duration(minutes: 5));
+        final late = DateTime(2026, fallBack.month, fallBack.day, 23, 55);
+        expect(lastOpenedLabel(_en, at, late), '24h ago');
+        expect(spokenLastOpenedLabel(_en, at, late), '24 hours ago');
+      },
       skip: fallBack == null ? 'the local zone has no daylight saving' : false,
     );
 
