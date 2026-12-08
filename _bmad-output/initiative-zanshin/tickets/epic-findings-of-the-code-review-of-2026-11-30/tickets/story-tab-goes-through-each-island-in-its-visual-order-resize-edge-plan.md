@@ -24,6 +24,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart:4032
     severity: low
+    resolved: >-
+      2026-12-08 — decided (Ralph): it stays as it is; ⇧Tab does not open the peek at once.
   - summary: >-
       ⇧Tab from a panel's resize edge into a long list that is not scrolled to its end lands on the last row that is built, not on the last row of the list.
     evidence: |-

@@ -51,6 +51,9 @@ deferred:
     location: >-
       app/macos/Runner/MainWindowChrome.swift, restingButtonAlpha
     severity: medium (unverified)
+    resolved: >-
+      2026-12-08 — checked in the running app (Claude): only the three rings show at rest, in the project window and in
+      Settings, in Night and in Paper.
 ---
 
 <intent-contract>

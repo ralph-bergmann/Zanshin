@@ -51,6 +51,8 @@ deferred:
     location: >-
       app/macos/Runner/MainWindowChrome.swift (handleWindowWillEnterFullScreen, the failure check)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-08 — decided (Ralph): no change and no ticket; never seen, to be taken up only if it happens.
   - summary: >-
       Question for Ralph: should `ZsTextField` (and the search field's text entry) also keep a keyboard focus it has
       when disabled? Today it drops it: its reason wrapper is `IgnorePointer(ExcludeFocus(…))` and its `TextField`
