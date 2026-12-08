@@ -1955,4 +1955,32 @@ mod tests {
             "{error:?}"
         );
     }
+
+    /// A backend that fails while a setting's text is resolved leaves no text to repair.
+    #[test]
+    fn a_backend_failure_names_no_setting() {
+        let fault = || {
+            Some(Box::new(crate::ConfigFault {
+                setting: Some("revsets.log".to_owned()),
+                path: None,
+                scope: None,
+                template: None,
+            }))
+        };
+        let error = |e: R| super::RevsetError::ResolutionError {
+            reason: e.to_string(),
+            detail: Box::new(super::resolution_detail(&e)),
+        };
+        let backend = || R::Backend(jj_lib::backend::BackendError::Unsupported("x".to_owned()));
+        let named = |e| match error(e).with_fault(fault) {
+            super::RevsetError::ResolutionError { detail, .. } => detail.fault.is_some(),
+            other => panic!("{other:?}"),
+        };
+        assert!(named(R::EmptyString));
+        assert!(!named(backend()));
+        assert!(matches!(
+            error(backend()).into_config(fault),
+            super::RevsetError::ResolutionError { .. }
+        ));
+    }
 }

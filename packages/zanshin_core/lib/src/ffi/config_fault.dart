@@ -9,7 +9,8 @@ import 'envelope_zanshin.ffi_generated.dart' as fbs;
 final class ConfigFault {
   const ConfigFault({this.setting, this.path, this.scope, this.template});
 
-  /// The dotted name as the file writes it: `templates.op_summary`, or
+  /// The dotted name as the file writes it: `templates.op_summary`,
+  /// `revsets.log`, `revset-aliases.<declaration>` or
   /// `template-aliases.<declaration>`; `null` when the file itself is at fault:
   /// it is no valid TOML.
   final String? setting;

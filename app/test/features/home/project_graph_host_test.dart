@@ -94,6 +94,7 @@ void main() {
     // Story 10.44: the popover's Delete goes to the project's delete flow, whose sheet sits above the graph.
     expect(find.ancestor(of: graphView, matching: find.byType(RefDeleteHost)), findsOneWidget);
     final ProjectScope scope = lastSlots!.scope!;
+    expect(view.search, same(scope.search), reason: "a failing search's card leads to it");
     expect(view.deleteBookmark, isNotNull);
     view.deleteBookmark!('feat', <Bookmark>[
       const Bookmark(name: 'feat', target: 'a', kind: LocalBookmark(), conflicted: false, synced: true),

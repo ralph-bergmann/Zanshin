@@ -189,21 +189,22 @@ void main() {
       in const <(String, {String heads, bool sound, String search, String message})>[
         (
           "with nothing to snapshot, an immutable_heads() that does not resolve is the card's, not the search field's; "
-              "a search for a missing name stays the field's",
+              "a search for a missing name is the field's and, without a graph, the search card's",
           heads: 'nope',
           sound: false,
           search: 'missing',
           message: "Revision `missing` doesn't exist",
         ),
         (
-          "an immutable_heads() that fails on evaluation is the card's; a search that fails so is the field's",
+          "an immutable_heads() that fails on evaluation is the card's; a search that fails so is the field's and, "
+              "without a graph, the search card's",
           heads: 'exactly(none(), 2)',
           sound: false,
           search: 'exactly(none(), 1)',
           message: evaluation,
         ),
         (
-          "with a sound immutable_heads(), a search that fails on evaluation is the field's too",
+          "with a sound immutable_heads(), a search that fails on evaluation is the field's alone: the graph shows",
           heads: 'none()',
           sound: true,
           search: 'exactly(none(), 1)',
@@ -232,6 +233,7 @@ void main() {
       await _settle(tester, () => model.revsetError != null);
       // Over a graph the field alone says it; without one the card does too.
       expect(card, sound ? findsNothing : findsOneWidget);
+      expect(_text(card, 'This search fails'), sound ? findsNothing : findsOneWidget);
       expect(_text(card, "jj can't use the setting"), findsNothing);
       await tester.tap(pill);
       await tester.pump();

@@ -26,8 +26,8 @@ use crate::ConfigScope;
 /// The setting or the file a config error is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigFault {
-    /// The setting's dotted name as the file writes it: `templates.op_summary`, or
-    /// `template-aliases.f(x)`. `None` when [`Self::path`] as a whole is at fault: it is no valid
+    /// The setting's dotted name as the file writes it: `templates.op_summary`, `revsets.log`,
+    /// `revset-aliases.trunk()` or `template-aliases.f(x)`. `None` when [`Self::path`] as a whole is at fault: it is no valid
     /// TOML, so it sets nothing.
     pub setting: Option<String>,
     /// The file at fault; `None` for a value that comes from no file.

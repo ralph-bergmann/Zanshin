@@ -12,7 +12,7 @@ review: 'thorough'
 review_source: 'pinned'
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-a-broken-revset-shows-where-it-stands-settings-refuses-it-th.md
@@ -151,13 +151,15 @@ Status: built
 - `app/lib/l10n/`: two texts. `app/widgetbook/folders/graph.dart` and the design system's card, readme and manifest: the new variant.
 - Tests beside each, and `app/test/helpers/fake_settings_reads.dart`, which now follows the cap.
 
-**Review.** 32 findings from four lenses: 4 medium, 20 low, 8 false. Patched: two medium entries and four low ones. Nothing deferred. The rejected findings and their reasons are in the Review Triage Log.
+**Review.** First pass: 32 findings from four lenses (4 medium, 20 low, 8 false); patched were two medium entries and four low ones. Follow-up pass: 37 findings (26 low, 11 false); patched were nine low entries: tests, test names, recorded witnesses and documentation. The follow-up changed no behaviour. Nothing deferred. The rejected findings and their reasons are in the Review Triage Log.
 
-**Follow-up review recommended:** true; patched were 0 high, 2 medium, 4 low entries. The risk without an independent look: the review patches turn errors of the anchors, `prioritize` and `immutable_heads()` into `jj.config_error` (`LogParse::anchor`, `LogParse::blame_short_prefixes`), and no reviewer has read that code.
+**Follow-up review recommended:** false. The follow-up pass patched 0 high, 0 medium and 9 low entries. It also read the first pass's patches (`LogParse::anchor`, `LogParse::blame_short_prefixes`) and found no fault in them.
 
 **Verification.** All targeted checks passed, see Verification. Not run: the full gate and coverage (gate rule), the parity oracle (no jj verb changed).
 
-**Decision to know.** "all()" on the card does not overwrite the stored search, so the next start shows the card again until the user edits the search or picks another view.
+**Decisions to know.**
+- "all()" on the card does not overwrite the stored search, so the next start shows the card again until the user edits the search or picks another view.
+- Two errors that go with every search changed their code from a revset error to `jj.config_error`: an alias in an anchor (`trunk()`) that does not parse, and an id in an anchor, in `prioritize` or in `immutable_heads()` over a short-prefixes set that does not load. jj's text and hints stay. Read literally, the contract's "error codes stay as they are" forbids this; without it the new card would blame a sound search.
 
 **Residual risks.**
 - A stored search with a change or commit id, over a `revsets.log` or `revsets.short-prefixes` that does not resolve, shows "This search fails" although the config is at fault. "all()" leads out.
@@ -207,6 +209,52 @@ Status: built
   - `false` `reject` The card is rendered for one alias case only — the card shows the fault's setting as it comes; which alias it is, is Rust's rule and tested there.
   - `false` `reject` No test goes from the button to a newly opened window — the button's call and the window's first selection ("the shown entry is selected") are each tested.
 
+### 2026-12-08 — Review pass (follow-up)
+- verdicts: 37 findings — high 0, medium 0, low 26, false 11, maybe-false 0
+- findings (blind-hunter):
+  - `low` `reject` A stored search with an id over a broken short-prefixes set is blamed on the search — carried: the search does fail, jj's reason names the set, and "all()" leads out.
+  - `low` `reject` A search that calls a broken alias does not lead to the alias — carried: criterion 4 fixes what the card shows.
+  - `false` `reject` A failing search without a graph turns every action off — the intent asks for that: all actions are off while the card stands, Undo included.
+  - `false` `reject` The Undo Timeline gives another reason than the card — its "The graph could not be loaded" is true here too.
+  - `low` `reject` "Edit search" while "all()" loads focuses the field — carried: nothing is lost, and the fix adds state for a short moment.
+  - `low` `reject` After "all()", a go-to or a gap's "Show in all()" stores `all()` — `all()` has no gap, so only a go-to to a change that `all()` lacks does it, such as a hidden one. Rare, and the fix is another branch.
+  - `low` `reject` "Edit search" for a configuration that the open window's unsaved draft deleted — carried: real and rare.
+  - `low` `reject` A `prioritize` or a `trunk()` that fails only on evaluation names no setting — carried for `prioritize`; `trunk()` behaves alike: the plain card, not "This search fails", as before the change.
+  - `low` `reject` Dart compares a setting's name, and `prioritize` names the setting, not the alias — carried: the setting's text leads to the alias, and the next load corrects a config that changed between two calls.
+  - `low` `reject` A cap of 1 can scan the history in Settings — carried: the graph evaluates the same alias on every load.
+  - `low` `patch` `docs/rust-error-codes.md`, `jj.config_error`: the two new causes are missing — both added.
+  - `low` `patch` `docs/rust-error-codes.md`, `jj.revset_resolution_error`: the exception for the short-prefixes set is missing — added.
+  - `low` `patch` The comments on `ConfigFault.setting` name only template settings — schema, Rust and Dart now name `revsets.log` and `revset-aliases.<declaration>` too; codegen run.
+  - `low` `reject` A failing `revsets.log` is traced twice — carried: only on a failed load.
+- findings (edge-case-hunter):
+  - `low` `reject` A stored search with an id over a broken short-prefixes set — carried, see blind-hunter 1.
+  - `low` `reject` A backend failure while the search is resolved shows "This search fails", without "Retry" — jj reports it as a resolution error, the card shows jj's reason, and "all()" loads again. It needs a damaged repository, and the fix is another branch.
+  - `low` `reject` The configuration was deleted in an unsaved draft — carried, see blind-hunter 7.
+  - `low` `reject` A cap of 1 can scan the history in Settings — carried, see blind-hunter 10.
+- findings (verification-gap):
+  - `low` `patch` No test notices when the project window's `GraphView` loses its search, and the card with it — `project_graph_host_test.dart` checks it.
+  - `low` `patch` No test notices when `RevsetError::into_config` drops jj's hint — `a_broken_text_beside_a_sound_search_is_a_config_error` checks a hint.
+  - `low` `patch` Test names in `graph_error_real_worker_test.dart` say that the search's failure is the field's alone, also without a graph — three names corrected, and the test reads the card's title.
+- findings (intent-alignment):
+  - `low` `reject` Errors of the texts beside the search changed from a revset code to `jj.config_error` — true for the code; jj's text and hints stay. Without it the new card would blame a sound search (see Design Notes). Listed under "Decisions to know".
+  - `false` `reject` A broken `prioritize` or `trunk()` shows the card over a graph too — the search is not what fails, so criterion 6 does not apply.
+  - `low` `reject` A search with an id can still be blamed for a setting — carried, see blind-hunter 1.
+  - `false` `reject` The fault can name `revsets.short-prefixes` or `builtin_log()` — carried: that is then the broken text.
+  - `false` `reject` Settings' Config file page does not evaluate revsets — criterion 1 is about the custom field.
+  - `false` `reject` Settings is tested in two halves — carried: as the ticket's witnesses ask.
+  - `false` `reject` The card is not rendered for every alias row — carried: the card shows the fault as it comes.
+  - `false` `reject` One sample for "any `log` that calls `immutable_heads()`" — the same trace has the tests of Story 14.55 for its other shapes.
+  - `low` `patch` No hint is checked for the new config errors — the same gap as verification-gap 2.
+  - `false` `reject` "The store still holds the search" is checked on the store in memory — "all()" calls no `saveView`, whatever the store is.
+  - `false` `reject` "Forward" is a counter in the test — the window coordinator's own test covers bringing the window forward.
+  - `false` `reject` No test goes from the button to a newly opened window — carried.
+- findings (witnesses read against their tests, as the dispatch asked):
+  - `low` `patch` No entry for "a go-to changes nothing while the card of a failing search stands" — new test, seen red.
+  - `low` `patch` No entry for the exception for a backend failure in `RevsetError::with_fault` — new unit test, seen red. The first pass gave "no fixture" as the reason; the function needs none.
+  - `low` `patch` The app's rows for R1 were never seen red — seen red now, without the hand-over in `envelope.rs`.
+  - `low` `patch` No entry for "the search's card ignores the fault of `revsets.log`" — the tests existed; seen red now.
+  - Every other entry names a test that exists and fails on its change.
+
 ## Design Notes
 
 - **Which text failed.** Rust compares the caller's `revset` with the effective `revsets.log`; a search with the same text gets the fault too. Dart therefore ignores `configFault` for a search, with one exception: `revsets.log-graph-prioritize` is sent with every request, so an error naming it is never the search's. Without that exception the new card would blame a sound search, and "all()" would fail as well.
@@ -244,7 +292,7 @@ R1:
 - zanshin-jj `the_graph_names_a_broken_prioritize_setting_whatever_the_search` → left: ("parse", None), right: ("parse", Some(… "revsets.log-graph-prioritize" …))
 - zanshin-ffi `map_topology_err_maps_every_variant` → left: None, right: Some(ConfigFault { setting: "revsets.log", … })
 - `error_reports_test.dart` `a_log_revset_that_{does_not_parse,names_a_missing_revision,fails_on_evaluation}_names_its_setting_and_file`, with the hand-over in `envelope.rs` taken back → Expected: (revsets.log, path, ConfigScope.repo), Actual: (null, null, null)
-- The app's rows for R1 in `graph_error_real_worker_test.dart` (setting, file, button; a workspace's file without a button) needed no change in the app and were not seen red there.
+- `graph_error_real_worker_test.dart`, the rows for R1 (4 with a `revsets.log` in the repository's file, 1 in the workspace's), with the hand-over in `envelope.rs` taken back → Expected: exactly one matching candidate, Actual: Found 0 widgets with text containing jj can't use the setting
 
 R4:
 - `graph_error_real_worker_test.dart` "the first load fails because of the stored search, …" (4 tests) → Expected: exactly one matching candidate, Actual: Found 0 widgets with text containing This search fails. With `save: false` taken back → Expected: GraphConfigView / GraphFilterView, Actual: GraphAllView. With `shownConfiguration` null for the default search → Expected: (false, 1), Actual: (true, 0)
@@ -262,6 +310,20 @@ R4:
 Review patches:
 - zanshin-jj `a_broken_text_beside_a_sound_search_is_a_config_error`, before the change → row 1 is a `ParseError` for `trunk()` without a fault. With `blame_short_prefixes` taken back → 4 rows with "Failed to resolve short-prefixes disambiguation revset", three with `fault: None`, one naming `revsets.log-graph-prioritize`
 - `graph_error_real_worker_test.dart` "a broken revset-aliases.trunk() under a sound stored search …", anchor fix taken back → Expected: exactly one matching candidate, Actual: Found 0 widgets with text containing jj can't use the setting
+
+Follow-up review (no behaviour changed; each test was run once with the behaviour it covers taken back):
+- zanshin-jj `a_broken_text_beside_a_sound_search_is_a_config_error`, `into_config` without the hints → left: [], right: ["Did you mean `-` for parents?"]
+- zanshin-jj `a_backend_failure_names_no_setting`, the check for a backend failure taken back → assertion failed: !named(backend())
+- `project_graph_host_test.dart` "Story 10.51: Reload pressed three times …", `search:` taken from the host's `GraphView` → Expected: same instance as GraphSearchController, Actual: null
+- `graph_search_controller_test.dart` "while a failing search leaves no graph, a go-to changes nothing", `_layout == null` taken back → Expected: (GraphConfigView, GraphConfigView, 1), Actual: (GraphAllView, GraphAllView, 2)
+- `graph_error_card_test.dart` (the 3 tests "jj's own log revset that …" and the VoiceOver test) and `graph_error_real_worker_test.dart` "… a configuration with the text of revsets.log that fails on evaluation …", the card shows the fault for a search too → Expected: no matching candidates, Actual: Found 1 widget with text containing revsets.log / jj can't use the setting
+
+**Checks run in the follow-up review:**
+- `cargo test -p zanshin-jj --lib` 480 passed; `--test it` with broken_templates, graph, topology, revset, api_stability and log_defaults 225 passed, 1 ignored; `cargo test -p zanshin-ffi` 250 + 423 passed
+- `cargo clippy -p zanshin-jj -p zanshin-ffi --all-targets -- -D warnings`, `cargo fmt --all --check`: clean; `cargo make codegen`: the second run changed nothing
+- `cargo make test-core test/worker/error_reports_test.dart` 15 passed; `cargo make test-app` test/features/graph 1751, test/features/home 73, test/features/settings 169 passed
+- `test-dart-analyze`, `test-core-analyze`: 0 findings; `dart format --set-exit-if-changed app packages/zanshin_core`: no change
+- Not run: the full gate and coverage (gate rule), the parity oracle (no jj verb changed)
 
 **Checks run after the review patches:**
 - `cargo test -p zanshin-jj --lib` 479 passed; `--test it` with broken_templates, graph, topology, revset, api_stability and log_defaults 225 passed, 1 ignored; `cargo test -p zanshin-ffi` 250 + 423 passed

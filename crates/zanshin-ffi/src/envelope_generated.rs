@@ -19318,8 +19318,8 @@ pub mod zanshin {
         /// The setting a `jj.config_error`, or a revset error of the graph, is about and the file that sets it
         /// (`FfiError.config_fault`), so the UI can lead there: jj's own text often names neither.
         ///
-        ///   setting      the dotted name as the file writes it: `templates.op_summary`, or
-        ///                `template-aliases.<declaration>`; ABSENT when the file itself is at fault: it is no
+        ///   setting      the dotted name as the file writes it: `templates.op_summary`, `revsets.log`,
+        ///                `revset-aliases.<declaration>` or `template-aliases.<declaration>`; ABSENT when the file itself is at fault: it is no
         ///                valid TOML
         ///   path         the file that sets it, or the broken file; ABSENT for a value that comes from no
         ///                file

@@ -1093,6 +1093,13 @@ fn a_broken_text_beside_a_sound_search_is_a_config_error() {
         }
     }
     assert!(wrong.is_empty(), "{} rows: {wrong:#?}", wrong.len());
+
+    // The config error keeps jj's hint too.
+    let toml = log("all()") + &short("all()") + &aliases(&[heads("none()"), ("trunk()", "root()^")]);
+    fs::write(&fx.user, toml).expect("user config");
+    let err = configured_graph(&mut fx.repo, Some("root()")).expect_err("the operator");
+    let (_, hints, _) = config_error(&err).expect("a config error");
+    assert_eq!(hints, ["Did you mean `-` for parents?"]);
 }
 
 /// The fault of an open, a creation or a conversion that the config refuses.

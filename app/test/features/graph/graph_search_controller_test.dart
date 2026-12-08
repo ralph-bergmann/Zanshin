@@ -240,6 +240,35 @@ void main() {
       expect(store.loadView(), const GraphAllView(), reason: "the menu's all() is stored");
     });
 
+    test('while a failing search leaves no graph, a go-to changes nothing', () async {
+      const stored = GraphConfigView('c2');
+      final source = ScriptedGraphSource()
+        ..respond = (_) => throw const ZanshinFfiException('jj.revset_resolution_error', 'No such author');
+      final model = GraphViewModel();
+      final settings = ValueNotifier<AppSettings>(
+        const AppSettings(graph: GraphSettings(revsetConfigs: <RevsetConfiguration>[mine, lena])),
+      );
+      final store = MemoryGraphSearchStore(view: stored);
+      final search = GraphSearchController(
+        model: model,
+        source: FakeGraphSearchSource(),
+        store: store,
+        settings: settings,
+      );
+      addTearDown(() {
+        search.dispose();
+        model.dispose();
+        settings.dispose();
+      });
+      model.init(source, revset: search.revset);
+      await pumpEventQueue();
+
+      search.goTo('b');
+      await pumpEventQueue();
+      expect((search.view, store.loadView(), source.requests.length), (stored, stored, 1));
+      expect(search.recent, isEmpty);
+    });
+
     Future<({GraphSearchController search, ScriptedGraphSource source, ValueNotifier<AppSettings> settings})> rig({
       String home = revsetDefaultLog,
       GraphShownView view = GraphShownView.defaultSearch,
