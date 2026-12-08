@@ -29,13 +29,12 @@ typedef GraphToViewport = Rect? Function(Rect global);
 /// menu, ⌥ and ↑/↓, Esc, and the drop's verb.
 ///
 /// The preview is one `dropActions` query per target ([graphDropLocations]), debounced [graphDropDebounce] after the
-/// target changes, at most one in flight, cached per (source, target) for the layout's operation. For a change drag the
-/// menu opens after [graphDropMenuDelay] on a target with rows; a bookmark drag never opens it (its one row runs, a
-/// backwards one too). A bookmark release on a target runs its row; a change release runs the highlighted row (the
-/// default — ⌥'s state when the menu opens picks it — unless ↑/↓ or the menu's pointer moved it) only once the menu is
-/// open; a diff drag (Story 10.27) opens the menu as a change drag does but runs the highlighted row on any release on a
-/// target with rows; any other release cancels. [holding] stays true while the drag runs and until its verb finished: the view
-/// model holds reloads meanwhile.
+/// target changes, at most one in flight, cached per (source, target) for the layout's operation. For a change or diff
+/// drag the menu opens after [graphDropMenuDelay] on a target with rows; a bookmark drag never opens it (its one row
+/// runs, a backwards one too). A release on a [highlightedTarget] runs the highlighted row, whether the menu is open or
+/// not: the default (⌥ picks it until the menu opens), unless ↑/↓ or the menu's pointer moved it. Any other release
+/// cancels. [holding] stays true while the drag runs and until its verb finished: the view model holds reloads
+/// meanwhile.
 class GraphDrag extends ChangeNotifier {
   /// A drag controller; the view model wires it in `init`.
   GraphDrag();
@@ -210,15 +209,14 @@ class GraphDrag extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The pointer was released at its last position: a bookmark drag runs its row on a target; a change drag runs the
-  /// highlighted row once the menu is open (before it, nothing runs); a diff drag (Story 10.27) runs the highlighted
-  /// row, the default before the menu opens; else cancels.
+  /// The pointer was released at its last position: on a [highlightedTarget] the highlighted row runs, the default
+  /// before the menu opens; else it cancels, so nothing runs on a target the user has not seen light up.
   Future<void> drop() async {
     if (!active) {
       return;
     }
     final List<GraphDropRow>? rows = _preview?.rows;
-    if (_target == null || rows == null || rows.isEmpty || (_payload is GraphChangeDrag && !_menu)) {
+    if (_target == null || rows == null || rows.isEmpty) {
       cancel();
       return;
     }

@@ -720,7 +720,7 @@ class _GraphDragGhostAt extends StatelessWidget {
     final Offset at =
         (overlay is RenderBox && overlay.hasSize ? overlay.globalToLocal(pointer) : pointer) + graphGhostOffset;
     final GraphDropRow? row = drag.highlightedRow;
-    // A change drag runs only a menu row: no command before the menu (its footer names it).
+    // A change drag's menu names the command in its footer, so the ghost shows none.
     final String? command = drag.highlightedTarget == null || payload is GraphChangeDrag ? null : row?.command;
     final String? hint = command != null
         ? null

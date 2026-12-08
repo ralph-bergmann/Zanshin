@@ -395,21 +395,42 @@ void main() {
       });
     });
 
-    test('a change released before the menu opens runs nothing; with the menu open the default row runs', () {
+    for (final (String name, GraphDragPayload payload, DropActions rows, String command)
+        in <(String, GraphDragPayload, DropActions, String)>[
+          ('change', _source, _changeRows(_available), 'jj rebase -s kmnvxoqpzz -o t'),
+          ('bookmark', const GraphBookmarkDrag('b-mark'), _bookmarkRows(_available), 'jj bookmark move b-mark --to t'),
+        ]) {
+      test('a $name released before its target is highlighted runs nothing, also later; from then on its default', () {
+        fakeAsync((async) {
+          drops.hold = true;
+          drag
+            ..start(payload, Offset.zero)
+            ..hover('t');
+          async.elapse(graphDropDebounce);
+          expect(drag.highlightedTarget, isNull);
+          unawaited(drag.drop());
+          expect(drag.payload, isNull);
+          drops.held.single.complete(rows);
+          async.elapse(const Duration(seconds: 1));
+          expect(ran.ran, isEmpty);
+          drag
+            ..start(payload, Offset.zero)
+            ..hover('t');
+          expect(drag.highlightedTarget, 't', reason: 'the late answer was cached');
+          expect(drag.menuOpen, isFalse);
+          unawaited(drag.drop());
+          async.flushMicrotasks();
+          expect(ran.ran.single.$1.command, command);
+        });
+      });
+    }
+
+    test('a change released on the card with the menu open runs the default row', () {
       fakeAsync((async) {
         drag
           ..start(_source, Offset.zero)
           ..hover('t');
-        async.elapse(graphDropDebounce);
-        expect(drag.highlightedTarget, 't');
-        unawaited(drag.drop());
-        async.flushMicrotasks();
-        expect(ran.ran, isEmpty, reason: 'before the menu: cancelled');
-        expect(drag.payload, isNull);
-        drag
-          ..start(_source, Offset.zero)
-          ..hover('t');
-        async.elapse(graphDropMenuDelay);
+        async.elapse(graphDropDebounce + graphDropMenuDelay);
         expect(drag.menuOpen, isTrue);
         unawaited(drag.drop());
         async.flushMicrotasks();
@@ -967,6 +988,45 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       model.dispose();
     });
+
+    for (final (bool alt, String command) in <(bool, String)>[
+      (false, 'jj rebase -s a -o c'),
+      (true, 'jj rebase -r a -o c'),
+    ]) {
+      testWidgets('a card released as soon as its target lights up${alt ? ', ⌥ held,' : ''} runs $command', (
+        tester,
+      ) async {
+        useShellWindow(tester);
+        final source = ScriptedGraphSource(respond: (_) => _opLayout(<String>['a', 'b', 'c'], 'op1'));
+        final actions = _Actions();
+        final model = GraphViewModel()..init(source, actions: actions, drops: _Drops());
+        await tester.pumpWidget(shellHost(GraphView(model: model)));
+        await tester.pumpAndSettle();
+        source.respond = (_) => _opLayout(<String>['b', 'c', 'a'], 'op2');
+        if (alt) {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        }
+        final Offset from = _centre(tester, 'a');
+        final Offset to = _centre(tester, 'c');
+        final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+        await mouse.moveTo(Offset.lerp(from, to, .5)!);
+        await mouse.moveTo(to);
+        await tester.pump(graphDropDebounce);
+        await tester.pump();
+        expect(_dropTarget(tester), 'c');
+        expect(model.drag.menuOpen, isFalse);
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(actions.ran.map((action) => action.command), <String>[command]);
+        expect(_dropTarget(tester), isNull);
+        expect(find.byType(ZsDragGhost), findsNothing);
+        if (alt) {
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        }
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      });
+    }
 
     for (final (String key, String short) in <(String, String)>[(_div, 'vvvvvvvv/1'), (_hid, 'hhhhhhhh/2')]) {
       // b descends from the commit-keyed card, so jj accepts moving it there.
