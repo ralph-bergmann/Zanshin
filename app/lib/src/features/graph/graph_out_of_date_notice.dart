@@ -19,7 +19,7 @@ class GraphOutOfDateNotice extends StatelessWidget {
   /// The watcher's error.
   final String message;
 
-  /// Reads the project and the graph again.
+  /// Reads the project and the graph again and asks the remotes what changed there.
   final VoidCallback? onReload;
 
   /// Whether the reload runs.

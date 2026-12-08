@@ -160,7 +160,7 @@ class SettingsProjectTab extends StatelessWidget {
   }
 }
 
-/// The Check for remote changes row: off, every 5 or every 15 minutes.
+/// The "Check for remote changes automatically" row: off, every 5 or every 15 minutes.
 class _RemotePollRow extends StatelessWidget {
   const _RemotePollRow({required this.vm});
 

@@ -37,7 +37,7 @@ export interface RemotesGroupProps {
   initialForm?: RemoteFormState | null;
   /** cards: start with a refusal or warning under a row */
   initialNotes?: Record<string, { refusal?: RemoteRefusal; warning?: { message: string; hint?: string } }>;
-  /** the group's other rows, after the list: Fetch from · Push to · Fetch automatically */
+  /** the group's other rows, after the list: Fetch from · Push to · Check for remote changes automatically */
   children?: React.ReactNode;
   className?: string;
 }

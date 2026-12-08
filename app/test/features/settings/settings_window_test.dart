@@ -1006,9 +1006,10 @@ void main() {
       expect(emailRow, findsNothing);
     });
 
-    testWidgets('Check for remote changes writes the project entry', (tester) async {
+    testWidgets('Check for remote changes automatically writes the project entry', (tester) async {
       final rig = _Rig(tester);
       await rig.pump(target: SettingsTarget.project);
+      expect(find.text('Check for remote changes automatically'), findsOneWidget);
 
       await tester.tap(find.text('Off'));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));

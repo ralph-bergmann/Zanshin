@@ -1,21 +1,32 @@
 // SPDX-License-Identifier: MIT
 
 // RepoRemoteSync against the REAL worker isolate and cdylib (project-context "Worker / isolate testing"): a colocated
-// repository with a bare `file://` remote. Dry runs plan without the network, so only the test that pushes runs a git
-// child. JJ_CONFIG, GIT_CONFIG_GLOBAL and XDG_CONFIG_HOME are pinned by Makefile.toml's test-flutter.
+// repository with a bare `file://` remote. Dry runs plan without the network, so only the tests that push or ask a
+// remote run a git child. JJ_CONFIG, GIT_CONFIG_GLOBAL and XDG_CONFIG_HOME are pinned by Makefile.toml's test-flutter.
 
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show AsyncValueGetter;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart' show effectiveConfigEntry;
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
+import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsToast;
 
+import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout;
+import '../../helpers/icon_registry.dart';
+import '../../helpers/scripted_graph_source.dart';
+import '../../helpers/shell_host.dart';
 import '../../helpers/test_worker.dart';
 
 void main() {
+  setUpIconRegistry();
+
   late ZanshinWorker worker;
   late Directory temp;
 
@@ -195,6 +206,48 @@ void main() {
     await model.reloadRemotes();
     expect((model.planError?.code, model.command), ('jj.config_error', 'jj git push --remote mirror --remote origin'));
     expect(model.refOn((kind: PushRefKind.bookmark, name: 'main'), 'mirror'), isNotNull);
+  });
+
+  testWidgets('Reload names what changed on the remote that git.fetch names; it downloads and writes nothing', (
+    tester,
+  ) async {
+    final toasts = ShellToasts();
+    addTearDown(toasts.dispose);
+    await tester.runAsync(() async {
+      final (String path, RepoHandle handle, RemoteSync sync) = await repo(remotes: <String>['fork', 'origin']);
+      await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.fetch', 'fork', workspaceRoot: path);
+      // By its path, so that the repository does not learn of them.
+      await git(path, <String>[
+        'push',
+        '${File(path).parent.path}/origin.git',
+        'main:refs/heads/main',
+        'main:refs/heads/dev',
+        'main:refs/tags/v1',
+      ]);
+      List<String> opHeads() => <String>[
+        for (final FileSystemEntity head in Directory('$path/.jj/repo/op_heads/heads').listSync()) head.path,
+      ];
+      final List<String> before = opHeads();
+
+      final graph = GraphViewModel()..init(ScriptedGraphSource(respond: bookmarkLayout));
+      final model = SyncModel(sync: sync, graph: graph, toasts: toasts, pollSetting: () => RemotePollSetting.off);
+      await model.reloadRemotes();
+      await model.reload();
+      expect(model.badge, 2);
+      expect(opHeads(), before);
+      expect(<String>[
+        for (final Bookmark bookmark in await handle.bookmarks(allRemotes: true))
+          if (bookmark.kind case RemoteBookmark(:final remoteName) when remoteName != 'git') remoteName,
+      ], isEmpty);
+      model.dispose();
+      graph.dispose();
+    });
+    await tester.pumpWidget(shellHost(ShellToastView(toasts: toasts)));
+    await tester.pump();
+    expect(
+      tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText(),
+      '2 bookmarks and 1 tag changed on fork',
+    );
   });
 
   test('a repository without a remote reads empty lists', () async {

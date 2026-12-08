@@ -351,6 +351,63 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets(
+      'busy with onStop: the spinner shows, and a click, Space, ↩ and VoiceOver stop instead of pressing; the '
+      'node reads busy under its name alone, also while a reason disables the press',
+      (tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        final node = FocusNode();
+        addTearDown(node.dispose);
+        var presses = 0;
+        var stops = 0;
+        Widget button({required bool busy, VoidCallback? onPressed, String? reason}) => zsHost(
+          ZsIconButton(
+            icon: ZI.fetch,
+            label: 'Stop the fetch',
+            badge: 3,
+            busy: busy,
+            onPressed: onPressed,
+            onStop: () => stops++,
+            disabledReason: reason,
+            focusNode: node,
+            identifier: 'fetch',
+          ),
+          icons: true,
+          overlay: true,
+        );
+        final Finder fetch = find.bySemanticsIdentifier('fetch');
+        for (final (VoidCallback? onPressed, String? reason) in <(VoidCallback?, String?)>[
+          (() => presses++, null),
+          (null, 'Working copy is stale'),
+        ]) {
+          stops = 0;
+          await tester.pumpWidget(button(busy: true, onPressed: onPressed, reason: reason));
+          expect(find.byType(ZsSpinner), findsOneWidget);
+          await tester.tap(find.byType(ZsIconButton));
+          expect(stops, 1, reason: 'the click');
+          node.requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.space);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          expect(stops, 3, reason: 'the keys');
+          tester.semantics.tap(find.semantics.byLabel('Stop the fetch'));
+          expect((stops, presses), (4, 0), reason: 'VoiceOver');
+          expect(
+            tester.getSemantics(fetch),
+            isSemantics(label: 'Stop the fetch', value: 'busy', isButton: true, isEnabled: true, hasTapAction: true),
+          );
+        }
+        await hover(tester, find.byType(ZsIconButton));
+        expect(activeCursor(), SystemMouseCursors.basic, reason: 'a click does something');
+
+        await tester.pumpWidget(button(busy: false, onPressed: () => presses++));
+        await tester.tap(find.byType(ZsIconButton));
+        expect((stops, presses), (4, 1), reason: 'no longer busy: the press');
+        await tester.pumpWidget(const SizedBox());
+        handle.dispose();
+      },
+    );
+
     testWidgets('without its tooltip (the rail) it shows none on hover, and the label stays its name', (tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
       await tester.pumpWidget(

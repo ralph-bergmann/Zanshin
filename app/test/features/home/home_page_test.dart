@@ -1166,7 +1166,7 @@ void main() {
       await settle(tester, () => session.current?.status == ProjectStatus.syncing);
       await go(tester, session, '/r/plain');
       expect(session.current?.path, '/r/zanshin');
-      expect(remotes.log, <String>['fetch', 'cancel fetch']);
+      expect(remotes.log, <String>['changes origin', 'fetch', 'cancel fetch'], reason: 'the opening asks the remote');
       await settle(tester, () => find.byType(ZsToast).evaluate().isNotEmpty);
       expect(tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText(), contains('Cancelled'));
     });

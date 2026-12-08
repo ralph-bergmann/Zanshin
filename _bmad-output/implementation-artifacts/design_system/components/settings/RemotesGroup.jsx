@@ -8,7 +8,7 @@ import { Menu } from "../menus/Menu.jsx";
 import { ConfirmDialog } from "../controls/ConfirmDialog.jsx";
 
 // RemotesGroup — Settings › Project › Remotes (sync #20): the git remotes (jj git remote list), then the group's other rows (children:
-// Fetch from · Push to · Fetch automatically). A row: the name, the fetch URL (mono, one line, ellipsis — the window is resizable), the
+// Fetch from · Push to · Check for remote changes automatically). A row: the name, the fetch URL (mono, one line, ellipsis — the window is resizable), the
 // push URL when it differs. ••• → Rename… · Set URL… · Remove…; "Add remote…" is the list's last row. Rename, Set URL and Add edit IN the
 // row (the Projects window's in-place rename grown to a small form): fields, the exact command, Cancel + the verb; ↩ runs, Esc cancels.
 // Remove asks first (ConfirmDialog, a sheet on the Settings window): git forgets the URLs and jj undo can't bring them back.

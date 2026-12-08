@@ -25,12 +25,15 @@ const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMod
 
 final _hex = RegExp(r'\b[0-9a-f]{12,40}\b');
 
-/// One side of the call cases: its `sync`, how it holds a git run and how a test sees one running, and how it holds a
-/// dry run or a track until its `release`.
+/// One side of the call cases: its `sync`, how it holds a git run and how a test sees one running, how `origin` stops
+/// answering, how long a call that must not answer gets to do so, and how it holds a dry run or a track until its
+/// `release`.
 typedef _CallSubject = ({
   RemoteSync sync,
   Future<void> Function() holdGit,
   Future<void> Function() gitRuns,
+  void Function() breakOrigin,
+  Future<void> Function() wait,
   void Function() holdHandle,
   void Function() release,
 });
@@ -120,6 +123,50 @@ void main() {
       await fetch.cancel();
       await refused;
     },
+    'a check cancelled while git runs refuses with jj.cancelled': (s) async {
+      await s.holdGit();
+      final NetworkOperation<Object?> check = s.sync.remoteChanges('origin');
+      await s.gitRuns();
+      final Future<void> refused = expectLater(check.result, _refuses('jj.cancelled'));
+      await check.cancel();
+      await refused;
+    },
+    "a check that fails refuses with jj.network_error: a wrapper line, then git's own lines": (s) async {
+      s.breakOrigin();
+      Object? refusal;
+      try {
+        await s.sync.remoteChanges('origin').result;
+      } on ZanshinFfiException catch (error) {
+        refusal = error;
+      }
+      expect(refusal, isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.network_error'));
+      final List<String> lines = (refusal! as ZanshinFfiException).context!.split('\n');
+      expect(lines.first, 'External git program failed:');
+      expect(lines.skip(1).first, startsWith('fatal: '));
+      expect(lines.last, isEmpty, reason: "git's last line break stays");
+    },
+    'a fetch sent while a check runs waits for it, also once it is cancelled': (s) async {
+      await s.holdGit();
+      final NetworkOperation<Object?> check = s.sync.remoteChanges('origin');
+      await s.gitRuns();
+      final answered = <String>[];
+      final NetworkOperation<GitFetchResult> fetch = s.sync.fetch();
+      final Future<void> fetched = expectLater(
+        fetch.result.whenComplete(() => answered.add('fetch')),
+        _refuses('jj.cancelled'),
+      );
+      await fetch.cancel();
+      await s.wait();
+      expect(answered, isEmpty, reason: 'the check still runs');
+
+      final Future<void> checked = expectLater(
+        check.result.whenComplete(() => answered.add('check')),
+        _refuses('jj.cancelled'),
+      );
+      await check.cancel();
+      await Future.wait(<Future<void>>[fetched, checked]);
+      expect(answered, <String>['check', 'fetch']);
+    },
     for (final (String what, AsyncValueSetter<RemoteSync> call) in <(String, AsyncValueSetter<RemoteSync>)>[
       ('a dry run', (sync) => sync.push(const PushRequest(dryRun: true)).result),
       ('a track', (sync) => sync.track(<String>['main@origin'])),
@@ -150,8 +197,11 @@ void main() {
         sync: fake,
         holdGit: () async => fake
           ..pushGate = Completer<void>()
-          ..fetchGate = Completer<void>(),
+          ..fetchGate = Completer<void>()
+          ..changesGate = Completer<void>(),
         gitRuns: pumpEventQueue,
+        breakOrigin: () => fake.changesErrors['origin'] = gitRefusal("fatal: '/srv/origin.git' does not exist\n"),
+        wait: pumpEventQueue,
         holdHandle: () => fake.trackGate = fake.dryRunGate = Completer<void>(),
         release: () {
           fake.dryRunGate?.complete();
@@ -204,6 +254,8 @@ void main() {
             await Future<void>.delayed(const Duration(milliseconds: 20));
           }
         },
+        breakOrigin: () => Directory('${temp.path}/origin.git').deleteSync(recursive: true),
+        wait: () => Future<void>.delayed(const Duration(milliseconds: 300)),
         holdHandle: () {},
         release: () {},
       );
@@ -212,6 +264,8 @@ void main() {
     callCases.forEach((name, run) => test(name, () => run(subject)));
   });
 }
+
+Matcher _refuses(String code) => throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', code));
 
 String? _refusal(PushRefusal? r) => r == null ? null : '${r.kind.name}: ${r.message} / ${r.hint}';
 

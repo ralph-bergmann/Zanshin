@@ -26,7 +26,8 @@ void main() {
       find.byWidgetPredicate(
         (w) =>
             w is ZsTooltip &&
-            w.message == 'Reads the project and the graph again; your changes stay as they are.' &&
+            w.message ==
+                'Reads the project and the graph again and asks the remotes what changed there. Downloads nothing.' &&
             w.shortcut == '⌘R',
       ),
       findsOneWidget,

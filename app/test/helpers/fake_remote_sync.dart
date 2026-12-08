@@ -24,6 +24,12 @@ class FakeRemoteSync implements RemoteSync {
   /// What a remote-change poll answers per remote; a remote not listed has none.
   final changes = <String, List<RemoteRefChange>>{};
 
+  /// What a poll of a remote listed here fails with.
+  final changesErrors = <String, Object>{};
+
+  /// What a poll of a remote listed here waits for, in place of [changesGate].
+  final changesGates = <String, Completer<void>>{};
+
   /// The default fetch remotes.
   var fetchRemoteNames = <String>['origin'];
 
@@ -66,9 +72,6 @@ class FakeRemoteSync implements RemoteSync {
   /// How often the remotes were read.
   var remoteReads = 0;
 
-  /// While set, a poll fails with it.
-  Object? changesError;
-
   /// While set, a poll waits for it.
   Completer<void>? changesGate;
 
@@ -88,6 +91,9 @@ class FakeRemoteSync implements RemoteSync {
 
   /// Completes when [_holding] drops to zero.
   Completer<void>? _freed;
+
+  /// The end of the fetch, poll, push or dry run sent last, null once it ended: the worker runs them one at a time.
+  Future<void>? _lastCall;
 
   /// While set, a track fails with it.
   Object? trackError;
@@ -172,9 +178,8 @@ class FakeRemoteSync implements RemoteSync {
     return _operation(
       'changes $remote',
       () async {
-        await changesGate?.future;
-        final Object? error = changesError;
-        if (error != null) {
+        await (changesGates[remote] ?? changesGate)?.future;
+        if (changesErrors[remote] case final Object error) {
           throw error;
         }
         return WarnedList<RemoteRefChange>(changes[remote] ?? const <RemoteRefChange>[], const <ZanshinWarning>[]);
@@ -257,9 +262,36 @@ class FakeRemoteSync implements RemoteSync {
     });
   }
 
-  /// A call logged as [entry] that [run] answers. Its cancel logs `cancel <entry>` and, while the call still runs,
-  /// ends it as the worker does with [cancelled]'s answer (a throw for a fetch or a poll); without [cancelled] the call
-  /// runs on to its answer. After the call ended the cancel changes nothing else. A call that [holdsHandle] keeps
+  /// Puts [call] behind the one sent last and gives that one's end, null when [call] runs at once.
+  Future<void>? _queue(Future<Object?> call) {
+    final Future<void>? turn = _lastCall;
+    late final Future<void> ended;
+    ended = _lastCall = call.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (identical(_lastCall, ended)) {
+        _lastCall = null;
+      }
+    });
+    return turn;
+  }
+
+  /// Ends [call] with [answer], unless a cancel ended it before.
+  Future<void> _answer<T>(Completer<T> call, Future<T> answer) => answer.then(
+    (value) {
+      if (!call.isCompleted) {
+        call.complete(value);
+      }
+    },
+    onError: (Object error, StackTrace stack) {
+      if (!call.isCompleted) {
+        call.completeError(error, stack);
+      }
+    },
+  );
+
+  /// A call logged as [entry] that [run] answers once the calls sent before it have ended. Its cancel logs
+  /// `cancel <entry>` and, while the call still runs, ends it as the worker does with [cancelled]'s answer (a throw for
+  /// a fetch or a poll); a call still waiting for its turn answers that at its turn. Without [cancelled] the call runs
+  /// on to its answer. After the call ended the cancel changes nothing else. A call that [holdsHandle] keeps
   /// [handleFree] pending until it ends.
   NetworkOperation<T> _operation<T>(
     String entry,
@@ -273,20 +305,16 @@ class FakeRemoteSync implements RemoteSync {
     if (holdsHandle) {
       _holdHandle(done.future).ignore();
     }
-    unawaited(
-      run().then(
-        (value) {
-          if (!done.isCompleted) {
-            done.complete(value);
-          }
-        },
-        onError: (Object error, StackTrace stack) {
-          if (!done.isCompleted) {
-            done.completeError(error, stack);
-          }
-        },
-      ),
-    );
+    final Future<void>? turn = _queue(done.future);
+    var waiting = turn != null;
+    var cancelledWaiting = false;
+    Future<T> inTurn() async {
+      await turn;
+      waiting = false;
+      return cancelledWaiting ? cancelled!() : await run();
+    }
+
+    unawaited(_answer(done, waiting ? inTurn() : run()));
     // Not awaited: a progress stream nobody listens to never finishes closing.
     final Future<T> result = done.future.whenComplete(() => unawaited(controller.close()));
     return NetworkOperation<T>(
@@ -294,7 +322,9 @@ class FakeRemoteSync implements RemoteSync {
       progress: controller.stream,
       cancel: () async {
         log.add('cancel $entry');
-        if (cancelled != null && !cancelTooLate && !done.isCompleted) {
+        if (cancelled != null && waiting) {
+          cancelledWaiting = true;
+        } else if (cancelled != null && !cancelTooLate && !done.isCompleted) {
           try {
             done.complete(cancelled());
           } on Object catch (error, stack) {
@@ -305,6 +335,10 @@ class FakeRemoteSync implements RemoteSync {
     );
   }
 }
+
+/// The refusal of a poll whose git failed with [stderr], as the bridge words it.
+ZanshinFfiException gitRefusal(String stderr) =>
+    ZanshinFfiException('jj.network_error', 'External git program failed:\n$stderr');
 
 /// A fetch result changing [bookmarks] on [remotes].
 GitFetchResult fetchResult({

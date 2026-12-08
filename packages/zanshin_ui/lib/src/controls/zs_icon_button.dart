@@ -8,6 +8,7 @@ import '../design/zs_colors.dart';
 import '../design/zs_metrics.dart';
 import '../design/zs_motion.dart';
 import '../icons/zanshin_icon.dart';
+import '../zs_strings.dart';
 import 'zs_badge.dart';
 import 'zs_button.dart';
 import 'zs_control.dart';
@@ -38,6 +39,7 @@ class ZsIconButton extends StatelessWidget implements ZsControl {
     this.badge,
     this.badgeTone = ZsBadgeTone.accent,
     this.busy = false,
+    this.onStop,
     this.disabledReason,
     this.focusNode,
     this.statesController,
@@ -50,8 +52,12 @@ class ZsIconButton extends StatelessWidget implements ZsControl {
   final String icon;
 
   /// Whether the action runs: a spinner takes the icon's place, presses are ignored and the cursor shows `progress`
-  /// (as [ZsButton.busy]).
+  /// (as [ZsButton.busy]). With [onStop] a press stops the action instead.
   final bool busy;
+
+  /// What a press runs while [busy], whatever [onPressed] and [disabledReason] say: it stops the action. The caller's
+  /// [label] then names the stop, so the [badge]'s count does not join it. Null for an action nothing stops.
+  final VoidCallback? onStop;
 
   /// The name, also the tooltip.
   final String label;
@@ -108,19 +114,23 @@ class ZsIconButton extends StatelessWidget implements ZsControl {
         const EdgeInsets.only(top: 4, right: 4),
       ),
     };
+    final VoidCallback? stop = busy ? onStop : null;
+    final VoidCallback? onActivate = stop ?? onPressed;
     final Widget button = ZsControlCore(
       identifier: identifier,
       focusNode: focusNode,
       statesController: statesController,
-      onActivate: onPressed,
-      enabled: onPressed != null,
-      disabledReason: disabledReason,
-      busy: busy,
+      onActivate: onActivate,
+      enabled: onActivate != null,
+      disabledReason: stop == null ? disabledReason : null,
+      // The core's busy ignores every press.
+      busy: busy && stop == null,
       selected: active,
       semantics: SemanticsProperties(
         button: true,
         // A dot (`true`) has no count to read.
-        label: _hasBadge && badge is! bool ? '$label, $badge' : label,
+        label: stop == null && _hasBadge && badge is! bool ? '$label, $badge' : label,
+        value: stop == null ? null : zsStrings(context).busyValue,
         toggled: active ? true : null,
       ),
       ring: size == ZsIconButtonSize.lg ? ZsRingPlacement.inside : ZsRingPlacement.outside,

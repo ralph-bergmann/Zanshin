@@ -22,7 +22,8 @@ void expectToastLinesPainted(WidgetTester tester) {
     final List<TextBox> boxes = paragraph.getBoxesForSelection(
       TextSelection(baseOffset: start, extentOffset: start + line.length),
     );
-    expect(boxes, isNotEmpty, reason: line);
+    // An empty line paints nothing.
+    expect(boxes, line.isEmpty ? isEmpty : isNotEmpty, reason: line);
     for (final box in boxes) {
       final Rect painted = box.toRect().shift(origin);
       expect(pill.expandToInclude(painted), pill, reason: line);

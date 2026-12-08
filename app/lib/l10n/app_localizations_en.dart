@@ -442,7 +442,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openConfigFile => 'Open config file';
 
   @override
-  String get graphReloadTooltip => 'Reads the project and the graph again; your changes stay as they are.';
+  String get graphReloadTooltip =>
+      'Reads the project and the graph again and asks the remotes what changed there. Downloads nothing.';
 
   @override
   String get graphRetry => 'Retry';
@@ -3498,7 +3499,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsNoRemotes => 'No remotes';
 
   @override
-  String get settingsRemotePoll => 'Check for remote changes';
+  String get settingsRemotePoll => 'Check for remote changes automatically';
 
   @override
   String get settingsRemotePollOff => 'Off';
@@ -3885,6 +3886,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get syncClickToStop => 'Click to stop.';
+
+  @override
+  String get syncFetchStop => 'Stop the fetch';
+
+  @override
+  String get syncFetchStopped => 'Fetch stopped';
+
+  @override
   String syncPushTooltip(String remotes) {
     return 'Choose what to push to $remotes';
   }
@@ -3900,6 +3910,59 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remotesUnreadable => 'The remotes could not be read';
+
+  @override
+  String get syncReloadWaiting => 'Asking the remotes what changed there. Click to stop.';
+
+  @override
+  String get syncReloadStop => 'Stop checking the remotes';
+
+  @override
+  String get syncReloadStopped => 'Stopped checking the remotes';
+
+  @override
+  String syncReloadBookmarksChanged(int count, String remote) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count bookmarks',
+      one: '1 bookmark',
+    );
+    return '$_temp0 changed on $remote';
+  }
+
+  @override
+  String syncReloadTagsChanged(int count, String remote) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tags',
+      one: '1 tag',
+    );
+    return '$_temp0 changed on $remote';
+  }
+
+  @override
+  String syncReloadBookmarksAndTagsChanged(int bookmarks, int tags, String remote) {
+    String _temp0 = intl.Intl.pluralLogic(
+      bookmarks,
+      locale: localeName,
+      other: '$bookmarks bookmarks',
+      one: '1 bookmark',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      tags,
+      locale: localeName,
+      other: '$tags tags',
+      one: '1 tag',
+    );
+    return '$_temp0 and $_temp1 changed on $remote';
+  }
+
+  @override
+  String syncReloadCheckFailed(String remote, String reason) {
+    return 'Could not check $remote: $reason';
+  }
 
   @override
   String get syncReloadUpToDate => 'Up to date';

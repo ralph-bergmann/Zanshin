@@ -331,8 +331,8 @@ mixin _$ProjectEntry {
 @JsonKey(includeToJson: false) List<String> get collapsedStacks;/// What the graph shows, as the search's JSON text (Story 10.21), or null for the default search.
  String? get graphView;/// The graph search's recent go-tos and filters, newest first, each as its JSON text (Story 10.21).
  List<String> get recentSearches;/// Read only to move them into the state file (Story 10.37): the inspector's Viewed marks before 10.37.
-@JsonKey(includeToJson: false) List<String> get viewedFiles;/// Settings › Project's "Check for remote changes" (Story 11.7; 11.8's poll reads it); every 15 minutes by
-/// default, and for a value this version does not know.
+@JsonKey(includeToJson: false) List<String> get viewedFiles;/// Settings › Project's "Check for remote changes automatically"; every 15 minutes by default, and for a value this
+/// version does not know.
 @JsonKey(unknownEnumValue: RemotePollSetting.fifteenMinutes) RemotePollSetting get remotePoll;
 /// Create a copy of ProjectEntry
 /// with the given fields replaced by the non-null parameter values.
@@ -606,8 +606,8 @@ class _ProjectEntry implements ProjectEntry {
   return EqualUnmodifiableListView(_viewedFiles);
 }
 
-/// Settings › Project's "Check for remote changes" (Story 11.7; 11.8's poll reads it); every 15 minutes by
-/// default, and for a value this version does not know.
+/// Settings › Project's "Check for remote changes automatically"; every 15 minutes by default, and for a value this
+/// version does not know.
 @override@JsonKey(unknownEnumValue: RemotePollSetting.fifteenMinutes) final  RemotePollSetting remotePoll;
 
 /// Create a copy of ProjectEntry

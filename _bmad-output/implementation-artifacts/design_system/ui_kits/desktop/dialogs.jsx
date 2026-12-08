@@ -285,7 +285,7 @@ function ZKSettings({ tab, setTab, page, setPage, imm, setImm, trunk, setTrunk, 
             <RemotesGroup remotes={remotes} onRun={(op) => zkRunRemote(remotes, setRemotes, op)}>
               <SettingsRow label="Fetch from" configKey="git.fetch"><Select label="Fetch from" value={p.fetch} onChange={(v) => setp("fetch", v)} options={opts(p.fetch)}/></SettingsRow>
               <SettingsRow label="Push to" configKey="git.push"><Select label="Push to" value={p.push} onChange={(v) => setp("push", v)} options={opts(p.push)}/></SettingsRow>
-              <SettingsRow label="Fetch automatically"><Segmented variant="inset" label="Fetch automatically" value={p.auto} onChange={(v) => setp("auto", v)} options={[{ value: "off", label: "Off" }, { value: "5", label: "5 min" }, { value: "15", label: "15 min" }]}/></SettingsRow>
+              <SettingsRow label="Check for remote changes automatically"><Segmented variant="inset" label="Check for remote changes automatically" value={p.auto} onChange={(v) => setp("auto", v)} options={[{ value: "off", label: "Off" }, { value: "5", label: "5 min" }, { value: "15", label: "15 min" }]}/></SettingsRow>
             </RemotesGroup>
             <SettingsGroup title="History">
               <SettingsRow label="Trunk" configKey={'revset-aliases."trunk()"'}><Select label="Trunk" value={trunk} onChange={setTrunk} options={["main", "develop", "release/1.5.x@origin"]}/></SettingsRow>

@@ -24,10 +24,10 @@ import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 import '../catalogue_view_model.dart';
 import '../graph/fake_graph_source.dart';
 
-/// The "Sync" folder (Story 11.8): the top bar's sync island in its states, and the Push sheet (DS
-/// components/push/PushDialog) over demo dry-run plans — the preselection with a skipped ref and a tag, two remotes,
-/// the change row with its inline Allow, a push that failed in part, and a plan refused with jj's hints or with a
-/// diagram of jj's.
+/// The "Sync" folder: the top bar's sync island in its states, the warning of a Reload that one remote refused, and the
+/// Push sheet (DS components/push/PushDialog) over demo dry-run plans — the preselection with a skipped ref and a tag,
+/// two remotes, the change row with its inline Allow, a push that failed in part, and a plan refused with jj's hints or
+/// with a diagram of jj's.
 final syncFolder = WidgetbookFolder(
   name: 'Sync',
   children: <WidgetbookNode>[
@@ -37,6 +37,10 @@ final syncFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: 'States',
           builder: (context) => _IslandStates(viewModelFactory: catalogueViewModelFactory(_IslandStatesModel.new)),
+        ),
+        WidgetbookUseCase(
+          name: 'Reload warning',
+          builder: (context) => _ReloadWarning(viewModelFactory: catalogueViewModelFactory(_IslandStatesModel.new)),
         ),
       ],
     ),
@@ -260,6 +264,7 @@ class _DemoSync implements RemoteSync {
   _DemoSync({
     this.names = const <String>['origin'],
     this.unreadable = false,
+    this.waits = false,
     this.done = false,
     this.gitSwitcher = false,
     this.refusal,
@@ -268,6 +273,9 @@ class _DemoSync implements RemoteSync {
   });
 
   final List<String> names;
+
+  /// No remote answers, as behind a login dialog, until the check is stopped.
+  final bool waits;
 
   /// jj refuses to read the remotes.
   final bool unreadable;
@@ -294,7 +302,7 @@ class _DemoSync implements RemoteSync {
   Future<void> rename(String oldName, String newName) async {}
 
   @override
-  Future<List<String>> fetchRemotes() async => _defaults();
+  Future<List<String>> fetchRemotes() async => names.contains('upstream') ? _read(names) : _defaults();
 
   @override
   Future<List<String>> pushRemotes() async => _defaults();
@@ -309,41 +317,51 @@ class _DemoSync implements RemoteSync {
   );
 
   @override
-  NetworkOperation<GitFetchResult> fetch() => NetworkOperation<GitFetchResult>(
-    result: Completer<GitFetchResult>().future,
-    progress: const Stream<ProgressEvent>.empty(),
-    cancel: () async {},
-  );
+  NetworkOperation<GitFetchResult> fetch() => _untilStopped();
 
+  /// `upstream` refuses the login.
   @override
-  NetworkOperation<WarnedList<RemoteRefChange>> remoteChanges(String remote) => _now(
-    WarnedList<RemoteRefChange>(const <RemoteRefChange>[
-      RemoteRefChange(
-        kind: RemoteRefKind.bookmark,
-        name: 'main',
-        change: RemoteRefChangeKind.moved,
-        oldCommitIds: <String>['a'],
-        newCommitId: 'b',
-      ),
-      RemoteRefChange(
-        kind: RemoteRefKind.bookmark,
-        name: 'feature-x',
-        change: RemoteRefChangeKind.created,
-        oldCommitIds: <String>[],
-        newCommitId: 'c',
-      ),
-    ], const <ZanshinWarning>[]),
-  );
+  NetworkOperation<WarnedList<RemoteRefChange>> remoteChanges(String remote) {
+    if (waits) {
+      return _untilStopped();
+    }
+    if (remote == 'upstream') {
+      return _refused(
+        const ZanshinFfiException(
+          'jj.network_error',
+          'External git program failed:\n'
+              'git@example.com: Permission denied (publickey).\n'
+              'fatal: Could not read from remote repository.\n\n'
+              'Please make sure you have the correct access rights\n'
+              'and the repository exists.\n', // l10n-ignore: git's text
+        ),
+      );
+    }
+    return _now(
+      WarnedList<RemoteRefChange>(const <RemoteRefChange>[
+        RemoteRefChange(
+          kind: RemoteRefKind.bookmark,
+          name: 'main',
+          change: RemoteRefChangeKind.moved,
+          oldCommitIds: <String>['a'],
+          newCommitId: 'b',
+        ),
+        RemoteRefChange(
+          kind: RemoteRefKind.bookmark,
+          name: 'feature-x',
+          change: RemoteRefChangeKind.created,
+          oldCommitIds: <String>[],
+          newCommitId: 'c',
+        ),
+      ], const <ZanshinWarning>[]),
+    );
+  }
 
   @override
   NetworkOperation<GitPushResult> push(PushRequest request) {
     final List<String> remotes = request.remotes ?? const <String>['origin'];
     if (refusal case final ZanshinFfiException error) {
-      return NetworkOperation<GitPushResult>(
-        result: Future<GitPushResult>.error(error),
-        progress: const Stream<ProgressEvent>.empty(),
-        cancel: () async {},
-      );
+      return _refused(error);
     }
     if (gitSwitcher) {
       return _now(gitSwitcherPlan(request, tracked: _tracked));
@@ -391,6 +409,26 @@ class _DemoSync implements RemoteSync {
     progress: const Stream<ProgressEvent>.empty(),
     cancel: () async {},
   );
+
+  NetworkOperation<T> _refused<T>(ZanshinFfiException error) => NetworkOperation<T>(
+    result: Future<T>.error(error),
+    progress: const Stream<ProgressEvent>.empty(),
+    cancel: () async {},
+  );
+
+  /// A call that runs until it is cancelled.
+  NetworkOperation<T> _untilStopped<T>() {
+    final call = Completer<T>();
+    return NetworkOperation<T>(
+      result: call.future,
+      progress: const Stream<ProgressEvent>.empty(),
+      cancel: () async {
+        if (!call.isCompleted) {
+          call.completeError(const ZanshinFfiException('jj.cancelled', 'Cancelled')); // l10n-ignore: jj's text
+        }
+      },
+    );
+  }
 
   /// The demo plan of [request]'s mode for each of [remotes], with the sign plan when sign-on-push skips commits.
   GitPushResult _plan(PushRequest request, List<String> remotes) => _result(<String, List<PushRef>>{
@@ -538,8 +576,8 @@ class _OpenedToasts extends StatelessWidget {
   );
 }
 
-/// The island in its states: idle, with the poll's badge, fetching, without a remote, without a default remote, with
-/// remotes jj refuses to read, stale.
+/// The island in its states: idle, with the poll's badge, a Reload that waits for the remotes (a click stops it),
+/// fetching (a click stops it), without a remote, without a default remote, with remotes jj refuses to read, stale.
 class _IslandStates extends StatelessWidget {
   const _IslandStates({required this.viewModelFactory});
 
@@ -556,14 +594,37 @@ class _IslandStates extends StatelessWidget {
           for (final SyncModel sync in <SyncModel>[
             model.idle,
             model.badge,
+            model.waiting,
             model.fetching,
             model.none,
             model.noDefault,
             model.unreadable,
             model.stale,
           ])
-            SyncIsland(onReload: () {}, sync: sync),
+            SyncIsland(onReload: () => unawaited(sync.reload()), sync: sync),
           const SyncIsland(onReload: null),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The toast of a Reload: what changed on one remote, and git's lines for the one that refused the login.
+class _ReloadWarning extends StatelessWidget {
+  const _ReloadWarning({required this.viewModelFactory});
+
+  final ViewModelFactory<_IslandStatesModel> viewModelFactory;
+
+  @override
+  Widget build(BuildContext context) => viewModelFactory(
+    // After the remotes are read, so that they do not count as changed.
+    init: (model) => unawaited(model.refused.reloadRemotes().then((_) => model.refused.reload())),
+    builder: (context, model, _) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        children: <Widget>[
+          SyncIsland(onReload: () => unawaited(model.refused.reload()), sync: model.refused),
+          Expanded(child: ShellToastView(toasts: model.toasts)),
         ],
       ),
     ),
@@ -572,20 +633,25 @@ class _IslandStates extends StatelessWidget {
 
 /// The island demo's sync models, each over its own graph, sharing their toasts.
 class _IslandStatesModel extends ChangeNotifier {
-  final _toasts = ShellToasts();
+  final toasts = ShellToasts();
   final _graphs = <GraphViewModel>[];
   final _models = <SyncModel>[];
 
   late final SyncModel idle = _model();
-  late final SyncModel badge = _model()..poll();
+  late final SyncModel badge = _model(poll: RemotePollSetting.fiveMinutes);
+  late final SyncModel waiting = _model(waits: true);
+  late final SyncModel refused = _model(names: const <String>['origin', 'upstream']);
   late final SyncModel fetching = _model();
   late final SyncModel none = _model(names: const <String>[]);
   late final SyncModel noDefault = _model(names: const <String>['fork', 'mirror']);
   late final SyncModel unreadable = _model(unreadable: true);
   late final SyncModel stale = _model(stale: true);
 
-  // After the remotes are read.
-  void start() => unawaited(fetching.reloadRemotes().then((_) => fetching.fetch()));
+  void start() {
+    // After the remotes are read.
+    unawaited(fetching.reloadRemotes().then((_) => fetching.fetch()));
+    unawaited(waiting.reload());
+  }
 
   @override
   void dispose() {
@@ -595,25 +661,25 @@ class _IslandStatesModel extends ChangeNotifier {
     for (final GraphViewModel graph in _graphs) {
       graph.dispose();
     }
-    _toasts.dispose();
+    toasts.dispose();
     super.dispose();
   }
 
+  /// A model whose [poll] is Off unless given: a check at the opening would put the badge on it.
   SyncModel _model({
     bool stale = false,
     bool unreadable = false,
+    bool waits = false,
     List<String> names = const <String>['origin'],
+    RemotePollSetting poll = RemotePollSetting.off,
   }) {
-    final graph = GraphViewModel();
-    if (stale) {
-      graph.init(FakeGraphSource((_) => _emptyLayout(), staleCause: 'stale'));
-    }
+    final graph = GraphViewModel()..init(FakeGraphSource((_) => _emptyLayout(), staleCause: stale ? 'stale' : null));
     _graphs.add(graph);
     final model = SyncModel(
-      sync: _DemoSync(names: names, unreadable: unreadable),
+      sync: _DemoSync(names: names, unreadable: unreadable, waits: waits),
       graph: graph,
-      toasts: _toasts,
-      pollSetting: () => RemotePollSetting.fiveMinutes,
+      toasts: toasts,
+      pollSetting: () => poll,
     );
     _models.add(model);
     return model;

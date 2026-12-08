@@ -22,7 +22,7 @@ export function StaleNotice({ command, onUpdate, onCopy, watcher, onReload, busy
           <span className="zs-stale-sep" aria-hidden="true">·</span>
           <span className="zs-stale-d">live updates missed a change</span>
         </span>
-        <Button size="md" icon="reload" busy={busy} title="Reads the project and the graph again; your changes stay as they are. ⌘R" onClick={onReload}>Reload</Button>
+        <Button size="md" icon="reload" busy={busy} title="Reads the project and the graph again and asks the remotes what changed there. Downloads nothing. ⌘R" onClick={onReload}>Reload</Button>
       </div>
     );
   }

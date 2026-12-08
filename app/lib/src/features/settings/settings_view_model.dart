@@ -196,7 +196,7 @@ class SettingsViewModel extends ChangeNotifier {
   /// Settings › General's preferences.
   AppSettings get preferences => store.value;
 
-  /// The open project's "Check for remote changes".
+  /// The open project's "Check for remote changes automatically".
   RemotePollSetting get remotePoll => session.current?.remotePoll ?? RemotePollSetting.fifteenMinutes;
 
   /// Starts reading and follows the open project.
@@ -473,7 +473,7 @@ class SettingsViewModel extends ChangeNotifier {
   /// `WindowAppearanceSync`.
   void setThemeMode(ThemeMode mode) => updatePreferences((s) => s.copyWith.appearance(themeMode: mode));
 
-  /// Sets the open project's "Check for remote changes".
+  /// Sets the open project's "Check for remote changes automatically".
   void setRemotePoll(RemotePollSetting poll) {
     if (root case final String path) {
       unawaited(session.registry.setRemotePoll(path, poll));

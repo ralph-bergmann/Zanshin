@@ -78,8 +78,8 @@ abstract class ProjectEntry with _$ProjectEntry {
     /// Read only to move them into the state file (Story 10.37): the inspector's Viewed marks before 10.37.
     @JsonKey(includeToJson: false) @Default(<String>[]) List<String> viewedFiles,
 
-    /// Settings › Project's "Check for remote changes" (Story 11.7; 11.8's poll reads it); every 15 minutes by
-    /// default, and for a value this version does not know.
+    /// Settings › Project's "Check for remote changes automatically"; every 15 minutes by default, and for a value this
+    /// version does not know.
     @JsonKey(unknownEnumValue: RemotePollSetting.fifteenMinutes)
     @Default(RemotePollSetting.fifteenMinutes)
     RemotePollSetting remotePoll,

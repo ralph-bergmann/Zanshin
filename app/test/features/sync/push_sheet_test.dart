@@ -2082,7 +2082,7 @@ void main() {
     final ZsIconButton fetchWhileFetching = button('sync-fetch');
     expect(fetchWhileFetching.busy, isTrue);
     final ZsTooltip tipWhileFetching = tip('sync-fetch');
-    expect(tipWhileFetching.message, 'Fetching… 40%');
+    expect(tipWhileFetching.message, 'Fetching… 40%\nClick to stop.');
     rig.sync.fetchGate!.complete();
     await fetch;
     await tester.pump();

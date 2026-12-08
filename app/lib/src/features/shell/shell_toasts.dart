@@ -244,7 +244,7 @@ class ShellMessage {
 ///
 /// Results carrying jj's warnings (fetched, pushed) have no kind, so a later one never removes an earlier one's.
 enum ShellToastKind {
-  /// Reading the repository after an operation failed.
+  /// Reload could not read the project or its remotes, or could not check a remote for changes.
   syncReloadReadFailed,
 
   /// A fetch failed.

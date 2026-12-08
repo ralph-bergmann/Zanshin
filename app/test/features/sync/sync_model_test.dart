@@ -127,7 +127,7 @@ void main() {
     _rigTest('runs once with the default remotes; busy and syncing until the result; then the toast', (
       tester,
     ) async {
-      final rig = _Rig();
+      final rig = _Rig(setting: RemotePollSetting.off);
       await tester.pump();
       expect(rig.model.canFetch, isTrue);
       rig.sync
@@ -549,19 +549,15 @@ void main() {
   group('poll', () {
     _rigTest('ticks at the interval: remoteChanges per fetch remote, never a mutating call; the badge counts '
         'bookmarks, not tags', (tester) async {
-      final rig = _Rig(
-        configure: (sync) => sync
-          ..fetchRemoteNames = <String>['origin', 'upstream']
-          ..changes['origin'] = <RemoteRefChange>[
-            _change('main'),
-            _change('x'),
-            _change('v1', kind: RemoteRefKind.tag),
-          ],
-      );
+      final rig = _Rig(configure: (sync) => sync.fetchRemoteNames = <String>['origin', 'upstream']);
       await tester.pump();
-      // The recorder's list: each read below sees the calls made so far.
-      final List<String> log = rig.sync.log;
-      expect(log, isEmpty);
+      // After the check at the opening. The recorder's list: each read below sees the calls made so far.
+      final List<String> log = rig.sync.log..clear();
+      rig.sync.changes['origin'] = <RemoteRefChange>[
+        _change('main'),
+        _change('x'),
+        _change('v1', kind: RemoteRefKind.tag),
+      ];
 
       await tester.pump(const Duration(minutes: 5));
       await tester.pump();
@@ -590,16 +586,26 @@ void main() {
       expect(on.model.remoteChanges, isEmpty);
     });
 
-    _rigTest('a poll that began before a fetch drops its result; the badge stays clear', (tester) async {
-      final rig = _Rig(configure: (sync) => sync.changes['origin'] = <RemoteRefChange>[_change('main')]);
+    _rigTest('a poll that began before a fetch drops its result and asks no further remote; the badge stays clear', (
+      tester,
+    ) async {
+      final rig = _Rig(
+        configure: (sync) => sync
+          ..fetchRemoteNames = <String>['origin', 'upstream']
+          ..changes['origin'] = <RemoteRefChange>[_change('main')],
+      );
       await tester.pump();
-      rig.sync.changesGate = Completer<void>();
+      rig.sync
+        ..log.clear()
+        ..changesGate = Completer<void>();
       final Future<void> poll = rig.model.poll();
       await tester.pump();
-      await rig.model.fetch();
+      final Future<void> fetch = rig.model.fetch();
       rig.sync.changesGate!.complete();
       await poll;
+      await fetch;
       expect(rig.model.badge, isNull);
+      expect(rig.sync.log, <String>['changes origin', 'fetch']);
     });
 
     _rigTest('a closed handle: the fetch, the poll and the remote reads end with no toast', (tester) async {
@@ -614,7 +620,7 @@ void main() {
       expect(rig.toasts.current, isNull);
       expect(rig.model.canFetch, isTrue, reason: 'no longer busy');
 
-      rig.sync.changesError = RepoHandleClosedError();
+      rig.sync.changesErrors['origin'] = RepoHandleClosedError();
       await rig.model.poll();
       expect(rig.model.badge, 1, reason: 'the findings stay');
 
@@ -632,18 +638,22 @@ void main() {
       await tester.pump();
       expect(rig.model.badge, 1);
 
-      rig.sync.changesError = const ZanshinFfiException('jj.network_error', 'offline');
+      rig.sync.changesErrors['origin'] = const ZanshinFfiException('jj.network_error', 'offline');
       await tester.pump(const Duration(minutes: 5));
       await tester.pump();
       expect(rig.toasts.current, isNull);
       final int? badgeAfterFailedTick = rig.model.badge;
       expect(badgeAfterFailedTick, 1);
 
-      rig.sync.changesError = null;
+      rig.sync.changesErrors.clear();
       changes['origin'] = <RemoteRefChange>[];
       await tester.pump(const Duration(minutes: 5));
       await tester.pump();
-      expect(rig.sync.log.where((call) => call == 'changes origin'), hasLength(3));
+      expect(
+        rig.sync.log.where((call) => call == 'changes origin'),
+        hasLength(4),
+        reason: 'at the opening and three ticks',
+      );
       final int? badgeAfterNextTick = rig.model.badge;
       expect(badgeAfterNextTick, isNull);
     });
@@ -678,7 +688,9 @@ void main() {
     _rigTest('a tick while one runs is skipped', (tester) async {
       final rig = _Rig();
       await tester.pump();
-      rig.sync.changesGate = Completer<void>();
+      rig.sync
+        ..log.clear()
+        ..changesGate = Completer<void>();
       unawaited(rig.model.poll());
       await tester.pump();
       await rig.model.poll();
@@ -706,8 +718,9 @@ void main() {
 
     _rigTest('a changed interval reschedules', (tester) async {
       final rig = _Rig(setting: RemotePollSetting.fifteenMinutes);
-      // The recorder's list: each read below sees the calls made so far.
-      final List<String> log = rig.sync.log;
+      await tester.pump();
+      // After the check at the opening. The recorder's list: each read below sees the calls made so far.
+      final List<String> log = rig.sync.log..clear();
       await tester.pump(const Duration(minutes: 5));
       expect(log, isEmpty);
       rig.setting.value = RemotePollSetting.fiveMinutes;
@@ -1377,7 +1390,7 @@ void main() {
 
   group('dispose (the project closed or switched)', () {
     _rigTest('cancels a running fetch; it ends without a toast', (tester) async {
-      final rig = _Rig();
+      final rig = _Rig(setting: RemotePollSetting.off);
       await tester.pump();
       rig.sync.fetchGate = Completer<void>();
       final ValueGetter<bool> fetched = _ended(rig.model.fetch());
@@ -1480,7 +1493,9 @@ void main() {
     _rigTest('cancels a running poll', (tester) async {
       final rig = _Rig();
       await tester.pump();
-      rig.sync.changesGate = Completer<void>();
+      rig.sync
+        ..log.clear()
+        ..changesGate = Completer<void>();
       final ValueGetter<bool> polled = _ended(rig.model.poll());
       await tester.pump();
 
@@ -1492,7 +1507,7 @@ void main() {
 
     _rigTest('cancels a running pushNow', (tester) async {
       const request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
-      final rig = _Rig();
+      final rig = _Rig(setting: RemotePollSetting.off);
       await tester.pump();
       rig.sync.pushGate = Completer<void>();
       final Future<bool> pushed = rig.model.pushNow(request);
@@ -1508,7 +1523,7 @@ void main() {
     });
 
     _rigTest('a call that already ended is not cancelled', (tester) async {
-      final rig = _Rig();
+      final rig = _Rig(setting: RemotePollSetting.off);
       await tester.pump();
       await rig.model.fetch();
 
@@ -1581,6 +1596,7 @@ void main() {
       final rig = _Rig(refresh: () => Completer<bool>().future);
       await tester.pump();
       rig.sync
+        ..log.clear()
         ..fetchGate = Completer<void>()
         ..changesGate = Completer<void>();
       final ValueGetter<bool> fetched = _ended(rig.model.fetch());

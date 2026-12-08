@@ -8,14 +8,15 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import 'sync_model.dart';
 
-/// The top bar's ACTION sync island (Story 10.12, Story 11.8; DS ui_kits/desktop/chrome.jsx:101-104): Reload, then
-/// Fetch and Push as the 11.11 icon buttons at the bar size.
+/// The top bar's ACTION sync island (DS ui_kits/desktop/chrome.jsx:101-104): Reload, then Fetch and Push as icon buttons
+/// at the bar size.
 ///
-/// - **Reload** (⌘R): an icon button; [onReload] reads the project, the graph and the remotes again; busy while
-///   [SyncModel.reloading]; null disables it.
-/// - **Fetch** has no shortcut; its tooltip says what a fetch from the default remotes does over `jj git fetch`, one line
-///   per remote naming the bookmarks the poll found changed, or "Fetching… N%" while it runs (busy). The badge counts
-///   them.
+/// - **Reload** (⌘R): [onReload] reads the project and the graph again and asks the remotes what changed there; busy
+///   while [SyncModel.reloading]; null disables it. While it waits for the remotes a press stops that, and its name and
+///   tooltip say so; ⌘R does not stop it, so the tooltip leaves ⌘R out.
+/// - **Fetch** has no shortcut; its tooltip says what a fetch from the default remotes does over `jj git fetch`, then one
+///   line per remote naming the bookmarks found changed there, which the badge counts. While it runs (busy) a press stops
+///   it: its name says so, and the tooltip under "Fetching… N%".
 /// - **Push…** opens the Push sheet; its tooltip names the default push remotes over `jj git push`.
 /// - A tooltip with no remote to name leaves the name out.
 /// - Both are disabled without [sync], while the working copy is stale ("Working copy is stale", before any other
@@ -41,7 +42,7 @@ class SyncIsland extends StatelessWidget {
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                _ReloadButton(onReload: onReload, busy: false),
+                _ReloadButton(onReload: onReload),
                 ZsIconButton(icon: ZI.fetch, label: strings.menuFetch, identifier: 'sync-fetch'),
                 ZsIconButton(icon: ZI.push, label: strings.menuPush, identifier: 'sync-push'),
               ],
@@ -51,7 +52,11 @@ class SyncIsland extends StatelessWidget {
               builder: (context, _) => Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  _ReloadButton(onReload: onReload, busy: sync.reloading),
+                  _ReloadButton(
+                    onReload: onReload,
+                    busy: sync.reloading,
+                    onStop: sync.waitsForRemotes ? sync.stopReload : null,
+                  ),
                   _FetchButton(sync: sync),
                   _PushButton(sync: sync),
                 ],
@@ -61,24 +66,27 @@ class SyncIsland extends StatelessWidget {
   }
 }
 
-/// Reload (Story 10.51): an icon button, busy while the reads run.
+/// Reload, busy while it runs; [onStop] while it waits for the remotes.
 class _ReloadButton extends StatelessWidget {
-  const _ReloadButton({required this.onReload, required this.busy});
+  const _ReloadButton({required this.onReload, this.busy = false, this.onStop});
 
   final VoidCallback? onReload;
   final bool busy;
+  final VoidCallback? onStop;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
+    final waits = onStop != null;
     return ZsTooltip(
-      message: strings.graphReloadTooltip,
-      shortcut: '⌘R',
+      message: waits ? strings.syncReloadWaiting : strings.graphReloadTooltip,
+      shortcut: waits ? null : '⌘R',
       child: ZsIconButton(
         icon: ZI.reload,
-        label: strings.menuReload,
+        label: waits ? strings.syncReloadStop : strings.menuReload,
         tooltip: false,
         busy: busy,
+        onStop: onStop,
         onPressed: onReload,
         identifier: 'graph.reload',
       ),
@@ -95,7 +103,7 @@ String? _disabledReason(AppLocalizations strings, SyncModel sync, MissingRemote?
         MissingRemote.unreadable => strings.remotesUnreadable,
       };
 
-/// Fetch, with its progress and the bookmarks the poll found changed.
+/// Fetch, with its progress and the bookmarks found changed on the remotes.
 class _FetchButton extends StatelessWidget {
   const _FetchButton({required this.sync});
 
@@ -106,26 +114,27 @@ class _FetchButton extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     final double? progress = sync.fetchProgress;
     final List<String> fetchRemotes = sync.fetchRemotes;
-    final String message;
-    if (sync.fetching) {
-      message = progress == null ? strings.syncFetching : strings.syncFetchingPercent((progress * 100).round());
-    } else {
-      message = <String>[
+    final lines = <String>[
+      if (sync.fetching) ...<String>[
+        if (progress == null) strings.syncFetching else strings.syncFetchingPercent((progress * 100).round()),
+        strings.syncClickToStop,
+      ] else ...<String>[
         if (fetchRemotes.isEmpty) strings.syncFetchTooltipNoName else strings.syncFetchTooltip(fetchRemotes.join(', ')),
         for (final MapEntry<String, List<String>> entry in sync.remoteChanges.entries)
           strings.syncFetchChanged(entry.value.join(', '), entry.key),
-      ].join('\n');
-    }
+      ],
+    ];
     return ZsTooltip(
-      message: message,
+      message: lines.join('\n'),
       cmd: 'jj git fetch', // l10n-ignore: jj command
       child: ZsIconButton(
         icon: ZI.fetch,
-        label: strings.menuFetch,
+        label: sync.fetching ? strings.syncFetchStop : strings.menuFetch,
         tooltip: false,
         badge: sync.badge,
         busy: sync.fetching,
-        onPressed: sync.canFetch || sync.fetching ? () => unawaited(sync.fetch()) : null,
+        onStop: sync.stopFetch,
+        onPressed: sync.canFetch ? () => unawaited(sync.fetch()) : null,
         disabledReason: _disabledReason(strings, sync, sync.fetchMissing),
         identifier: 'sync-fetch',
       ),

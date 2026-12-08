@@ -708,6 +708,8 @@ void main() {
     testWidgets('the app turning active polls once; with the poll Off it does not', (tester) async {
       final remotes = FakeRemoteSync();
       await mount(tester, remotes);
+      // After the check at the opening.
+      remotes.log.clear();
       tester.binding
         ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
         ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);

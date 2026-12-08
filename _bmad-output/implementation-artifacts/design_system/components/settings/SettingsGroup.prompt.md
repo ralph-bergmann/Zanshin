@@ -3,7 +3,7 @@ Caps-headed box of setting rows — the building block of the Settings window (G
 ~~~jsx
 <SettingsGroup title="Remotes">
   <SettingsRow label="Fetch from" configKey="git.fetch"><Select value="origin" options={["origin", "upstream"]}/></SettingsRow>
-  <SettingsRow label="Fetch automatically"><Segmented variant="inset" value="15" options={[{ value: "off", label: "Off" }, { value: "5", label: "5 min" }, { value: "15", label: "15 min" }]}/></SettingsRow>
+  <SettingsRow label="Check for remote changes automatically"><Segmented variant="inset" value="15" options={[{ value: "off", label: "Off" }, { value: "5", label: "5 min" }, { value: "15", label: "15 min" }]}/></SettingsRow>
 </SettingsGroup>
 ~~~
 

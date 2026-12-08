@@ -32,11 +32,11 @@ abstract interface class GraphMenuSync implements Listenable {
   /// Opens the Push sheet; nothing pushes before its Push.
   void openPush();
 
-  /// Reads the remotes again (View › Reload, a Settings remote verb).
+  /// Reads the remotes again (a Settings remote verb).
   Future<void> reloadRemotes();
 
-  /// View › Reload (Story 10.51): reads the project, the graph and the remotes again, then says what changed; nothing
-  /// while a reload runs.
+  /// View › Reload: reads the project and the graph again and asks the remotes what changed there, then says what it
+  /// found; downloads nothing. Nothing while a reload runs, also while that one waits for the remotes.
   Future<void> reload();
 }
 

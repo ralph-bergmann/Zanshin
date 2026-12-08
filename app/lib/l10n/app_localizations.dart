@@ -802,10 +802,10 @@ abstract class AppLocalizations {
   /// **'Open config file'**
   String get openConfigFile;
 
-  /// Tooltip of the top bar's Reload button (the View menu's Reload), shown beside its shortcut ⌘R.
+  /// Tooltip of the top bar's Reload button and of Reload in the out-of-date notice (the View menu's Reload), shown beside its shortcut ⌘R.
   ///
   /// In en, this message translates to:
-  /// **'Reads the project and the graph again; your changes stay as they are.'**
+  /// **'Reads the project and the graph again and asks the remotes what changed there. Downloads nothing.'**
   String get graphReloadTooltip;
 
   /// Button that loads the graph again.
@@ -5104,25 +5104,25 @@ abstract class AppLocalizations {
   /// **'No remotes'**
   String get settingsNoRemotes;
 
-  /// Settings › Project › Remotes row: how often the project checks its remotes.
+  /// Settings › Project › Remotes row: how often the project checks its remotes in the background. Reload checks them whatever it says.
   ///
   /// In en, this message translates to:
-  /// **'Check for remote changes'**
+  /// **'Check for remote changes automatically'**
   String get settingsRemotePoll;
 
-  /// Check for remote changes: never.
+  /// Check for remote changes automatically: never.
   ///
   /// In en, this message translates to:
   /// **'Off'**
   String get settingsRemotePollOff;
 
-  /// Check for remote changes: every 5 minutes.
+  /// Check for remote changes automatically: every 5 minutes.
   ///
   /// In en, this message translates to:
   /// **'5 min'**
   String get settingsRemotePoll5;
 
-  /// Check for remote changes: every 15 minutes.
+  /// Check for remote changes automatically: every 15 minutes.
   ///
   /// In en, this message translates to:
   /// **'15 min'**
@@ -5764,6 +5764,24 @@ abstract class AppLocalizations {
   /// **'Fetching… {percent}%'**
   String syncFetchingPercent(int percent);
 
+  /// Second line of the Fetch button's tooltip while a fetch runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Click to stop.'**
+  String get syncClickToStop;
+
+  /// VoiceOver name of the Fetch button while a fetch runs: a press stops it.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop the fetch'**
+  String get syncFetchStop;
+
+  /// Toast after the user stopped a fetch.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch stopped'**
+  String get syncFetchStopped;
+
   /// Push button tooltip above the jj command; remotes are the default push remotes.
   ///
   /// In en, this message translates to:
@@ -5794,25 +5812,67 @@ abstract class AppLocalizations {
   /// **'The remotes could not be read'**
   String get remotesUnreadable;
 
-  /// Toast after Reload when the graph's operation and the remotes did not change.
+  /// Tooltip of the top bar's Reload button while Reload waits for the remotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Asking the remotes what changed there. Click to stop.'**
+  String get syncReloadWaiting;
+
+  /// VoiceOver name of the Reload button while Reload waits for the remotes: a press stops it.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop checking the remotes'**
+  String get syncReloadStop;
+
+  /// Part of the toast after Reload when the check of the remotes was stopped; what was found before stands before it.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped checking the remotes'**
+  String get syncReloadStopped;
+
+  /// Part of the toast after Reload, per remote: how many of its bookmarks differ from what was fetched last.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 bookmark} other{{count} bookmarks}} changed on {remote}'**
+  String syncReloadBookmarksChanged(int count, String remote);
+
+  /// Part of the toast after Reload, per remote: how many of its tags differ from what was fetched last.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 tag} other{{count} tags}} changed on {remote}'**
+  String syncReloadTagsChanged(int count, String remote);
+
+  /// Part of the toast after Reload, per remote: how many of its bookmarks and tags differ from what was fetched last.
+  ///
+  /// In en, this message translates to:
+  /// **'{bookmarks, plural, =1{1 bookmark} other{{bookmarks} bookmarks}} and {tags, plural, =1{1 tag} other{{tags} tags}} changed on {remote}'**
+  String syncReloadBookmarksAndTagsChanged(int bookmarks, int tags, String remote);
+
+  /// Part of the warning toast after Reload, per remote that did not answer or refused; reason is git's text, verbatim, perhaps of several lines.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check {remote}: {reason}'**
+  String syncReloadCheckFailed(String remote, String reason);
+
+  /// Toast after Reload when the graph's operation and the list of remotes did not change and every asked remote answered without a change.
   ///
   /// In en, this message translates to:
   /// **'Up to date'**
   String get syncReloadUpToDate;
 
-  /// Toast after Reload when the graph moved to a new operation and the remotes did not change.
+  /// Toast after Reload, or its first part, when the graph moved to a new operation and the list of remotes did not change.
   ///
   /// In en, this message translates to:
   /// **'The graph is at a new operation'**
   String get syncReloadNewOperation;
 
-  /// Toast after Reload when the remotes (names or default fetch/push remotes) changed and the graph's operation did not.
+  /// Toast after Reload, or its first part, when the list of remotes (names or default fetch/push remotes) changed and the graph's operation did not.
   ///
   /// In en, this message translates to:
   /// **'The remotes changed'**
   String get syncReloadRemotesChanged;
 
-  /// Toast after Reload when both the graph's operation and the remotes changed.
+  /// Toast after Reload, or its first part, when both the graph's operation and the list of remotes changed.
   ///
   /// In en, this message translates to:
   /// **'The graph is at a new operation and the remotes changed'**
