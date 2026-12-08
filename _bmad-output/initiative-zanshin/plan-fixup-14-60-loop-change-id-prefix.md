@@ -23,6 +23,8 @@ deferred:
     location: >-
       packages/zanshin_core/test/worker/change_id_look_test.dart:129
     severity: low
+    resolved: >-
+      2026-12-08 — handed on: a note on Story 14.22 (Ralph).
 ---
 
 <intent-contract>

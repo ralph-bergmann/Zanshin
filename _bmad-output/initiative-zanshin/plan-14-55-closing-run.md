@@ -27,6 +27,8 @@ deferred:
     location: >-
       app/lib/src/features/settings/settings_view_model.dart:291
     severity: medium
+    resolved: >-
+      2026-12-08 — handed on: Story 14.63 (Ralph).
   - summary: >-
       The graph's error card for a broken `revsets.log` names neither the setting nor its file and offers no
       "Open config file".
@@ -37,6 +39,8 @@ deferred:
     location: >-
       crates/zanshin-jj/src/graph.rs:276
     severity: medium
+    resolved: >-
+      2026-12-08 — handed on: Story 14.63 (Ralph).
   - summary: >-
       A stored search that fails on the first load leaves the canvas blank, without a message, until the user opens the
       search field.
@@ -46,6 +50,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_view_model.dart:1381
     severity: medium
+    resolved: >-
+      2026-12-08 — handed on: Story 14.63 (Ralph).
 ---
 
 <intent-contract>

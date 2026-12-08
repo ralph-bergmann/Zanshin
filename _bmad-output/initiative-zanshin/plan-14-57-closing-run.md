@@ -26,6 +26,8 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/zs_toast.dart:200
     severity: medium
+    resolved: >-
+      2026-12-08 — handed on: Story 14.64 (Ralph).
   - summary: >-
       The failure note of the Bookmarks and Tags panels reads jj's whole diagram to VoiceOver, with its drawing characters.
     evidence: |-
@@ -35,6 +37,8 @@ deferred:
     location: >-
       app/lib/src/features/bookmarks/list_rail_item.dart:374
     severity: medium
+    resolved: >-
+      2026-12-08 — handed on: Story 14.64 (Ralph).
   - summary: >-
       The test "revsetMembers maps each commit's refs, change id with prefix and /n, and root flag" fails in about one of
       16 runs, so it can turn the gate red by chance.
@@ -45,6 +49,8 @@ deferred:
     location: >-
       app/test/features/settings/repo_settings_reads_test.dart:35
     severity: medium
+    resolved: >-
+      2026-12-08 — fixed (plan-fixup-14-60-loop-change-id-prefix, commit 52e8ca33).
   - summary: >-
       The test "the operation view names each commit as it was at the shown operation, not as a later one left it" fails
       by chance too, so it can turn the gate red.
@@ -55,6 +61,8 @@ deferred:
     location: >-
       app/test/features/graph/graph_actions_test.dart:326
     severity: medium
+    resolved: >-
+      2026-12-08 — fixed (plan-fixup-14-60-loop-change-id-prefix, commit 52e8ca33).
   - summary: >-
       The tooltip of Absorb in the inspector's Squash menu shows jj's raw diagram when the alias `mutable()` does not parse.
     evidence: |-
@@ -64,6 +72,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart:4870
     severity: low
+    resolved: >-
+      2026-12-08 — handed on: Story 14.64 (Ralph).
 ---
 
 <intent-contract>

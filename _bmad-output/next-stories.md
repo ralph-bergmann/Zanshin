@@ -104,6 +104,12 @@ Stories und in den Notes des Epics.
   Tausendertrennzeichen, zu breite Zeilen im UI-Kit.
 - [x] **14.60** Tab geht in jeder Insel in der sichtbaren Reihenfolge: Ziehkanten nach dem Inhalt, die Pille „Working
   copy“ nicht mittendrin, geänderte Timeline-Zeilen an ihrem Platz. Erst nachstellen. Am besten vor 14.27.
+- [ ] **14.62** Öffnet ein Projekt wegen einer ungültigen jj-Config nicht, führt die Meldung mit einem Knopf zur Datei.
+  Erst nachstellen.
+- [ ] **14.63** Ein kaputtes Revset zeigt sich dort, wo es steht: Settings lehnt es ab, die Fehlerkarte zu `revsets.log`
+  nennt die Datei, eine gespeicherte Suche lässt den Graph nicht leer. Den ersten und dritten Punkt erst nachstellen.
+- [ ] **14.64** Toasts, die Hinweise in Bookmarks und Tags und der Absorb-Tooltip nennen jjs Grund in Worten statt als
+  Diagramm.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im

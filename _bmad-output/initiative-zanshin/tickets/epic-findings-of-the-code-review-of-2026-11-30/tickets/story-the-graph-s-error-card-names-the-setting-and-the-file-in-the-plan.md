@@ -37,6 +37,8 @@ deferred:
     location: >-
       crates/zanshin-ffi/src/repo.rs:130
     severity: medium
+    resolved: >-
+      2026-12-08 — handed on: Story 14.62 (Ralph).
   - summary: >-
       With no search, a `revsets.log` that names a missing revision leaves the graph without a visible error until the
       user opens the search field.
