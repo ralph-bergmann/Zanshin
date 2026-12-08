@@ -3,7 +3,7 @@ title: "The title-bar buttons act on an accessibility press; the graph's error c
 type: bugfix
 ticket: '57'
 created: '2026-12-07'
-status: built
+status: done
 baseline_revision: '038ed2435c3fa8a1b8439db47d50f9dbc2a32315'
 route: full
 route_source: auto

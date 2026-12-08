@@ -3,7 +3,7 @@ title: "The graph's error card names the setting and the file in the remaining c
 type: bugfix
 ticket: '55'
 created: '2026-12-07'
-status: built
+status: done
 baseline_revision: 2ed7c09f98de74bd5104e6e1fcc38e34902df1ce
 route: full
 route_source: auto

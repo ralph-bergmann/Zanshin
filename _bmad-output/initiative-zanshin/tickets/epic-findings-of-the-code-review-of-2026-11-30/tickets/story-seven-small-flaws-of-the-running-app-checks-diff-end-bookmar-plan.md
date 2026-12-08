@@ -3,7 +3,7 @@ title: 'Seven small flaws of the running-app checks: diff end, bookmark chip, fl
 type: bugfix
 ticket: '61'
 created: '2026-12-07'
-status: built
+status: done
 baseline_revision: '15befeb077b88c66b6d8f37e44a1d5ad2e408e12'
 route: full
 route_source: auto

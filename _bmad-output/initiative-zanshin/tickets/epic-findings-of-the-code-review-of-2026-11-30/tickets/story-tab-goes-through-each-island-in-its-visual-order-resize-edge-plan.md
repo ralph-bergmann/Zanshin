@@ -3,7 +3,7 @@ title: 'Tab goes through each island in its visual order'
 type: bugfix
 ticket: '60'
 created: '2026-12-08'
-status: built
+status: done
 baseline_revision: 'b675f1b97301fd26895d077c170efcefc0beea9e'
 route: full
 route_source: auto

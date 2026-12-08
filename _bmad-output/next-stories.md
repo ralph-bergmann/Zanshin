@@ -94,15 +94,15 @@ Stories und in den Notes des Epics.
 - [x] **14.53** Eine Change-ID sieht überall gleich aus: eindeutiger Anfang fett und `/n`, wenn sie divergent oder
   versteckt ist. Ein gemeinsamer Baustein statt rund eines Dutzends eigener.
 - [x] **14.54** Jeder Toast geht von allein; eine Glocke unten links behält alle Meldungen. Braucht 14.51 und 14.53.
-- [ ] **14.55** Die Fehlerkarte im Graph nennt auch in den restlichen Fällen Einstellung und Datei: ungültiges TOML,
+- [x] **14.55** Die Fehlerkarte im Graph nennt auch in den restlichen Fällen Einstellung und Datei: ungültiges TOML,
   fehlende Namen unter `immutable_heads()`, Fehler beim Auswerten. Die letzten beiden erst reproduzieren.
-- [ ] **14.57** Die Ampelknöpfe reagieren auch auf Bedienungshilfen wie VoiceOver. Die Fehlerkarte im Graph liest sich
+- [x] **14.57** Die Ampelknöpfe reagieren auch auf Bedienungshilfen wie VoiceOver. Die Fehlerkarte im Graph liest sich
   gut vor, und jjs Markierung steht unter der richtigen Stelle. In der Glockenliste bricht „Happened 3 times“ nicht um.
   Ein Toast, der geht, behält seine Knöpfe, bis er weg ist.
-- [ ] **14.61** Sieben kleine Mängel aus den App-Checks: letzte Diff-Zeile unter dem Scrollbalken, ✓ am lokalen
+- [x] **14.61** Sieben kleine Mängel aus den App-Checks: letzte Diff-Zeile unter dem Scrollbalken, ✓ am lokalen
   Bookmark, Flyout beim Projektwechsel, Markierung in langen Menüs, Pille über dem Flyout, Zähler ohne
   Tausendertrennzeichen, zu breite Zeilen im UI-Kit.
-- [ ] **14.60** Tab geht in jeder Insel in der sichtbaren Reihenfolge: Ziehkanten nach dem Inhalt, die Pille „Working
+- [x] **14.60** Tab geht in jeder Insel in der sichtbaren Reihenfolge: Ziehkanten nach dem Inhalt, die Pille „Working
   copy“ nicht mittendrin, geänderte Timeline-Zeilen an ihrem Platz. Erst nachstellen. Am besten vor 14.27.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
@@ -120,7 +120,7 @@ Stories und in den Notes des Epics.
   Executable-Bit, fehlende Verben). Braucht 14.1 und 14.2.
 - [ ] **14.58** Ein Test findet jedes Bedienelement ohne VoiceOver-Namen. Zeilen in Bookmarks, Tags und Projects
   verlieren ihr zweites, namenloses Element.
-- [ ] **14.59** Ein direktes `flutter test` schreibt nicht mehr in die echte jj-Config. Am besten vor dem nächsten
+- [x] **14.59** Ein direktes `flutter test` schreibt nicht mehr in die echte jj-Config. Am besten vor dem nächsten
   großen Loop, weil jeder Lauf dort Ordner hinterlässt.
 
 ### Block 5: Umbauten ohne Verhaltensänderung

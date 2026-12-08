@@ -3,7 +3,7 @@ title: "A Dart test run never writes into the developer's jj config [test]"
 type: chore
 ticket: '59'
 created: '2026-12-07'
-status: built
+status: done
 baseline_revision: '9120b39344cb4bc5f531af511a0cb78f97bea362'
 route: full
 route_source: auto
