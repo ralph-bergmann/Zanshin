@@ -29,6 +29,9 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet_model.dart:297
     severity: medium
+    resolved: >-
+      2026-12-08 — fixed (plan-14-65-closing-run, commit 31e14e82): a busy Push window takes the new default once it is
+      ready, and a push without `--remote` first checks that jj's default is the one shown.
 ---
 
 <intent-contract>
