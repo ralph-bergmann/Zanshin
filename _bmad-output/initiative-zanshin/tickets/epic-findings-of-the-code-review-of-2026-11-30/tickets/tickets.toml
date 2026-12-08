@@ -1985,5 +1985,5 @@ covers = ["R18"]
 after = [67]
 hitl = false
 risk = "medium"
-notes = ["Decided (Ralph, 2026-12-08): make a ticket of its own for Push; Reload and Fetch are in Story 14.67."]
+notes = ["Decided (Ralph, 2026-12-08): make a ticket of its own for Push; Reload and Fetch are in Story 14.67.", "While a check of the remotes waits at a login dialog, a push or a dry run of the Push window waits behind it, and every later read and change of that project waits behind that one, until the dialog is answered or the check is stopped — deferred by Story 14.67: the worker queues network calls per handle (_NetworkScheduler, packages/zanshin_core/lib/src/worker/zanshin_worker.dart); a Push window opened during a check in the background says only that it loads. Read in the code, not tried."]
 refine = true

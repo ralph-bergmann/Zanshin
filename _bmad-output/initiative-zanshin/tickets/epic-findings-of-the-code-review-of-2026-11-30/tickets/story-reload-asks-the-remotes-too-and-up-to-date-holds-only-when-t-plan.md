@@ -29,6 +29,8 @@ deferred:
     location: >-
       packages/zanshin_core/lib/src/worker/zanshin_worker.dart:5524
     severity: medium
+    resolved: >-
+      2026-12-08 — handed on: noted on Story 14.68, which settles how a push is stopped.
 ---
 
 <intent-contract>
