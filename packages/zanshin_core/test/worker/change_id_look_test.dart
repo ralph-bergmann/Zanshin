@@ -124,9 +124,15 @@ void main() {
 
     test('a divergent parent', () async {
       await handle.newChange([divergent.last]);
+      // The new change's random id can make the parent's unique prefix longer.
+      await readLooks();
       final Change child = (await handle.show(revset: '@')).single.change;
       expect(child.parentCommitIds, [divergent.last]);
-      expect((child.parentPrefixLens.single, child.parentOffsets.single), (2, 1));
+      expect(
+        (child.parentPrefixLens.single, child.parentOffsets.single),
+        (looks[divergent.last]!.$1, 1),
+        reason: 'beside the new change ${child.id}',
+      );
     });
 
     test('a remote bookmark whose commit was rewritten since, and the push that moves it', () async {
