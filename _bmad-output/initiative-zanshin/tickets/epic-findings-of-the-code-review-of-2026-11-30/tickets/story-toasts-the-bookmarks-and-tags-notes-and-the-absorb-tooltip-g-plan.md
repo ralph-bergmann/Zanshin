@@ -3,7 +3,7 @@ title: "Toasts, the Bookmarks and Tags notes and the Absorb tooltip give jj's re
 type: bugfix
 ticket: 64
 created: '2026-12-08'
-status: built
+status: done
 baseline_revision: '042b9c9d1ca16d2e9732f4879187a5321e2b9d6d'
 route: full
 route_source: auto

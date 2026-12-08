@@ -3,7 +3,7 @@ title: 'Reload asks the remotes too, and "Up to date" holds only when they answe
 type: feature
 ticket: 67
 created: '2026-12-08'
-status: built
+status: done
 baseline_revision: 'e2b065373b4da09c89b82f82e0fd88828921f14e'
 route: full
 route_source: auto

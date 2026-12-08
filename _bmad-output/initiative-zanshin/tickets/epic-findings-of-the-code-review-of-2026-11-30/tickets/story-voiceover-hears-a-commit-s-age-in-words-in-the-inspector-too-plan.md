@@ -3,7 +3,7 @@ title: "VoiceOver hears a commit's age in words in the inspector too, and the in
 type: bugfix
 ticket: '66'
 created: '2026-12-08'
-status: built
+status: done
 baseline_revision: '529fdcdff250533b5b37b32fd20420323a77f380'
 route: 'oneshot'
 route_source: 'auto'

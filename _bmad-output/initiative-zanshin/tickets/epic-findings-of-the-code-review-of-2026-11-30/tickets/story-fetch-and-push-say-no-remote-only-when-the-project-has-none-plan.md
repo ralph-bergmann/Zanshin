@@ -3,7 +3,7 @@ title: 'Fetch and Push say "No remote" only when the project has none, and their
 type: bugfix
 ticket: '65'
 created: '2026-12-08'
-status: built
+status: done
 baseline_revision: '514b8985111bc1c9e8bde04d6fa840e2ef32c999'
 route: full
 route_source: auto

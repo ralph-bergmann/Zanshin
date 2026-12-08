@@ -3,7 +3,7 @@ title: 'A project that does not open because of its jj config leads to the file'
 type: bugfix
 ticket: '62'
 created: '2026-12-08'
-status: built
+status: done
 baseline_revision: cabb26a17709ce8d38d944c53b5d5956496996a3
 route: full
 route_source: auto

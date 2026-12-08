@@ -104,17 +104,17 @@ Stories und in den Notes des Epics.
   Tausendertrennzeichen, zu breite Zeilen im UI-Kit.
 - [x] **14.60** Tab geht in jeder Insel in der sichtbaren Reihenfolge: Ziehkanten nach dem Inhalt, die Pille „Working
   copy“ nicht mittendrin, geänderte Timeline-Zeilen an ihrem Platz. Erst nachstellen. Am besten vor 14.27.
-- [ ] **14.62** Öffnet ein Projekt wegen einer ungültigen jj-Config nicht, führt die Meldung mit einem Knopf zur Datei.
+- [x] **14.62** Öffnet ein Projekt wegen einer ungültigen jj-Config nicht, führt die Meldung mit einem Knopf zur Datei.
   Erst nachstellen.
-- [ ] **14.63** Ein kaputtes Revset zeigt sich dort, wo es steht: Settings lehnt es ab, die Fehlerkarte zu `revsets.log`
+- [x] **14.63** Ein kaputtes Revset zeigt sich dort, wo es steht: Settings lehnt es ab, die Fehlerkarte zu `revsets.log`
   nennt die Datei, eine gespeicherte Suche lässt den Graph nicht leer. Den ersten und dritten Punkt erst nachstellen.
-- [ ] **14.64** Toasts, die Hinweise in Bookmarks und Tags und der Absorb-Tooltip nennen jjs Grund in Worten statt als
+- [x] **14.64** Toasts, die Hinweise in Bookmarks und Tags und der Absorb-Tooltip nennen jjs Grund in Worten statt als
   Diagramm.
-- [ ] **14.65** Fetch und Push sagen nur dann „No remote“, wenn das Projekt keins hat, nicht bei einer kaputten jj-Config.
+- [x] **14.65** Fetch und Push sagen nur dann „No remote“, wenn das Projekt keins hat, nicht bei einer kaputten jj-Config.
   Ihre Tooltips lassen den Namen des Remotes nie leer.
-- [ ] **14.66** VoiceOver bekommt das Alter eines Commits auch im Inspector in Worten. Die Inspector-Tests lassen keine
+- [x] **14.66** VoiceOver bekommt das Alter eines Commits auch im Inspector in Worten. Die Inspector-Tests lassen keine
   Temp-Ordner zurück; das erst nachstellen.
-- [ ] **14.67** Reload fragt auch die Remotes, ohne etwas herunterzuladen. „Up to date“ kommt nur, wenn sie geantwortet
+- [x] **14.67** Reload fragt auch die Remotes, ohne etwas herunterzuladen. „Up to date“ kommt nur, wenn sie geantwortet
   haben, sonst nennt Reload den Grund. Die Prüfung läuft auch beim Öffnen eines Projekts. Ein zweiter Klick bricht
   Reload und Fetch ab. Am Ende ein Check mit gesperrtem 1Password (Ralph).
 - [ ] **14.68** Ein laufender Push lässt sich abbrechen. Die Meldung sagt, dass der Server einen Teil schon haben kann.

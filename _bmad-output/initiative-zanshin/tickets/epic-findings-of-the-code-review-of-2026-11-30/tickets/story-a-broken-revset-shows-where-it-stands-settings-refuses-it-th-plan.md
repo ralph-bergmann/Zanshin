@@ -3,7 +3,7 @@ title: 'A broken revset shows where it stands: Settings refuses it, the card for
 type: bugfix
 ticket: '63'
 created: '2026-12-08'
-status: built
+status: done
 baseline_revision: 'f1b3b0509cc363445bb49107c19c6383dfa28e2b'
 route: 'full'
 route_source: 'auto'
