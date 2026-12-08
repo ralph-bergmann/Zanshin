@@ -1935,3 +1935,29 @@ hitl = false
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-08): make one ticket for these places."]
 refine = true
+
+[[entry]]
+id = 65
+type = "story"
+title = "Fetch and Push say \"No remote\" only when the project has none, and their tooltips never leave the remote's name empty [fix] [UI]"
+description = "\n*(Added 2026-12-08, Ralph — found in the running app after the loop 14.59–14.60.)*\n\n**Motivation.** Two flaws of the Fetch and Push buttons when their list of remotes is empty:\n- **A wrong reason.** While a broken jj config keeps the graph from loading, Fetch and Push are disabled with \"No remote\", although the project has `origin`. jj refuses the reads of the remotes too, and `SyncModel` (`app/lib/src/features/sync/sync_model.dart`) then keeps empty lists. `_disabledReason` (`app/lib/src/features/sync/sync_island.dart`) takes an empty list for a project without a remote. The model already knows that a read failed (`_remotesFailed`), but only Reload uses it. Seen in the running app's semantics tree.\n- **An empty name.** The tooltip texts then read \"Downloads new commits and bookmarks from ; your own changes stay as they are.\" and \"Choose what to push to \". Seen in the semantics tree, not as a visible tooltip. By the code, a project without a remote gets the same texts.\n\n**Scope.**\n1. When the remotes could not be read, Fetch and Push stay disabled, and their reason does not claim that there is no remote.\n2. A project without a remote still says \"No remote\".\n3. With an empty list of remotes, no tooltip text of Fetch or Push has a gap where the name belongs. This includes a project that has a remote but no default remote to fetch from or push to.\n4. Check the other places that show an empty list of remotes as \"none\", such as \"No remotes\" in Settings › Project. The same fault there is fixed too.\n\n**For the refine.** The words of the reason when the remotes could not be read. What the tooltips say without a remote's name.\n\n**Witnesses.**\n- A widget test: the reads of the remotes fail, and the reason of Fetch and of Push is not \"No remote\". Seen failing before the change.\n- A widget test: with no remote, the tooltip texts of Fetch and Push have no empty name. Seen failing before the change.\n- A widget test: once the reads work again, both buttons are enabled and name the remote.\n\n**Non-goals.** Fetch or Push while jj refuses the config: the jj CLI refuses them too. The graph's error card (Stories 14.55 and 14.63).\n\n**Related:** 14.52, 14.55, 14.62, 14.63.\n"
+verify = "With a broken jj config, Fetch and Push of a project with a remote do not say \"No remote\", and no tooltip of the two has a gap where the remote's name belongs."
+covers = ["R18"]
+after = []
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-08): make a ticket for this finding."]
+refine = true
+
+[[entry]]
+id = 66
+type = "story"
+title = "VoiceOver hears a commit's age in words in the inspector too, and the inspector's tests leave no temp folder behind [fix] [test]"
+description = "\n*(Added 2026-12-08, Ralph — found in the running app and in the clean-up after the loop 14.59–14.60.)*\n\n**Motivation.** Two small, separate findings:\n- **The age.** The inspector's line under the description gives VoiceOver \"Test User · 5m · parent\". The graph card says \"5 minutes ago\" (`_spokenRelativeDate` in `app/lib/src/features/graph/graph_card.dart`). The inspector (`app/lib/src/features/graph/graph_inspector.dart`) uses the short text of `graphRelativeDate` for the eye and for VoiceOver. Read from the running app's semantics tree, not heard.\n- **The temp folders.** Test runs leave `zanshin_inspector…` folders in the system's temp folder. `app/test/features/graph/graph_inspector_test.dart` creates them, its `tearDown` deletes them, and `settleSettingsWrites` is meant to finish the writes before that. A late write of the settings may create the folder again; this is a guess, not checked.\n\n**Scope.**\n1. The inspector's line gives VoiceOver the age in the same words as the graph card. Its look stays.\n2. Check the other places that show the short age: the peek, the stack card and its popover, and the search suggestions. Where VoiceOver gets the short text, it gets the words too.\n3. Reproduce the left-over folders first and find their cause. If they do not reproduce, record that with the reason and change nothing.\n4. A run of the inspector's tests leaves no `zanshin_inspector…` folder behind. Other tests with the same cause are fixed too.\n\n**Witnesses.**\n- A widget test per changed place that reads the semantics label: the words are there, the short age is not. Seen failing before the change.\n- For the folders: the number of `zanshin_inspector…` folders before and after a run of the test file, without and with the change.\n\n**Non-goals.** The short age on screen. The raw jj diagrams for VoiceOver (Story 14.64). Controls without a VoiceOver name (Story 14.58).\n\n**Related:** 14.58, 14.59, 14.64.\n"
+verify = "VoiceOver gets a commit's age in words wherever the app shows the short one, and a run of the inspector's tests leaves no temp folder behind."
+covers = ["R5", "R22"]
+after = []
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-08): make one small ticket for these two."]
+refine = true

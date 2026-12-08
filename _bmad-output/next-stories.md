@@ -110,6 +110,10 @@ Stories und in den Notes des Epics.
   nennt die Datei, eine gespeicherte Suche lässt den Graph nicht leer. Den ersten und dritten Punkt erst nachstellen.
 - [ ] **14.64** Toasts, die Hinweise in Bookmarks und Tags und der Absorb-Tooltip nennen jjs Grund in Worten statt als
   Diagramm.
+- [ ] **14.65** Fetch und Push sagen nur dann „No remote“, wenn das Projekt keins hat, nicht bei einer kaputten jj-Config.
+  Ihre Tooltips lassen den Namen des Remotes nie leer.
+- [ ] **14.66** VoiceOver bekommt das Alter eines Commits auch im Inspector in Worten. Die Inspector-Tests lassen keine
+  Temp-Ordner zurück; das erst nachstellen.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
