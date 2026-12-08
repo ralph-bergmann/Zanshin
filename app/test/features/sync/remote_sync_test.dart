@@ -111,21 +111,31 @@ void main() {
     ]) {
       await expectLater(read(), throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.config_error')));
     }
+    expect(
+      effectiveConfigEntry(await worker.configList(name: 'git.fetch', workspaceRoot: path))?.value,
+      '"fork"',
+      reason: 'Settings still shows the configured remote',
+    );
 
     file.writeAsStringSync(sound);
     expect(await reads(sync), answers);
   });
 
-  test('a git.fetch of a wrong type refuses only the default fetch remotes', () async {
-    final (String path, _, RemoteSync sync) = await repo();
-    await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.fetch', '1', workspaceRoot: path);
-    await expectLater(
-      sync.fetchRemotes(),
-      throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.config_error')),
-    );
-    expect(await sync.pushRemotes(), <String>['origin']);
-    expect(await sync.remoteNames(), <String>['origin']);
-  });
+  for (final key in <String>['git.fetch', 'git.push']) {
+    test('a $key of a wrong type refuses only its default remotes; as a TOML string it names the remote', () async {
+      final (String path, _, RemoteSync sync) = await repo(remotes: <String>['1', 'origin']);
+      final (AsyncValueGetter<List<String>> own, AsyncValueGetter<List<String>> other) = key == 'git.fetch'
+          ? (sync.fetchRemotes, sync.pushRemotes)
+          : (sync.pushRemotes, sync.fetchRemotes);
+      await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), key, '1', workspaceRoot: path);
+      await expectLater(own(), throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.config_error')));
+      expect(await other(), <String>['origin']);
+      expect(await sync.remoteNames(), <String>['1', 'origin']);
+
+      await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), key, '"1"', workspaceRoot: path);
+      expect(await own(), <String>['1']);
+    });
+  }
 
   test('two remotes without an origin have names and no default; a written git.fetch is the default at once', () async {
     final (String path, _, RemoteSync sync) = await repo(remotes: <String>['fork', 'mirror']);

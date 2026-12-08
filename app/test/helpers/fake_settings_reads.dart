@@ -61,6 +61,12 @@ class FakeSettingsReads implements SettingsRepoReads {
   /// While set, only the default fetch remotes fail with it, as jj does for a `git.fetch` of a wrong type.
   Object? fetchDefaultError;
 
+  /// While set, only the default push remotes fail with it, as jj does for a `git.push` of a wrong type.
+  Object? pushDefaultError;
+
+  /// While set, only a remote's bookmarks fail with it.
+  Object? remoteBookmarksError;
+
   /// While set, only the revset members fail with it.
   Object? membersError;
 
@@ -121,10 +127,20 @@ class FakeSettingsReads implements SettingsRepoReads {
   }
 
   @override
-  Future<List<String>> defaultPushRemotes() async => _existing(const <String>['upstream']);
+  Future<List<String>> defaultPushRemotes() async {
+    if (pushDefaultError case final error?) {
+      throw error;
+    }
+    return _existing(const <String>['upstream']);
+  }
 
   @override
-  Future<List<String>> remoteBookmarks(String remote) async => const <String>['main', 'dev', 'c++20'];
+  Future<List<String>> remoteBookmarks(String remote) async {
+    if (remoteBookmarksError case final error?) {
+      throw error;
+    }
+    return const <String>['main', 'dev', 'c++20'];
+  }
 
   @override
   Future<List<String>> localBookmarks() async {

@@ -316,7 +316,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _polling = true;
     final int fetches = _fetches;
     try {
-      if (fetchRemotes.isEmpty) {
+      if (fetchRemotes.isEmpty || _remotesFailed) {
         // jj may read them by now (a config file repaired outside the app), which enables Fetch and Push too.
         await _loadRemotes();
       }

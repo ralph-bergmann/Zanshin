@@ -256,11 +256,13 @@ class PushSheetModel extends ChangeNotifier {
   /// Reads the remotes and the config, then the plans. The chosen remotes stay while neither the remotes nor the
   /// defaults changed, else they are the defaults.
   Future<void> load() async {
-    final (List<String> names, List<String> defaults) = (_remoteNames, _defaults);
+    final List<String> names;
+    final List<String> defaults;
+    final PushConfig config;
     try {
-      _remoteNames = await _sync.remoteNames();
-      _defaults = await _sync.pushRemotes();
-      _config = await _sync.pushConfig();
+      names = await _sync.remoteNames();
+      defaults = await _sync.pushRemotes();
+      config = await _sync.pushConfig();
     } on ZanshinFfiException catch (error) {
       _log.warning('reading the push remotes failed: ${error.code}');
       _planError = error;
@@ -273,8 +275,12 @@ class PushSheetModel extends ChangeNotifier {
       _notify();
       return;
     }
-    // Nothing is chosen yet when an earlier load failed after it had read the lists.
-    if (_chosen.isEmpty || !listEquals(names, _remoteNames) || !listEquals(defaults, _defaults)) {
+    final bool changed = !listEquals(names, _remoteNames) || !listEquals(defaults, _defaults);
+    // Set at once: a load jj refuses half-way leaves the lists the choice was made from.
+    _remoteNames = names;
+    _defaults = defaults;
+    _config = config;
+    if (changed) {
       // A default no remote carries (the implicit `origin`, say) stays: the plan passes no `--remote` and shows jj's
       // refusal, as the CLI's bare `jj git push` would.
       _chosen = _defaults.isEmpty || _defaults.any((name) => !_remoteNames.contains(name))

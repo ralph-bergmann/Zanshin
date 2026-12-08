@@ -186,6 +186,25 @@ void main() {
     expect(_shown(rig, 'settings-git-push', 'upstream'), findsOneWidget);
   });
 
+  for (final (String what, ValueChanged<SettingsRig> configure) in <(String, ValueChanged<SettingsRig>)>[
+    (
+      'the default push remotes',
+      (rig) {
+        rig.env.configEntries['git.push'] = _repoEntry('git.push', '1');
+        rig.reads.pushDefaultError = const ZanshinFfiException('jj.config_error', 'Invalid type or value');
+      },
+    ),
+    ("the remote's bookmarks", (rig) => rig.reads.remoteBookmarksError = _broken),
+  ]) {
+    testWidgets('jj refuses only $what: the remotes and Fetch from show as ever', (tester) async {
+      final SettingsRig rig = await _pump(tester, configure: configure);
+      expect(find.text(_unreadable), findsNothing);
+      expect(find.textContaining('No remotes'), findsNothing);
+      expect(rig.id('settings-remote-origin'), findsOneWidget);
+      expect(_shown(rig, 'settings-git-fetch', 'origin'), findsOneWidget);
+    });
+  }
+
   testWidgets('remotes read before stay when jj refuses the next read; a name not among them is not judged', (
     tester,
   ) async {
@@ -233,9 +252,9 @@ void main() {
     final FakeRemoteSync sync = _noDefaultSync();
     final SettingsRig rig = await _pump(tester, sync: sync, configure: _noDefault);
     rig.env.onConfigSet = (_, name, value) {
-      rig.env.configEntries[name] = _repoEntry(name, '"$value"');
-      sync.fetchRemoteNames = <String>[value];
-      rig.reads.fetchDefault = <String>[value];
+      rig.env.configEntries[name] = _repoEntry(name, value);
+      sync.fetchRemoteNames = <String>['mirror'];
+      rig.reads.fetchDefault = <String>['mirror'];
     };
     for (final id in <String>['settings-git-fetch', 'settings-git-push']) {
       expect(_shown(rig, id, '—'), findsOneWidget, reason: id);
@@ -249,7 +268,7 @@ void main() {
     // The picked row blinks before the menu closes and reports it.
     await tester.pump(const Duration(milliseconds: 500));
     await rig.settle();
-    expect(rig.calls, <String>['set repo git.fetch mirror']);
+    expect(rig.calls, <String>['set repo git.fetch "mirror"'], reason: 'jj would store a bare `1` as a number');
     expect(_shown(rig, 'settings-git-fetch', 'mirror'), findsOneWidget);
 
     await rig.tap('settings-trunk');
@@ -263,8 +282,8 @@ void main() {
     final FakeRemoteSync sync = _noDefaultSync();
     final SettingsRig rig = await _pump(tester, sync: sync, configure: _noDefault);
     rig.env.onConfigSet = (_, name, value) {
-      rig.env.configEntries[name] = _repoEntry(name, '"$value"');
-      sync.pushRemoteNames = <String>[value];
+      rig.env.configEntries[name] = _repoEntry(name, value);
+      sync.pushRemoteNames = <String>['mirror'];
     };
     await rig.tap('settings-git-push');
     await tester.pump(const Duration(milliseconds: 300));
@@ -272,7 +291,7 @@ void main() {
     // The picked row blinks before the menu closes and reports it.
     await tester.pump(const Duration(milliseconds: 500));
     await rig.settle();
-    expect(rig.calls, <String>['set repo git.push mirror']);
+    expect(rig.calls, <String>['set repo git.push "mirror"']);
 
     await tester.pumpWidget(shellHost(SyncIsland(onReload: null, sync: rig.sync)));
     expect(
@@ -751,6 +770,17 @@ void main() {
     expect(vm.remoteList, isEmpty, reason: "the old project's remotes stay out");
     expect(vm.remoteNotes, isEmpty);
     expect(rig.sync!.hasRemote, isFalse, reason: 'no sync reload for the old project');
+  });
+
+  testWidgets('a refusal that arrives after the project was left says nothing about the next one', (tester) async {
+    final gate = Completer<void>();
+    final SettingsRig rig = await _pump(tester, configure: (rig) => rig.reads.remotesGate = gate);
+    await tester.runAsync(rig.session.closeProject);
+    await rig.settle();
+    rig.reads.readError = _broken;
+    gate.complete();
+    await rig.settle();
+    expect(rig.content.viewModel.remotesRead, isNull);
   });
 
   testWidgets('a Fetch from naming a remote no longer there reads "— not a remote"', (tester) async {

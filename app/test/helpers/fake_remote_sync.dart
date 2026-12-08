@@ -53,6 +53,9 @@ class FakeRemoteSync implements RemoteSync {
   /// While set, only reading the default fetch remotes is refused with it, as jj does for a `git.fetch` of a wrong type.
   ZanshinFfiException? fetchRemotesError;
 
+  /// While set, only reading the default push remotes is refused with it, as jj does for a `git.push` of a wrong type.
+  ZanshinFfiException? pushRemotesError;
+
   /// Whether a cancel comes after the worker's last checkpoint, so the call runs on to its answer.
   var cancelTooLate = false;
 
@@ -118,7 +121,12 @@ class FakeRemoteSync implements RemoteSync {
   }
 
   @override
-  Future<List<String>> pushRemotes() async => _refusable(pushRemoteNames);
+  Future<List<String>> pushRemotes() async {
+    if (pushRemotesError case final error?) {
+      throw error;
+    }
+    return _refusable(pushRemoteNames);
+  }
 
   @override
   Future<List<String>> remoteNames() async {

@@ -159,6 +159,34 @@ void main() {
     rig.dispose();
   });
 
+  testWidgets('a reload keeps the chosen remotes; one that is gone leaves them, also when jj refused a read between', (
+    tester,
+  ) async {
+    final _Rig rig = await open(tester, configure: (sync) => sync.names = <String>['origin', 'upstream']);
+    Future<void> reload() async {
+      await rig.model.reloadRemotes();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await tester.tap(_id('push-remote-upstream'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await reload();
+    expect(_command(tester), 'jj git push --remote origin --remote upstream');
+
+    // upstream is removed while `git.push` has a wrong type.
+    rig.sync
+      ..names = <String>['origin']
+      ..pushRemotesError = _broken;
+    await reload();
+    rig.sync.pushRemotesError = null;
+    await reload();
+    expect(_id('push-remote-upstream'), findsNothing);
+    expect(_command(tester), 'jj git push');
+    rig.dispose();
+  });
+
   testWidgets('many long remote names stay inside the header', (tester) async {
     const names = <String>[
       'origin-with-a-very-long-name',
@@ -1855,9 +1883,13 @@ void main() {
         'Downloads new commits and bookmarks from origin; your own changes stay as they are.\njj git fetch';
     const pushOrigin = 'Choose what to push to origin\njj git push';
 
-    Future<_Rig> pump(WidgetTester tester, ValueChanged<FakeRemoteSync> configure) async {
+    Future<_Rig> pump(
+      WidgetTester tester,
+      ValueChanged<FakeRemoteSync> configure, {
+      RemotePollSetting poll = RemotePollSetting.off,
+    }) async {
       useShellWindow(tester);
-      final rig = _Rig(configure: configure);
+      final rig = _Rig(configure: configure, poll: poll);
       await tester.pumpWidget(rig.host());
       await tester.pump();
       return rig;
@@ -1971,6 +2003,28 @@ void main() {
       expect(_heard(tester, 'sync-push'), (enabled: true, reason: '', tooltip: pushOrigin));
       rig.dispose();
     });
+
+    for (final (String what, ValueChanged<FakeRemoteSync> refuse) in <(String, ValueChanged<FakeRemoteSync>)>[
+      ('every read', (sync) => sync.remotesError = _broken),
+      ("only the remotes' names", (sync) => sync.namesError = _broken),
+      ('only the default push remotes', (sync) => sync.pushRemotesError = _broken),
+    ]) {
+      testWidgets('jj refused $what: the next poll reads again, then both name the remote', (tester) async {
+        final _Rig rig = await pump(tester, refuse, poll: RemotePollSetting.fifteenMinutes);
+        expect(_heard(tester, 'sync-push'), isNot((enabled: true, reason: '', tooltip: pushOrigin)));
+
+        // The config file is repaired in an editor: no operation is written.
+        rig.sync
+          ..remotesError = null
+          ..namesError = null
+          ..pushRemotesError = null;
+        await rig.model.poll();
+        await tester.pump();
+        expect(_heard(tester, 'sync-fetch'), (enabled: true, reason: '', tooltip: fetchOrigin));
+        expect(_heard(tester, 'sync-push'), (enabled: true, reason: '', tooltip: pushOrigin));
+        rig.dispose();
+      });
+    }
 
     testWidgets('a stale working copy is the reason, also while jj refuses the remotes', (tester) async {
       final _Rig rig = await pump(tester, (sync) => sync.remotesError = staleError('stale'));

@@ -12,11 +12,23 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      A default push remote written while the open Push window is busy (re-planning, pushing, running a fix-it) never
+      reaches it, so the window can show one remote as chosen while its command pushes to another.
+    evidence: |-
+      `PushSheetModel.reloadRemotes` returns while `_busy`, and nothing asks again once the sheet is ready. `_defaults`
+      and `_chosen` then both stay `[origin]`, so `_remotesArg` is null and the push runs without `--remote`: jj takes
+      the new `git.push`. Older than this story: before it, a write of `git.push` in Settings never reached an open
+      Push window. The story closed the case of an idle window only. A `git.push` changed outside the app has the same
+      effect on an idle window.
+    location: >-
+      app/lib/src/features/sync/push_sheet_model.dart:297
+    severity: medium
 ---
 
 <intent-contract>
@@ -103,8 +115,10 @@ deferred: []
 - A write of `git.fetch` or `git.push` and a saved config file call the project window's `reloadRemotes`, as the remote verbs do. An open, idle Push sheet keeps the remotes chosen in it while neither the remotes nor the default push remotes changed.
 - A write of `git.fetch` or `git.push` also re-reads the remotes in Settings, so Trunk offers the bookmarks of the new default remote.
 - In Settings only a refusal of the remotes themselves counts as "could not be read". A default or the Trunk bookmarks that jj refuses read as none and hide nothing else.
-- A poll without a known fetch remote reads all the remotes again and keeps the answer, so a config file repaired outside the app enables Fetch and Push at the next poll.
-- `FakeSettingsReads` now keeps only defaults that exist, as jj does, and can refuse the default fetch remotes alone. `FakeRemoteSync` can refuse the fetch remotes alone or the push config alone.
+- A poll without a known fetch remote, or after jj refused any of the three reads, reads all the remotes again and keeps the answer, so a config file repaired outside the app enables Fetch and Push at the next poll.
+- The Push sheet takes what it reads of the remotes and the config at once. A load jj refuses half-way leaves the lists the choice was made from, so the next load sees what changed.
+- Fetch from and Push to write the remote's name as a TOML string: jj would store a remote named `1` as a number and then refuse the default remotes.
+- `FakeSettingsReads` now keeps only defaults that exist, as jj does, and can refuse the default fetch remotes, the default push remotes or a remote's bookmarks alone. `FakeRemoteSync` can refuse the fetch remotes, the push remotes or the push config alone.
 - The new catalogue use case is `windows/settings-window/remotes-not-read`.
 
 ## Plan Change Log
@@ -152,6 +166,56 @@ deferred: []
     - `[false]` `[reject]` Effect: Reload in a project without a Git backend says "Up to date" — intended: such a project has no remotes, so no read failed.
     - `[false]` `[reject]` Effect: the badge stays on a disabled Fetch — intended by the plan: a refused read does not say that the findings are gone.
     - `[false]` `[reject]` Effect: no reason before the first answer — intended: nothing is known yet, and "No remote" may only be said when there is none.
+
+### 2026-12-08 — Review pass (follow-up)
+- verdicts: 41 findings — high 0, medium 5, low 31, false 5, maybe-false 0
+- witnesses: every entry was read against its test and can fail on its change. Two changes of behaviour had no test (the two gaps of the Verification Gap lens), and two had one only at the model (the last two rows of the Intent Alignment Auditor). All four are patched.
+- findings:
+  - Blind Hunter
+    - `[medium]` `[patch]` A half-failed load of the Push sheet leaves a removed remote chosen — real: `load` stored the names before the next read was refused, so the next load saw no change and kept the old choice. The three answers are now set at once; the guard for an empty choice is no longer needed and is gone.
+    - `[low]` `[patch]` The same half-failed load leaves the sheet on "checking" — real: a new default without the new choice changed the command without a check. Fixed with the first finding.
+    - `[medium]` `[defer]` A default push remote written while the sheet is busy is dropped; the window then shows one remote and pushes to another — real, and older than this story: before it, such a write never reached an open sheet. See `deferred`.
+    - `[low]` `[reject]` `load` does not mark the sheet busy while it reads, so a Push pressed then is overwritten by the re-plan — real and older; it takes a click in the Push window within the short reads after a write in Settings. The fix is another guard.
+    - `[low]` `[patch]` The poll does not read again when only the names were refused — real: the condition asked only for the fetch remotes. It now also holds after any refused read.
+    - `[low]` `[reject]` Settings does not recover with the buttons after a repair outside the app — real only when the graph never noticed the broken config: else Settings reads again when the graph loads. Opening Settings again reads too. The fix needs a new link from the sync to Settings. With the poll Off the buttons wait too: a named residual risk.
+    - `[low]` `[reject]` The user never learns why the remotes could not be read — carried: the texts are fixed by the story's criteria, and the graph's card shows the reason.
+    - `[low]` `[reject]` Settings gives no sign that its list is old after a refused re-read — carried: the rows claim nothing false; a sign would need a new element.
+    - `[low]` `[reject]` `_namesOrNone` turns a refusal into "none"; a refused read of the bookmarks clears the Trunk choices — a default jj refuses alone has a value of a wrong type, and the row then shows that value, not "—". Bookmarks refused while the remotes are read were not shown to happen; the next read brings them back. The fix adds a state.
+    - `[false]` `[reject]` Overlapping `_readRemotes` calls can finish out of order because one has a fourth read — for the two to differ, the older call must have its differing answer before the newer call is sent. It is then at least one read ahead, has at most three reads left, and the newer call has three. The worker answers a handle's calls in order, so the older one ends first.
+    - `[low]` `[reject]` Reload says the remotes changed when they only became readable — carried: pinned by an existing test; 14.67 rewrites the message.
+    - `[low]` `[patch]` Picking a remote whose name parses as TOML writes the wrong type — real: a picked remote `1` was stored as a number, and Fetch then said "The remotes could not be read". The pick now writes a TOML string (`setString`), as Trunk does.
+    - `[low]` `[reject]` `RemotesGroup.jsx` cannot show the states its prompt describes — real; the readme entry says that no component changed, as its neighbours do. The fix is a new property and a new card.
+  - Edge Case Hunter
+    - `[medium]` `[patch]` A half-failed load keeps the old choice — fixed with the first finding.
+    - `[medium]` `[defer]` A reload is dropped while the sheet is busy — deferred with the finding above.
+    - `[low]` `[patch]` The poll never asks again after only the names or the push defaults were refused — fixed with the poll's condition.
+    - `[low]` `[reject]` Reload's toast after a refused read — carried, as above.
+    - `[low]` `[reject]` Settings keeps "could not be read" after a repair the graph did not notice — as above.
+    - `[low]` `[reject]` Overlapping reads: an older answer overwrites a newer one, or sets `remotesRead` to true after a refusal — the first half is false, as above. The second needs the config to break between two reads of one load; the rows then show the remotes just read. Nobody meets it, and the fix is a serial number.
+    - `[low]` `[reject]` `git.fetch = ""` shows a blank select — carried: it did before; nobody writes that value in everyday use.
+    - `[low]` `[reject]` Trunk loses its choices after one refused read — as above.
+    - `[low]` `[reject]` A config page closed during its save does not tell the buttons — carried: it was so before for the graph too; the next poll, operation or Reload reads the remotes.
+  - Verification Gap
+    - `[low]` `[patch]` No test refuses only the default push remotes in Settings — two tests added, for the push default and for the remote's bookmarks; both seen failing without their change.
+    - `[low]` `[patch]` No test lets a refusal arrive after a project switch — test added, seen failing without the guard.
+    - `[medium]` `[patch]` Other: the Push sheet keeps a remote that no longer exists after a half-failed reload — fixed with the first finding.
+  - Intent Alignment Auditor
+    - `[low]` `[reject]` Settings keeps old remotes after a refusal, the buttons do not — carried, as above.
+    - `[low]` `[patch]` The poll is a new way to recover, but not when only the names were refused — the way is intended; the gap is fixed with the poll's condition.
+    - `[false]` `[reject]` `PushSheetModel.load` changed, though the intent names only two models — intended by the first pass: without it the new reloads would reset the choice. View › Reload gains the same.
+    - `[false]` `[reject]` A write also refreshes the Trunk choices — intended by the first pass; the old remote's bookmarks would be wrong there.
+    - `[low]` `[reject]` Settings takes a refused default as none — as above.
+    - `[low]` `[reject]` Save and close — carried, as above.
+    - `[false]` `[reject]` The app menu's Fetch and Push give no reason — the criteria name the buttons; the menu items claim nothing about the remotes.
+    - `[low]` `[reject]` No test runs from a broken config through the real worker to the button — real; the two halves meet at `RemoteSync`, and the stand-in's states are shown against the real worker. A test of the whole path would add no new evidence for this change.
+    - `[false]` `[reject]` No new test hovers and reads the visible tooltip — `ZsTooltip` draws the same `message` that the semantics node carries.
+    - `[low]` `[reject]` "Only the names refused" has no real-worker case — jj reads the names in every one of the three reads, so this state needs the config to change between two of them.
+    - `[low]` `[reject]` No test drives `RepoSettingsReads` under a refusal — it calls the same methods of the handle that `remote_sync_test.dart` shows being refused.
+    - `[low]` `[patch]` It is not shown that jj lists the config while it refuses the remotes — assertion added to the real-worker test of the broken config.
+    - `[low]` `[patch]` No real-worker case has a `git.push` that differs from jj's default — the real-worker test of a wrong type now runs for both keys and ends with a default that is not `origin`.
+    - `[low]` `[reject]` The saved config file's effect is scripted in the test — the real effect of a written default is shown in `remote_sync_test.dart`.
+    - `[low]` `[patch]` The poll's recovery is read only from the model — test at the buttons added, for each of the three refusals.
+    - `[low]` `[patch]` The kept choice of the Push sheet is read only from the model — widget test added: it taps the chip and reads the command.
 
 ## Design Notes
 
@@ -202,6 +266,14 @@ A closed handle leaves the record as it was. "The remotes changed" after a Reloa
 - `dart format --set-exit-if-changed lib test widgetbook` in `app/` -- one test file formatted, then no change
 - The visual check was not repeated: the patches change no look and no text.
 
+**Checks run in the follow-up review (2026-12-08):**
+- `cargo make test-app test/features/sync test/features/settings` -- 401 passed
+- `cargo make test-app test/conformance test/l10n test/architecture` -- 56 passed
+- `cargo make test-app test/widgetbook test/app` -- 770 passed (before one assertion was added to `remote_sync_test.dart`)
+- `cargo make --allow-private test-dart-analyze` -- 0 findings
+- `dart format --set-exit-if-changed lib test widgetbook` in `app/` -- no change
+- Not run, by the gate rule: the full gate and the coverage. No Rust, FFI, schema or `packages/` file changed. The visual check was not repeated: no look and no text changed.
+
 **Visual check (2026-12-08, dark theme only):**
 - `sync/sync-island/states`, a Marionette screenshot: without a remote and with refused reads both buttons are dimmed; without a default only Fetch is dimmed.
 - `windows/settings-window/remotes-not-read`: the list row and Push to say "The remotes could not be read", Fetch from shows "origin". Marionette's screenshot has only the main window, so the picture of the Settings window came from Flutter's widget inspector.
@@ -233,11 +305,21 @@ A closed handle leaves the record as it was. "The remotes changed" after a Reloa
   - `settings_window_test.dart`, "a switch to no project drops everything the project read" (the reset taken back): `remotesRead` expected null, actual true.
   - `sync_model_test.dart`, "remotes jj refused: a tick asks again and leaves the badge; once jj answers, Fetch and Push are enabled": expected `(true, true, 2)`, actual `(false, false, 2)`.
   - `push_sheet_model_test.dart`, "reloadRemotes keeps the chosen remotes while the remotes and the default stay, else starts over": expected `[origin, upstream]`, actual `[origin]`.
-  - `push_sheet_model_test.dart`, "a sheet whose config jj refused chooses the default once reloadRemotes reads it" (the guard for an empty choice taken back): expected `[origin]`, actual `[]`.
+  - `push_sheet_model_test.dart`, "a sheet whose config jj refused chooses the default once reloadRemotes reads it" (the guard for an empty choice taken back): expected `[origin]`, actual `[]`. The follow-up review replaced the guard by setting the lists at once; the test stays for that.
+- From the follow-up review's patches, red before the change:
+  - `push_sheet_test.dart`, "a reload keeps the chosen remotes; one that is gone leaves them, also when jj refused a read between": expected `jj git push`, actual `jj git push --remote origin --remote upstream`. Its first half (the kept choice, taken back for one run): expected `jj git push --remote origin --remote upstream`, actual `jj git push`.
+  - `push_sheet_test.dart`, "jj refused only the remotes' names: the next poll reads again…": expected Push enabled, actual disabled with "The remotes could not be read".
+  - `push_sheet_test.dart`, "jj refused only the default push remotes: the next poll reads again…": expected "Choose what to push to origin", actual "Choose what to push".
+  - `settings_remotes_group_test.dart`, "remotes without a default…" and "a picked default push remote is named by Push": expected `set repo git.fetch "mirror"` and `set repo git.push "mirror"`, actual without the quotes.
+- From the follow-up review, for changes of the first passes, each taken back for one run:
+  - `push_sheet_test.dart`, "jj refused every read: the next poll reads again…" (the poll's read taken back): expected Fetch enabled, actual disabled with "The remotes could not be read".
+  - `settings_remotes_group_test.dart`, "jj refuses only the default push remotes: the remotes and Fetch from show as ever": expected no "The remotes could not be read", found 2.
+  - `settings_remotes_group_test.dart`, "jj refuses only the remote's bookmarks: the remotes and Fetch from show as ever": expected no "The remotes could not be read", found 3.
+  - `settings_remotes_group_test.dart`, "a refusal that arrives after the project was left says nothing about the next one" (the guard taken back): `remotesRead` expected null, actual false.
 
 **Tests that passed before the change too** (they pin what stays, or show what jj answers):
 - "a stale working copy is the reason, also while jj refuses the remotes"; the two Settings tests of the empty row ("no remotes", "no Git backend").
-- `remote_sync_test.dart`, real worker, four tests: a broken template in the repo config refuses all three reads with `jj.config_error`, and they answer again after the repair; `git.fetch = 1` refuses only the default fetch remotes; `fork` and `mirror` give names and no defaults, and a written `git.fetch` counts at once; a repository without a remote gives empty lists.
+- `remote_sync_test.dart`, real worker, five tests: a broken template in the repo config refuses all three reads with `jj.config_error` while jj still lists `git.fetch`, and they answer again after the repair; `git.fetch = 1` refuses only the default fetch remotes and `git.push = 1` only the default push remotes, while `"1"` names the remote `1`; `fork` and `mirror` give names and no defaults, and a written `git.fetch` counts at once; a repository without a remote gives empty lists.
 
 ## Auto Run Result
 
@@ -249,15 +331,25 @@ Status: built
 - `app/lib/l10n/app_en.arb`, `app_localizations.dart`, `app_localizations_en.dart` — the four new texts
 - `app/lib/src/features/sync/sync_model.dart` — jj's answers as one record, `fetchMissing` / `pushMissing`, the poll keeps what it reads
 - `app/lib/src/features/sync/sync_island.dart` — the reasons and the tooltips without a name
-- `app/lib/src/features/sync/push_sheet_model.dart` — a reload keeps the chosen remotes while nothing about them changed
+- `app/lib/src/features/sync/push_sheet_model.dart` — a reload keeps the chosen remotes while nothing about them changed, and takes jj's answers at once
 - `app/lib/src/features/settings/settings_view_model.dart` — `remotesRead`, defaults read apart from the remotes, the re-reads after a write
-- `app/lib/src/features/settings/settings_remotes_group.dart`, `settings_project_tab.dart` — the rows' texts and the select with "—"
+- `app/lib/src/features/settings/settings_remotes_group.dart`, `settings_project_tab.dart` — the rows' texts, the select with "—", a pick written as a TOML string
 - `app/test/features/sync/` (`push_sheet_test.dart`, `push_sheet_model_test.dart`, `sync_model_test.dart`, `remote_sync_test.dart`), `app/test/features/settings/` (`settings_remotes_group_test.dart`, `settings_window_test.dart`) — the tests
 - `app/test/helpers/fake_remote_sync.dart`, `fake_settings_reads.dart` — the stand-ins follow jj's rule for defaults and can refuse single reads
 - `app/widgetbook/folders/sync.dart`, `windows.dart` — the new states
 - `_bmad-output/implementation-artifacts/design_system/readme.md`, `components/settings/RemotesGroup.prompt.md` — the new texts
 
-**Review findings:** 34 findings. 20 of them are patched, as 8 entries: 3 medium (a refused default hid the remotes in Settings; the choice in the Push window was reset; the poll dropped the remotes it read) and 5 low (Trunk choices, the design system's text, the `git.push` test, the doc of `SyncIsland`, the test of the reset at a project switch). Nothing deferred. 14 rejected, with the reasons in the triage log:
+**Review findings, follow-up pass:** 41 findings. 14 of them are patched, as 8 entries: 1 medium (a load of the Push sheet that jj refuses half-way left a removed remote chosen) and 7 low (the poll did not ask again after a refusal of only the names or the push default; a picked remote was not written as a TOML string; the missing tests of a refused push default or bookmarks read, of a refusal that arrives late, of the poll at the buttons, of the kept choice at the chips; two facts not shown against the real worker). 1 entry deferred (2 findings, medium): a default push remote written while the Push window is busy does not reach it. 25 rejected, with the reasons in the triage log:
+- Carried from the first pass (8 findings): jj's reason is missing in the message, old remotes stay in Settings (2), Reload's "The remotes changed" (2), `git.fetch = ""`, a config page closed during its save (2, one of them from the Intent Alignment Auditor).
+- A Push pressed while the sheet reads the remotes again: older, a window of a few reads, and the fix is another guard.
+- Settings does not recover with the buttons after a repair the graph did not notice (2): narrow; opening Settings again reads.
+- A refused default or bookmarks read counts as none in Settings (3): the row shows the wrong value itself; no false claim.
+- Overlapping reads in Settings (2): the older one ends first.
+- `RemotesGroup.jsx` has no such states: the design system's entry says so.
+- Evidence the auditor missed (5): one test of the whole path, a hover over the tooltip, "only the names refused" in real jj, `RepoSettingsReads` under a refusal, the scripted effect of a saved file. The existing tests show each part.
+- Intended (3): the change in the Push sheet's model, the refreshed Trunk choices, the app menu without a reason.
+
+**Review findings, first pass:** 34 findings. 20 of them are patched, as 8 entries: 3 medium (a refused default hid the remotes in Settings; the choice in the Push window was reset; the poll dropped the remotes it read) and 5 low (Trunk choices, the design system's text, the `git.push` test, the doc of `SyncIsland`, the test of the reset at a project switch). Nothing deferred. 14 rejected, with the reasons in the triage log:
 - Old remotes stay in Settings after a later refusal (2 findings): practically unreachable, and the rows claim nothing false.
 - jj's reason is missing in the message: the texts are fixed, the graph's card shows the reason.
 - "The remotes changed" after a recovery: unchanged here, 14.67 rewrites the message.
@@ -266,11 +358,12 @@ Status: built
 - A Settings window closed during a save: was so before; the next poll, operation or Reload recovers.
 - Not real (6 findings): an older read overwriting a newer one, "No default remote" for `git.fetch = "gone"`, the repeated error code, "Up to date" without a Git backend, the badge on a disabled Fetch, no reason before the first answer.
 
-**Follow-up review recommended:** true. Patched: high 0, medium 3, low 5. The risk: no reviewer has seen the three medium patches — the poll that now stores the remotes it reads, the Push sheet that keeps its choice over a reload, and the Settings read that takes a refused default as none.
+**Follow-up review recommended:** false. This pass patched: high 0, medium 1, low 7.
 
 **Verification:** see Verification Notes. All targeted tests pass, the analyzer has no finding, the format is clean.
 
 **Residual risks:**
 - The full gate and the coverage did not run (gate rule of the loop).
 - With the poll Off, a config file repaired outside the app enables the buttons only when the graph loads again, at a new operation or on Reload.
-- The visual check was in the dark theme only and before the review's patches, which change no look.
+- A default push remote written while the Push window is busy does not reach it (deferred).
+- The visual check was in the dark theme only and before the patches of both reviews, which change no look.

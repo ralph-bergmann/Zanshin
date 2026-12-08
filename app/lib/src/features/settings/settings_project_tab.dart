@@ -404,7 +404,7 @@ class _RemoteSelect extends StatelessWidget {
 /// Writes [remote] to [key] unless the row shows it already.
 void _setRemote(SettingsViewModel vm, String key, String shown, String remote) {
   if (remote != shown) {
-    unawaited(vm.setConfig(ConfigScope.repo, key, remote));
+    unawaited(vm.setString(ConfigScope.repo, key, remote));
   }
 }
 
