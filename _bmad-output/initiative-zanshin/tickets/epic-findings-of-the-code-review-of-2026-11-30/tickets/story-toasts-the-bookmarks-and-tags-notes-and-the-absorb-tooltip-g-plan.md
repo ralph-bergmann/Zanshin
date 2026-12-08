@@ -25,6 +25,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart:4946
     severity: low
+    resolved: >-
+      2026-12-08 — fixed (plan-14-64-closing-run, commit b23909c8): the chevron gives a shared reason once; two
+      different reasons still show one per line.
   - summary: >-
       A mono tooltip wraps a diagram whose source line is wider than the bubble, so jj's marker no longer stands under the faulty part.
     evidence: |-
