@@ -3,7 +3,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -249,13 +248,15 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
   );
 }
 
-/// Scrolls [scroll] just enough to show the row of [keys] at [index] whole; a row in view stays where it is.
+/// Scrolls [scroll] just enough to show the row of [keys] at [index] whole; a row in view stays where it is. A list that
+/// still rolls after a trackpad fling stops, or it would carry the row out of view.
 void _revealRow(ScrollController scroll, List<GlobalKey> keys, int index) {
   final RenderObject? row = index >= 0 && index < keys.length ? keys[index].currentContext?.findRenderObject() : null;
   if (row == null || !scroll.hasClients) {
     return;
   }
   scroll.position
+    ..jumpTo(scroll.offset)
     ..ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd)
     ..ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
 }
@@ -520,22 +521,11 @@ class ZsMenuPanelController extends ChangeNotifier {
     if (position == _restingAt) {
       return true;
     }
-    _restingAt = null;
-    return false;
-  }
-
-  /// The wheel or the trackpad scrolls the rows: the next row under the pointer takes the highlight, though the pointer
-  /// rests. Not null, which would leave a first move inside the row to no one ([_hoverRow]).
-  void _userScrolls() {
     if (_restingAt != null) {
-      _restingAt = Offset.infinite;
+      _restingAt = null;
+      notifyListeners();
     }
-  }
-
-  void _signal(PointerSignalEvent event) {
-    if (event is PointerScrollEvent) {
-      _userScrolls();
-    }
+    return false;
   }
 
   /// A key moved the highlight to [index]: its row scrolls into view and keeps the highlight while the pointer rests.
@@ -795,15 +785,11 @@ class _Panel extends StatelessWidget {
             onEnter: (event) => controller._enterPanel(event.position, widget.onPointerEnter),
             onHover: (event) => controller._hover(event.position),
             onExit: (_) => controller._leave(),
-            child: Listener(
-              onPointerSignal: controller._signal,
-              onPointerPanZoomUpdate: (_) => controller._userScrolls(),
-              child: DefaultTextStyle.merge(
-                style: TextStyle(color: colors.text),
-                child: ZsMenuMaterial(
-                  padding: const EdgeInsets.all(_padding),
-                  child: _PanelBody(panel: panel, controller: controller, rowKeys: rowKeys, scroll: scroll),
-                ),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: colors.text),
+              child: ZsMenuMaterial(
+                padding: const EdgeInsets.all(_padding),
+                child: _PanelBody(panel: panel, controller: controller, rowKeys: rowKeys, scroll: scroll),
               ),
             ),
           ),
@@ -851,6 +837,9 @@ class _PanelBody extends StatelessWidget {
       child: IntrinsicWidth(
         child: SingleChildScrollView(
           controller: scroll,
+          // As in a native menu, the wheel and the trackpad do nothing after a key move until the pointer moves: the
+          // key's row can neither scroll out of view nor lose the highlight to the row under the pointer.
+          physics: controller._restingAt == null ? null : const NeverScrollableScrollPhysics(),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 1, children: children),
         ),
       ),

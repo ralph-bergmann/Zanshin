@@ -294,3 +294,7 @@ Status: built
 **Deferred outside the review.** `graph_view_controls_test.dart` hangs after a failing test; see `deferred:`.
 
 **Residual risks.** The menu's highlight was tried in widget tests only, not with a real mouse and trackpad. A purely local bookmark on a divergent change reads "divergent", as in the Bookmarks panel, not "local".
+
+**Changed after the story (Ralph, 2026-12-08).** Ralph tried the menu's highlight with a real trackpad. A scroll by hand after a key move gave the highlight to the row under the pointer, a rule the review had added, and it felt wrong. A native menu (the font menu in TextEdit) ignores the wheel and the trackpad after a key move until the pointer moves. The menu now does the same, and a key move stops a list that still rolls after a fling. Witnesses in `zs_menu_anchor_test.dart`, each seen failing before the change:
+- "after End a wheel / trackpad scroll does nothing until the resting pointer moves, as in a native menu": both `Expected: 'Item 24' Actual: 'Item 14'`.
+- "a key move stops a list that still rolls after a trackpad fling, so its row stays in view": `Expected: 'Item 13' Actual: 'Item 32'`, also with only the `jumpTo` in `_revealRow` taken out.

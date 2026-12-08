@@ -302,8 +302,8 @@ void main() {
 
   for (final trackpad in <bool>[false, true]) {
     testWidgets(
-      'after End under a resting pointer a ${trackpad ? 'trackpad' : 'wheel'} scroll gives the highlight to the row it '
-      'brings under the pointer',
+      'after End a ${trackpad ? 'trackpad' : 'wheel'} scroll does nothing until the resting pointer moves, as in a native '
+      'menu',
       (tester) async {
         handle = tester.ensureSemantics();
         await tester.pumpWidget(
@@ -318,42 +318,66 @@ void main() {
         final TestGesture mouse = await hover(tester, find.text('Item 3'));
         final Offset at = tester.getCenter(find.text('Item 3'));
 
-        Future<void> pressEnd() async {
-          await tester.sendKeyEvent(LogicalKeyboardKey.end);
-          await _pumpScroll(tester);
-          expect(_highlighted(tester, 'Item 39'), isTrue);
-        }
-
-        Future<void> scrollUp(double by) async {
+        Future<void> scrollUp() async {
           if (trackpad) {
             final TestGesture pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
             await pad.panZoomStart(at);
-            await pad.panZoomUpdate(at, pan: Offset(0, by));
+            await pad.panZoomUpdate(at, pan: const Offset(0, 300));
             await pad.panZoomEnd();
           } else {
-            await tester.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: Offset(0, -by)));
+            await tester.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, -300)));
           }
           await _pumpScroll(tester);
         }
 
-        await pressEnd();
-        final String before = _itemUnder(tester, at);
-        await scrollUp(300);
-        final String row = _itemUnder(tester, at);
-        expect(row, isNot(before), reason: 'the list scrolled');
-        expect(_highlighted(tester, row), isTrue);
-        expect(_highlighted(tester, 'Item 39'), isFalse);
+        await tester.sendKeyEvent(LogicalKeyboardKey.end);
+        await _pumpScroll(tester);
+        final String resting = _itemUnder(tester, at);
+        await scrollUp();
+        expect(_itemUnder(tester, at), resting, reason: 'the list stays where it is');
+        expect(_highlighted(tester, 'Item 39'), isTrue);
 
-        // Too short to bring another row under the pointer: its next move still takes the highlight.
-        await pressEnd();
-        await scrollUp(1);
         await mouse.moveBy(const Offset(1, 0));
         await tester.pump();
-        expect(_highlighted(tester, _itemUnder(tester, at)), isTrue);
+        expect(_highlighted(tester, resting), isTrue, reason: 'the pointer moved');
+        await scrollUp();
+        final String row = _itemUnder(tester, at);
+        expect(row, isNot(resting), reason: 'the list scrolls again');
+        expect(_highlighted(tester, row), isTrue);
         handle.dispose();
       },
     );
   }
+
+  testWidgets('a key move stops a list that still rolls after a trackpad fling, so its row stays in view', (
+    tester,
+  ) async {
+    handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _host(
+        button: button,
+        controller: menu,
+        alignment: Alignment.topCenter,
+        entries: <ZsMenuEntry>[for (var i = 0; i < 200; i++) ZsMenuItem(label: 'Item $i')],
+      ),
+    );
+    await _openByKey(tester, button);
+    await hover(tester, find.text('Item 3'));
+    final Offset at = tester.getCenter(find.text('Item 3'));
+    await tester.trackpadFling(find.text('Item 3'), const Offset(0, -200), 2000);
+    await tester.pump(const Duration(milliseconds: 50));
+    final String before = _itemUnder(tester, at);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(_itemUnder(tester, at), isNot(before), reason: 'the list rolls');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await _pumpScroll(tester);
+    final String stopped = _itemUnder(tester, at);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(seconds: 1));
+    expect(_itemUnder(tester, at), stopped);
+    handle.dispose();
+  });
 
   testWidgets('End keeps the highlight on the last row where the mouse rested on a header before the menu opened', (
     tester,
