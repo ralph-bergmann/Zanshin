@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-reload-asks-the-remotes-too-and-up-to-date-holds-only-when-t.md
@@ -182,6 +182,62 @@ Baseline of `home_page_test.dart` before any change: 56 pass, 5 fail: "a switch 
 
 Found beside the lenses while reading the diff, `[medium]` `[patch]`: a reason of a single long line was cut by the toast and had no tooltip. Every Reload warning has its whole text as tooltip now.
 
+### 2026-12-08 — Review pass (follow-up)
+- verdicts: 42 findings — high 0, medium 5, low 16, false 21, maybe-false 0
+- findings:
+  - Blind Hunter
+    - `[medium]` `[patch]` With the Push window open Reload can still be impossible to stop — a dry run that waits behind the check holds up Reload's own reads, so `waitsForRemotes` stayed false. Reproduced in three orders: a new operation during Reload, a window opened while the background's check waits, a new choice in the window meanwhile. `waitsForRemotes` now holds then too.
+    - `[low]` `[reject]` A tag of a tree or a blob reads "new" on every check, so "Up to date" never shows — true (`docs/ffi-abi.md`), but such tags are rare, and `git ls-remote` does not tell an object's type, so the fix is a new rule in the bridge. In "Known limits".
+    - `[false]` `[reject]` A stop that comes too late hides a failure — the contract asks for it: after a stop "no warn or error tone, also when another remote failed before".
+    - `[low]` `[reject]` carried: a Fetch that is stopped or fails drops Reload's result — the user reads the Fetch's own message; nothing false shows.
+    - `[false]` `[reject]` A success message wider than the toast is cut — it wraps on up to 12 lines: a message over six remotes is painted whole (new test). The comment that said otherwise is corrected.
+    - `[low]` `[reject]` "The remotes changed" can be misread beside "1 bookmark changed on fork" — the text is older than this story, both parts are true, and they meet only when the list of remotes changed outside the app; another wording is Ralph's.
+    - `[false]` `[reject]` "Up to date" with remotes but no default fetch remote — criterion 3 counts the asked remotes, and criterion 1 asks only the default ones.
+    - `[false]` `[reject]` carried: a joined check can report answers from before the press — criterion 7.
+    - `[low]` `[reject]` Reload says "The remotes changed" after a read that jj had refused — the comparison with an empty list is unchanged from before this story; the message still names the remotes' changes.
+    - `[low]` `[reject]` carried: from Off to 5 min, or after a stale opening, the first check comes with the next tick or the app turning active.
+    - `[false]` `[reject]` carried: the notice's Reload has no stop — the notice goes once the graph lands, and the top bar's button stops the check.
+    - `[low]` `[patch]` The test "leaving the project … stays open: false" ended before anything could show — it closes the project now, lets the waiting read answer and expects no message.
+    - `[false]` `[reject]` A stop is logged as a failure — the line carries the code `jj.cancelled`, so it says what happened; no reader is misled.
+    - `[low]` `[reject]` `syncReloadReadFailed` is a narrow name, and a later "Up to date" does not replace a warning — as before for failed reads; the older toast goes by itself after its time.
+    - `[low]` `[patch]` carried: the prototype under `design/` keeps its own older name for the setting; nothing changed in this pass.
+  - Edge Case Hunter
+    - `[false]` `[reject]` A stop that comes too late with a failed remote shows no warning — as above, the contract asks for it.
+    - `[medium]` `[patch]` The Push window's new plan during Reload blocks its reads — fixed with the first row.
+    - `[low]` `[reject]` carried: a double-click cancels the action — criterion 6.
+    - `[low]` `[reject]` A press meant to stop that lands just after the end starts a new run — in "Known limits"; a time guard would add state for a rare press.
+    - `[low]` `[reject]` carried: a stop while the next remote's check waits behind a push takes effect when the push ends.
+    - `[low]` `[reject]` A `jj git fetch` in the terminal while a joined check waits for its second remote: the first one's answer is out of date — needs three things at once; the next check corrects it.
+    - `[low]` `[reject]` carried: a project opened while stale gets its first check late.
+    - `[false]` `[reject]` A success message is cut without a tooltip — it wraps, as above.
+    - `[false]` `[reject]` Claim "Reload writes no operation" fails with edited files — criterion 1 says it of the check, which opens no transaction and takes no snapshot; the snapshot belongs to the local reads, as before.
+  - Verification Gap Reviewer
+    - `[medium]` `[patch]` A second press during Reload's own reads is not tested — test added.
+    - `[medium]` `[patch]` Unreadable push remotes or remote names: that the fetch remotes are still asked is not tested — two tests added.
+    - `[low]` `[patch]` That a long message without a warning is painted whole is not tested — test added.
+    - `[low]` `[reject]` The known failing home tests expect a call log without the opening's check — the intent excludes those tests; in "Known limits".
+  - Intent Alignment Auditor (divergences it described)
+    - `[medium]` `[patch]` Reload cannot be stopped when its reads queue behind a check — fixed with the first row.
+    - `[false]` `[reject]` A stopped Reload whose local read failed is a warning — the warning is about that read, as the matrix asks ("today's warning"); the stop itself adds none.
+    - `[false]` `[reject]` carried: the notice has no stop.
+    - `[false]` `[reject]` The wrapper line shows when git printed nothing — there is no other reason to show, and criterion 4 asks for one.
+    - `[low]` `[reject]` carried: the check at the opening can be missing.
+    - `[false]` `[reject]` A Reload can record a snapshot — as above.
+    - `[false]` `[reject]` Choices the intent leaves open (failures on lines of their own, a stopped Fetch cancels the check before it, "Stopped checking the remotes" when leaving did it) — Design Notes says each, and none contradicts a criterion.
+    - `[false]` `[reject]` carried: the real-worker test uses a scripted graph.
+    - `[false]` `[reject]` No test stops a real git from the button — the conformance cases show that the stand-in cancels as the real worker does, and the button's tests run on that stand-in.
+    - `[false]` `[reject]` carried: ⌘R and View › Reload are tested one layer below, at the `SyncModel.reload` they call.
+    - `[false]` `[reject]` carried: the notice's Reload is tested by its callback.
+    - `[false]` `[reject]` carried: the opening is mostly tested by building `SyncModel`; `home_page_test.dart` has one case from the session.
+    - `[false]` `[reject]` No test goes from the settings control to the badge — each half is tested, and the session between them is older code.
+    - `[false]` `[reject]` carried: the login dialog is not exercised — criterion 10.
+
+Found beside the lenses while reading "Witnesses" against the tests, each `[low]` `[patch]`:
+
+- "a stale working copy … once Reload finds it repaired, they are" could not fail on its second rule, that Reload waits for the graph then: the graph always landed first. The graph lands last now.
+- Two rules had no test: no further remote is asked once the working copy turns stale, and a Reload does not join a check that leaving cancelled. Tests added.
+- Several entries recorded a failure that came from another change, mostly the missing check at the opening. Each was seen failing on its own rule now (`### Verification notes`).
+
 ## Design Notes
 
 **One check.** A check keeps, per remote, its answer (the changes) or its failure, and goes on to the next remote after a failure; a cancel or a closed handle ends it. The background's `poll()` and Reload share the one that runs. Reload takes the running check when it is pressed, not after its local reads: a check that fails in between would otherwise be followed by a second login dialog. Remotes in the freshly read default list that this check did not ask are asked by Reload. The local reads and the check run side by side; Reload fixes its local result when the local reads are done.
@@ -221,6 +277,7 @@ Found beside the lenses while reading the diff, `[medium]` `[patch]`: a reason o
 - `node --check` on `_ds_bundle.js`: passes.
 - An early test run hung for 10 minutes: the test awaited a fetch behind a held check. It was stopped and the test corrected.
 - After the review's fixes: the whole `cargo make test-app`, 3989 passed, 5 failed, again exactly the known five; `flutter test` in `packages/zanshin_settings`, 67 passed (a comment and its generated file changed there); `test-dart-analyze`, `test-ui-analyze` and `test-settings-analyze`, 0 findings; `dart format --set-exit-if-changed` in the three packages, 0 changed.
+- In the follow-up review, with its fix: the whole `cargo make test-app`, 4000 passed, 5 failed, again exactly the known five; the conformance test, 34 passed; `test-dart-analyze`, 1 finding (the order of two members in a test), then corrected, 0 findings; `dart format --set-exit-if-changed` in `app`, 0 changed; `test/features/sync` after that last edit, 300 passed. `packages/zanshin_ui` and the other packages did not change in this pass, and neither did anything the catalogue shows, so their checks were not repeated.
 - Not run: `cargo make test`, `test-full`, `coverage` (gate rule). No Rust file changed.
 
 **Manual check** in the catalogue, then stopped:
@@ -284,8 +341,32 @@ After the review, `sync_island_test.dart` and `sync_model_test.dart`:
 
 No witnesses, they hold behaviour that was there before: "a project without a remote is up to date", "while a Fetch runs… new operation: true", and the conformance cases for a cancelled and for a failing check.
 
+In the follow-up review, `sync_island_test.dart`. Before the fix:
+
+- "with the Push window open and the graph at a new operation Reload can be stopped too" and "Reload can be stopped too while a dry run of the Push window waits…" (two): expected "Stop checking the remotes", actual "Reload". The first one also without the sheet's notification: the same line.
+
+With one rule taken back (up to five rules of different tests in one run):
+
+- "a second press during Reload's own reads stops nothing" (the stop offered from the start): expected "Reload", actual "Stop checking the remotes".
+- "unreadable default push remotes / remote names: the fetch remotes are asked all the same" (asked only when every read worked): "4 bookmarks changed on origin" was missing.
+- "a message wider than the toast shows whole, on several lines" (one line for a success): `didExceedMaxLines` expected false, actual true.
+- "a stale working copy…" (Reload does not wait for the graph): expected "…4 bookmarks changed on origin", actual "The remotes changed". The entry above for this test is from before its stand-in refused the reads.
+- "asks no further remote once the working copy is stale" (no guard): `changes upstream` came.
+- "a Reload after the project stayed open joins no check that leaving cancelled" (no guard; also when leaving does not mark the check): the second `changes origin` was missing.
+- "leaving the project cancels the check of a Reload…": `false` without the guard for a closed project: expected no message, actual one. Both without the wait for the switch: expected empty, actual "Stopped checking the remotes".
+- "turned Off while it runs…" (the answer counts all the same): badge expected null, actual 1.
+- "fails without a message and goes on…" (a failure ends the check): `changes upstream` was missing. "a remote that refuses…" failed in the same run on its second warning, and, when a failed remote loses its number, with badge 4 instead of 6.
+- "⌘R while Reload waits…" (no guard): `changes origin` came twice.
+- "Reload reports the check that already runs…" and "a check in the background that fails during Reload's local reads…" (Reload never joins): `origin` was asked twice.
+- "a Fetch that starts before the check ends…" (two; the check is reported all the same): "4 bookmarks changed on origin" or the warning showed beside "Nothing changed."
+- "a stop asks no further remote…" (no guard): `upstream` asked once instead of never.
+
+No witness: the conformance case "a read runs beside a check, but not once a dry run waits behind that check" holds older behaviour. It shows, against the real worker too, the rule the Push window tests lean on.
+
 **Known limits**
 
+- A tag of a tree or a blob reads as new on every check (`docs/ffi-abi.md`): Reload then always names that tag and never says "Up to date".
+- A Push window closed while its dry run still waits behind a check: Reload's reads wait for that check too, without a stop on Reload.
 - A stopped Reload whose check waits behind a push answers only once that push ends.
 - A press that begins on the stop and is released after the run ended starts a new run.
 - A project opened with a stale working copy or unreadable remotes gets its first check from the timer or when the app turns active.
@@ -310,9 +391,11 @@ Status: built
 - `app/widgetbook/folders/sync.dart` -- the waiting island, the Reload warning
 - `_bmad-output/implementation-artifacts/design_system/` -- the words, the stop state, a dated line in `readme.md`; not published
 
-**Review.** 36 findings from four lenses: 14 patched, 1 deferred, 21 rejected; each rejected one has its reason in `## Review Triage Log`. One more defect was found beside the lenses and patched (the tooltip of a single long line). Patched entries by verdict: medium 4 (with that one), low 9.
+**Review, first pass.** 36 findings from four lenses: 14 patched, 1 deferred, 21 rejected; each rejected one has its reason in `## Review Triage Log`. One more defect was found beside the lenses and patched (the tooltip of a single long line). Patched entries by verdict: medium 4 (with that one), low 9.
 
-**Follow-up review recommended: true.** The unverified risk: an open Push window now reads its remotes only after Reload's check ended, and Reload does not wait for it. No lens has seen that change, and it was tested with the stand-in, not with the real worker.
+**Review, follow-up pass.** 42 findings from four lenses, 15 of them carried from the first pass. Nothing new was deferred, and each rejected finding has its reason in `## Review Triage Log`. One defect in the app: with a dry run of the Push window waiting behind the check, Reload could not be stopped. It can now. The other patches are tests: a second press during Reload's own reads, unreadable push remotes or remote names, a long message, and the project that closes. Reading the witnesses gave three more: a test that could not fail on one of its rules, and two rules without a test. Patched entries by verdict: high 0, medium 3, low 5.
+
+**Follow-up review recommended: false.** This pass patched no `high`.
 
 **Verification.** `### Verification notes` lists every check, its outcome and the witnesses. The app's tests pass except for the five that failed before this story.
 
