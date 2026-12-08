@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import 'island_traversal_policy.dart';
 import 'pinned_panel.dart';
 import 'shell_controller.dart';
 import 'shell_layout.dart';
@@ -64,7 +65,7 @@ class ShellPanels extends StatelessWidget {
     final ShellRailItem? panel = controller.shownPanel;
     final ShellRailItem? flyout = controller.shownFlyout;
     return FocusTraversalGroup(
-      policy: WidgetOrderTraversalPolicy(),
+      policy: IslandTraversalPolicy(),
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[

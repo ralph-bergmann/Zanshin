@@ -1144,7 +1144,10 @@ class _UnifiedGapRow extends StatelessWidget {
       ],
     );
     return _NoSelect(
-      child: hatch ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band,
+      // Left to right: the arrows and the checkbox come after the text in the tree, to paint over the band.
+      child: FocusTraversalGroup(
+        child: hatch ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band,
+      ),
     );
   }
 }

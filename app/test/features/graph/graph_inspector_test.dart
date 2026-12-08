@@ -41,6 +41,7 @@ import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
 import 'package:zanshin/src/features/graph/project_files.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/projects/projects_environment.dart' show DiffContext;
+import 'package:zanshin/src/features/shell/island_traversal_policy.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -582,7 +583,8 @@ void main() {
         child: SizedBox(
           width: width,
           height: 840,
-          child: body,
+          // As the shell's inspector slot orders its Tab stops.
+          child: FocusTraversalGroup(policy: IslandTraversalPolicy(), child: body),
         ),
       ),
     );

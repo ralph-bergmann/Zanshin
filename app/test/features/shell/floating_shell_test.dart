@@ -18,6 +18,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/icon_registry.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 
 const _place = Key('place');
 const _view = Key('view');
@@ -840,6 +841,80 @@ void main() {
       expect((rig.controller.flyoutOpen, inspectorEscapes), (false, 0));
     },
   );
+
+  testWidgets("Tab goes through the inspector's controls to its edge, then to the @ pill; also after other content and "
+      'after it was closed and opened', (tester) async {
+    Widget content(String name) => Column(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: <Widget>[
+        for (var i = 0; i < 3; i++) ZsButton(label: '$name $i', identifier: '$name-$i', onPressed: () {}),
+      ],
+    );
+    final rig = _Rig()
+      ..pillContent = ZsButton(label: 'Working copy', identifier: 'pill', onPressed: () {})
+      ..inspectorContent = content('first');
+    await _pump(tester, rig);
+    await tester.pumpAndSettle();
+    await expectTabWalk(tester, 'first-0', <String>['first-1', 'first-2', 'inspector-edge', 'pill']);
+
+    rig.inspectorContent = KeyedSubtree(key: UniqueKey(), child: content('second'));
+    await tester.pumpWidget(rig.shell());
+    await tester.pumpAndSettle();
+    await expectTabWalk(tester, 'second-0', <String>['second-1', 'second-2', 'inspector-edge', 'pill']);
+
+    rig.inspector = false;
+    await tester.pumpWidget(rig.shell());
+    await tester.pumpAndSettle();
+    rig.inspector = true;
+    await tester.pumpWidget(rig.shell());
+    await tester.pumpAndSettle();
+    await expectTabWalk(tester, 'second-0', <String>['second-1', 'second-2', 'inspector-edge', 'pill']);
+  });
+
+  testWidgets('↓ and ↑ in the inspector return to the control they came from, also after the shell rebuilt', (
+    tester,
+  ) async {
+    Widget button(String name) => ZsButton(label: name, identifier: name, onPressed: () {});
+    final rig = _Rig()
+      ..inspectorContent = Column(
+        children: <Widget>[
+          Row(children: <Widget>[button('left'), button('right')]),
+          SizedBox(width: double.infinity, child: button('below')),
+        ],
+      );
+    await _pump(tester, rig);
+    // `right` is nearer to the middle of `below`: without the history, ↑ would go there.
+    await tabTo(tester, 'left');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(focusedIdentifier(), 'below');
+    await tester.pumpWidget(rig.shell());
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(focusedIdentifier(), 'left');
+  });
+
+  testWidgets('Tab goes from island to island: the panel, the View island, the rail, the inspector, the @ pill, and '
+      'around', (tester) async {
+    Widget button(String name) => ZsButton(label: name, identifier: name, onPressed: () {});
+    final rig = _Rig()
+      ..pillContent = button('pill')
+      ..viewContent = SizedBox(key: _view, width: 300, child: button('view'))
+      ..inspectorContent = Align(alignment: Alignment.topCenter, child: button('inspector'));
+    await _pump(tester, rig);
+    rig.controller.activate('bookmarks');
+    await tester.pumpAndSettle();
+    await expectTabWalk(tester, 'panel-close', <String>[
+      'panel-edge',
+      'view',
+      'rail-bookmarks',
+      'rail-undo',
+      'inspector',
+      'inspector-edge',
+      'pill',
+      'panel-close',
+    ]);
+  });
 
   testWidgets('a toast shows above the open flyout, and its button works', (tester) async {
     final SemanticsHandle semantics = tester.ensureSemantics();

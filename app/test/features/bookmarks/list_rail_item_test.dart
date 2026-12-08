@@ -32,6 +32,7 @@ import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 
 /// A test body on a started [rig] in a floating [shell].
 typedef _ShellBody = Future<void> Function(BookmarkRig rig, ShellController shell);
@@ -84,11 +85,12 @@ void main() {
     rig.dispose();
   }
 
-  /// The whole shell with the Bookmarks item, for the preview and the pin.
+  /// The whole shell with the Bookmarks item, for the preview and the pin, and [view] in its top bar.
   Future<void> withShell(
     WidgetTester tester,
     _ShellBody body, {
     RefKind kind = RefKind.bookmark,
+    Widget? view,
   }) async {
     useShellWindow(tester);
     final rig = BookmarkRig(FakeBookmarkListSource(_rows(extra: 2)), kind: kind);
@@ -100,6 +102,7 @@ void main() {
           builder: (context, _) => FloatingShell(
             controller: shell,
             railItems: <ShellRailItem>[ListRailItem(strings, rig.model)],
+            view: view,
           ),
         ),
       ),
@@ -375,6 +378,55 @@ void main() {
       expect(shell.pinnedId, 'tags');
       await tester.pump(const Duration(milliseconds: 500));
       expect(tester.widget<ZsSearchField>(find.byType(ZsSearchField)).placeholder, 'Filter tags');
+    });
+  });
+
+  for (final RefKind kind in RefKind.values) {
+    testWidgets(
+      'after a ${kind.name} came, changed and moved, Tab goes through the rows in list order, each followed by '
+      'its buttons, then to the edge',
+      (tester) async {
+        await withShell(kind: kind, tester, (rig, shell) async {
+          final String k = kind.name;
+          shell.activate(kind == RefKind.tag ? 'tags' : 'bookmarks');
+          await tester.pumpAndSettle();
+          rig.source.list = <Bookmark>[
+            localRow('alpha', 'k0'),
+            localRow('feat', 'k1'),
+            localRow('folder/topic-1', 'k0'),
+            localRow('main', 'k1'),
+            localRow('topic-0', 'k0'),
+          ];
+          rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op2');
+          rig.graph.reload();
+          await tester.pumpAndSettle();
+          List<String> row(int i) => <String>['$k-row-$i', '$k-row-new-$i', '$k-row-delete-$i'];
+          await expectTabWalk(tester, 'panel-close', <String>[
+            '$k-filter',
+            'ref-folder-folder/',
+            for (final i in <int>[2, 0, 1, 3, 4]) ...row(i),
+            'panel-edge',
+          ]);
+        });
+      },
+    );
+  }
+
+  testWidgets("⇧Tab from the top bar into the flyout, which has no edge, reaches the last row's last button", (
+    tester,
+  ) async {
+    final view = ZsButton(label: 'View', identifier: 'view', onPressed: () {});
+    await withShell(tester, view: view, (rig, shell) async {
+      useShellWindow(tester, const Size(600, 900));
+      await tester.pumpAndSettle();
+      shell.activate(bookmarksRailId);
+      await tester.pumpAndSettle();
+      expect(shell.flyoutOpen, isTrue);
+      await expectTabWalk(tester, 'bookmark-row-6', <String>[
+        'bookmark-row-new-6',
+        'bookmark-row-delete-6',
+        'view',
+      ]);
     });
   });
 

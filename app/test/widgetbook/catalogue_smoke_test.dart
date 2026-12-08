@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:widgetbook/widgetbook.dart';
+import 'package:zanshin/src/features/graph/at_pill.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
 import 'package:zanshin/src/features/graph/graph_count.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
@@ -28,6 +30,7 @@ import '../../widgetbook/zanshin_catalogue.dart';
 import '../helpers/catalogue.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/recording_shell.dart';
+import '../helpers/tab_walk.dart';
 
 void main() {
   setUpIconRegistry();
@@ -376,6 +379,76 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  for (final (String name, double width) in <(String, double)>[
+    ('its default width', 460),
+    ('900, files beside', 900),
+  ]) {
+    testWidgets('graph/floating-shell/controls, the inspector at $name: Tab goes through it as on screen, then to its '
+        'edge, then to the @ pill; also for a change selected again and an inspector opened again', (tester) async {
+      useCatalogueWindow(tester);
+      await tester.pumpWidget(catalogueAt('/?path=graph/floating-shell/controls&appearance={theme:night}'));
+      await tester.pumpAndSettle();
+      final FloatingShell shell = tester.widget(find.byType(FloatingShell));
+      shell.controller.inspectorWidth = width;
+      await tester.pumpAndSettle();
+      final Rect window = tester.getRect(find.byType(FloatingShell));
+      final pointer = TestPointer(9, PointerDeviceKind.mouse, 9)..hover(window.centerLeft + const Offset(150, 0));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 2000)));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.byType(AtPill), findsOneWidget);
+
+      const stops = <String?>[
+        'inspector-commit-id',
+        'inspector-close',
+        'inspector-title',
+        'inspector-parent-0-menu',
+        'inspector-edit',
+        'inspector-squash-button',
+        'inspector-squash-button-more',
+        'inspector-abandon',
+        'inspector-select-all',
+        'inspector-file-masks',
+        'inspector-file-list',
+        // The list of files.
+        null,
+        'inspector-file-check',
+        'inspector-file-check',
+        'inspector-file-check',
+        'inspector-file-check',
+        'inspector-split',
+        'inspector-diff-layout',
+        'inspector-viewed',
+        'inspector-diff-options',
+        // The code.
+        null,
+        'inspector-unchanged-show',
+        'inspector-unchanged-down',
+        'inspector-unchanged-up',
+        'inspector-unchanged-all',
+        'inspector-unchanged-down',
+        'inspector-unchanged-all',
+        'inspector-edge',
+        'graph.at-pill',
+      ];
+      await expectTabWalk(tester, 'inspector-change-id', stops);
+
+      final GraphViewModel model = tester.widget<GraphView>(find.byType(GraphView)).model;
+      final String? selected = model.selected;
+      for (final other in <String?>['wqnwkozp', null]) {
+        model.select(other);
+        await tester.pumpAndSettle();
+        expect(find.byType(GraphInspector), other == null ? findsNothing : findsOneWidget);
+        model.select(selected);
+        await tester.pumpAndSettle();
+        await expectTabWalk(tester, 'inspector-change-id', stops);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
 
   for (final (String path, Type loaded) in <(String, Type)>[
     ('graph/inspector/narrow', GraphInspector),

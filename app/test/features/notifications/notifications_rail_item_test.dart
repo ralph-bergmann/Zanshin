@@ -18,6 +18,7 @@ import '../../helpers/app_fonts.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 
 void main() {
   setUpIconRegistry();
@@ -250,6 +251,32 @@ void main() {
       expect(FocusManager.instance.primaryFocus, same(node));
       await rig.toastsGone(tester);
     });
+
+    testWidgets(
+      'after a message came and one moved to the top, Tab goes through the buttons in list order, then to the '
+      'edge',
+      (tester) async {
+        const long = 'First line\nSecond line\nThird line';
+        final _Rig rig = await _pump(tester);
+        void fail() => rig.report(long, tone: ZsToastTone.error, kind: ShellToastKind.syncFetchFailed, retry: () {});
+        fail();
+        rig.report('Older\n$long');
+        await rig.toastsGone(tester);
+        await rig.toggleBell(tester);
+        rig.report('Newer\n$long');
+        fail();
+        await rig.toastsGone(tester);
+        expect(_texts(tester, of: _panel), <String>[long, 'Newer\n$long', 'Older\n$long']);
+        await expectTabWalk(tester, 'notifications-clear', <String>[
+          'panel-close',
+          'notification-fold-0',
+          'notification-0-retry',
+          'notification-fold-1',
+          'notification-fold-2',
+          'panel-edge',
+        ]);
+      },
+    );
 
     testWidgets('a failure reported again is one entry on top: "2×", unseen, also after ×', (
       tester,
@@ -670,6 +697,7 @@ class _Rig {
               label: 'Retry',
               tooltip: 'Fetches again.',
               cmd: 'jj git fetch',
+              identifier: 'retry',
               onPressed: () {
                 dismiss();
                 retry();

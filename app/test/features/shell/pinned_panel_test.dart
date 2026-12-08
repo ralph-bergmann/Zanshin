@@ -15,6 +15,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/icon_registry.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 
 void main() {
   setUpIconRegistry();
@@ -645,37 +646,34 @@ void main() {
     }
   });
 
-  testWidgets("Tab reaches the panel's own controls, then its edge", (tester) async {
-    final _Rig rig = await _pump(tester);
-    rig.controller.activate('bookmarks');
-    await tester.pumpAndSettle();
-    String? focused() {
-      String? identifier;
-      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((element) {
-        final Widget widget = element.widget;
-        // The first control that names itself (a tooltip around a button is a control without a name).
-        final String? id = widget is ZsControl ? (widget as ZsControl).identifier : null;
-        if (id != null) {
-          identifier = id;
-          return false;
-        }
-        return true;
-      });
-      return identifier;
-    }
-
-    final stops = <String?>[];
-    for (var i = 0; i < 12; i++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
-      stops.add(focused());
-    }
-    final int close = stops.indexOf('panel-close');
-    final int edge = stops.indexOf('panel-edge');
-    expect(close, greaterThanOrEqualTo(0), reason: '$stops');
-    expect(edge, greaterThan(close), reason: '$stops');
-    expect(stops.sublist(close, edge).every((id) => id != null && id.startsWith('panel-')), isTrue, reason: '$stops');
-  });
+  testWidgets(
+    "Tab reaches the panel's own controls, then its edge; also after the pin switched to another item and after "
+    'it was unpinned and pinned',
+    (tester) async {
+      ShellRailItem item(String id) => ShellRailItem(
+        id: id,
+        label: id,
+        icon: ZI.undo,
+        preview: const SizedBox.shrink(),
+        panel: Column(
+          children: <Widget>[
+            for (var i = 0; i < 2; i++) ZsButton(label: '$id $i', identifier: '$id-$i', onPressed: () {}),
+          ],
+        ),
+      );
+      final _Rig rig = await _pump(tester, railItems: <ShellRailItem>[item('one'), item('two')]);
+      for (final id in <String>['one', 'two', 'one']) {
+        rig.controller.activate(id);
+        await tester.pumpAndSettle();
+        await expectTabWalk(tester, 'panel-close', <String>['$id-0', '$id-1', 'panel-edge']);
+      }
+      rig.controller.unpin();
+      await tester.pumpAndSettle();
+      rig.controller.activate('two');
+      await tester.pumpAndSettle();
+      await expectTabWalk(tester, 'panel-close', <String>['two-0', 'two-1', 'panel-edge']);
+    },
+  );
 
   testWidgets("a scrolling item's panel is its own scroll view: it gets the panel's controller as the primary one", (
     tester,
@@ -754,13 +752,14 @@ double _dx(WidgetTester tester) => tester
     .getTranslation()
     .x;
 
-/// The shell's test rig: the demo rail items, a graph slot that records the insets it reads, an inspector slot on
+/// The shell's test rig: the [railItems], a graph slot that records the insets it reads, an inspector slot on
 /// request, the committed panel widths in [commits].
 class _Rig {
-  _Rig() {
+  _Rig({this.railItems = demoRailItems}) {
     controller = ShellController(onPanelWidthCommitted: commits.add);
   }
 
+  final List<ShellRailItem> railItems;
   late final ShellController controller;
   final commits = <double>[];
   final insets = <GraphInsets>[];
@@ -768,7 +767,7 @@ class _Rig {
   Widget shell({bool inspector = false, ZsAppearance appearance = const ZsAppearance()}) => shellHost(
     FloatingShell(
       controller: controller,
-      railItems: demoRailItems,
+      railItems: railItems,
       graph: Builder(
         builder: (context) {
           insets.add(ShellScope.insetsOf(context));
@@ -794,9 +793,10 @@ Future<_Rig> _pump(
   Size window = shellWindow,
   bool inspector = false,
   ZsAppearance appearance = const ZsAppearance(),
+  List<ShellRailItem> railItems = demoRailItems,
 }) async {
   useShellWindow(tester, window);
-  final rig = _Rig();
+  final rig = _Rig(railItems: railItems);
   addTearDown(rig.controller.dispose);
   await tester.pumpWidget(rig.shell(inspector: inspector, appearance: appearance));
   return rig;

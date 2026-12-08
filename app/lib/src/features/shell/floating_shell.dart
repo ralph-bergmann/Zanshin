@@ -9,6 +9,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import 'calm_controller.dart';
 import 'graph_insets.dart';
+import 'island_traversal_policy.dart';
 import 'rail_preview.dart';
 import 'shell_controller.dart';
 import 'shell_layout.dart';
@@ -53,8 +54,9 @@ const _minimapResize = Duration(milliseconds: 200);
 /// **Keys and the window.** Esc closes the preview, then the flyout, then the corner item's pinned panel (only this
 /// window's); a rail item's pinned panel stays. F6 moves focus to the
 /// toast's first button while a toast shows (Story 10.23; the toast keeps its buttons out of Tab until then), and back
-/// to where it was when the toast goes. While the window is not key no preview opens and an open one closes (until
-/// 11.12 the window counts as key).
+/// to where it was when the toast goes. Tab goes through the pinned panel and through the inspector in the order of their
+/// widgets, each with its resize edge last, and reaches the @ pill after every island. While the window is not key no
+/// preview opens and an open one closes.
 ///
 /// **What a slot must bring** (Story 11.3 review):
 /// - Content that steps aside draws on Zs materials, which fade through [ZsFade]; anything else in a group fades
@@ -63,8 +65,10 @@ const _minimapResize = Duration(milliseconds: 200);
 ///   `LayoutBuilder` directly in a bar slot throws.
 /// - A slot's menus, popovers, selects and sheets hold calm while open through `ShellScope.of(context).openSurface()`,
 ///   and its item drags through `startItemDrag()` (the shell sees neither on its own).
-/// - The inspector slot is exactly the inspector's effective width, so its resize edge lives here as a sibling
-///   (Story 10.8), as `ShellPanels` does for the panel's edge — `ZsResizeEdge(side: left)` at the inspector's left
+/// - A panel and the inspector list their controls in the tree in their order on screen, which Tab follows; a part that
+///   cannot, such as a `Stack` in paint order, gets a `FocusTraversalGroup` of its own.
+/// - The inspector is exactly its effective width, so its resize edge lies beside it in the slot, as `ShellPanels` does
+///   for the panel's edge — `ZsResizeEdge(side: left)` at the inspector's left
 ///   edge, "Inspector width", bound to `ShellLayout.inspectorMax`, `ShellController.inspectorWidth`,
 ///   `commitInspectorWidth`, `edgeDragStarted`/`edgeDragEnded` and `itemDragging`. The slot open means non-null: the
 ///   inspector enters and leaves through [ShellPanelMotion] with a 12 px slide from the right; the shell keeps the
@@ -230,20 +234,23 @@ class _FloatingShellState extends State<FloatingShell> {
   Widget build(BuildContext context) {
     final ShellController controller = widget.controller;
     return BackdropGroup(
-      child: Focus(
-        focusNode: _view.escape,
-        autofocus: true,
-        includeSemantics: false,
-        onKeyEvent: (_, event) => _view.key(event, widget),
-        child: LayoutBuilder(
-          builder: (context, box) => ListenableBuilder(
-            listenable: Listenable.merge(<Listenable?>[
-              controller,
-              controller.calm,
-              _view.viewFocus,
-              widget.minimapWidth,
-            ]),
-            builder: (context, _) => _Layers(shell: widget, view: _view, size: box.biggest),
+      child: FocusTraversalGroup(
+        policy: _view.traversal,
+        child: Focus(
+          focusNode: _view.escape,
+          autofocus: true,
+          includeSemantics: false,
+          onKeyEvent: (_, event) => _view.key(event, widget),
+          child: LayoutBuilder(
+            builder: (context, box) => ListenableBuilder(
+              listenable: Listenable.merge(<Listenable?>[
+                controller,
+                controller.calm,
+                _view.viewFocus,
+                widget.minimapWidth,
+              ]),
+              builder: (context, _) => _Layers(shell: widget, view: _view, size: box.biggest),
+            ),
           ),
         ),
       ),
@@ -251,13 +258,29 @@ class _FloatingShellState extends State<FloatingShell> {
   }
 }
 
+/// Tab through the window in reading order, the stops below [pill] last: it lies beside the inspector, so in reading
+/// order it would come before the inspector.
+class _ShellTraversalPolicy extends ReadingOrderTraversalPolicy with RevealedControlsTraversal {
+  _ShellTraversalPolicy({required this.pill});
+
+  /// The @ pill's focus.
+  final FocusNode pill;
+
+  @override
+  Iterable<FocusNode> sortDescendants(Iterable<FocusNode> descendants, FocusNode currentNode) {
+    final Set<FocusNode> last = pill.descendants.toSet();
+    final Iterable<FocusNode> sorted = super.sortDescendants(descendants, currentNode);
+    return <FocusNode>[...sorted.where((node) => !last.contains(node)), ...sorted.where(last.contains)];
+  }
+}
+
 /// Whether ⌃ is held: a scroll or pan with it is no user scrolling.
 bool get _controlHeld => HardwareKeyboard.instance.isControlPressed;
 
 /// What the shell owns beside its controller: the focus of the View island, the inspector slot, the bottom slot, the @
-/// pill and the shell itself, the rail's tap-region group, the last inspector, stale notice and preview kept for their
-/// exits, and where focus was before F6. Its handlers take the shell or its controller as an argument; only
-/// [_takeFocusFromPill] hears the controller [attach] gave it.
+/// pill and the shell itself, the window's and the inspector's Tab order, the rail's tap-region group, the last
+/// inspector, stale notice and preview kept for their exits, and where focus was before F6. Its handlers take the shell
+/// or its controller as an argument; only [_takeFocusFromPill] hears the controller [attach] gave it.
 class _ShellView {
   /// The View island's focus: VIEW stays while focus is inside it.
   final viewFocus = FocusNode(debugLabel: 'View island', canRequestFocus: false, skipTraversal: true);
@@ -273,6 +296,12 @@ class _ShellView {
 
   /// The shell's own focus, which hears Esc and F6.
   final escape = FocusNode(debugLabel: 'FloatingShell', skipTraversal: true);
+
+  /// The window's Tab order; kept here, as a new policy forgets the arrow keys' way.
+  late final traversal = _ShellTraversalPolicy(pill: pillFocus);
+
+  /// The inspector slot's Tab order, kept for the same reason.
+  final inspectorTraversal = IslandTraversalPolicy();
 
   /// The tap-region group of the rail and the flyout.
   final railGroup = Object();
@@ -493,10 +522,8 @@ class _Chrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CalmPhase phase = shell.controller.calm.value;
-    final bool calm = phase.calm;
-    final Widget? inspector = shell.inspector;
-    view.keepInspector(inspector, shell.inspectorOwner);
+    final bool calm = shell.controller.calm.value.calm;
+    view.keepInspector(shell.inspector, shell.inspectorOwner);
     final Widget? shownInspector = view.shownInspector;
     final Widget? minimap = shell.minimap;
     final Widget? stale = shell.staleNotice;
@@ -514,15 +541,11 @@ class _Chrome extends StatelessWidget {
         if (shownInspector != null)
           _InspectorSlot(
             key: const ValueKey<String>('shell-inspector'),
+            shell: shell,
             view: view,
             layout: layout,
-            aside: _inspectorAside(phase),
-            open: inspector != null,
             child: shownInspector,
           ),
-        // The edge goes as the exit starts; removing it mid-drag ends the drag (`ZsResizeEdge.dispose`).
-        if (inspector != null)
-          _InspectorEdge(key: const ValueKey<String>('shell-inspector-edge'), shell: shell, layout: layout),
         if (minimap != null)
           _MinimapSlot(key: const ValueKey<String>('shell-minimap'), shell: shell, layout: layout, child: minimap),
         if (shell.railItems.isNotEmpty || shell.cornerItem != null) ...<Widget>[
@@ -619,44 +642,61 @@ class _BarSlot extends StatelessWidget {
   }
 }
 
-/// The inspector slot at the layout's inspector width: [child] enters while [open] and is kept for its exit; it
-/// steps aside while [aside].
+/// The inspector and its resize edge, one Tab group no wider than the two, so it keeps its place among the islands.
+/// [child] has the layout's inspector width, enters while the shell has an inspector and is kept for its exit; it steps
+/// aside during calm scrolling.
 class _InspectorSlot extends StatelessWidget {
   const _InspectorSlot({
+    required this.shell,
     required this.view,
     required this.layout,
-    required this.aside,
-    required this.open,
     required this.child,
     super.key,
   });
 
+  final FloatingShell shell;
   final _ShellView view;
   final ShellLayout layout;
-  final bool aside;
-  final bool open;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final metrics = ZsMetrics.of(context);
+    final open = shell.inspector != null;
     return Positioned(
       right: metrics.chromeInset,
       top: metrics.chromeTop,
       bottom: metrics.chromeInset,
-      width: layout.inspectorWidth,
-      child: Focus(
-        focusNode: view.inspectorFocus,
-        includeSemantics: false,
-        child: _CalmGroup(
-          aside: aside,
-          drift: FloatingShell.inspectorDrift,
-          child: ZsPresence(
-            open: open,
-            exit: ZsMotion.of(context).durExitLg,
-            builder: (context, closing) =>
-                ShellPanelMotion(closing: closing, drift: FloatingShell.inspectorSlide, child: child),
-          ),
+      width: layout.inspectorWidth + metrics.resizeHitOut,
+      child: FocusTraversalGroup(
+        policy: view.inspectorTraversal,
+        child: Stack(
+          // The shadow and the drift reach out of the slot.
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 0,
+              width: layout.inspectorWidth,
+              child: Focus(
+                focusNode: view.inspectorFocus,
+                includeSemantics: false,
+                child: _CalmGroup(
+                  aside: _inspectorAside(shell.controller.calm.value),
+                  drift: FloatingShell.inspectorDrift,
+                  child: ZsPresence(
+                    open: open,
+                    exit: ZsMotion.of(context).durExitLg,
+                    builder: (context, closing) =>
+                        ShellPanelMotion(closing: closing, drift: FloatingShell.inspectorSlide, child: child),
+                  ),
+                ),
+              ),
+            ),
+            // The edge goes as the exit starts; removing it mid-drag ends the drag (`ZsResizeEdge.dispose`).
+            if (open) _InspectorEdge(shell: shell, layout: layout),
+          ],
         ),
       ),
     );
@@ -665,7 +705,7 @@ class _InspectorSlot extends StatelessWidget {
 
 /// The inspector's resize edge at its left side; it steps aside with the inspector.
 class _InspectorEdge extends StatelessWidget {
-  const _InspectorEdge({required this.shell, required this.layout, super.key});
+  const _InspectorEdge({required this.shell, required this.layout});
 
   final FloatingShell shell;
   final ShellLayout layout;
@@ -675,9 +715,9 @@ class _InspectorEdge extends StatelessWidget {
     final metrics = ZsMetrics.of(context);
     final ShellController controller = shell.controller;
     return Positioned(
-      right: metrics.chromeInset + layout.inspectorWidth - (metrics.resizeHit - metrics.resizeHitOut),
-      top: metrics.chromeTop + metrics.radiusPanel,
-      bottom: metrics.chromeInset + metrics.radiusPanel,
+      left: 0,
+      top: metrics.radiusPanel,
+      bottom: metrics.radiusPanel,
       width: metrics.resizeHit,
       child: _CalmGroup(
         aside: _inspectorAside(controller.calm.value),

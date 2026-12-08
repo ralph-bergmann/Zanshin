@@ -28,6 +28,7 @@ import '../../helpers/fake_undo_timeline.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 
 final _now = DateTime(2026, 11, 1, 12);
 
@@ -787,6 +788,81 @@ void main() {
     });
     handle.dispose();
   });
+
+  testWidgets(
+    'after an operation landed, Tab goes through the rows in list order, each followed by its buttons, then to '
+    'the edge; the list never scrolls back',
+    (tester) async {
+      useShellWindow(tester);
+      // 30 operations: more than the panel shows, less than a page.
+      final source = FakeTimelineSource(_log(31).skip(1).toList());
+      final FakeTimelineActions actions = timelineActions(source);
+      final model = UndoTimelineModel(source, clock: () => _now);
+      final controller = ShellController();
+      await tester.pumpWidget(
+        shellHost(
+          FloatingShell(
+            controller: controller,
+            railItems: <ShellRailItem>[
+              UndoTimelineRailItem(
+                strings,
+                model,
+                changes: operationChangesOver(
+                  FakeOperationChangesSource(testOpShow(testOperation(0, now: _now), const [])),
+                  settings,
+                ),
+                changesView: OperationChangesView.new,
+                actions: actions,
+              ),
+            ],
+          ),
+        ),
+      );
+      controller.activate('undo');
+      await tester.pumpAndSettle();
+      source
+        ..operations = _log(31)
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      await tester.pumpAndSettle();
+      expect(find.text('operation 0'), findsOneWidget);
+
+      final ScrollPosition list = tester
+          .state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)))
+          .position;
+      await tabTo(tester, 'panel-close');
+      final stops = <String>[
+        'undo-timeline-undo',
+        'undo-timeline-show-0',
+        for (var i = 1; i < 31; i++) ...<String>[
+          'undo-timeline-row-$i',
+          'undo-timeline-restore-$i',
+          'undo-timeline-show-$i',
+        ],
+        'panel-edge',
+      ];
+      double offset = list.pixels;
+      for (final String stop in stops.take(stops.length - 1)) {
+        expect(await tabWalk(tester, 1), <String>[stop]);
+        expect(list.pixels, greaterThanOrEqualTo(offset), reason: stop);
+        offset = list.pixels;
+      }
+      expect(offset, greaterThan(0));
+      expect(await tabWalk(tester, 1), <String>['panel-edge']);
+      // The last row hides its buttons and gets lower, so the end of the list moves up.
+      expect(list.pixels, list.maxScrollExtent);
+      final Rect view = tester.getRect(find.byType(ListView));
+      for (final stop in <String>[...stops.reversed.skip(1), 'panel-close']) {
+        expect(await tabWalk(tester, 1, back: true), <String>[stop]);
+        if (stop.startsWith('undo-timeline-show') || stop.startsWith('undo-timeline-restore')) {
+          final Rect focused = FocusManager.instance.primaryFocus!.rect;
+          expect(view.expandToInclude(focused), view, reason: '$stop is in view');
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      model.dispose();
+      controller.dispose();
+    },
+  );
 
   testWidgets('the pinned Undo Timeline takes the shared panel width: at least 240, the same as Bookmarks', (
     tester,
