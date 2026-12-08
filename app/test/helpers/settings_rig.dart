@@ -139,15 +139,7 @@ class SettingsRig {
       codeFonts: codeFonts,
       readsOf: (_) => reads,
     );
-    final Widget window = SettingsWindow(
-      state: state,
-      windows: windows,
-      viewModel: viewModel,
-      configFilePages: const _ConfigFilePages(),
-      generalTabs: const _GeneralTabs(),
-      immutablePages: const _ImmutablePages(),
-      projectTabs: const _ProjectTabs(),
-    );
+    final Widget window = settingsWindow(state: state, windows: windows, viewModel: viewModel);
     final TextStyle? code = codeStyle;
     await tester.pumpWidget(shellHost(code == null ? window : CodeStyleScope(style: code, child: window)));
     await settle();
@@ -184,6 +176,21 @@ class SettingsRig {
   );
 }
 
+/// The Settings window over [viewModel], which it disposes.
+SettingsWindow settingsWindow({
+  required SettingsWindowState state,
+  required AppWindows windows,
+  required SettingsViewModel viewModel,
+}) => SettingsWindow(
+  state: state,
+  windows: windows,
+  viewModel: viewModel,
+  configFilePages: const _ConfigFilePages(),
+  generalTabs: const _GeneralTabs(),
+  immutablePages: const _ImmutablePages(),
+  projectTabs: const _ProjectTabs(),
+);
+
 // The Settings window's page factories, built by hand as the app's graph builds them.
 
 class _ConfigFilePages implements SettingsConfigFilePageFactory {
@@ -196,8 +203,17 @@ class _ConfigFilePages implements SettingsConfigFilePageFactory {
     required String back,
     required VoidCallback onBack,
     required ValueChanged<bool> onEditing,
+    ProjectConfigFile? projectFile,
     Key? key,
-  }) => SettingsConfigFilePage(vm: vm, scope: scope, back: back, onBack: onBack, onEditing: onEditing, key: key);
+  }) => SettingsConfigFilePage(
+    vm: vm,
+    scope: scope,
+    back: back,
+    onBack: onBack,
+    onEditing: onEditing,
+    projectFile: projectFile,
+    key: key,
+  );
 }
 
 class _GeneralTabs implements SettingsGeneralTabFactory {

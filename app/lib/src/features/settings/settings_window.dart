@@ -16,6 +16,7 @@ import '../../l10n/strings.dart';
 import '../graph/graph_layout.dart' show jjRefSymbol;
 import '../projects/project_window_title.dart';
 import '../shell/shell_toasts.dart' show toastSlot, toastSpan;
+import '../window/app_window_actions.dart' show ProjectConfigFile;
 import '../window/app_windows.dart';
 import 'height_following_window.dart';
 import 'settings_config_file_page.dart';
@@ -154,7 +155,9 @@ class _SettingsContent extends StatelessWidget {
     final bool onPage = onProject && state.page == SettingsPage.immutableCommits;
     final String? tabProject = onProject ? project : null;
     final String title = _windowTitle(s, onConfig: onConfig, onPage: onPage, project: tabProject);
-    final String? filePath = onProject ? vm.repoPath : vm.userPath;
+    final ProjectConfigFile? file = state.projectFile;
+    final String? filePath = file?.file ?? (onProject ? vm.repoPath : vm.userPath);
+    final String? scopeProject = file?.name ?? tabProject;
     // Keyed by the project too: a switch disposes the old project's fields, pending edits included, so none
     // writes into the new project's config. The controller starts the page's choices in the view model over on
     // the same key.
@@ -179,7 +182,7 @@ class _SettingsContent extends StatelessWidget {
               title: title,
               project: project,
               onProject: onProject,
-              lead: onProject ? s.settingsScopeProject(project) : s.settingsScopeGeneral,
+              lead: scopeProject == null ? s.settingsScopeGeneral : s.settingsScopeProject(scopeProject),
               path: filePath,
               onConfig: onConfig,
               scroll: scroll,
@@ -211,12 +214,14 @@ class _TabContent extends StatelessWidget {
     final SettingsViewModel vm = window.viewModel;
     final String? project = this.project;
     if (onConfig) {
+      final ProjectConfigFile? file = state.projectFile;
       return window.configFilePages.create(
         vm: vm,
-        scope: project != null ? ConfigScope.repo : ConfigScope.user,
+        scope: project != null || file != null ? ConfigScope.repo : ConfigScope.user,
         back: project ?? context.l10n.settingsTabGeneral,
         onBack: state.closePage,
         onEditing: (editing) => state.editing = editing,
+        projectFile: file,
       );
     }
     if (project == null) {
@@ -258,7 +263,7 @@ class _SettingsStack extends StatelessWidget {
   /// The scope line's words before the path.
   final String lead;
 
-  /// The tab's config file, or null while unknown.
+  /// The config file of the tab or of the project whose file shows, or null while unknown.
   final String? path;
   final bool onConfig;
   final ScrollController scroll;
@@ -354,7 +359,7 @@ class _SettingsBody extends StatelessWidget {
   /// The scope line's words before the path.
   final String lead;
 
-  /// The tab's config file, or null while unknown.
+  /// The config file of the tab or of the project whose file shows, or null while unknown.
   final String? path;
   final bool onConfig;
 
@@ -395,6 +400,9 @@ class _SettingsBody extends StatelessWidget {
   );
 }
 
+/// What keys the content's page: the tab, the page, the project or config file it is of, and the edits let go so far.
+typedef _PageShown = ({SettingsTab tab, SettingsPage? page, Object? of, int discards});
+
 /// What the Settings window's content does beside showing it: the close handler and close guard, the Discard sheet's
 /// question, the window's height follower, and the page's choices starting over when the tab, the page or the project
 /// changes. Notifies when the sheet or the follower changes, so the content rebuilds; lives and dies with the content's
@@ -434,8 +442,11 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
   /// What keys the content's page: a change replaces the page, so its choices start over.
   late final _pageInputs = Listenable.merge(<Listenable>[state, viewModel]);
 
-  /// The tab, page and project the page was last keyed by.
-  late (SettingsTab, SettingsPage?, String?) _shown;
+  /// What the page was last keyed by.
+  late _PageShown _shown;
+
+  /// How often the close guard let a config page's edits go.
+  var _discards = 0;
 
   VoidCallback? _removeGuard;
 
@@ -445,8 +456,14 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
   /// Whether this controller is disposed.
   var _disposed = false;
 
-  /// The tab, page and project the content keys its page by.
-  (SettingsTab, SettingsPage?, String?) get _pageShown => (state.tab, state.page, viewModel.root);
+  /// What the content keys its page by. General's config page shows a file that is not the open project's, so it stays
+  /// when a project opens or closes, with its edits and its "Saved".
+  _PageShown get _pageShown => (
+    tab: state.tab,
+    page: state.page,
+    of: state.tab == SettingsTab.general && state.page == SettingsPage.configFile ? state.projectFile : viewModel.root,
+    discards: _discards,
+  );
 
   /// The red button and ⌘W: a config page with edits asks first; then a pending valid field is written, and the
   /// window goes and its pages with it.
@@ -481,7 +498,7 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
   void _sessionChanged() => state.projectOpen = viewModel.session.repo != null;
 
   void _pageInputsChanged() {
-    final (SettingsTab, SettingsPage?, String?) shown = _pageShown;
+    final _PageShown shown = _pageShown;
     if (shown != _shown) {
       _shown = shown;
       viewModel.pageChanged();
@@ -494,7 +511,15 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
       return true;
     }
     windows.activate(windowKey);
-    return state.mayLeave();
+    if (!await state.mayLeave()) {
+      return false;
+    }
+    // The page may outlive the project: a new one starts without the discarded edits.
+    if (!_disposed) {
+      _discards++;
+      notifyListeners();
+    }
+    return true;
   }
 
   /// Shows "Discard your edits to …?" (or joins the one showing); true once Discard let the edits go.

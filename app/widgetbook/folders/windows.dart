@@ -33,6 +33,7 @@ import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_window.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/active_window_tracker.dart';
+import 'package:zanshin/src/features/window/app_window_actions.dart' show ProjectConfigFile;
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin/src/l10n/strings.dart';
@@ -155,6 +156,10 @@ final windowsFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: 'Settings window',
           builder: (context) => const Center(child: _OpenSettingsWindow()),
+        ),
+        WidgetbookUseCase(
+          name: "Another project's config file",
+          builder: (context) => const Center(child: _OpenSettingsWindow(brokenFile: true)),
         ),
       ],
     ),
@@ -500,13 +505,16 @@ class _OpenProjectsWindow extends StatelessWidget {
   );
 }
 
-/// Opens Story 11.7's Settings window over the demo project (a temp-folder settings store, an in-memory jj config,
-/// two remotes, a few bookmarks) in a real dialog window with the app's spec ([settingsWindowSpec]: 620 wide, the
-/// height following the tab up to 740) on the content-sized root.
+/// Opens the Settings window over the demo project (a temp-folder settings store, an in-memory jj config, two remotes, a
+/// few bookmarks) in a real dialog window with the app's spec ([settingsWindowSpec]: 620 wide, the height following the
+/// tab up to 740) on the content-sized root; with [brokenFile] on the config file of [demoBrokenConfigFile], a project
+/// that is not open.
 class _OpenSettingsWindow extends StatelessWidget {
-  const _OpenSettingsWindow();
+  const _OpenSettingsWindow({this.brokenFile = false});
 
   static const _key = 'widgetbook-settings';
+
+  final bool brokenFile;
 
   @override
   Widget build(BuildContext context) => ZsButton(
@@ -521,7 +529,7 @@ class _OpenSettingsWindow extends StatelessWidget {
       content: _DemoSettingsWindow(
         windows: CatalogueWindows._of(context),
         windowKey: _key,
-        viewModelFactory: catalogueViewModelFactory(_DemoSettingsModel.new),
+        viewModelFactory: catalogueViewModelFactory(() => _DemoSettingsModel(brokenFile: brokenFile)),
       ),
     ),
   );
@@ -729,8 +737,17 @@ class _ConfigFilePages implements SettingsConfigFilePageFactory {
     required String back,
     required VoidCallback onBack,
     required ValueChanged<bool> onEditing,
+    ProjectConfigFile? projectFile,
     Key? key,
-  }) => SettingsConfigFilePage(vm: vm, scope: scope, back: back, onBack: onBack, onEditing: onEditing, key: key);
+  }) => SettingsConfigFilePage(
+    vm: vm,
+    scope: scope,
+    back: back,
+    onBack: onBack,
+    onEditing: onEditing,
+    projectFile: projectFile,
+    key: key,
+  );
 }
 
 class _GeneralTabs implements SettingsGeneralTabFactory {
@@ -784,6 +801,10 @@ class _RemotesGroups implements SettingsRemotesGroupFactory {
 
 /// The Settings demo's temp folder, window state, graph, session and view model.
 class _DemoSettingsModel extends ChangeNotifier {
+  _DemoSettingsModel({required this.brokenFile});
+
+  /// Whether the window starts on [demoBrokenConfigFile].
+  final bool brokenFile;
   late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_settings');
   late final String _home = _dir.resolveSymbolicLinksSync();
   final state = SettingsWindowState();
@@ -830,6 +851,9 @@ class _DemoSettingsModel extends ChangeNotifier {
       codeFonts: _codeFonts,
       readsOf: (_) => _DemoSettingsReads(),
     );
+    if (brokenFile) {
+      state.showProjectFile(demoBrokenConfigFile(_home));
+    }
     notifyListeners();
     await session.open(demoOpenProject(_home));
   }

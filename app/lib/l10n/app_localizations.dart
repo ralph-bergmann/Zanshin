@@ -784,11 +784,11 @@ abstract class AppLocalizations {
   /// **'Diagram'**
   String get jjDiagram;
 
-  /// Error card's button: opens the broken jj config file, or the one that holds the broken setting, in Settings.
+  /// Button of the graph's error card and of the Projects window's message: opens the broken jj config file, or the one that holds the broken setting, in Settings.
   ///
   /// In en, this message translates to:
   /// **'Open config file'**
-  String get graphOpenConfigFile;
+  String get openConfigFile;
 
   /// Tooltip of the top bar's Reload button (the View menu's Reload), shown beside its shortcut ⌘R.
   ///

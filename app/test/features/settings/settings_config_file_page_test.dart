@@ -20,8 +20,16 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/settings_rig.dart';
 
 const _userPath = '/Users/me/.config/jj/config.toml';
-const _repoPath = '/Users/me/.config/jj/repos/abc/config.toml';
+const _repoPath = '/Users/me/.config/jj/repos/r-zanshin/config.toml';
 const _userText = '[ui]\npager = "less -FRX"\n';
+
+/// The config file of a project that does not open because of it.
+const ProjectConfigFile _broken = (
+  root: '/r/broken',
+  file: '/Users/me/.config/jj/repos/r-broken/config.toml',
+  name: 'broken',
+);
+const _brokenText = '[ui]\npager = "less\n';
 
 extension on SettingsRig {
   /// The page's one text field, the editor.
@@ -29,9 +37,30 @@ extension on SettingsRig {
 
   String get editorText => tester.widget<EditableText>(editor).controller.text;
 
+  /// The Settings window on [_broken]'s file, whose save is to open its project; [project] opens the rig's project.
+  Future<void> openBroken({bool project = false}) async {
+    env.configFileTexts[_broken.file] = _brokenText;
+    env.configFileTexts[_repoPath] = '# zanshin\n';
+    await pump(project: project);
+    session.startRepair((path: _broken.root, file: _broken.file, group: null, index: null, opens: true));
+    state.showProjectFile(_broken);
+    await settle();
+  }
+
+  /// Lets the session finish what a save started (its settings writes are real file IO).
+  Future<void> settleSession() async {
+    var done = false;
+    unawaited(session.refreshed().whenComplete(() => done = true));
+    while (!done) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1)));
+      await tester.pump();
+    }
+    await settle();
+  }
+
   /// The Settings window on [target] with Edit… pressed.
   Future<void> openConfig({SettingsTarget target = SettingsTarget.general}) async {
-    env.configFileTexts[ConfigScope.user] ??= _userText;
+    env.configFileTexts[_userPath] ??= _userText;
     await pump(target: target);
     await tap('settings-config-edit');
   }
@@ -129,6 +158,13 @@ void main() {
         ..show(SettingsTarget.general);
       expect(state.page, SettingsPage.configFile);
 
+      state
+        ..editing = false
+        ..showProjectFile(_broken)
+        ..editing = true
+        ..show(SettingsTarget.general);
+      expect((state.page, state.projectFile, state.editing), (SettingsPage.configFile, _broken, true));
+
       state.windowClosed();
       expect((state.page, state.editing), (null, false));
 
@@ -138,6 +174,56 @@ void main() {
         ..editing = true
         ..projectOpen = false;
       expect((state.tab, state.page, state.editing), (SettingsTab.general, null, false));
+    });
+
+    test("a project's file is a page of its own: another file asks first, the same one does not", () async {
+      final answers = <bool>[];
+      final state = SettingsWindowState()..confirmDiscard = () async => answers.removeAt(0);
+      addTearDown(state.dispose);
+      const ProjectConfigFile other = (root: '/r/other', file: '/c/other.toml', name: 'other');
+      Future<void> leaveTo(VoidCallback change, {required bool discard}) async {
+        answers.add(discard);
+        state.editing = true;
+        change();
+        await Future<void>.delayed(Duration.zero);
+        expect(answers, isEmpty, reason: 'asked once');
+      }
+
+      state
+        ..openPage(SettingsPage.configFile)
+        ..showProjectFile(_broken);
+      expect((state.tab, state.page, state.projectFile), (SettingsTab.general, SettingsPage.configFile, _broken));
+
+      state
+        ..editing = true
+        ..showProjectFile(_broken);
+      expect((state.projectFile, state.editing), (_broken, true), reason: 'the same file: the edits stay');
+
+      await leaveTo(() => state.showProjectFile(other), discard: false);
+      expect((state.projectFile, state.editing), (_broken, true));
+      await leaveTo(() => state.showProjectFile(other), discard: true);
+      expect((state.projectFile, state.editing), (other, false));
+      await leaveTo(() => state.show(SettingsTarget.userConfigFile), discard: false);
+      expect(state.projectFile, other);
+      await leaveTo(() => state.show(SettingsTarget.userConfigFile), discard: true);
+      expect((state.page, state.projectFile, state.editing), (SettingsPage.configFile, null, false));
+      await leaveTo(() => state.showProjectFile(_broken), discard: false);
+      expect(state.projectFile, isNull, reason: "the user's file has edits");
+    });
+
+    test("a project's file goes when its page is left: back, the other tab, a closed window", () {
+      for (final (String way, ValueSetter<SettingsWindowState> leave) in <(String, ValueSetter<SettingsWindowState>)>[
+        ('back', (state) => state.closePage()),
+        ('the other tab', (state) => state.selectTab(SettingsTab.project)),
+        ('a closed window', (state) => state.windowClosed()),
+      ]) {
+        final state = SettingsWindowState()
+          ..projectOpen = true
+          ..showProjectFile(_broken);
+        addTearDown(state.dispose);
+        leave(state);
+        expect((state.page, state.projectFile), (null, null), reason: way);
+      }
     });
   });
 
@@ -173,7 +259,7 @@ void main() {
       final big = SettingsRig(tester)
         ..codeStyle = codeTextStyle(const GeneralSettings(codeFont: 'Menlo', codeSize: 40), const ['Menlo']);
       // 11 lines: two digits.
-      big.env.configFileTexts[ConfigScope.user] = '\n' * 10;
+      big.env.configFileTexts[_userPath] = '\n' * 10;
       await big.openConfig();
       final EditableText editor = tester.widget<EditableText>(big.editor);
       final TextStyle style = editor.style;
@@ -198,7 +284,7 @@ void main() {
 
     testWidgets('Project › Edit… edits the repo file', (tester) async {
       final rig = SettingsRig(tester);
-      rig.env.configFileTexts[ConfigScope.repo] = '[revset-aliases]\n';
+      rig.env.configFileTexts[_repoPath] = '[revset-aliases]\n';
       await rig.openConfig(target: SettingsTarget.project);
 
       expect(find.text(_repoPath), findsOneWidget);
@@ -477,16 +563,134 @@ void main() {
       expect(find.text('invalid string'), findsOneWidget);
     });
 
-    testWidgets('a page dropped with edits (re-keyed by a project switch) reports no edits', (tester) async {
+    testWidgets("the open project's page, dropped with edits by a project switch, reports no edits", (tester) async {
       final rig = SettingsRig(tester);
-      await rig.openConfig();
+      await rig.openConfig(target: SettingsTarget.project);
       await rig.edit('a = 1\n');
       expect(rig.state.editing, isTrue);
 
-      await tester.runAsync(rig.session.closeProject);
+      await tester.runAsync(() => rig.session.open('/r/other'));
       await rig.settle();
+      expect((rig.state.tab, rig.state.page), (SettingsTab.project, SettingsPage.configFile));
       final bool editingAfterSwitch = rig.state.editing;
       expect(editingAfterSwitch, isFalse);
+      expect(rig.editorText, isEmpty, reason: "the other project's file");
+    });
+
+    testWidgets("the user's page keeps its edits when a project closes, unless the close discarded them", (
+      tester,
+    ) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfig();
+      await rig.edit('a = 1\n');
+
+      await tester.runAsync(rig.session.closeProject);
+      await rig.settle();
+      expect((rig.editorText, rig.state.editing), ('a = 1\n', true));
+
+      final Future<bool> asking = rig.windows.mayClose();
+      await rig.settle();
+      await rig.answer('Discard edits');
+      expect(await asking, isTrue);
+      await rig.settle();
+      expect((rig.editorText, rig.state.editing), (_userText, false));
+    });
+
+    for (final project in <bool>[false, true]) {
+      testWidgets("a project's own file shows as on disk and names its project, with "
+          '${project ? 'another' : 'no'} project open', (tester) async {
+        final rig = SettingsRig(tester);
+        await rig.openBroken(project: project);
+
+        expect(rig.editorText, _brokenText);
+        expect(find.text(_broken.file), findsOneWidget, reason: "the well's bar");
+        expect(find.text('jj’s settings for broken only. They win over your user file.'), findsOneWidget);
+        final Finder scope = find.byKey(const ValueKey<String>('settings-scope'));
+        expect(tester.widget<Text>(scope).textSpan!.toPlainText(), 'For broken only · ${_broken.file}');
+        expect(find.bySemanticsLabel('Back to General'), findsOneWidget);
+
+        await rig.edit('a = 1\n');
+        await rig.tap('settings-config-save');
+        expect(rig.env.configFileWrites, <String>['${_broken.file} a = 1\n']);
+        await rig.settleSession();
+        await rig.afterSaved();
+        expect(rig.session.current?.path, project ? settingsRigProject : _broken.root);
+      });
+    }
+
+    testWidgets("edits of another file stay until Discard: a project's file asks first", (tester) async {
+      final rig = SettingsRig(tester);
+      rig.env.configFileTexts[_broken.file] = _brokenText;
+      await rig.openConfig();
+      await rig.edit('a = 1\n');
+
+      rig.state.showProjectFile(_broken);
+      await rig.settle();
+      expect(find.text('Discard your edits to config.toml?'), findsOneWidget);
+      await rig.answer('Cancel');
+      expect((rig.editorText, find.text(_userPath).evaluate().length), ('a = 1\n', 1));
+
+      rig.state.showProjectFile(_broken);
+      await rig.settle();
+      await rig.answer('Discard edits');
+      await rig.settle();
+      expect((rig.editorText, find.text(_broken.file).evaluate().length), (_brokenText, 1));
+      expect(rig.env.configFileWrites, isEmpty);
+    });
+
+    testWidgets('a save that opens the project keeps the page, its "Saved" and what is typed after it', (tester) async {
+      final rig = SettingsRig(tester);
+      await rig.openBroken();
+      await rig.edit('a = 1\n');
+      await rig.tap('settings-config-save');
+      await rig.settleSession();
+      expect(rig.session.current?.path, _broken.root);
+      expect((rig.editorText, find.text('Saved').evaluate().length), ('a = 1\n', 1));
+      await rig.afterSaved();
+
+      // Once more, typing while the project opens.
+      unawaited(rig.session.closeProject());
+      await rig.settleSession();
+      rig.session.startRepair((path: _broken.root, file: _broken.file, group: null, index: null, opens: true));
+      await rig.edit('a = 2\n');
+      await rig.tap('settings-config-save');
+      expect(rig.session.current, isNull, reason: 'the open still runs');
+      await rig.edit('a = 23\n');
+      await rig.settleSession();
+      expect(rig.session.current?.path, _broken.root);
+      expect((rig.editorText, rig.state.editing), ('a = 23\n', true));
+      expect(rig.env.configFileTexts[_broken.file], 'a = 2\n');
+      await rig.afterSaved();
+    });
+
+    testWidgets('a refused save opens nothing and keeps the repair', (tester) async {
+      final rig = SettingsRig(tester);
+      rig.env.configFileWriteFailure = const ZanshinFfiException('jj.config_parse_error', '8..12\ninvalid string');
+      await rig.openBroken();
+      await rig.edit('pager = less');
+
+      await rig.tap('settings-config-save');
+      await rig.settleSession();
+
+      expect(find.text('Not saved: line 1, column 9'), findsOneWidget);
+      expect(rig.session.current, isNull);
+      expect(rig.session.repair.value?.file, _broken.file);
+    });
+
+    testWidgets('a save that lands after the window closed still opens the project', (tester) async {
+      final rig = SettingsRig(tester);
+      final held = Completer<void>();
+      rig.env.configFileWriteHeld = held.future;
+      await rig.openBroken();
+      await rig.edit('a = 1\n');
+      await rig.tap('settings-config-save');
+
+      await tester.pumpWidget(const SizedBox());
+      held.complete();
+      await tester.pump();
+      await rig.settleSession();
+
+      expect(rig.session.current?.path, _broken.root);
     });
 
     testWidgets('a change on disk shows without edits, and raises the notice with Reload over edits', (tester) async {
@@ -495,8 +699,8 @@ void main() {
       final StreamController<void> disk = rig.env.fileChangeControllers[_userPath]!;
       addTearDown(disk.close);
 
-      final Map<ConfigScope, String> texts = rig.env.configFileTexts;
-      texts[ConfigScope.user] = 'b = 2\n';
+      final Map<String, String> texts = rig.env.configFileTexts;
+      texts[_userPath] = 'b = 2\n';
       disk.add(null);
       await rig.settle();
       expect(rig.editorText, 'b = 2\n');
@@ -504,7 +708,7 @@ void main() {
       expect(staleNotice, findsNothing);
 
       await rig.edit('c = 3\n');
-      texts[ConfigScope.user] = 'd = 4\n';
+      texts[_userPath] = 'd = 4\n';
       disk.add(null);
       await rig.settle();
       expect(find.text('The file changed on disk while you edited it.'), findsOneWidget);
@@ -525,14 +729,14 @@ void main() {
       addTearDown(disk.close);
       await rig.edit('c = 3\n');
 
-      final Map<ConfigScope, String> texts = rig.env.configFileTexts;
-      texts[ConfigScope.user] = 'd = 4\n';
+      final Map<String, String> texts = rig.env.configFileTexts;
+      texts[_userPath] = 'd = 4\n';
       disk.add(null);
       await rig.settle();
       final Finder staleNotice = rig.id('settings-config-stale');
       expect(staleNotice, findsOneWidget);
 
-      texts[ConfigScope.user] = _userText;
+      texts[_userPath] = _userText;
       disk.add(null);
       await rig.settle();
       expect(staleNotice, findsNothing);

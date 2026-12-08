@@ -433,7 +433,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get jjDiagram => 'Diagram';
 
   @override
-  String get graphOpenConfigFile => 'Open config file';
+  String get openConfigFile => 'Open config file';
 
   @override
   String get graphReloadTooltip => 'Reads the project and the graph again; your changes stay as they are.';

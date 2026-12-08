@@ -84,6 +84,9 @@ class _Actions implements AppWindowActions {
 
   @override
   Future<void> openSettings({SettingsTarget? target}) async => settings.add(target);
+
+  @override
+  Future<void> openProjectConfigFile(ProjectConfigFile file) async {}
 }
 
 /// Wraps the [home] page in what a test needs above it.

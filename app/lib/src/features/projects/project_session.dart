@@ -65,6 +65,11 @@ class ProjectSession extends ChangeNotifier {
 
   final _failedOpen = ValueNotifier<ProjectFailedOpen?>(null);
 
+  final _repair = ValueNotifier<ProjectRepair?>(null);
+
+  /// Bumped by each [repaired] signal.
+  final _repaired = ValueNotifier<int>(0);
+
   /// Bumped by each [leaving] signal.
   final _leaving = ValueNotifier<int>(0);
 
@@ -110,6 +115,14 @@ class ProjectSession extends ChangeNotifier {
   /// (Ralph, 2026-11-01), until [takeFailedOpen].
   ValueListenable<ProjectFailedOpen?> get failedOpen => _failedOpen;
 
+  /// The config file the user repairs because of a failed project's message, from its "Open config file"
+  /// ([startRepair]) until a save settles it ([configFileSaved]; one after which the project still does not open keeps
+  /// it), a project opens, or the message goes ([dropRepair]).
+  ValueListenable<ProjectRepair?> get repair => _repair;
+
+  /// Fires when saving the repaired file opened its project, so Projects can close as after any open.
+  Listenable get repaired => _repaired;
+
   /// Fires when a call that may switch away from the open project or close it — an open of another path, a creation,
   /// a clone's switch, [closeProject] — is asked for, before it waits its turn: the project's network calls stop here,
   /// so a reading queued behind one of them does not hold the switch or the close. It fires even when the call then
@@ -137,10 +150,50 @@ class ProjectSession extends ChangeNotifier {
     return failed;
   }
 
+  /// The user opens [repair]'s file from a message.
+  void startRepair(ProjectRepair repair) {
+    if (!_disposed) {
+      _repair.value = repair;
+    }
+  }
+
+  /// The message of the pending [repair] goes: a save of its file no longer opens the project.
+  void dropRepair() {
+    if (!_disposed) {
+      _repair.value = null;
+    }
+  }
+
+  /// Settings saved the config file at [file]. When it is the pending [repair]'s, its project opens if its open failed
+  /// and no project is open; a creation is never repeated, and an open project is never left. When the project still
+  /// does not open, the reason goes to [failedOpen] and the repair stays, so the next save of the file tries again.
+  Future<void> configFileSaved(String file) => _serial(() async {
+    final ProjectRepair? repair = _repair.value;
+    if (repair == null || repair.file != file) {
+      return;
+    }
+    if (!repair.opens || _repo != null) {
+      dropRepair();
+      return;
+    }
+    final ProjectOpenOutcome outcome = await _open(repair.path, group: repair.group, index: repair.index);
+    if (outcome is ProjectOpened) {
+      if (!_disposed) {
+        _repaired.value++;
+      }
+    } else if (_repair.value == repair) {
+      // A message dismissed while the open ran does not come back.
+      reportFailedOpen(repair.path, outcome);
+    }
+  });
+
+  /// The registry's key for [path]: the entry it already has, else its canonical form.
+  String projectKey(String path) => _registry.registered(path)?.path ?? canonicalPath(path);
+
   /// Opens the project at [path], switching from the open one; a path the registry does not hold yet is added at
   /// [index] in [group] (see [ProjectRegistry.add]).
   Future<ProjectOpenOutcome> open(String path, {String? group, int? index}) {
-    if (_target(path) != _path) {
+    if (projectKey(path) != _path) {
       _leave();
     }
     return _serial(() => _open(path, group: group, index: index));
@@ -268,6 +321,8 @@ class ProjectSession extends ChangeNotifier {
     _disposed = true;
     _openReport.dispose();
     _failedOpen.dispose();
+    _repair.dispose();
+    _repaired.dispose();
     _leaving.dispose();
     _registry.removeListener(notifyListeners);
     unawaited(_changes?.cancel());
@@ -285,11 +340,8 @@ class ProjectSession extends ChangeNotifier {
     return _repo == null || (target != null && target == _path) || ask == null || await ask();
   }
 
-  /// The registry's key for [path]: the entry it already has, else its canonical form.
-  String _target(String path) => _registry.registered(path)?.path ?? canonicalPath(path);
-
   Future<ProjectOpenOutcome> _open(String path, {String? group, int? index}) async {
-    final String target = _target(path);
+    final String target = projectKey(path);
     if (_path == target && _repo != null) {
       return const ProjectOpened();
     }
@@ -362,7 +414,7 @@ class ProjectSession extends ChangeNotifier {
     String? group,
     int? index,
   }) async {
-    final String target = _target(path);
+    final String target = projectKey(path);
     if (!await _mayLeaveFor(null)) {
       return const ProjectSwitchCancelled();
     }
@@ -393,7 +445,7 @@ class ProjectSession extends ChangeNotifier {
     if (!await _mayLeaveFor(null)) {
       return const ProjectSwitchCancelled();
     }
-    final String spelled = _target(canonicalPath(destination));
+    final String spelled = projectKey(canonicalPath(destination));
     _log.fine('cloning $url into $spelled');
     final ProjectCreation creation;
     try {
@@ -413,7 +465,7 @@ class ProjectSession extends ChangeNotifier {
     return _serial(() async {
       // The folder exists now: the registry's key when another spelling of it is listed (a missing entry, say), else
       // its canonical form.
-      final String target = _target(canonicalPath(spelled));
+      final String target = projectKey(canonicalPath(spelled));
       // The clone ran outside the queue: the open project (one opened meanwhile, or edited meanwhile) is asked about
       // again before it is left.
       if (!await _mayLeaveFor(null)) {
@@ -467,6 +519,7 @@ class ProjectSession extends ChangeNotifier {
     _lastFailure = null;
     _changes = _incoming;
     _incoming = null;
+    dropRepair();
     if (!_disposed) {
       // A later open without warnings drops an earlier project's report.
       _openReport.value = warnings.isEmpty && trackable.isEmpty
@@ -525,6 +578,7 @@ class ProjectSession extends ChangeNotifier {
       error.context,
       hints: error.hints,
       warnings: error.warnings,
+      configFault: error.configFault,
     );
     _lastFailure = failure;
     _notify();
@@ -644,12 +698,13 @@ final class ProjectInsideRepo extends ProjectOpenOutcome {
 
 /// Detecting, opening or creating failed with [code] (`docs/rust-error-codes.md`); the current project stays.
 final class ProjectOpenFailed extends ProjectOpenOutcome {
-  /// The failure [code] with its [context], jj's [hints] and the failed call's [warnings].
+  /// The failure [code] with its [context], jj's [hints], the failed call's [warnings] and the broken config file.
   const ProjectOpenFailed(
     this.code,
     this.context, {
     this.hints = const <String>[],
     this.warnings = const <ZanshinWarning>[],
+    this.configFault,
   });
 
   /// The error code, e.g. `jj.repo_not_found`.
@@ -663,7 +718,14 @@ final class ProjectOpenFailed extends ProjectOpenOutcome {
 
   /// What the failed call warned about before it failed (9.35), the messages verbatim.
   final List<ZanshinWarning> warnings;
+
+  /// The config file or setting jj could not read, or null when the failure has another cause.
+  final ConfigFault? configFault;
 }
+
+/// The broken config file `file` that the user repairs for the project at `path` ([ProjectSession.repair]). With `opens`,
+/// saving it opens the project at `index` in `group`; without, a creation failed, which is not repeated.
+typedef ProjectRepair = ({String path, String file, String? group, int? index, bool opens});
 
 /// The session refused before any jj call, with the jj CLI's [message] for the case — a clone into a folder that is
 /// not empty, for instance.

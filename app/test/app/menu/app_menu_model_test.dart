@@ -90,6 +90,9 @@ class _WindowActions implements AppWindowActions {
 
   @override
   Future<void> openSettings({SettingsTarget? target}) async => settings.add(target);
+
+  @override
+  Future<void> openProjectConfigFile(ProjectConfigFile file) async {}
 }
 
 /// Each run writes operation `op<n>`, the head following.

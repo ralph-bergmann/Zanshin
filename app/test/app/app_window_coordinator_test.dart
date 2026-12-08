@@ -321,6 +321,20 @@ void main() {
       expect((settingsState.tab, settingsState.page), (SettingsTab.general, SettingsPage.configFile));
     });
 
+    for (final project in <bool>[true, false]) {
+      test("a project's config file opens by itself, with ${project ? 'another' : 'no'} project open", () async {
+        final _Rig rig = await launched(project: project);
+        const ProjectConfigFile file = (root: '/r/broken', file: '/c/broken.toml', name: 'broken');
+
+        await rig.coordinator.openProjectConfigFile(file);
+
+        final SettingsWindowState settingsState = rig.coordinator.settingsState;
+        expect(settingsRequests(rig).single.title, 'Config file');
+        expect((settingsState.page, settingsState.projectFile), (SettingsPage.configFile, file));
+        expect(settingsState.projectOpen, project);
+      });
+    }
+
     test('no project open: ⌘, on the Project tab shown last opens General, Project disabled', () async {
       final _Rig rig = await launched(project: false);
       final SettingsWindowState settingsState = rig.coordinator.settingsState

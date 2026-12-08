@@ -19,7 +19,14 @@ abstract interface class AppWindowActions {
   /// Opens the Settings window, or brings it forward (Story 11.7): without a [target] (⌘, and every "Settings…") on
   /// the tab shown last, its page unchanged; with one, switched to it.
   Future<void> openSettings({SettingsTarget? target});
+
+  /// Opens the Settings window, or brings it forward, on the Config file page of [file]: a project's jj config file,
+  /// whether that project is open or not.
+  Future<void> openProjectConfigFile(ProjectConfigFile file);
 }
+
+/// The jj config file `file` of the project `name` at `root`.
+typedef ProjectConfigFile = ({String root, String file, String name});
 
 /// What [AppWindowActions.openSettings] shows (Story 11.7).
 enum SettingsTarget {
@@ -35,7 +42,7 @@ enum SettingsTarget {
   /// The General tab's Config file page: the user's jj config file.
   userConfigFile,
 
-  /// The Project tab's Config file page: the repository's jj config file (General while no project is open).
+  /// The Project tab's Config file page: the open project's jj config file (General while no project is open).
   projectConfigFile,
 }
 

@@ -520,7 +520,7 @@ fn maybe_snapshot(
 /// fails the conversion.
 fn precondition_error(e: crate::PreconditionError) -> RepoError {
     match e {
-        crate::PreconditionError::Config { reason, hints, .. } => RepoError::Config { reason, hints },
+        crate::PreconditionError::Config { reason, hints, fault } => RepoError::Config { reason, hints, fault },
         other => RepoError::ConvertFailed {
             reason: other.to_string(),
         },
@@ -812,7 +812,11 @@ fn import_head_into_destination(
 /// error, everything else fails the conversion.
 fn finish_error(e: MutateError) -> RepoError {
     match e {
-        MutateError::Config { reason, hints } => RepoError::Config { reason, hints },
+        MutateError::Config { reason, hints } => RepoError::Config {
+            reason,
+            hints,
+            fault: None,
+        },
         other => convert_failed(other),
     }
 }
@@ -888,9 +892,15 @@ mod tests {
     /// the conversion.
     #[test]
     fn precondition_failures_map_onto_the_repo_error_taxonomy() {
+        let broken = crate::config_fault::of_file("/r/config.toml".into());
+        let config = crate::PreconditionError::Config {
+            reason: "k".to_owned(),
+            hints: vec!["h".to_owned()],
+            fault: Some(broken.clone()),
+        };
         assert!(matches!(
-            precondition_error(crate::PreconditionError::Config { reason: "k".to_owned(), hints: vec!["h".to_owned()], fault: None }),
-            RepoError::Config { reason, hints } if reason == "k" && hints == ["h"]
+            precondition_error(config),
+            RepoError::Config { reason, hints, fault } if reason == "k" && hints == ["h"] && fault == Some(broken)
         ));
         assert!(matches!(
             precondition_error(crate::PreconditionError::Backend("b".to_owned())),
@@ -909,7 +919,7 @@ mod tests {
     fn head_import_finish_failures_map_onto_the_repo_error_taxonomy() {
         assert!(matches!(
             finish_error(MutateError::Config { reason: "alias".to_owned(), hints: vec!["h".to_owned()] }),
-            RepoError::Config { reason, hints } if reason == "alias" && hints == ["h"]
+            RepoError::Config { reason, hints, fault: None } if reason == "alias" && hints == ["h"]
         ));
         assert!(matches!(
             finish_error(MutateError::Backend("b".to_owned())),

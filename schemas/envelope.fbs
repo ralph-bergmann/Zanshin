@@ -48,7 +48,7 @@ namespace zanshin.ffi;
 /// config_fault: the setting or the file a `jj.config_error` is about — see `ConfigFault`. Absent =
 /// none: the error is about no single setting or file (a file that cannot be read) or about a value
 /// of jj's own defaults, or a verb raised it after its start (docs/ffi-abi.md names the calls that
-/// carry one).
+/// carry one, the open, init, clone and conversion of a project among them).
 table FfiError {
   code: string;
   context: string;

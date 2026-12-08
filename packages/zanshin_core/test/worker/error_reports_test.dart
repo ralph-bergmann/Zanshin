@@ -253,6 +253,30 @@ void main() {
       await handle.close();
     });
 
+    test('a_project_that_does_not_open_names_its_broken_config_file', () async {
+      await initGit();
+      await writeRepoConfig('');
+      final String path = (await worker.configPath(ConfigScope.repo, workspaceRoot: root)).single;
+      // Behind the worker's back, which writes no broken file.
+      File(path).writeAsStringSync('[user\n');
+
+      final ZanshinFfiException e = await _thrown(worker.openRepo(root));
+
+      expect(e.code, 'jj.config_error');
+      expect(e.context, startsWith('Configuration cannot be parsed as TOML document\nCaused by: TOML parse error'));
+      expect(e.hints, ['Check the config file: $path']);
+      final ConfigFault? fault = e.configFault;
+      expect((fault?.setting, fault?.path, fault?.scope), (null, path, ConfigScope.repo));
+
+      // The editor's calls need no open project, so the file can be repaired from here.
+      expect(
+        (await worker.configFileRead(const ConfigScopeTarget(ConfigScope.repo), workspaceRoot: root)).text,
+        '[user\n',
+      );
+      await writeRepoConfig('');
+      await (await worker.openRepo(root)).close();
+    });
+
     test('a_broken_immutable_heads_names_the_alias_to_repair', () async {
       await initGit();
       final RepoHandle handle = await worker.openRepo(root);

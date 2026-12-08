@@ -120,7 +120,7 @@ fn effective_object_hash(config: &StackedConfig, flag: Option<ObjectHash>) -> Re
 /// `other`.
 fn env_error(e: crate::PreconditionError, other: impl FnOnce(String) -> RepoError) -> RepoError {
     match e {
-        crate::PreconditionError::Config { reason, hints, .. } => RepoError::Config { reason, hints },
+        crate::PreconditionError::Config { reason, hints, fault } => RepoError::Config { reason, hints, fault },
         e => other(e.to_string()),
     }
 }
@@ -656,7 +656,11 @@ fn finish(cloned: &mut Cloned, mut tx: Transaction, description: &str, sink: &mu
 /// clone.
 fn finish_error(e: MutateError) -> RepoError {
     match e {
-        MutateError::Config { reason, hints } => RepoError::Config { reason, hints },
+        MutateError::Config { reason, hints } => RepoError::Config {
+            reason,
+            hints,
+            fault: None,
+        },
         other => clone_failed(other.to_string()),
     }
 }
@@ -956,7 +960,7 @@ mod tests {
     fn clone_finish_failures_map_onto_the_repo_error_taxonomy() {
         assert!(matches!(
             finish_error(MutateError::Config { reason: "alias".to_owned(), hints: vec!["h".to_owned()] }),
-            RepoError::Config { reason, hints } if reason == "alias" && hints == ["h"]
+            RepoError::Config { reason, hints, fault: None } if reason == "alias" && hints == ["h"]
         ));
         assert!(matches!(
             finish_error(MutateError::Backend("b".to_owned())),

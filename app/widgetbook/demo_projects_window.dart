@@ -45,6 +45,10 @@ String demoOpenProject(String home) => '$home/code/work/mobile/myapp';
 /// The demo's Git repository under [home], which Add directory offers to convert.
 String demoGitRepository(String home) => '$home/code/legacy-git';
 
+/// The demo's project under [home] that does not open because its config file is no TOML.
+ProjectConfigFile demoBrokenConfigFile(String home) =>
+    (root: '$home/code/zanshin', file: '$home/.config/jj/repos/9c2e/config.toml', name: 'zanshin');
+
 /// Runs on the Projects content's [state] once the demo project in [home] is open.
 typedef DemoProjectsSetup = void Function(ProjectsWindowState state, String home);
 
@@ -176,10 +180,11 @@ class DemoProjectsEnvironment implements ProjectsEnvironment {
 
   final _writes = ConfigWrites();
 
-  /// The demo's config files' text, in memory, by scope (Story 11.19).
-  final configFiles = <ConfigScope, String>{
-    ConfigScope.user: '[user]\nname = "Ralph Stein"\nemail = "ralph@example.com"\n\n[ui]\npager = "less -FRX"\ndefault-command = "log"\n',
-    ConfigScope.repo: '[revset-aliases]\n"trunk()" = "main@origin"\n',
+  /// The demo's config files' text, in memory, by path.
+  late final configFiles = <String, String>{
+    '$home/.config/jj/config.toml': '[user]\nname = "Ralph Stein"\nemail = "ralph@example.com"\n\n[ui]\npager = "less -FRX"\ndefault-command = "log"\n',
+    '$home/.config/jj/repos/1f3a/config.toml': '[revset-aliases]\n"trunk()" = "main@origin"\n',
+    demoBrokenConfigFile(home).file: '# zanshin\n[user\nemail = "ralph@example.com"\n',
   };
 
   @override
@@ -239,12 +244,15 @@ class DemoProjectsEnvironment implements ProjectsEnvironment {
   @override
   Future<String> configPath(ConfigScope scope, {String? workspaceRoot}) async => switch (scope) {
     ConfigScope.user => '$home/.config/jj/config.toml',
+    _ when workspaceRoot == demoBrokenConfigFile(home).root => demoBrokenConfigFile(home).file,
     ConfigScope.repo || ConfigScope.workspace => '$home/.config/jj/repos/1f3a/config.toml',
   };
 
   @override
-  Future<ConfigFileText> configFileRead(ConfigScope scope, {String? workspaceRoot}) async =>
-      ConfigFileText(path: await configPath(scope), text: configFiles[scope] ?? '');
+  Future<ConfigFileText> configFileRead(ConfigScope scope, {String? workspaceRoot}) async {
+    final String path = await configPath(scope, workspaceRoot: workspaceRoot);
+    return ConfigFileText(path: path, text: configFiles[path] ?? '');
+  }
 
   @override
   Future<void> configFileWrite(String path, String text, {String? workspaceRoot}) async {
@@ -256,11 +264,7 @@ class DemoProjectsEnvironment implements ProjectsEnvironment {
         '$bytes..${bytes + utf8.encode(match[1]!).length}\ninvalid string\nexpected `"`, `\'`',
       );
     }
-    for (final scope in <ConfigScope>[ConfigScope.user, ConfigScope.repo]) {
-      if (await configPath(scope) == path) {
-        configFiles[scope] = text;
-      }
-    }
+    configFiles[path] = text;
     _writes.fire();
   }
 
@@ -347,6 +351,9 @@ class NoWindowActions implements AppWindowActions {
 
   @override
   Future<void> openSettings({SettingsTarget? target}) async {}
+
+  @override
+  Future<void> openProjectConfigFile(ProjectConfigFile file) async {}
 }
 
 /// The demo's projects in the Mobile group under [home], opened relative to [now].

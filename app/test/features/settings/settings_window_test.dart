@@ -848,7 +848,10 @@ void main() {
       await rig.pump(target: SettingsTarget.project);
 
       expect(find.textContaining('For zanshin only', findRichText: true), findsOneWidget);
-      expect(find.textContaining('/Users/me/.config/jj/repos/abc/config.toml', findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining('/Users/me/.config/jj/repos/r-zanshin/config.toml', findRichText: true),
+        findsOneWidget,
+      );
       expect(find.descendant(of: rig.id('settings-git-fetch'), matching: find.text('origin')), findsOneWidget);
       expect(find.text('["origin", "upstream"]'), findsOneWidget);
       expect(rig.id('settings-git-push'), findsNothing);

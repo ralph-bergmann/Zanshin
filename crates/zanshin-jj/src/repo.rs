@@ -110,6 +110,8 @@ pub enum RepoError {
         /// config file: <path>" for a fault in a known file; empty otherwise (a workspace load
         /// fault included, as the CLI reports its own load failure there).
         hints: Vec<String>,
+        /// The setting or the file at fault; `None` when the error is about no single one.
+        fault: Option<Box<crate::ConfigFault>>,
     },
     /// Underlying `jj_lib` failure, flattened to its Display so no `jj_lib` type escapes the public API.
     #[error("jj-lib error: {0}")]
@@ -139,8 +141,8 @@ impl RepoError {
 
 impl From<crate::ConfigError> for RepoError {
     fn from(e: crate::ConfigError) -> Self {
-        let crate::ConfigError::Load { reason, hints, .. } = e;
-        Self::Config { reason, hints }
+        let crate::ConfigError::Load { reason, hints, fault } = e;
+        Self::Config { reason, hints, fault }
     }
 }
 

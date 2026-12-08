@@ -3,10 +3,10 @@
 //! Story 9.27 at the outermost surface: the effective jj config stack a repo is opened and
 //! created with, seen through the `zanshin_*` envelopes.
 //!
-//! One `#[test]`, run in its own process (`test_helpers::own_process!`), for the reason
+//! Each `#[test]` runs in its own process (`test_helpers::own_process!`), for the reason
 //! `zanshin-jj/tests/it/config_identity.rs` gives: it repoints the process-global `JJ_CONFIG`
-//! (never unsets it — unset would load the developer's real config) and REMOVES the identity
-//! variables every other test pins, so it can observe an identity-less stack.
+//! (never unsets it — unset would load the developer's real config). The first one also REMOVES the
+//! identity variables every other test pins, so it can observe an identity-less stack.
 
 use std::ffi::CString;
 use std::path::Path;
@@ -16,7 +16,9 @@ use flatbuffers::root as fb_root;
 use test_helpers::extract_fixture;
 use zanshin_ffi::fbs;
 use zanshin_ffi::ffi_strings::{zanshin_buffer_free_token, ZanshinBuf};
-use zanshin_ffi::repo::{zanshin_new_change, zanshin_repo_close, zanshin_repo_open};
+use zanshin_ffi::repo::{
+    zanshin_new_change, zanshin_repo_clone, zanshin_repo_close, zanshin_repo_convert, zanshin_repo_open,
+};
 use zanshin_ffi::status::zanshin_status;
 use zanshin_ffi::JJ_CONFIG_ERROR;
 
@@ -158,6 +160,87 @@ fn the_config_stack_reaches_the_ffi_envelopes() {
     // SAFETY: `handle` is live and closed exactly once.
     let close = unsafe { read_and_free(zanshin_repo_close(handle)) };
     assert!(parse_envelope(&close).ok());
+}
+
+/// A file that is no TOML keeps a project from opening, being created, cloned or converted. The
+/// error leads to that file: its path, and the scope whose editor opens it.
+#[test]
+fn a_failed_open_init_clone_and_conversion_name_the_broken_config_file() {
+    test_helpers::own_process!("a_failed_open_init_clone_and_conversion_name_the_broken_config_file");
+    let tmp = tempfile::tempdir().unwrap();
+    set_env("XDG_CONFIG_HOME", tmp.path().to_str());
+    let user = tmp.path().join("user.toml");
+    fs::write(&user, "").unwrap();
+    set_env("JJ_CONFIG", user.to_str());
+    let fx = extract_fixture("tiny-3-commits").expect("fixture extracts");
+    let project = cstr(&fx.path);
+
+    let repo_file = zanshin_jj::config_path(Some(&fx.path), zanshin_jj::ConfigScope::Repo)
+        .result
+        .expect("the project's config file")
+        .remove(0);
+    fs::write(&repo_file, "[user\n").unwrap();
+    // SAFETY: `project` is a valid NUL-terminated C string alive for the call; the token is freed
+    // exactly once by `read_and_free`. The same holds for the calls below.
+    let bytes = unsafe { read_and_free(zanshin_repo_open(project.as_ptr())) };
+    assert_names_file(&bytes, &repo_file, fbs::ConfigScope::Repo);
+    fs::write(&repo_file, "").unwrap();
+
+    fs::write(&user, "[user\n").unwrap();
+    let git_repo = tmp.path().join("git");
+    fs::create_dir_all(git_repo.join(".git")).unwrap();
+    let (fresh, git_repo) = (cstr(&tmp.path().join("fresh")), cstr(&git_repo));
+    // SAFETY: as above.
+    let calls = unsafe {
+        [
+            read_and_free(zanshin_repo_open(project.as_ptr())),
+            read_and_free(repo_init(&fresh, 1)),
+            read_and_free(repo_clone("file:///nowhere", &fresh)),
+            read_and_free(zanshin_repo_convert(git_repo.as_ptr())),
+        ]
+    };
+    for bytes in calls {
+        assert_names_file(&bytes, &user, fbs::ConfigScope::User);
+    }
+}
+
+/// The error envelope keeps jj's text and hint, and its fault is the file `path` of `scope`.
+#[track_caller]
+fn assert_names_file(bytes: &[u8], path: &Path, scope: fbs::ConfigScope) {
+    let (code, context) = error_of(bytes);
+    assert_eq!(code, JJ_CONFIG_ERROR);
+    assert!(
+        context.starts_with("Configuration cannot be parsed as TOML document\nCaused by: TOML parse error"),
+        "{context}"
+    );
+    let error = parse_envelope(bytes).error().expect("an error");
+    let hints: Vec<&str> = error.hints().expect("jj's hint").iter().collect();
+    assert_eq!(hints, [format!("Check the config file: {}", path.display())]);
+    let fault = error.config_fault().expect("the error names the file to repair");
+    assert_eq!(
+        (fault.setting(), fault.path(), fault.scope()),
+        (None, path.to_str(), scope)
+    );
+}
+
+/// `zanshin_repo_clone` of `source` into `target`.
+unsafe fn repo_clone(source: &str, target: &CString) -> *mut ZanshinBuf {
+    let mut b = flatbuffers::FlatBufferBuilder::new();
+    let source = b.create_string(source);
+    let destination = b.create_string(target.to_str().expect("UTF-8 target"));
+    let req = fbs::RepoCloneRequest::create(
+        &mut b,
+        &fbs::RepoCloneRequestArgs {
+            kind: fbs::RequestKind::RepoClone,
+            source: Some(source),
+            destination: Some(destination),
+            ..Default::default()
+        },
+    );
+    b.finish(req, None);
+    let bytes = b.finished_data();
+    // SAFETY: `bytes` is a live, caller-owned request buffer for the duration of the call.
+    unsafe { zanshin_repo_clone(bytes.as_ptr(), bytes.len()) }
 }
 
 /// `zanshin_repo_init` over a `RepoInitRequest` (Story 9.20): `backend` 0 = native, 1 = git — a git

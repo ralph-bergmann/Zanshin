@@ -164,8 +164,10 @@ jj's text for a broken template names neither the setting nor its file. A `jj.co
 call's start (the pre-verb step every workspace call shares), and any from `zanshin_graph_topology`,
 `zanshin_log_defaults`, `zanshin_bookmarks`, `zanshin_tags`, `zanshin_revset_counts` or
 `zanshin_find_changes`, therefore carries a `ConfigFault` beside its verbatim `context` and `hints`,
-when it is about one setting or one file. An error that another verb raises after its start has only
-`context` and `hints`.
+when it is about one setting or one file. So does the config stack that `zanshin_repo_open`,
+`zanshin_repo_init`, `zanshin_repo_clone` or `zanshin_repo_convert` cannot read: the app can then lead
+to the file although no project is open. An error that another verb raises after its start, or a
+creation in one of its operations, has only `context` and `hints`.
 
 - `setting` — the dotted name as the file writes it: `templates.op_summary`, `revsets.log`, or
   `template-aliases.<declaration>`. For a fault inside an alias it is the deepest text that the user

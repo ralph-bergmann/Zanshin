@@ -17,13 +17,13 @@ use std::thread::{self, JoinHandle};
 use flatbuffers::{FlatBufferBuilder, VerifierOptions};
 use tracing::debug;
 use zanshin_jj::{
-    convert_colocated, detect_repo, find_repo_root, Backend, ChangeId, CloneOptions, CreationOutcome, DetectError,
-    FetchRefs, FetchRemotes, GitFetchArgs, GitFetchOutcome, InitOptions, MutateError, ObjectHash, Repo, RepoError,
-    RepoKind, RepoRoot,
+    convert_colocated, detect_repo, find_repo_root, Backend, ChangeId, CloneOptions, ConfigError, CreationOutcome,
+    DetectError, FetchRefs, FetchRemotes, GitFetchArgs, GitFetchOutcome, InitOptions, MutateError, ObjectHash, Repo,
+    RepoError, RepoKind, RepoRoot,
 };
 
 use crate::envelope::{
-    catch, expect_request_kind, finish_envelope, invalid_request, map_precondition_err, missing_field,
+    catch, expect_request_kind, finish_envelope, invalid_request, map_config_err, map_precondition_err, missing_field,
     ok_absorb_result, ok_empty, ok_mutation_result, ok_repo_handle, precondition_envelope, reject_null_request,
     session_from_handle, CallReport, FfiErrorObj, FFI_INVALID_ARGUMENT, FFI_INVALID_HANDLE, JJ_ALREADY_JJ_REPO,
     JJ_BOOKMARK_EXISTS, JJ_BOOKMARK_TRACKED_REMOTE_EXISTS, JJ_CANCELLED, JJ_CHANGE_NOT_FOUND,
@@ -125,14 +125,8 @@ fn map_repo_err_code(e: RepoError) -> FfiErrorObj {
             code: JJ_NOT_A_GIT_REPO.to_owned(),
             context: Some(path.display().to_string()),
         },
-        // Story 9.27: the effective config stack the workspace is opened/created with could
-        // not be read — the same `jj.config_error` every read verb already reports.
-        RepoError::Config { reason, .. } => FfiErrorObj {
-            report: None,
-            hints: Vec::new(),
-            code: JJ_CONFIG_ERROR.to_owned(),
-            context: Some(reason),
-        },
+        // The config stack the workspace is opened or created with could not be read.
+        RepoError::Config { reason, hints, fault } => map_config_err(ConfigError::Load { reason, hints, fault }),
     }
 }
 
@@ -2155,6 +2149,7 @@ mod tests {
         let e = map_repo_err(RepoError::Config {
             reason: "/cfg/config.toml: invalid TOML".to_owned(),
             hints: Vec::new(),
+            fault: None,
         });
         assert_eq!(e.code, JJ_CONFIG_ERROR);
         assert_eq!(e.context.unwrap(), "/cfg/config.toml: invalid TOML");
@@ -2163,6 +2158,7 @@ mod tests {
         let e = map_repo_err(RepoError::Config {
             reason: "Invalid `remotes.origin.fetch-tags`: k".to_owned(),
             hints: vec!["h".to_owned()],
+            fault: None,
         });
         assert_eq!(
             (e.code.as_str(), e.context.as_deref(), e.hints.as_slice()),

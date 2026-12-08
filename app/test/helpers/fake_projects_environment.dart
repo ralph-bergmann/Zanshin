@@ -15,6 +15,20 @@ typedef ConfigSet = void Function(ConfigScope scope, String name, String value);
 /// [ProjectsEnvironment] for the Projects window tests: scripted versions and identity (or an identity read that
 /// throws), the folder picker's answers in order, and logs of every picker call and every Reveal in Finder.
 class FakeProjectsEnvironment implements ProjectsEnvironment {
+  /// The user's config file.
+  static const userConfigFile = '/Users/me/.config/jj/config.toml';
+
+  /// The config file of the project at [root]: as in jj, each project has its own.
+  static String repoConfigFile(String root) =>
+      '/Users/me/.config/jj/repos/${root.substring(1).replaceAll('/', '-')}/config.toml';
+
+  /// The scope's file; as in jj, the project's file needs a workspace.
+  static String _configFile(ConfigScope scope, String? workspaceRoot) => switch ((scope, workspaceRoot)) {
+    (ConfigScope.user, _) => userConfigFile,
+    (ConfigScope.repo, final String root) => repoConfigFile(root),
+    _ => throw const ZanshinFfiException('jj.config_path_not_found', 'No repo config path found'),
+  };
+
   static ConfigValueSource _source(ConfigScope scope) => switch (scope) {
     ConfigScope.user => ConfigValueSource.user,
     ConfigScope.repo => ConfigValueSource.repo,
@@ -36,12 +50,6 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   /// What [configList] answers, by name; a missing name answers no entry.
   final configEntries = <String, List<ConfigEntry>>{};
 
-  /// What [configPath] answers, by scope.
-  final configPaths = <ConfigScope, String>{
-    ConfigScope.user: '/Users/me/.config/jj/config.toml',
-    ConfigScope.repo: '/Users/me/.config/jj/repos/abc/config.toml',
-  };
-
   /// Every write as `set <scope> <name> <value>` (the value's exact bytes) or `unset <scope> <name>`.
   final configCalls = <String>[];
 
@@ -56,8 +64,8 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   /// Every [configGet] read as `<name> <workspaceRoot>`.
   final configGetReads = <String>[];
 
-  /// What [configFileRead] answers as the text, by scope; a missing scope is an empty file.
-  final configFileTexts = <ConfigScope, String>{};
+  /// What [configFileRead] answers as the text, by path; a missing path is an empty file.
+  final configFileTexts = <String, String>{};
 
   /// Every landed write as `<path> <text>`.
   final configFileWrites = <String>[];
@@ -94,6 +102,9 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
 
   /// When set, [configFileWrite] throws it (nothing is written).
   ZanshinFfiException? configFileWriteFailure;
+
+  /// When set, [configFileWrite] lands once it completes.
+  Future<void>? configFileWriteHeld;
 
   /// Runs on every landed write with its path and text (before [configWrites] fires).
   ConfigFileWrite? onConfigFileWrite;
@@ -157,7 +168,11 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
     }
     onConfigSet?.call(scope, name, value);
     _writes.fire();
-    return ConfigSetResult(path: configPaths[scope] ?? '', workingCopyAuthor: workingCopyAuthor, precondition: null);
+    return ConfigSetResult(
+      path: _configFile(scope, workspaceRoot),
+      workingCopyAuthor: workingCopyAuthor,
+      precondition: null,
+    );
   }
 
   @override
@@ -178,27 +193,27 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   }
 
   @override
-  Future<String> configPath(ConfigScope scope, {String? workspaceRoot}) async => configPaths[scope] ?? '';
+  Future<String> configPath(ConfigScope scope, {String? workspaceRoot}) async => _configFile(scope, workspaceRoot);
 
   @override
   Future<ConfigFileText> configFileRead(ConfigScope scope, {String? workspaceRoot}) async {
     if (configFileReadFailure case final ZanshinFfiException failure) {
       throw failure;
     }
-    return ConfigFileText(path: configPaths[scope] ?? '', text: configFileTexts[scope] ?? '');
+    final String path = _configFile(scope, workspaceRoot);
+    return ConfigFileText(path: path, text: configFileTexts[path] ?? '');
   }
 
   @override
   Future<void> configFileWrite(String path, String text, {String? workspaceRoot}) async {
+    if (configFileWriteHeld case final Future<void> held) {
+      await held;
+    }
     if (configFileWriteFailure case final ZanshinFfiException failure) {
       throw failure;
     }
     configFileWrites.add('$path $text');
-    for (final MapEntry<ConfigScope, String> entry in configPaths.entries) {
-      if (entry.value == path) {
-        configFileTexts[entry.key] = text;
-      }
-    }
+    configFileTexts[path] = text;
     onConfigFileWrite?.call(path, text);
     _writes.fire();
   }

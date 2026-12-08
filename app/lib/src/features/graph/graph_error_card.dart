@@ -273,7 +273,7 @@ class _Buttons extends StatelessWidget {
           ),
           if (onOpenConfigFile != null)
             ZsButton(
-              label: strings.graphOpenConfigFile,
+              label: strings.openConfigFile,
               size: ZsButtonSize.md,
               variant: ZsButtonVariant.primary,
               onPressed: onOpenConfigFile,

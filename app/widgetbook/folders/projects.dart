@@ -7,8 +7,11 @@ import 'package:flutter/widgets.dart';
 import 'package:inject_flutter/inject_flutter.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/projects/project_capsule.dart';
+import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/projects/projects_environment.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
+import 'package:zanshin/src/features/window/app_window_actions.dart' show ProjectConfigFile;
+import 'package:zanshin_core/zanshin_core.dart' show ConfigFault, ConfigScope;
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -79,6 +82,10 @@ final projectsFolder = WidgetbookFolder(
           builder: (context) => const _Sized(DemoProjectsWindow(busyClone: true, setup: _closeDuringClone)),
         ),
         WidgetbookUseCase(
+          name: 'Broken config file',
+          builder: (context) => const _Sized(DemoProjectsWindow(setup: _failOpen)),
+        ),
+        WidgetbookUseCase(
           name: 'Drop hint',
           builder: (context) => _Sized(DemoProjectsWindow(setup: (state, _) => state.controller.previewDrop())),
         ),
@@ -132,6 +139,21 @@ void _openCloneForm(ProjectsWindowState state, {required bool busy}) {
 void _closeDuringClone(ProjectsWindowState state, String _) {
   _openCloneForm(state, busy: true);
   unawaited(state.controller.requestClose());
+}
+
+/// Reports that the project of [demoBrokenConfigFile] did not open, in jj's words.
+void _failOpen(ProjectsWindowState state, String home) {
+  final ProjectConfigFile broken = demoBrokenConfigFile(home);
+  state.widget.session.reportFailedOpen(
+    broken.root,
+    ProjectOpenFailed(
+      'jj.config_error',
+      'Configuration cannot be parsed as TOML document\nCaused by: TOML parse error at line 2, column 6\n  |\n'
+          '2 | [user\n  |      ^\nunclosed table, expected `]`\n',
+      hints: <String>['Check the config file: ${broken.file}'],
+      configFault: ConfigFault(path: broken.file, scope: ConfigScope.repo),
+    ),
+  );
 }
 
 /// Presses a mouse on the row "workers…" and moves it to the middle of PERSONAL two frames later, never releasing

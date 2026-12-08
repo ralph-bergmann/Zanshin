@@ -166,27 +166,12 @@ class AppWindowCoordinator implements AppWindowActions {
   }
 
   @override
-  Future<void> openSettings({SettingsTarget? target}) async {
-    await _ready.future;
-    await _serial(() {
-      settingsState.projectOpen = _projectOpen;
-      if (target != null) {
-        settingsState.show(target);
-      }
-      final AppLocalizations s = platformStrings();
-      return _show(
-        settingsWindowKey,
-        switch ((settingsState.tab, settingsState.page)) {
-          (_, SettingsPage.configFile) => s.settingsConfigTitle,
-          (SettingsTab.general, _) => s.settingsTabGeneral,
-          (SettingsTab.project, SettingsPage.immutableCommits) => s.settingsImmutableTitle,
-          (SettingsTab.project, null) => session.current?.name ?? s.settingsTabGeneral,
-        },
-        () => AppWindowActionsScope(actions: this, child: buildSettings()),
-        dialog: settingsWindowSpec,
-      );
-    });
-  }
+  Future<void> openSettings({SettingsTarget? target}) =>
+      _openSettings(target == null ? null : () => settingsState.show(target));
+
+  @override
+  Future<void> openProjectConfigFile(ProjectConfigFile file) =>
+      _openSettings(() => settingsState.showProjectFile(file));
 
   /// The Dock's reopen with no window visible: the minimised project window comes back, else Projects. Before the
   /// first window is up it does nothing — the boot is about to show one.
@@ -205,6 +190,27 @@ class AppWindowCoordinator implements AppWindowActions {
         return;
       }
       await _openProjects();
+    });
+  }
+
+  /// Opens Settings, or brings it forward, once [show] switched it to what was asked for.
+  Future<void> _openSettings(VoidCallback? show) async {
+    await _ready.future;
+    await _serial(() {
+      settingsState.projectOpen = _projectOpen;
+      show?.call();
+      final AppLocalizations s = platformStrings();
+      return _show(
+        settingsWindowKey,
+        switch ((settingsState.tab, settingsState.page)) {
+          (_, SettingsPage.configFile) => s.settingsConfigTitle,
+          (SettingsTab.general, _) => s.settingsTabGeneral,
+          (SettingsTab.project, SettingsPage.immutableCommits) => s.settingsImmutableTitle,
+          (SettingsTab.project, null) => session.current?.name ?? s.settingsTabGeneral,
+        },
+        () => AppWindowActionsScope(actions: this, child: buildSettings()),
+        dialog: settingsWindowSpec,
+      );
     });
   }
 

@@ -982,4 +982,128 @@ void main() {
       ]);
     });
   });
+
+  group('the repair of a broken config file', () {
+    const file = '/c/a.toml';
+    const other = '/c/user.toml';
+    const ProjectRepair repair = (path: '/r/a', file: file, group: null, index: null, opens: true);
+
+    ZanshinFfiException broken(String file, {ConfigScope scope = ConfigScope.repo}) => ZanshinFfiException.withReport(
+      'jj.config_error',
+      'no TOML',
+      precondition: null,
+      warnings: const <ZanshinWarning>[],
+      hints: <String>['Check the config file: $file'],
+      configFault: ConfigFault(path: file, scope: scope),
+    );
+
+    late int repaired;
+
+    setUp(() {
+      repaired = 0;
+      session.repaired.addListener(() => repaired++);
+    });
+
+    test('a failed open, conversion, init and clone name the file', () async {
+      repos.openFailures['/r/b'] = broken(other, scope: ConfigScope.user);
+      repos.creationFailures['/r/b'] = broken(other, scope: ConfigScope.user);
+
+      for (final outcome in <ProjectOpenOutcome>[
+        await session.open('/r/b'),
+        await session.convert('/r/b'),
+        await session.initRepo('/r/b'),
+        await session.clone(url: 'https://example.com/b.git', destination: '/r/b'),
+      ]) {
+        final ConfigFault? fault = (outcome as ProjectOpenFailed).configFault;
+        expect((fault?.path, fault?.scope), (other, ConfigScope.user));
+      }
+    });
+
+    test('a save of the file opens the project at its placement and ends the repair', () async {
+      final String group = await registry.addGroup('G');
+      await registry.add('/r/b', group: group);
+      session.startRepair((path: '/r/a', file: file, group: group, index: 0, opens: true));
+
+      await session.configFileSaved(file);
+
+      expect(session.current?.path, '/r/a');
+      expect((registry.entry('/r/a')!.group, registry.entry('/r/a')!.order), (group, 0));
+      expect(registry.entry('/r/b')!.order, 1);
+      expect((session.repair.value, repaired), (null, 1));
+      expect(session.failedOpen.value, isNull);
+    });
+
+    test('a save that does not repair it reports the new reason, and the next save of the file tries again', () async {
+      repos.openFailures['/r/a'] = broken(other, scope: ConfigScope.user);
+      session.startRepair(repair);
+
+      await session.configFileSaved(file);
+
+      final ProjectFailedOpen? failed = session.takeFailedOpen();
+      expect(failed?.path, '/r/a');
+      expect((failed?.outcome as ProjectOpenFailed?)?.configFault?.path, other);
+      expect((session.current, session.repair.value, repaired), (null, repair, 0));
+
+      repos.openFailures.clear();
+      await session.configFileSaved(file);
+      expect(session.current?.path, '/r/a');
+    });
+
+    test('a message dismissed while the project is being opened does not come back', () async {
+      repos
+        ..openFailures['/r/a'] = broken(file)
+        ..openGate = Completer<void>();
+      session.startRepair(repair);
+
+      final Future<void> saved = session.configFileSaved(file);
+      await pumpEventQueue();
+      session.dropRepair();
+      repos.openGate!.complete();
+      await saved;
+
+      expect(session.failedOpen.value, isNull);
+    });
+
+    test('a save of another file, and one without a repair, open nothing', () async {
+      await session.configFileSaved(file);
+      session.startRepair(repair);
+      await session.configFileSaved(other);
+
+      expect(repos.log, isEmpty);
+      expect(session.repair.value, repair);
+    });
+
+    test('a save ends the repair of a creation, which is not repeated', () async {
+      session.startRepair((path: '/r/a', file: file, group: null, index: null, opens: false));
+
+      await session.configFileSaved(file);
+
+      expect(repos.log, isEmpty);
+      expect((session.repair.value, repaired), (null, 0));
+    });
+
+    test('with another project open, a save ends the repair and leaves that project open', () async {
+      await session.open('/r/b');
+      repos.log.clear();
+      session.startRepair(repair);
+
+      await session.configFileSaved(file);
+
+      expect(repos.log, isEmpty);
+      expect((session.current?.path, session.repair.value, repaired), ('/r/b', null, 0));
+    });
+
+    test('a project that opens ends a repair: a later save opens nothing', () async {
+      session.startRepair(repair);
+      await session.open('/r/b');
+      expect(session.repair.value, isNull);
+      await session.closeProject();
+      repos.log.clear();
+
+      await session.configFileSaved(file);
+
+      expect(repos.log, isEmpty);
+      expect(repaired, 0);
+    });
+  });
 }

@@ -673,7 +673,7 @@ fn a_refs_step_failure_reports_no_snapshot(tmp: &Path) {
     let outcome = convert_colocated(dir.path());
     set_env("JJ_CONFIG", Some(""));
 
-    let Err(RepoError::Config { reason, hints }) = &outcome.result else {
+    let Err(RepoError::Config { reason, hints, .. }) = &outcome.result else {
         panic!(
             "an unparseable auto-track-bookmarks fails the refs step: {:?}",
             outcome.result

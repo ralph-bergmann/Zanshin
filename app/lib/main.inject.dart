@@ -2060,6 +2060,7 @@ class _SettingsConfigFilePageFactory$Factory
     required String back,
     required _i27.VoidCallback onBack,
     required _i50.ValueChanged<bool> onEditing,
+    _i15.ProjectConfigFile? projectFile,
     _i20.Key? key,
   }) => _i56.SettingsConfigFilePage(
     vm: vm,
@@ -2067,6 +2068,7 @@ class _SettingsConfigFilePageFactory$Factory
     back: back,
     onBack: onBack,
     onEditing: onEditing,
+    projectFile: projectFile,
     key: key,
   );
 }

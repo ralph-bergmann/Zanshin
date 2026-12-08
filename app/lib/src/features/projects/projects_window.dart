@@ -60,6 +60,10 @@ final _log = Logger('zanshin.projects');
 /// proposal); a drop lands where `tree_drop_placement.dart` places it. Several dropped folders register their jj
 /// workspaces without opening them and skip what the list holds; one dropped folder opens.
 ///
+/// **A broken config file** that keeps a project from opening, or a creation from running: the notice names the file and
+/// has "Open config file", which shows it in Settings. Saving it there opens the project when none is open, and the
+/// notice goes; a creation is not repeated ([ProjectSession.configFileSaved]).
+///
 /// **Clone…** opens an inline form under the header: the URL, the destination (mono; pre-filled
 /// `‹last parent or ~›/‹name›` by the CLI's rule), Choose…, Cancel and Clone (gold, busy while it runs; its tooltip the
 /// `jj git clone --no-colocate` command); while it runs a progress bar shows its live progress and Cancel stops it,
@@ -79,7 +83,8 @@ final _log = Logger('zanshin.projects');
 /// becomes key, the "last opened" labels each minute ([clock]), and while mounted the content registers its search with
 /// [searchFocus] (Edit › Find, Story 11.13).
 /// Identifiers: `projects-window` (also the root's key), `projects-search`, `projects-add-directory`,
-/// `projects-clone`, `projects-new-group`, `projects-settings`, `projects-identity-settings`, `projects-notice`, `projects-offer`,
+/// `projects-clone`, `projects-new-group`, `projects-settings`, `projects-identity-settings`, `projects-notice`,
+/// `projects-notice-open-config-file`, `projects-offer`,
 /// `projects-clone-url`, `projects-clone-destination`, `projects-clone-choose`, `projects-clone-submit`,
 /// `projects-clone-cancel`, `projects-drop-hint`, `projects-close-prompt`, and the tree's.
 // WHY: Flutter needs a State for the search's FocusNode and the search and clone fields' text controllers.
@@ -179,8 +184,12 @@ class _ClosePrompt {
   var closing = false;
 }
 
-/// The notice under the header: a `title` and `lines`, shown verbatim.
-typedef _Notice = ({String title, List<String> lines});
+/// The notice under the header: a `title` and `lines`, shown verbatim. After a failed open or creation it is about
+/// `project` (its registry key) and leads to the `broken` config file that caused it, when Settings can edit that file.
+typedef _Notice = ({String title, List<String> lines, String? project, _BrokenFile? broken});
+
+/// A broken config file that Settings can edit: the `repair` its button starts, and whose file it is.
+typedef _BrokenFile = ({ProjectRepair repair, ConfigScope scope});
 
 /// Reports each open to its listener, the content's state, which hands it to [ProjectsWindow.onOpened].
 class _Opens extends ChangeNotifier {
@@ -287,6 +296,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   ProjectsNewGroupItem? _newGroup;
   String? _renaming;
   _Notice? _notice;
+
+  /// The session's pending repair as last seen: its message goes when it ends.
+  ProjectRepair? _repair;
   _Offer? _offer;
   _Question? _question;
 
@@ -522,6 +534,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
           _selected = null;
           notifyListeners();
         }
+        // The repair goes with the message: saving the config file must not bring the project back.
+        if (_notice?.project == entry.path) {
+          _setNotice(null);
+        }
         unawaited(_registry.remove(entry.path));
       },
     );
@@ -531,8 +547,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   @override
   void dispose() {
     _disposed = true;
-    _session.removeListener(_sessionChanged);
-    _session.failedOpen.removeListener(_failedOpen);
+    _unlisten(_session);
+    // The message goes with the window: a later save must not open its project unasked.
+    _session.dropRepair();
     _environment.configWrites.removeListener(_configWritten);
     _editFind.unregister(focusSearch);
     _windows.setCloseHandler(projectsWindowKey, null);
@@ -550,8 +567,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   void _attach() {
     final String? open = _session.current?.path;
     _selected = open == null ? null : 'project:$open';
-    _session.addListener(_sessionChanged);
-    _session.failedOpen.addListener(_failedOpen);
+    _listen(_session);
     _environment.configWrites.addListener(_configWritten);
     _editFind.register(focusSearch);
     _windows.setCloseHandler(projectsWindowKey, _closeRequested);
@@ -588,10 +604,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     required ProjectsSearchFocus searchFocus,
   }) {
     if (!identical(_session, session)) {
-      _session.removeListener(_sessionChanged);
-      _session.failedOpen.removeListener(_failedOpen);
-      session.addListener(_sessionChanged);
-      session.failedOpen.addListener(_failedOpen);
+      _unlisten(_session);
+      _listen(session);
     }
     if (!identical(_editFind, searchFocus)) {
       _editFind.unregister(focusSearch);
@@ -603,11 +617,48 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _editFind = searchFocus;
   }
 
-  /// A failed open made outside Projects (reopen-last, the Project menu's Recent) shows the notice an open from here
-  /// shows (Ralph, 2026-11-01).
+  void _listen(ProjectSession session) {
+    session
+      ..addListener(_sessionChanged)
+      ..failedOpen.addListener(_failedOpen)
+      ..repair.addListener(_repairChanged)
+      ..repaired.addListener(_repairOpened);
+    _repair = session.repair.value;
+  }
+
+  void _unlisten(ProjectSession session) => session
+    ..removeListener(_sessionChanged)
+    ..failedOpen.removeListener(_failedOpen)
+    ..repair.removeListener(_repairChanged)
+    ..repaired.removeListener(_repairOpened);
+
+  /// A failed open made outside Projects (reopen-last, the Project menu's Recent, a save in Settings) shows the notice
+  /// an open from here shows. An open after a save keeps the placement of the one it repeats.
   void _failedOpen() {
     if (_session.takeFailedOpen() case (:final String path, :final ProjectOpenOutcome outcome)) {
-      unawaited(_handle(outcome, path, (group: null, index: null)));
+      final ProjectRepair? repair = _session.repair.value;
+      final ProjectsPlacement placement = repair?.path == path
+          ? (group: repair?.group, index: repair?.index)
+          : (group: null, index: null);
+      unawaited(_handle(outcome, path, placement));
+    }
+  }
+
+  /// The pending repair ended (its file was saved, or a project opened): the message about that file goes. A later
+  /// failure of the same project can be about another file; that message stays.
+  void _repairChanged() {
+    final ProjectRepair? before = _repair;
+    _repair = _session.repair.value;
+    if (before != null && _repair == null && _notice?.broken?.repair.file == before.file) {
+      _notice = null;
+      notifyListeners();
+    }
+  }
+
+  /// Saving a repaired config file opened its project: the window ends as after an open from here.
+  void _repairOpened() {
+    if (_session.current case ProjectEntry(:final String path)) {
+      _opened(const ProjectOpened(), made: _OfferKind.open, path: path);
     }
   }
 
@@ -653,9 +704,38 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
   }
 
-  void _note(String title, [List<String?> lines = const <String?>[]]) {
-    _notice = (title: title, lines: lines.nonNulls.where((line) => line.isNotEmpty).toList());
+  void _note(String title, [List<String?> lines = const <String?>[], String? project, _BrokenFile? broken]) =>
+      _setNotice((
+        title: title,
+        lines: lines.nonNulls.where((line) => line.isNotEmpty).toList(),
+        project: project,
+        broken: broken,
+      ));
+
+  /// Shows [notice], or none. A pending repair goes with the message it belongs to.
+  void _setNotice(_Notice? notice) {
+    _notice = notice;
+    final ProjectRepair? repair = _session.repair.value;
+    if (repair != null && repair.path != notice?.project) {
+      _session.dropRepair();
+    }
     notifyListeners();
+  }
+
+  /// Open config file: Settings shows [broken]'s file, and saving it there settles the message.
+  void _openBrokenFile(_BrokenFile broken, AppWindowActions windows) {
+    final ProjectRepair repair = broken.repair;
+    _session.startRepair(repair);
+    final String path = repair.path;
+    unawaited(
+      broken.scope == ConfigScope.user
+          ? windows.openSettings(target: SettingsTarget.userConfigFile)
+          : windows.openProjectConfigFile((
+              root: path,
+              file: repair.file,
+              name: _registry.entry(path)?.name ?? _nameOf(path),
+            )),
+    );
   }
 
   /// A Finder drag over the window shows the drop hint. While an offer sheet is up the drop waits: the sheet answers
@@ -693,10 +773,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
 
   void _searchChanged(String _) => notifyListeners();
 
-  void _dismissNotice() {
-    _notice = null;
-    notifyListeners();
-  }
+  void _dismissNotice() => _setNotice(null);
 
   /// Clone… opens the form, or closes it while it is open.
   void _toggleCloneForm() => _cloneOpen ? _closeCloneForm() : openCloneForm();
@@ -860,7 +937,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       case ProjectInsideRepo(:final String root):
         return _ask(_Offer(_OfferKind.enclosing, root, placement, inside: path));
       case ProjectOpenFailed():
-        _noteFailed(outcome, path, made: made);
+        _noteFailed(outcome, path, placement, made: made);
         return false;
       case ProjectSwitchCancelled():
         return false;
@@ -873,14 +950,27 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
   }
 
-  /// Notes the failure [failed] of the offer [made] for [path]: jj's error with its hints and warnings below.
-  void _noteFailed(ProjectOpenFailed failed, String path, {required _OfferKind made}) {
+  /// Notes the failure [failed] of the offer [made] for [path] at [placement]: jj's error with its hints and warnings
+  /// below, and the config file that caused it.
+  void _noteFailed(ProjectOpenFailed failed, String path, ProjectsPlacement placement, {required _OfferKind made}) {
     final ProjectOpenFailed(
       :String code,
       :String? context,
       :List<String> hints,
       :List<ZanshinWarning> warnings,
+      :ConfigFault? configFault,
     ) = failed;
+    final lines = <String?>[
+      // Hints hang under jj's error: the code stands in for a missing context. jj's TOML message ends with a line
+      // break, which would show as an empty line.
+      context?.trimRight() ?? (hints.isEmpty ? null : code),
+      ...hints,
+      for (final ZanshinWarning warning in warnings) warning.message,
+    ];
+    final String? file = configFault?.path;
+    final ConfigScope? scope = configFault?.scope;
+    final String project = _session.projectKey(path);
+    final bool opens = made == _OfferKind.open || made == _OfferKind.enclosing;
     _note(
       switch (made) {
         _OfferKind.convert => _strings.projectsConversionFailed,
@@ -889,11 +979,17 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         _OfferKind.enclosing || _OfferKind.open => _strings.projectsOpenFailed(_nameOf(path)),
       },
       <String?>[
-        // Hints hang under jj's error: the code stands in for a missing context.
-        context ?? (hints.isEmpty ? null : code),
-        ...hints,
-        for (final ZanshinWarning warning in warnings) warning.message,
+        ...lines,
+        // jj's hint usually names the file already.
+        if (file != null && !lines.any((line) => line?.contains(file) ?? false)) file,
       ],
+      project,
+      file == null || scope == null
+          ? null
+          : (
+              repair: (path: project, file: file, group: placement.group, index: placement.index, opens: opens),
+              scope: scope,
+            ),
     );
   }
 
@@ -907,18 +1003,21 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     if (open != null) {
       _selected = 'project:$open';
     }
-    _notice = outcome.warnings.isEmpty
-        ? null
-        : (
-            title: switch (made) {
-              _OfferKind.convert => strings.projectsConverted(name),
-              _OfferKind.init => strings.projectsCreated(name),
-              _OfferKind.clone => strings.projectsCloned(name),
-              _OfferKind.enclosing || _OfferKind.open => strings.projectsOpened(name),
-            },
-            lines: <String>[for (final ZanshinWarning warning in outcome.warnings) warning.message],
-          );
-    notifyListeners();
+    _setNotice(
+      outcome.warnings.isEmpty
+          ? null
+          : (
+              title: switch (made) {
+                _OfferKind.convert => strings.projectsConverted(name),
+                _OfferKind.init => strings.projectsCreated(name),
+                _OfferKind.clone => strings.projectsCloned(name),
+                _OfferKind.enclosing || _OfferKind.open => strings.projectsOpened(name),
+              },
+              lines: <String>[for (final ZanshinWarning warning in outcome.warnings) warning.message],
+              project: null,
+              broken: null,
+            ),
+    );
     final List<ProjectOpened>? batch = _batchOpened;
     if (batch != null) {
       batch.add(outcome);
@@ -1304,10 +1403,19 @@ class _Main extends StatelessWidget {
     final _Notice? notice = controller._notice;
     final ProjectRegistry registry = controller._registry;
     final ProjectSession session = controller._session;
+    final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
+    final _BrokenFile? broken = notice?.broken;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (notice != null) _NoticeBlock(notice: notice, onDismiss: controller._dismissNotice),
+        if (notice != null)
+          _NoticeBlock(
+            notice: notice,
+            onOpenConfigFile: windows == null || broken == null
+                ? null
+                : () => controller._openBrokenFile(broken, windows),
+            onDismiss: controller._dismissNotice,
+          ),
         if (controller._cloneOpen) _CloneForm(controller: controller),
         Expanded(
           child: ListenableBuilder(
@@ -1899,59 +2007,83 @@ class _IdentityRow extends StatelessWidget {
 }
 
 /// The notice under the header (Claude's proposal): padding 8 12, `--fs-control`; the title in `--text`, then each line
-/// verbatim in `--text-muted`; a hairline below; dismissed by its ✕.
+/// verbatim in `--text-muted`, then "Open config file" when a broken config file caused it; a hairline below; dismissed
+/// by its ✕.
 class _NoticeBlock extends StatelessWidget {
-  const _NoticeBlock({required this.notice, required this.onDismiss});
+  const _NoticeBlock({required this.notice, required this.onOpenConfigFile, required this.onDismiss});
 
   final _Notice notice;
+
+  /// Opens the broken config file in Settings; null without one Settings can edit: no button.
+  final VoidCallback? onOpenConfigFile;
   final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: ZsColors.of(context).flBorder)),
+    ),
+    child: Semantics(
+      identifier: 'projects-notice',
+      container: true,
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: <Widget>[
+            Expanded(
+              child: _NoticeText(notice: notice, onOpenConfigFile: onOpenConfigFile),
+            ),
+            ZsIconButton(
+              icon: ZI.close,
+              label: context.l10n.noticeDismiss,
+              size: ZsIconButtonSize.sm,
+              identifier: 'projects-notice-dismiss',
+              onPressed: onDismiss,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The notice's title and lines, and its button under them.
+class _NoticeText extends StatelessWidget {
+  const _NoticeText({required this.notice, required this.onOpenConfigFile});
+
+  final _Notice notice;
+  final VoidCallback? onOpenConfigFile;
 
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final TextStyle style = ZsType.secondary.copyWith(fontSize: ZsType.fsControl, color: colors.textMuted);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.flBorder)),
-      ),
-      child: Semantics(
-        identifier: 'projects-notice',
-        container: true,
-        liveRegion: true,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
-                  children: <Widget>[
-                    Text(
-                      notice.title,
-                      style: style.copyWith(
-                        color: colors.text,
-                        fontWeight: FontWeight.w500,
-                        fontVariations: const <FontVariation>[FontVariation.weight(500)],
-                      ),
-                    ),
-                    for (final String line in notice.lines) JjMessageText(line, style: style),
-                  ],
-                ),
-              ),
-              ZsIconButton(
-                icon: ZI.close,
-                label: context.l10n.noticeDismiss,
-                size: ZsIconButtonSize.sm,
-                identifier: 'projects-notice-dismiss',
-                onPressed: onDismiss,
-              ),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 2,
+      children: <Widget>[
+        Text(
+          notice.title,
+          style: style.copyWith(
+            color: colors.text,
+            fontWeight: FontWeight.w500,
+            fontVariations: const <FontVariation>[FontVariation.weight(500)],
           ),
         ),
-      ),
+        for (final String line in notice.lines) JjMessageText(line, style: style),
+        if (onOpenConfigFile != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 2),
+            child: ZsButton(
+              label: context.l10n.openConfigFile,
+              onPressed: onOpenConfigFile,
+              identifier: 'projects-notice-open-config-file',
+            ),
+          ),
+      ],
     );
   }
 }

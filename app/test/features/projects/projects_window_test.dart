@@ -825,6 +825,379 @@ void main() {
     });
   });
 
+  group('a broken config file', () {
+    const file = '/c/repos/top/config.toml';
+    const userFile = '/c/config.toml';
+    const hint = 'Check the config file: $file';
+    final Finder notice = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.identifier == 'projects-notice',
+    );
+    final Finder button = find.descendant(of: notice, matching: find.text('Open config file'));
+    Finder line(String text) => find.descendant(of: notice, matching: find.textContaining(text, findRichText: true));
+
+    Future<void> doubleClick(WidgetTester tester, String name) async {
+      await tester.tap(find.text(name));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text(name));
+      await tester.pump(kDoubleTapTimeout);
+      await tester.pump();
+    }
+
+    /// The rig whose project `top` does not open because of [broken], with the message up.
+    Future<_Rig> failed(
+      WidgetTester tester, {
+      ZanshinFfiException? broken,
+      String? openUnderHome,
+    }) async {
+      final rig = _Rig(tester);
+      await rig.pump(openUnderHome: openUnderHome);
+      rig.repos.openFailures[rig.top] = broken ?? _brokenFile(file);
+      await doubleClick(tester, 'top');
+      await rig.settle(() => find.text('Could not open top').evaluate().isNotEmpty);
+      return rig;
+    }
+
+    Future<void> save(_Rig rig, String file) async {
+      await rig.tester.runAsync(() => rig.session.configFileSaved(file));
+      await rig.tester.pump();
+      await rig.tester.pump();
+    }
+
+    for (final (String way, Future<void> Function(_Rig rig) open) in <(String, Future<void> Function(_Rig rig))>[
+      ('from Projects', (rig) => doubleClick(rig.tester, 'top')),
+      (
+        "from File › Open Recent or the project menu's recents",
+        (rig) => openRecentProject(rig.session, rig.actions, rig.top),
+      ),
+      ('at the start of the app', (rig) => rig.session.reopenLast()),
+    ]) {
+      testWidgets("an open $way keeps its title and jj's text, names the file and leads to it", (tester) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        rig.repos.openFailures[rig.top] = _brokenFile(file);
+        // The project the app had open last, for its start.
+        await tester.runAsync(() => rig.registry.setOpen(rig.top));
+        await tester.runAsync(() => open(rig));
+        await tester.pump();
+
+        expect(find.text('Could not open top'), findsOneWidget);
+        expect(line('TOML parse error at line 2, column 6'), findsOneWidget);
+        expect(line('unclosed table, expected `]`'), findsOneWidget);
+        expect(line(file), findsOneWidget, reason: "jj's hint names the file; no second line does");
+        expect(line(hint), findsOneWidget);
+        expect(
+          tester.getSize(line('unclosed table, expected `]`')).height,
+          tester.getSize(line(hint)).height,
+          reason: "one line each: the line break that ends jj's text adds no empty one",
+        );
+
+        await tester.tap(button);
+        expect(rig.actions.configFiles, <ProjectConfigFile>[(root: rig.top, file: file, name: 'top')]);
+        expect(rig.actions.settings, isEmpty);
+      });
+    }
+
+    testWidgets("the button leads to the user's file when that one is broken", (tester) async {
+      final _Rig rig = await failed(tester, broken: _brokenFile(userFile, scope: ConfigScope.user));
+
+      await tester.tap(button);
+
+      expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
+      expect(rig.actions.configFiles, isEmpty);
+    });
+
+    testWidgets('a file Settings does not edit is named without a button; another failure has neither', (
+      tester,
+    ) async {
+      final _Rig rig = await failed(tester, broken: _brokenFile(file, scope: null, hints: const <String>[]));
+      expect(line(file), findsOneWidget, reason: 'no hint names it');
+      expect(button, findsNothing);
+
+      rig.repos.openFailures[rig.top] = const ZanshinFfiException('jj.jj_lib_error', 'the store is broken');
+      await doubleClick(tester, 'top');
+      expect(line('the store is broken'), findsOneWidget);
+      expect(line(file), findsNothing);
+      expect(button, findsNothing);
+    });
+
+    testWidgets('saving the repaired file opens the project; the message goes and the open is reported once', (
+      tester,
+    ) async {
+      final _Rig rig = await failed(tester);
+      await tester.tap(button);
+      rig.repos.openFailures.clear();
+
+      await save(rig, userFile);
+      expect(notice, findsOneWidget, reason: 'another file');
+      expect(rig.session.current, isNull);
+
+      await save(rig, file);
+      expect(rig.session.current?.path, rig.top);
+      expect(notice, findsNothing);
+      expect(rig.opened, hasLength(1), reason: 'the window closes as after any open');
+    });
+
+    testWidgets('a project that still does not open shows the new reason and its file; saving either tries again', (
+      tester,
+    ) async {
+      final _Rig rig = await failed(tester);
+      await tester.tap(button);
+      rig.repos.openFailures[rig.top] = _brokenFile(userFile, scope: ConfigScope.user);
+
+      await save(rig, file);
+      expect(find.text('Could not open top'), findsOneWidget);
+      expect((line(userFile).evaluate().length, line(file).evaluate().length), (1, 0));
+      expect(rig.opened, isEmpty);
+      rig.repos.log.clear();
+      await save(rig, file);
+      expect(rig.repos.log, <String>['detect ${rig.top}', 'open ${rig.top}']);
+
+      await tester.tap(button);
+      expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
+      rig.repos.openFailures.clear();
+      await save(rig, userFile);
+      expect(rig.session.current?.path, rig.top);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets(
+      'with another project open the message goes, that project stays, and the repaired one opens when picked',
+      (
+        tester,
+      ) async {
+        final _Rig rig = await failed(tester, openUnderHome: 'code/work/api-server');
+        await tester.tap(button);
+        rig.repos.openFailures.clear();
+
+        await save(rig, file);
+        expect(notice, findsNothing);
+        expect(rig.session.current?.path, '${rig.home}/code/work/api-server');
+        expect(rig.opened, isEmpty);
+
+        await doubleClick(tester, 'top');
+        await rig.settle(() => rig.session.current?.path == rig.top);
+      },
+    );
+
+    testWidgets('with another project open, a save of the first file leaves a message about a second one', (
+      tester,
+    ) async {
+      final _Rig rig = await failed(tester, openUnderHome: 'code/work/api-server');
+      await tester.tap(button);
+      rig.repos.openFailures[rig.top] = _brokenFile(userFile, scope: ConfigScope.user);
+      await doubleClick(tester, 'top');
+      await rig.settle(() => line(userFile).evaluate().isNotEmpty);
+
+      await save(rig, file);
+      expect(line(userFile), findsOneWidget, reason: 'that file is still broken');
+
+      await tester.tap(button);
+      await save(rig, userFile);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('a new project keeps its group through a save that does not repair it', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final added = '${rig.home}/new';
+      rig.repos.openFailures[added] = _brokenFile(file);
+      rig.env.pickerAnswers.add(added);
+      await tester.tap(find.text('WORK'));
+      await tester.pump(kDoubleTapTimeout);
+      await tester.tap(rig.id('projects-add-directory'));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(button);
+      rig.repos.openFailures[added] = _brokenFile(userFile, scope: ConfigScope.user);
+      await save(rig, file);
+      await tester.tap(button);
+      rig.repos.openFailures.clear();
+
+      await save(rig, userFile);
+
+      expect(rig.registry.entry(added)?.group, 'g1');
+    });
+
+    testWidgets('a folder dropped between rows keeps its place through a save that does not repair it', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final added = '${rig.home}/new';
+      rig.repos.openFailures[added] = _brokenFile(file);
+      final Offset beforeTop = tester.getRect(rig.row('top')).topCenter + const Offset(0, 2);
+      final int view = tester.view.viewId;
+      shell.folderDragHandler!(FolderDragEntered(viewId: view, position: beforeTop, paths: <String>[added]));
+      await tester.pump();
+      shell.folderDragHandler!(FolderDropped(viewId: view, position: beforeTop, paths: <String>[added]));
+      await rig.settle(() => button.evaluate().isNotEmpty);
+      await tester.tap(button);
+      rig.repos.openFailures[added] = _brokenFile(userFile, scope: ConfigScope.user);
+      await save(rig, file);
+      await tester.tap(button);
+      rig.repos.openFailures.clear();
+
+      await save(rig, userFile);
+
+      expect((rig.registry.entry(added)?.order, rig.registry.entry(rig.top)?.order), (1, 2));
+    });
+
+    testWidgets('an enclosing repository that did not open opens once its file is repaired', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final root = '${rig.home}/root';
+      rig.repos.detections['$root/src'] = RepoDetectResult(
+        kind: RepoKind.neither,
+        suggestedRoot: root,
+        suggestedKind: RepoKind.jj,
+      );
+      rig.repos.openFailures[root] = _brokenFile(file);
+      rig.env.pickerAnswers.add('$root/src');
+      await tester.tap(rig.id('projects-add-directory'));
+      await tester.pump();
+      await rig.sheetIn();
+      await tester.tap(find.text('Add'));
+      await tester.pump();
+      await rig.sheetOut();
+      await tester.tap(button);
+      expect(rig.actions.configFiles, <ProjectConfigFile>[(root: root, file: file, name: 'root')]);
+      rig.repos.openFailures.clear();
+
+      await save(rig, file);
+
+      expect(rig.session.current?.path, root);
+      expect(notice, findsNothing);
+    });
+
+    for (final (String end, Future<void> Function(_Rig rig) act) in <(String, Future<void> Function(_Rig rig))>[
+      ('dismissed', (rig) => rig.tester.tap(rig.id('projects-notice-dismiss'))),
+      ('gone with its window', (rig) => rig.tester.pumpWidget(const SizedBox.shrink())),
+      (
+        'replaced by one about another project',
+        (rig) async {
+          rig.repos.openFailures['${rig.home}/code/work/api-server'] = const ZanshinFfiException('jj.jj_lib_error');
+          await doubleClick(rig.tester, 'api-server');
+          expect(find.text('Could not open api-server'), findsOneWidget);
+        },
+      ),
+      (
+        'gone with its project, which was removed from the list',
+        (rig) async {
+          await rig.tester.tap(rig.id('projects-row-5-more'));
+          await rig.tester.pump();
+          await rig.tester.pump(_m.durMenu);
+          await rig.tester.tap(rig.id('projects-menu-remove'));
+          await rig.tester.pump(_m.durBlink * 2);
+          await rig.tester.pump(_m.durExit);
+          await rig.answer('Remove');
+          await rig.settle(() => rig.registry.entry(rig.top) == null);
+        },
+      ),
+    ]) {
+      testWidgets('after the message was $end, a save opens nothing', (tester) async {
+        final _Rig rig = await failed(tester);
+        await tester.tap(button);
+        await act(rig);
+        await tester.pump();
+        expect(find.text('Could not open top'), findsNothing);
+        rig.repos
+          ..openFailures.clear()
+          ..log.clear();
+
+        await save(rig, file);
+
+        expect(rig.repos.log, isEmpty);
+        expect(rig.session.current, isNull);
+        expect(rig.registry.entry(rig.top)?.lastOpened, isNull);
+      });
+    }
+
+    for (final (String cause, ZanshinFfiException failure) in <(String, ZanshinFfiException)>[
+      ('a broken file', _brokenFile(file)),
+      ('anything else', const ZanshinFfiException('jj.jj_lib_error', 'the store is broken')),
+    ]) {
+      testWidgets('removing a project takes its message away, whether about $cause', (tester) async {
+        final _Rig rig = await failed(tester, broken: failure);
+        await tester.tap(rig.id('projects-row-5-more'));
+        await tester.pump();
+        await tester.pump(_m.durMenu);
+        await tester.tap(rig.id('projects-menu-remove'));
+        await tester.pump(_m.durBlink * 2);
+        await tester.pump(_m.durExit);
+        await rig.answer('Remove');
+        await rig.settle(() => rig.registry.entry(rig.top) == null);
+
+        expect(notice, findsNothing);
+      });
+    }
+
+    for (final (String what, RepoKind kind, String confirm, String title) in <(String, RepoKind, String, String)>[
+      ('conversion', RepoKind.git, 'Convert', 'Conversion failed'),
+      ('new project', RepoKind.neither, 'Create', _en.projectsInitFailed),
+    ]) {
+      testWidgets('a failed $what leads to the file; saving it ends the message and repeats nothing', (tester) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        final path = '${rig.home}/new';
+        rig.repos.detections[path] = RepoDetectResult(kind: kind);
+        rig.repos.creationFailures[path] = _brokenFile(userFile, scope: ConfigScope.user);
+        rig.env.pickerAnswers.add(path);
+        await tester.tap(rig.id('projects-add-directory'));
+        await tester.pump();
+        await rig.sheetIn();
+        await tester.tap(find.descendant(of: rig.id('projects-offer'), matching: find.text(confirm)));
+        await tester.pump();
+        await rig.sheetOut();
+        expect(find.descendant(of: notice, matching: find.text(title)), findsOneWidget);
+        await tester.tap(button);
+        expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
+        rig.repos
+          ..creationFailures.clear()
+          ..log.clear();
+
+        await save(rig, userFile);
+
+        expect(notice, findsNothing);
+        expect(rig.repos.log, isEmpty);
+      });
+    }
+
+    testWidgets('a failed clone leads to the file; saving it ends the message, repeats nothing and keeps the form', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures['${rig.home}/repo'] = _brokenFile(userFile, scope: ConfigScope.user);
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      final Finder url = find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText));
+      await tester.enterText(url, 'https://example.com/repo');
+      await tester.pump();
+      await tester.tap(rig.id('projects-clone-submit'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Clone failed'), findsOneWidget);
+      await tester.tap(button);
+      rig.repos
+        ..creationFailures.clear()
+        ..log.clear();
+
+      await save(rig, userFile);
+
+      expect(notice, findsNothing);
+      expect(rig.repos.log, isEmpty);
+      expect(tester.widget<EditableText>(url).controller.text, 'https://example.com/repo');
+    });
+
+    testWidgets('without window actions there is no button', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump(callbacks: false);
+      rig.repos.openFailures[rig.top] = _brokenFile(file);
+      await doubleClick(tester, 'top');
+
+      expect(line(hint), findsOneWidget);
+      expect(button, findsNothing);
+    });
+  });
+
   group('drops', () {
     testWidgets(
       'folders dropped on a group: the jj one registered inside, the Git one offered, the listed one skipped',
@@ -2522,6 +2895,18 @@ void main() {
   });
 }
 
+/// jj's refusal of the config [file] that is no TOML, as the bridge sends it.
+ZanshinFfiException _brokenFile(String file, {ConfigScope? scope = ConfigScope.repo, List<String>? hints}) =>
+    ZanshinFfiException.withReport(
+      'jj.config_error',
+      'Configuration cannot be parsed as TOML document\nCaused by: TOML parse error at line 2, column 6\n  |\n'
+          '2 | [user\n  |      ^\nunclosed table, expected `]`\n',
+      precondition: null,
+      warnings: const <ZanshinWarning>[],
+      hints: hints ?? <String>['Check the config file: $file'],
+      configFault: ConfigFault(path: file, scope: scope),
+    );
+
 /// The window content over a fresh settings store, a session on fake repositories and a fake environment.
 class _Rig {
   _Rig(this.tester);
@@ -2556,6 +2941,9 @@ class _Rig {
   late Widget _content;
 
   String get home => env.home;
+
+  /// The demo's project in no group.
+  String get top => '$home/code/top';
 
   String? get focused => FocusManager.instance.primaryFocus?.debugLabel;
 

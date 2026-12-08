@@ -14,6 +14,8 @@ import '../window/app_window_actions.dart';
 ///   closing while Project shows switches to General.
 /// - Each tab keeps its own page. Immutable commits stays with the Project tab: General hides it, Project shows it
 ///   again. A config page closes when it is left (its draft lives in the page), so coming back shows the tab.
+/// - General's config page shows the user's file, or the file of a project that need not be open ([projectFile]). Another
+///   file is another page.
 /// - Leaving a config page with edits ([editing]) — back, the other tab, an entry point that switches — asks
 ///   [confirmDiscard] first and only goes on when it answers true.
 @inject
@@ -21,6 +23,7 @@ import '../window/app_window_actions.dart';
 class SettingsWindowState extends ChangeNotifier {
   final _pages = <SettingsTab, SettingsPage>{};
   SettingsTab _tab = SettingsTab.general;
+  ProjectConfigFile? _projectFile;
   var _projectOpen = false;
 
   /// Whether the shown config page holds edits; the page reports it.
@@ -35,6 +38,10 @@ class SettingsWindowState extends ChangeNotifier {
 
   /// The page shown in the shown tab, or none.
   SettingsPage? get page => _pages[_tab];
+
+  /// The project's file General's config page shows ([showProjectFile]); null when it shows the user's file, or on any
+  /// other page.
+  ProjectConfigFile? get projectFile => _projectFile;
 
   /// Whether a project is open (the Project tab is enabled).
   bool get projectOpen => _projectOpen;
@@ -84,11 +91,22 @@ class SettingsWindowState extends ChangeNotifier {
       SettingsTarget.userConfigFile => (SettingsTab.general, SettingsPage.configFile),
       _ => (SettingsTab.general, _pages[SettingsTab.general]),
     };
-    if (tab == _tab && page == this.page) {
+    // General names no page, so it stays on a project's file; the user's file is another one.
+    final bool stays = target != SettingsTarget.userConfigFile || _projectFile == null;
+    if (tab == _tab && page == this.page && stays) {
       notifyListeners();
       return;
     }
     _leave(() => _go(tab, page));
+  }
+
+  /// Switches to the config page of [file], a project's file, whatever project is open.
+  void showProjectFile(ProjectConfigFile file) {
+    if (file == _projectFile) {
+      notifyListeners();
+      return;
+    }
+    _leave(() => _go(SettingsTab.general, SettingsPage.configFile, projectFile: file));
   }
 
   /// Opens [page]: a config page in the shown tab, Immutable commits in the Project tab.
@@ -115,6 +133,7 @@ class SettingsWindowState extends ChangeNotifier {
   /// The window closed (it asked first): the tab stays for the next opening, the pages go.
   void windowClosed() {
     _pages.clear();
+    _projectFile = null;
     editing = false;
     notifyListeners();
   }
@@ -134,12 +153,14 @@ class SettingsWindowState extends ChangeNotifier {
     );
   }
 
-  /// Shows [tab] with [page]; a config page that is left closes.
-  void _go(SettingsTab tab, SettingsPage? page) {
-    if (this.page == SettingsPage.configFile && (tab != _tab || page != SettingsPage.configFile)) {
+  /// Shows [tab] with [page], a config page with [projectFile] when given; a config page that is left closes.
+  void _go(SettingsTab tab, SettingsPage? page, {ProjectConfigFile? projectFile}) {
+    if (this.page == SettingsPage.configFile &&
+        (tab != _tab || page != SettingsPage.configFile || projectFile != _projectFile)) {
       _pages.remove(_tab);
       editing = false;
     }
+    _projectFile = projectFile;
     _tab = tab;
     if (page == null) {
       _pages.remove(tab);
@@ -164,6 +185,7 @@ enum SettingsPage {
   /// Immutable commits (`revset-aliases."immutable_heads()"`), in the Project tab.
   immutableCommits,
 
-  /// The tab's config file as text (`jj config edit`, Story 11.19), in either tab.
+  /// The tab's config file as text (`jj config edit`), in either tab; in General also a project's file
+  /// ([SettingsWindowState.projectFile]).
   configFile,
 }

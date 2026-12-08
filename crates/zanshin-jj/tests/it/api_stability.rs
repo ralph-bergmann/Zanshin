@@ -442,9 +442,9 @@ fn sample_workspace_entry() -> zanshin_jj::WorkspaceEntry {
     }
 }
 
-/// The config error and its three `jj.config_error` carriers (Story 4.9; hints since Story 9.60):
-/// each conversion keeps the reason and the CLI's hint lines, and `hints()` returns them. The
-/// pre-verb snapshot's error keeps the fault too.
+/// The config error and its three `jj.config_error` carriers: each conversion keeps the reason and
+/// the CLI's hint lines, and `hints()` returns them. The error of an open, a creation or a
+/// conversion and the pre-verb snapshot's error keep the fault too.
 #[test]
 fn config_error_carriers_keep_their_hints() {
     let fault = zanshin_jj::ConfigFault {
@@ -469,13 +469,18 @@ fn config_error_carriers_keep_their_hints() {
     _ = zanshin_jj::RepoError::Config {
         reason: String::new(),
         hints: Vec::new(),
+        fault: None,
     };
     _ = zanshin_jj::MutateError::Config {
         reason: String::new(),
         hints: Vec::new(),
     };
     let repo = zanshin_jj::RepoError::from(load());
-    assert!(matches!(&repo, zanshin_jj::RepoError::Config { reason, .. } if reason == "r"));
+    assert!(
+        matches!(&repo, zanshin_jj::RepoError::Config { reason, fault: Some(kept), .. }
+            if reason == "r" && **kept == fault),
+        "{repo:?}"
+    );
     assert_eq!(repo.hints(), ["h"]);
     let mutate = zanshin_jj::MutateError::from(load());
     assert!(matches!(&mutate, zanshin_jj::MutateError::Config { reason, .. } if reason == "r"));

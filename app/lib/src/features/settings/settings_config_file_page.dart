@@ -11,6 +11,8 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import '../projects/project_session.dart' show ProjectSession;
+import '../window/app_window_actions.dart' show ProjectConfigFile;
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
 import 'settings_page.dart';
 import 'settings_view_model.dart';
@@ -18,7 +20,8 @@ import 'settings_view_model.dart';
 part 'settings_config_file_page.factory.dart';
 
 /// The Config file page (Story 11.19; DS components/settings/ConfigFilePage.{jsx,prompt.md}, settings.css:92-120):
-/// the GUI half of `jj config edit --<scope>` inside a Settings tab — General's user file, Project's repo file.
+/// the GUI half of `jj config edit --<scope>` inside a Settings tab — General's user file, Project's repo file, or the
+/// file of a project that need not be open ([projectFile]).
 ///
 /// - **The well** (`--code-bg`, `--radius-well`, 1 px `--fl-border`; `--accent-ring` while the editor has focus,
 ///   `--rem` with an error): a 30 px bar naming the file and its state (*Edited* with a gold dot · *✓ Saved* for 1.6 s
@@ -29,7 +32,8 @@ part 'settings_config_file_page.factory.dart';
 ///   jj's message under the well — with its spot marked (gutter number in `--rem`, the span wavy-underlined), its
 ///   line and column, a sentence and **Show** when jj names the spot. It stays until the next Save or Revert.
 ///   **Revert** goes back to the saved text. Both are off while nothing changed. A landed save re-reads Settings
-///   ([SettingsViewModel.configFileSaved]).
+///   ([SettingsViewModel.configFileSaved]) and tells the session, which opens the project the file kept from opening
+///   ([ProjectSession.configFileSaved]).
 /// - **Changed on disk** (a watch on the file): without edits the page shows the new text; with edits a notice offers
 ///   **Reload**, which replaces the draft. Save still writes the draft.
 /// - [onEditing] reports whether the draft differs from the saved text, so the window asks before it is left.
@@ -46,13 +50,14 @@ class SettingsConfigFilePage extends StatefulWidget {
     @assisted required this.back,
     @assisted required this.onBack,
     @assisted required this.onEditing,
+    @assisted this.projectFile,
     @assisted super.key,
   });
 
   /// The Settings view model: the environment, the project, the re-read after a save.
   final SettingsViewModel vm;
 
-  /// The file's scope: user (General) or repo (Project).
+  /// The file's scope: user, or repo for a project's file.
   final ConfigScope scope;
 
   /// The tab's name, where back leads.
@@ -63,6 +68,9 @@ class SettingsConfigFilePage extends StatefulWidget {
 
   /// Whether the draft has edits, on every change of it.
   final ValueChanged<bool> onEditing;
+
+  /// The project whose repo file the page edits; null for the open project's and for the user's file.
+  final ProjectConfigFile? projectFile;
 
   @override
   State<SettingsConfigFilePage> createState() => _SettingsConfigFilePageState();
@@ -167,7 +175,11 @@ class _ConfigEditingController extends ZsTextEditingController {
 }
 
 class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
-  late final _page = _ConfigFilePageController(vm: widget.vm, scope: widget.scope);
+  late final _page = _ConfigFilePageController(
+    vm: widget.vm,
+    scope: widget.scope,
+    projectRoot: widget.projectFile?.root,
+  );
 
   @override
   void initState() {
@@ -188,7 +200,7 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
     listenable: _page,
     builder: (context, _) {
       final AppLocalizations s = context.l10n;
-      final String? project = widget.vm.projectName;
+      final String? project = widget.projectFile?.name ?? widget.vm.projectName;
       return CallbackShortcuts(
         bindings: <ShortcutActivator, VoidCallback>{
           const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => unawaited(_page.save()),
@@ -215,14 +227,17 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
 /// What the page owns beside its widget: the editor's text, focus, undo history and scroll positions, the saved text,
 /// the last Save's refusal, the *✓ Saved* mark and the watch on the file. It notifies where the page used to rebuild.
 class _ConfigFilePageController extends ChangeNotifier {
-  /// The page editing [scope]'s file through [vm]'s environment.
-  _ConfigFilePageController({required this.vm, required this.scope});
+  /// The page editing [scope]'s file through [vm]'s environment, for the project at [projectRoot] when given.
+  _ConfigFilePageController({required this.vm, required this.scope, required this.projectRoot});
 
   /// The Settings view model: the environment, the project, the re-read after a save.
   final SettingsViewModel vm;
 
-  /// The file's scope: user (General) or repo (Project).
+  /// The file's scope: user, or repo for a project's file.
   final ConfigScope scope;
+
+  /// The project whose file it is, or null for the open one.
+  final String? projectRoot;
 
   /// Whether the draft differs from the saved text; the page reports each change, and a dispose with edits reports
   /// false.
@@ -282,6 +297,8 @@ class _ConfigFilePageController extends ChangeNotifier {
   /// Whether the draft differs from the saved text.
   bool get dirty => !loading && loadError == null && text.text != _saved;
 
+  String? get _root => projectRoot ?? vm.root;
+
   /// Starts following the text and the focus, and reads the file.
   void attach() {
     text.addListener(_changed);
@@ -314,7 +331,7 @@ class _ConfigFilePageController extends ChangeNotifier {
     final String draft = text.text;
     _saving = true;
     try {
-      await vm.environment.configFileWrite(path, draft, workspaceRoot: vm.root);
+      await vm.environment.configFileWrite(path, draft, workspaceRoot: _root);
     } on ZanshinFfiException catch (error) {
       if (_disposed) {
         return;
@@ -330,6 +347,8 @@ class _ConfigFilePageController extends ChangeNotifier {
     } finally {
       _saving = false;
     }
+    // Before the check: a window closed right after Save still opens the project.
+    unawaited(vm.session.configFileSaved(path));
     if (_disposed) {
       return;
     }
@@ -394,7 +413,7 @@ class _ConfigFilePageController extends ChangeNotifier {
     }
   }
 
-  Future<ConfigFileText> _read() => vm.environment.configFileRead(scope, workspaceRoot: vm.root);
+  Future<ConfigFileText> _read() => vm.environment.configFileRead(scope, workspaceRoot: _root);
 
   Future<void> _load() async {
     try {

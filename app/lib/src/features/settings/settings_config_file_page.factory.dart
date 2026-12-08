@@ -16,6 +16,7 @@ abstract class SettingsConfigFilePageFactory {
     required String back,
     required VoidCallback onBack,
     required ValueChanged<bool> onEditing,
+    ProjectConfigFile? projectFile,
     Key? key,
   });
 }

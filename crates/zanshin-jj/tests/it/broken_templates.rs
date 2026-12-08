@@ -14,9 +14,10 @@ use std::{env, fs};
 
 use tempfile::TempDir;
 use zanshin_jj::{
-    config_file_read, config_file_write, config_path, config_set, Backend, ChangeId, ConfigError, ConfigFault,
-    ConfigScope, ConfigTarget, InitOptions, MutateError, PreconditionError, Repo, RevsetError, RevsetErrorKind,
-    TemplateFault, WarningKind, DEFAULT_GRAPH_PRIORITIZE, DEFAULT_LOG_REVSET,
+    config_file_read, config_file_write, config_path, config_set, convert_colocated, Backend, ChangeId, CloneOptions,
+    ConfigError, ConfigFault, ConfigScope, ConfigTarget, CreationOutcome, InitOptions, MutateError, PreconditionError,
+    Repo, RepoError, RevsetError, RevsetErrorKind, TemplateFault, WarningKind, DEFAULT_GRAPH_PRIORITIZE,
+    DEFAULT_LOG_REVSET,
 };
 
 /// The alias behind the short change id in jj's messages.
@@ -800,6 +801,80 @@ fn a_fault_in_the_search_is_not_blamed_on_a_broken_immutable_heads() {
             "{toml}{err:?}"
         );
     }
+}
+
+/// The fault of an open, a creation or a conversion that the config refuses.
+#[track_caller]
+fn refused(outcome: CreationOutcome) -> ConfigFault {
+    let Err(RepoError::Config { fault: Some(fault), .. }) = outcome.result else {
+        panic!("expected a config fault, got {:?}", outcome.result);
+    };
+    *fault
+}
+
+/// A project that does not open, is not created, cloned or converted because of a config file names
+/// that file, so the app can lead there without an open project.
+#[test]
+fn a_refused_open_creation_or_conversion_names_the_file_to_repair() {
+    test_helpers::own_process!("a_refused_open_creation_or_conversion_names_the_file_to_repair");
+    let fx = fx();
+    let file = |path: &Path, scope| ConfigFault {
+        setting: None,
+        path: Some(path.to_owned()),
+        scope,
+        template: None,
+    };
+    let secure = |scope| config_path(Some(&fx.root), scope).result.expect("path").remove(0);
+    for (path, scope) in [
+        (secure(ConfigScope::Repo), Some(ConfigScope::Repo)),
+        (secure(ConfigScope::Workspace), None),
+    ] {
+        fs::write(&path, "[user\n").expect("break");
+        assert_eq!(refused(Repo::open_with_report(&fx.root)), file(&path, scope));
+        fs::write(&path, "").expect("repair");
+    }
+
+    let new = fx.tmp.path().join("new");
+    let init = || {
+        Repo::init(&InitOptions {
+            path: new.clone(),
+            backend: Some(Backend::Git),
+            colocate: Some(true),
+            ..Default::default()
+        })
+    };
+    let clone = || {
+        let options = CloneOptions {
+            source: "file:///nowhere".to_owned(),
+            destination: new.clone(),
+            ..Default::default()
+        };
+        Repo::clone(&options, &|_| {}, None)
+    };
+    let git = fx.tmp.path().join("git");
+    fs::create_dir_all(git.join(".git")).expect("a Git directory");
+    fs::write(&fx.user, "[user\n").expect("break");
+    for outcome in [
+        Repo::open_with_report(&fx.root),
+        init(),
+        clone(),
+        convert_colocated(&git),
+    ] {
+        assert_eq!(refused(outcome), file(&fx.user, Some(ConfigScope::User)));
+    }
+    assert!(!new.exists(), "a refused creation writes nothing");
+
+    // A setting that only the new project's own start reads is named as well.
+    fs::write(&fx.user, "[revset-aliases]\n'immutable_heads()' = '('\n").expect("break");
+    let fault = refused(init());
+    assert_eq!(
+        (fault.setting.as_deref(), fault.path, fault.scope),
+        (
+            Some("revset-aliases.immutable_heads()"),
+            Some(fx.user.clone()),
+            Some(ConfigScope::User)
+        )
+    );
 }
 
 /// The scope is the one whose Config file page opens the file. No page opens a second user file, a
