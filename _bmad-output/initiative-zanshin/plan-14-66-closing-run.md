@@ -27,6 +27,8 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_tree.dart:1367
     severity: low
+    resolved: >-
+      2026-12-08 — handed on: noted on Story 14.58 (Ralph).
   - summary: >-
       VoiceOver does not get the command line (the `args` tag) that a row of the Undo Timeline shows.
     evidence: |-
@@ -35,6 +37,8 @@ deferred:
     location: >-
       app/lib/src/features/undo_timeline/undo_timeline_rail_item.dart:402
     severity: low
+    resolved: >-
+      2026-12-08 — handed on: noted on Story 14.58 (Ralph).
 ---
 
 <intent-contract>

@@ -119,6 +119,8 @@ Stories und in den Notes des Epics.
   Reload und Fetch ab. Am Ende ein Check mit gesperrtem 1Password (Ralph).
 - [ ] **14.68** Ein laufender Push lässt sich abbrechen. Die Meldung sagt, dass der Server einen Teil schon haben kann.
   Braucht 14.67.
+- [ ] **14.69** Ein Tooltip mit jjs Diagramm ist breit genug, dass die Markierung unter der richtigen Stelle steht. Erst
+  nachstellen.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im

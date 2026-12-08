@@ -37,6 +37,8 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/zs_tooltip_bubble.dart:34
     severity: low
+    resolved: >-
+      2026-12-08 — handed on: Story 14.69, a new ticket (Ralph).
 ---
 
 <intent-contract>

@@ -23,6 +23,8 @@ deferred:
     location: >-
       app/test/features/home/home_page_test.dart:136
     severity: low
+    resolved: >-
+      2026-12-08 — handed on: noted on Story 14.22 (Ralph).
   - summary: >-
       The helper settle in home_page_test.dart reports "settings writes not done" whatever it waited for.
     evidence: |-
@@ -30,6 +32,8 @@ deferred:
     location: >-
       app/test/features/home/home_page_test.dart:158
     severity: low
+    resolved: >-
+      2026-12-08 — handed on: noted on Story 14.22 (Ralph).
 ---
 
 <intent-contract>
