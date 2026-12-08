@@ -516,6 +516,28 @@ String graphRelativeDate(AppLocalizations strings, int tsMs, {required int nowMs
   );
 }
 
+/// [graphRelativeDate] as VoiceOver speaks it: "now", "N minutes ago", "N hours ago", "N days ago", else the same
+/// day form.
+String graphSpokenRelativeDate(
+  AppLocalizations strings,
+  int tsMs, {
+  required int nowMs,
+  required int utcOffsetMinutes,
+}) {
+  final int age = nowMs - tsMs;
+  if (age < _minuteMs) {
+    return strings.relativeNow;
+  }
+  final int days = _calendarDaysAgo(tsMs, nowMs, utcOffsetMinutes);
+  if (days == 0) {
+    return age < _hourMs ? strings.spokenMinutesAgo(age ~/ _minuteMs) : strings.spokenHoursAgo(age ~/ _hourMs);
+  }
+  if (days < 7) {
+    return strings.spokenDaysAgo(days);
+  }
+  return graphRelativeDate(strings, tsMs, nowMs: nowMs, utcOffsetMinutes: utcOffsetMinutes);
+}
+
 /// The local midnight (epoch ms) of the day [tsMs] falls in, at the fixed offset [utcOffsetMinutes].
 int graphLocalDay(int tsMs, {required int utcOffsetMinutes}) {
   final int off = utcOffsetMinutes * _minuteMs;
@@ -598,7 +620,7 @@ String? _spokenCardDate(AppLocalizations strings, GraphCardData data, {required 
     return null;
   }
   final int off = data.utcOffsetMinutes;
-  final String relative = _spokenRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: off);
+  final String relative = graphSpokenRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: off);
   final String day = graphDayLabel(
     strings,
     graphLocalDay(ts, utcOffsetMinutes: off),
@@ -618,23 +640,6 @@ List<String> _cardLabelFlags(AppLocalizations strings, GraphCardData data) {
     if (data.merge) strings.cardMerge,
     if (data.hidden) strings.cardHidden else if (data.divergent) strings.cardDivergent,
   ];
-}
-
-/// [graphRelativeDate] as VoiceOver speaks it: "now", "N minutes ago", "N hours ago", "N days ago", else the same
-/// day form.
-String _spokenRelativeDate(AppLocalizations strings, int tsMs, {required int nowMs, required int utcOffsetMinutes}) {
-  final int age = nowMs - tsMs;
-  if (age < _minuteMs) {
-    return strings.relativeNow;
-  }
-  final int days = _calendarDaysAgo(tsMs, nowMs, utcOffsetMinutes);
-  if (days == 0) {
-    return age < _hourMs ? strings.spokenMinutesAgo(age ~/ _minuteMs) : strings.spokenHoursAgo(age ~/ _hourMs);
-  }
-  if (days < 7) {
-    return strings.spokenDaysAgo(days);
-  }
-  return graphRelativeDate(strings, tsMs, nowMs: nowMs, utcOffsetMinutes: utcOffsetMinutes);
 }
 
 /// How many local calendar days [tsMs] lies before [nowMs] at the fixed offset: 0 today, 1 yesterday.

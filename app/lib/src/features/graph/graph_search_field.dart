@@ -17,7 +17,7 @@ import '../shell/calm_controller.dart';
 import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
 import 'graph_actions.dart' show GraphAction, GraphNew, jjLogCommand;
-import 'graph_card.dart' show graphAuthorShort, graphRelativeDate;
+import 'graph_card.dart' show graphAuthorShort, graphRelativeDate, graphSpokenRelativeDate;
 import 'graph_inspector.dart' show graphBlockedReason;
 import 'graph_outcome_names.dart' show graphFullCommitId;
 import 'graph_search_controller.dart';
@@ -1699,21 +1699,22 @@ class _ChangeRowContent extends StatelessWidget {
     // DS search-suggestions.card.html: "Lena · 2d".
     final int? ts = change.timestampMs;
     final GraphViewModel model = field._model;
+    final int now = model.now.value;
+    final int offset = model.layout?.utcOffsetMinutes ?? 0;
+    final String? author = graphAuthorShort(change.authorName);
     final String byline = <String>[
-      ?graphAuthorShort(change.authorName),
-      if (ts != null)
-        graphRelativeDate(
-          s,
-          ts,
-          nowMs: model.now.value,
-          utcOffsetMinutes: model.layout?.utcOffsetMinutes ?? 0,
-        ),
+      ?author,
+      if (ts != null) graphRelativeDate(s, ts, nowMs: now, utcOffsetMinutes: offset),
+    ].join(' · ');
+    final String spoken = <String>[
+      ?author,
+      if (ts != null) graphSpokenRelativeDate(s, ts, nowMs: now, utcOffsetMinutes: offset),
     ].join(' · ');
     return _SuggestionContent(
       main: _ChangeRowMain(row: row, base: base),
       meta: <Widget>[
         if (!change.inView) _Tag(s.graphSearchNotInView),
-        if (byline.isNotEmpty) Text(byline, style: meta),
+        if (byline.isNotEmpty) Text(byline, semanticsLabel: spoken, style: meta),
       ],
     );
   }

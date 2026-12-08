@@ -682,6 +682,7 @@ void main() {
       });
 
       test('Story 10.37: each list keeps the newest 500', () {
+        addTearDown(() => store.settled);
         final stacks = ProjectStackStore(store, '/r/a')
           ..save(
             GraphStackToggles(
@@ -712,6 +713,7 @@ void main() {
         final blocker = File('${dir.path}/blocker')..writeAsStringSync('');
         // The settings file's folder is a regular file: every write fails.
         final SettingsStore blocked = await SettingsStore.load(File('${blocker.path}/settings.json'));
+        addTearDown(() => blocked.settled);
         await blocked
             .update(
               (s) => s.copyWith(

@@ -649,6 +649,7 @@ void main() {
       final blocker = File('${dir.path}/blocker')..writeAsStringSync('');
       // The settings file's folder is a regular file: every write fails.
       final SettingsStore store = await SettingsStore.load(File('${blocker.path}/settings.json'));
+      addTearDown(() => store.settled);
       final preferences = GraphPreferences(store);
       addTearDown(preferences.dispose);
       preferences.setCardWidth(300);

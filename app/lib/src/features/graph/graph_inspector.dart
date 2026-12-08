@@ -3749,6 +3749,12 @@ class _Meta extends StatelessWidget {
       if (ts != null)
         TextSpan(
           text: graphRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: data.utcOffsetMinutes),
+          semanticsLabel: graphSpokenRelativeDate(
+            strings,
+            ts,
+            nowMs: nowMs,
+            utcOffsetMinutes: data.utcOffsetMinutes,
+          ),
         ),
       if (parents.isNotEmpty)
         _metaParentsSpan(strings, parents, model: model, layout: layout, node: node, nowMs: nowMs),

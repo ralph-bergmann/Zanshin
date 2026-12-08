@@ -390,6 +390,19 @@ void main() {
       expect(find.text('2d'), findsOneWidget, reason: 'no author: the date alone');
     });
 
+    _testWidgets("VoiceOver gets a change row's age in the graph card's words", (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      String spoken(String shown) =>
+          tester.getSemantics(find.ancestor(of: find.text(shown), matching: find.byType(ZsFieldListRow))).label;
+      await _start(tester);
+      await tester.tap(_field());
+      await _type(tester, 'fix cache');
+      expect(spoken('Lena · 2d'), allOf(endsWith('Lena · 2 days ago'), isNot(contains('2d'))));
+      await _type(tester, 'work k');
+      expect(spoken('2d'), allOf(endsWith('2 days ago'), isNot(contains('2d'))), reason: 'no author: the date alone');
+      semantics.dispose();
+    });
+
     _testWidgets('the menu ends after its last row, below its max height', (tester) async {
       await _start(tester);
       await tester.tap(_pill());

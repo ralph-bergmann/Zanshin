@@ -408,6 +408,7 @@ class _PeekMeta extends StatelessWidget {
         if (ts != null)
           Text(
             graphRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: d.utcOffsetMinutes),
+            semanticsLabel: graphSpokenRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: d.utcOffsetMinutes),
             style: faintId,
           ),
       ],

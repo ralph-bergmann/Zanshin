@@ -58,6 +58,8 @@ void main() {
     VoidCallback? beforeShow,
     bool voiceOver = false,
   }) async {
+    // The file's tearDown deletes the folder after postTest; the writes must be done before then.
+    addTearDown(() => settleSettingsWrites(tester, settings));
     useShellWindow(tester);
     final source = FakeTimelineSource(<Operation>[for (var i = 0; i < operations; i++) testOperation(i, now: _now)]);
     final model = UndoTimelineModel(source, clock: () => _now);
@@ -338,7 +340,6 @@ void main() {
 
   testWidgets('a masked file is not listed; the hint has no box; Show lists it dimmed; Masks… opens the '
       'popover', (tester) async {
-    addTearDown(() => settleSettingsWrites(tester, settings));
     settings.addFileMask('*.g.dart');
     final changes = FakeOperationChangesSource(
       testOpShow(testOperation(1, now: _now), <OpChangedCommit>[_rewritten()]),
@@ -460,7 +461,6 @@ void main() {
   testWidgets('unticking the last hiding mask in the popover keeps it open; the hint goes', (
     tester,
   ) async {
-    addTearDown(() => settleSettingsWrites(tester, settings));
     settings.addFileMask('*.g.dart');
     final changes = FakeOperationChangesSource(
       testOpShow(testOperation(1, now: _now), <OpChangedCommit>[_rewritten()]),
@@ -486,7 +486,6 @@ void main() {
   });
 
   testWidgets('Hide moves the focus off the shown hidden file to the next shown one', (tester) async {
-    addTearDown(() => settleSettingsWrites(tester, settings));
     settings.addFileMask('*.g.dart');
     final changes = FakeOperationChangesSource(
       testOpShow(testOperation(1, now: _now), <OpChangedCommit>[_rewritten()]),
@@ -511,7 +510,6 @@ void main() {
   });
 
   testWidgets('Show is per commit: another commit starts with its masked file hidden', (tester) async {
-    addTearDown(() => settleSettingsWrites(tester, settings));
     settings.addFileMask('*.g.dart');
     final changes = FakeOperationChangesSource(
       testOpShow(testOperation(1, now: _now), <OpChangedCommit>[_rewritten(), _abandonedChange()]),
@@ -546,7 +544,6 @@ void main() {
   });
 
   testWidgets('a newly masked focused file gives the focus to the next shown one', (tester) async {
-    addTearDown(() => settleSettingsWrites(tester, settings));
     final changes = FakeOperationChangesSource(
       testOpShow(testOperation(1, now: _now), <OpChangedCommit>[_rewritten()]),
       diff: (call) => testDiff(call.paths.isEmpty ? const <String>['a.txt', 'b.txt'] : call.paths),
@@ -575,6 +572,7 @@ void main() {
   });
 
   test('a jj config write keeps Show and the focus on a shown hidden file', () async {
+    addTearDown(() => settings.settled);
     settings.addFileMask('b.txt');
     await pumpEventQueue();
     final FakeOperationChangesSource changes = rewriteSource();

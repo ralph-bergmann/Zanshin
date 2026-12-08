@@ -1308,7 +1308,7 @@ void main() {
     final String meta = tester
         .widget<Text>(find.byKey(const ValueKey<String>('inspector-meta')))
         .textSpan!
-        .toPlainText();
+        .toPlainText(includeSemanticsLabels: false);
     expect(
       meta,
       contains('parents \u{FFFC} + \u{FFFC}'),
@@ -1339,6 +1339,20 @@ void main() {
     expect(meta, contains('Ada Lovelace'));
     expect(meta, contains('1h'), reason: "the card's relative date");
     expect(find.text('A merge — no changes of its own.'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets("VoiceOver gets the meta line's age in the graph card's words; the line shows the short age", (
+    tester,
+  ) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await pump(tester, select: _merge);
+    final Finder meta = find.byKey(const ValueKey<String>('inspector-meta'));
+    expect(tester.widget<Text>(meta).textSpan!.toPlainText(includeSemanticsLabels: false), contains('  ·  1h  ·  '));
+    final String spoken = spokenIn(tester, meta).join('\n');
+    expect(spoken, contains('1 hour ago'));
+    expect(spoken, isNot(contains('1h')));
+    semantics.dispose();
     await unmount(tester);
   });
 
@@ -1461,6 +1475,22 @@ void main() {
         tester.getSemantics(link),
         isSemantics(label: 'Parent gggggggg, no description. Press to select it.', isButton: true, isFocusable: true),
       );
+      await unmount(tester);
+    });
+
+    testWidgets("VoiceOver gets the age in the graph card's words from the peek, which shows the short age", (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await pump(tester);
+      await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.descendant(of: peek, matching: find.text('1h')), findsOneWidget);
+      final String spoken = spokenIn(tester, peek).join('\n');
+      expect(spoken, contains('1 hour ago'));
+      expect(spoken, isNot(contains('1h')));
+      semantics.dispose();
       await unmount(tester);
     });
 
@@ -7305,6 +7335,9 @@ void main() {
     )..setLayout(DiffLayoutSetting.sideBySide);
     // Writes run in order: awaiting a later one awaits the layout's.
     await settings.update((s) => s.copyWith(general: s.general.copyWith(hideControls: false)));
+    // The project's new state id is written last. A store that starts without it writes its own after the test, and
+    // that write creates the deleted folder again.
+    await settings.settled;
     final SettingsStore restarted = await SettingsStore.load(File('${dir.path}/settings.json'));
     final second = InspectorViewModel(
       graph: model,
@@ -7328,6 +7361,8 @@ void main() {
     )..setWhitespace(DiffWhitespaceSetting.ignoreAll);
     // Writes run in order: awaiting a later one awaits the mode's.
     await settings.update((s) => s.copyWith(general: s.general.copyWith(hideControls: false)));
+    // The state id's write too, as in the layout's test.
+    await settings.settled;
     final SettingsStore restarted = await SettingsStore.load(File('${dir.path}/settings.json'));
     final second = InspectorViewModel(
       graph: model,
