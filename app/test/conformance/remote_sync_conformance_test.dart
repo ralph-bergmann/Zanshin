@@ -3,9 +3,9 @@
 // The push stand-ins against the REAL worker isolate and cdylib. FakeRemoteSync plans nothing itself, so its case is
 // the push answers the tests feed it (`ralph()`) and the widgetbook's `gitSwitcherPlan`, compared with what the real
 // RepoRemoteSync plans for a repository built to match them: a colocated repository and a local bare `origin`, `fresh`
-// new and `main` ahead of an untracked `main@origin`, then tracked. The cancel rule runs against both: a real push or
-// fetch is held by a slow `git.executable-path` wrapper, which writes repo-scope config and so needs the pinned jj
-// config.
+// new and `main` ahead of an untracked `main@origin`, then tracked. The cancel rule and the order of calls run
+// against both: a real push or fetch is held by a slow `git.executable-path` wrapper, which writes repo-scope config and
+// so needs the pinned jj config.
 
 import 'dart:async';
 import 'dart:io';
@@ -25,12 +25,13 @@ const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMod
 
 final _hex = RegExp(r'\b[0-9a-f]{12,40}\b');
 
-/// One side of the cancel cases: its `sync`, how it holds a git run and how a test sees one running.
-typedef _CancelSubject = ({
+/// One side of the call cases: its `sync`, how it holds a git run and how a test sees one running, and how it holds a
+/// dry run or a track until its `release`.
+typedef _CallSubject = ({
   RemoteSync sync,
   Future<void> Function() holdGit,
   Future<void> Function() gitRuns,
-  void Function() holdDryRuns,
+  void Function() holdHandle,
   void Function() release,
 });
 
@@ -87,12 +88,12 @@ void main() {
     }
   });
 
-  final cancelCases = <String, AsyncValueSetter<_CancelSubject>>{
+  final callCases = <String, AsyncValueSetter<_CallSubject>>{
     // Nothing holds a real dry run; `a_dry_run_cancelled_before_it_starts_answers_its_plan` in
     // crates/zanshin-jj/tests/it/network_cancel.rs pins the bridge's rule that a dry run has no cancel checkpoint.
     'a dry run cancelled while it runs answers its plan': (s) async {
       const request = PushRequest(dryRun: true);
-      s.holdDryRuns();
+      s.holdHandle();
       final NetworkOperation<GitPushResult> dryRun = s.sync.push(request);
       await dryRun.cancel();
       s.release();
@@ -119,10 +120,28 @@ void main() {
       await fetch.cancel();
       await refused;
     },
+    for (final (String what, AsyncValueSetter<RemoteSync> call) in <(String, AsyncValueSetter<RemoteSync>)>[
+      ('a dry run', (sync) => sync.push(const PushRequest(dryRun: true)).result),
+      ('a track', (sync) => sync.track(<String>['main@origin'])),
+    ])
+      'the reads of the remotes sent after $what answer after it': (s) async {
+        s.holdHandle();
+        final answered = <String>[];
+        final calls = <Future<void>>[
+          call(s.sync).then((_) => answered.add('call')),
+          s.sync.fetchRemotes().then((_) => answered.add('fetch')),
+          s.sync.pushRemotes().then((_) => answered.add('push')),
+          s.sync.remoteNames().then((_) => answered.add('names')),
+        ];
+        await pumpEventQueue();
+        s.release();
+        await Future.wait(calls);
+        expect(answered, <String>['call', 'fetch', 'push', 'names']);
+      },
   };
 
-  group('FakeRemoteSync cancels', () {
-    late _CancelSubject subject;
+  group('FakeRemoteSync: cancels and the order of calls', () {
+    late _CallSubject subject;
 
     setUp(() {
       final fake = FakeRemoteSync();
@@ -133,20 +152,20 @@ void main() {
           ..pushGate = Completer<void>()
           ..fetchGate = Completer<void>(),
         gitRuns: pumpEventQueue,
-        holdDryRuns: () => fake.dryRunGate = Completer<void>(),
+        holdHandle: () => fake.trackGate = fake.dryRunGate = Completer<void>(),
         release: () {
           fake.dryRunGate?.complete();
-          fake.dryRunGate = null;
+          fake.trackGate = fake.dryRunGate = null;
         },
       );
     });
 
-    cancelCases.forEach((name, run) => test(name, () => run(subject)));
+    callCases.forEach((name, run) => test(name, () => run(subject)));
   });
 
-  group('RepoRemoteSync cancels (real worker)', () {
+  group('RepoRemoteSync (real worker): cancels and the order of calls', () {
     late ZanshinWorker worker;
-    late _CancelSubject subject;
+    late _CallSubject subject;
 
     setUpAll(() async {
       worker = await startTestWorker();
@@ -185,12 +204,12 @@ void main() {
             await Future<void>.delayed(const Duration(milliseconds: 20));
           }
         },
-        holdDryRuns: () {},
+        holdHandle: () {},
         release: () {},
       );
     });
 
-    cancelCases.forEach((name, run) => test(name, () => run(subject)));
+    callCases.forEach((name, run) => test(name, () => run(subject)));
   });
 }
 

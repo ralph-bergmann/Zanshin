@@ -201,7 +201,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   };
 
   /// Reads the remotes again (View › Reload, a Settings remote verb, a written default remote, a saved config file), and
-  /// so does an open, idle Push sheet. A new operation re-reads this model's remotes and only re-plans the sheet: the
+  /// so does an open Push sheet. A new operation re-reads this model's remotes and only re-plans the sheet: the
   /// sheet's reload resets the remotes chosen in it when the remotes or the default push remotes changed.
   @override
   Future<void> reloadRemotes() async {

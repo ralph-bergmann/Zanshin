@@ -11,8 +11,9 @@ typedef PushAnswer = GitPushResult Function(PushRequest request);
 
 /// [RemoteSync] for the sync tests (Story 11.8): scripted remotes, a log of every call (`fetch`, `changes <remote>`,
 /// and each push's command, a dry run with ` --dry-run`; a cancel as `cancel <entry>`), gates that hold a fetch, a poll,
-/// a real push or the fetch remotes read, and controllable progress. A cancel ends a held call as the worker does;
-/// [handleFree] says when the worker would run a read of the handle. Never a real jj call.
+/// a real push or a read of the remotes, and controllable progress. A cancel ends a held call as the worker does;
+/// [handleFree] says when the worker would run a read of the handle, and the reads of the remotes wait for it. Never a
+/// real jj call.
 class FakeRemoteSync implements RemoteSync {
   /// A cancelled fetch or poll refuses, as the worker's does.
   static Never _cancelled() => throw const ZanshinFfiException('jj.cancelled', 'Cancelled');
@@ -47,6 +48,9 @@ class FakeRemoteSync implements RemoteSync {
   /// While set, reading the default fetch remotes waits for it.
   Completer<void>? fetchRemotesGate;
 
+  /// While set, reading every remote waits for it.
+  Completer<void>? namesGate;
+
   /// While set, every read of the remotes is refused with it, as jj does for a broken template.
   ZanshinFfiException? remotesError;
 
@@ -79,7 +83,7 @@ class FakeRemoteSync implements RemoteSync {
 
   late ValueChanged<ProgressEvent> _emit;
 
-  /// The fetches, pushes and dry runs running; a poll is none of them.
+  /// The fetches, pushes, dry runs and tracks running; a poll is none of them.
   var _holding = 0;
 
   /// Completes when [_holding] drops to zero.
@@ -88,7 +92,7 @@ class FakeRemoteSync implements RemoteSync {
   /// While set, a track fails with it.
   Object? trackError;
 
-  /// While set, a track waits for it.
+  /// While set, a track waits for it and holds the handle ([handleFree]); tag tracks and renames answer at once.
   Completer<void>? trackGate;
 
   /// While set, reading every remote fails with it.
@@ -103,8 +107,8 @@ class FakeRemoteSync implements RemoteSync {
       if (entry.startsWith('jj git push') && !entry.endsWith('--dry-run')) entry,
   ];
 
-  /// Completes once no fetch, push or dry run runs: the worker runs a read on the handle only then. A running poll
-  /// holds no read.
+  /// Completes once no fetch, push, dry run or track runs: the worker runs a read on the handle only then. A running
+  /// poll holds no read.
   Future<void> get handleFree => _holding == 0 ? Future<void>.value() : (_freed ??= Completer<void>()).future;
 
   /// Reports [event] as the latest call's progress.
@@ -113,7 +117,10 @@ class FakeRemoteSync implements RemoteSync {
   @override
   Future<List<String>> fetchRemotes() async {
     remoteReads++;
-    await fetchRemotesGate?.future;
+    await handleFree;
+    if (fetchRemotesGate case final Completer<void> gate) {
+      await gate.future;
+    }
     if (fetchRemotesError case final error?) {
       throw error;
     }
@@ -122,6 +129,7 @@ class FakeRemoteSync implements RemoteSync {
 
   @override
   Future<List<String>> pushRemotes() async {
+    await handleFree;
     if (pushRemotesError case final error?) {
       throw error;
     }
@@ -130,6 +138,10 @@ class FakeRemoteSync implements RemoteSync {
 
   @override
   Future<List<String>> remoteNames() async {
+    await handleFree;
+    if (namesGate case final Completer<void> gate) {
+      await gate.future;
+    }
     final Object? error = namesError ?? remotesError;
     if (error != null) {
       throw error;
@@ -175,7 +187,9 @@ class FakeRemoteSync implements RemoteSync {
   @override
   Future<void> track(List<String> symbols) async {
     log.add('track ${symbols.join(' ')}');
-    await trackGate?.future;
+    if (trackGate case final Completer<void> gate) {
+      await _holdHandle(gate.future);
+    }
     final Object? error = trackError;
     if (error != null) {
       throw error;
@@ -232,6 +246,17 @@ class FakeRemoteSync implements RemoteSync {
     return names;
   }
 
+  /// [call], which keeps [handleFree] pending until it ends.
+  Future<T> _holdHandle<T>(Future<T> call) {
+    _holding++;
+    return call.whenComplete(() {
+      if (--_holding == 0) {
+        _freed?.complete();
+        _freed = null;
+      }
+    });
+  }
+
   /// A call logged as [entry] that [run] answers. Its cancel logs `cancel <entry>` and, while the call still runs,
   /// ends it as the worker does with [cancelled]'s answer (a throw for a fetch or a poll); without [cancelled] the call
   /// runs on to its answer. After the call ended the cancel changes nothing else. A call that [holdsHandle] keeps
@@ -246,13 +271,7 @@ class FakeRemoteSync implements RemoteSync {
     _emit = controller.add;
     final done = Completer<T>();
     if (holdsHandle) {
-      _holding++;
-      done.future.whenComplete(() {
-        if (--_holding == 0) {
-          _freed?.complete();
-          _freed = null;
-        }
-      }).ignore();
+      _holdHandle(done.future).ignore();
     }
     unawaited(
       run().then(

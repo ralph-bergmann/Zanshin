@@ -86,6 +86,15 @@ class PushSheetModel extends ChangeNotifier {
 
   var _fetching = false;
 
+  /// Whether the remotes changed elsewhere while the push ran.
+  var _reloadDue = false;
+
+  /// The newest [load] while it reads the remotes; null once it read them.
+  Object? _reading;
+
+  /// Whether [cancelRunning] ran since the last [push] began.
+  var _cancelled = false;
+
   /// Every remote's name.
   List<String> get remoteNames => _remoteNames;
 
@@ -256,6 +265,12 @@ class PushSheetModel extends ChangeNotifier {
   /// Reads the remotes and the config, then the plans. The chosen remotes stay while neither the remotes nor the
   /// defaults changed, else they are the defaults.
   Future<void> load() async {
+    _reloadDue = false;
+    final Object read = _reading = Object();
+    // A re-plan in flight plans for the remotes read before: it must not make the sheet ready while this reads.
+    _planSerial++;
+    _phase = PushSheetPhase.loading;
+    _notify();
     final List<String> names;
     final List<String> defaults;
     final PushConfig config;
@@ -265,36 +280,40 @@ class PushSheetModel extends ChangeNotifier {
       config = await _sync.pushConfig();
     } on ZanshinFfiException catch (error) {
       _log.warning('reading the push remotes failed: ${error.code}');
-      _planError = error;
-      _phase = PushSheetPhase.ready;
-      _notify();
+      if (_endsRead(read)) {
+        _planError = error;
+        // The last check is older than what jj refuses now.
+        _checked = null;
+        _phase = PushSheetPhase.ready;
+        _changed();
+      }
       return;
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
-      _phase = PushSheetPhase.ready;
-      _notify();
+      if (_endsRead(read)) {
+        _phase = PushSheetPhase.ready;
+        _notify();
+      }
       return;
     }
-    final bool changed = !listEquals(names, _remoteNames) || !listEquals(defaults, _defaults);
-    // Set at once: a load jj refuses half-way leaves the lists the choice was made from.
-    _remoteNames = names;
-    _defaults = defaults;
-    _config = config;
-    if (changed) {
-      // A default no remote carries (the implicit `origin`, say) stays: the plan passes no `--remote` and shows jj's
-      // refusal, as the CLI's bare `jj git push` would.
-      _chosen = _defaults.isEmpty || _defaults.any((name) => !_remoteNames.contains(name))
-          ? _defaults
-          : <String>[
-              for (final String name in _remoteNames)
-                if (_defaults.contains(name)) name,
-            ];
+    if (!_endsRead(read)) {
+      return;
     }
-    await _replan();
+    // Set at once: a load jj refuses half-way leaves the lists the choice was made from.
+    _config = config;
+    _takeRemotes(names, defaults);
+    await _replan(keepFixError: true);
   }
 
-  /// Reads the remotes again ([load]) after they changed elsewhere; nothing while the sheet is busy or leaves.
-  Future<void> reloadRemotes() => _busy || _closing ? Future<void>.value() : load();
+  /// Reads the remotes again ([load]) after they changed elsewhere, also during a re-plan or a fix-it; while the push
+  /// runs, once it ended and left the sheet ready. Nothing while the sheet leaves.
+  Future<void> reloadRemotes() async {
+    if (_phase == PushSheetPhase.pushing) {
+      _reloadDue = true;
+    } else if (_phase != PushSheetPhase.done && !_closing) {
+      await load();
+    }
+  }
 
   /// Plans again with the chosen remotes, mode and ticks kept, after the graph landed at a new operation or loads again;
   /// a sheet without remotes, whose read jj refused, [load]s. Nothing while the sheet is busy (loading, pushing, done or
@@ -478,7 +497,8 @@ class PushSheetModel extends ChangeNotifier {
 
   /// Runs the [tracks], each its own operation, then the command. A full success finishes the sheet; a partial one
   /// shows [PushSheetPhase.done]; a failed track (the push then does not run) or a refusal before the network keeps it
-  /// ready with [pushError] — tracking that ran stays.
+  /// ready with [pushError] — tracking that ran stays. A command without `--remote` runs only while jj's default push
+  /// remotes are the ones the sheet shows; else nothing runs and the sheet [load]s.
   Future<void> push() async {
     if (!canPush) {
       return;
@@ -486,6 +506,7 @@ class PushSheetModel extends ChangeNotifier {
     final PushRequest run = request.asPush;
     final List<PushTrack> tracks = this.tracks;
     _phase = PushSheetPhase.pushing;
+    _cancelled = false;
     _progress = null;
     _pushError = null;
     _notify();
@@ -493,6 +514,14 @@ class PushSheetModel extends ChangeNotifier {
     StreamSubscription<ProgressEvent>? progress;
     var tracked = 0;
     try {
+      final bool elsewhere = await _goesElsewhere(run);
+      if (_cancelled) {
+        throw const ZanshinFfiException('jj.cancelled', 'Cancelled'); // l10n-ignore: jj's text
+      }
+      if (elsewhere) {
+        await load();
+        return;
+      }
       for (final track in tracks) {
         await _runTrack(track.key.kind, track.symbol);
         tracked++;
@@ -505,19 +534,7 @@ class PushSheetModel extends ChangeNotifier {
       final SyncRun? syncing = _syncing;
       result = await (syncing == null ? operation.result : syncing(() => operation.result));
     } on Object catch (error, stack) {
-      // Not only jj's refusals: any failure must leave the pushing state. A closed handle leaves it with no error: the
-      // project closed.
-      final closed = error is RepoHandleClosedError;
-      if (!closed) {
-        _logPushFailure(error, stack);
-        _pushError = error is ZanshinFfiException ? error : ZanshinFfiException('ffi.unknown', '$error');
-      }
-      _phase = PushSheetPhase.ready;
-      _notify();
-      // Tracking that ran stays and changed the plans; the graph's re-plan was dropped while the push ran.
-      if (tracked > 0 && !_disposed && !closed) {
-        await _replan();
-      }
+      await _pushFailed(error, stack, tracked: tracked > 0);
       return;
     } finally {
       unawaited(progress?.cancel());
@@ -560,8 +577,10 @@ class PushSheetModel extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Cancels the push and dry runs in flight; the sheet stays usable.
+  /// Cancels the push, also one that still reads the default remotes, and the dry runs in flight; the sheet stays
+  /// usable.
   void cancelRunning() {
+    _cancelled = true;
     for (final NetworkOperation<GitPushResult> operation in _running.toList()) {
       unawaited(operation.cancel());
     }
@@ -582,6 +601,54 @@ class PushSheetModel extends ChangeNotifier {
       allowPrivate: needed.contains(PushAllow.private),
       allowConflicts: needed.contains(PushAllow.conflicts),
     );
+  }
+
+  /// Whether jj would push [run] to other remotes than the sheet shows: without `--remote` it reads `git.push`, which
+  /// can change outside the app, and nothing reports that.
+  Future<bool> _goesElsewhere(PushRequest run) async =>
+      run.remotes == null && !listEquals(_defaults, await _sync.pushRemotes());
+
+  /// Ends [read]'s reading; false when a newer [load] reads or the sheet is gone: [read] then changes nothing.
+  bool _endsRead(Object read) {
+    if (!identical(read, _reading) || _disposed) {
+      return false;
+    }
+    _reading = null;
+    return true;
+  }
+
+  /// Takes the lists a [load] read; the choice becomes the defaults when either changed.
+  void _takeRemotes(List<String> names, List<String> defaults) {
+    final bool changed = !listEquals(names, _remoteNames) || !listEquals(defaults, _defaults);
+    _remoteNames = names;
+    _defaults = defaults;
+    if (changed) {
+      // A default no remote carries (the implicit `origin`, say) stays: the plan passes no `--remote` and shows jj's
+      // refusal, as the CLI's bare `jj git push` would.
+      _chosen = _defaults.isEmpty || _defaults.any((name) => !_remoteNames.contains(name))
+          ? _defaults
+          : <String>[
+              for (final String name in _remoteNames)
+                if (_defaults.contains(name)) name,
+            ];
+    }
+  }
+
+  /// Leaves the pushing state after [error], with the sheet ready; [tracked] says that tracking ran before it.
+  Future<void> _pushFailed(Object error, StackTrace stack, {required bool tracked}) async {
+    // Not only jj's refusals: any failure must leave the pushing state. A closed handle leaves it with no error: the
+    // project closed.
+    final closed = error is RepoHandleClosedError;
+    if (!closed) {
+      _logPushFailure(error, stack);
+      _pushError = error is ZanshinFfiException ? error : ZanshinFfiException('ffi.unknown', '$error');
+    }
+    _phase = PushSheetPhase.ready;
+    _notify();
+    // Tracking that ran stays and changed the plans; the graph's re-plan was dropped while the push ran.
+    if ((tracked || _reloadDue) && !_disposed && !closed) {
+      await (_reloadDue ? load() : _replan());
+    }
   }
 
   /// Starts [request], kept in [_running] until it ends.
@@ -608,10 +675,14 @@ class PushSheetModel extends ChangeNotifier {
         if (key.kind == kind && _custom.contains(key)) key.name,
   ];
 
-  Future<void> _replan() async {
+  /// Plans again. [keepFixError] keeps a failed fix-it's text: a [load] can plan right after the failure, before
+  /// anybody read it.
+  Future<void> _replan({bool keepFixError = false}) async {
     final int serial = ++_planSerial;
     _phase = PushSheetPhase.loading;
-    _fixError = null;
+    if (!keepFixError) {
+      _fixError = null;
+    }
     _notify();
     ({Map<PushMode, GitPushResult> plans, ZanshinFfiException? error}) modes = (
       plans: <PushMode, GitPushResult>{},
@@ -768,7 +839,8 @@ class PushSheetModel extends ChangeNotifier {
       _fixing = null;
       _notify();
     }
-    if (!_disposed) {
+    // A load that still reads the remotes plans once it read them.
+    if (!_disposed && _reading == null) {
       await _replan();
     }
   }

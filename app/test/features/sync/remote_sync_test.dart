@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT
 
 // RepoRemoteSync against the REAL worker isolate and cdylib (project-context "Worker / isolate testing"): a colocated
-// repository with a bare `file://` remote. Dry runs plan without the network, so no git child runs. JJ_CONFIG,
-// GIT_CONFIG_GLOBAL and XDG_CONFIG_HOME are pinned by Makefile.toml's test-flutter.
+// repository with a bare `file://` remote. Dry runs plan without the network, so only the test that pushes runs a git
+// child. JJ_CONFIG, GIT_CONFIG_GLOBAL and XDG_CONFIG_HOME are pinned by Makefile.toml's test-flutter.
 
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show AsyncValueGetter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart' show effectiveConfigEntry;
+import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
@@ -150,6 +151,38 @@ void main() {
 
     await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.fetch', 'gone', workspaceRoot: path);
     expect(await sync.fetchRemotes(), isEmpty, reason: 'jj keeps only remotes that exist');
+  });
+
+  test('a git.push written while the Push window is open: Push goes only to the remote the window shows', () async {
+    final (String path, RepoHandle handle, RemoteSync sync) = await repo(remotes: <String>['mirror', 'origin']);
+    final results = <GitPushResult>[];
+    final model = PushSheetModel(sync: sync, onPushed: results.add, fetch: () async {});
+    addTearDown(model.dispose);
+    Future<void> checked() async {
+      while (!model.canPush) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+
+    Future<List<String>> pushedTo() async => <String>[
+      for (final Bookmark bookmark in await handle.bookmarks(allRemotes: true))
+        if (bookmark.kind case RemoteBookmark(:final remoteName) when remoteName != 'git') remoteName,
+    ];
+
+    await model.load();
+    model.setMode(PushMode.all);
+    await checked();
+    expect(<String>[...model.chosen, model.command], <String>['origin', 'jj git push --all']);
+
+    await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.push', 'mirror', workspaceRoot: path);
+    await model.push();
+    expect(await pushedTo(), isEmpty);
+    expect(<String>[...model.chosen, model.command], <String>['mirror', 'jj git push --all']);
+
+    await checked();
+    await model.push();
+    expect(results.single.failure, isNull);
+    expect(await pushedTo(), <String>['mirror']);
   });
 
   test('a repository without a remote reads empty lists', () async {

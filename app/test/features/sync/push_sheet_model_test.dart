@@ -206,6 +206,104 @@ void main() {
     expect(model.chosen, <String>['origin']);
   });
 
+  test('a fix-it that lands while the remotes are read again leaves the sheet busy until they are', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+    final Completer<void> names = sync.namesGate = Completer<void>();
+    sync.pushRemoteNames = <String>['upstream'];
+    final Future<void> reload = model.reloadRemotes();
+    await model.track(_main, 'main@origin');
+    await pumpEventQueue();
+    expect(model.ready, isFalse);
+    names.complete();
+    await reload;
+    expect((model.ready, model.chosen.single), (true, 'upstream'));
+  });
+
+  test('of two overlapping reloads the older one does not make the sheet ready, also when jj refuses it', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+    for (final refused in <bool>[false, true]) {
+      final Completer<void> first = sync.namesGate = Completer<void>();
+      final Future<void> older = model.reloadRemotes();
+      await pumpEventQueue();
+      final Completer<void> second = sync.namesGate = Completer<void>();
+      final Future<void> newer = model.reloadRemotes();
+      sync.namesError = refused ? const ZanshinFfiException('jj.config_error', 'Invalid type or value') : null;
+      first.complete();
+      await older;
+      await pumpEventQueue();
+      expect(model.ready, isFalse, reason: 'refused: $refused');
+      sync.namesError = null;
+      second.complete();
+      await newer;
+      expect((model.ready, model.planError), (true, null), reason: 'refused: $refused');
+    }
+  });
+
+  test('a reload jj refuses during a re-plan checks the command again before Push', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+    unawaited(model.replan());
+    sync
+      ..namesError = const ZanshinFfiException('jj.config_error', 'Invalid type or value')
+      ..pushAnswer = (_) => throw const ZanshinFfiException('jj.config_error', 'Invalid type or value');
+    await model.reloadRemotes();
+    await pumpEventQueue();
+    expect(model.planError?.code, 'jj.config_error');
+    expect((model.checkError, model.canPush), ('Invalid type or value', false));
+  });
+
+  test('a push that finds another default remote tracks nothing either', () async {
+    const untracked = PushRefusal(kind: PushRefusalKind.remoteUntracked, message: 'Non-tracking remote main@origin');
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+      configure: (sync) => sync
+        ..names = <String>['origin', 'upstream']
+        ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          for (final String remote in request.remotes ?? sync.pushRemoteNames)
+            remote: <PushRef>[
+              pushRef(
+                'main',
+                path: PushPath.skip,
+                untracked: PushUntracked.localAhead,
+                refusal: untracked,
+                explicitRefusal: untracked,
+              ),
+            ],
+        }),
+    );
+    model.toggle(_main);
+    await pumpEventQueue();
+    expect((model.tracks.single.symbol, model.canPush), ('main@origin', true));
+    sync.pushRemoteNames = <String>['upstream'];
+    final int before = sync.log.length;
+    await model.push();
+    expect(sync.log.skip(before), everyElement(endsWith('--dry-run')));
+    expect(model.chosen, <String>['upstream']);
+  });
+
+  test('a reload during a push that ends in part, and one after it, keep the result until Done', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await _sheet();
+    sync
+      ..pushGate = Completer<void>()
+      ..pushAnswer = (request) => request.dryRun
+          ? _plans(request)
+          : pushResult(
+              <String, List<PushRef>>{
+                'origin': <PushRef>[pushRef('main')],
+              },
+              failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Failed to push some bookmarks'),
+            );
+    final Future<void> push = model.push();
+    await pumpEventQueue();
+    sync.pushRemoteNames = <String>['upstream'];
+    await model.reloadRemotes();
+    sync.pushGate!.complete();
+    await push;
+    expect(model.phase, PushSheetPhase.done);
+    await model.reloadRemotes();
+    expect((model.phase, model.result?.failure?.kind), (PushSheetPhase.done, PushFailureKind.pushError));
+    model.done();
+    expect(pushed, hasLength(1));
+  });
+
   test('reloadRemotes does nothing while the sheet leaves', () async {
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
     model.cancel();
@@ -300,7 +398,29 @@ void main() {
     },
   );
 
+  test('cancelRunning right after Push, before the default remotes are read: nothing is pushed', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+    final Future<void> push = model.push();
+    model.cancelRunning();
+    await push;
+    expect(sync.pushes, isEmpty);
+    expect((model.phase, model.pushError?.code), (PushSheetPhase.ready, 'jj.cancelled'));
+
+    await model.push();
+    expect(sync.pushes, <String>['jj git push'], reason: 'the project stayed open: Push works again');
+  });
+
   group('dispose (the project closed or switched)', () {
+    test('while the remotes are read: nothing is planned any more', () async {
+      final sync = FakeRemoteSync()..namesGate = Completer<void>();
+      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: () async {});
+      final Future<void> load = model.load();
+      model.dispose();
+      sync.namesGate!.complete();
+      await load;
+      expect(sync.log, isEmpty);
+    });
+
     test('cancels the running push', () async {
       final sync = FakeRemoteSync()..pushAnswer = _plans;
       final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: () async {});
@@ -313,6 +433,18 @@ void main() {
       model.dispose();
       await push;
       expect(sync.log, contains('cancel jj git push'));
+    });
+
+    test('right after Push, before the default remotes are read: nothing is pushed', () async {
+      final sync = FakeRemoteSync()..pushAnswer = _plans;
+      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: () async {});
+      await model.load();
+      await pumpEventQueue();
+      expect(model.canPush, isTrue);
+      final Future<void> push = model.push();
+      model.dispose();
+      await push;
+      expect(sync.pushes, isEmpty, reason: 'no cancel would reach it');
     });
 
     test('reports a partial push that the cancel no longer stopped: nobody can press Done', () async {

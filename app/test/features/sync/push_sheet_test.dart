@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:ui' show CheckedState, Tristate;
 
+import 'package:flutter/foundation.dart' show AsyncCallback;
 import 'package:flutter/rendering.dart' show SemanticsData;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -185,6 +186,163 @@ void main() {
     expect(_id('push-remote-upstream'), findsNothing);
     expect(_command(tester), 'jj git push');
     rig.dispose();
+  });
+
+  group('`git.push` changes from origin to upstream while the window is open', () {
+    const docsAhead = PushRefusal(
+      kind: PushRefusalKind.remoteUntracked,
+      message: 'Non-tracking remote bookmark docs@origin exists',
+    );
+
+    /// The window over origin, the default, and upstream. A push without `--remote` goes to the default remotes, as jj's
+    /// does; `docs` is behind an untracked remote `docs`, which offers the fix-it "Bring it in".
+    Future<_Rig> openTwo(WidgetTester tester) => open(
+      tester,
+      configure: (sync) => sync
+        ..names = <String>['origin', 'upstream']
+        ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          for (final String remote in request.remotes ?? sync.pushRemoteNames)
+            remote: <PushRef>[
+              pushRef('main', status: request.dryRun ? PushRefStatus.notReached : PushRefStatus.pushed),
+              if (request.dryRun)
+                pushRef(
+                  'docs',
+                  action: null,
+                  path: PushPath.skip,
+                  untracked: PushUntracked.remoteAhead,
+                  refusal: docsAhead,
+                  explicitRefusal: docsAhead,
+                ),
+            ],
+        }),
+    );
+
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    /// The remotes whose chip is on, then the footer's command.
+    List<String?> shown(WidgetTester tester) => <String?>[
+      for (final remote in <String>['origin', 'upstream'])
+        if (tester.widget<ZsChip>(find.ancestor(of: _id('push-remote-$remote'), matching: find.byType(ZsChip))).on)
+          remote,
+      _command(tester),
+    ];
+
+    /// Writes the new default as Settings does; the project window's last read of the remotes answers only once
+    /// [busy] made the Push window busy.
+    Future<void> writeWhile(WidgetTester tester, _Rig rig, AsyncCallback busy) async {
+      final Completer<void> names = rig.sync.namesGate = Completer<void>();
+      rig.sync.pushRemoteNames = <String>['upstream'];
+      unawaited(rig.model.reloadRemotes());
+      await tester.pump();
+      await busy();
+      await tester.pump();
+      expect(rig.model.pushSheet!.ready, isFalse);
+      rig.sync.namesGate = null;
+      names.complete();
+      await tester.pump();
+    }
+
+    testWidgets('during a re-plan: the window shows upstream, where its command pushes', (tester) async {
+      final _Rig rig = await openTwo(tester);
+      final Completer<void> dryRuns = rig.sync.dryRunGate = Completer<void>();
+      await writeWhile(tester, rig, () async => unawaited(rig.model.pushSheet!.replan()));
+      rig.sync.dryRunGate = null;
+      dryRuns.complete();
+      await settle(tester);
+      expect(shown(tester), <String>['upstream', 'jj git push']);
+      rig.dispose();
+    });
+
+    for (final fails in <bool>[false, true]) {
+      testWidgets('during a fix-it that ${fails ? 'fails' : 'lands'}: the window shows upstream', (tester) async {
+        final _Rig rig = await openTwo(tester);
+        final Completer<void> track = rig.sync.trackGate = Completer<void>();
+        rig.sync.trackError = fails ? _broken : null;
+        await writeWhile(tester, rig, () => tester.tap(_id('push-bring-bookmark-docs')));
+        expect(rig.sync.log.last, 'track docs@origin');
+        track.complete();
+        await settle(tester);
+        expect(shown(tester), <String>['upstream', 'jj git push']);
+        expect(find.textContaining(_broken.context!), fails ? findsOneWidget : findsNothing);
+        rig.dispose();
+      });
+    }
+
+    for (final replanning in <bool>[false, true]) {
+      testWidgets('Push is off while ${replanning ? 'a re-planning' : 'an idle'} window reads the remotes again', (
+        tester,
+      ) async {
+        final _Rig rig = await openTwo(tester);
+        await tester.tap(_id('push-remote-upstream'));
+        await settle(tester);
+        final Completer<void> dryRuns = rig.sync.dryRunGate = Completer<void>();
+        if (replanning) {
+          unawaited(rig.model.pushSheet!.replan());
+        }
+        final Completer<void> names = rig.sync.namesGate = Completer<void>();
+        rig.sync.pushRemoteNames = <String>['upstream'];
+        unawaited(rig.model.pushSheet!.reloadRemotes());
+        rig.sync.dryRunGate = null;
+        dryRuns.complete();
+        await settle(tester);
+        await tester.tap(_id('push-submit'));
+        await settle(tester);
+        expect(rig.sync.pushes, isEmpty);
+
+        rig.sync.namesGate = null;
+        names.complete();
+        await settle(tester);
+        expect(shown(tester), <String>['upstream', 'jj git push']);
+        rig.dispose();
+      });
+    }
+
+    testWidgets('during a push that jj refuses: the push goes where it showed, then the window shows upstream', (
+      tester,
+    ) async {
+      final _Rig rig = await openTwo(tester);
+      await tester.tap(_id('push-remote-upstream'));
+      await settle(tester);
+      final PushAnswer plans = rig.sync.pushAnswer;
+      final Completer<void> push = rig.sync.pushGate = Completer<void>();
+      rig.sync.pushAnswer = (request) => request.dryRun ? plans(request) : throw _broken;
+      await writeWhile(tester, rig, () => tester.tap(_id('push-submit')));
+      push.complete();
+      await settle(tester);
+      expect(rig.sync.pushes, <String>['jj git push --remote origin --remote upstream']);
+      expect(shown(tester), <String>['upstream', 'jj git push']);
+      expect(find.textContaining(_broken.context!), findsOneWidget, reason: "jj's refusal stays");
+      rig.dispose();
+    });
+
+    testWidgets('outside the app: Push pushes nothing and shows upstream; the next Push pushes there', (tester) async {
+      final _Rig rig = await openTwo(tester);
+      rig.sync.pushRemoteNames = <String>['upstream'];
+      expect(shown(tester), <String>['origin', 'jj git push']);
+      await tester.tap(_id('push-submit'));
+      await settle(tester);
+      expect(rig.sync.pushes, isEmpty);
+      expect(shown(tester), <String>['upstream', 'jj git push']);
+
+      await tester.tap(_id('push-submit'));
+      await settle(tester);
+      expect(rig.sync.pushes, <String>['jj git push']);
+      expect(rig.model.pushSheet, isNull, reason: 'pushed: the window went');
+      rig.dispose();
+    });
+
+    testWidgets('outside the app to a value jj refuses: Push pushes nothing and shows the refusal', (tester) async {
+      final _Rig rig = await openTwo(tester);
+      rig.sync.pushRemotesError = _broken;
+      await tester.tap(_id('push-submit'));
+      await settle(tester);
+      expect(rig.sync.pushes, isEmpty);
+      expect(find.textContaining(_broken.context!), findsOneWidget);
+      rig.dispose();
+    });
   });
 
   testWidgets('many long remote names stay inside the header', (tester) async {
