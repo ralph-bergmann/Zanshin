@@ -1974,3 +1974,16 @@ hitl = true
 risk = "medium"
 notes = ["Decided (Ralph, 2026-12-08): make a ticket; Reload asks the remotes, names a failure, and the check also runs when a project opens.", "The step for Ralph (hitl) is the check with a locked 1Password in the running app."]
 refine = true
+
+[[entry]]
+id = 68
+type = "story"
+title = "A running push can be stopped, and the message says that the server may already have taken it [feature] [UI]"
+description = "\n*(Added 2026-12-08, Ralph — from the refine of Story 14.67.)*\n\n**Motivation.** A second click stops a running Reload or Fetch (Story 14.67). A running push cannot be stopped: the Push window's Cancel and Esc do nothing while it runs (`PushSheetModel.cancel`, `app/lib/src/features/sync/push_sheet_model.dart`). So a push that waits for a login dialog or a slow server keeps the window until git gives up. The technique exists: closing the project already cancels a running push. A push differs from a Fetch in one point: the server may have taken some refs before the stop, while jj records nothing.\n\n**Scope.**\n1. The user can stop a running push in the Push window.\n2. The message after the stop says that the server may already have taken some refs, and how to find out.\n3. After the stop the Push window is usable again, with a preview that fits what jj knows.\n4. A push that runs without the window (deleting a bookmark or a tag on the remote) can be stopped too, or the refine decides that it cannot.\n\n**For the refine.** Which control stops the push: Cancel and Esc, or a button of its own. The words of the message, and whether it offers a Fetch. What a stop means when one of several remotes is already done.\n\n**Witnesses.**\n- A widget test: the user stops a running push, the push is cancelled, and the window is usable again. Seen failing before the change.\n- A widget test: the message says that the server may have taken some refs. Seen failing before the change.\n- A real-worker test against a local remote that holds the push: after the stop jj has recorded no operation for it.\n\n**Non-goals.** Taking back refs the server already has. Stopping Reload and Fetch (Story 14.67).\n\n**Related:** 14.18, 14.67.\n"
+verify = "The user stops a push that waits for the server, the Push window is usable again, and the message says that the server may already have taken some refs."
+covers = ["R18"]
+after = [67]
+hitl = false
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-08): make a ticket of its own for Push; Reload and Fetch are in Story 14.67."]
+refine = true

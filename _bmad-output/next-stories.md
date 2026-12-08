@@ -115,8 +115,10 @@ Stories und in den Notes des Epics.
 - [ ] **14.66** VoiceOver bekommt das Alter eines Commits auch im Inspector in Worten. Die Inspector-Tests lassen keine
   Temp-Ordner zurück; das erst nachstellen.
 - [ ] **14.67** Reload fragt auch die Remotes, ohne etwas herunterzuladen. „Up to date“ kommt nur, wenn sie geantwortet
-  haben, sonst nennt Reload den Grund. Die Prüfung läuft auch beim Öffnen eines Projekts. Am Ende ein Check mit
-  gesperrtem 1Password (Ralph).
+  haben, sonst nennt Reload den Grund. Die Prüfung läuft auch beim Öffnen eines Projekts. Ein zweiter Klick bricht
+  Reload und Fetch ab. Am Ende ein Check mit gesperrtem 1Password (Ralph).
+- [ ] **14.68** Ein laufender Push lässt sich abbrechen. Die Meldung sagt, dass der Server einen Teil schon haben kann.
+  Braucht 14.67.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
