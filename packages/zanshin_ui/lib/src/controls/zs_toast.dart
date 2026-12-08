@@ -29,7 +29,7 @@ import 'zs_tooltip.dart';
 /// Look only: the host places, times and animates it. [tooltip] shows over the text (a report with several lines).
 /// [actionFocusSkip] keeps the buttons out of Tab (the toast is not in the Tab order while you work; DS
 /// Toast.prompt.md:15) — they still take focus when it is moved to them. VoiceOver: success and warn are a polite live
-/// region, error a `SemanticsRole.alert`; the label is the plain text.
+/// region, error a `SemanticsRole.alert`; the label is [semanticsLabel] or the plain text.
 // WHY: Flutter needs a State for the buttons' FocusNodes it owns.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsToast extends StatefulWidget {
@@ -45,12 +45,16 @@ class ZsToast extends StatefulWidget {
     this.onLines,
     this.maxLines = 1,
     this.lead,
+    this.semanticsLabel,
     this.identifier,
     super.key,
   });
 
   /// The text, its ids in mono.
   final InlineSpan message;
+
+  /// What VoiceOver says instead of [message]'s plain text; null for that text.
+  final String? semanticsLabel;
 
   /// How many lines of [message] show at most, the rest ellipsized. Above 1 the toast grows with them.
   final int maxLines;
@@ -131,10 +135,10 @@ class ZsToastAction {
 
 /// The host's copy of a [ZsToast] with what only the host knows.
 extension ZsToastForHost on ZsToast {
-  /// This toast with the host's [actionFocusSkip] and [onLines].
+  /// This toast with the host's [actionFocusSkip], [onLines] and [semanticsLabel]; without the last it keeps its own.
   // WHY: the host reads the copy as a ZsToast, its fields as data; a widget class would lose the type.
   // ignore: extra_lints/avoid_returning_widgets
-  ZsToast forHost({required bool actionFocusSkip, ValueChanged<int>? onLines}) => ZsToast(
+  ZsToast forHost({required bool actionFocusSkip, ValueChanged<int>? onLines, String? semanticsLabel}) => ZsToast(
     message: message,
     tone: tone,
     actions: actions,
@@ -145,6 +149,7 @@ extension ZsToastForHost on ZsToast {
     onLines: onLines,
     maxLines: maxLines,
     lead: lead,
+    semanticsLabel: semanticsLabel ?? this.semanticsLabel,
     identifier: identifier,
     key: key,
   );
@@ -162,7 +167,6 @@ class _ZsToastState extends State<ZsToast> {
   @override
   Widget build(BuildContext context) {
     final ZsToastTone tone = widget.tone;
-    final InlineSpan message = widget.message;
     final metrics = ZsMetrics.of(context);
     final ZsColors colors = ZsColors.of(context);
     final String? glyph = switch (tone) {
@@ -197,7 +201,7 @@ class _ZsToastState extends State<ZsToast> {
       identifier: widget.identifier,
       liveRegion: tone != ZsToastTone.error,
       role: tone == ZsToastTone.error ? SemanticsRole.alert : null,
-      label: message.toPlainText(),
+      label: widget.semanticsLabel ?? widget.message.toPlainText(),
       child: widget.maxLines > 1
           ? ConstrainedBox(
               constraints: BoxConstraints(minHeight: metrics.controlLg),

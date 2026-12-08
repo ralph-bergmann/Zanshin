@@ -33,21 +33,21 @@ class JjMessage {
       from = end + 1;
     }
     if (parts.isEmpty) {
-      return JjMessage._(<JjMessagePart>[JjMessagePart._(0, text.length)], text);
+      return JjMessage._(<JjMessagePart>[JjMessagePart._(0, text.length)], spoken: text, reason: text);
     }
+    var below = '';
     if (from <= text.length) {
       parts.add(JjMessagePart._(from, text.length));
+      below = _sentences(text.substring(from).split('\n'));
     }
-    return JjMessage._(
-      parts,
-      _sentences(<String>[
-        for (final part in parts)
-          if (part.marker == null) ...part.textIn(text).split('\n'),
-      ]),
-    );
+    final String spoken = _sentences(<String>[
+      for (final part in parts)
+        if (part.marker == null) ...part.textIn(text).split('\n'),
+    ]);
+    return JjMessage._(parts, spoken: spoken, reason: below.isEmpty ? spoken : below);
   }
 
-  const JjMessage._(this.parts, this.spoken);
+  const JjMessage._(this.parts, {required this.spoken, required this.reason});
 
   static final _gutterLines = RegExp(r'(?:^ *\d* \|(?: [^\n]*)?(?:\n|$))+', multiLine: true);
   static final _marker = RegExp(r'^( +\|[ \t]+)(\^[-^]*)[ \t\r]*$', multiLine: true);
@@ -57,6 +57,10 @@ class JjMessage {
 
   /// What VoiceOver says: the text as it is, or with a diagram only its words, each reason once.
   final String spoken;
+
+  /// What a view with little room shows: the words below the last diagram, where jj names the root cause; [spoken] when
+  /// there are none or jj drew no diagram.
+  final String reason;
 
   /// Whether jj drew a diagram.
   bool get hasDiagram => parts.any((part) => part.marker != null);

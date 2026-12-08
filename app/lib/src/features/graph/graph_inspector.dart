@@ -4896,7 +4896,7 @@ class _SquashButton extends StatelessWidget {
 
   /// Why absorbing is off in [actions]: jj's refusal or nothing to absorb; null while it can run.
   static String? _absorbDisabled(AppLocalizations strings, ChangeActions? actions) => switch (actions?.absorb) {
-    ActionOutcome(status: ActionStatus.refused, :final ActionRefusal? refusal) => refusal?.context ?? refusal?.code,
+    ActionOutcome(status: ActionStatus.refused, :final ActionRefusal? refusal) => refusal?.words,
     ActionOutcome(status: ActionStatus.noOp) => strings.inspectorAbsorbNothing,
     _ => null,
   };
@@ -4932,8 +4932,7 @@ class _SquashButton extends StatelessWidget {
     final bool can = blocked == null && graph.hasActions;
     final ChangeActions? actions = model.actions;
     final ActionOutcome? squash = actions?.squashIntoParent;
-    final ActionRefusal? refusal = squash?.status == ActionStatus.refused ? squash?.refusal : null;
-    final String? squashDisabled = refusal == null ? null : refusal.context ?? refusal.code;
+    final String? squashDisabled = squash?.status == ActionStatus.refused ? squash?.refusal?.words : null;
     final String squashCommand = GraphSquash(revision: short).command;
     final String? absorbDisabled = _absorbDisabled(strings, actions);
     return ZsSplitButton(

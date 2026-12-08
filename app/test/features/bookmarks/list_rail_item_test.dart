@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -27,9 +28,11 @@ import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/app_fonts.dart';
 import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/tab_walk.dart';
@@ -50,6 +53,7 @@ void main() {
     ZsAppearance appearance = const ZsAppearance(),
     RefKind kind = RefKind.bookmark,
     List<Bookmark>? tags,
+    double width = 340,
   }) async {
     useShellWindow(tester);
     final rig = BookmarkRig(
@@ -64,7 +68,7 @@ void main() {
           flow: rig.deletes,
           child: Center(
             child: SizedBox(
-              width: 340,
+              width: width,
               height: 600,
               child: ListenableBuilder(
                 listenable: rig.model,
@@ -458,7 +462,7 @@ void main() {
     });
   });
 
-  testWidgets('a failed read keeps the rows with a one-line note', (tester) async {
+  testWidgets('a failed read keeps the rows and shows its note', (tester) async {
     await withPanel(tester, _rows(), (rig) async {
       rig.source.error = const ZanshinFfiException('jj.io_error', 'disk full');
       rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op2');
@@ -1238,6 +1242,86 @@ void main() {
       ];
       expect(painted, isNot(contains(ZsColors.night.flHover)));
     });
+  });
+
+  // Last in the file: the app's fonts, which its line counts need, stay loaded.
+  group("a failed read's note in the narrowest panel", () {
+    /// Pumps the [kind] panel `panelWMin` wide, lets the next read fail with [error], and runs [body].
+    Future<void> withFailure(
+      WidgetTester tester,
+      String error,
+      VoidCallback body, {
+      RefKind kind = RefKind.bookmark,
+    }) async {
+      await loadAppFonts(tester);
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await withPanel(tester, _rows(), kind: kind, width: ZsMetrics.standard.panelWMin, (rig) async {
+        rig.source.error = ZanshinFfiException('jj.config_error', error);
+        rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op2');
+        rig.graph.reload();
+        await tester.pump();
+        await tester.pump();
+        // A cut note gets its tooltip after the frame that cut it.
+        await tester.pump();
+        body();
+      });
+      handle.dispose();
+    }
+
+    /// How many lines the note [text] shows, and whether it is cut.
+    (int, bool) linesOf(WidgetTester tester, String text) {
+      final RenderParagraph note = tester.renderObject(_text(text));
+      final double line = note.getFullHeightForCaret(const TextPosition(offset: 0));
+      return ((note.size.height / line).round(), note.didExceedMaxLines);
+    }
+
+    /// The tooltips over the note [text].
+    Iterable<(String, bool)> tooltipsOf(WidgetTester tester, String text) => tester
+        .widgetList<ZsTooltip>(find.ancestor(of: _text(text), matching: find.byType(ZsTooltip)))
+        .map((tip) => (tip.message, tip.mono));
+
+    for (final (RefKind kind, String lead) in <(RefKind, String)>[
+      (RefKind.bookmark, 'The bookmarks could not be read: '),
+      (RefKind.tag, 'The tags could not be read: '),
+    ]) {
+      testWidgets(
+        "${kind.name}s: only the reason below jj's diagram; the whole text is the mono tooltip, its words are "
+        "VoiceOver's",
+        (tester) async {
+          await withFailure(tester, wideJjError, kind: kind, () {
+            const reason = 'Function `nope` is unknown.';
+            expect(_text(reason), findsOneWidget);
+            expect(linesOf(tester, reason), (1, false));
+            expect(tooltipsOf(tester, reason), <(String, bool)>[('$lead$wideJjError', true)]);
+            expect(tester.getSemantics(_text(reason)).label, '$lead$wideJjErrorSpoken');
+          });
+        },
+      );
+    }
+
+    testWidgets('a reason too long for three lines shows its start on three', (tester) async {
+      final String tokens = List<String>.generate(40, (i) => '`token$i`').join(', ');
+      await withFailure(tester, 'Syntax error\n  |\n1 | x(\n  |   ^---\n  |\n  = expected $tokens', () {
+        final reason = 'Expected $tokens.';
+        expect(_text(reason), findsOneWidget);
+        expect(linesOf(tester, reason), (3, true));
+      });
+    });
+
+    for (final (String what, String error, (int, bool) lines) in <(String, String, (int, bool))>[
+      ('that fits on one line stays as it is', 'io', (1, false)),
+      ('on two lines shows whole', 'Cannot access /Users/me/zanshin', (2, false)),
+      ('cut after three lines is whole in the tooltip', 'Cannot access /${'projects/' * 30}.jj', (3, true)),
+    ]) {
+      testWidgets('a text without a diagram $what', (tester) async {
+        final text = 'The bookmarks could not be read: $error';
+        await withFailure(tester, error, () {
+          expect(linesOf(tester, text), lines);
+          expect(tester.getSemantics(_text(text)).label, text);
+          expect(tooltipsOf(tester, text), <(String, bool)>[if (lines.$2) (text, false)]);
+        });
+      });
+    }
   });
 }
 

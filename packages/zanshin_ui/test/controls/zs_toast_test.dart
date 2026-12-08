@@ -122,6 +122,22 @@ void main() {
     expect(errorRoot.properties.role, SemanticsRole.alert);
   });
 
+  testWidgets("the host's semantics label takes the plain text's place for VoiceOver alone", (tester) async {
+    const own = ZsToast(
+      message: TextSpan(text: 'gone(\n     ^---'),
+      maxLines: 2,
+      semanticsLabel: 'its own',
+    );
+    for (final (ZsToast toast, String label) in <(ZsToast, String)>[
+      (own.forHost(actionFocusSkip: true, semanticsLabel: 'Expected an argument.'), 'Expected an argument.'),
+      (own.forHost(actionFocusSkip: true), 'its own'),
+    ]) {
+      await tester.pumpWidget(zsHost(toast, overlay: true, icons: true));
+      expect(tester.getSemantics(find.byType(ZsToast)).label, label);
+      expect(find.text('gone(\n     ^---', findRichText: true), findsOneWidget);
+    }
+  });
+
   testWidgets('actionFocusSkip keeps the buttons out of Tab, and lifting it puts them back', (tester) async {
     Widget skipping(bool skip) => zsHost(
       ZsToast(

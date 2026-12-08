@@ -47,6 +47,19 @@ void main() {
     }
   });
 
+  test('the reason: the words below the last diagram, without any the spoken words', () {
+    for (final (String text, String reason) in <(String, String)>[
+      ('The tags could not be read: Failed to parse revset: Syntax error\nCaused by: $_pest', 'Expected <argument>.'),
+      (_alias, 'Expected `::`, `..`, `|`, or <primary>.'),
+      ('Broken\n  |\n1 | [user\n  |      ^\nunclosed table, expected `]`', 'Unclosed table, expected `]`.'),
+      ('Broken value\n  |\n1 | a = =\n  |     ^', 'Broken value.'),
+      ('Broken value\n  |\n1 | a = =\n  |     ^\n', 'Broken value.'),
+      ('Several lines\nCaused by: one', 'Several lines\nCaused by: one'),
+    ]) {
+      expect(JjMessage(text).reason, reason);
+    }
+  });
+
   test('a message without a diagram is spoken as it is and is one part', () {
     for (final text in <String>[
       "Revision `gone` doesn't exist",

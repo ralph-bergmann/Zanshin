@@ -11,6 +11,7 @@ import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/shell_host.dart';
 
 const _pill = Key('pill');
@@ -648,6 +649,24 @@ void main() {
       await show(tester, _entry('Fetch failed', tone: ZsToastTone.error), enter: 400);
       expect(tester.getSemantics(find.bySemanticsLabel('Abandoned a')).flagsCollection.isLiveRegion, isTrue);
       expect(tester.getSemantics(find.bySemanticsLabel('Fetch failed')).role, SemanticsRole.alert);
+      handle.dispose();
+    });
+
+    testWidgets("a toast with jj's diagram shows it and says its words, once; one without says its text", (
+      tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await pumpShell(tester);
+      final text = 'Fetch failed: $wideJjError';
+      await show(tester, _entry(text, tone: ZsToastTone.error, maxLines: 12), enter: 400);
+      final Finder toast = find.byType(ZsToast);
+      expect(spokenIn(tester, toast), <String>['Fetch failed: $wideJjErrorSpoken', 'Undo', 'Dismiss']);
+      expect(find.descendant(of: toast, matching: find.text(text, findRichText: true)), findsOneWidget);
+
+      toasts.dismiss();
+      await tester.pumpAndSettle();
+      await show(tester, _entry('Several lines\nCaused by: one', maxLines: 12), enter: 400);
+      expect(spokenIn(tester, toast).first, 'Several lines\nCaused by: one');
       handle.dispose();
     });
 

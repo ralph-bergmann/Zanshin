@@ -828,8 +828,8 @@ class GraphDropRow {
   };
 }
 
-/// The preview of one target: its Available rows in the fixed order, and the first refusal's text (`context ?? code`)
-/// among the eight when none is Available.
+/// The preview of one target: its Available rows in the fixed order, and the first refusal's words
+/// ([ActionRefusalWords]) among the eight when none is Available.
 typedef GraphDropPreview = ({List<GraphDropRow> rows, String? refusal});
 
 /// The location indices of the one query per target.
@@ -867,8 +867,7 @@ GraphDropPreview graphDropRows(
       continue;
     }
     if (outcome.status == ActionStatus.refused) {
-      final ActionRefusal? r = outcome.refusal;
-      refusal ??= r == null ? null : r.context ?? r.code;
+      refusal ??= outcome.refusal?.words;
       continue;
     }
     if (outcome.status != ActionStatus.available) {

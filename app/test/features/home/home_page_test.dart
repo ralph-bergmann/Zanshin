@@ -741,6 +741,49 @@ void main() {
     expectToastLinesPainted(tester);
   });
 
+  testWidgets("the open toast's tooltip is in mono while a warning holds jj's diagram", (tester) async {
+    const alias = ZanshinWarning(
+      code: ZanshinWarningCode.configAliasInvalid,
+      message:
+          'Failed to load `revset-aliases.bad(`:  --> 1:5\n  |\n1 | bad(\n  |     ^---\n  |\n'
+          '  = expected <strict_identifier>',
+    );
+    const plain = ZanshinWarning(
+      code: ZanshinWarningCode.unresolvedConflicts,
+      message: 'There are unresolved conflicts at these paths:\na.txt    2-sided conflict',
+    );
+    final repos = FakeProjectRepos()
+      ..creationWarnings['/r/alias'] = const <ZanshinWarning>[alias]
+      ..creationWarnings['/r/plain'] = const <ZanshinWarning>[plain];
+    final ProjectSession session = await pumpHome(tester, repos: repos);
+    for (final (String path, ZanshinWarning warning, bool mono, String spoken)
+        in <(String, ZanshinWarning, bool, String)>[
+          (
+            '/r/alias',
+            alias,
+            true,
+            'Opened alias · Failed to load `revset-aliases.bad(`: Expected <strict_identifier>.',
+          ),
+          ('/r/plain', plain, false, 'Opened plain · ${plain.message}'),
+        ]) {
+      await tester.runAsync(() => session.convert(path));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final Finder toast = find.byType(ZsToast);
+      final ZsTooltip tooltip = tester.widget(
+        find.descendant(
+          of: toast,
+          matching: find.byWidgetPredicate((w) => w is ZsTooltip && w.message == warning.message),
+        ),
+      );
+      expect(tooltip.mono, mono, reason: path);
+      expect(tester.getSemantics(toast).label, spoken);
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+  });
+
   testWidgets('Story 11.22: a conversion that left main@origin untracked names it, warns and offers Track', (
     tester,
   ) async {

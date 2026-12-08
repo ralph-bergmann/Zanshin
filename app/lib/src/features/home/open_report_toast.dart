@@ -4,14 +4,16 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart' show ZanshinWarning, ZanshinWarningCode;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_message.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show jjCommand;
 import '../projects/project_session.dart' show ProjectOpenReport;
 import '../shell/shell_toasts.dart';
 
-/// The project window's "Opened ‹name›" toast for [report]: each warning as a warn clause, every line in the tooltip;
-/// with remote bookmarks the conversion left untracked, the CLI's post-`jj git init` hint and a Track / Track all
-/// action ([onTrack]; null once it ran) for its one `jj bookmark track` command.
+/// The project window's "Opened ‹name›" toast for [report]: each warning as a warn clause, every line in the
+/// tooltip, in mono while a warning holds a diagram of jj's; with remote bookmarks the conversion left untracked, the
+/// CLI's post-`jj git init` hint and a Track / Track all action ([onTrack]; null once it ran) for its one
+/// `jj bookmark track` command.
 // WHY: the toast host and the list's rows read the returned ZsToast as data (forHost); a widget class would hide that
 // type.
 // ignore: extra_lints/avoid_returning_widgets
@@ -29,6 +31,7 @@ ZsToast openReportToast(
   final InlineSpan name = toastSpan(strings.toastOpened(slot), <InlineSpan>[TextSpan(text: report.name)]);
   final InlineSpan opened = toastWithWarnings(colors, name, report.warnings);
   final (:int maxLines, :InlineSpan? lead) = toastLines(name, report.warnings);
+  final String tooltip = _openReportTooltip(strings, report, untracked: untracked, track: track);
   return ZsToast(
     tone: untracked.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
     message: untracked.isEmpty
@@ -36,7 +39,8 @@ ZsToast openReportToast(
         : _untrackedMessage(strings, colors, opened: opened, untracked: untracked, slot: slot),
     maxLines: maxLines,
     lead: lead,
-    tooltip: _openReportTooltip(strings, report, untracked: untracked, track: track),
+    tooltip: tooltip,
+    tooltipMono: JjMessage(tooltip).hasDiagram,
     actions: <ZsToastAction>[
       if (untracked.isNotEmpty && onTrack != null)
         ZsToastAction(

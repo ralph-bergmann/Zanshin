@@ -11,9 +11,9 @@ typedef InspectorLabelProbe = Widget Function(Widget label);
 /// Builds an inspector row whose label goes through `probe`.
 typedef InspectorCutRowBuilder = Widget Function(BuildContext context, InspectorLabelProbe probe);
 
-/// Wraps an inspector row in a [ZsTooltip] of [message] only while the row's label is cut (an ellipsis shows) or
-/// [always] holds (a note such as masked or conflict), so moving down a list whose names all fit shows no tooltip
-/// (Story 11.32).
+/// Wraps an inspector row, or a panel's note, in a [ZsTooltip] of [message] only while the row's label is cut (an
+/// ellipsis shows) or [always] holds (a note such as masked or conflict), so moving down a list whose names all fit
+/// shows no tooltip.
 ///
 /// [builder] builds the row and gets a probe to wrap its label in; the probe reports after layout whether any text
 /// below it ran out of room. The row keeps one element subtree whether or not the tooltip wraps it: a drag starting
@@ -23,10 +23,19 @@ typedef InspectorCutRowBuilder = Widget Function(BuildContext context, Inspector
 // ignore: extra_lints/avoid_stateful_widget
 class InspectorCutTooltip extends StatefulWidget {
   /// The row [builder] builds, with a tooltip of [message] while its label is cut or [always] holds.
-  const InspectorCutTooltip({required this.message, required this.builder, this.always = false, super.key});
+  const InspectorCutTooltip({
+    required this.message,
+    required this.builder,
+    this.always = false,
+    this.mono = false,
+    super.key,
+  });
 
   /// The tooltip's text.
   final String message;
+
+  /// Whether the [message] is jj's own text, shown in mono ([ZsTooltip.mono]).
+  final bool mono;
 
   /// Whether the row has the tooltip even when its label fits.
   final bool always;
@@ -52,7 +61,8 @@ class _InspectorCutTooltipState extends State<InspectorCutTooltip> {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: _cut,
-    builder: (context, cut, row) => widget.always || cut ? ZsTooltip(message: widget.message, child: row!) : row!,
+    builder: (context, cut, row) =>
+        widget.always || cut ? ZsTooltip(message: widget.message, mono: widget.mono, child: row!) : row!,
     child: KeyedSubtree(
       key: _row,
       child: widget.builder(context, (label) => _CutProbe(cut: _cut, child: label)),

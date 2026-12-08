@@ -29,8 +29,9 @@ import '../graph/fake_graph_source.dart';
 
 /// The "Bookmarks" folder (Story 10.14): the rail item's hover preview and pinned panel over a fake bookmark list and
 /// a five-change graph — every state of the state column, a row beyond the view (dimmed), a deleted one. Story 10.44:
-/// the panel's tree with a filter, rows with their hover-only buttons shown, the Tags preview and panel, and the delete
-/// sheet for a bookmark and for a tag on two remotes.
+/// the panel's tree with a filter, the narrowest panel after a read that failed with a diagram of jj's, rows with their
+/// hover-only buttons shown, the Tags preview and panel, and the delete sheet for a bookmark and for a tag on two
+/// remotes.
 final bookmarksFolder = WidgetbookFolder(
   name: 'Bookmarks',
   children: <WidgetbookNode>[
@@ -58,6 +59,7 @@ enum _Demo {
   rowButtons('Row buttons'),
   empty('Empty'),
   stale('Stale'),
+  failed('Failed read, jj diagram'),
   tagsPreview('Tags preview'),
   tagsPanel('Tags panel'),
   deleteBookmark('Delete sheet, bookmark'),
@@ -72,6 +74,11 @@ enum _Demo {
 
 const _changes = <String>['wkmxrlpq', 'ovknlmro', 'vruxwmqvz', 'kxqpsytn', 'qzpwolnt'];
 const _subjects = <String>['Graph lanes', 'Fix cache eviction', '', 'Onboarding copy', 'Release 1.5'];
+
+/// jj's error for a broken alias: its reason stands below the diagram.
+const _diagram =
+    'Invalid `revset-aliases.immutable_heads()`:  --> 1:9\n  |\n1 | main & (\n  |         ^---\n  |\n'
+    '  = expected `::`, `..`, `~`, or <primary>';
 
 /// Four of the changes, newest first, at [op] (@ the newest); [all] adds `tlxsuorz` (the release branch).
 GraphLayout _layout({required bool all, String op = 'op1'}) {
@@ -217,7 +224,8 @@ class _DemoHost extends StatelessWidget {
               _Demo.tagsPreview => SizedBox(width: 290, child: RailPreview(item: item, closing: false)),
               _Demo.rowButtons => SizedBox(width: 300, child: _RowButtons(model: model.list)),
               _ => SizedBox(
-                width: 300,
+                // The note must fit the narrowest panel.
+                width: demo == _Demo.failed ? ZsMetrics.of(context).panelWMin : 300,
                 height: 640,
                 child: RefDeleteHost(
                   flow: model.deletes,
@@ -249,20 +257,24 @@ class _DemoModel extends ChangeNotifier {
         _ when demo.tags => _tags(),
         _ => _bookmarks(),
       },
-      stale: demo == _Demo.stale,
+      error: switch (demo) {
+        _Demo.stale => const ZanshinFfiException('jj.stale_working_copy'),
+        _Demo.failed => const ZanshinFfiException('jj.config_error', _diagram),
+        _ => null,
+      },
     );
     // As the app wires it: the bookmark list reads the tag list for its tag hints.
     _tagList = demo.tags || demo == _Demo.empty
         ? null
-        : ListModel.tag(_DemoSource(_twinTags(), stale: false), search: _search, deletes: deletes);
+        : ListModel.tag(_DemoSource(_twinTags()), search: _search, deletes: deletes);
     list = demo.tags
         ? ListModel.tag(source, search: _search, deletes: deletes)
         : ListModel.bookmark(source, search: _search, deletes: deletes, tags: _tagList);
     if (demo == _Demo.filtered) {
       list.filter = 'fe';
     }
-    if (demo == _Demo.stale) {
-      list.addListener(_goStale);
+    if (demo == _Demo.stale || demo == _Demo.failed) {
+      list.addListener(_readAgain);
     }
   }
 
@@ -281,7 +293,7 @@ class _DemoModel extends ChangeNotifier {
   @override
   void dispose() {
     list
-      ..removeListener(_goStale)
+      ..removeListener(_readAgain)
       ..dispose();
     // After the bookmark list, which listens to it.
     _tagList?.dispose();
@@ -292,13 +304,14 @@ class _DemoModel extends ChangeNotifier {
     super.dispose();
   }
 
-  /// The stale demo: after the first read, an operation the list's read is refused at, then the graph's refusal too.
-  void _goStale() {
+  /// The stale and the failed demo: after the first read, an operation the list's read fails at; when stale, then the
+  /// graph's refusal too.
+  void _readAgain() {
     if (list.loaded && _op == 'op1') {
       _op = 'op2';
       graph.reload();
     } else if (list.stale && _source.staleCause == null) {
-      list.removeListener(_goStale);
+      list.removeListener(_readAgain);
       _source.staleCause = 'stale';
       graph.reload();
     }
@@ -342,18 +355,18 @@ class _DeleteSheet extends StatelessWidget {
       RefDeleteSheet(request: request, choice: choice, onConfirm: (_) {}, onCancel: () {});
 }
 
-/// The demo list: [list], or jj's stale refusal after one good read.
+/// The demo list: [list], or after one good read jj's [error].
 class _DemoSource implements BookmarkListSource {
-  _DemoSource(this.list, {required this.stale});
+  _DemoSource(this.list, {this.error});
 
   final List<Bookmark> list;
-  final bool stale;
+  final ZanshinFfiException? error;
   var _reads = 0;
 
   @override
   Future<List<Bookmark>> bookmarks() async {
-    if (stale && _reads++ > 0) {
-      throw const ZanshinFfiException('jj.stale_working_copy');
+    if (error case final ZanshinFfiException error when _reads++ > 0) {
+      throw error;
     }
     return list;
   }

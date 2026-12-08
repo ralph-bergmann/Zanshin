@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
+import '../../jj_message.dart';
 import '../projects/project_repos.dart';
 
 /// Runs verbs on the graph's changes (Story 10.9). A refusal throws [ZanshinFfiException].
@@ -1210,6 +1211,12 @@ Future<MutationResult> _runRefOrOperation(RepoHandle handle, GraphAction action)
   // run() sends only the ref and operation verbs here.
   _ => throw StateError('run() handles ${action.runtimeType}'),
 };
+
+/// What a preview's refusal says in the app.
+extension ActionRefusalWords on ActionRefusal {
+  /// jj's reason in words, without the diagram it may hold; the code when jj gave no reason.
+  String get words => JjMessage(context ?? code).spoken;
+}
 
 /// What a drag previews (Story 10.10). A failed call throws [ZanshinFfiException].
 abstract interface class GraphDrops {

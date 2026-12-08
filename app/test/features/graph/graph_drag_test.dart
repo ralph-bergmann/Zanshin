@@ -34,6 +34,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/icon_registry.dart';
 import '../../helpers/immutable_refusal.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/recorded_fixture_layout.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
@@ -1536,33 +1537,35 @@ void main() {
       });
     }
 
-    testWidgets('a target whose rows are all refused is not highlighted; the ghost says why', (tester) async {
-      useShellWindow(tester);
-      final source = ScriptedGraphSource(respond: (_) => keysLayout(<String>['a', 'b', 'c'], at: 'a'));
-      final drops = _Drops()..answer = (_, _) => _changeRows(_refused(immutableRefusal()));
-      final actions = _Actions();
-      final model = GraphViewModel()..init(source, actions: actions, drops: drops);
-      await tester.pumpWidget(shellHost(GraphView(model: model)));
-      await tester.pumpAndSettle();
-      final Offset from = _centre(tester, 'a');
-      final Offset to = _centre(tester, 'c');
-      final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
-      await mouse.moveTo(Offset.lerp(from, to, .5)!);
-      await tester.pump();
-      await mouse.moveTo(to);
-      await tester.pump(graphDropDebounce);
-      await tester.pump();
-      expect(
-        find.descendant(of: find.byType(ZsDragGhost), matching: find.text('Commit 1234567890ab is immutable')),
-        findsOneWidget,
-      );
-      expect(_dropTarget(tester), isNull);
-      await mouse.up();
-      await tester.pumpAndSettle();
-      expect(actions.ran, isEmpty);
-      await tester.pumpWidget(const SizedBox());
-      model.dispose();
-    });
+    for (final (String what, ActionRefusal refusal, String words) in <(String, ActionRefusal, String)>[
+      ('refused', immutableRefusal(), 'Commit 1234567890ab is immutable'),
+      ("refused with jj's diagram", ActionRefusal('jj.config_error', wideJjError), wideJjErrorSpoken),
+    ]) {
+      testWidgets('a target whose rows are all $what is not highlighted; the ghost says why', (tester) async {
+        useShellWindow(tester);
+        final source = ScriptedGraphSource(respond: (_) => keysLayout(<String>['a', 'b', 'c'], at: 'a'));
+        final drops = _Drops()..answer = (_, _) => _changeRows(_refused(refusal));
+        final actions = _Actions();
+        final model = GraphViewModel()..init(source, actions: actions, drops: drops);
+        await tester.pumpWidget(shellHost(GraphView(model: model)));
+        await tester.pumpAndSettle();
+        final Offset from = _centre(tester, 'a');
+        final Offset to = _centre(tester, 'c');
+        final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+        await mouse.moveTo(Offset.lerp(from, to, .5)!);
+        await tester.pump();
+        await mouse.moveTo(to);
+        await tester.pump(graphDropDebounce);
+        await tester.pump();
+        expect(find.descendant(of: find.byType(ZsDragGhost), matching: find.text(words)), findsOneWidget);
+        expect(_dropTarget(tester), isNull);
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(actions.ran, isEmpty);
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      });
+    }
 
     testWidgets('a pointer resting on the open menu inside the auto-scroll zone does not scroll', (tester) async {
       useShellWindow(tester);

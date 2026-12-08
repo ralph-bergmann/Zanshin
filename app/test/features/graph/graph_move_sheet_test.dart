@@ -17,6 +17,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart';
 import '../../helpers/shell_host.dart';
 import 'graph_harness.dart';
 
@@ -337,6 +338,15 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(confirmed, isEmpty);
+    });
+
+    testWidgets("a refusal with jj's diagram shows its words", (tester) async {
+      final drops = _Drops(
+        (_) => _outcome(status: ActionStatus.refused, r: ActionRefusal('jj.config_error', wideJjError)),
+      );
+      await pump(tester, read: () async => bookmarks, drops: drops);
+      await tester.pump();
+      expect(text(tester, 'move-sheet-reason'), wideJjErrorSpoken);
     });
 
     testWidgets('↑ ↓ drive the rows, a click picks one; without drops no check runs', (tester) async {

@@ -1081,6 +1081,52 @@ void main() {
     });
   });
 
+  group("refused with jj's diagram, to the eye and to VoiceOver", () {
+    final refused = ActionOutcome(
+      status: ActionStatus.refused,
+      refusal: ActionRefusal('jj.revset_parse_error', wideJjError),
+      combinedDescriptionNeeded: false,
+      movesBackwards: false,
+    );
+
+    testWidgets('Squash and Absorb: both parts of the Squash button say its words', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      details
+        ..squash = refused
+        ..absorb = refused;
+      await pump(tester);
+      const both = '$wideJjErrorSpoken\n$wideJjErrorSpoken';
+      final ZsSplitButton split = tester.widget<ZsSplitButton>(_squashMenu);
+      expect((split.tooltip, split.menuDisabledReason), (wideJjErrorSpoken, both));
+      expect(tester.getSemantics(_part('inspector-squash-button')).hint, wideJjErrorSpoken);
+      expect(tester.getSemantics(_part('inspector-squash-button-more')).hint, both);
+      await unmount(tester);
+      handle.dispose();
+    });
+
+    for (final (String verb, String identifier) in <(String, String)>[
+      ('Squash', 'inspector-squash'),
+      ('Absorb', 'inspector-absorb'),
+    ]) {
+      testWidgets("$verb: its row in the button's menu says its words", (tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        if (verb == 'Squash') {
+          details.squash = refused;
+        } else {
+          details.absorb = refused;
+        }
+        await pump(tester);
+        await tester.tap(_part('inspector-squash-button-more'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(_squashRow(tester, identifier).tooltip, wideJjErrorSpoken);
+        expect(tester.getSemantics(find.bySemanticsIdentifier(identifier)).hint, wideJjErrorSpoken);
+        await unmount(tester);
+        handle.dispose();
+      });
+    }
+  });
+
   group('Absorb into ancestors (Story 10.36)', () {
     testWidgets('nothing absorbable: disabled with the reason, the command still its hint', (tester) async {
       details.absorb = const ActionOutcome(

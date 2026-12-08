@@ -7,6 +7,7 @@ import 'package:zanshin_core/zanshin_core.dart' show ZanshinWarning;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../clock.dart';
+import '../../jj_message.dart';
 import '../../l10n/strings.dart';
 
 /// One project's toasts and the list that keeps every message of them (DS components/overlays/Toast.prompt.md).
@@ -842,7 +843,11 @@ class _ToastContent extends StatelessWidget {
       shown = toast.entry.build(context, () => toast.toasts.dismiss(toast.entry));
       toast.onBuilt?.call(shown);
     }
-    return shown.forHost(actionFocusSkip: !toast.inTab, onLines: toast.onLines);
+    return shown.forHost(
+      actionFocusSkip: !toast.inTab,
+      onLines: toast.onLines,
+      semanticsLabel: JjMessage(shown.message.toPlainText()).spoken,
+    );
   }
 }
 

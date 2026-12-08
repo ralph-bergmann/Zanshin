@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart' show Bookmark, ZanshinFfiException;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_message.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart';
 import '../graph/graph_card_menu.dart' show GraphNameRequest;
@@ -14,6 +15,7 @@ import '../graph/graph_change_id.dart';
 import '../graph/graph_name_sheet.dart';
 import '../graph/graph_toasts.dart' show nothingRanToast;
 import '../graph/graph_view_model.dart' show GraphViewModel;
+import '../graph/inspector_cut_tooltip.dart';
 import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
 import 'bookmark_row_tile.dart';
@@ -370,23 +372,36 @@ List<String> _notes(AppLocalizations strings, ListModel model) {
   ];
 }
 
-/// A line of `--fs-sm` text in `--text-dim` (DS kit.css:68, `.zk-co-more`'s look).
+/// Up to three lines of `--fs-sm` text in `--text-dim` (DS kit.css:68, `.zk-co-more`'s look), whole in the tooltip when
+/// cut. A [text] with jj's diagram shows only jj's reason, which the narrow panel would cut away; its tooltip has the
+/// whole text in mono, and VoiceOver, which cannot hover, says all its words.
 class _Note extends StatelessWidget {
   const _Note(this.text);
 
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-    // One line: jj's error context may span several.
-    child: Text(
-      text,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: ZsType.meta.copyWith(color: ZsColors.of(context).textDim),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final message = JjMessage(text);
+    final bool diagram = message.hasDiagram;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: InspectorCutTooltip(
+        message: text,
+        always: diagram,
+        mono: diagram,
+        builder: (context, probe) => probe(
+          Text(
+            message.reason,
+            semanticsLabel: diagram ? message.spoken : null,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: ZsType.meta.copyWith(color: ZsColors.of(context).textDim),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A folder of the tree (Refs Study `.rs-dir`): 28 high, indent 8 + 14 × depth, the open or closed folder glyph in

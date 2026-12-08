@@ -7,6 +7,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show AsyncCallback;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +32,7 @@ import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/undo_timeline/undo_timeline_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
+import 'package:zanshin/src/jj_message.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
@@ -182,6 +184,49 @@ void main() {
       });
     });
   }
+
+  test("a broken mutable(): jj's refusal of absorb holds a diagram, the words the app shows do not", () async {
+    final ZanshinWorker worker = await startTestWorker();
+    addTearDown(worker.close);
+    final Directory dir = Directory.systemTemp.createTempSync('zanshin_absorb_refusal_');
+    addTearDown(() => dir.delete(recursive: true));
+    final String path = dir.resolveSymbolicLinksSync();
+    final RepoHandle handle = await worker.initRepo(path, backend: 0);
+    addTearDown(handle.close);
+    final String first = (await handle.status()).workingCopyChangeId!;
+    await handle.describe(changeId: first, description: 'first');
+    await handle.newChange(<String>[first]);
+    await worker.configSet(_repoTarget, 'revset-aliases."mutable()"', 'gone(', workspaceRoot: path);
+
+    final ActionRefusal refusal = (await handle.changeActions(first)).absorb.refusal!;
+    expect(refusal.context, contains('1 | gone(\n  |      ^---'));
+    expect(refusal.words, 'In alias `mutable()`: Expected <argument>.');
+  });
+
+  test(
+    'a broken revsets.short-prefixes: the bookmark and the tag read fail with a diagram, the reason below it',
+    () async {
+      final ZanshinWorker worker = await startTestWorker();
+      addTearDown(worker.close);
+      final Directory dir = Directory.systemTemp.createTempSync('zanshin_refs_failure_');
+      addTearDown(() => dir.delete(recursive: true));
+      final String path = dir.resolveSymbolicLinksSync();
+      final RepoHandle handle = await worker.initRepo(path, backend: 0);
+      addTearDown(handle.close);
+      await worker.configSet(_repoTarget, 'revsets.short-prefixes', 'gone(', workspaceRoot: path);
+
+      for (final read in <AsyncCallback>[() => handle.bookmarks(allRemotes: true), handle.tags]) {
+        await expectLater(
+          read(),
+          throwsA(
+            isA<ZanshinFfiException>()
+                .having((e) => e.context, 'context', contains('1 | gone(\n  |      ^---'))
+                .having((e) => JjMessage(e.context!).reason, 'reason', 'Expected <argument>.'),
+          ),
+        );
+      }
+    },
+  );
 
   const evaluation = 'The revset has fewer than the expected 1 revisions (got 0)';
   // A sound `immutable_heads()` shows the graph before the search, a broken one the card.

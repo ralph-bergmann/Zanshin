@@ -174,7 +174,7 @@ enum GraphMoveDirection {
   sideways,
 }
 
-/// The backend's answer for one bookmark move: its `direction`, or the `refusal` (context ?? code) when jj would refuse.
+/// The backend's answer for one bookmark move: its `direction`, or the `refusal` in words when jj would refuse.
 typedef GraphMoveCheck = ({GraphMoveDirection direction, String? refusal});
 
 /// Whether `jj bookmark move [name] --to [to]` from [from] (the bookmark's change now) would run (Story 10.46): one
@@ -361,8 +361,7 @@ List<ZsMenuEntry> graphTagMenuEntries(
 /// The check of a bookmark move from [from] to [to] by the preview's [outcome]; see [graphBookmarkMoveCheck].
 GraphMoveCheck _moveCheckOf(ActionOutcome outcome, GraphLayout? layout, {required String from, required String to}) {
   if (outcome.status == ActionStatus.refused) {
-    final ActionRefusal? r = outcome.refusal;
-    return (direction: GraphMoveDirection.forward, refusal: r == null ? null : r.context ?? r.code);
+    return (direction: GraphMoveDirection.forward, refusal: outcome.refusal?.words);
   }
   if (!outcome.movesBackwards) {
     return (direction: GraphMoveDirection.forward, refusal: null);
