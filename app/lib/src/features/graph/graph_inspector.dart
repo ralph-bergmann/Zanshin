@@ -4942,8 +4942,12 @@ class _SquashButton extends StatelessWidget {
       disabledReason: blocked ?? squashDisabled,
       tooltip: blocked ?? squashDisabled ?? strings.tipSquash,
       cmd: squashCommand,
+      // A set, so a reason both verbs share is said once.
       menuDisabledReason:
-          blocked ?? (squashDisabled != null && absorbDisabled != null ? '$squashDisabled\n$absorbDisabled' : null),
+          blocked ??
+          (squashDisabled != null && absorbDisabled != null
+              ? <String>{squashDisabled, absorbDisabled}.join('\n')
+              : null),
       identifier: 'inspector-squash-button',
       entries: <ZsMenuEntry>[
         _row(

@@ -1057,7 +1057,8 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('both rows off: the chevron is off too', (tester) async {
+    testWidgets('both rows off: the chevron is off too, with both reasons', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
       details
         ..squash = const ActionOutcome(
           status: ActionStatus.refused,
@@ -1072,12 +1073,17 @@ void main() {
           movesBackwards: false,
         );
       await pump(tester);
-      expect(tester.widget<ZsSplitButton>(_squashMenu).menuDisabledReason, isNotNull);
+      expect(
+        tester.getSemantics(_part('inspector-squash-button-more')).hint,
+        'Cannot squash merge commits without a specified destination\n'
+        'Nothing to absorb: no hunk belongs to an earlier change.',
+      );
       await tester.tap(_part('inspector-squash-button-more'), warnIfMissed: false);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Absorb into ancestors'), findsNothing);
       await unmount(tester);
+      handle.dispose();
     });
   });
 
@@ -1089,17 +1095,20 @@ void main() {
       movesBackwards: false,
     );
 
-    testWidgets('Squash and Absorb: both parts of the Squash button say its words', (tester) async {
+    testWidgets('Squash and Absorb: both parts of the Squash button say its words once', (tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
       details
         ..squash = refused
         ..absorb = refused;
       await pump(tester);
-      const both = '$wideJjErrorSpoken\n$wideJjErrorSpoken';
-      final ZsSplitButton split = tester.widget<ZsSplitButton>(_squashMenu);
-      expect((split.tooltip, split.menuDisabledReason), (wideJjErrorSpoken, both));
       expect(tester.getSemantics(_part('inspector-squash-button')).hint, wideJjErrorSpoken);
-      expect(tester.getSemantics(_part('inspector-squash-button-more')).hint, both);
+      expect(
+        tester.getSemantics(_part('inspector-squash-button-more')).hint,
+        wideJjErrorSpoken,
+        reason: 'one shared reason, said once',
+      );
+      final ZsSplitButton split = tester.widget<ZsSplitButton>(_squashMenu);
+      expect((split.tooltip, split.menuDisabledReason), (wideJjErrorSpoken, wideJjErrorSpoken));
       await unmount(tester);
       handle.dispose();
     });
