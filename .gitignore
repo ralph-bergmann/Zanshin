@@ -24,8 +24,9 @@ build/
 # Rust
 target/
 
-# Swift (SwiftPM / SourceKit index builds, at any depth)
+# Swift (SwiftPM / SourceKit index builds and Xcode's per-user files, at any depth)
 .build/
+.swiftpm/
 
 # Coverage: the instrumentation marker is transient (created/removed by
 # `cargo make coverage`); never commit it. The committed ratchet baseline is

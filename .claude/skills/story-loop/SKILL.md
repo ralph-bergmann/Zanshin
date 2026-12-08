@@ -161,9 +161,6 @@ code):
 1. **Run `cargo make test`** from this session — in the background (a full run takes longer than one
    foreground command), waiting for it with a Monitor; never from a subagent. Log to the scratchpad. It runs
    every step the loop's changes need, ending with the coverage ratchet.
-   - `coverage` fails with "missing …/llvm-profdata" → rerun that step alone as
-     `RUSTUP_HOME=$HOME/.rustup cargo make --allow-private coverage`, then `cargo make --allow-private
-     gate-stamp` and `cargo make --allow-private gate-sweep`.
 2. **Green** → for every story of this loop whose plan is `built`: `T mark <ref> done`, and tick its box in
    `_bmad-output/next-stories.md` (`- [x]`). A design-round item at the top of that file that a story
    settled gets ticked too. A text a story's Notes mark "applied by the story loop after the gate" goes
