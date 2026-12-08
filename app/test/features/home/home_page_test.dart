@@ -160,6 +160,18 @@ void main() {
     );
   }
 
+  /// Opens [path], or closes the project for null, and lets the page follow.
+  ///
+  /// A test that fetches must open the project with it: Fetch starts only once the sync has read the remotes. The pumps
+  /// finish those reads here, in the fake zone, but not the reads of a project opened in `runAsync`.
+  Future<void> go(WidgetTester tester, ProjectSession session, String? path) async {
+    var done = false;
+    unawaited((path == null ? session.closeProject() : session.open(path)).then((_) => done = true));
+    await settle(tester, () => done);
+    await tester.pump();
+    await tester.pump();
+  }
+
   Finder capsuleName(String name) => find.descendant(of: find.byType(ProjectCapsule), matching: find.text(name));
 
   testWidgets(
@@ -270,21 +282,19 @@ void main() {
     final remotes = FakeRemoteSync()..fetchGate = Completer<void>();
     final repos = FakeProjectRepos();
     final ProjectSession session = await pumpHome(tester, repos: repos, remoteSyncs: (_, _) => remotes);
-    await tester.runAsync(() => session.open('/r/zanshin'));
-    await tester.pump();
-    await tester.pump();
+    await go(tester, session, '/r/zanshin');
     // The worker closes a handle only after its running call: its close waits as long as the fetch does.
     repos.closeGate = Completer<void>();
     addTearDown(repos.closeGate!.complete);
 
     unawaited(activeGraph.value!.sync!.fetch());
     await settle(tester, () => session.current?.status == ProjectStatus.syncing);
-    expect(remotes.log, <String>['fetch']);
+    expect(remotes.log, <String>['changes origin', 'fetch'], reason: 'the opening asks the remote');
     var switched = false;
     unawaited(session.open('/r/jj').then((_) => switched = true));
     await settle(tester, () => switched);
     expect(session.current?.path, '/r/jj');
-    expect(remotes.log, <String>['fetch', 'cancel fetch']);
+    expect(remotes.log, <String>['changes origin', 'fetch', 'cancel fetch', 'changes origin']);
     expect(repos.log, contains('close /r/zanshin'));
 
     await tester.pump();
@@ -294,7 +304,7 @@ void main() {
     unawaited(session.closeProject().then((_) => closed = true));
     await settle(tester, () => closed);
     expect(session.current, isNull);
-    expect(remotes.log, <String>['fetch', 'cancel fetch', 'fetch', 'cancel fetch']);
+    expect(remotes.log, <String>['changes origin', 'fetch', 'cancel fetch', 'changes origin', 'fetch', 'cancel fetch']);
     expect(repos.log, contains('close /r/jj'));
     expect(find.bySemanticsIdentifier('sync-toast'), findsNothing, reason: 'a cancelled fetch shows no toast');
   });
@@ -308,9 +318,7 @@ void main() {
     // As the worker: a read of the handle runs only once no fetch or push holds it.
     final repos = FakeProjectRepos()..readBehind = (_) => remotes.handleFree;
     final ProjectSession session = await pumpHome(tester, repos: repos, remoteSyncs: (_, _) => remotes);
-    await tester.runAsync(() => session.open('/r/zanshin'));
-    await tester.pump();
-    await tester.pump();
+    await go(tester, session, '/r/zanshin');
 
     unawaited(activeGraph.value!.sync!.fetch());
     await settle(tester, () => session.current?.status == ProjectStatus.syncing);
@@ -320,7 +328,7 @@ void main() {
     unawaited(session.open('/r/jj').then((_) => switched = true));
     await settle(tester, () => switched);
     expect(session.current?.path, '/r/jj');
-    expect(remotes.log, <String>['fetch', 'cancel fetch']);
+    expect(remotes.log, <String>['changes origin', 'fetch', 'cancel fetch', 'changes origin']);
     expect(repos.log, contains('close /r/zanshin'));
 
     await tester.pump();
@@ -332,7 +340,14 @@ void main() {
     unawaited(session.closeProject().then((_) => closed = true));
     await settle(tester, () => closed);
     expect(session.current, isNull);
-    expect(remotes.log, <String>['fetch', 'cancel fetch', 'jj git push', 'cancel jj git push']);
+    expect(remotes.log, <String>[
+      'changes origin',
+      'fetch',
+      'cancel fetch',
+      'changes origin',
+      'jj git push',
+      'cancel jj git push',
+    ]);
     expect(repos.log, contains('close /r/jj'));
   });
 
@@ -350,10 +365,8 @@ void main() {
         graphSources: (_) => ScriptedGraphSource(),
         remoteSyncs: (_, _) => remotes,
       );
-      await tester.runAsync(() => session.open('/r/jj'));
-      await tester.runAsync(() => session.open('/r/zanshin'));
-      await tester.pump();
-      await tester.pump();
+      await go(tester, session, '/r/jj');
+      await go(tester, session, '/r/zanshin');
       activeGraph.value!.model.select('b');
       await tester.pump();
       await tester.pump(ZsMotion.full.durExitLg);
@@ -1046,15 +1059,6 @@ void main() {
 
     FakeRemoteSync failingSync() =>
         FakeRemoteSync()..fetchAnswer = () => throw const ZanshinFfiException('jj.network_error', 'no route to host');
-
-    /// Opens [path], or closes the project for null, and lets the page follow.
-    Future<void> go(WidgetTester tester, ProjectSession session, String? path) async {
-      var done = false;
-      unawaited((path == null ? session.closeProject() : session.open(path)).then((_) => done = true));
-      await settle(tester, () => done);
-      await tester.pump();
-      await tester.pump();
-    }
 
     /// Fetches in the open project and lets its toast enter.
     Future<void> fetch(WidgetTester tester) async {
