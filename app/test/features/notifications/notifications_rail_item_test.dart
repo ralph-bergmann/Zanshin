@@ -278,6 +278,62 @@ void main() {
       },
     );
 
+    /// Opens a list of [count] messages, the first and the one at [last] with "Show more", and moves the focus to the
+    /// panel's edge; the list stays at its top.
+    Future<void> openLongList(WidgetTester tester, {required int count, required int last}) async {
+      final _Rig rig = await _pump(tester);
+      for (int i = count - 1; i >= 0; i--) {
+        rig.report(i == 0 || i == last ? 'Message $i\nSecond line\nThird line' : 'Message $i');
+      }
+      await rig.toastsGone(tester);
+      await rig.toggleBell(tester);
+      await tabTo(tester, 'panel-edge', back: true);
+      expect(tester.state<ScrollableState>(_scrollableIn(_panel)).position.pixels, 0);
+    }
+
+    for (final (String where, int count, int last) in <(String, int, int)>[
+      ('in the middle, neither built at the top nor at the end', 81, 40),
+      ('at the top', 81, 0),
+      ('built, but below the visible part', 18, 17),
+    ]) {
+      testWidgets('⇧Tab from the edge into a long list whose last button is $where reaches that button, in view', (
+        tester,
+      ) async {
+        await openLongList(tester, count: count, last: last);
+        await pressTab(tester, back: true);
+        await tester.pumpAndSettle();
+        expect(focusedIdentifier(), 'notification-fold-$last');
+        final Rect view = tester.getRect(find.byType(ListView));
+        final Rect focused = FocusManager.instance.primaryFocus!.rect;
+        expect(view.expandToInclude(focused), view);
+      });
+    }
+
+    testWidgets('⇧Tab pressed again while the list looks for its last button does not pass over the list', (
+      tester,
+    ) async {
+      await openLongList(tester, count: 81, last: 0);
+      await pressTab(tester, back: true);
+      await tester.pump();
+      expect(focusedIdentifier(), 'panel-edge');
+      await pressTab(tester, back: true);
+      await tester.pumpAndSettle();
+      expect(focusedIdentifier(), 'notification-fold-0');
+    });
+
+    testWidgets('a control that takes the focus while the list looks for its last button keeps it', (tester) async {
+      await openLongList(tester, count: 81, last: 0);
+      await pressTab(tester, back: true);
+      await tester.pump();
+      expect(focusedIdentifier(), 'panel-edge');
+      await pressTab(tester);
+      await tester.pump();
+      final String? taken = focusedIdentifier();
+      expect(taken, isNot('panel-edge'));
+      await tester.pumpAndSettle();
+      expect(focusedIdentifier(), taken);
+    });
+
     testWidgets('a failure reported again is one entry on top: "2×", unseen, also after ×', (
       tester,
     ) async {

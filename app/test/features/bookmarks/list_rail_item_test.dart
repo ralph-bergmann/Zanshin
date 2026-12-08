@@ -85,15 +85,17 @@ void main() {
     rig.dispose();
   }
 
-  /// The whole shell with the Bookmarks item, for the preview and the pin, and [view] in its top bar.
+  /// The whole shell with the Bookmarks item, for the preview and the pin, and [view] in its top bar; the list has
+  /// [extra] more rows.
   Future<void> withShell(
     WidgetTester tester,
     _ShellBody body, {
     RefKind kind = RefKind.bookmark,
     Widget? view,
+    int extra = 2,
   }) async {
     useShellWindow(tester);
-    final rig = BookmarkRig(FakeBookmarkListSource(_rows(extra: 2)), kind: kind);
+    final rig = BookmarkRig(FakeBookmarkListSource(_rows(extra: extra)), kind: kind);
     final shell = ShellController();
     await tester.pumpWidget(
       shellHost(
@@ -427,6 +429,23 @@ void main() {
         'bookmark-row-delete-6',
         'view',
       ]);
+    });
+  });
+
+  testWidgets('⇧Tab from the top bar into a flyout with a long list still at its top reaches its last row', (
+    tester,
+  ) async {
+    final view = ZsButton(label: 'View', identifier: 'view', onPressed: () {});
+    await withShell(tester, view: view, extra: 60, (rig, shell) async {
+      useShellWindow(tester, const Size(600, 900));
+      await tester.pumpAndSettle();
+      shell.activate(bookmarksRailId);
+      await tester.pumpAndSettle();
+      expect(shell.flyoutOpen, isTrue);
+      await tabTo(tester, 'view', back: true);
+      await pressTab(tester, back: true);
+      await tester.pumpAndSettle();
+      expect(focusedIdentifier(), 'bookmark-row-delete-64');
     });
   });
 

@@ -98,6 +98,40 @@ void main() {
     model.dispose();
   }
 
+  /// Pins the timeline of [source] in the whole shell and returns its model; both go at the test's end.
+  Future<UndoTimelineModel> pinTimeline(WidgetTester tester, FakeTimelineSource source) async {
+    useShellWindow(tester);
+    final model = UndoTimelineModel(source, clock: () => _now);
+    final controller = ShellController();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      model.dispose();
+      controller.dispose();
+    });
+    await tester.pumpWidget(
+      shellHost(
+        FloatingShell(
+          controller: controller,
+          railItems: <ShellRailItem>[
+            UndoTimelineRailItem(
+              strings,
+              model,
+              changes: operationChangesOver(
+                FakeOperationChangesSource(testOpShow(testOperation(0, now: _now), const [])),
+                settings,
+              ),
+              changesView: OperationChangesView.new,
+              actions: timelineActions(source),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.activate('undo');
+    await tester.pumpAndSettle();
+    return model;
+  }
+
   Future<void> hover(WidgetTester tester, Finder target) async {
     final TestGesture gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(gesture.removePointer);
@@ -793,33 +827,9 @@ void main() {
     'after an operation landed, Tab goes through the rows in list order, each followed by its buttons, then to '
     'the edge; the list never scrolls back',
     (tester) async {
-      useShellWindow(tester);
       // 30 operations: more than the panel shows, less than a page.
       final source = FakeTimelineSource(_log(31).skip(1).toList());
-      final FakeTimelineActions actions = timelineActions(source);
-      final model = UndoTimelineModel(source, clock: () => _now);
-      final controller = ShellController();
-      await tester.pumpWidget(
-        shellHost(
-          FloatingShell(
-            controller: controller,
-            railItems: <ShellRailItem>[
-              UndoTimelineRailItem(
-                strings,
-                model,
-                changes: operationChangesOver(
-                  FakeOperationChangesSource(testOpShow(testOperation(0, now: _now), const [])),
-                  settings,
-                ),
-                changesView: OperationChangesView.new,
-                actions: actions,
-              ),
-            ],
-          ),
-        ),
-      );
-      controller.activate('undo');
-      await tester.pumpAndSettle();
+      await pinTimeline(tester, source);
       source
         ..operations = _log(31)
         ..emit(const OpHeadsChangedEvent(0, <String>[]));
@@ -858,11 +868,47 @@ void main() {
           expect(view.expandToInclude(focused), view, reason: '$stop is in view');
         }
       }
-      await tester.pumpWidget(const SizedBox.shrink());
-      model.dispose();
-      controller.dispose();
     },
   );
+
+  // `rows`: how many the list has once ⇧Tab is pressed. `reads`: the limits read from then on, no page after page.
+  for (final (String list, String? args, int rows, List<int> reads) in <(String, String?, int, List<int>)>[
+    ('its rows of one height', null, 100, <int>[150]),
+    ('its rows higher below, so the end is further down than it seems', 'jj new', 100, <int>[150]),
+    ('which gets a page more on the way to its end', null, 150, <int>[150, 200]),
+    ('which gets shorter on the way to its end', null, 60, <int>[100]),
+  ]) {
+    testWidgets('⇧Tab from the edge into a list still at its top, $list: the last row it had and has, in view', (
+      tester,
+    ) async {
+      final source = FakeTimelineSource(<Operation>[
+        for (var i = 0; i < 1000; i++) testOperation(i, now: _now, args: i < 30 ? null : args),
+      ]);
+      final UndoTimelineModel model = await pinTimeline(tester, source);
+      model.loadMore();
+      await tester.pumpAndSettle();
+      await tabTo(tester, 'panel-edge', back: true);
+      expect(source.limits, <int>[50, 100]);
+      expect(find.text('operation 99'), findsNothing, reason: 'the list is lazy');
+
+      await pressTab(tester, back: true);
+      if (rows > 100) {
+        model.loadMore();
+      } else if (rows < 100) {
+        source
+          ..operations = source.operations.take(rows).toList()
+          ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      }
+      await tester.pumpAndSettle();
+      final int last = rows < 100 ? rows - 1 : 99;
+      expect(focusedIdentifier(), 'undo-timeline-show-$last');
+      final Rect view = tester.getRect(find.byType(ListView));
+      final Rect focused = FocusManager.instance.primaryFocus!.rect;
+      expect(view.expandToInclude(focused), view);
+      expect(source.limits.skip(2), reads);
+      expect(await tabWalk(tester, 2, back: true), <String>['undo-timeline-restore-$last', 'undo-timeline-row-$last']);
+    });
+  }
 
   testWidgets('the pinned Undo Timeline takes the shared panel width: at least 240, the same as Bookmarks', (
     tester,
