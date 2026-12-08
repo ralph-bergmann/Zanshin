@@ -29,6 +29,9 @@ deferred:
       app/lib/src/features/undo_timeline/undo_timeline_rail_item.dart:467,
       app/lib/src/features/notifications/notifications_rail_item.dart:374
     severity: low
+    resolved: >-
+      2026-12-08 — fixed (plan-14-66-closing-run, commit d0a8776c): both give VoiceOver the age in words; the project
+      rows give it no age at all.
 ---
 
 <intent-contract>
