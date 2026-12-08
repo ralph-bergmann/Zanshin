@@ -31,6 +31,9 @@ deferred:
     location: >-
       app/lib/src/features/undo_timeline/undo_timeline_rail_item.dart:214
     severity: low
+    resolved: >-
+      2026-12-08 — fixed (plan-14-60-closing-run, commit 75d2b98a): ⇧Tab into a list moves it to its end first and
+      focuses the last button there.
 ---
 
 <intent-contract>
