@@ -16,3 +16,8 @@ Future<ZanshinWorker> startTestWorker({Map<String, String>? environment}) async 
   }
   return ZanshinWorker.start();
 }
+
+/// The length of the shortest unique prefix of [changeId] in a repository that holds only this change and the root, and
+/// no bookmark or tag named like a prefix of it. The root's change id is all `z`, so a random id that starts with `z`
+/// needs more than one letter.
+int prefixBesideRoot(String changeId) => changeId.indexOf(RegExp('[^z]')) + 1;

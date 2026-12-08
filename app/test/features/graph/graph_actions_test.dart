@@ -323,7 +323,7 @@ void main() {
       described.commitId: null,
       empty.commitId: 1,
     });
-    expect(names.map((n) => n.changePrefixLen), everyElement(1));
+    expect(names.map((n) => n.changePrefixLen), everyElement(prefixBesideRoot(empty.id)), reason: empty.id);
     final List<ShowEntry> atHead = await source.show(ids.join(' | '));
     expect(offsets(atHead.map((e) => (e.change.commitId, e.change.changeOffset))), <String, int?>{
       described.commitId: 1,
