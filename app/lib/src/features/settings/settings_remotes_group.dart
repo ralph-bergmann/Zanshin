@@ -31,6 +31,8 @@ enum _Mode { add, rename, url }
 ///   refusal, Cancel and the verb (off until something would change). ↩ runs it, Esc cancels and returns focus to the
 ///   row's •••.
 /// - **Remove** asks first: the window's sheet ([SettingsViewModel.askRemove]); its refusal shows under the row.
+/// - **No rows:** a line says whether the project has no remote or jj refused to read them
+///   ([SettingsViewModel.remotesRead]); nothing shows before the first answer.
 /// - A credential never shows: every URL goes through [scrubRemoteUrl].
 ///
 /// Identifiers: `settings-remote-<name>`, `settings-remote-more-<name>`, `settings-remote-add`, `settings-remote-form`,
@@ -183,14 +185,17 @@ class _Rows extends StatelessWidget {
     return SettingsGroup(
       title: s.settingsRemotes,
       children: <Widget>[
-        if (remotes.isEmpty && form == null)
+        if (vm.remotesRead case final bool read when remotes.isEmpty && form == null)
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 40),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(s.settingsRemotesEmpty, style: ZsType.secondary.copyWith(color: colors.textDim)),
+                child: Text(
+                  read ? s.settingsRemotesEmpty : s.remotesUnreadable,
+                  style: ZsType.secondary.copyWith(color: colors.textDim),
+                ),
               ),
             ),
           ),

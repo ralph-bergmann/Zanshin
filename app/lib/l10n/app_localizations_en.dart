@@ -3836,6 +3836,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get syncFetchTooltipNoName => 'Downloads new commits and bookmarks; your own changes stay as they are.';
+
+  @override
   String syncFetchChanged(String names, String remote) {
     return '$names changed on $remote';
   }
@@ -3854,7 +3857,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get syncPushTooltipNoName => 'Choose what to push';
+
+  @override
   String get syncNoRemote => 'No remote';
+
+  @override
+  String get syncNoDefaultRemote => 'No default remote to fetch from';
+
+  @override
+  String get remotesUnreadable => 'The remotes could not be read';
 
   @override
   String get syncReloadUpToDate => 'Up to date';

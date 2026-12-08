@@ -32,7 +32,8 @@ typedef SettingsFlush = AsyncCallback;
 /// [environment]'s config verbs at the tab's scope, the open project's reads through a [SettingsRepoReads].
 ///
 /// - Every jj row reads the effective value (`configList`, the last entry no layer overrides).
-/// - A write of a [SettingsKeys.graphKeys] key re-requests the bound graph's layout once ([graph]).
+/// - A write of a [SettingsKeys.graphKeys] key re-requests the bound graph's layout once ([graph]); a write of the
+///   default remotes (`git.fetch`, `git.push`) makes the project window's sync read them again.
 /// - The bound graph's layout landing at a new operation re-reads the remotes, so a remote the CLI adds or removes
 ///   shows without a reload.
 /// - An identity write keeps `@`'s author fact ([workingCopyAuthor]) when jj reports one.
@@ -121,8 +122,12 @@ class SettingsViewModel extends ChangeNotifier {
   /// `jj config path --repo`, or null until read.
   String? repoPath;
 
-  /// The remotes, URLs unredacted (show them through [scrubRemoteUrl]).
+  /// The remotes, URLs unredacted (show them through [scrubRemoteUrl]); a refused read keeps the last ones.
   var remoteList = const <Remote>[];
+
+  /// Whether jj's last answer about the remotes was a list, false when it refused, null before its first answer. Only
+  /// while true does [remoteList] say what the project does not have.
+  bool? remotesRead;
 
   /// The remote the Remove sheet asks about, or null.
   String? removing;
@@ -130,10 +135,10 @@ class SettingsViewModel extends ChangeNotifier {
   /// Whether the Remove sheet leaves.
   var removeClosing = false;
 
-  /// The remotes a fetch without `--remote` uses.
+  /// The remotes a fetch without `--remote` uses; empty while jj refuses to read only them.
   var fetchDefault = const <String>[];
 
-  /// The remotes a push without `--remote` uses.
+  /// The remotes a push without `--remote` uses; empty while jj refuses to read only them.
   var pushDefault = const <String>[];
 
   /// The trunk choices: the default fetch remote's bookmarks as `<name>@<remote>` ([trunkChoice]).
@@ -337,10 +342,12 @@ class SettingsViewModel extends ChangeNotifier {
     return true;
   }
 
-  /// The config page saved a file (Story 11.19): both tabs read everything again — the Project tab's remotes, trunk
-  /// and Immutable commits page included — and the graph re-requests its layout once.
+  /// The config page saved a file: both tabs read everything again — the Project tab's remotes, trunk and Immutable
+  /// commits page included — the graph re-requests its layout once, and the project window's sync reads the remotes.
   Future<void> configFileSaved() async {
-    graph.value?.model.configChanged();
+    final GraphMenuBinding? window = graph.value;
+    window?.model.configChanged();
+    unawaited(window?.sync?.reloadRemotes());
     final int generation = _generation;
     await Future.wait(<Future<void>>[_readGeneral(generation), _readProject(generation)]);
   }
@@ -564,6 +571,7 @@ class SettingsViewModel extends ChangeNotifier {
     projectConfig = <String, List<ConfigEntry>>{};
     repoPath = null;
     remoteList = const <Remote>[];
+    remotesRead = null;
     remoteNotes.clear();
     removing = null;
     removeClosing = false;
@@ -649,12 +657,15 @@ class SettingsViewModel extends ChangeNotifier {
   Future<void> _readRemotes(SettingsRepoReads reads, int generation) async {
     try {
       final List<Remote> list = await reads.remotes();
-      final List<String> fetch = await reads.defaultFetchRemotes();
-      final List<String> push = await reads.defaultPushRemotes();
+      final List<String> fetch = await _namesOrNone(reads.defaultFetchRemotes);
+      final List<String> push = await _namesOrNone(reads.defaultPushRemotes);
       final String? remote = fetch.firstOrNull;
       final trunk = remote == null
           ? const <String>[]
-          : <String>[for (final String name in await reads.remoteBookmarks(remote)) trunkChoice(name, remote)];
+          : <String>[
+              for (final String name in await _namesOrNone(() => reads.remoteBookmarks(remote)))
+                trunkChoice(name, remote),
+            ];
       if (generation != _generation) {
         return;
       }
@@ -662,14 +673,29 @@ class SettingsViewModel extends ChangeNotifier {
       fetchDefault = fetch;
       pushDefault = push;
       trunkChoices = trunk;
+      remotesRead = true;
     } on ZanshinFfiException catch (error) {
-      // A native repository has no remotes; the rows show what they have.
       _log.fine('reading the remotes failed: ${error.code}');
+      if (generation != _generation) {
+        return;
+      }
+      // A project without a Git backend has no remotes.
+      remotesRead = error.code == 'jj.not_a_git_repo';
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
       return;
     }
     _notify();
+  }
+
+  /// [read]'s names, none when jj refuses: a default it cannot read (`git.fetch = 1`) must not hide the remotes it can.
+  Future<List<String>> _namesOrNone(AsyncValueGetter<List<String>> read) async {
+    try {
+      return await read();
+    } on ZanshinFfiException catch (error) {
+      _log.fine('reading the default remotes or their bookmarks failed: ${error.code}');
+      return const <String>[];
+    }
   }
 
   Future<void> _readBookmarks(SettingsRepoReads reads, int generation) async {
@@ -690,10 +716,19 @@ class SettingsViewModel extends ChangeNotifier {
 
   Future<void> _written(ConfigScope scope, String name) async {
     errors.remove(name);
+    final GraphMenuBinding? window = graph.value;
     if (SettingsKeys.graphKeys.contains(name)) {
-      graph.value?.model.configChanged();
+      window?.model.configChanged();
+    }
+    final bool remoteDefault = name == SettingsKeys.gitFetch || name == SettingsKeys.gitPush;
+    if (remoteDefault) {
+      unawaited(window?.sync?.reloadRemotes());
     }
     await _reread(name);
+    // The Trunk choices are the default fetch remote's bookmarks.
+    if (_reads case final SettingsRepoReads reads when remoteDefault) {
+      await _readRemotes(reads, _generation);
+    }
     if (name == immutableHeadsKey || name == trunkKey) {
       await recountImmutable();
     }

@@ -510,6 +510,15 @@ void main() {
       expect(await _toastText(tester, rig.toasts), 'Up to date');
     });
 
+    _rigTest('a project without a Git backend has no remotes, which is no failed read', (tester) async {
+      final rig = _Rig(configure: (sync) => sync.remotesError = const ZanshinFfiException('jj.not_a_git_repo'));
+      rig.graph.init(ScriptedGraphSource(respond: bookmarkLayout));
+      await tester.pump();
+      await tester.pump();
+      await rig.model.reload();
+      expect(await _toastText(tester, rig.toasts), 'Up to date');
+    });
+
     _rigTest('a failed read carries a kind, so a second one replaces the first', (tester) async {
       final rig = _Rig(refresh: () async => false);
       final source = ScriptedGraphSource(respond: bookmarkLayout);
@@ -639,6 +648,33 @@ void main() {
       expect(badgeAfterNextTick, isNull);
     });
 
+    _rigTest(
+      'remotes jj refused: a tick asks again and leaves the badge; once jj answers, Fetch and Push are enabled',
+      (
+        tester,
+      ) async {
+        final rig = _Rig(configure: (sync) => sync.changes['origin'] = <RemoteRefChange>[_change('main')]);
+        await tester.pump();
+        await rig.model.poll();
+        rig.sync
+          ..remotesError = const ZanshinFfiException('jj.config_error', 'Failed to parse template')
+          ..log.clear();
+        await rig.model.reloadRemotes();
+        await tester.pump(const Duration(minutes: 5));
+        await tester.pump();
+        expect((rig.model.badge, rig.model.fetchMissing), (1, MissingRemote.unreadable));
+        expect(rig.sync.log, isEmpty, reason: 'no remote to ask');
+
+        // The config file is repaired in an editor: no operation is written.
+        rig.sync
+          ..remotesError = null
+          ..changes['origin'] = <RemoteRefChange>[_change('main'), _change('x')];
+        await tester.pump(const Duration(minutes: 5));
+        await tester.pump();
+        expect((rig.model.canFetch, rig.model.canPush, rig.model.badge), (true, true, 2));
+      },
+    );
+
     _rigTest('a tick while one runs is skipped', (tester) async {
       final rig = _Rig();
       await tester.pump();
@@ -703,6 +739,20 @@ void main() {
     });
     final int? badgeAfterReload = rig.model.badge;
     expect(badgeAfterReload, 1);
+  });
+
+  _rigTest('a refused read of the fetch remotes keeps the poll findings', (tester) async {
+    final rig = _Rig(configure: (sync) => sync.changes['origin'] = <RemoteRefChange>[_change('main')]);
+    await tester.pump();
+    await rig.model.poll();
+    expect(rig.model.badge, 1);
+
+    rig.sync.remotesError = const ZanshinFfiException('jj.config_error', 'Failed to parse template');
+    await rig.model.reloadRemotes();
+    expect(rig.model.canFetch, isFalse);
+    expect(rig.model.remoteChanges, <String, List<String>>{
+      'origin': <String>['main'],
+    });
   });
 
   _rigTest('a remote added outside the app enables Fetch and Push once the graph lands at a new operation', (

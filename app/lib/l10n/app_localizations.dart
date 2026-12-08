@@ -5722,6 +5722,12 @@ abstract class AppLocalizations {
   /// **'Downloads new commits and bookmarks from {remotes}; your own changes stay as they are.'**
   String syncFetchTooltip(String remotes);
 
+  /// Fetch button tooltip above the jj command (jj git fetch) while there is no default fetch remote to name.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads new commits and bookmarks; your own changes stay as they are.'**
+  String get syncFetchTooltipNoName;
+
   /// Fetch button tooltip line per remote while the poll found changed bookmarks.
   ///
   /// In en, this message translates to:
@@ -5746,11 +5752,29 @@ abstract class AppLocalizations {
   /// **'Choose what to push to {remotes}'**
   String syncPushTooltip(String remotes);
 
-  /// Why Fetch or Push is disabled: the repository has no Git remote to use.
+  /// Push button tooltip above the jj command while there is no default push remote to name.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what to push'**
+  String get syncPushTooltipNoName;
+
+  /// Why Fetch or Push is disabled: the repository has no Git remote.
   ///
   /// In en, this message translates to:
   /// **'No remote'**
   String get syncNoRemote;
+
+  /// Why Fetch is disabled: the repository has remotes, but none that jj git fetch uses without being told.
+  ///
+  /// In en, this message translates to:
+  /// **'No default remote to fetch from'**
+  String get syncNoDefaultRemote;
+
+  /// Why Fetch or Push is disabled, and in place of the remotes in Settings › Project: jj refused to read them.
+  ///
+  /// In en, this message translates to:
+  /// **'The remotes could not be read'**
+  String get remotesUnreadable;
 
   /// Toast after Reload when the graph's operation and the remotes did not change.
   ///

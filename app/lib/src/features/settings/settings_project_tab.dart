@@ -288,7 +288,8 @@ class _ProjectIdentityGroup extends StatelessWidget {
 }
 
 /// Fetch from / Push to: a select of the remotes while the value is one remote name or unset (unset shows the CLI's
-/// [resolved] default), else the value read-only as its TOML text.
+/// [resolved] default, "—" without one), else the value read-only as its TOML text. With nothing to choose it says
+/// whether there is no remote or jj refused to read them, and nothing before the first answer.
 class _RemoteDefaultRow extends StatelessWidget {
   const _RemoteDefaultRow({
     required this.vm,
@@ -326,22 +327,29 @@ class _RemoteDefaultRow extends StatelessWidget {
               key: ValueKey<String>('$identifier-text'),
               style: ZsType.command.copyWith(color: colors.textMuted),
             )
-          : shown == null || options.isEmpty
-          ? Text(s.settingsNoRemotes, style: ZsType.secondary.copyWith(color: colors.textDim))
+          : options.isEmpty
+          ? Text(
+              switch (vm.remotesRead) {
+                null => '',
+                true => s.settingsNoRemotes,
+                false => s.remotesUnreadable,
+              },
+              style: ZsType.secondary.copyWith(color: colors.textDim),
+            )
           : _RemoteSelect(
               vm: vm,
               label: label,
               identifier: identifier,
               configKey: key,
-              shown: shown,
+              // No option has this name, so the select shows "—".
+              shown: shown ?? '',
               options: options,
-              remotes: remotes,
             ),
     );
   }
 }
 
-/// The remote row's select: [options], [shown] chosen; a name that is not among the [remotes] is marked.
+/// The remote row's select: [options], [shown] chosen; a name that is not among the remotes jj read is marked.
 class _RemoteSelect extends StatelessWidget {
   const _RemoteSelect({
     required this.vm,
@@ -350,7 +358,6 @@ class _RemoteSelect extends StatelessWidget {
     required this.configKey,
     required this.shown,
     required this.options,
-    required this.remotes,
   });
 
   /// The view model the choice is written through.
@@ -365,18 +372,16 @@ class _RemoteSelect extends StatelessWidget {
   /// The jj config key the choice is written to.
   final String configKey;
 
-  /// The remote shown as chosen.
+  /// The remote shown as chosen; empty for none.
   final String shown;
 
   /// The remotes to choose from.
   final List<String> options;
 
-  /// The repository's remotes.
-  final List<String> remotes;
-
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
+    final List<String> remotes = vm.remotes;
     return ZsSelect<String>(
       label: label,
       mono: true,
@@ -386,7 +391,7 @@ class _RemoteSelect extends StatelessWidget {
           ZsSelectOption<String>(
             value: remote,
             // jj doesn't rewrite git.fetch / git.push when the remote goes.
-            label: remotes.contains(remote) ? remote : s.settingsNotARemote(remote),
+            label: vm.remotesRead != true || remotes.contains(remote) ? remote : s.settingsNotARemote(remote),
             mono: true,
           ),
       ],

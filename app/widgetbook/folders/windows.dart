@@ -33,7 +33,7 @@ import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_window.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/active_window_tracker.dart';
-import 'package:zanshin/src/features/window/app_window_actions.dart' show ProjectConfigFile;
+import 'package:zanshin/src/features/window/app_window_actions.dart' show ProjectConfigFile, SettingsTarget;
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin/src/l10n/strings.dart';
@@ -160,6 +160,10 @@ final windowsFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: "Another project's config file",
           builder: (context) => const Center(child: _OpenSettingsWindow(brokenFile: true)),
+        ),
+        WidgetbookUseCase(
+          name: 'Remotes not read',
+          builder: (context) => const Center(child: _OpenSettingsWindow(unreadableRemotes: true)),
         ),
       ],
     ),
@@ -508,13 +512,14 @@ class _OpenProjectsWindow extends StatelessWidget {
 /// Opens the Settings window over the demo project (a temp-folder settings store, an in-memory jj config, two remotes, a
 /// few bookmarks) in a real dialog window with the app's spec ([settingsWindowSpec]: 620 wide, the height following the
 /// tab up to 740) on the content-sized root; with [brokenFile] on the config file of [demoBrokenConfigFile], a project
-/// that is not open.
+/// that is not open; with [unreadableRemotes] on the Project tab while jj refuses to read the remotes.
 class _OpenSettingsWindow extends StatelessWidget {
-  const _OpenSettingsWindow({this.brokenFile = false});
+  const _OpenSettingsWindow({this.brokenFile = false, this.unreadableRemotes = false});
 
   static const _key = 'widgetbook-settings';
 
   final bool brokenFile;
+  final bool unreadableRemotes;
 
   @override
   Widget build(BuildContext context) => ZsButton(
@@ -529,15 +534,20 @@ class _OpenSettingsWindow extends StatelessWidget {
       content: _DemoSettingsWindow(
         windows: CatalogueWindows._of(context),
         windowKey: _key,
-        viewModelFactory: catalogueViewModelFactory(() => _DemoSettingsModel(brokenFile: brokenFile)),
+        viewModelFactory: catalogueViewModelFactory(
+          () => _DemoSettingsModel(brokenFile: brokenFile, unreadableRemotes: unreadableRemotes),
+        ),
       ),
     ),
   );
 }
 
 /// The Settings window's repository reads over fixed demo answers; the remote verbs change an in-memory list of the
-/// DS card's three remotes (`upstream` with a push URL, `mirror` with a credential) and refuse as jj does.
+/// DS card's three remotes (`upstream` with a push URL, `mirror` with a credential) and refuse as jj does. With
+/// [unreadableRemotes] jj refuses to read the list.
 class _DemoSettingsReads implements SettingsRepoReads {
+  _DemoSettingsReads({required this.unreadableRemotes});
+
   static RevsetMember _tag(String name) => RevsetMember(
     refs: <TopologyRef>[
       TopologyRef(
@@ -552,6 +562,8 @@ class _DemoSettingsReads implements SettingsRepoReads {
     ],
   );
 
+  final bool unreadableRemotes;
+
   final _remotes = <Remote>[
     const Remote(name: 'origin', url: 'git@github.com:ralph/myapp.git', pushUrl: null),
     const Remote(
@@ -563,7 +575,9 @@ class _DemoSettingsReads implements SettingsRepoReads {
   ];
 
   @override
-  Future<List<Remote>> remotes() async => List<Remote>.of(_remotes);
+  Future<List<Remote>> remotes() async => unreadableRemotes
+      ? throw const ZanshinFfiException('jj.config_error', 'Failed to parse template')
+      : List<Remote>.of(_remotes);
 
   @override
   Future<List<ZanshinWarning>> remoteAdd({required String name, required String url, String? pushUrl}) async {
@@ -801,10 +815,13 @@ class _RemotesGroups implements SettingsRemotesGroupFactory {
 
 /// The Settings demo's temp folder, window state, graph, session and view model.
 class _DemoSettingsModel extends ChangeNotifier {
-  _DemoSettingsModel({required this.brokenFile});
+  _DemoSettingsModel({required this.brokenFile, required this.unreadableRemotes});
 
   /// Whether the window starts on [demoBrokenConfigFile].
   final bool brokenFile;
+
+  /// Whether the window starts on the Project tab, with `git.fetch` set and remotes jj refuses to read.
+  final bool unreadableRemotes;
   late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_settings');
   late final String _home = _dir.resolveSymbolicLinksSync();
   final state = SettingsWindowState();
@@ -843,19 +860,28 @@ class _DemoSettingsModel extends ChangeNotifier {
     }
     final session = ProjectSession(registry: ProjectRegistry(store), repos: DemoProjectRepos(_home));
     _session = session;
+    final environment = DemoProjectsEnvironment(_home);
+    if (unreadableRemotes) {
+      environment.config[ConfigScope.repo]!['git.fetch'] = '"origin"';
+    }
     viewModel = SettingsViewModel.withReads(
       store: store,
-      environment: DemoProjectsEnvironment(_home),
+      environment: environment,
       session: session,
       graph: _graph,
       codeFonts: _codeFonts,
-      readsOf: (_) => _DemoSettingsReads(),
+      readsOf: (_) => _DemoSettingsReads(unreadableRemotes: unreadableRemotes),
     );
     if (brokenFile) {
       state.showProjectFile(demoBrokenConfigFile(_home));
     }
     notifyListeners();
     await session.open(demoOpenProject(_home));
+    if (unreadableRemotes && !_disposed) {
+      state
+        ..projectOpen = true
+        ..show(SettingsTarget.project);
+    }
   }
 }
 

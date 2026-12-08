@@ -40,8 +40,11 @@ class FakeSettingsReads implements SettingsRepoReads {
     const Remote(name: 'upstream', url: 'https://github.com/acme/myapp.git', pushUrl: null),
   ];
 
-  /// The default fetch remotes.
+  /// The default fetch remotes, as far as [remoteList] has them: jj keeps only defaults that exist.
   var fetchDefault = const <String>['origin'];
+
+  /// While set, reading the remotes waits for it.
+  Completer<void>? remotesGate;
 
   /// While set, a remote verb waits for it.
   Completer<void>? verbGate;
@@ -55,6 +58,9 @@ class FakeSettingsReads implements SettingsRepoReads {
   /// While set, the remotes, the bookmarks, the revset counts and the revset members fail with it.
   Object? readError;
 
+  /// While set, only the default fetch remotes fail with it, as jj does for a `git.fetch` of a wrong type.
+  Object? fetchDefaultError;
+
   /// While set, only the revset members fail with it.
   Object? membersError;
 
@@ -67,6 +73,7 @@ class FakeSettingsReads implements SettingsRepoReads {
   @override
   Future<List<Remote>> remotes() async {
     remotesReads++;
+    await remotesGate?.future;
     _throwReadError();
     return List<Remote>.of(remoteList);
   }
@@ -106,10 +113,15 @@ class FakeSettingsReads implements SettingsRepoReads {
   );
 
   @override
-  Future<List<String>> defaultFetchRemotes() async => fetchDefault;
+  Future<List<String>> defaultFetchRemotes() async {
+    if (fetchDefaultError case final error?) {
+      throw error;
+    }
+    return _existing(fetchDefault);
+  }
 
   @override
-  Future<List<String>> defaultPushRemotes() async => const <String>['upstream'];
+  Future<List<String>> defaultPushRemotes() async => _existing(const <String>['upstream']);
 
   @override
   Future<List<String>> remoteBookmarks(String remote) async => const <String>['main', 'dev', 'c++20'];
@@ -156,6 +168,11 @@ class FakeSettingsReads implements SettingsRepoReads {
     }
     return members[revset] ?? (throw const ZanshinFfiException('jj.revset_resolution_error', 'unscripted'));
   }
+
+  List<String> _existing(List<String> defaults) => <String>[
+    for (final String name in defaults)
+      if (remoteList.any((remote) => remote.name == name)) name,
+  ];
 
   void _throwReadError() {
     if (readError case final error?) {

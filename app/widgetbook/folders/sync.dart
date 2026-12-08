@@ -259,6 +259,7 @@ GitPushResult _untrackedPlan(PushRequest request) {
 class _DemoSync implements RemoteSync {
   _DemoSync({
     this.names = const <String>['origin'],
+    this.unreadable = false,
     this.done = false,
     this.gitSwitcher = false,
     this.refusal,
@@ -267,6 +268,9 @@ class _DemoSync implements RemoteSync {
   });
 
   final List<String> names;
+
+  /// jj refuses to read the remotes.
+  final bool unreadable;
   final bool done;
   final bool gitSwitcher;
 
@@ -290,13 +294,13 @@ class _DemoSync implements RemoteSync {
   Future<void> rename(String oldName, String newName) async {}
 
   @override
-  Future<List<String>> fetchRemotes() async => const <String>['origin'];
+  Future<List<String>> fetchRemotes() async => _defaults();
 
   @override
-  Future<List<String>> pushRemotes() async => const <String>['origin'];
+  Future<List<String>> pushRemotes() async => _defaults();
 
   @override
-  Future<List<String>> remoteNames() async => names;
+  Future<List<String>> remoteNames() async => _read(names);
 
   @override
   Future<PushConfig> pushConfig() async => PushConfig(
@@ -355,6 +359,13 @@ class _DemoSync implements RemoteSync {
     }
     return _now(_plan(request, remotes));
   }
+
+  /// As jj without `git.fetch` / `git.push`: the only remote, else `origin`.
+  List<String> _defaults() => _read(names.length == 1 ? names : names.where((name) => name == 'origin').toList());
+
+  List<String> _read(List<String> remotes) => unreadable
+      ? throw const ZanshinFfiException('jj.config_error', 'Failed to parse template') // l10n-ignore: demo data
+      : remotes;
 
   /// The plan of a push of a change or named bookmarks to [remotes]: a bookmark created for the working copy, aborted
   /// for its empty description unless [request] allows it, and the bookmarks [request] names.
@@ -527,7 +538,8 @@ class _OpenedToasts extends StatelessWidget {
   );
 }
 
-/// The island in its states: idle, with the poll's badge, fetching, without a remote, stale.
+/// The island in its states: idle, with the poll's badge, fetching, without a remote, without a default remote, with
+/// remotes jj refuses to read, stale.
 class _IslandStates extends StatelessWidget {
   const _IslandStates({required this.viewModelFactory});
 
@@ -541,7 +553,15 @@ class _IslandStates extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 16,
         children: <Widget>[
-          for (final SyncModel sync in <SyncModel>[model.idle, model.badge, model.fetching, model.none, model.stale])
+          for (final SyncModel sync in <SyncModel>[
+            model.idle,
+            model.badge,
+            model.fetching,
+            model.none,
+            model.noDefault,
+            model.unreadable,
+            model.stale,
+          ])
             SyncIsland(onReload: () {}, sync: sync),
           const SyncIsland(onReload: null),
         ],
@@ -560,6 +580,8 @@ class _IslandStatesModel extends ChangeNotifier {
   late final SyncModel badge = _model()..poll();
   late final SyncModel fetching = _model();
   late final SyncModel none = _model(names: const <String>[]);
+  late final SyncModel noDefault = _model(names: const <String>['fork', 'mirror']);
+  late final SyncModel unreadable = _model(unreadable: true);
   late final SyncModel stale = _model(stale: true);
 
   // After the remotes are read.
@@ -577,14 +599,18 @@ class _IslandStatesModel extends ChangeNotifier {
     super.dispose();
   }
 
-  SyncModel _model({bool stale = false, List<String> names = const <String>['origin']}) {
+  SyncModel _model({
+    bool stale = false,
+    bool unreadable = false,
+    List<String> names = const <String>['origin'],
+  }) {
     final graph = GraphViewModel();
     if (stale) {
       graph.init(FakeGraphSource((_) => _emptyLayout(), staleCause: 'stale'));
     }
     _graphs.add(graph);
     final model = SyncModel(
-      sync: _DemoSync(names: names),
+      sync: _DemoSync(names: names, unreadable: unreadable),
       graph: graph,
       toasts: _toasts,
       pollSetting: () => RemotePollSetting.fiveMinutes,

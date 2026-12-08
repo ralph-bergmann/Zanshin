@@ -1385,6 +1385,7 @@ void main() {
     final SettingsViewModel vm = rig.content.viewModel;
     expect(vm.projectConfig, isNotEmpty);
     expect(vm.remotes, isNotEmpty);
+    expect(vm.remotesRead, isTrue);
     expect(vm.immutableCount, isNotNull);
     expect(vm.builtinMatches, isNotEmpty);
     expect(vm.immutableHeadLabels, isNotNull);
@@ -1395,6 +1396,7 @@ void main() {
     expect(vm.projectConfig, isEmpty);
     expect(vm.repoPath, isNull);
     expect(vm.remotes, isEmpty);
+    expect(vm.remotesRead, isNull);
     expect(vm.fetchDefault, isEmpty);
     expect(vm.pushDefault, isEmpty);
     expect(vm.trunkChoices, isEmpty);

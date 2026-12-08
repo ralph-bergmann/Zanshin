@@ -35,6 +35,9 @@ class FakeRemoteSync implements RemoteSync {
   /// The config the sheet names.
   var config = const PushConfig();
 
+  /// While set, only reading [config] is refused with it.
+  ZanshinFfiException? configError;
+
   /// What a fetch answers.
   ValueGetter<GitFetchResult> fetchAnswer = fetchResult;
 
@@ -46,6 +49,9 @@ class FakeRemoteSync implements RemoteSync {
 
   /// While set, every read of the remotes is refused with it, as jj does for a broken template.
   ZanshinFfiException? remotesError;
+
+  /// While set, only reading the default fetch remotes is refused with it, as jj does for a `git.fetch` of a wrong type.
+  ZanshinFfiException? fetchRemotesError;
 
   /// Whether a cancel comes after the worker's last checkpoint, so the call runs on to its answer.
   var cancelTooLate = false;
@@ -105,6 +111,9 @@ class FakeRemoteSync implements RemoteSync {
   Future<List<String>> fetchRemotes() async {
     remoteReads++;
     await fetchRemotesGate?.future;
+    if (fetchRemotesError case final error?) {
+      throw error;
+    }
     return _refusable(fetchRemoteNames);
   }
 
@@ -121,7 +130,12 @@ class FakeRemoteSync implements RemoteSync {
   }
 
   @override
-  Future<PushConfig> pushConfig() async => config;
+  Future<PushConfig> pushConfig() async {
+    if (configError case final error?) {
+      throw error;
+    }
+    return config;
+  }
 
   @override
   NetworkOperation<GitFetchResult> fetch() {

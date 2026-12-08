@@ -253,8 +253,10 @@ class PushSheetModel extends ChangeNotifier {
   /// jj's text for [key]'s failed fix-it; null when its last one did not fail.
   String? fixErrorOf(PushRowKey key) => _fixError?.key == key ? _fixError?.text : null;
 
-  /// Reads the remotes and the config, then the plans.
+  /// Reads the remotes and the config, then the plans. The chosen remotes stay while neither the remotes nor the
+  /// defaults changed, else they are the defaults.
   Future<void> load() async {
+    final (List<String> names, List<String> defaults) = (_remoteNames, _defaults);
     try {
       _remoteNames = await _sync.remoteNames();
       _defaults = await _sync.pushRemotes();
@@ -271,14 +273,17 @@ class PushSheetModel extends ChangeNotifier {
       _notify();
       return;
     }
-    // A default no remote carries (the implicit `origin`, say) stays: the plan passes no `--remote` and shows jj's
-    // refusal, as the CLI's bare `jj git push` would.
-    _chosen = _defaults.isEmpty || _defaults.any((name) => !_remoteNames.contains(name))
-        ? _defaults
-        : <String>[
-            for (final String name in _remoteNames)
-              if (_defaults.contains(name)) name,
-          ];
+    // Nothing is chosen yet when an earlier load failed after it had read the lists.
+    if (_chosen.isEmpty || !listEquals(names, _remoteNames) || !listEquals(defaults, _defaults)) {
+      // A default no remote carries (the implicit `origin`, say) stays: the plan passes no `--remote` and shows jj's
+      // refusal, as the CLI's bare `jj git push` would.
+      _chosen = _defaults.isEmpty || _defaults.any((name) => !_remoteNames.contains(name))
+          ? _defaults
+          : <String>[
+              for (final String name in _remoteNames)
+                if (_defaults.contains(name)) name,
+            ];
+    }
     await _replan();
   }
 

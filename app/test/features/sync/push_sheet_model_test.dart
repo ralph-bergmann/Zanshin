@@ -176,6 +176,36 @@ void main() {
     expect(idle.remoteNames, <String>['origin', 'fork']);
   });
 
+  test('reloadRemotes keeps the chosen remotes while the remotes and the default stay, else starts over', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+      configure: (sync) => sync.names = <String>['origin', 'upstream'],
+    );
+    model.toggleRemote('upstream');
+    await pumpEventQueue();
+    // The worker answers with new lists.
+    sync
+      ..names = <String>['origin', 'upstream']
+      ..pushRemoteNames = <String>['origin'];
+    await model.reloadRemotes();
+    expect(model.chosen, <String>['origin', 'upstream'], reason: 'only `git.fetch` changed, say');
+
+    sync.pushRemoteNames = <String>['upstream'];
+    await model.reloadRemotes();
+    final List<String> chosenAfterNewDefault = model.chosen;
+    expect(chosenAfterNewDefault, <String>['upstream']);
+  });
+
+  test('a sheet whose config jj refused chooses the default once reloadRemotes reads it', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+      configure: (sync) => sync.configError = const ZanshinFfiException('jj.config_error', 'Invalid type or value'),
+    );
+    expect((model.planError?.code, model.chosen.length), ('jj.config_error', 0));
+    sync.configError = null;
+    await model.reloadRemotes();
+    expect(model.planError, isNull);
+    expect(model.chosen, <String>['origin']);
+  });
+
   test('reloadRemotes does nothing while the sheet leaves', () async {
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
     model.cancel();

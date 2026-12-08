@@ -9,6 +9,7 @@ import 'package:zanshin/src/features/settings/immutable_heads.dart' show HeadLab
 import 'package:zanshin/src/features/settings/settings_project_tab.dart' show SettingsProjectTab;
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
+import 'package:zanshin/src/features/sync/sync_island.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -21,8 +22,15 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/settings_rig.dart';
+import '../../helpers/shell_host.dart';
 
 const _credential = Remote(name: 'mirror', url: 'https://ralph:tok@git.example.com/t.git', pushUrl: null);
+
+/// jj's refusal of every command while the config has a broken template.
+const _broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
+
+const _noRemotesYet = 'No remotes yet. Fetch and push need one.';
+const _unreadable = 'The remotes could not be read';
 
 void main() {
   setUpIconRegistry();
@@ -113,9 +121,180 @@ void main() {
     );
   });
 
-  testWidgets('no remotes: the empty row, then Add remote…', (tester) async {
-    await _pump(tester, configure: (rig) => rig.reads.remoteList = <Remote>[]);
-    expect(find.text('No remotes yet. Fetch and push need one.'), findsOneWidget);
+  for (final (String name, ValueChanged<SettingsRig> configure) in <(String, ValueChanged<SettingsRig>)>[
+    ('no remotes', (rig) => rig.reads.remoteList = <Remote>[]),
+    ('no Git backend', (rig) => rig.reads.readError = const ZanshinFfiException('jj.not_a_git_repo')),
+  ]) {
+    testWidgets('$name: the empty row, then Add remote…; Fetch from and Push to say there are none', (tester) async {
+      final SettingsRig rig = await _pump(tester, configure: configure);
+      expect(find.text(_noRemotesYet), findsOneWidget);
+      expect(find.text('No remotes'), findsNWidgets(2));
+      expect(find.text(_unreadable), findsNothing);
+      expect(rig.id('settings-remote-add'), findsOneWidget);
+    });
+  }
+
+  testWidgets('remotes jj refuses to read: the three rows say so, until the graph loads again', (tester) async {
+    final source = ScriptedGraphSource(respond: (_) => throw _broken);
+    final SettingsRig rig = await _pump(
+      tester,
+      configure: (rig) {
+        rig.model.init(source);
+        rig.reads.readError = _broken;
+      },
+    );
+    try {
+      final Finder unreadable = find.text(_unreadable);
+      expect(unreadable, findsNWidgets(3), reason: 'the list, Fetch from and Push to');
+      expect(find.textContaining('No remotes'), findsNothing);
+
+      rig.reads.readError = null;
+      source.respond = bookmarkLayout;
+      rig.model.retry();
+      await rig.settle();
+      expect(unreadable, findsNothing);
+      expect(_shown(rig, 'settings-git-fetch', 'origin'), findsOneWidget);
+      expect(_shown(rig, 'settings-git-push', 'upstream'), findsOneWidget);
+    } finally {
+      rig.model.dispose();
+    }
+  });
+
+  testWidgets('a configured remote is not called "not a remote" while jj refuses the remotes', (tester) async {
+    final SettingsRig rig = await _pump(
+      tester,
+      configure: (rig) {
+        rig.env.configEntries['git.fetch'] = _repoEntry('git.fetch', '"origin"');
+        rig.reads.readError = _broken;
+      },
+    );
+    expect(_shown(rig, 'settings-git-fetch', 'origin'), findsOneWidget);
+    expect(find.text(_unreadable), findsNWidgets(2), reason: 'the list and Push to');
+  });
+
+  testWidgets('jj refuses only the default fetch remotes: the remotes and Push to show as ever', (tester) async {
+    final SettingsRig rig = await _pump(
+      tester,
+      configure: (rig) {
+        rig.env.configEntries['git.fetch'] = _repoEntry('git.fetch', '1');
+        rig.reads.fetchDefaultError = const ZanshinFfiException('jj.config_error', 'Invalid type or value');
+      },
+    );
+    expect(find.text(_unreadable), findsNothing);
+    expect(find.textContaining('No remotes'), findsNothing);
+    expect(rig.id('settings-remote-origin'), findsOneWidget);
+    expect(_shown(rig, 'settings-git-push', 'upstream'), findsOneWidget);
+  });
+
+  testWidgets('remotes read before stay when jj refuses the next read; a name not among them is not judged', (
+    tester,
+  ) async {
+    final source = ScriptedGraphSource(respond: bookmarkLayout);
+    final SettingsRig rig = await _pump(
+      tester,
+      configure: (rig) {
+        rig.env.configEntries['git.fetch'] = _repoEntry('git.fetch', '"fork"');
+        rig.model.init(source);
+      },
+    );
+    try {
+      expect(_shown(rig, 'settings-git-fetch', 'fork — not a remote'), findsOneWidget);
+      rig.reads.readError = _broken;
+      source.emitOperation('op2');
+      await rig.settle();
+      expect(rig.id('settings-remote-origin'), findsOneWidget);
+      expect(_shown(rig, 'settings-git-push', 'upstream'), findsOneWidget);
+      expect(_shown(rig, 'settings-git-fetch', 'fork'), findsOneWidget);
+    } finally {
+      rig.model.dispose();
+    }
+  });
+
+  testWidgets('before the first answer no row claims anything about the remotes', (tester) async {
+    final gate = Completer<void>();
+    final SettingsRig rig = await _pump(
+      tester,
+      configure: (rig) {
+        rig.env.configEntries['git.fetch'] = _repoEntry('git.fetch', '"origin"');
+        rig.reads.remotesGate = gate;
+      },
+    );
+    expect(_shown(rig, 'settings-git-fetch', 'origin'), findsOneWidget);
+    expect(find.textContaining('No remotes'), findsNothing);
+    expect(find.text(_unreadable), findsNothing);
+
+    gate.complete();
+    await rig.settle();
+    expect(rig.id('settings-remote-origin'), findsOneWidget);
+    expect(_shown(rig, 'settings-git-push', 'upstream'), findsOneWidget);
+  });
+
+  testWidgets('remotes without a default: both selects show — and offer them; a pick enables Fetch', (tester) async {
+    final FakeRemoteSync sync = _noDefaultSync();
+    final SettingsRig rig = await _pump(tester, sync: sync, configure: _noDefault);
+    rig.env.onConfigSet = (_, name, value) {
+      rig.env.configEntries[name] = _repoEntry(name, '"$value"');
+      sync.fetchRemoteNames = <String>[value];
+      rig.reads.fetchDefault = <String>[value];
+    };
+    for (final id in <String>['settings-git-fetch', 'settings-git-push']) {
+      expect(_shown(rig, id, '—'), findsOneWidget, reason: id);
+    }
+    expect(find.textContaining('No remotes'), findsNothing);
+
+    await rig.tap('settings-git-fetch');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('fork'), findsNWidgets(2), reason: 'its row and the option');
+    await tester.tap(find.text('mirror').last);
+    // The picked row blinks before the menu closes and reports it.
+    await tester.pump(const Duration(milliseconds: 500));
+    await rig.settle();
+    expect(rig.calls, <String>['set repo git.fetch mirror']);
+    expect(_shown(rig, 'settings-git-fetch', 'mirror'), findsOneWidget);
+
+    await rig.tap('settings-trunk');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('main@mirror'), findsOneWidget, reason: "Trunk offers the picked remote's bookmarks");
+
+    await _expectFetchesFrom(tester, rig, 'mirror');
+  });
+
+  testWidgets('a picked default push remote is named by Push', (tester) async {
+    final FakeRemoteSync sync = _noDefaultSync();
+    final SettingsRig rig = await _pump(tester, sync: sync, configure: _noDefault);
+    rig.env.onConfigSet = (_, name, value) {
+      rig.env.configEntries[name] = _repoEntry(name, '"$value"');
+      sync.pushRemoteNames = <String>[value];
+    };
+    await rig.tap('settings-git-push');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('mirror').last);
+    // The picked row blinks before the menu closes and reports it.
+    await tester.pump(const Duration(milliseconds: 500));
+    await rig.settle();
+    expect(rig.calls, <String>['set repo git.push mirror']);
+
+    await tester.pumpWidget(shellHost(SyncIsland(onReload: null, sync: rig.sync)));
+    expect(
+      tester.getSemantics(rig.id('sync-push')),
+      isSemantics(isEnabled: true, tooltip: 'Choose what to push to mirror\njj git push'),
+    );
+  });
+
+  testWidgets('a saved config file that names the default remote enables Fetch', (tester) async {
+    final FakeRemoteSync sync = _noDefaultSync();
+    final SettingsRig rig = await _pump(tester, sync: sync, configure: _noDefault);
+    rig.env.onConfigFileWrite = (_, _) => sync.fetchRemoteNames = <String>['mirror'];
+    rig.state.show(SettingsTarget.projectConfigFile);
+    await rig.settle();
+    await tester.enterText(find.byType(EditableText), 'git.fetch = "mirror"\n');
+    await rig.settle();
+    await rig.tap('settings-config-save');
+    expect(rig.env.configFileWrites, hasLength(1));
+    // "✓ Saved" goes.
+    await tester.pump(const Duration(seconds: 2));
+
+    await _expectFetchesFrom(tester, rig, 'mirror');
   });
 
   testWidgets('Add issues the verb with its command; the row appears; the sync reads the remotes again', (
@@ -666,6 +845,39 @@ Future<SettingsRig> _pump(
     addTearDown(model.dispose);
   }
   return rig;
+}
+
+/// The effective entry of [name] in the repo config, [value] as TOML.
+List<ConfigEntry> _repoEntry(String name, String value) => <ConfigEntry>[
+  ConfigEntry(name: name, value: value, source: ConfigValueSource.repo, path: null, overridden: false),
+];
+
+/// [text] in the select [id].
+Finder _shown(SettingsRig rig, String id, String text) => find.descendant(of: rig.id(id), matching: find.text(text));
+
+/// The rig's project has two remotes and no default among them.
+void _noDefault(SettingsRig rig) => rig.reads.remoteList = <Remote>[
+  const Remote(name: 'fork', url: 'https://github.com/ralph/x.git', pushUrl: null),
+  const Remote(name: 'mirror', url: 'https://git.example.com/x.git', pushUrl: null),
+];
+
+/// The project window's reads of [_noDefault]'s project.
+FakeRemoteSync _noDefaultSync() => FakeRemoteSync()
+  ..fetchRemoteNames = <String>[]
+  ..pushRemoteNames = <String>[]
+  ..names = <String>['fork', 'mirror'];
+
+/// Shows the project window's island in place of the Settings window: its Fetch is enabled and names [remote].
+Future<void> _expectFetchesFrom(WidgetTester tester, SettingsRig rig, String remote) async {
+  await tester.pumpWidget(shellHost(SyncIsland(onReload: null, sync: rig.sync)));
+  expect(
+    tester.getSemantics(rig.id('sync-fetch')),
+    isSemantics(
+      isEnabled: true,
+      hint: '',
+      tooltip: 'Downloads new commits and bookmarks from $remote; your own changes stay as they are.\njj git fetch',
+    ),
+  );
 }
 
 /// The remote form's Run button.

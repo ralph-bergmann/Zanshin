@@ -6,6 +6,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show AsyncValueGetter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart' show effectiveConfigEntry;
 import 'package:zanshin/src/features/sync/remote_sync.dart';
@@ -29,8 +30,9 @@ void main() {
     }
   }
 
-  /// A colocated repository with one described commit on `main` and the bare remote `origin`, and its sync.
-  Future<(String, RepoHandle, RemoteSync)> repo() async {
+  /// A colocated repository with one described commit on `main` and the [remotes], all at one bare repository, and its
+  /// sync.
+  Future<(String, RepoHandle, RemoteSync)> repo({List<String> remotes = const <String>['origin']}) async {
     final String root = temp.resolveSymbolicLinksSync();
     final path = '$root/repo';
     await Directory(path).create();
@@ -41,7 +43,9 @@ void main() {
     File('$path/README.md').writeAsStringSync('hello');
     await git(path, <String>['add', '.']);
     await git(path, <String>['commit', '-m', 'init', '--no-gpg-sign']);
-    await git(path, <String>['remote', 'add', 'origin', 'file://$root/origin.git']);
+    for (final remote in remotes) {
+      await git(path, <String>['remote', 'add', remote, 'file://$root/origin.git']);
+    }
     final RepoHandle handle = await worker.convert(path);
     addTearDown(handle.close);
     final sync = RepoRemoteSync(
@@ -78,6 +82,69 @@ void main() {
     expect(pushed(tracked), isEmpty);
     final GitPushResult deleted = await sync.push(const PushRequest(mode: PushMode.deleted, dryRun: true)).result;
     expect(pushed(deleted), isEmpty);
+  });
+
+  /// The default fetch remotes, the default push remotes and every remote, as [sync] reads them.
+  Future<List<List<String>>> reads(RemoteSync sync) async => <List<String>>[
+    await sync.fetchRemotes(),
+    await sync.pushRemotes(),
+    await sync.remoteNames(),
+  ];
+
+  test('a broken repo config refuses every read of the remotes; they answer again once it is repaired', () async {
+    final (String path, _, RemoteSync sync) = await repo(remotes: <String>['fork', 'origin']);
+    await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.fetch', 'fork', workspaceRoot: path);
+    const answers = <List<String>>[
+      <String>['fork'],
+      <String>['origin'],
+      <String>['fork', 'origin'],
+    ];
+    expect(await reads(sync), answers);
+
+    final file = File((await worker.configPath(ConfigScope.repo, workspaceRoot: path)).single);
+    final String sound = file.readAsStringSync();
+    file.writeAsStringSync('$sound\n[templates]\nop_summary = "description.frst_line()"\n');
+    for (final read in <AsyncValueGetter<List<String>>>[
+      sync.fetchRemotes,
+      sync.pushRemotes,
+      sync.remoteNames,
+    ]) {
+      await expectLater(read(), throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.config_error')));
+    }
+
+    file.writeAsStringSync(sound);
+    expect(await reads(sync), answers);
+  });
+
+  test('a git.fetch of a wrong type refuses only the default fetch remotes', () async {
+    final (String path, _, RemoteSync sync) = await repo();
+    await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.fetch', '1', workspaceRoot: path);
+    await expectLater(
+      sync.fetchRemotes(),
+      throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.config_error')),
+    );
+    expect(await sync.pushRemotes(), <String>['origin']);
+    expect(await sync.remoteNames(), <String>['origin']);
+  });
+
+  test('two remotes without an origin have names and no default; a written git.fetch is the default at once', () async {
+    final (String path, _, RemoteSync sync) = await repo(remotes: <String>['fork', 'mirror']);
+    expect(await reads(sync), <List<String>>[
+      <String>[],
+      <String>[],
+      <String>['fork', 'mirror'],
+    ]);
+
+    await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.fetch', 'mirror', workspaceRoot: path);
+    expect(await sync.fetchRemotes(), <String>['mirror']);
+
+    await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.fetch', 'gone', workspaceRoot: path);
+    expect(await sync.fetchRemotes(), isEmpty, reason: 'jj keeps only remotes that exist');
+  });
+
+  test('a repository without a remote reads empty lists', () async {
+    final (_, _, RemoteSync sync) = await repo(remotes: const <String>[]);
+    expect(await reads(sync), <List<String>>[<String>[], <String>[], <String>[]]);
   });
 
   test('a named bookmark goes as an exact pattern: a glob-like name matches only itself', () async {

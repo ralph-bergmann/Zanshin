@@ -25,6 +25,7 @@ import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/bold_marks.dart';
+import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout;
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
@@ -1845,6 +1846,154 @@ void main() {
     }
     none.dispose();
   });
+
+  group('why Fetch or Push is disabled', () {
+    const unreadable = 'The remotes could not be read';
+    const fetchTip = 'Downloads new commits and bookmarks; your own changes stay as they are.\njj git fetch';
+    const pushTip = 'Choose what to push\njj git push';
+    const fetchOrigin =
+        'Downloads new commits and bookmarks from origin; your own changes stay as they are.\njj git fetch';
+    const pushOrigin = 'Choose what to push to origin\njj git push';
+
+    Future<_Rig> pump(WidgetTester tester, ValueChanged<FakeRemoteSync> configure) async {
+      useShellWindow(tester);
+      final rig = _Rig(configure: configure);
+      await tester.pumpWidget(rig.host());
+      await tester.pump();
+      return rig;
+    }
+
+    void none(FakeRemoteSync sync) => sync
+      ..fetchRemoteNames = <String>[]
+      ..pushRemoteNames = <String>[]
+      ..names = <String>[];
+
+    for (final (String name, ValueChanged<FakeRemoteSync> configure, _Heard fetch, _Heard push)
+        in <(String, ValueChanged<FakeRemoteSync>, _Heard, _Heard)>[
+          (
+            'jj refuses every read',
+            (sync) => sync.remotesError = _broken,
+            (enabled: false, reason: unreadable, tooltip: fetchTip),
+            (enabled: false, reason: unreadable, tooltip: pushTip),
+          ),
+          (
+            'the project has no remote',
+            none,
+            (enabled: false, reason: 'No remote', tooltip: fetchTip),
+            (enabled: false, reason: 'No remote', tooltip: pushTip),
+          ),
+          (
+            'the project has no Git backend',
+            (sync) => sync.remotesError = const ZanshinFfiException('jj.not_a_git_repo'),
+            (enabled: false, reason: 'No remote', tooltip: fetchTip),
+            (enabled: false, reason: 'No remote', tooltip: pushTip),
+          ),
+          (
+            'the project has remotes, none of them the default',
+            (sync) => sync
+              ..fetchRemoteNames = <String>[]
+              ..pushRemoteNames = <String>[]
+              ..names = <String>['fork', 'mirror'],
+            (enabled: false, reason: 'No default remote to fetch from', tooltip: fetchTip),
+            (enabled: true, reason: '', tooltip: pushTip),
+          ),
+          (
+            'jj refuses only the default fetch remotes',
+            (sync) => sync.fetchRemotesError = _broken,
+            (enabled: false, reason: unreadable, tooltip: fetchTip),
+            (enabled: true, reason: '', tooltip: pushOrigin),
+          ),
+          (
+            "jj refuses only the remotes' names, without a default",
+            (sync) => sync
+              ..fetchRemoteNames = <String>[]
+              ..pushRemoteNames = <String>[]
+              ..namesError = _broken,
+            (enabled: false, reason: unreadable, tooltip: fetchTip),
+            (enabled: false, reason: unreadable, tooltip: pushTip),
+          ),
+          (
+            "jj refuses only the remotes' names, with a default",
+            (sync) => sync.namesError = _broken,
+            (enabled: true, reason: '', tooltip: fetchOrigin),
+            (enabled: false, reason: unreadable, tooltip: pushOrigin),
+          ),
+        ]) {
+      testWidgets(name, (tester) async {
+        final _Rig rig = await pump(tester, configure);
+        expect(_heard(tester, 'sync-fetch'), fetch);
+        expect(_heard(tester, 'sync-push'), push);
+        rig.dispose();
+      });
+    }
+
+    testWidgets('before the first answer neither gives a reason, and no tooltip has a gap', (tester) async {
+      final gate = Completer<void>();
+      final _Rig rig = await pump(tester, (sync) => sync.fetchRemotesGate = gate);
+      expect(_heard(tester, 'sync-fetch'), (enabled: false, reason: '', tooltip: fetchTip));
+      expect(_heard(tester, 'sync-push'), (enabled: false, reason: '', tooltip: pushTip));
+
+      gate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(_heard(tester, 'sync-fetch'), (enabled: true, reason: '', tooltip: fetchOrigin));
+      expect(_heard(tester, 'sync-push'), (enabled: true, reason: '', tooltip: pushOrigin));
+      rig.dispose();
+    });
+
+    testWidgets('a refusal stays the reason until the read after it answers; then both name the remote', (
+      tester,
+    ) async {
+      final _Rig rig = await pump(tester, (sync) => sync.remotesError = _broken);
+      final source = ScriptedGraphSource()..respond = (_) => throw _broken;
+      rig.graph.init(source);
+      await tester.pump();
+      await tester.pump();
+      expect(rig.graph.error, _broken);
+
+      final gate = Completer<void>();
+      rig.sync
+        ..remotesError = null
+        ..fetchRemotesGate = gate;
+      source.respond = bookmarkLayout;
+      rig.graph.retry();
+      await tester.pump();
+      await tester.pump();
+      expect(rig.graph.error, isNull);
+      for (final id in <String>['sync-fetch', 'sync-push']) {
+        expect(_heard(tester, id).reason, unreadable, reason: '$id: the read is still out');
+      }
+
+      gate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(_heard(tester, 'sync-fetch'), (enabled: true, reason: '', tooltip: fetchOrigin));
+      expect(_heard(tester, 'sync-push'), (enabled: true, reason: '', tooltip: pushOrigin));
+      rig.dispose();
+    });
+
+    testWidgets('a stale working copy is the reason, also while jj refuses the remotes', (tester) async {
+      final _Rig rig = await pump(tester, (sync) => sync.remotesError = staleError('stale'));
+      rig.graph.init(ScriptedGraphSource()..respond = (_) => throw staleError('stale'));
+      await tester.pump();
+      await tester.pump();
+      for (final id in <String>['sync-fetch', 'sync-push']) {
+        expect(_heard(tester, id).reason, 'Working copy is stale', reason: id);
+      }
+      rig.dispose();
+    });
+  });
+}
+
+/// jj's refusal of every command while the config has a broken template.
+const _broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
+
+/// What VoiceOver gets of an island button: whether it is enabled, why not (its hint), and its tooltip.
+typedef _Heard = ({bool enabled, String reason, String tooltip});
+
+_Heard _heard(WidgetTester tester, String id) {
+  final SemanticsData data = tester.getSemantics(_id(id)).getSemanticsData();
+  return (enabled: data.flagsCollection.isEnabled == Tristate.isTrue, reason: data.hint, tooltip: data.tooltip);
 }
 
 GitPushResult _bare(PushRequest request) => pushResult(<String, List<PushRef>>{

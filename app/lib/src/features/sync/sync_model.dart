@@ -45,7 +45,8 @@ List<String> _bookmarkNames(List<RemoteRefChange> changes) => <String>[
 /// - **Enable rules:** Fetch while the default fetch remotes are not empty, Push while the repository has a remote;
 ///   both never while the working copy is stale ([GraphViewModel.stale]) or a fetch runs. The remotes are read again
 ///   when the graph's layout lands at a new operation, so a remote the CLI adds or removes shows without a reload, and
-///   when the graph loads again after a failure or a stale working copy.
+///   when the graph loads again after a failure or a stale working copy. [fetchMissing] and [pushMissing] say why there
+///   is no remote to use; a read jj refused is not a project without a remote.
 /// - **Poll** (read-only; 9.24): every [remotePollInterval] of the project's setting, and on [poll] (the app turned
 ///   active), each default fetch remote's `remoteChanges`. The [badge] counts the bookmark changes (tags excluded); a
 ///   failed tick is silent and leaves it; ticks never overlap; nothing polls and no badge shows while the working copy
@@ -99,12 +100,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   final _running = <NetworkOperation<Object?>>{};
 
   var _reloading = false;
-  var _fetchRemotes = const <String>[];
-  var _pushRemotes = const <String>[];
-  var _remoteNames = const <String>[];
 
-  /// Whether a read of the last [_loadRemotes] failed (its list reads empty).
-  var _remotesFailed = false;
+  /// jj's last answer about the default fetch remotes, the default push remotes and every remote, set at once; null
+  /// before the first answer. A read jj refused is null.
+  ({List<String>? fetch, List<String>? push, List<String>? names})? _remotes;
   var _fetching = false;
   var _pushing = false;
   double? _fetchProgress;
@@ -129,11 +128,27 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// Bumped by each fetch: a poll that began before it drops its result.
   var _fetches = 0;
 
-  /// The default fetch remotes, in remote-name order.
-  List<String> get fetchRemotes => _fetchRemotes;
+  /// The default fetch remotes, in remote-name order; empty while unread.
+  List<String> get fetchRemotes => _remotes?.fetch ?? const <String>[];
 
-  /// The default push remotes.
-  List<String> get pushRemotes => _pushRemotes;
+  /// The default push remotes; empty while unread.
+  List<String> get pushRemotes => _remotes?.push ?? const <String>[];
+
+  /// Why Fetch has no remote; null while it has one and before the first answer.
+  MissingRemote? get fetchMissing => switch (_remotes) {
+    null || (fetch: [_, ...], push: _, names: _) => null,
+    (fetch: _, push: _, names: []) => MissingRemote.none,
+    (fetch: [], push: _, names: [_, ...]) => MissingRemote.noDefault,
+    _ => MissingRemote.unreadable,
+  };
+
+  /// Why Push has no remote; null while it has one and before the first answer. It needs no default: its sheet offers
+  /// every remote.
+  MissingRemote? get pushMissing => switch (_remotes) {
+    null || (fetch: _, push: _, names: [_, ...]) => null,
+    (fetch: _, push: _, names: []) => MissingRemote.none,
+    _ => MissingRemote.unreadable,
+  };
 
   /// Whether the working copy is stale.
   bool get stale => _stale;
@@ -146,17 +161,17 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   /// Whether Fetch may run: also while the Push window is open, whose Push waits for it, but not while that push runs.
   @override
-  bool get canFetch => !_stale && !_fetching && !_pushing && !_sheetPushing && _fetchRemotes.isNotEmpty;
+  bool get canFetch => !_stale && !_fetching && !_pushing && !_sheetPushing && fetchRemotes.isNotEmpty;
 
   /// Whether Push may open its sheet, or bring the open one's window to the front.
   @override
-  bool get canPush => !_stale && !_fetching && !_pushing && !_sheetPushing && _remoteNames.isNotEmpty;
+  bool get canPush => !_stale && !_fetching && !_pushing && !_sheetPushing && hasRemote;
 
   /// Counts [openPush]'s requests while a sheet is open, so the window that shows it can tell a new request (bring it
   /// to the front) from any other change.
   int get pushRequests => _pushRequests;
 
-  /// Whether the repository has a remote at all.
+  /// Whether jj named a remote of the repository.
   bool get hasRemote => _remoteNames.isNotEmpty;
 
   /// Whether a [reload] runs.
@@ -177,9 +192,17 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   String? get _layoutOp => _graph.layout?.operationId;
 
-  /// Reads the remotes again (View › Reload, a Settings remote verb), and so does an open, idle Push sheet. A new
-  /// operation re-reads this model's remotes and only re-plans the sheet: the sheet's reload resets the remotes chosen
-  /// in it.
+  List<String> get _remoteNames => _remotes?.names ?? const <String>[];
+
+  /// Whether jj refused one of the last reads of the remotes (its list reads empty).
+  bool get _remotesFailed => switch (_remotes) {
+    null || (fetch: _?, push: _?, names: _?) => false,
+    _ => true,
+  };
+
+  /// Reads the remotes again (View › Reload, a Settings remote verb, a written default remote, a saved config file), and
+  /// so does an open, idle Push sheet. A new operation re-reads this model's remotes and only re-plans the sheet: the
+  /// sheet's reload resets the remotes chosen in it when the remotes or the default push remotes changed.
   @override
   Future<void> reloadRemotes() async {
     await _loadRemotes();
@@ -194,7 +217,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _reloading = true;
     _notify();
     final String? op = _layoutOp;
-    final (List<String> fetch, List<String> push, List<String> names) = (_fetchRemotes, _pushRemotes, _remoteNames);
+    final (List<String> fetch, List<String> push, List<String> names) = (fetchRemotes, pushRemotes, _remoteNames);
     var projectFailed = false;
     try {
       final Future<bool>? project = _refresh?.call();
@@ -215,7 +238,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     // Before the first layout there is no operation to compare with.
     final bool newOp = op != null && _layoutOp != op;
     final bool remotesChanged =
-        !listEquals(fetch, _fetchRemotes) || !listEquals(push, _pushRemotes) || !listEquals(names, _remoteNames);
+        !listEquals(fetch, fetchRemotes) || !listEquals(push, pushRemotes) || !listEquals(names, _remoteNames);
     _show(
       ShellToastEntry(
         tone: ZsToastTone.success,
@@ -293,9 +316,16 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _polling = true;
     final int fetches = _fetches;
     try {
-      final List<String> remotes = _fetchRemotes.isEmpty ? await _sync.fetchRemotes() : _fetchRemotes;
+      if (fetchRemotes.isEmpty) {
+        // jj may read them by now (a config file repaired outside the app), which enables Fetch and Push too.
+        await _loadRemotes();
+      }
+      final List<String>? remotes = _remotes?.fetch;
+      if (remotes == null) {
+        return;
+      }
       final found = <String, List<String>>{};
-      for (final remote in remotes) {
+      for (final String remote in remotes) {
         // Disposed while the remotes were read or the last remote answered: nobody would cancel this call.
         if (_disposed) {
           return;
@@ -480,21 +510,26 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   }
 
   Future<void> _loadRemotes() async {
-    _remotesFailed = false;
+    final List<String>? fetch;
     try {
-      _fetchRemotes = await _read('git fetch remotes', _sync.fetchRemotes);
-      _pushRemotes = await _read('git push remotes', _sync.pushRemotes);
-      _remoteNames = await _read('remotes', _sync.remoteNames);
+      fetch = await _read('git fetch remotes', _sync.fetchRemotes);
+      _remotes = (
+        fetch: fetch,
+        push: await _read('git push remotes', _sync.pushRemotes),
+        names: await _read('remotes', _sync.remoteNames),
+      );
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
-      // The project closed: the lists not read yet stay as they were.
+      // The project closed: the last answer stays.
       return;
     }
-    // A remote no longer fetched keeps no poll findings.
-    _changes = <String, List<String>>{
-      for (final MapEntry<String, List<String>> entry in _changes.entries)
-        if (_fetchRemotes.contains(entry.key)) entry.key: entry.value,
-    };
+    // A remote no longer fetched keeps no poll findings; a refused read does not say which those are.
+    if (fetch != null) {
+      _changes = <String, List<String>>{
+        for (final MapEntry<String, List<String>> entry in _changes.entries)
+          if (fetch.contains(entry.key)) entry.key: entry.value,
+      };
+    }
     _notify();
   }
 
@@ -520,14 +555,14 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     },
   );
 
-  /// [read]'s names; none when jj refuses (`jj.not_a_git_repo`). A closed handle's error passes through.
-  Future<List<String>> _read(String what, AsyncValueGetter<List<String>> read) async {
+  /// [read]'s names, null when jj refuses; a project without a Git backend (`jj.not_a_git_repo`) has none. A closed
+  /// handle's error passes through.
+  Future<List<String>?> _read(String what, AsyncValueGetter<List<String>> read) async {
     try {
       return await read();
     } on ZanshinFfiException catch (error) {
       _log.fine('reading the $what failed: ${error.code}');
-      _remotesFailed = true;
-      return const <String>[];
+      return error.code == 'jj.not_a_git_repo' ? const <String>[] : null;
     }
   }
 
@@ -732,6 +767,18 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       notifyListeners();
     }
   }
+}
+
+/// Why Fetch or Push has no remote to use.
+enum MissingRemote {
+  /// The project has no remote.
+  none,
+
+  /// The project has remotes, but none that jj fetches from by default.
+  noDefault,
+
+  /// jj refused to read the remotes.
+  unreadable,
 }
 
 /// The names of the refs [result] pushed and the remotes it pushed them to, each once, in the order of the result.
