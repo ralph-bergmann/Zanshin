@@ -315,6 +315,10 @@ void main() {
       expect(rig.sync.pushes, <String>['jj git push --remote origin --remote upstream']);
       expect(shown(tester), <String>['upstream', 'jj git push']);
       expect(find.textContaining(_broken.context!), findsOneWidget, reason: "jj's refusal stays");
+
+      await tester.tap(_id('push-submit'));
+      await settle(tester);
+      expect(rig.sync.log.last, 'jj git push', reason: 'the reload ran once: the next refused push plans nothing');
       rig.dispose();
     });
 
@@ -343,6 +347,76 @@ void main() {
       expect(find.textContaining(_broken.context!), findsOneWidget);
       rig.dispose();
     });
+
+    testWidgets(
+      'to a value jj refuses, while the window plans for a remote just chosen: it lists what Push sends there',
+      (
+        tester,
+      ) async {
+        final _Rig rig = await openTwo(tester);
+        final PushAnswer plans = rig.sync.pushAnswer;
+        // jj reads `git.push` only without `--remote`.
+        rig.sync.pushAnswer = (request) => switch (request.remotes) {
+          null => throw _broken,
+          final List<String> remotes when remotes.contains('upstream') => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('main')],
+            'upstream': <PushRef>[pushRef('main'), pushRef('only-upstream')],
+          }),
+          _ => plans(request),
+        };
+        final Completer<void> dryRuns = rig.sync.dryRunGate = Completer<void>();
+        await tester.tap(_id('push-remote-upstream'));
+        await tester.pump();
+        rig.sync.pushRemotesError = _broken;
+        unawaited(rig.model.pushSheet!.reloadRemotes());
+        rig.sync.dryRunGate = null;
+        dryRuns.complete();
+        await settle(tester);
+        expect(shown(tester), <String>['origin', 'upstream', 'jj git push --remote origin --remote upstream']);
+        expect(_id('push-row-bookmark-only-upstream'), findsOneWidget);
+        expect(_id('push-plan-error'), findsOneWidget, reason: "jj's refusal of `git.push` stays");
+        rig.dispose();
+      },
+    );
+
+    testWidgets('to a value jj refuses, while a fix-it lands: the window plans again after the fix-it', (tester) async {
+      final _Rig rig = await openTwo(tester);
+      await tester.tap(_id('push-remote-upstream'));
+      await settle(tester);
+      final PushAnswer plans = rig.sync.pushAnswer;
+      rig.sync.pushAnswer = (request) => rig.sync.log.contains('track docs@origin')
+          ? pushResult(<String, List<PushRef>>{
+              for (final String remote in request.remotes!) remote: <PushRef>[pushRef('main')],
+            })
+          : plans(request);
+      final Completer<void> track = rig.sync.trackGate = Completer<void>();
+      await tester.tap(_id('push-bring-bookmark-docs'));
+      await tester.pump();
+      rig.sync.pushRemotesError = _broken;
+      unawaited(rig.model.pushSheet!.reloadRemotes());
+      track.complete();
+      await settle(tester);
+      expect(_id('push-plan-error'), findsOneWidget);
+      expect(_id('push-bring-bookmark-docs'), findsNothing, reason: 'docs is tracked now');
+      rig.dispose();
+    });
+
+    // The worker answers the reads after the fix-it, so a reload asked for while one runs comes right after its failure.
+    for (final refused in <bool>[false, true]) {
+      testWidgets("a reload right after a fix-it failed keeps the fix-it's text (the reload refused: $refused)", (
+        tester,
+      ) async {
+        final _Rig rig = await openTwo(tester);
+        rig.sync.trackError = const ZanshinFfiException('jj.invalid_input', 'No such remote bookmark');
+        await tester.tap(_id('push-bring-bookmark-docs'));
+        await settle(tester);
+        rig.sync.pushRemotesError = refused ? _broken : null;
+        await rig.model.reloadRemotes();
+        await settle(tester);
+        expect(_id('push-row-bookmark-docs-fix-error'), findsOneWidget);
+        rig.dispose();
+      });
+    }
   });
 
   testWidgets('many long remote names stay inside the header', (tester) async {

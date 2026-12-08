@@ -263,7 +263,7 @@ class PushSheetModel extends ChangeNotifier {
   String? fixErrorOf(PushRowKey key) => _fixError?.key == key ? _fixError?.text : null;
 
   /// Reads the remotes and the config, then the plans. The chosen remotes stay while neither the remotes nor the
-  /// defaults changed, else they are the defaults.
+  /// defaults changed, else they are the defaults. When jj refuses a read, a sheet with remotes plans with those.
   Future<void> load() async {
     _reloadDue = false;
     final Object read = _reading = Object();
@@ -280,13 +280,17 @@ class PushSheetModel extends ChangeNotifier {
       config = await _sync.pushConfig();
     } on ZanshinFfiException catch (error) {
       _log.warning('reading the push remotes failed: ${error.code}');
-      if (_endsRead(read)) {
-        _planError = error;
-        // The last check is older than what jj refuses now.
-        _checked = null;
-        _phase = PushSheetPhase.ready;
-        _changed();
+      if (!_endsRead(read)) {
+        return;
       }
+      if (_remoteNames.isNotEmpty) {
+        // Re-plans were dropped for this load: the plans can be older than the chosen remotes or a fix-it.
+        await _replan(keepFixError: true, readError: error);
+        return;
+      }
+      _planError = error;
+      _phase = PushSheetPhase.ready;
+      _notify();
       return;
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
@@ -676,8 +680,8 @@ class PushSheetModel extends ChangeNotifier {
   ];
 
   /// Plans again. [keepFixError] keeps a failed fix-it's text: a [load] can plan right after the failure, before
-  /// anybody read it.
-  Future<void> _replan({bool keepFixError = false}) async {
+  /// anybody read it. [readError] is why jj refused that [load]'s read, shown unless jj refuses the plans too.
+  Future<void> _replan({bool keepFixError = false, ZanshinFfiException? readError}) async {
     final int serial = ++_planSerial;
     _phase = PushSheetPhase.loading;
     if (!keepFixError) {
@@ -699,7 +703,7 @@ class PushSheetModel extends ChangeNotifier {
     if (serial != _planSerial || _disposed) {
       return;
     }
-    _applyPlans(modes.plans, planError: modes.error, changePlan: changed.plan, changeError: changed.error);
+    _applyPlans(modes.plans, planError: modes.error ?? readError, changePlan: changed.plan, changeError: changed.error);
     _checked = null;
     _phase = PushSheetPhase.ready;
     _changed();

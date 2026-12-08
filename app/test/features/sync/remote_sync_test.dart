@@ -185,6 +185,18 @@ void main() {
     expect(await pushedTo(), <String>['mirror']);
   });
 
+  test('a reload that a git.push of a wrong type refuses still plans for the remote just chosen', () async {
+    final (String path, _, RemoteSync sync) = await repo(remotes: <String>['mirror', 'origin']);
+    final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: () async {});
+    addTearDown(model.dispose);
+    await model.load();
+    await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.push', '1', workspaceRoot: path);
+    model.toggleRemote('mirror');
+    await model.reloadRemotes();
+    expect((model.planError?.code, model.command), ('jj.config_error', 'jj git push --remote mirror --remote origin'));
+    expect(model.refOn((kind: PushRefKind.bookmark, name: 'main'), 'mirror'), isNotNull);
+  });
+
   test('a repository without a remote reads empty lists', () async {
     final (_, _, RemoteSync sync) = await repo(remotes: const <String>[]);
     expect(await reads(sync), <List<String>>[<String>[], <String>[], <String>[]]);

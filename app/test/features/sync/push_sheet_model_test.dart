@@ -239,7 +239,7 @@ void main() {
     }
   });
 
-  test('a reload jj refuses during a re-plan checks the command again before Push', () async {
+  test('a reload jj refuses during a re-plan leaves no older plan or check that Push could run with', () async {
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
     unawaited(model.replan());
     sync
@@ -248,7 +248,7 @@ void main() {
     await model.reloadRemotes();
     await pumpEventQueue();
     expect(model.planError?.code, 'jj.config_error');
-    expect((model.checkError, model.canPush), ('Invalid type or value', false));
+    expect((model.rows.length, model.canPush), (0, false));
   });
 
   test('a push that finds another default remote tracks nothing either', () async {
