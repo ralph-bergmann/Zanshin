@@ -262,8 +262,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// Whether a [reload] runs.
   bool get reloading => _reloading;
 
-  /// Whether the running [reload] has done its own reads and waits only for the remotes: [stopReload] stops it.
-  bool get waitsForRemotes => _reloading && !_reloadReading && (_check?.reload ?? false);
+  /// Whether the running [reload] waits for the remotes: its own reads are done, or they wait behind the check too.
+  /// [stopReload] stops it.
+  bool get waitsForRemotes => _reloading && (_check?.reload ?? false) && (!_reloadReading || _readsWaitForCheck);
 
   /// The bookmark changes the last checks found, per remote; empty while stale.
   Map<String, List<String>> get remoteChanges => _stale ? const <String, List<String>>{} : _changes;
@@ -278,6 +279,11 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   PushSheetModel? get pushSheet => _push;
 
   String? get _layoutOp => _graph.layout?.operationId;
+
+  /// Whether the project's reads wait for the check that runs: the open sheet's dry runs wait their turn behind it, and
+  /// the worker runs no read before a call that waits.
+  bool get _readsWaitForCheck =>
+      _check?.running != null && (_push?.phase == PushSheetPhase.loading || (_push?.checking ?? false));
 
   List<String> get _remoteNames => _remotes?.names ?? const <String>[];
 
@@ -797,7 +803,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
           tone: tone,
           message: TextSpan(text: text),
           maxLines: toastMostLines,
-          // The toast cuts a long line and what comes after its last line.
+          // The toast cuts what comes after its last line.
           tooltip: warned ? text : null,
           tooltipMono: true,
           onDismiss: dismiss,
@@ -909,7 +915,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   void _sheetChanged() {
     final pushing = _push?.phase == PushSheetPhase.pushing;
-    if (pushing != _sheetPushing) {
+    // While a Reload reads, the sheet's dry runs say whether it waits for the remotes.
+    if (pushing != _sheetPushing || _reloadReading) {
       _sheetPushing = pushing;
       _notify();
     }

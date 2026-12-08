@@ -167,6 +167,24 @@ void main() {
       await Future.wait(<Future<void>>[fetched, checked]);
       expect(answered, <String>['check', 'fetch']);
     },
+    'a read runs beside a check, but not once a dry run waits behind that check': (s) async {
+      await s.holdGit();
+      final NetworkOperation<Object?> check = s.sync.remoteChanges('origin');
+      await s.gitRuns();
+      expect(await s.sync.fetchRemotes(), <String>['origin']);
+
+      final answered = <String>[];
+      final calls = <Future<void>>[
+        s.sync.push(const PushRequest(dryRun: true)).result.then((_) => answered.add('dry run')),
+        s.sync.fetchRemotes().then((_) => answered.add('read')),
+      ];
+      await s.wait();
+      expect(answered, isEmpty, reason: 'the check still runs');
+      final Future<void> checked = expectLater(check.result, _refuses('jj.cancelled'));
+      await check.cancel();
+      await Future.wait(<Future<void>>[checked, ...calls]);
+      expect(answered, <String>['dry run', 'read']);
+    },
     for (final (String what, AsyncValueSetter<RemoteSync> call) in <(String, AsyncValueSetter<RemoteSync>)>[
       ('a dry run', (sync) => sync.push(const PushRequest(dryRun: true)).result),
       ('a track', (sync) => sync.track(<String>['main@origin'])),

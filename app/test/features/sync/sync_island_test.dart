@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
+import 'package:zanshin/src/features/sync/push_sheet_model.dart' show PushSheetPhase;
+import 'package:zanshin/src/features/sync/remote_sync.dart' show PushMode;
 import 'package:zanshin/src/features/sync/sync_island.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -56,6 +58,7 @@ class _Rig {
   final leaving = ValueNotifier<int>(0);
   late final ProjectRefresh? _refresh;
   late final SyncModel model;
+  var _closed = false;
 
   Object? get badge => button('sync-fetch').badge;
 
@@ -97,6 +100,18 @@ class _Rig {
     expect(said, isEmpty);
   }
 
+  /// The project closes: its objects go, its messages stay.
+  Future<void> closeProject() async {
+    if (_closed) {
+      return;
+    }
+    _closed = true;
+    await tester.pumpWidget(const SizedBox());
+    toasts.leave();
+    model.dispose();
+    graph.dispose();
+  }
+
   Future<void> _start() async {
     model = SyncModel(
       sync: sync,
@@ -121,9 +136,7 @@ class _Rig {
   }
 
   Future<void> _dispose() async {
-    await tester.pumpWidget(const SizedBox());
-    model.dispose();
-    graph.dispose();
+    await closeProject();
     toasts.dispose();
     poll.dispose();
     sessionChanged.dispose();
@@ -181,6 +194,20 @@ void main() {
           'The graph is at a new operation · 4 bookmarks changed on origin · 2 tags changed on upstream',
         ),
       ]);
+    });
+
+    _islandTest('a message wider than the toast shows whole, on several lines', (tester, rig) async {
+      final remotes = <String>[for (var i = 0; i < 6; i++) 'a-remote-with-a-long-name-$i'];
+      rig.sync
+        ..fetchRemoteNames = remotes
+        ..names = remotes;
+      for (final remote in remotes) {
+        rig.sync.changes[remote] = _changes(bookmarks: 4, tags: 2);
+      }
+      await rig.click('graph.reload');
+      expect(rig.said.single.$2, endsWith('4 bookmarks and 2 tags changed on ${remotes.last}'));
+      expect(toastParagraph(tester).size.width, lessThan(720));
+      expectToastLinesPainted(tester);
     });
 
     _islandTest('the local result is the one the reads found, not what came while the check waited', (
@@ -281,7 +308,7 @@ void main() {
         'Invalid type or value for remotes.origin.fetch-bookmarks\nCaused by: expected a string\nCheck the config file.',
       ),
       (
-        'a single line, which the toast may cut',
+        'a single line',
         gitRefusal("fatal: unable to access 'https://example.com/a.git/': Could not resolve host: example.com\n"),
         "fatal: unable to access 'https://example.com/a.git/': Could not resolve host: example.com",
       ),
@@ -342,6 +369,21 @@ void main() {
       expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.warn, 'Reload could not read the remotes')]);
     });
 
+    for (final (String what, ValueSetter<FakeRemoteSync> refuse) in <(String, ValueSetter<FakeRemoteSync>)>[
+      ('default push remotes', (sync) => sync.pushRemotesError = const ZanshinFfiException('jj.config_error', 'bad')),
+      ('remote names', (sync) => sync.namesError = const ZanshinFfiException('jj.config_error', 'bad')),
+    ]) {
+      _islandTest('unreadable $what: the fetch remotes are asked all the same', (tester, rig) async {
+        refuse(rig.sync);
+        rig.sync.changes['origin'] = _changes(bookmarks: 4);
+        await rig.click('graph.reload');
+        expect(rig.said, <(ZsToastTone, String)>[
+          (ZsToastTone.warn, 'Reload could not read the remotes · 4 bookmarks changed on origin'),
+        ]);
+        expect(rig.badge, 4);
+      });
+    }
+
     _islandTest('a stale working copy: none is asked; once Reload finds it repaired, they are', (tester, rig) async {
       rig.source
         ..respond = ((_) => throw staleError('stale'))
@@ -357,12 +399,15 @@ void main() {
       expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.warn, 'Reload could not read the remotes')]);
 
       await rig.clear();
-      rig.source.respond = bookmarkLayout;
+      rig.source.hold = true;
       rig.sync
         ..fetchRemotesError = null
         ..pushRemotesError = null
         ..changes['origin'] = _changes(bookmarks: 4);
       await rig.click('graph.reload');
+      expect(rig.sync.log, isEmpty, reason: 'only the graph tells that it was repaired');
+      rig.source.held.single.complete(GraphLoad(bookmarkLayout(rig.source.requests.last)));
+      await rig.settle();
       expect(rig.said.single.$2, endsWith('4 bookmarks changed on origin'));
       expect(rig.badge, 4);
     });
@@ -531,6 +576,88 @@ void main() {
         (ZsToastTone.success, 'The remotes changed · Stopped checking the remotes'),
       ]);
       expect(rig.model.pushSheet!.remoteNames, <String>['origin', 'fork']);
+    });
+
+    _islandTest('with the Push window open and the graph at a new operation Reload can be stopped too', poll: _five, (
+      tester,
+      rig,
+    ) async {
+      rig.model.openPush();
+      await rig.settle();
+      rig.source.hold = true;
+      rig.sync
+        ..changesGate = Completer<void>()
+        ..fetchRemotesGate = Completer<void>();
+      unawaited(rig.model.poll());
+      await rig.click('graph.reload');
+      expect(rig.heard('graph.reload').$1, 'Reload');
+      // The graph lands before Reload's other reads are done; the window plans again, behind the check.
+      rig.source.held.single.complete(GraphLoad(bookmarkLayout(rig.source.requests.last, op: 'op2')));
+      await rig.settle();
+      expect(rig.model.pushSheet!.phase, PushSheetPhase.loading);
+      expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
+      rig.sync.fetchRemotesGate!.complete();
+      await rig.settle();
+      expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
+
+      await rig.click('graph.reload');
+      expect(rig.said, <(ZsToastTone, String)>[
+        (ZsToastTone.success, 'The graph is at a new operation · Stopped checking the remotes'),
+      ]);
+      expect(rig.model.pushSheet!.phase, PushSheetPhase.ready);
+    });
+
+    for (final opened in <bool>[false, true]) {
+      _islandTest(
+        'Reload can be stopped too while a dry run of the Push window waits behind the check in the background; '
+        'the window opened before the check: $opened',
+        poll: _five,
+        (tester, rig) async {
+          rig.sync.pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('main')],
+          });
+          if (opened) {
+            rig.model.openPush();
+            await rig.settle();
+            expect(rig.model.pushSheet!.canPush, isTrue);
+          }
+          rig.sync
+            ..log.clear()
+            ..changesGate = Completer<void>();
+          unawaited(rig.model.poll());
+          await rig.settle();
+          if (opened) {
+            rig.model.pushSheet!.setMode(PushMode.all);
+            expect(rig.model.pushSheet!.checking, isTrue);
+          } else {
+            rig.model.openPush();
+          }
+          await rig.settle();
+          await rig.click('graph.reload');
+          expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
+          await rig.click('graph.reload');
+          expect(rig.sync.log, contains('cancel changes origin'));
+          expect(rig.button('graph.reload').busy, isFalse);
+          expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, 'Stopped checking the remotes')]);
+        },
+      );
+    }
+
+    _islandTest("a second press during Reload's own reads stops nothing", (tester, rig) async {
+      final (String, String) idle = rig.heard('graph.reload');
+      rig.source.hold = true;
+      rig.sync.changesGate = Completer<void>();
+      await rig.click('graph.reload');
+      expect((rig.button('graph.reload').busy, rig.heard('graph.reload')), (true, idle));
+      await rig.click('graph.reload');
+      expect(rig.sync.log, <String>['changes origin']);
+
+      rig.source.held.single.complete(GraphLoad(bookmarkLayout(rig.source.requests.last)));
+      await rig.settle();
+      expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
+      rig.sync.changesGate!.complete();
+      await rig.settle();
+      expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, 'Up to date')]);
     });
 
     _islandTest('⌘R while Reload waits for the remotes neither stops nor asks again', (tester, rig) async {
@@ -754,6 +881,25 @@ void main() {
       },
     );
 
+    _islandTest('asks no further remote once the working copy is stale', poll: _five, configure: _twoRemotes, (
+      tester,
+      rig,
+    ) async {
+      rig.sync
+        ..log.clear()
+        ..changesGate = Completer<void>();
+      unawaited(rig.model.poll());
+      await rig.settle();
+      rig.source
+        ..respond = ((_) => throw staleError('stale'))
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      await rig.settle();
+      expect(rig.model.stale, isTrue);
+      rig.sync.changesGate!.complete();
+      await rig.settle();
+      expect(rig.sync.log, <String>['changes origin']);
+    });
+
     _islandTest(
       'turned Off between two answers, then joined by Reload: the badge counts what the toast says',
       poll: _five,
@@ -775,6 +921,26 @@ void main() {
     );
   });
 
+  _islandTest('a Reload after the project stayed open joins no check that leaving cancelled', poll: _five, (
+    tester,
+    rig,
+  ) async {
+    final held = Completer<void>();
+    rig.sync
+      ..log.clear()
+      ..cancelTooLate = true
+      ..changesGate = held;
+    unawaited(rig.model.poll());
+    await rig.settle();
+    rig.leaving.value++;
+    rig.sync.changes['origin'] = _changes(bookmarks: 4);
+    await rig.click('graph.reload');
+    held.complete();
+    await rig.settle();
+    expect(rig.sync.log, <String>['changes origin', 'cancel changes origin', 'changes origin']);
+    expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, '4 bookmarks changed on origin')]);
+  });
+
   for (final stays in <bool>[true, false]) {
     // The read that waits behind the switch; null before it.
     Completer<bool>? turn;
@@ -792,12 +958,17 @@ void main() {
         expect(rig.button('graph.reload').busy, isFalse);
         expect(rig.said, isEmpty);
         if (!stays) {
-          rig.toasts.leave();
-          return;
+          await rig.closeProject();
         }
         switching.complete(true);
         await rig.settle();
-        expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, 'Stopped checking the remotes')]);
+        expect(
+          <String>[for (final (_, String text) in rig.said) text],
+          <String>[
+            if (stays) 'Stopped checking the remotes',
+          ],
+        );
+        expect(rig.toasts.messages, hasLength(stays ? 1 : 0));
       },
     );
   }
