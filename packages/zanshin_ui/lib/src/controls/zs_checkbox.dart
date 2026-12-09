@@ -23,7 +23,8 @@ import 'zs_tooltip.dart';
 /// it draws in on `--dur-toggle` / `--ease-glide` toward on or mixed and morphs between them by moving its points;
 /// unchecking clears it at once while the fill fades on `--dur-hover`. Under reduce motion it is simply there.
 ///
-/// [value] null is mixed (only with [tristate]); a click on a mixed box selects all. A Tab stop; Space and ↩ toggle.
+/// [value] null is mixed (only with [tristate]); a click on a mixed box selects all. A Tab stop; Space toggles, ↩ goes
+/// to the default button of the sheet or dialog around it.
 /// VoiceOver: a checkbox, "mixed" when partial, named [label], which is also its tooltip unless [tooltip] is false. A [presentational] box
 /// takes no pointer and no focus and is hidden from VoiceOver: the button around it owns the role.
 // WHY: Flutter needs a State as the vsync of ToggleableStateMixin's animation controllers, which draw the mark.
@@ -204,6 +205,7 @@ class _ZsCheckboxState extends State<ZsCheckbox> with TickerProviderStateMixin, 
       onActivate: () => widget.onChanged?.call(checked == null || !checked),
       enabled: widget.onChanged != null,
       disabledReason: widget.disabledReason,
+      activateOnReturn: false,
       selected: _marked,
       semantics: SemanticsProperties(
         checked: checked ?? false,

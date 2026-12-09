@@ -5,7 +5,8 @@ part of 'zs_button.dart';
 /// A button that opens a menu (DS components/actions/MenuButton.{d.ts,jsx,prompt.md}; actions.css): [ZsButton]'s look —
 /// [variant], [size], [icon], [disabledReason] — with a trailing `chevron-down` at 12, opacity .75, 5 after the label
 /// and 8 before the right edge. Click, Space and ↩ open a [ZsMenuAnchor] of [entries] 4 below the button's left edge;
-/// the menu's keys, activation and focus return are the anchor's.
+/// the menu's keys, activation and focus return are the anchor's. Inside a sheet or dialog with a default button ↩
+/// runs that default.
 ///
 /// [iconOnly] (Story 10.33, a diff header's options) shows the [icon] at 14 and the chevron 2 apart, no text, 26 high
 /// with padding 0 5 0 6; [label] is its name and tooltip; [active] puts the glyph in `--accent` (a value off its

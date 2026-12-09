@@ -34,6 +34,31 @@ void main() {
     expect(changes, <bool>[false]);
   });
 
+  testWidgets('focused, every kind takes Space and leaves ↩ to the default button', (tester) async {
+    final calls = <String>[];
+    await tester.pumpWidget(
+      _host(
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ZsChip(label: 'Aa', onChanged: (on) => calls.add('toggle $on')),
+            ZsChip(label: '~', kind: ZsChipKind.not, onChanged: (on) => calls.add('not $on')),
+            ZsChip(label: 'Add rule', kind: ZsChipKind.add, onPressed: () => calls.add('add')),
+          ],
+        ),
+      ),
+    );
+    for (final label in <String>['Aa', '~', 'Add rule']) {
+      Focus.of(tester.element(find.text(label))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+      calls.add('↩ $label');
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    }
+    expect(calls, <String>['↩ Aa', 'toggle true', '↩ ~', 'not true', '↩ Add rule', 'add']);
+  });
+
   testWidgets('a not chip that is on is red: --rem-bg with --rem, the label --text on hover', (tester) async {
     await tester.pumpWidget(_host(ZsChip(label: '~', kind: ZsChipKind.not, on: true, onChanged: (_) {})));
     expect(find.byType(ZsChip), paints..something(rrectOf(color: c.remBg)));

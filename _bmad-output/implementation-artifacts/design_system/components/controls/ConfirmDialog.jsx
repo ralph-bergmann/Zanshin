@@ -4,13 +4,14 @@ import { Button } from "../actions/Button.jsx";
 import { useSheetFocus } from "../surfaces/Dialog.jsx";
 
 // ConfirmDialog — only for what jj undo can't take back. Everything else acts and offers Undo; pushing has its own sheet (PushDialog).
-// tone destructive: the filled red button is the dialog's one primary; focus starts on Cancel, ↩ = the focused button, ⌘↩ confirms.
-// tone warn / default: the gold primary, focused, ↩ confirms. Esc and Cancel cancel — a click on the scrim does nothing; Tab stays inside; focus returns.
+// ↩ runs the default button wherever the focus is; Space presses the focused button.
+// tone destructive: the filled red button is the dialog's one primary; Cancel is the default and focused, ⌘↩ confirms.
+// tone warn / default: the gold primary is the default and focused, ↩ confirms. Esc and Cancel cancel — a click on the scrim does nothing; Tab stays inside; focus returns.
 // The 18px modal sheet (--dur-dialog in, glide; --dur-exit-lg out).
 // choices: one decision with commands that differ (Story 10.44's delete sheet) — a radio group of rows, each its label (+ "default"),
 // its commands (mono, one per line) and a note; a danger row in --rem. The choice's commands replace the one-command well.
 // secondaryLabel: a third choice between Cancel and the confirm button (quiet, like Cancel); the "⌘↩ confirms" hint gives way to it.
-// confirmLabel null: no confirm button — the choices are Cancel and the secondary one, focus starts on Cancel, ↩ presses the focused button.
+// confirmLabel null: no confirm button — the choices are Cancel and the secondary one, Cancel is the default and focused.
 export function ConfirmDialog({ title, children, cmd, choices, value, defaultValue, onChoose, choicesLabel = "Choices", confirmLabel = "Confirm", secondaryLabel, cancelLabel = "Cancel", tone = "destructive", onConfirm, onSecondary, onCancel, busy = false, closing = false, scrim = true, width = 420 }) {
   const box = React.useRef(null);
   const id = React.useId();
@@ -20,9 +21,16 @@ export function ConfirmDialog({ title, children, cmd, choices, value, defaultVal
   const chosen = value !== undefined ? value : own;
   const choose = (v) => { setOwn(v); onChoose && onChoose(v); };
   useSheetFocus(box, destructive || !confirms ? '[data-k="cancel"]' : '[data-k="ok"]');
+  // ↩ runs the default button wherever the focus is (macOS): preventDefault keeps a focused native button from taking it.
+  // Space stays with the focused button. ⌘↩ / ⌃↩ confirm a destructive dialog. While busy ↩ does nothing.
   const onKey = (e) => {
     if (e.key === "Escape") { e.preventDefault(); onCancel && onCancel(); }
-    else if (confirms && e.key === "Enter" && (destructive ? e.metaKey || e.ctrlKey : true)) { e.preventDefault(); onConfirm && onConfirm(); }
+    else if (e.key === "Enter" && !e.altKey) {
+      e.preventDefault();
+      if (busy) return;
+      const run = e.metaKey || e.ctrlKey ? (destructive && confirms ? onConfirm : null) : (destructive || !confirms ? onCancel : onConfirm);
+      run && run();
+    }
   };
   const sheet = (
     <div ref={box} role="alertdialog" aria-modal="true" aria-labelledby={id + "t"} aria-describedby={id + "d"} className={"zs-alert is-" + tone}

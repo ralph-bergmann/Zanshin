@@ -10,7 +10,8 @@ part of 'zs_button.dart';
 /// divider inset 7 top and bottom (`--fl-border`; the primary's gold at 45 %). Each part is its own control — Tab stop,
 /// hover, pressed, focus ring inside, disabled — and paints its half's step: quiet `--fl-on` / `--fl-press`, primary
 /// gold at 16 % / 28 %. The chevron (`chevron-down` 12; gold on the primary) opens a [ZsMenuAnchor] of [entries] on a
-/// click, Space or ↩, placed by the anchor's rules.
+/// click, Space or ↩, placed by the anchor's rules. Inside a sheet or dialog with a default button ↩ runs that default
+/// on either part.
 ///
 /// [onPressed] null or a [disabledReason] disables the label; a [menuDisabledReason] disables the chevron. [tooltip]
 /// (with the jj [cmd]) is the label's tooltip. VoiceOver: the label is a button named [label], the chevron a button

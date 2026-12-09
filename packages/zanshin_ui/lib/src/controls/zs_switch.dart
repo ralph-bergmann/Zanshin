@@ -29,7 +29,8 @@ _SwitchLook _lerpSwitch(_SwitchLook a, _SwitchLook b, double t) => (
 /// every colour fades on `--dur-hover`, never on the toggle duration. In an inactive window the on-state is the
 /// neutral accent of the tokens.
 ///
-/// A Tab stop; Space and ↩ toggle, as macOS. VoiceOver: a switch (toggled) named [label].
+/// A Tab stop; Space toggles, ↩ goes to the default button of the sheet or dialog around it. VoiceOver: a switch
+/// (toggled) named [label].
 // WHY: Flutter needs a State as the vsync of ToggleableStateMixin's animation controllers, which slide the knob.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsSwitch extends StatefulWidget implements ZsControl {
@@ -132,6 +133,7 @@ class _ZsSwitchState extends State<ZsSwitch> with TickerProviderStateMixin, Togg
     onActivate: () => widget.onChanged?.call(!widget.value),
     enabled: widget.onChanged != null,
     disabledReason: widget.disabledReason,
+    activateOnReturn: false,
     selected: widget.value,
     semantics: SemanticsProperties(toggled: widget.value, label: widget.label),
     ring: ZsRingPlacement.outside,

@@ -172,6 +172,19 @@ void main() {
     );
   });
 
+  testWidgets('focused outside a default-button scope: ↩ and Space press it', (tester) async {
+    var presses = 0;
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpWidget(zsHost(ZsButton(label: 'Push', focusNode: node, onPressed: () => presses++), icons: true));
+    node.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(presses, 3);
+  });
+
   testWidgets('a focused button disabled keeps its focus and ring and takes no key', (tester) async {
     var presses = 0;
     final node = FocusNode();

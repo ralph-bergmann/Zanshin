@@ -7,6 +7,7 @@ import '../design/zs_appearance.dart';
 import '../design/zs_colors.dart';
 import '../design/zs_motion.dart';
 import 'zs_control.dart';
+import 'zs_default_button_scope.dart';
 import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
 
@@ -27,7 +28,8 @@ _RadioLook _lerpRadio(_RadioLook a, _RadioLook b, double t) => (
 /// pointer over the circle in every highlight mode; the row's hover lifts only an unchosen radio.
 ///
 /// `RawRadio` gives the group's keys (arrows move, wrap and skip disabled options; Tab reaches the chosen one) and the
-/// radio semantics (checked, in a mutually exclusive group); `ZsRadioGroup` puts the label beside it. A radio disabled
+/// radio semantics (checked, in a mutually exclusive group); `ZsRadioGroup` puts the label beside it. Space chooses the
+/// focused radio; ↩ chooses nothing and goes to the default button of the sheet or dialog around it. A radio disabled
 /// while it has the focus keeps it and its ring, and takes no key, click or activation.
 // WHY: Flutter needs a State for the radio's FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
@@ -165,6 +167,7 @@ class _RadioBody<T> extends StatelessWidget {
     // A radio disabled while it has the focus keeps it (`RawRadio` drops the focus once it may not take it) and takes
     // no key, click or VoiceOver press; it reads disabled. Once the focus leaves it rebuilds and is no Tab stop.
     final bool held = !widget.enabled && (focus.hasFocus || controller._keptFocus);
+    final bool inScope = ZsDefaultButtonScope.encloses(context);
     final Widget raw = RawRadio<T>(
       value: widget.value,
       mouseCursor: const WidgetStatePropertyAll<MouseCursor>(SystemMouseCursors.basic),
@@ -185,9 +188,9 @@ class _RadioBody<T> extends StatelessWidget {
         canRequestFocus: false,
         skipTraversal: true,
         includeSemantics: false,
-        // Before the app's shortcuts turn ↩ or Space into RawRadio's activation.
-        onKeyEvent: (node, event) =>
-            held && _activationKeys.contains(event.logicalKey) ? KeyEventResult.handled : KeyEventResult.ignored,
+        // Before the app's shortcuts turn ↩ or Space into RawRadio's activation: ↩ never chooses, and goes on to the
+        // default button of a sheet around; a held radio takes Space too.
+        onKeyEvent: (node, event) => _radioKey(event.logicalKey, held: held, inScope: inScope),
         child: IgnorePointer(
           ignoring: held,
           child: MouseRegion(
@@ -248,11 +251,14 @@ class _RadioFace<T> extends StatelessWidget {
   }
 }
 
-final _activationKeys = <LogicalKeyboardKey>{
-  LogicalKeyboardKey.enter,
-  LogicalKeyboardKey.numpadEnter,
-  LogicalKeyboardKey.space,
-};
+/// What the radio's wrapper does with [key]: ↩ is left to a default-button scope around ([inScope]) and taken without
+/// effect outside one; Space is taken without effect while [held], else left to RawRadio's activation.
+KeyEventResult _radioKey(LogicalKeyboardKey key, {required bool held, required bool inScope}) {
+  if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+    return inScope ? KeyEventResult.ignored : KeyEventResult.handled;
+  }
+  return held && key == LogicalKeyboardKey.space ? KeyEventResult.handled : KeyEventResult.ignored;
+}
 
 _RadioLook _radioLook(ZsColors c, {required bool on, required bool hover, required bool press}) {
   const clear = Color(0x00000000);

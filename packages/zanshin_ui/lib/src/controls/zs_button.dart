@@ -37,9 +37,10 @@ part 'zs_split_button.dart';
 /// stays in an inactive window.
 ///
 /// [iconOnly] makes it square with [label] as its name and tooltip. [busy] puts a spinner in the icon slot while the
-/// label and width hold, ignores presses and shows the `progress` cursor. A Tab stop; Space / ↩ press it, the press
-/// showing while held. VoiceOver: a button with [semanticLabel], else [label]; busy reads "busy"; disabled with a reason
-/// reads the reason.
+/// label and width hold, ignores presses and shows the `progress` cursor. A Tab stop; Space presses it, the press
+/// showing while held; ↩ presses it too, except inside a sheet or dialog with a default button (a
+/// `ZsDefaultButtonScope`), where ↩ runs that default. VoiceOver: a button with [semanticLabel], else [label]; busy
+/// reads "busy"; disabled with a reason reads the reason.
 class ZsButton extends StatelessWidget implements ZsControl {
   /// A button labelled [label].
   const ZsButton({

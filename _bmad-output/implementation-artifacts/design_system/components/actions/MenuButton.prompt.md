@@ -16,4 +16,4 @@ A Button that opens a Menu: the label, then a chevron. Use it where one button o
   ~~~jsx
   <MenuButton iconOnly icon="view-options" variant="ghost" active label="Diff options — Ignore all whitespace, 3 context lines" items={DIFF_OPTIONS} />
   ~~~
-- Keyboard · VoiceOver · Reduce motion: a Tab stop; Space / ↩ / click open the menu with its first row highlighted; then the Menu's keys; Esc or a pick returns focus to the button · a button with its label, `aria-haspopup="menu"`, expanded while open · the menu's entrance and exit as Menu.
+- Keyboard · VoiceOver · Reduce motion: a Tab stop; Space / ↩ / click open the menu with its first row highlighted (inside a sheet or dialog with a default button ↩ runs that default); then the Menu's keys; Esc or a pick returns focus to the button · a button with its label, `aria-haspopup="menu"`, expanded while open · the menu's entrance and exit as Menu.

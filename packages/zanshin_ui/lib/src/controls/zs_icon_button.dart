@@ -25,9 +25,9 @@ import 'zs_tooltip.dart';
 /// `--border-strong` edge (DS tokens/contrast.css:25).
 ///
 /// [label] is its name and its tooltip (right of the rail button, below otherwise); a [badge] sits on the top-right
-/// corner and joins the name ("Fetch, 3"). A Tab stop (the rail's ring inside); Space / ↩. Without [tooltip] it shows
-/// no tooltip — the rail's hover preview takes its place (DS ui_kits/desktop/chrome.jsx:152) — and [label] stays
-/// its name.
+/// corner and joins the name ("Fetch, 3"). A Tab stop (the rail's ring inside); Space / ↩ (inside a sheet or dialog
+/// with a default button ↩ runs that default). Without [tooltip] it shows no tooltip — the rail's hover preview takes
+/// its place (DS ui_kits/desktop/chrome.jsx:152) — and [label] stays its name.
 class ZsIconButton extends StatelessWidget implements ZsControl {
   /// An icon button showing [icon], named [label].
   const ZsIconButton({

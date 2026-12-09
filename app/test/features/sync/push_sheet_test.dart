@@ -34,6 +34,7 @@ import '../../helpers/jj_marker.dart';
 import '../../helpers/push_answers.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 
 /// Story 11.8's island and sheet in a floating shell over a fake port.
 class _Rig {
@@ -747,6 +748,11 @@ void main() {
       isTrue,
       reason: 'a sent row stays ticked in the done state (DS PushDialog.jsx:158)',
     );
+    // Done is the default after the push: ↩ runs it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(rig.model.pushSheet, isNull);
     rig.dispose();
   });
 
@@ -1983,6 +1989,51 @@ void main() {
       await settle(tester);
       expect(rig.sync.pushes, <String>['jj git push --bookmark main --bookmark fresh']);
       rig.dispose();
+    });
+
+    testWidgets('↩ on a row checkbox reached with Tab pushes and leaves the checkbox as it is', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer());
+      await tabTo(tester, 'push-row-bookmark-fresh-check');
+      expect(box(tester, 'push-row-bookmark-fresh-check').value, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      // The push replaces the rows; that it went as the bare push, without `--bookmark fresh`, shows ↩ left the
+      // checkbox unticked.
+      expect(rig.sync.pushes, <String>['jj git push']);
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('↩ with the focus on Cancel pushes', (tester) async {
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer());
+      await tabTo(tester, 'push-cancel');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(rig.sync.pushes, <String>['jj git push']);
+      rig.dispose();
+    });
+
+    testWidgets('↩ on a row checkbox while the check runs pushes nothing and leaves the checkbox as it is', (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer());
+      rig.sync.dryRunGate = Completer<void>();
+      await tester.tap(_id('push-row-bookmark-fresh-check'));
+      await tester.pump();
+      await tabTo(tester, 'push-row-bookmark-main-check');
+      expect(box(tester, 'push-row-bookmark-main-check').value, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(box(tester, 'push-row-bookmark-main-check').value, isTrue, reason: '↩ is not the checkbox\'s');
+      expect(rig.sync.pushes, isEmpty, reason: 'Push is off while the check runs');
+      rig.sync.dryRunGate!.complete();
+      rig.sync.dryRunGate = null;
+      await settle(tester);
+      expect(rig.sync.pushes, isEmpty);
+      rig.dispose();
+      semantics.dispose();
     });
 
     testWidgets('Esc closes the sheet from the name field', (tester) async {

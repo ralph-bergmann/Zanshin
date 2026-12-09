@@ -9,6 +9,7 @@ import '../design/zs_appearance.dart';
 import '../design/zs_metrics.dart';
 import '../materials/zs_fade.dart';
 import '../zs_strings.dart';
+import 'zs_default_button_scope.dart';
 import 'zs_focus_ring.dart';
 import 'zs_tooltip.dart';
 
@@ -23,8 +24,8 @@ typedef ZsControlStatusBuilder = Widget Function(BuildContext context, ZsControl
 /// - hovered while the pointer is over the control, dropped in an inactive window and while busy — from the core's own
 ///   `MouseRegion`: the detector's hover highlight is off in Flutter's touch highlight mode, which
 ///   [zsRingFollowsInput] sets on every press to hide focus rings;
-/// - pressed from the pointer's down to its up or cancel, and from ↩ / Space down to up — set at once (the press is
-///   instant, DS components/base.css:43);
+/// - pressed from the pointer's down to its up or cancel, and from Space (or ↩, where the control takes it) down to
+///   up — set at once (the press is instant, DS components/base.css:43);
 /// - focused only when focus is visible. macOS's highlight mode is always "traditional", so the core never takes
 ///   focus on a pointer press, and focus that arrives comes from the keyboard (`:focus-visible`, RC §4);
 /// - disabled, selected and error from the widget, set when they change.
@@ -39,6 +40,10 @@ typedef ZsControlStatusBuilder = Widget Function(BuildContext context, ZsControl
 /// **Disabled and focus:** a control disabled while it has the keyboard focus keeps the focus and its ring, so Tab
 /// moves on from it, but takes no key and no activation; enabled again it acts at once. A disabled control without the
 /// focus takes none: Tab skips it.
+///
+/// **Keys:** Space activates the focused control. ↩ activates it too, unless [activateOnReturn] is false or a
+/// `ZsDefaultButtonScope` lies around it: then ↩ passes on to the sheet's or dialog's default button, as macOS does.
+/// ⌘, ⌃ or ⌥ with either key passes on as well.
 ///
 /// **Busy:** activation is ignored, the cursor is `progress` and the semantics value reads "busy" (Claude's proposal,
 /// Story 11.11: the DS's `aria-busy`).
@@ -64,6 +69,7 @@ class ZsControlCore extends StatefulWidget {
     this.shortcuts,
     this.actions,
     this.activateOnKeys = true,
+    this.activateOnReturn = true,
     this.activateOnTap = true,
     this.cursor = SystemMouseCursors.basic,
     this.ring,
@@ -81,7 +87,8 @@ class ZsControlCore extends StatefulWidget {
   /// The control's role, label, value and flags; the core adds enabled, the reason, the tooltip and the tap.
   final SemanticsProperties semantics;
 
-  /// Runs on a click, on ↩ / Space and on VoiceOver's press; null for a control nothing activates.
+  /// Runs on a click, on Space (and ↩ where the control takes it) and on VoiceOver's press; null for a control nothing
+  /// activates.
   final VoidCallback? onActivate;
 
   /// Whether the control takes input at all.
@@ -105,14 +112,18 @@ class ZsControlCore extends StatefulWidget {
   /// The caller's states controller; the core keeps its own when null.
   final WidgetStatesController? statesController;
 
-  /// Shortcuts besides ↩ and Space.
+  /// Shortcuts besides Space and ↩ (inside a sheet or dialog with a default button ↩ runs that default).
   final Map<ShortcutActivator, Intent>? shortcuts;
 
   /// Actions for [shortcuts].
   final Map<Type, Action<Intent>>? actions;
 
-  /// Whether ↩ and Space activate (and show the press while held).
+  /// Whether Space and ↩ activate (and show the press while held).
   final bool activateOnKeys;
+
+  /// Whether ↩ activates outside a `ZsDefaultButtonScope`; false for a toggle (checkbox, switch, chip), which takes
+  /// Space only. Inside a scope no control takes ↩.
+  final bool activateOnReturn;
 
   /// Whether a click activates; false for a control that acts on the press itself (the select).
   final bool activateOnTap;
@@ -162,7 +173,7 @@ class ZsControlStatus {
   /// The pointer is over the control (never in an inactive window).
   bool get hovered => states.contains(WidgetState.hovered);
 
-  /// The pointer or ↩ / Space is down on the control.
+  /// The pointer, Space, or ↩ where the control takes it, is down on the control.
   bool get pressed => states.contains(WidgetState.pressed);
 
   /// The control has keyboard focus: the ring shows.
@@ -230,8 +241,8 @@ bool _disabledOf(ZsControlCore control) => !control.enabled || control.disabledR
 /// the hover, the held key, the inactive window and the flags last handed in by [attach] and [follow]. It notifies
 /// where the core used to rebuild.
 class _CoreController extends ChangeNotifier {
-  static bool _isActivationKey(LogicalKeyboardKey key) =>
-      key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space;
+  static bool _isReturn(LogicalKeyboardKey key) =>
+      key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
 
   /// ⌘, ⌃ or ⌥ is held: ⌘↩ belongs to the sheet around a control (the destructive confirm), not to the control.
   static bool get _modified {
@@ -435,9 +446,13 @@ class _CoreController extends ChangeNotifier {
     KeyEvent event, {
     required FocusNode focus,
     required bool activateOnKeys,
+    required bool takesReturn,
     required VoidCallback? onActivate,
   }) {
-    if (!activateOnKeys || !focus.hasPrimaryFocus || !_isActivationKey(event.logicalKey)) {
+    final LogicalKeyboardKey key = event.logicalKey;
+    final bool activation = key == LogicalKeyboardKey.space || (takesReturn && _isReturn(key));
+    // A ↩ the control does not take bubbles up to the default button of the sheet around it.
+    if (!activateOnKeys || !focus.hasPrimaryFocus || !activation) {
       return KeyEventResult.ignored;
     }
     if (event is KeyUpEvent) {
@@ -565,6 +580,7 @@ class _CoreInput extends StatelessWidget {
     final VoidCallback? onActivate = control.onActivate;
     final FocusNode focus = core.focusFor(control.focusNode);
     final Map<Type, Action<Intent>>? actions = control.actions;
+    final bool takesReturn = control.activateOnReturn && !ZsDefaultButtonScope.encloses(context);
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -573,6 +589,7 @@ class _CoreInput extends StatelessWidget {
         event,
         focus: focus,
         activateOnKeys: control.activateOnKeys,
+        takesReturn: takesReturn,
         onActivate: onActivate,
       ),
       // A disabled control keeps a focus it has (the node would drop it once it may not take focus); it rebuilds when

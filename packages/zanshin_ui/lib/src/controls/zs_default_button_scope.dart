@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+/// A sheet or dialog that has a default button, as macOS has one: ↩ runs [onDefault] wherever the focus is inside
+/// [child], and Space stays with the focused control.
+///
+/// Inside the scope no Zs control takes ↩ (see [encloses]), so ↩ bubbles up to this scope. It runs [onDefault] on an
+/// unmodified ↩ or numpad ↩ and takes the key's down and repeat; a null [onDefault] is a disabled default, which takes
+/// ↩ and runs nothing. ⌘↩, ⌃↩ and ⌥↩ pass on to the sheet around (the destructive confirm). Only a control whose own
+/// key handler takes ↩ (a field's completion list, a menu, a list) keeps it. A plain text field's submit or newline
+/// comes through the platform text input, which never sees a ↩ the scope took, so it gives way to the default (the
+/// macOS rule).
+class ZsDefaultButtonScope extends StatelessWidget {
+  /// A scope whose ↩ runs [onDefault].
+  const ZsDefaultButtonScope({required this.onDefault, required this.child, super.key});
+
+  /// Whether a default-button scope lies around [context]: a control there leaves ↩ to the scope.
+  // WHY: a lookup read by other libraries (the control core and the radio).
+  // ignore: extra_lints/prefer_widget_private_members
+  static bool encloses(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_DefaultButtonMarker>() != null;
+
+  /// The default button's action; null while the default button is disabled or busy.
+  final VoidCallback? onDefault;
+
+  /// The sheet's or dialog's content.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    includeSemantics: false,
+    onKeyEvent: (node, event) => _handleKey(event, onDefault),
+    child: _DefaultButtonMarker(child: child),
+  );
+}
+
+/// Marks the subtree of a [ZsDefaultButtonScope].
+class _DefaultButtonMarker extends InheritedWidget {
+  const _DefaultButtonMarker({required super.child});
+
+  @override
+  bool updateShouldNotify(_DefaultButtonMarker oldWidget) => false;
+}
+
+KeyEventResult _handleKey(KeyEvent event, VoidCallback? onDefault) {
+  final LogicalKeyboardKey key = event.logicalKey;
+  final HardwareKeyboard keyboard = HardwareKeyboard.instance;
+  if ((key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter) ||
+      event is KeyUpEvent ||
+      keyboard.isMetaPressed ||
+      keyboard.isControlPressed ||
+      keyboard.isAltPressed) {
+    return KeyEventResult.ignored;
+  }
+  if (event is KeyDownEvent) {
+    onDefault?.call();
+  }
+  return KeyEventResult.handled;
+}

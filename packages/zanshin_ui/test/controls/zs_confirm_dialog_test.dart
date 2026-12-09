@@ -22,7 +22,7 @@ void main() {
   setUp(_calls.clear);
   const ZsColors c = ZsColors.night;
 
-  testWidgets('destructive: 420 wide, focus starts on Cancel, ↩ presses it, ⌘↩ confirms', (tester) async {
+  testWidgets('destructive: 420 wide, focus starts on Cancel, ↩ cancels, ⌘↩ confirms', (tester) async {
     await tester.pumpWidget(_dialog());
     await tester.pump();
     expect(tester.widget<ZsSheet>(find.byType(ZsSheet)).width, 420);
@@ -46,6 +46,40 @@ void main() {
     expect(tester.widget<ZsButton>(find.widgetWithText(ZsButton, 'Clear history')).variant, ZsButtonVariant.primary);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     expect(_calls, <String>['confirm']);
+  });
+
+  testWidgets('standard, focus tabbed to Cancel: ↩ still confirms, Space cancels', (tester) async {
+    await tester.pumpWidget(_dialog(tone: ZsConfirmTone.standard));
+    await tester.pump();
+    await _shiftTab(tester);
+    expect(_buttonFocus(tester, 'Cancel').hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(_calls, <String>['confirm']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(_calls, <String>['confirm', 'cancel']);
+  });
+
+  testWidgets('warn: ↩ confirms, and still confirms with the focus tabbed to Cancel', (tester) async {
+    await tester.pumpWidget(_dialog(tone: ZsConfirmTone.warn));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(_calls, <String>['confirm']);
+    await _shiftTab(tester);
+    expect(_buttonFocus(tester, 'Cancel').hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(_calls, <String>['confirm', 'confirm']);
+  });
+
+  testWidgets('destructive, focus tabbed to the red button: ↩ cancels, Space confirms', (tester) async {
+    await tester.pumpWidget(_dialog());
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(_buttonFocus(tester, 'Clear history').hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(_calls, <String>['cancel']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(_calls, <String>['cancel', 'confirm']);
   });
 
   testWidgets('warn puts the conflict mark in --warn before the title', (tester) async {
@@ -87,7 +121,9 @@ void main() {
     expect(_calls, <String>['secondary', 'confirm']);
   });
 
-  testWidgets('without a confirm button focus starts on Cancel, ↩ presses it and ⌘↩ does nothing', (tester) async {
+  testWidgets('without a confirm button focus starts on Cancel, ↩ cancels from either button and ⌘↩ does nothing', (
+    tester,
+  ) async {
     await tester.pumpWidget(_dialog(tone: ZsConfirmTone.standard, secondary: true, confirm: false));
     await tester.pump();
     expect(find.widgetWithText(ZsButton, 'Clear history'), findsNothing);
@@ -98,6 +134,11 @@ void main() {
     expect(_calls, isEmpty);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     expect(_calls, <String>['cancel']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(_buttonFocus(tester, 'Later').hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(_calls, <String>['cancel', 'cancel']);
   });
 
   testWidgets('VoiceOver: the sheet is named by the title', (tester) async {
@@ -142,6 +183,13 @@ Widget _dialog({
 
 FocusNode _buttonFocus(WidgetTester tester, String label) =>
     Focus.of(tester.element(find.descendant(of: find.widgetWithText(ZsButton, label), matching: find.text(label))));
+
+Future<void> _shiftTab(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.pump();
+}
 
 Future<void> _cmdEnter(WidgetTester tester) async {
   await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);

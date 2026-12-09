@@ -92,7 +92,7 @@ void main() {
     expect(find.byType(ZsSwitch), paints..something(rrectAt(_pill, color: ZsColors.resolve(inactive).accent)));
   });
 
-  testWidgets('Space and ↩ toggle; VoiceOver reads a toggled switch named by its label', (tester) async {
+  testWidgets('Space toggles, ↩ does not; VoiceOver reads a toggled switch named by its label', (tester) async {
     final values = <bool>[];
     final node = FocusNode();
     addTearDown(node.dispose);
@@ -102,7 +102,7 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    expect(values, <bool>[true, true]);
+    expect(values, <bool>[true]);
     await tester.pump();
     expect(
       tester.getSemantics(find.bySemanticsIdentifier('switch')),

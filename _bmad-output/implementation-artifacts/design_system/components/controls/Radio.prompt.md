@@ -9,4 +9,4 @@ Radio group for one choice among options that need a sentence each (merge strate
 ~~~
 
 - 15px circle, 1.5px `--text-faint` edge; hover `--text-muted` edge; pressed `--fl-on`; on = `--accent` fill + 6px `--accent-ink` dot that grows in (`--dur-toggle`, glide); on + hover lays `--fill-on-hover`; disabled .4 (row and label together); focus = the 2px ring.
-- Clicking the label chooses. Keyboard: one tab stop; arrows move and choose. VoiceOver: radio group / radio.
+- Clicking the label chooses. Keyboard: one tab stop; arrows move and choose; Space chooses the focused radio; ↩ chooses nothing and goes to the default button of the sheet or dialog around. VoiceOver: radio group / radio.

@@ -8,6 +8,7 @@ import 'package:zanshin_ui/src/controls/zs_button.dart';
 import 'package:zanshin_ui/src/controls/zs_checkbox.dart';
 import 'package:zanshin_ui/src/controls/zs_chip.dart';
 import 'package:zanshin_ui/src/controls/zs_control_core.dart';
+import 'package:zanshin_ui/src/controls/zs_default_button_scope.dart';
 import 'package:zanshin_ui/src/controls/zs_disclosure.dart';
 import 'package:zanshin_ui/src/controls/zs_focus_ring.dart';
 import 'package:zanshin_ui/src/controls/zs_icon_button.dart';
@@ -188,6 +189,126 @@ void main() {
     expect(status.pressed, isFalse);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     expect(activated, 2);
+  });
+
+  testWidgets("in a default-button scope ↩ on a focused button runs the scope's default; Space presses the button", (
+    tester,
+  ) async {
+    final calls = <String>[];
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpWidget(
+      zsHost(
+        ZsDefaultButtonScope(
+          onDefault: () => calls.add('default'),
+          child: ZsButton(label: 'Cancel', focusNode: node, onPressed: () => calls.add('button')),
+        ),
+      ),
+    );
+    node.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(calls, <String>['default']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+    expect(calls, <String>['default', 'default']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(calls, <String>['default', 'default', 'button']);
+  });
+
+  testWidgets('a held ↩ on a focused button in a default-button scope runs the default once and never the button', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpWidget(
+      zsHost(
+        ZsDefaultButtonScope(
+          onDefault: () => calls.add('default'),
+          child: ZsButton(label: 'Cancel', focusNode: node, onPressed: () => calls.add('button')),
+        ),
+      ),
+    );
+    node.requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(calls, <String>['default']);
+  });
+
+  testWidgets('a disabled default takes ↩ and runs nothing; ⌘↩ passes on', (tester) async {
+    var outer = 0;
+    var button = 0;
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    // The sheet around the scope, which counts the ↩ that reach it.
+    KeyEventResult sheet(FocusNode _, KeyEvent event) {
+      if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.enter) {
+        outer++;
+      }
+      return KeyEventResult.ignored;
+    }
+
+    await tester.pumpWidget(
+      zsHost(
+        Focus(
+          onKeyEvent: sheet,
+          child: ZsDefaultButtonScope(
+            onDefault: null,
+            child: ZsButton(label: 'Push', focusNode: node, onPressed: () => button++),
+          ),
+        ),
+      ),
+    );
+    node.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect((button, outer), (0, 0));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    expect((button, outer), (0, 1), reason: '⌘↩ belongs to the sheet around');
+  });
+
+  testWidgets('a radio in a default-button scope gives ↩ to the default and chooses nothing', (tester) async {
+    var value = 'a';
+    var defaults = 0;
+    final before = FocusNode();
+    addTearDown(before.dispose);
+    Widget group() => zsHost(
+      ZsDefaultButtonScope(
+        onDefault: () => defaults++,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _other(before),
+            ZsRadioGroup<String>(
+              label: 'Strategy',
+              value: value,
+              onChanged: (v) => value = v,
+              options: const <ZsRadioOption<String>>[
+                ZsRadioOption<String>(value: 'a', label: 'Merge'),
+                ZsRadioOption<String>(value: 'b', label: 'Rebase'),
+              ],
+            ),
+          ],
+        ),
+      ),
+      overlay: true,
+    );
+    await tester.pumpWidget(group());
+    before.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'ZsRadio');
+    // The focused radio is the chosen one; choose the other, so that ↩ choosing the focused one would show.
+    value = 'b';
+    await tester.pumpWidget(group());
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect((value, defaults), ('b', 1));
   });
 
   testWidgets('a key press whose activation moves focus away ends with the focus', (tester) async {

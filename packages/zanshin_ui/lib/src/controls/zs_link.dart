@@ -18,7 +18,8 @@ import 'zs_lerp_builder.dart';
 /// " ↗". The text takes the surrounding type; the colour fades on `--dur-hover`.
 ///
 /// Focus is the ring with radius `--radius-kbd`; the cursor is the arrow (Zanshin opens no href in a browser tab of
-/// its own). A Tab stop; ↩ and Space follow it. VoiceOver: a link named [label], "opens in browser" when external.
+/// its own). A Tab stop; ↩ and Space follow it (inside a sheet or dialog with a default button ↩ runs that default).
+/// VoiceOver: a link named [label], "opens in browser" when external.
 class ZsLink extends StatelessWidget implements ZsControl {
   /// A link reading [label].
   const ZsLink({

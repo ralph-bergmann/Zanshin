@@ -26,6 +26,6 @@ Confirmation for the few things `jj undo` can't take back. Local edits never ask
   <code>https://github.com/jj-vcs/jj.git</code> into <code>~/code/jj</code>
 </ConfirmDialog>
 ~~~
-- destructive: `Button variant="destructive"` is the one primary (gold steps aside); focus starts on Cancel; ↩ presses the focused button, ⌘↩ confirms, Esc cancels. warn/default: gold primary, focused, ↩ confirms (warn adds the `conflict` mark in `--warn` to the title).
+- ↩ runs the default button wherever the focus is (macOS); Space presses the focused button. destructive: `Button variant="destructive"` is the one primary (gold steps aside); Cancel is the default and has the focus, so ↩ cancels even on the red button; ⌘↩ confirms, Esc cancels. warn/default: the gold primary is the default and has the focus, ↩ confirms from any button (warn adds the `conflict` mark in `--warn` to the title). Without a confirm button Cancel is the default. While `busy` ↩ does nothing.
 - The 18px modal sheet over the blurred scrim; in = `--dur-dialog` glide from 8px below at .985; out = `closing`: the scrim fades, the sheet drops 4px (`--dur-exit-lg`, `--ease-exit`). While it runs: `busy`.
 - Keyboard · VoiceOver · Reduce motion: focus starts on Cancel (destructive) or the primary; Tab cycles inside; Esc and Cancel cancel, a click on the scrim does nothing; focus returns to the opener · alertdialog, labelled by the title, described by the body · fades only.

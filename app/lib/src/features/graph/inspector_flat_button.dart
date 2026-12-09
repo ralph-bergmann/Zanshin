@@ -7,7 +7,9 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 /// Paints the button in [status].
 typedef InspectorFlatButtonBuilder = Widget Function(ZsControlStatus status);
 
-/// A flat button on [ZsControlCore]: a click or ↩ / Space runs [onPressed]; [builder] paints it per state.
+/// A flat button on [ZsControlCore]: a click or Space runs [onPressed], and ↩ too unless it is a checkbox ([checked]
+/// set) or sits inside a sheet or dialog with a default button, where ↩ runs that default; [builder] paints it per
+/// state.
 class InspectorFlatButton extends StatelessWidget {
   /// The button reading [label].
   const InspectorFlatButton({
@@ -47,6 +49,7 @@ class InspectorFlatButton extends StatelessWidget {
     identifier: identifier,
     onActivate: onPressed,
     enabled: enabled,
+    activateOnReturn: checked == null,
     ring: ZsRingPlacement.inside,
     ringRadius: radius,
     semantics: SemanticsProperties(button: checked == null, checked: checked, label: label),

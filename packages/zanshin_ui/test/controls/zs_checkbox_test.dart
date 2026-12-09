@@ -97,6 +97,20 @@ void main() {
     expect(values, <bool>[true, false]);
   });
 
+  testWidgets('focused: Space toggles, ↩ leaves it to the default button', (tester) async {
+    final values = <bool>[];
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await tester.pumpWidget(_box(value: false, onChanged: values.add, focusNode: node));
+    node.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+    expect(values, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(values, <bool>[true]);
+  });
+
   testWidgets('a focused box disabled keeps its focus and ring and takes no key', (tester) async {
     final values = <bool>[];
     final node = FocusNode();

@@ -32,8 +32,9 @@ import 'zs_tooltip.dart';
 /// `--text-dim` → hover `--fl-on` / `--text`, pressed `--fl-press`). Under increased contrast every chip but add has a
 /// 1 px `--border-strong` edge, a toggle that is on an `--accent-line` one (DS tokens/contrast.css:23, :26).
 ///
-/// A Tab stop each (the ring outside, the ✕'s inside); Space / ↩ toggle; the filter chip's ✕ is its own Tab stop and
-/// Delete / Backspace on the chip remove it. VoiceOver: toggle and not are buttons with a toggled state; filter
+/// A Tab stop each (the ring outside, the ✕'s inside); Space toggles (an add chip: presses), ↩ goes to the default
+/// button of the sheet or dialog around it; the filter chip's ✕ is its own Tab stop, a button, and Delete / Backspace
+/// on the chip remove it. VoiceOver: toggle and not are buttons with a toggled state; filter
 /// reads its value (and its [warning] as the hint), its ✕ "Remove ‹label›".
 class ZsChip extends StatelessWidget implements ZsControl {
   /// A chip labelled [label].
@@ -113,6 +114,7 @@ class ZsChip extends StatelessWidget implements ZsControl {
       enabled: kind == ZsChipKind.filter || activate != null,
       selected: _toggle && on,
       activateOnKeys: kind != ZsChipKind.filter,
+      activateOnReturn: false,
       shortcuts: kind == ZsChipKind.filter && remove != null
           ? <ShortcutActivator, Intent>{
               const SingleActivator(LogicalKeyboardKey.backspace): VoidCallbackIntent(remove),

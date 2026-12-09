@@ -279,6 +279,26 @@ void main() {
     );
   });
 
+  testWidgets('focused: Space chooses, ↩ does not', (tester) async {
+    var value = 'squash';
+    final before = FocusNode();
+    addTearDown(before.dispose);
+    await tester.pumpWidget(_group(value, (v) => value = v, before: before));
+    before.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'ZsRadio');
+    // The focused radio is the chosen one; choose another, so that a key choosing the focused one would show.
+    value = 'new';
+    await tester.pumpWidget(_group(value, (v) => value = v, before: before));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+    expect(value, 'new', reason: '↩ chooses nothing');
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(value, 'squash');
+  });
+
   testWidgets('a click on the label chooses', (tester) async {
     final chosen = <String>[];
     await tester.pumpWidget(_group('new', chosen.add));

@@ -17,13 +17,14 @@ import '../shell/shell_toasts.dart' show toastListText;
 import 'push_sheet_model.dart';
 import 'remote_sync.dart';
 
-/// The Push window's content (Story 11.8 item 7, Story 11.31; DS components/push/PushDialog.{jsx,prompt.md}; push.css;
-/// Feedback Study 4c), over [model]: the window header with the title and the remote chips, the rows with their
-/// per-remote lines, the bulk choices, the change row, the notes, and the footer's exact command with Cancel and the
-/// gold Push (Done after a partial push). Focus starts on Push; ↩ pushes except from the name field (in done it is
-/// Done); Esc and Cancel cancel. While the push runs Cancel reads Stop, and it and Esc stop the push; above the buttons
-/// a note then says what the stopped push reached, with a Fetch from those remotes. The body takes its natural height,
-/// or fills the window when [fill] is set (the user resized it).
+/// The Push window's content (DS components/push/PushDialog.{jsx,prompt.md}; push.css; Feedback Study 4c), over
+/// [model]: the window header with the title and the remote chips, the rows with their per-remote lines, the bulk
+/// choices, the change row, the notes, and the footer's exact command with Cancel and the gold Push (Done after a
+/// partial push). Focus starts on Push. Push (in done: Done) is the default button: ↩ runs it wherever the focus is, a
+/// row checkbox or Cancel included, except from the name field; while Push is off ↩ does nothing. Space acts on the
+/// focused control. Esc and Cancel cancel. While the push runs Cancel reads Stop, and it and Esc stop the push; above
+/// the buttons a note then says what the stopped push reached, with a Fetch from those remotes. The body takes its
+/// natural height, or fills the window when [fill] is set (the user resized it).
 // WHY: Flutter needs a State for the sheet's FocusNodes, the name field's text controller and the scroll controller.
 // ignore: extra_lints/avoid_stateful_widget
 class PushSheet extends StatefulWidget {
@@ -79,21 +80,22 @@ class _PushSheetState extends State<PushSheet> {
       final AppLocalizations strings = context.l10n;
       final _RenamePopover rename = _sheet.rename;
       // The keys sit above the sheet's scope, so they work while the scope itself holds focus (a disabled Push gave it
-      // up); the popover in the overlay stays outside them and keeps its own Esc.
+      // up); the popover in the overlay stays outside them and keeps its own ↩ and Esc.
       return OverlayPortal(
         controller: rename.portal,
         overlayLocation: OverlayChildLocation.rootOverlay,
         overlayChildBuilder: (context) => _RenameOverlay(model: model, rename: rename, strings: strings),
         child: CallbackShortcuts(
           bindings: <ShortcutActivator, VoidCallback>{
-            const SingleActivator(LogicalKeyboardKey.enter): _sheet.enter,
-            const SingleActivator(LogicalKeyboardKey.numpadEnter): _sheet.enter,
             const SingleActivator(LogicalKeyboardKey.escape): model.cancel,
           },
-          child: FocusScope(
-            node: _sheet.scope,
-            autofocus: true,
-            child: _SheetWindow(model: model, sheet: _sheet, fill: widget.fill),
+          child: ZsDefaultButtonScope(
+            onDefault: _sheet.enter,
+            child: FocusScope(
+              node: _sheet.scope,
+              autofocus: true,
+              child: _SheetWindow(model: model, sheet: _sheet, fill: widget.fill),
+            ),
           ),
         ),
       );

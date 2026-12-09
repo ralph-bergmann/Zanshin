@@ -13,6 +13,7 @@ import '../zs_strings.dart';
 import 'zs_button.dart';
 import 'zs_control.dart';
 import 'zs_control_text.dart';
+import 'zs_default_button_scope.dart';
 
 /// The confirmation sheet for the few things `jj undo` cannot take back (DS
 /// components/controls/ConfirmDialog.{d.ts,jsx,prompt.md}; controls.css:135-145), the content of 11.2's `ZsSheet`
@@ -24,10 +25,11 @@ import 'zs_control_text.dart';
 /// 8 apart. With a secondary choice the hint gives way and the buttons sit right-aligned. Without [confirmLabel] there
 /// is no confirm button and no hint: the choices are Cancel and the secondary one.
 ///
-/// **Keys.** Destructive: focus starts on Cancel, ↩ presses the focused button, ⌘↩ confirms. Warn and standard: the
-/// gold primary has focus, ↩ confirms; without a confirm button focus starts on Cancel. Esc cancels; Tab stays inside;
-/// a click on the scrim does nothing; focus returns to the opener (all `ZsSheet`'s). While [busy] the confirm button
-/// shows a spinner and ⌘↩, ↩ and Esc do nothing. VoiceOver: the sheet named by the title.
+/// **Keys.** ↩ runs the default button wherever the focus is (a `ZsDefaultButtonScope`); Space presses the focused
+/// button. Destructive: Cancel is the default and has the focus, ⌘↩ confirms. Warn and standard: the gold primary is
+/// the default and has the focus; without a confirm button Cancel is the default and has the focus. Esc cancels; Tab
+/// stays inside; a click on the scrim does nothing; focus returns to the opener (all `ZsSheet`'s). While [busy] the
+/// confirm button shows a spinner and ⌘↩, ↩ and Esc do nothing. VoiceOver: the sheet named by the title.
 // WHY: Flutter needs a State for the Cancel and confirm buttons' FocusNodes it owns.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsConfirmDialog extends StatefulWidget implements ZsControl {
@@ -127,15 +129,17 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
     final String? cmd = widget.cmd;
     final Widget? body = widget.body;
     final ZsConfirmDialog dialog = widget;
-    // Focus starts on Cancel and ⌘↩ confirms.
+    // A destructive dialog confirms only on ⌘↩.
     final destructive = dialog.tone == ZsConfirmTone.destructive;
+    // Cancel is the default button and has the focus; otherwise the confirm button is and has it.
+    final bool cancelIsDefault = destructive || dialog.confirmLabel == null;
     return ZsSheet(
       semanticLabel: widget.title,
       onCancel: widget.onCancel,
       busy: widget.busy,
       closing: widget.closing,
       onClosed: widget.onClosed,
-      initialFocus: destructive || dialog.confirmLabel == null ? _nodes.cancel : _nodes.confirm,
+      initialFocus: cancelIsDefault ? _nodes.cancel : _nodes.confirm,
       width: ZsConfirmDialog._width,
       child: Semantics(
         identifier: widget.identifier,
@@ -144,23 +148,26 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
           skipTraversal: true,
           includeSemantics: false,
           onKeyEvent: (node, event) => _confirmKey(event, destructive: destructive, dialog: dialog),
-          child: Padding(
-            // `padding:20px 20px 16px` (DS components/controls/controls.css:136).
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
-              children: <Widget>[
-                _ConfirmTitle(dialog: dialog, colors: colors),
-                if (body != null)
-                  DefaultTextStyle.merge(
-                    style: zsSans(ZsType.fsControl, height: ZsType.lhUi).copyWith(color: colors.textMuted),
-                    child: body,
-                  ),
-                if (cmd != null) _ConfirmCommand(cmd: cmd, colors: colors, radius: metrics.radiusMd),
-                _ConfirmFooter(dialog: dialog, destructive: destructive, nodes: _nodes, colors: colors),
-              ],
+          child: ZsDefaultButtonScope(
+            onDefault: dialog.busy ? null : (cancelIsDefault ? dialog.onCancel : dialog.onConfirm),
+            child: Padding(
+              // `padding:20px 20px 16px` (DS components/controls/controls.css:136).
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: <Widget>[
+                  _ConfirmTitle(dialog: dialog, colors: colors),
+                  if (body != null)
+                    DefaultTextStyle.merge(
+                      style: zsSans(ZsType.fsControl, height: ZsType.lhUi).copyWith(color: colors.textMuted),
+                      child: body,
+                    ),
+                  if (cmd != null) _ConfirmCommand(cmd: cmd, colors: colors, radius: metrics.radiusMd),
+                  _ConfirmFooter(dialog: dialog, destructive: destructive, nodes: _nodes, colors: colors),
+                ],
+              ),
             ),
           ),
         ),

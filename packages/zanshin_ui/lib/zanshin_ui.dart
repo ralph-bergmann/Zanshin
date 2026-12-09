@@ -18,6 +18,7 @@ export 'src/controls/zs_chip.dart' show ZsChip, ZsChipKind, ZsChipSize;
 export 'src/controls/zs_confirm_dialog.dart' show ZsConfirmDialog, ZsConfirmTone;
 export 'src/controls/zs_control.dart' show ZsControl;
 export 'src/controls/zs_control_core.dart' show ZsControlCore, ZsControlStatus;
+export 'src/controls/zs_default_button_scope.dart' show ZsDefaultButtonScope;
 export 'src/controls/zs_disclosure.dart' show ZsDisclosure;
 export 'src/controls/zs_drag_ghost.dart' show ZsDragGhost, ZsDragGhostKind;
 export 'src/controls/zs_field_list_row.dart' show ZsFieldListController, ZsFieldListRow, ZsRowEnabled;
