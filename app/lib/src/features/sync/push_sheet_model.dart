@@ -593,6 +593,10 @@ class PushSheetModel extends ChangeNotifier {
     if ((_phase != PushSheetPhase.done && _pushError == null) || _closing) {
       return false;
     }
+    // A push that jj recorded in part reports as Done would, before the new plan replaces it.
+    if (_result case final GitPushResult result) {
+      onPushed(result);
+    }
     _result = null;
     _pushError = null;
     await _replan();

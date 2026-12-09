@@ -55,10 +55,11 @@ class LeaveSheetModel extends ChangeNotifier {
   List<SyncOperation> get operations => _operations;
 
   /// The leave guard: true lets the [kind] of leave go. With nothing running, true at once; else the sheet asks. False
-  /// while the sheet already shows for an earlier ask.
+  /// while the sheet already shows for an earlier ask; the project window comes to the front, so the user sees why.
   Future<bool> ask(LeaveKind kind) {
     final List<SyncOperation> running = _sync.operations;
     if (_answer != null) {
+      _windows.raise(mainWindowKey);
       return Future<bool>.value(false);
     }
     if (running.isEmpty) {

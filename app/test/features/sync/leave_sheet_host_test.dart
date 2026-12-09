@@ -156,6 +156,50 @@ void main() {
     expect(rig.answer, isFalse);
   });
 
+  _sheetTest('Esc and Cancel while it waits keep the project open; the fetch runs on', (tester, rig) async {
+    await rig.ask(tester);
+    await _click(tester, 'Wait and Close');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(rig.answer, isFalse);
+    expect(rig.model.fetching, isTrue);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(ZsConfirmDialog), findsNothing);
+
+    rig.answer = null;
+    unawaited(rig.windows.mayClose().then((leave) => rig.answer = leave));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await _click(tester, 'Wait and Close');
+    await _click(tester, 'Cancel');
+    expect(rig.answer, isFalse);
+    await rig.endFetch(tester);
+    expect(rig.answer, isFalse, reason: "the fetch's end leaves nothing");
+    expect(rig.sync.log, isNot(contains('cancel fetch')));
+  });
+
+  _sheetTest("a host handed the next project's leave sheet shows that one", (tester, rig) async {
+    final next = _Rig();
+    try {
+      useShellWindow(tester);
+      await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.sheet, child: const SizedBox.expand())));
+      await tester.pump();
+      await tester.pumpWidget(shellHost(LeaveSheetHost(model: next.sheet, child: const SizedBox.expand())));
+      await tester.pump();
+      next.sync.fetchGate = Completer<void>();
+      unawaited(next.model.fetch());
+      await tester.pump();
+      unawaited(next.windows.mayClose().then((leave) => next.answer = leave));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Close while the fetch runs?'), findsOneWidget);
+      await _click(tester, 'Cancel');
+      expect(next.answer, isFalse);
+    } finally {
+      next.dispose();
+    }
+  });
+
   _sheetTest("a failure shows git's reason; Keep Open has the focus, so ↩ and Space keep the project open", (
     tester,
     rig,

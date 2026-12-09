@@ -10,9 +10,9 @@ route_source: auto
 risk: high
 review: thorough
 review_source: pinned
-lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
+lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment, witness-audit]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-leaving-a-project-while-a-push-or-a-fetch-runs-asks-whether.md
@@ -166,6 +166,12 @@ Tests and catalogue:
 - `LeaveSheetHost`: the portal also catches up after the first frame, so a host that mounts while the sheet already shows opens it.
 - `SyncModel` docs: a fetch or push is cancelled by `dispose` only, no longer by leaving.
 
+**Follow-up review fixes (2026-12-09)**
+
+- `LeaveSheetModel.ask`: a second leave while the sheet shows still answers false, and now brings the project window to the front, so a switch picked in the Projects window shows why nothing happened.
+- `PushSheetModel.replanFailed`: a push that jj recorded in part reports through `onPushed` (its push toast, with Undo) before the Retry's plan replaces it, as the window's Done would.
+- Tests added for behaviour that had no witness: Cancel and Esc while the sheet waits, a host handed the next project's sheet, a push without the window that throws a non-jj error, closing the Push window before its Retry pushes, and a retried window push that fails again.
+
 **Residual risks**
 
 - The check with the real app and a slow remote was not run.
@@ -226,6 +232,59 @@ Tests and catalogue:
   - `[low]` `[reject]` Intent: Reload's check not tested on its own — it goes through the same `_cancelChecks` as the poll, which is tested.
   - `[low]` `[reject]` Intent: no Marionette check in the real app with a slow remote — listed under residual risks.
 
+### 2026-12-09 — Review pass (follow-up; lenses plus the dispatch's witness audit)
+
+- verdicts: 48 findings — high 0, medium 1, low 31, false 12, maybe-false 4
+- findings:
+  - `[low]` `[reject]` Intent: no single test goes from the red button or ⌘W through the visible sheet to a tap — the coordinator tests run the real models, the host tests the real widgets; listed under residual risks.
+  - `[low]` `[reject]` Intent: a switch from the Projects window is not exercised — carried: same claim as the first pass's row; it goes through the same `mayClose(kind: switchProject)` path.
+  - `[low]` `[reject]` Intent: Settings first is tested only with abstract guards — Settings' guard is a plain close guard; the order is pinned in `app_windows_test.dart` (witness re-run in this pass).
+  - `[false]` `[reject]` Intent: "the check stops as today" vs the guard test where the check runs on — close and switch still stop it through the leaving signal (`sync_model_test.dart`, group leaving); quit fired no leaving signal before either; the guard itself must not stop it.
+  - `[low]` `[reject]` Intent: the fetch's failure toast and its stop toast after Stop and … are not asserted in the leave tests — both go through the unchanged `_fetchFailedEntry` and `stopFetch`, pinned by their own tests; the leave tests pin that `stopFetch` runs.
+  - `[low]` `[reject]` Intent: Esc on the failed sheet is tested only while asking — one `onCancel` serves every state; ↩ and Space are tested on the failed sheet.
+  - `[low]` `[reject]` Intent: the window push's Retry re-plans instead of resending the identical request — carried: same claim as the first pass's row.
+  - `[maybe-false]` `[defer]` Intent: a refused switch has cancelled the Push window's dry runs — carried: the first pass's deferred item; not deferred again.
+  - `[false]` `[reject]` Intent: several adapted `home_page_test` tests close through `session.closeProject()` and skip the sheet — they test dispose's cancel, which still exists; the sheet has its own tests.
+  - `[low]` `[reject]` Intent: no check with the real app — carried: same claim as the first pass's row.
+  - `[medium]` `[patch]` Verification gap: Cancel and Esc while the sheet waits have no test — added "Esc and Cancel while it waits keep the project open; the fetch runs on" in `leave_sheet_host_test.dart`; red with `busy` set while waiting.
+  - `[low]` `[reject]` Blind: Reload during a push or fetch reports a stale result, and the first pass's "`refreshed()` has no production caller" was wrong — `project_scope.dart` passes `session.refreshed` to `SyncModel.reload`, and `_readOpen` skips the read while the project syncs, so Reload answers the last read's outcome; the sync's end reads anyway, the stale answer matters only when that last read failed, and the fix needs a new "skipped" outcome. This corrects the evidence of the two first-pass `false` rows.
+  - `[low]` `[reject]` Blind: a fetch started from the Push window while the sheet shows a push failure replaces that failure, and Wait and Close then leaves — the user answers a fresh question about the fetch they started; keeping the failure needs failures kept across the take-in, a view that hides ended ones and a Retry over mixed lists.
+  - `[low]` `[reject]` Blind: Settings' Discard drops the edits even when the leave sheet is then cancelled — the intent fixes the order (close guards first, matrix row "Settings has edits and a push runs").
+  - `[maybe-false]` `[defer]` Blind: a refused leave leaves the Push window's dry run cancelled, now a routine path — carried: the first pass's deferred item; not deferred again.
+  - `[low]` `[reject]` Blind: a clone asks the leave sheet before it starts — the first ask before the clone was there for the close guards; with a push running it asks the same question, and Wait holds the clone until the push ends.
+  - `[low]` `[patch]` Blind: a second leave while the sheet shows is refused with nothing visible — `ask` now brings the project window to the front before it refuses; test extended in `app_window_coordinator_test.dart`.
+  - `[low]` `[reject]` Blind: `_cancelled` after dispose still reads through `_refresh` — the helper is unchanged; one extra read of the next project, no wrong state.
+  - `[low]` `[reject]` Blind: the progress bar's accessible name is "Progress" — carried: same claim as the first pass's row.
+  - `[false]` `[reject]` Blind: ICU selects fall through to `other` for quit and fetch — every value of today's enums renders its own text; a renamed value is a future change with its own tests.
+  - `[false]` `[reject]` Blind: the failed body does not say which reason belongs to which of two operations — two failures cannot coexist (a push and a fetch cannot run together).
+  - `[low]` `[reject]` Blind: Design Notes › Retry named `PushSheetModel.retry()` — a plan-only flaw; the code follows the change log. The Design Notes line was corrected anyway.
+  - `[low]` `[reject]` Blind: `SyncOperation.watched` is a public flag written by two classes — a refactor; the reset bug it caused is fixed and tested.
+  - `[low]` `[patch]` Witness: the `app_windows_test` order tests were witnessed only by "did not compile" — re-run with the leave guards asked first: Actual `['leave quit', 'close']`; recorded under the verification notes.
+  - `[low]` `[reject]` Witness: the `app_exit_handler_test` quit test says "after the close guards" but registers none — it is listed for the kind only; the order is pinned in `app_windows_test.dart`.
+  - `[false]` `[reject]` Witness: the second run of "with only a check of the remotes running…" is a made-up mutation — the first run witnesses the change; the second is extra evidence.
+  - `[false]` `[reject]` Witness: the phase check in `wait()` has no witness — without it, Wait while waiting keeps waiting and the failed state has no Wait button; nothing observable changes.
+  - `[low]` `[patch]` Witness: a non-jj error from a push without the window ending its operation with a failure had no test — added in `leave_sheet_model_test.dart`; red without the failure in `on Object catch`.
+  - `[low]` `[patch]` Witness: `pushSheetClosed` ending a Retry's operation had no test — added "closing the Push window before its Retry pushes…"; red without the end.
+  - `[low]` `[patch]` Witness: `_LeavePortal.follow` had no test (the first pass's row said `home_page_test` covered it; it answers only the first project's sheet) — added "a host handed the next project's leave sheet shows that one"; red with `follow` doing nothing.
+  - `[low]` `[reject]` Witness: `_takeInStarted`'s stop and append branches have no test — the stop branch cannot run (while Stop waits, a push or fetch runs and blocks a new one); the append branch only during a Retry's re-plan.
+  - `[low]` `[patch]` Witness: `watched = true` on a Retry's runs had no test — added "a Retry of the Push window's push that fails again…"; red without it (`times` 1 instead of 2).
+  - `[low]` `[reject]` Witness: the window push's progress in the sheet has no test — cosmetic; the end of that push is pinned.
+  - `[low]` `[reject]` Witness: the several-operations view and the `?? pushRemotes` default are catalogue-only — several operations cannot run together; the default only changes the remote named in the text.
+  - `[false]` `[reject]` Edge: a fetch that starts while Stop waits is not stopped (`_fetch` still null) — cannot happen: while Stop waits a push or fetch still runs, and `_canFetch` refuses a fetch then.
+  - `[false]` `[reject]` Edge: a `pushNow` that starts while Stop waits is not stopped — `pushNow` comes from the project window under the sheet, or from Retry in the failed state only.
+  - `[false]` `[reject]` Edge: a Retry with several failures drops the ones it cannot retry — carried: two failures cannot coexist.
+  - `[low]` `[reject]` Edge: an operation started in the failed state drops the earlier failure — same as the Blind row above.
+  - `[low]` `[reject]` Edge: closing the Push window during a Retry's re-plan ends it without a failure and the leave goes — the user closed the window and so dropped that push; now pinned by the new test.
+  - `[low]` `[reject]` Edge: a fetch that throws a non-jj error ends without a failure — such an error is a bug and still surfaces; the fix adds a catch branch.
+  - `[low]` `[patch]` Edge: Retry after a push that jj recorded in part drops that push's toast and Undo (`replanFailed` clears `_result`) — `replanFailed` now reports it through `onPushed` first; test added, red before the fix.
+  - `[maybe-false]` `[reject]` Edge: `_replan` or the dry run throwing leaves the Retry's operation open forever — would need a throw past the sheet's own error handling; if true low: Cancel and Stop still work, and Stop ends a Retry that has not pushed.
+  - `[false]` `[reject]` Edge: the sheet counts ended operations among several — only one operation runs at a time.
+  - `[maybe-false]` `[reject]` Edge: `closed()` after dispose notifies a disposed model — needs the exit to end in the frame after the scope's dispose, before the host rebuilds; if true low (a debug assertion only).
+  - `[low]` `[reject]` Edge: Reload reports an old `_refreshFailed` during a sync — same as the Blind row above.
+  - `[false]` `[reject]` Edge claim: "after Stop it stops too" does not hold for a fetch or `pushNow` — the case cannot happen, see the first two Edge rows.
+  - `[low]` `[reject]` Edge claim: several paths leave after a failure without Close Anyway — its parts are the rows above (partial Retry false; started operation, closed window, non-jj fetch error low and rejected).
+  - `[false]` `[reject]` Edge claim: the sheet settles without an answer once every operation succeeded — carried: ticket criterion 5 says exactly that.
+
 ## Design Notes
 
 **Guard order.** `AppWindows.mayClose({LeaveKind kind = LeaveKind.close})` asks the close guards, then each leave guard (`Future<bool> Function(LeaveKind)`). A second ask while a sheet asks (⌘Q over the close sheet) answers false and leaves the shown sheet alone. Dispose of the guard answers a pending ask true: the project it guarded is gone.
@@ -239,7 +298,7 @@ Tests and catalogue:
 - Waiting: "Waiting for the push to origin…", "Waiting for the fetch from origin…", "Waiting for 2 operations…", over a `ZsProgressBar` (the one operation's progress; indeterminate for two or unknown). Failed body: git's reason in mono, then "jj recorded nothing." when nothing was recorded.
 - Buttons asking and waiting (tone standard): Cancel · "Stop and Close" (secondary) · "Wait and Close" (confirm: default, focused; in waiting a press does nothing more). Failed (tone destructive): "Keep Open" (cancel label: default, ↩ and Esc) · "Retry" (secondary) · "Close Anyway" (confirm). Verbs follow: Switch, Quit.
 
-**Retry** runs the failed ones again: the fetch with the same remotes, the push without the window with the same request, the window's push through `PushSheetModel.retry()` (leaves the done or error state, plans again, then pushes; false when Push cannot run, and then the sheet stays failed). Back to waiting.
+**Retry** runs the failed ones again: the fetch with the same remotes, the push without the window with the same request, the window's push through `PushSheetModel.replanFailed()` and then its push (it leaves the done or error state and plans again; false when Push cannot run, and then the sheet stays failed). Back to waiting.
 
 **Leaving signal.** `ProjectSession.leaving` still fires before a switch or close waits its turn; `SyncModel` now cancels only the checks and the open sheet's dry runs on it. Dispose still cancels everything. With no reading sent to the worker while the project syncs, the switch's question is not held behind the push.
 
@@ -345,6 +404,26 @@ Final checks on the patched tree (2026-12-09):
 - `cargo make --allow-private test-dart-analyze` and `test-ui-analyze`: 0 findings each.
 - `dart format --set-exit-if-changed`: app 429 files, zanshin_ui 147 files, 0 changed.
 
+Follow-up review pass (2026-12-09): witnesses. Each test below was seen failing; the two code fixes were written after their tests ran red, the others had their change taken back for one run (all six take-backs in one run of `leave_sheet_model_test.dart`, `leave_sheet_host_test.dart` and `app_windows_test.dart`; exactly these six tests failed):
+
+- `app_window_coordinator_test.dart`, "a switch with a push running brings a minimised project window back to show the sheet" (second half: a second switch while the sheet shows). Before the raise in `ask`'s refusal: `main.isMinimized` Expected false, Actual true.
+- `leave_sheet_model_test.dart`, "a Retry after a push that jj recorded in part reports that push, as the window's Done would". Before the `onPushed` call in `replanFailed`: Actual `[null, ShellToastKind.syncPushFailed]`, one push toast short.
+- `leave_sheet_host_test.dart`, "Esc and Cancel while it waits keep the project open; the fetch runs on". With `busy: phase == LeavePhase.waiting` on the asking/waiting dialog: Expected false, Actual null.
+- `leave_sheet_host_test.dart`, "a host handed the next project's leave sheet shows that one". With `_LeavePortal.follow` doing nothing: Expected exactly one "Close while the fetch runs?", Actual found 0.
+- `leave_sheet_model_test.dart`, "a push without the window that throws something other than a jj error turns the sheet to its failure". Without the failure in `pushNow`'s `on Object catch`: Expected LeavePhase.failed, Actual LeavePhase.waiting.
+- `leave_sheet_model_test.dart`, "closing the Push window before its Retry pushes ends that Retry: nothing pushes and the leave goes". Without the end of the Retry's operation in `pushSheetClosed`: Expected true, Actual null.
+- `leave_sheet_model_test.dart`, "a Retry of the Push window's push that fails again shows that failure in the notifications too". Without `watched = true` in `retry()`: `times` Expected 2, Actual 1.
+- `app_windows_test.dart`, "the leave guards are asked with the kind of leaving, after every close guard and only when they agreed" (replaces the "did not compile" witness above). With the leave guards asked before the close guards: Expected `['close']`, Actual `['leave quit', 'close']`.
+
+Checks of the follow-up pass (2026-12-09):
+
+- `cargo make test-app test/features/sync/leave_sheet_model_test.dart test/features/sync/leave_sheet_host_test.dart test/app/app_window_coordinator_test.dart`: before the two code fixes 3 failed (the raise, the partial push, and the retried failure test, whose first expectation was wrong and was corrected: `ShellToasts` folds a repeat of one kind into `times`); after them +71, all passed.
+- The witness run with six changes taken back (see above): exactly the six tests failed; the changes were put back.
+- `cargo make test-app test/features/sync test/features/projects test/features/home test/features/window test/app test/widgetbook test/l10n test/architecture`: +1685, all passed.
+- `cargo make --allow-private test-dart-analyze`: 0 findings.
+- `dart format --set-exit-if-changed lib test widgetbook` (app): 429 files, 0 changed.
+- zanshin_ui was not touched in this pass.
+
 ## Auto Run Result
 
 Status: built
@@ -367,13 +446,29 @@ Status: built
 
 **Review findings.** 40 findings: patches applied for 11 medium and 6 low entries (sync-end status, late operations, `watched` reset, host catch-up, docs, story reference, five test gaps); 1 deferred (dry run cancelled after a refused leave, pre-existing, unverified); rejected: 11 false (refuted in the triage log) and the remaining low or maybe-false findings with their reasons in the triage log.
 
-**Follow-up review recommended: true.** Patched entries: medium 11 (grouped into 7 entries), low 6. The named risk: the sync-end reading in `ProjectSession.syncing` now runs in its own turn of the serial queue on every sync end; it is checked only by unit tests, not in the running app with a switch during a slow push.
+**Follow-up review pass (2026-12-09).** Four lenses plus a witness audit (the dispatch's question: does every witness's test fail on its change, and has every change of behaviour a witness?). 48 findings: high 0, medium 1, low 31, false 12, maybe-false 4.
 
-**Verification.** See the Verification notes: the targeted app suites (+1679 and +2427), both analyze steps (0 findings) and `dart format` (0 changed), plus every witness listed there. The full gate is left to the story loop.
+- Patched: 1 medium (no test of Cancel and Esc while the sheet waits) and 7 low entries:
+  - Two code fixes: a refused second leave brings the project window to the front, and a Retry after a push that jj recorded in part reports that push first.
+  - Four tests for behaviour that had no witness: a non-jj push error, the Push window closed during a Retry, the host handed the next project's sheet, and a retried window push that fails again.
+  - One witness re-run with a real take-back: `app_windows_test`'s order.
+- Files: `app/lib/src/features/sync/leave_sheet_model.dart` (raise on a refused ask), `app/lib/src/features/sync/push_sheet_model.dart` (`replanFailed` reports a recorded partial push), and tests in `leave_sheet_model_test.dart`, `leave_sheet_host_test.dart` and `app_window_coordinator_test.dart`.
+- Deferred: nothing new. The first pass's dry-run deferral was raised again by two lenses and carried.
+- Rejected: 12 false and the remaining low and maybe-false findings, each with its reason in the triage log. One correction to the first pass: `ProjectSession.refreshed()` has a production caller (Reload), so during a sync Reload reports the last read's outcome. Rejected as low.
+
+**Follow-up review recommended: false.** This pass patched no high entry (medium 1, low 7), so the work has converged.
+
+**Verification.** See the Verification notes:
+- First pass: the targeted app suites (+1679 and +2427), both analyze steps (0 findings), `dart format` (0 changed), and every witness listed there.
+- Follow-up pass: the targeted app suites (+1685), the app analyze step (0 findings), `dart format` (0 changed), and the eight new witness runs.
+
+The full gate is left to the story loop.
 
 **Residual risks**
 
 - The real app with a slow remote was not checked (manual best-effort check).
+- During a push or fetch, Reload reports the outcome of the project's last read, not a new one (rejected low).
+- A fetch started from the Push window while the sheet shows a push failure replaces that failure in the sheet (rejected low).
 - A push and a fetch cannot run together through `SyncModel`; the two-operation sheet is covered by the view and the catalogue only.
 - On a switch, the sheet's exit animation is cut short by the scope dispose.
 - A Push window push that finds `git.push` changed outside the app counts as a success for the sheet (rejected low).

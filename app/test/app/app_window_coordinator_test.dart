@@ -576,6 +576,10 @@ void main() {
         await rig.until(() => leave.shown);
         expect(leave.kind, LeaveKind.switchProject);
         expect((main.isMinimized, main.isActivated), (false, true));
+
+        main.setMinimized(true);
+        expect(await rig.windows.mayClose(kind: LeaveKind.switchProject), isFalse);
+        expect(main.isMinimized, isFalse, reason: 'a second switch while the sheet shows brings it back too');
         leave.cancel();
         remotes.pushGate!.complete();
       });

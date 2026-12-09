@@ -368,6 +368,84 @@ void main() {
     }
   });
 
+  _rigTest("a Retry of the Push window's push that fails again shows that failure in the notifications too", (
+    tester,
+    rig,
+  ) async {
+    await rig.holdWindowPush(tester, _rejected);
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+    await tester.pump();
+    rig.sync.pushGate!.complete();
+    await tester.pump();
+    expect(rig.toastKinds, <ShellToastKind>[ShellToastKind.syncPushFailed]);
+
+    rig.sync.pushGate = null;
+    rig.sheet.retry();
+    await _settle(tester);
+    expect(rig.sync.pushes, hasLength(2));
+    expect(rig.sheet.phase, LeavePhase.failed);
+    expect(rig.toastKinds, <ShellToastKind>[ShellToastKind.syncPushFailed]);
+    expect(rig.toasts.messages.single.times, 2, reason: 'the second failure shows again');
+    expect(answer(), isNull);
+  });
+
+  _rigTest("a Retry after a push that jj recorded in part reports that push, as the window's Done would", (
+    tester,
+    rig,
+  ) async {
+    var fail = true;
+    await rig.holdWindowPush(tester, (request) => fail ? _rejected(request, recorded: true) : _pushed(request));
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+    await tester.pump();
+    rig.sync.pushGate!.complete();
+    await tester.pump();
+    expect(rig.sheet.phase, LeavePhase.failed);
+    expect(rig.toastKinds, <ShellToastKind>[ShellToastKind.syncPushFailed]);
+
+    fail = false;
+    rig.sync.pushGate = null;
+    rig.sheet.retry();
+    await _settle(tester);
+    expect(answer(), isTrue);
+    expect(rig.toastKinds, <ShellToastKind?>[null, null, ShellToastKind.syncPushFailed], reason: 'both pushes report');
+  });
+
+  _rigTest('closing the Push window before its Retry pushes ends that Retry: nothing pushes and the leave goes', (
+    tester,
+    rig,
+  ) async {
+    await rig.holdWindowPush(tester, _rejected);
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+    await tester.pump();
+    rig.sync.pushGate!.complete();
+    await tester.pump();
+    expect(rig.sheet.phase, LeavePhase.failed);
+
+    rig.sync
+      ..pushGate = null
+      ..log.clear();
+    rig.sheet.retry();
+    rig.model.pushSheetClosed();
+    await _settle(tester);
+    expect(rig.sync.pushes, isEmpty);
+    expect(answer(), isTrue);
+  });
+
+  _rigTest('a push without the window that throws something other than a jj error turns the sheet to its failure', (
+    tester,
+    rig,
+  ) async {
+    await rig.holdPushNow(tester, (_) => throw StateError('the port went away'));
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+    await tester.pump();
+    rig.sheet.wait();
+    rig.sync.pushGate!.complete();
+    await tester.pump();
+    expect(rig.sheet.phase, LeavePhase.failed);
+    expect(rig.sheet.operations.single.failure, (reason: 'Bad state: the port went away', recorded: false));
+    expect(answer(), isNull);
+  });
+
   _rigTest('an operation that starts while the sheet shows is watched too: the sheet asks about it again', (
     tester,
     rig,
