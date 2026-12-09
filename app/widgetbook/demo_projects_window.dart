@@ -11,8 +11,10 @@ import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/projects/projects_environment.dart';
 import 'package:zanshin/src/features/projects/projects_search_focus.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
-import 'package:zanshin/src/features/window/app_windows.dart' show AppWindows;
+import 'package:zanshin/src/features/window/app_windows.dart' show AppWindows, projectsWindowKey;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_shell/zanshin_shell.dart';
@@ -85,13 +87,18 @@ class DemoProjectsWindow extends StatelessWidget {
           // them.
           return AppWindowActionsScope(
             actions: const NoWindowActions(),
-            child: ProjectsWindow(
-              key: model.content,
-              session: session,
-              registry: registry,
-              environment: DemoProjectsEnvironment(model.home, identity: identity),
-              searchFocus: model.searchFocus,
-              windows: model.windows,
+            child: LeaveSheetHost(
+              model: model.leave,
+              window: projectsWindowKey,
+              child: ProjectsWindow(
+                key: model.content,
+                session: session,
+                registry: registry,
+                environment: DemoProjectsEnvironment(model.home, identity: identity),
+                searchFocus: model.searchFocus,
+                windows: model.windows,
+                work: model.leave,
+              ),
             ),
           );
         },
@@ -284,6 +291,9 @@ class _DemoProjectsModel extends ChangeNotifier {
 
   /// Windows with none open: the content's close handler closes nothing in the catalogue.
   final windows = AppWindows();
+
+  /// The leave sheet the content reports its clone or creation to, shown over it.
+  late final leave = LeaveSheetModel(windows: windows);
   late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_projects');
   late final String home = _dir.resolveSymbolicLinksSync();
   late final _repos = DemoProjectRepos(home)..cloneGate = busyClone ? Completer<void>() : null;
@@ -294,6 +304,7 @@ class _DemoProjectsModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    leave.dispose();
     session?.dispose();
     try {
       _dir.deleteSync(recursive: true);

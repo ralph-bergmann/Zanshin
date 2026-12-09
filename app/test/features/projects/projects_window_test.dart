@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
@@ -10,6 +11,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin/l10n/app_localizations_en.dart';
+import 'package:zanshin/src/app/app_exit_handler.dart';
+import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
@@ -20,6 +23,11 @@ import 'package:zanshin/src/features/projects/projects_tree.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/projects/tree_drop_placement.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
+import 'package:zanshin/src/features/sync/remote_sync.dart';
+import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -29,6 +37,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_projects.dart';
 import '../../helpers/fake_projects_environment.dart';
+import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/fake_windows.dart';
 import '../../helpers/icon_registry.dart';
@@ -528,14 +537,17 @@ void main() {
         shellHost(
           AppWindowActionsScope(
             actions: rig.actions,
-            child: ProjectsWindow(
-              key: shown.key,
-              session: shown.session,
-              registry: shown.registry,
-              environment: shown.environment,
-              searchFocus: moved,
-              windows: shown.windows,
-              onOpened: shown.onOpened,
+            child: rig.host(
+              ProjectsWindow(
+                key: shown.key,
+                session: shown.session,
+                registry: shown.registry,
+                environment: shown.environment,
+                searchFocus: moved,
+                windows: shown.windows,
+                work: shown.work,
+                onOpened: shown.onOpened,
+              ),
             ),
           ),
         ),
@@ -2537,27 +2549,6 @@ void main() {
   });
 
   group('closing the window', () {
-    /// Starts a clone of `https://example.com/repo.git` into `~/repo` that runs until its gate opens.
-    Future<void> startClone(_Rig rig) async {
-      await rig.tester.tap(rig.id('projects-clone'));
-      await rig.tester.pump();
-      await rig.tester.enterText(
-        find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText)),
-        'https://example.com/repo.git',
-      );
-      await rig.tester.pump();
-      rig.repos.cloneGate = Completer<void>();
-      await rig.tester.tap(rig.id('projects-clone-submit'));
-      await rig.tester.pump();
-    }
-
-    /// Presses [label] in the close sheet once it is in, and lets the sheet go.
-    Future<void> choose(_Rig rig, String label) async {
-      await rig.sheetIn();
-      await rig.tester.tap(find.descendant(of: rig.id('projects-close-prompt'), matching: find.text(label)));
-      await rig.sheetOut();
-    }
-
     testWidgets('with nothing running the red button closes the window at once', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
@@ -2565,62 +2556,52 @@ void main() {
       await rig.windows.redButton!();
       await tester.pump();
       expect(rig.windows.closed, <String>[projectsWindowKey]);
-      expect(rig.id('projects-close-prompt'), findsNothing);
+      expect(rig.id('leave-sheet'), findsNothing);
     });
 
-    testWidgets('during a clone it asks; Keep Open has focus, Esc chooses it and only the sheet closes', (
+    testWidgets(
+      'during a clone it asks with Cancel, Stop and Close and Wait and Close; Esc keeps the window and clone',
+      (
+        tester,
+      ) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        await rig.startClone();
+
+        final ValueGetter<bool> closeAsked = rig.redButton();
+        await rig.sheetIn();
+        expect(find.text('Close while the clone runs?'), findsOneWidget);
+        expect(find.text('https://example.com/repo.git into ~/repo', findRichText: true), findsOneWidget);
+        expect(rig.leaveButtons(), <String>['Cancel', 'Stop and Close', 'Wait and Close']);
+        for (final old in <String>['Stop Clone', 'Close When Done', 'Keep Open']) {
+          expect(find.text(old), findsNothing, reason: old);
+        }
+        expect(_focusOf(tester, 'Wait and Close').hasPrimaryFocus, isTrue, reason: 'Wait and Close is the default');
+
+        await rig.key(LogicalKeyboardKey.escape);
+        await rig.sheetOut();
+        expect(closeAsked(), isTrue);
+        expect(rig.id('leave-sheet'), findsNothing);
+        expect(rig.windows.closed, isEmpty);
+        expect(rig.progress(), findsOneWidget, reason: 'the clone runs on');
+        rig.repos.cloneGate!.complete();
+        await rig.settle(() => rig.session.current != null);
+        expect(rig.windows.closed, isEmpty, reason: 'Cancel asked for nothing more');
+      },
+    );
+
+    testWidgets('↩ chooses Wait and Close: the sheet waits, and the window closes once the clone opens', (
       tester,
     ) async {
       final rig = _Rig(tester);
       await rig.pump();
-      await startClone(rig);
+      await rig.startClone();
 
-      await rig.windows.redButton!();
+      rig.redButton();
       await rig.sheetIn();
-      expect(find.text('Close while the clone runs?'), findsOneWidget);
-      expect(find.text('https://example.com/repo.git into ~/repo', findRichText: true), findsOneWidget);
-      final Finder prompt = rig.id('projects-close-prompt');
-      for (final label in <String>['Keep Open', 'Close When Done', 'Stop Clone']) {
-        expect(
-          find.descendant(of: prompt, matching: find.text(label)),
-          findsOneWidget,
-          reason: label,
-        );
-      }
-      expect(
-        tester.widget<ZsButton>(find.widgetWithText(ZsButton, 'Stop Clone')).variant,
-        ZsButtonVariant.destructive,
-      );
-      expect(rig.focused, 'ZsConfirmDialog cancel', reason: 'Keep Open is the default');
-
-      await rig.key(LogicalKeyboardKey.escape);
-      await rig.sheetOut();
-      expect(rig.id('projects-close-prompt'), findsNothing);
-      expect(rig.windows.closed, isEmpty);
-      expect(rig.progress(), findsOneWidget, reason: 'the clone runs on');
-      rig.repos.cloneGate!.complete();
-      await rig.settle(() => rig.session.current != null);
-      expect(rig.windows.closed, isEmpty, reason: 'Keep Open asked for nothing more');
-    });
-
-    testWidgets('Stop Clone stops the clone as Cancel does and closes the window', (tester) async {
-      final rig = _Rig(tester);
-      await rig.pump();
-      await startClone(rig);
-
-      await rig.windows.redButton!();
-      await choose(rig, 'Stop Clone');
-      expect(rig.repos.log, contains('cancel clone'));
-      expect(rig.windows.closed, <String>[projectsWindowKey]);
-    });
-
-    testWidgets('Close When Done closes the window once the clone opens', (tester) async {
-      final rig = _Rig(tester);
-      await rig.pump();
-      await startClone(rig);
-
-      await rig.windows.redButton!();
-      await choose(rig, 'Close When Done');
+      await rig.key(LogicalKeyboardKey.enter);
+      expect(find.text('Waiting for the clone into ~/repo…'), findsOneWidget);
+      expect(rig.leaveButtons(), <String>['Cancel', 'Stop and Close', 'Wait and Close']);
       expect(rig.windows.closed, isEmpty, reason: 'the clone still runs');
       rig.repos.cloneGate!.complete();
       await rig.settle(() => rig.windows.closed.isNotEmpty);
@@ -2628,72 +2609,181 @@ void main() {
       expect(rig.session.current?.path, '${rig.home}/repo');
     });
 
-    testWidgets('a clone that fails after Close When Done keeps the window open with its error', (tester) async {
+    testWidgets("Stop and Close stops the clone as the form's Cancel does, then closes the window", (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
-      rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.network_error', 'no route');
-      await startClone(rig);
+      await rig.startClone();
 
-      await rig.windows.redButton!();
-      await choose(rig, 'Close When Done');
-      rig.repos.cloneGate!.complete();
-      await rig.settle(() => find.text('Clone failed').evaluate().isNotEmpty);
-      expect(find.text('no route'), findsOneWidget);
-      expect(rig.windows.closed, isEmpty);
-
-      await rig.windows.redButton!();
-      await tester.pump();
-      expect(rig.windows.closed, <String>[projectsWindowKey], reason: 'the request was forgotten; nothing runs now');
+      rig.redButton();
+      await rig.choose('Stop and Close');
+      expect(rig.repos.log, contains('cancel clone'));
+      await rig.settle(() => rig.windows.closed.isNotEmpty);
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
+      expect(rig.session.current, isNull, reason: 'the clone stopped');
     });
 
-    testWidgets('a clone that fails while the sheet still asks takes the sheet away; the window stays with its error', (
+    testWidgets(
+      'a clone that fails while the sheet waits shows its reason; Keep Open keeps the window with its notice',
+      (
+        tester,
+      ) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.network_error', 'no route');
+        await rig.startClone();
+
+        rig.redButton();
+        await rig.choose('Wait and Close');
+        rig.repos.cloneGate!.complete();
+        await rig.settle(() => find.text('The clone failed. Close anyway?').evaluate().isNotEmpty);
+        await rig.sheetIn();
+        expect(find.descendant(of: rig.id('leave-sheet'), matching: find.text('no route')), findsOneWidget);
+        expect(find.text('jj recorded nothing.'), findsNothing);
+        expect(rig.leaveButtons(), <String>['Keep Open', 'Retry', 'Close Anyway']);
+        expect(_focusOf(tester, 'Keep Open').hasPrimaryFocus, isTrue);
+        expect(find.text('Clone failed'), findsOneWidget, reason: 'the notice shows it as before');
+        expect(rig.windows.closed, isEmpty);
+
+        await rig.key(LogicalKeyboardKey.enter);
+        await rig.sheetOut();
+        expect(rig.id('leave-sheet'), findsNothing);
+        expect(rig.windows.closed, isEmpty);
+        await rig.windows.redButton!();
+        await tester.pump();
+        expect(rig.windows.closed, <String>[projectsWindowKey], reason: 'nothing runs now');
+      },
+    );
+
+    testWidgets('a clone that opens while the sheet still asks takes the sheet away and closes the window', (
       tester,
     ) async {
       final rig = _Rig(tester);
       await rig.pump();
-      rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.network_error', 'no route');
-      await startClone(rig);
+      await rig.startClone();
 
-      await rig.windows.redButton!();
+      final ValueGetter<bool> closeAsked = rig.redButton();
+      await rig.sheetIn();
+      expect(find.text('Close while the clone runs?'), findsOneWidget);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.windows.closed.isNotEmpty);
+      expect(closeAsked(), isTrue);
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
+      await rig.sheetOut();
+      expect(rig.id('leave-sheet'), findsNothing);
+    });
+
+    testWidgets("a clone refused for a destination that is not empty shows jj's text in the failed sheet", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.destination_not_empty');
+      await rig.startClone();
+
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('The clone failed. Close anyway?').evaluate().isNotEmpty);
+      await rig.sheetIn();
+      expect(
+        find.descendant(
+          of: rig.id('leave-sheet'),
+          matching: find.text('Destination path exists and is not an empty directory'),
+        ),
+        findsOneWidget,
+      );
+      expect(rig.leaveButtons(), <String>['Keep Open', 'Retry', 'Close Anyway']);
+      expect(rig.windows.closed, isEmpty);
+    });
+
+    testWidgets('a clone that fails while the sheet still asks shows its failure in the sheet', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.network_error', 'no route');
+      await rig.startClone();
+
+      rig.redButton();
       await rig.sheetIn();
       rig.repos.cloneGate!.complete();
-      await rig.settle(() => find.text('Clone failed').evaluate().isNotEmpty);
-      await rig.sheetOut();
-      expect(rig.id('projects-close-prompt'), findsNothing);
-      expect(find.text('no route'), findsOneWidget);
+      await rig.settle(() => find.text('The clone failed. Close anyway?').evaluate().isNotEmpty);
       expect(rig.windows.closed, isEmpty);
+    });
+
+    testWidgets('Retry clones again with the same URL, destination and group, waits, then closes the window', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await tester.tap(find.text('MOBILE'));
+      await tester.pump();
+      final destination = '${rig.home}/repo';
+      rig.repos.creationFailures[destination] = const ZanshinFfiException('jj.network_error', 'no route');
+      await rig.startClone();
+
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('The clone failed. Close anyway?').evaluate().isNotEmpty);
+      await rig.sheetIn();
+      rig.repos
+        ..creationFailures.remove(destination)
+        ..cloneGate = Completer<void>()
+        ..log.clear();
+      await rig.choose('Retry');
+      expect(rig.repos.log, <String>['clone https://example.com/repo.git $destination']);
+      expect(find.text('Waiting for the clone into ~/repo…'), findsOneWidget);
+      expect(rig.windows.closed, isEmpty);
+
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.windows.closed.isNotEmpty);
+      expect(rig.registry.entry(destination)!.group, 'g2');
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
+    });
+
+    testWidgets('Close Anyway closes the window after a failed clone', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.network_error', 'no route');
+      await rig.startClone();
+
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('The clone failed. Close anyway?').evaluate().isNotEmpty);
+      await rig.choose('Close Anyway');
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
     });
 
     // A clone that opens closes Projects in the app whatever the answer (the window coordinator's rule); a cancelled
-    // one is where Keep Open and Close When Done differ.
-    testWidgets("Keep Open after an earlier Close When Done keeps the window open when the form's Cancel stops it", (
+    // one is where Cancel and Wait and Close differ.
+    testWidgets("Cancel after Wait and Close keeps the window open when the form's Cancel then stops the clone", (
       tester,
     ) async {
       final rig = _Rig(tester);
       await rig.pump();
-      await startClone(rig);
+      await rig.startClone();
 
-      await rig.windows.redButton!();
-      await choose(rig, 'Close When Done');
-      await rig.windows.redButton!();
-      await choose(rig, 'Keep Open');
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      await rig.choose('Cancel');
+      await rig.sheetOut();
       await tester.tap(rig.id('projects-clone-cancel'));
       await rig.settle(() => rig.repos.log.contains('cancel clone') && rig.progress().evaluate().isEmpty);
       await tester.pump();
       expect(rig.windows.closed, isEmpty);
     });
 
-    testWidgets('Close When Done closes the window when the clone is only listed: leaving a project was refused', (
+    testWidgets('Wait and Close closes the window when the clone is only listed: leaving a project was refused', (
       tester,
     ) async {
       final rig = _Rig(tester);
       final answers = <bool>[false];
       rig.mayLeave = () async => answers.removeAt(0);
       await rig.pump();
-      await startClone(rig);
+      await rig.startClone();
 
-      await rig.windows.redButton!();
-      await choose(rig, 'Close When Done');
+      rig.redButton();
+      await rig.choose('Wait and Close');
       final opened = '${rig.home}/code/top';
       rig.repos.readings[opened] = const ProjectReading(status: ProjectStatus.clean);
       await tester.runAsync(() => rig.session.open(opened));
@@ -2704,82 +2794,300 @@ void main() {
       expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
     });
 
-    testWidgets("Close When Done closes the window once the form's Cancel stopped the clone", (tester) async {
+    testWidgets('Wait and Close closes the window once the clone ended cancelled', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
-      await startClone(rig);
+      rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.cancelled');
+      await rig.startClone();
 
-      await rig.windows.redButton!();
-      await choose(rig, 'Close When Done');
-      await tester.tap(rig.id('projects-clone-cancel'));
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      rig.repos.cloneGate!.complete();
       await rig.settle(() => rig.windows.closed.isNotEmpty);
-      expect(rig.repos.log, contains('cancel clone'));
       expect(rig.windows.closed, <String>[projectsWindowKey]);
+      expect(rig.session.current, isNull);
     });
 
-    testWidgets('during a creation it asks without Stop; Close When Done closes once the project opens', (
+    testWidgets('during a creation it asks without Stop; Wait and Close closes once the project opens', (
       tester,
     ) async {
       final rig = _Rig(tester);
       await rig.pump();
-      rig.repos
-        ..detections['${rig.home}/plain'] = const RepoDetectResult(kind: RepoKind.neither)
-        ..creationGate = Completer<void>();
-      rig.env.pickerAnswers.add('${rig.home}/plain');
-      await tester.tap(rig.id('projects-add-directory'));
-      await tester.pump();
-      await rig.sheetIn();
-      await tester.tap(find.descendant(of: rig.id('projects-offer'), matching: find.text('Create')));
-      await rig.settle(() => rig.repos.log.contains('init ${rig.home}/plain'));
+      await rig.startCreation(RepoKind.neither, 'Create');
 
-      await rig.windows.redButton!();
+      rig.redButton();
       await rig.sheetIn();
       expect(find.text('Close while the project is created?'), findsOneWidget);
-      final Finder prompt = rig.id('projects-close-prompt');
-      expect(find.descendant(of: prompt, matching: find.text('~/plain', findRichText: true)), findsOneWidget);
-      expect(find.descendant(of: prompt, matching: find.text('Stop Clone')), findsNothing);
-      expect(find.descendant(of: prompt, matching: find.text('Keep Open')), findsOneWidget);
-      expect(rig.focused, 'ZsConfirmDialog cancel', reason: 'Keep Open is the default');
+      expect(find.descendant(of: rig.id('leave-sheet'), matching: find.text('~/plain')), findsOneWidget);
+      expect(rig.leaveButtons(), <String>['Cancel', 'Wait and Close']);
+      expect(_focusOf(tester, 'Wait and Close').hasPrimaryFocus, isTrue);
 
-      await choose(rig, 'Close When Done');
+      await rig.choose('Wait and Close');
+      expect(find.text('Waiting for ~/plain to be created…'), findsOneWidget);
       expect(rig.windows.closed, isEmpty);
       rig.repos.creationGate!.complete();
       await rig.settle(() => rig.session.current != null);
-      // The offer sheet leaves, then the creation's outcome is handled.
+      expect(rig.windows.closed, isEmpty, reason: 'the creation ends once its offer sheet has left');
       await rig.sheetOut();
       expect(rig.session.current?.path, '${rig.home}/plain');
       expect(rig.windows.closed, <String>[projectsWindowKey]);
     });
 
-    testWidgets('during a conversion it asks without Stop; Close When Done closes once the project opens', (
+    testWidgets('during a conversion it asks without Stop; Wait and Close closes once the project opens', (
       tester,
     ) async {
       final rig = _Rig(tester);
       await rig.pump();
-      final git = '${rig.home}/legacy';
-      rig.repos
-        ..detections[git] = const RepoDetectResult(kind: RepoKind.git)
-        ..creationGate = Completer<void>();
-      rig.env.pickerAnswers.add(git);
-      await tester.tap(rig.id('projects-add-directory'));
-      await tester.pump();
-      await rig.sheetIn();
-      await tester.tap(find.descendant(of: rig.id('projects-offer'), matching: find.text('Convert')));
-      await rig.settle(() => rig.repos.log.contains('convert $git'));
+      await rig.startCreation(RepoKind.git, 'Convert');
 
-      await rig.windows.redButton!();
+      rig.redButton();
       await rig.sheetIn();
       expect(find.text('Close while the project is created?'), findsOneWidget);
-      final Finder prompt = rig.id('projects-close-prompt');
-      expect(find.descendant(of: prompt, matching: find.text('Stop Clone')), findsNothing);
+      expect(rig.leaveButtons(), <String>['Cancel', 'Wait and Close']);
 
-      await choose(rig, 'Close When Done');
+      await rig.choose('Wait and Close');
       expect(rig.windows.closed, isEmpty);
       rig.repos.creationGate!.complete();
       await rig.settle(() => rig.session.current != null);
       await rig.sheetOut();
-      expect(rig.session.current?.path, git);
+      expect(rig.session.current?.path, '${rig.home}/plain');
       expect(rig.windows.closed, <String>[projectsWindowKey]);
+    });
+
+    for (final (RepoKind kind, String button, String verb) in <(RepoKind, String, String)>[
+      (RepoKind.neither, 'Create', 'init'),
+      (RepoKind.git, 'Convert', 'convert'),
+    ]) {
+      testWidgets('a failed $verb shows its reason; Retry runs the same $verb again and waits', (tester) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        final plain = '${rig.home}/plain';
+        rig.repos.creationFailures[plain] = const ZanshinFfiException('jj.io_error', 'Permission denied');
+        await rig.startCreation(kind, button);
+
+        rig.redButton();
+        await rig.choose('Wait and Close');
+        rig.repos.creationGate!.complete();
+        await rig.sheetOut();
+        await rig.settle(() => find.text('Creating the project failed. Close anyway?').evaluate().isNotEmpty);
+        await rig.sheetIn();
+        expect(find.descendant(of: rig.id('leave-sheet'), matching: find.text('Permission denied')), findsOneWidget);
+        expect(rig.leaveButtons(), <String>['Keep Open', 'Retry', 'Close Anyway']);
+
+        rig.repos
+          ..creationFailures.remove(plain)
+          ..creationGate = Completer<void>()
+          ..log.clear();
+        await rig.choose('Retry');
+        expect(rig.repos.log, <String>['$verb $plain']);
+        expect(find.text('Waiting for ~/plain to be created…'), findsOneWidget);
+        rig.repos.creationGate!.complete();
+        await rig.settle(() => rig.windows.closed.isNotEmpty);
+        expect(rig.session.current?.path, plain);
+      });
+    }
+  });
+
+  group('quitting', () {
+    testWidgets(
+      '⌘Q during a clone asks on the Projects window; Cancel keeps the app and the clone, Wait and Quit quits',
+      (
+        tester,
+      ) async {
+        final rig = _Rig(tester);
+        rig.mayLeave = () => rig.windows.mayClose(kind: LeaveKind.switchProject);
+        await rig.pump();
+        await rig.startClone();
+
+        final ValueGetter<AppExitResponse?> first = rig.quit();
+        await rig.sheetIn();
+        expect(rig.leave.window, projectsWindowKey);
+        expect(find.text('Quit while the clone runs?'), findsOneWidget);
+        expect(find.text('https://example.com/repo.git into ~/repo', findRichText: true), findsOneWidget);
+        expect(rig.leaveButtons(), <String>['Cancel', 'Stop and Quit', 'Wait and Quit']);
+        expect(_focusOf(tester, 'Wait and Quit').hasPrimaryFocus, isTrue);
+        expect(first(), isNull, reason: 'the app does not quit yet');
+
+        await rig.choose('Cancel');
+        expect(first(), AppExitResponse.cancel);
+        await rig.sheetOut();
+        expect(rig.progress(), findsOneWidget, reason: 'the clone runs on');
+
+        final ValueGetter<AppExitResponse?> second = rig.quit();
+        await rig.choose('Wait and Quit');
+        expect(find.text('Waiting for the clone into ~/repo…'), findsOneWidget);
+        expect(second(), isNull);
+        rig.repos.cloneGate!.complete();
+        await rig.settle(() => second() != null);
+        expect(second(), AppExitResponse.exit);
+        expect(rig.session.current?.path, '${rig.home}/repo', reason: "the clone's own switch went");
+      },
+    );
+
+    testWidgets("Stop and Quit stops the clone as the form's Cancel does, then quits", (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+
+      final ValueGetter<AppExitResponse?> answer = rig.quit();
+      await rig.choose('Stop and Quit');
+      expect(rig.repos.log, contains('cancel clone'));
+      await rig.settle(() => answer() != null);
+      expect(answer(), AppExitResponse.exit);
+      expect(rig.session.current, isNull);
+    });
+
+    testWidgets('a clone that fails while the quit sheet waits keeps the app; Retry clones again and quits after it', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final destination = '${rig.home}/repo';
+      rig.repos.creationFailures[destination] = const ZanshinFfiException('jj.network_error', 'no route');
+      await rig.startClone();
+
+      final ValueGetter<AppExitResponse?> answer = rig.quit();
+      await rig.choose('Wait and Quit');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('The clone failed. Quit anyway?').evaluate().isNotEmpty);
+      await rig.sheetIn();
+      expect(answer(), isNull);
+      expect(find.descendant(of: rig.id('leave-sheet'), matching: find.text('no route')), findsOneWidget);
+      expect(find.text('jj recorded nothing.'), findsNothing);
+      expect(rig.leaveButtons(), <String>['Keep Open', 'Retry', 'Quit Anyway']);
+
+      rig.repos
+        ..creationFailures.remove(destination)
+        ..cloneGate = Completer<void>()
+        ..log.clear();
+      await rig.choose('Retry');
+      expect(rig.repos.log, <String>['clone https://example.com/repo.git $destination']);
+      expect(find.text('Waiting for the clone into ~/repo…'), findsOneWidget);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => answer() != null);
+      expect(answer(), AppExitResponse.exit);
+    });
+
+    testWidgets('⌘Q during a creation asks without Stop', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startCreation(RepoKind.neither, 'Create');
+
+      final ValueGetter<AppExitResponse?> answer = rig.quit();
+      await rig.sheetIn();
+      expect(find.text('Quit while the project is created?'), findsOneWidget);
+      expect(rig.leaveButtons(), <String>['Cancel', 'Wait and Quit']);
+      await rig.choose('Wait and Quit');
+      rig.repos.creationGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      await rig.settle(() => answer() != null);
+      expect(answer(), AppExitResponse.exit);
+    });
+
+    testWidgets('⌘Q with a clone and a push asks once in one sheet naming both; Wait and Quit waits for both', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.mayLeave = () => rig.windows.mayClose(kind: LeaveKind.switchProject);
+      await rig.pump(mainHost: true);
+      await rig.startClone();
+      final FakeRemoteSync remotes = await rig.holdPush();
+
+      final ValueGetter<AppExitResponse?> answer = rig.quit();
+      await rig.sheetIn();
+      expect(rig.leave.window, mainWindowKey, reason: 'neither window is key: the project window');
+      expect(rig.id('leave-sheet'), findsOneWidget);
+      expect(find.text('Quit while 2 operations run?'), findsOneWidget);
+      expect(find.text('Pushing to origin. A stopped push may already have reached it.'), findsOneWidget);
+      expect(find.text('https://example.com/repo.git into ~/repo', findRichText: true), findsOneWidget);
+      expect(rig.leaveButtons(), <String>['Cancel', 'Stop and Quit', 'Wait and Quit']);
+      expect(await rig.windows.mayClose(kind: LeaveKind.quit), isFalse, reason: 'a second ⌘Q is refused');
+      await tester.pump();
+      expect(find.text('Quit while 2 operations run?'), findsOneWidget, reason: 'the sheet stays');
+
+      await rig.choose('Wait and Quit');
+      expect(find.text('Waiting for 2 operations…'), findsOneWidget);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.registry.entry('${rig.home}/repo') != null);
+      expect(answer(), isNull, reason: 'the push still runs');
+      remotes.pushGate!.complete();
+      await rig.settle(() => answer() != null);
+      expect(answer(), AppExitResponse.exit);
+    });
+
+    testWidgets('⌘Q with a creation and a push asks once in one sheet without Stop', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump(mainHost: true);
+      await rig.startCreation(RepoKind.neither, 'Create');
+      final FakeRemoteSync remotes = await rig.holdPush();
+
+      final ValueGetter<AppExitResponse?> answer = rig.quit();
+      await rig.sheetIn();
+      expect(rig.id('leave-sheet'), findsOneWidget);
+      expect(find.text('Quit while 2 operations run?'), findsOneWidget);
+      expect(rig.leaveButtons(), <String>['Cancel', 'Wait and Quit']);
+      expect(find.text('Stop and Quit'), findsNothing);
+
+      await rig.choose('Cancel');
+      expect(answer(), AppExitResponse.cancel);
+      remotes.pushGate!.complete();
+      rig.repos.creationGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+    });
+
+    testWidgets('⌘Q while the close sheet waits for a clone asks with Quit verbs', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+
+      final ValueGetter<bool> closeAsked = rig.redButton();
+      await rig.choose('Wait and Close');
+      final ValueGetter<AppExitResponse?> answer = rig.quit();
+      await rig.sheetIn();
+      expect(closeAsked(), isTrue, reason: 'the quit took the sheet over');
+      expect(find.text('Quit while the clone runs?'), findsOneWidget);
+      expect(answer(), isNull);
+      await rig.choose('Cancel');
+      expect(answer(), AppExitResponse.cancel);
+      expect(rig.windows.closed, isEmpty);
+    });
+
+    testWidgets('a clone that outlives the Projects window still asks on ⌘Q, on the project window, until it ends', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+      // Opening a project from the list closes the Projects window; only the project window's host is left.
+      await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.leave, child: const SizedBox.expand())));
+      await tester.pump();
+
+      final ValueGetter<AppExitResponse?> first = rig.quit();
+      await rig.sheetIn();
+      expect(find.text('Quit while the clone runs?'), findsOneWidget);
+      expect(first(), isNull);
+      await rig.choose('Cancel');
+      expect(first(), AppExitResponse.cancel);
+      await rig.sheetOut();
+
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+      final ValueGetter<AppExitResponse?> second = rig.quit();
+      await tester.pump();
+      expect(second(), AppExitResponse.exit);
+      expect(rig.id('leave-sheet'), findsNothing);
+    });
+
+    testWidgets('⌘Q with nothing running quits without a sheet', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+
+      final ValueGetter<AppExitResponse?> answer = rig.quit();
+      await tester.pump();
+      expect(answer(), AppExitResponse.exit);
+      expect(rig.id('leave-sheet'), findsNothing);
     });
   });
 
@@ -2966,7 +3274,9 @@ ZanshinFfiException _brokenFile(String file, {ConfigScope? scope = ConfigScope.r
 
 /// The window content over a fresh settings store, a session on fake repositories and a fake environment.
 class _Rig {
-  _Rig(this.tester);
+  _Rig(this.tester) {
+    addTearDown(() => leave.dispose());
+  }
 
   final WidgetTester tester;
   final repos = FakeProjectRepos();
@@ -2982,6 +3292,9 @@ class _Rig {
   /// The app's windows: they record the close handler and every close.
   final windows = _Windows();
 
+  /// The app's leave sheet, its guard in [windows], shown over the content as the app shows it.
+  late final leave = LeaveSheetModel(windows: windows);
+
   /// "Now" for the content's clock; the demo's times are relative to it.
   var now = DateTime.now();
   late Directory dir;
@@ -2996,6 +3309,7 @@ class _Rig {
   CloseGuard? mayLeave;
 
   late Widget _content;
+  var _mainHost = false;
 
   String get home => env.home;
 
@@ -3011,7 +3325,9 @@ class _Rig {
     String? openUnderHome,
     bool callbacks = true,
     ZsAppearance appearance = const ZsAppearance(),
+    bool mainHost = false,
   }) async {
+    _mainHost = mainHost;
     useShellWindow(tester, size);
     final Directory created = (await tester.runAsync(() => Directory.systemTemp.createTemp('projects_window_test')))!;
     dir = created;
@@ -3040,6 +3356,7 @@ class _Rig {
       environment: env,
       searchFocus: searchFocus,
       windows: windows,
+      work: leave,
       clock: () => now,
       onOpened: callbacks
           ? (outcome) {
@@ -3048,10 +3365,17 @@ class _Rig {
             }
           : null,
     );
-    _content = callbacks ? AppWindowActionsScope(actions: actions, child: content) : content;
+    _content = callbacks ? AppWindowActionsScope(actions: actions, child: host(content)) : host(content);
     await tester.pumpWidget(shellHost(_content, appearance: appearance));
     await tester.pump();
     await tester.pump();
+  }
+
+  /// [content] under the leave sheet's host of the Projects window, as the app's frame puts it; with `mainHost` from
+  /// [pump] also under the project window's host.
+  Widget host(Widget content) {
+    final projects = LeaveSheetHost(model: leave, window: projectsWindowKey, child: content);
+    return _mainHost ? LeaveSheetHost(model: leave, child: projects) : projects;
   }
 
   /// Shows the same content under [appearance], as the window's key status changing does.
@@ -3129,7 +3453,96 @@ class _Rig {
     await tester.sendKeyEvent(key);
     await tester.pump();
   }
+
+  /// Starts a clone of `https://example.com/repo.git` into `~/repo` that runs until its gate opens.
+  Future<void> startClone() async {
+    await tester.tap(id('projects-clone'));
+    await tester.pump();
+    await tester.enterText(
+      find.descendant(of: id('projects-clone-url'), matching: find.byType(EditableText)),
+      'https://example.com/repo.git',
+    );
+    await tester.pump();
+    repos.cloneGate = Completer<void>();
+    await tester.tap(id('projects-clone-submit'));
+    await tester.pump();
+  }
+
+  /// Adds `~/plain`, detected as [kind], by the offer's [button] (Create or Convert); the creation runs until its
+  /// gate opens.
+  Future<void> startCreation(RepoKind kind, String button) async {
+    final path = '$home/plain';
+    repos
+      ..detections[path] = RepoDetectResult(kind: kind)
+      ..creationGate = Completer<void>();
+    env.pickerAnswers.add(path);
+    await tester.tap(id('projects-add-directory'));
+    await tester.pump();
+    await sheetIn();
+    await tester.tap(find.descendant(of: id('projects-offer'), matching: find.text(button)));
+    await settle(() => repos.log.contains('${kind == RepoKind.git ? 'convert' : 'init'} $path'));
+  }
+
+  /// Runs the red button's handler; the getter says whether it ended.
+  ValueGetter<bool> redButton() {
+    var ended = false;
+    unawaited(windows.redButton!().then((_) => ended = true));
+    return () => ended;
+  }
+
+  /// Asks to quit as ⌘Q does; the getter gives the answer, null while the leave sheet holds it.
+  ValueGetter<AppExitResponse?> quit() {
+    AppExitResponse? response;
+    unawaited(
+      answerExitRequest(
+        mayQuit: () => windows.mayClose(kind: LeaveKind.quit),
+        closeWorker: () async {},
+      ).then((answer) => response = answer),
+    );
+    return () => response;
+  }
+
+  /// Presses [label] in the leave sheet once it is in, and lets a leaving sheet go.
+  Future<void> choose(String label) async {
+    await sheetIn();
+    await tester.tap(find.descendant(of: id('leave-sheet'), matching: find.widgetWithText(ZsButton, label)));
+    await sheetOut();
+  }
+
+  /// The leave sheet's buttons, in order.
+  List<String> leaveButtons() => <String>[
+    for (final ZsButton button in tester.widgetList<ZsButton>(
+      find.descendant(of: id('leave-sheet'), matching: find.byType(ZsButton)),
+    ))
+      button.label,
+  ];
+
+  /// Starts a push to origin in the open project's sync, held until its gate opens, and attaches that sync to the
+  /// leave sheet as the project's window does.
+  Future<FakeRemoteSync> holdPush() async {
+    final remotes = FakeRemoteSync();
+    final graph = GraphViewModel();
+    final toasts = ShellToasts();
+    final sync = SyncModel(sync: remotes, graph: graph, toasts: toasts, pollSetting: () => RemotePollSetting.off);
+    final VoidCallback detach = leave.attach(sync);
+    addTearDown(() {
+      detach();
+      sync.dispose();
+      toasts.dispose();
+      graph.dispose();
+    });
+    await tester.pump();
+    remotes.pushGate = Completer<void>();
+    unawaited(
+      sync.pushNow(const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['main'])),
+    );
+    await tester.pump();
+    return remotes;
+  }
 }
+
+FocusNode _focusOf(WidgetTester tester, String label) =>
+    Focus.of(tester.element(find.descendant(of: find.widgetWithText(ZsButton, label), matching: find.text(label))));
 
 /// The app's windows, recording the close handler set for Projects and every close instead of destroying a window.
 class _Windows extends AppWindows {

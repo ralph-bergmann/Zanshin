@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/projects/projects_work.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
 import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
@@ -279,6 +280,38 @@ void main() {
     rig.sync.pushGate!.complete();
     await tester.pump();
     expect(rig.answer, isTrue);
+  });
+
+  _sheetTest("the Projects window's host shows nothing of a sheet on the project window, and its own sheet", (
+    tester,
+    rig,
+  ) async {
+    useShellWindow(tester);
+    await tester.pumpWidget(
+      shellHost(LeaveSheetHost(model: rig.sheet, window: projectsWindowKey, child: const SizedBox.expand())),
+    );
+    await tester.pump();
+    rig.sync.fetchGate = Completer<void>();
+    unawaited(rig.model.fetch());
+    await tester.pump();
+    unawaited(rig.windows.mayClose().then((leave) => rig.answer = leave));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(rig.sheet.shown, isTrue);
+    expect(find.byType(ZsConfirmDialog), findsNothing);
+    rig.sheet.cancel();
+    await tester.pump(const Duration(milliseconds: 400));
+    rig.sheet.closed();
+
+    final clone = ProjectsOperation(kind: ProjectsOperationKind.clone, folder: '~/repo', url: 'https://x/repo.git');
+    rig.sheet.startWork(clone);
+    unawaited(rig.sheet.askProjectsClose().then((leave) => rig.answer = leave));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Close while the clone runs?'), findsOneWidget);
+    await _click(tester, 'Cancel');
+    expect(rig.answer, isFalse);
+    rig.sync.fetchGate!.complete();
   });
 
   _sheetTest('a host that mounts while the sheet already asks shows it', (tester, rig) async {

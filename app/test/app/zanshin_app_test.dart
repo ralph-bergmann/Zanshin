@@ -10,6 +10,7 @@ import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/settings/settings_window.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_empty_island.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
 import 'package:zanshin/src/features/sync/push_window.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/zanshin_window_root.dart';
@@ -114,13 +115,18 @@ void main() {
     final Widget root = graph.coordinator.buildProjects(onOpened);
 
     expect(root, isA<ZanshinWindowRoot>().having((root) => root.windowKey, 'windowKey', projectsWindowKey));
-    final Widget content = (root as ZanshinWindowRoot).child;
+    final Widget host = (root as ZanshinWindowRoot).child;
+    expect(host, isA<LeaveSheetHost>().having((host) => host.window, 'window', projectsWindowKey));
+    final Widget content = (host as LeaveSheetHost).child;
     expect(content, isA<ProjectsWindow>());
     expect((content as ProjectsWindow).onOpened, same(onOpened));
+    expect(content.work, same(host.model), reason: 'the Projects window reports its work to the sheet over it');
     expect(content.session, same(graph.session));
     expect(content.registry, same(graph.registry));
     expect(content.environment, same(graph.environment));
-    final next = (graph.coordinator.buildProjects(onOpened) as ZanshinWindowRoot).child as ProjectsWindow;
+    final next =
+        ((graph.coordinator.buildProjects(onOpened) as ZanshinWindowRoot).child as LeaveSheetHost).child
+            as ProjectsWindow;
     expect(next.searchFocus, same(content.searchFocus), reason: "one ProjectsSearchFocus: the menu bar's Find");
     expect(content.searchFocus, same(graph.searchFocus));
   });
@@ -200,7 +206,9 @@ void main() {
     await tester.pumpAndSettle();
     final HomePage home = tester.widget<HomePage>(find.byType(HomePage));
     final ProjectGraphHost host = tester.widget<ProjectGraphHost>(find.byType(ProjectGraphHost));
-    final projects = (graph.coordinator.buildProjects((_) {}) as ZanshinWindowRoot).child as ProjectsWindow;
+    final projects =
+        ((graph.coordinator.buildProjects((_) {}) as ZanshinWindowRoot).child as LeaveSheetHost).child
+            as ProjectsWindow;
     final configurations = (graph.coordinator.buildRevsetConfigs() as ZanshinWindowRoot).child as RevsetConfigsWindow;
     final settingsRoot = graph.coordinator.buildSettings() as ZanshinWindowRoot;
     final settings = settingsRoot.child as SettingsWindow;

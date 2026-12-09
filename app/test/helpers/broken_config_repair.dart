@@ -15,6 +15,7 @@ import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
@@ -84,6 +85,7 @@ class _Rig {
   final _graph = ActiveGraph();
   final _codeFonts = InstalledCodeFonts.withReader(() async => const <String>[]);
   final _windows = AppWindows(createController: FakeWindowFactory().call, exitProcess: () async {});
+  late final _leave = LeaveSheetModel(windows: _windows);
   late final ProjectSession session;
 
   /// The project's folder.
@@ -125,6 +127,7 @@ class _Rig {
       environment: environment,
       searchFocus: ProjectsSearchFocus(),
       windows: _windows,
+      work: _leave,
       onOpened: opened.add,
     );
     await tester.pumpWidget(
@@ -159,6 +162,7 @@ class _Rig {
 
   Future<void> close() async {
     await tester.pumpWidget(const SizedBox.shrink());
+    _leave.dispose();
     _codeFonts.dispose();
     _graph.dispose();
     _settings.dispose();

@@ -11,6 +11,7 @@ import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/home/open_report_toast.dart';
 import 'package:zanshin/src/features/projects/project_session.dart' show ProjectOpenReport;
+import 'package:zanshin/src/features/projects/projects_work.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/leave_sheet.dart';
 import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
@@ -20,6 +21,7 @@ import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin/src/features/sync/sync_island.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_windows.dart' show LeaveKind;
+import 'package:zanshin/src/features/window/leave_operation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
@@ -31,7 +33,8 @@ import '../graph/fake_graph_source.dart';
 /// Push sheet (DS components/push/PushDialog) over demo dry-run plans — the preselection with a skipped ref and a tag,
 /// two remotes, the change row with its inline Allow, a push that failed in part, a plan refused with jj's hints or
 /// with a diagram of jj's, a push that runs (Stop), and one the user stopped with its note; and the leave sheet asking
-/// about a push, about a push and a fetch, waiting, and after a failed push.
+/// about a push, about a push and a fetch, waiting, and after a failed push, and closing Projects or quitting during
+/// a clone or a creation, with a push too, waiting for them and after they failed.
 final syncFolder = WidgetbookFolder(
   name: 'Sync',
   children: <WidgetbookNode>[
@@ -84,53 +87,96 @@ final syncFolder = WidgetbookFolder(
 enum _Leave {
   push('Asking about a push'),
   both('A push and a fetch'),
-  waiting('Waiting'),
-  failed('Failed');
+  waiting('Waiting', phase: LeavePhase.waiting),
+  failed('Failed', phase: LeavePhase.failed),
+  clone('Closing Projects during a clone'),
+  creation('Closing Projects during a creation'),
+  cloneWaiting('Waiting for a clone', phase: LeavePhase.waiting),
+  creationWaiting('Waiting for a creation', phase: LeavePhase.waiting),
+  cloneFailed('A failed clone', phase: LeavePhase.failed),
+  creationFailed('A failed creation', phase: LeavePhase.failed),
+  quitClone('Quitting during a clone', kind: LeaveKind.quit),
+  quitBoth('Quitting during a clone and a push', kind: LeaveKind.quit);
 
-  const _Leave(this.label);
+  const _Leave(this.label, {this.kind = LeaveKind.close, this.phase = LeavePhase.asking});
 
   final String label;
+
+  /// The leave the sheet asks about.
+  final LeaveKind kind;
+
+  /// What the sheet shows.
+  final LeavePhase phase;
 }
 
-/// The leave sheet before a close in [leave]'s state, over hand-made operations; its buttons do nothing.
+/// The leave sheet before [leave]'s close or quit in its state, over hand-made operations; its buttons do nothing.
 class _LeaveDemo extends StatelessWidget {
   const _LeaveDemo({required this.leave});
+
+  /// The hand-made operations of [leave]'s demo.
+  static List<LeaveOperation> _operations(_Leave leave) {
+    final push = SyncOperation(kind: SyncOperationKind.push, remotes: const <String>['origin'], progress: 0.4);
+    final clone = ProjectsOperation(
+      kind: ProjectsOperationKind.clone,
+      folder: '~/code/jj',
+      url: 'https://github.com/jj-vcs/jj.git',
+      stop: () {},
+      progress: 0.3,
+    );
+    final creation = ProjectsOperation(kind: ProjectsOperationKind.creation, folder: '~/code/legacy-git');
+    return switch (leave) {
+      _Leave.push || _Leave.waiting => <LeaveOperation>[push],
+      _Leave.both => <LeaveOperation>[
+        push,
+        SyncOperation(kind: SyncOperationKind.fetch, remotes: const <String>['origin', 'upstream']),
+      ],
+      _Leave.clone || _Leave.cloneWaiting || _Leave.quitClone => <LeaveOperation>[clone],
+      _Leave.creation || _Leave.creationWaiting => <LeaveOperation>[creation],
+      _Leave.quitBoth => <LeaveOperation>[push, clone],
+      _Leave.cloneFailed => <LeaveOperation>[
+        ProjectsOperation(
+          kind: ProjectsOperationKind.clone,
+          folder: '~/code/jj',
+          url: 'https://github.com/jj-vcs/jj.git',
+          // l10n-ignore: jj's text, as it reports the failure
+          failure: (reason: 'could not resolve host: github.com', recorded: false),
+        ),
+      ],
+      _Leave.creationFailed => <LeaveOperation>[
+        ProjectsOperation(
+          kind: ProjectsOperationKind.creation,
+          folder: '~/code/legacy-git',
+          // l10n-ignore: jj's text, as it reports the failure
+          failure: (reason: 'Permission denied (os error 13)', recorded: false),
+        ),
+      ],
+      _Leave.failed => <LeaveOperation>[
+        SyncOperation(
+          kind: SyncOperationKind.push,
+          remotes: const <String>['origin'],
+          failure: (
+            // l10n-ignore: git's text, as jj passes it on
+            reason: "Failed to push some refs to 'origin'\nHint: Fetch first, then push again.",
+            recorded: false,
+          ),
+        ),
+      ],
+    };
+  }
 
   final _Leave leave;
 
   @override
-  Widget build(BuildContext context) {
-    final push = SyncOperation(kind: SyncOperationKind.push, remotes: const <String>['origin'], progress: 0.4);
-    final fetch = SyncOperation(kind: SyncOperationKind.fetch, remotes: const <String>['origin', 'upstream']);
-    return LeaveSheet(
-      kind: LeaveKind.close,
-      phase: switch (leave) {
-        _Leave.push || _Leave.both => LeavePhase.asking,
-        _Leave.waiting => LeavePhase.waiting,
-        _Leave.failed => LeavePhase.failed,
-      },
-      operations: switch (leave) {
-        _Leave.push || _Leave.waiting => <SyncOperation>[push],
-        _Leave.both => <SyncOperation>[push, fetch],
-        _Leave.failed => <SyncOperation>[
-          SyncOperation(
-            kind: SyncOperationKind.push,
-            remotes: const <String>['origin'],
-            failure: (
-              // l10n-ignore: git's text, as jj passes it on
-              reason: "Failed to push some refs to 'origin'\nHint: Fetch first, then push again.",
-              recorded: false,
-            ),
-          ),
-        ],
-      },
-      onCancel: () {},
-      onStop: () {},
-      onWait: () {},
-      onRetry: () {},
-      onLeaveAnyway: () {},
-    );
-  }
+  Widget build(BuildContext context) => LeaveSheet(
+    kind: leave.kind,
+    phase: leave.phase,
+    operations: _operations(leave),
+    onCancel: () {},
+    onStop: () {},
+    onWait: () {},
+    onRetry: () {},
+    onLeaveAnyway: () {},
+  );
 }
 
 enum _Sheet {

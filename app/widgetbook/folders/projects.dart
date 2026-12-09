@@ -11,6 +11,7 @@ import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/projects/projects_environment.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart' show ProjectConfigFile;
+import 'package:zanshin/src/features/window/app_windows.dart' show LeaveKind;
 import 'package:zanshin_core/zanshin_core.dart' show ConfigFault, ConfigScope;
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -76,10 +77,14 @@ final projectsFolder = WidgetbookFolder(
             );
           },
         ),
-        // The red button while a clone runs (Marionette cannot press it).
+        // The red button and ⌘Q while a clone runs (Marionette cannot press them).
         WidgetbookUseCase(
           name: 'Close prompt',
           builder: (context) => const _Sized(DemoProjectsWindow(busyClone: true, setup: _closeDuringClone)),
+        ),
+        WidgetbookUseCase(
+          name: 'Quit prompt',
+          builder: (context) => const _Sized(DemoProjectsWindow(busyClone: true, setup: _quitDuringClone)),
         ),
         WidgetbookUseCase(
           name: 'Broken config file',
@@ -135,10 +140,16 @@ void _openCloneForm(ProjectsWindowState state, {required bool busy}) {
   }
 }
 
-/// Starts a clone the demo holds, then asks to close the window as its red button does: the close sheet shows.
+/// Starts a clone the demo holds, then asks to close the window as its red button does: the leave sheet asks.
 void _closeDuringClone(ProjectsWindowState state, String _) {
   _openCloneForm(state, busy: true);
   unawaited(state.controller.requestClose());
+}
+
+/// Starts a clone the demo holds, then asks to quit as ⌘Q does: the leave sheet asks with the quit's verbs.
+void _quitDuringClone(ProjectsWindowState state, String _) {
+  _openCloneForm(state, busy: true);
+  unawaited(state.widget.windows.mayClose(kind: LeaveKind.quit));
 }
 
 /// Reports that the project of [demoBrokenConfigFile] did not open, in jj's words.

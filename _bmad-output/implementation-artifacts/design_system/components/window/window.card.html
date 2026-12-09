@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1500x1720" name="Window" subtitle="The top bar from the system's traffic lights (block end + 12, centred on the block) · Settings and Projects as windows, Night and Paper, active and inactive · closing Projects while a clone runs" -->
+<!-- @dsCard group="Components" viewport="1500x2130" name="Window" subtitle="The top bar from the system's traffic lights (block end + 12, centred on the block) · Settings and Projects as windows, Night and Paper, active and inactive · closing Projects or quitting while a clone runs" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -54,12 +54,12 @@
       </div>
     </Window>
   );
-  // The red button while a clone runs (decision 14.d): ConfirmDialog's three-button variant over the Projects window.
-  const ClosePrompt = ({ creation }) => (
-    <div className="ask"><ConfirmDialog scrim={false} tone={creation ? "default" : "destructive"}
-      title={creation ? "Close while the project is created?" : "Close while the clone runs?"}
-      confirmLabel={creation ? null : "Stop Clone"} secondaryLabel="Close When Done" cancelLabel="Keep Open"
-      onConfirm={() => {}} onSecondary={() => {}} onCancel={() => {}}>
+  // The red button or ⌘Q while a clone runs: the leave sheet over the Projects window; a creation can't be stopped.
+  const ClosePrompt = ({ creation, quit }) => (
+    <div className="ask"><ConfirmDialog scrim={false} tone="default"
+      title={`${quit ? "Quit" : "Close"} while ${creation ? "the project is created" : "the clone runs"}?`}
+      confirmLabel={quit ? "Wait and Quit" : "Wait and Close"} secondaryLabel={creation ? null : quit ? "Stop and Quit" : "Stop and Close"}
+      onConfirm={() => {}} onSecondary={creation ? null : () => {}} onCancel={() => {}}>
       {creation ? <code>~/code/legacy-git</code> : <><code>https://github.com/jj-vcs/jj.git</code> into <code>~/code/jj</code></>}
     </ConfirmDialog></div>
   );
@@ -85,7 +85,7 @@
             <div className="sc" style={{ left: 300, top: 40, transform: "scale(.56)" }}><SettingsWin active={false} tab="project"/></div>
             <div className="sc" style={{ left: 16, top: 200, transform: "scale(.56)" }}><ProjectsWin active/></div></div>
         </div></div>
-      <div><p className="h">Closing Projects while a clone or creation runs <span>the red button and ⌘W ask · Keep Open is the default (focus, Esc) · a creation can't be stopped</span></p>
+      <div><p className="h">Closing Projects or quitting while a clone or creation runs <span>the red button, ⌘W and ⌘Q ask · Wait is the default (focus, ↩), Esc cancels · a creation can't be stopped</span></p>
         <div className="wins">
           <div className="theme" data-theme="night" style={{ height: 380 }}><span className="lbl">Night · during a clone</span>
             <div className="sc" style={{ left: 16, top: 40, transform: "scale(.56)" }}><ProjectsWin active/></div>
@@ -95,6 +95,10 @@
             <div className="sc" style={{ left: 16, top: 40, transform: "scale(.56)" }}><ProjectsWin active/></div>
             <div className="dim-over" style={{ left: 16, top: 40, width: 504, height: 314 }}></div>
             <div style={{ position: "absolute", left: 58, top: 120 }}><ClosePrompt creation/></div></div>
+          <div className="theme" data-theme="night" style={{ height: 380 }}><span className="lbl">Night · ⌘Q during a clone</span>
+            <div className="sc" style={{ left: 16, top: 40, transform: "scale(.56)" }}><ProjectsWin active/></div>
+            <div className="dim-over" style={{ left: 16, top: 40, width: 504, height: 314 }}></div>
+            <div style={{ position: "absolute", left: 58, top: 120 }}><ClosePrompt quit/></div></div>
         </div></div>
       <div><p className="h">The inactive window <span>the accent role goes neutral, nothing shows focus; gold, data colours and progress stay</span></p>
         <div className="ia">

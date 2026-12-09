@@ -5,12 +5,15 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/projects/projects_work.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
+import 'package:zanshin/src/features/window/active_window_tracker.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
+import 'package:zanshin/src/features/window/leave_operation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -116,7 +119,7 @@ void main() {
     final ValueGetter<bool?> answer = _answer(rig.windows.mayClose(kind: LeaveKind.switchProject));
     await tester.pump();
     expect((rig.sheet.shown, rig.sheet.kind, rig.sheet.phase), (true, LeaveKind.switchProject, LeavePhase.asking));
-    expect(rig.sheet.operations.single.kind, SyncOperationKind.fetch);
+    expect(rig.sheet.operations.single, _kind(SyncOperationKind.fetch));
 
     expect(await rig.sheet.ask(LeaveKind.quit), isFalse, reason: 'a second ask leaves the shown sheet alone');
     expect(rig.sheet.kind, LeaveKind.switchProject);
@@ -251,7 +254,7 @@ void main() {
     await rig.holdWindowPush(tester, _rejected);
     final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
     await tester.pump();
-    expect(rig.sheet.operations.single.kind, SyncOperationKind.push);
+    expect(rig.sheet.operations.single, _kind(SyncOperationKind.push));
     rig.sheet.wait();
     rig.sync.pushGate!.complete();
     await tester.pump();
@@ -461,7 +464,7 @@ void main() {
     rig.sync.fetchAnswer = fetchResult;
     await rig.holdFetch(tester);
     expect(rig.sheet.phase, LeavePhase.asking);
-    final SyncOperation fetch = rig.sheet.operations.single;
+    final LeaveOperation fetch = rig.sheet.operations.single;
     expect((fetch.ended, fetch.watched), (false, true));
     rig.sheet.wait();
     await tester.pump();
@@ -535,6 +538,222 @@ void main() {
     expect(windowAnswer(), isNull);
   });
 
+  _rigTest("the Projects window's close asks about its clone alone, on that window, and waits for the clone", (
+    tester,
+    rig,
+  ) async {
+    await rig.holdFetch(tester);
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> answer = _answer(rig.sheet.askProjectsClose());
+    await tester.pump();
+    expect((rig.sheet.kind, rig.sheet.window, clone.watched), (LeaveKind.close, projectsWindowKey, true));
+    expect(rig.sheet.operations, <LeaveOperation>[clone]);
+    rig.sheet.wait();
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+    expect(answer(), isNull, reason: 'the fetch is not its concern');
+    rig.sheet.endWork(clone);
+    await tester.pump();
+    expect(answer(), isTrue);
+  });
+
+  _rigTest("a project's close and a switch leave the clone alone; a quit asks about it", (tester, rig) async {
+    rig.sheet.startWork(_clone());
+    expect(await rig.windows.mayClose(), isTrue);
+    expect(await rig.windows.mayClose(kind: LeaveKind.switchProject), isTrue);
+    expect(rig.sheet.shown, isFalse);
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose(kind: LeaveKind.quit));
+    await tester.pump();
+    expect((rig.sheet.kind, rig.sheet.window), (LeaveKind.quit, projectsWindowKey));
+    expect(answer(), isNull);
+    rig.sheet.cancel();
+    await tester.pump();
+    expect(answer(), isFalse);
+  });
+
+  _rigTest('a quit about a fetch and a clone lists the fetch first and shows on the key one of the two windows', (
+    tester,
+    rig,
+  ) async {
+    await rig.holdFetch(tester);
+    final windows = _KeyWindows();
+    final tracker = _Tracker();
+    final sheet = LeaveSheetModel(windows: windows, sync: rig.model, tracker: tracker);
+    try {
+      final ProjectsOperation clone = _clone();
+      sheet.startWork(clone);
+      Future<String> windowOfQuit() async {
+        unawaited(windows.mayClose(kind: LeaveKind.quit));
+        await tester.pump();
+        final String window = sheet.window;
+        sheet.cancel();
+        return window;
+      }
+
+      expect(await windowOfQuit(), mainWindowKey, reason: 'no key window known');
+      expect(sheet.operations, <Matcher>[_kind(SyncOperationKind.fetch), same(clone)]);
+      tracker.keyView = 7;
+      windows.key = projectsWindowKey;
+      expect(await windowOfQuit(), projectsWindowKey);
+      windows.key = mainWindowKey;
+      expect(await windowOfQuit(), mainWindowKey);
+    } finally {
+      sheet.dispose();
+      tracker.dispose();
+      rig.sync.fetchGate!.complete();
+      await tester.pump();
+    }
+  });
+
+  _rigTest('Stop stops the clone, and its end leaves whatever it was; a creation cannot stop', (tester, rig) async {
+    var stopped = 0;
+    final ProjectsOperation clone = _clone(stop: () => stopped++);
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> answer = _answer(rig.sheet.askProjectsClose());
+    await tester.pump();
+    expect(clone.canStop, isTrue);
+    rig.sheet.stop();
+    expect(stopped, 1);
+    expect(answer(), isNull);
+    rig.sheet.endWork(clone, failure: (reason: 'cancelled', recorded: false));
+    await tester.pump();
+    expect(answer(), isTrue);
+    expect(ProjectsOperation(kind: ProjectsOperationKind.creation, folder: '~/plain').canStop, isFalse);
+  });
+
+  _rigTest('a failed clone asks to leave anyway; Retry waits for the clone its retry starts', (tester, rig) async {
+    ProjectsOperation? again;
+    var busy = true;
+    final ProjectsOperation clone = _clone(
+      retry: () {
+        if (busy) {
+          return null;
+        }
+        rig.sheet.startWork(again = _clone());
+        return again;
+      },
+    );
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> answer = _answer(rig.sheet.askProjectsClose());
+    rig.sheet
+      ..wait()
+      ..endWork(clone, failure: (reason: 'no route', recorded: false));
+    await tester.pump();
+    expect(rig.sheet.phase, LeavePhase.failed);
+    expect(rig.sheet.operations.single.failure, (reason: 'no route', recorded: false));
+    expect(answer(), isNull);
+
+    rig.sheet.retry();
+    expect(rig.sheet.phase, LeavePhase.failed, reason: 'no clone could start');
+    busy = false;
+    rig.sheet.retry();
+    expect(rig.sheet.phase, LeavePhase.waiting);
+    expect(rig.sheet.operations, <LeaveOperation>[again!]);
+    rig.sheet.endWork(again!);
+    await tester.pump();
+    expect(answer(), isTrue);
+  });
+
+  _rigTest("a quit takes over the Projects window's close sheet; that close is refused", (tester, rig) async {
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> close = _answer(rig.sheet.askProjectsClose());
+    rig.sheet.wait();
+    final ValueGetter<bool?> quit = _answer(rig.windows.mayClose(kind: LeaveKind.quit));
+    await tester.pump();
+    expect(close(), isFalse);
+    expect(quit(), isNull);
+    expect((rig.sheet.kind, rig.sheet.phase, clone.watched), (LeaveKind.quit, LeavePhase.asking, true));
+    expect(await rig.sheet.askProjectsClose(), isFalse, reason: 'the quit sheet stays');
+    expect(rig.sheet.kind, LeaveKind.quit);
+  });
+
+  _rigTest("while the quit sheet waits for a clone, the clone's own switch goes; with a fetch running it does not", (
+    tester,
+    rig,
+  ) async {
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> quit = _answer(rig.windows.mayClose(kind: LeaveKind.quit));
+    rig.sheet.wait();
+    expect(await rig.windows.mayClose(kind: LeaveKind.switchProject), isTrue);
+    await rig.holdFetch(tester);
+    expect(rig.sheet.operations.length, 2, reason: 'the quit took the fetch in');
+    expect(await rig.windows.mayClose(kind: LeaveKind.switchProject), isFalse);
+    rig.sync.fetchGate!.complete();
+    rig.sheet.endWork(clone);
+    await tester.pump();
+    expect(quit(), isTrue);
+  });
+
+  _rigTest("a project's sync that goes takes its operations off the sheet; an old project's detach changes nothing", (
+    tester,
+    rig,
+  ) async {
+    final VoidCallback detachFirst = rig.sheet.attach(rig.model);
+    await rig.holdFetch(tester);
+    final ValueGetter<bool?> first = _answer(rig.windows.mayClose());
+    await tester.pump();
+    final nextRemotes = FakeRemoteSync();
+    final next = SyncModel(sync: nextRemotes, graph: rig.graph, toasts: rig.toasts, pollSetting: () => rig.poll);
+    try {
+      final VoidCallback detachNext = rig.sheet.attach(next);
+      await tester.pump();
+      expect(first(), isTrue, reason: "the fetch went with its project's sync");
+      detachFirst();
+      nextRemotes.fetchGate = Completer<void>();
+      unawaited(next.fetch());
+      await tester.pump();
+      final ValueGetter<bool?> second = _answer(rig.windows.mayClose());
+      await tester.pump();
+      expect(second(), isNull, reason: "the next project's fetch is still followed");
+      detachNext();
+      await tester.pump();
+      expect(second(), isTrue);
+      nextRemotes.fetchGate!.complete();
+      rig.sync.fetchGate!.complete();
+      await tester.pump();
+    } finally {
+      next.dispose();
+    }
+  });
+
+  _rigTest('the Projects window going moves a sheet shown there to the project window; its clone stays watched', (
+    tester,
+    rig,
+  ) async {
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose(kind: LeaveKind.quit));
+    await tester.pump();
+    expect(rig.sheet.window, projectsWindowKey);
+    var notified = 0;
+    rig.sheet
+      ..addListener(() => notified++)
+      ..projectsWindowGone();
+    await tester.pump();
+    expect((rig.sheet.window, notified, answer()), (mainWindowKey, 1, null));
+    rig.sheet
+      ..wait()
+      ..endWork(clone);
+    await tester.pump();
+    expect(answer(), isTrue);
+
+    final ProjectsOperation later = _clone();
+    rig.sheet
+      ..startWork(later)
+      ..projectsWindowGone();
+    final ValueGetter<bool?> again = _answer(rig.windows.mayClose(kind: LeaveKind.quit));
+    await tester.pump();
+    expect(again(), isNull, reason: 'a clone that outlives its window is still asked about');
+    expect(rig.sheet.operations, <LeaveOperation>[later]);
+    expect(rig.sheet.window, mainWindowKey, reason: 'the Projects window is gone');
+    rig.sheet.endWork(later);
+    await tester.pump();
+    expect(again(), isTrue);
+  });
+
   _rigTest('dispose lets a pending leave go and removes the guard', (tester, rig) async {
     await rig.holdFetch(tester);
     final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
@@ -568,6 +787,34 @@ Future<String> _toastText(WidgetTester tester, ShellToasts toasts) async {
       .text
       .toPlainText();
 }
+
+/// A clone of `https://example.com/repo.git` into `~/repo`; [stop] and [retry] as the Projects window gives them.
+ProjectsOperation _clone({VoidCallback? stop, ValueGetter<ProjectsOperation?>? retry}) => ProjectsOperation(
+  kind: ProjectsOperationKind.clone,
+  folder: '~/repo',
+  url: 'https://example.com/repo.git',
+  stop: stop ?? () {},
+  retry: retry,
+);
+
+/// Windows whose every view is the window [key].
+class _KeyWindows extends AppWindows {
+  _KeyWindows() : super(exitProcess: () async {});
+
+  String? key;
+
+  @override
+  String? keyOfView(int viewId) => key;
+}
+
+/// A tracker whose key view the test sets.
+class _Tracker extends ActiveWindowTracker {
+  @override
+  int? keyView;
+}
+
+/// A push or fetch of [kind].
+Matcher _kind(SyncOperationKind kind) => isA<SyncOperation>().having((operation) => operation.kind, 'kind', kind);
 
 ValueGetter<bool?> _answer(Future<bool> answer) {
   bool? value;

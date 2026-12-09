@@ -1723,8 +1723,8 @@ Widget _popoverInteractive(BuildContext context) => _Live(
 
 // ---- ConfirmDialog ----
 
-/// The demo dialog in [tone]; [threeButtons] shows the variant with a secondary choice (the Projects window's close
-/// sheet during a clone).
+/// The demo dialog in [tone]; [threeButtons] shows the variant with a secondary choice (the leave sheet during a
+/// clone).
 class _Dialog extends StatelessWidget {
   const _Dialog(this.tone, {this.busy = false, this.threeButtons = false, this.identifier});
 
@@ -1738,9 +1738,9 @@ class _Dialog extends StatelessWidget {
       ? ZsConfirmDialog(
           title: 'Close while the clone runs?',
           body: const Text('https://github.com/jj-vcs/jj.git into ~/code/jj'),
-          confirmLabel: 'Stop Clone',
-          secondaryLabel: 'Close When Done',
-          cancelLabel: 'Keep Open',
+          confirmLabel: 'Wait and Close',
+          secondaryLabel: 'Stop and Close',
+          cancelLabel: 'Cancel',
           tone: tone,
           busy: busy,
           onConfirm: () {},
@@ -1788,7 +1788,7 @@ Widget _confirmMatrix(BuildContext context) => StateMatrix(columnWidth: 520, <Ma
     (cell) => const SizedBox(
       width: 500,
       height: 330,
-      child: Stack(children: <Widget>[_Dialog(ZsConfirmTone.destructive, threeButtons: true)]),
+      child: Stack(children: <Widget>[_Dialog(ZsConfirmTone.standard, threeButtons: true)]),
     ),
   ),
 ]);

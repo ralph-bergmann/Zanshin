@@ -550,7 +550,7 @@ void main() {
         rig.close(mainWindowKey);
         await rig.until(() => leave.shown);
         expect((leave.kind, leave.phase), (LeaveKind.close, LeavePhase.asking));
-        expect(leave.operations.single.kind, SyncOperationKind.push);
+        expect(leave.operations.single, isA<SyncOperation>().having((o) => o.kind, 'kind', SyncOperationKind.push));
         await Future<void>.delayed(const Duration(milliseconds: 20));
         expect(rig.open, <String>[mainWindowKey], reason: 'the project waits for the answer');
 

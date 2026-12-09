@@ -122,24 +122,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get projectsCloseCloneTitle => 'Close while the clone runs?';
-
-  @override
   String projectsCloseCloneBody(String url, String folder) {
     return '$url into $folder';
   }
-
-  @override
-  String get projectsCloseCreationTitle => 'Close while the project is created?';
-
-  @override
-  String get projectsCloseStopClone => 'Stop Clone';
-
-  @override
-  String get projectsCloseWhenDone => 'Close When Done';
-
-  @override
-  String get projectsCloseKeepOpen => 'Keep Open';
 
   @override
   String get cloneUrl => 'Repository URL';
@@ -4285,7 +4270,9 @@ class AppLocalizationsEn extends AppLocalizations {
       operation,
       {
         'push': 'the push runs',
-        'other': 'the fetch runs',
+        'fetch': 'the fetch runs',
+        'clone': 'the clone runs',
+        'other': 'the project is created',
       },
     );
     String _temp2 = intl.Intl.pluralLogic(
@@ -4303,7 +4290,9 @@ class AppLocalizationsEn extends AppLocalizations {
       operation,
       {
         'push': 'The push failed.',
-        'other': 'The fetch failed.',
+        'fetch': 'The fetch failed.',
+        'clone': 'The clone failed.',
+        'other': 'Creating the project failed.',
       },
     );
     String _temp1 = intl.Intl.pluralLogic(
@@ -4355,6 +4344,18 @@ class AppLocalizationsEn extends AppLocalizations {
       one: '$_temp0',
     );
     return '$_temp1';
+  }
+
+  @override
+  String leaveWaitingWork(String operation, String folder) {
+    String _temp0 = intl.Intl.selectLogic(
+      operation,
+      {
+        'clone': 'Waiting for the clone into $folder…',
+        'other': 'Waiting for $folder to be created…',
+      },
+    );
+    return '$_temp0';
   }
 
   @override

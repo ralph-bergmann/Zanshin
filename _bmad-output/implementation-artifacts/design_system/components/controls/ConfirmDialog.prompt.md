@@ -19,13 +19,7 @@ Confirmation for the few things `jj undo` can't take back. Local edits never ask
   The bookmark is also on origin. Where should it go?
 </ConfirmDialog>
 ~~~
-- Three buttons (decision 14.d, 2026-12-01): `secondaryLabel` adds a third choice between Cancel and the confirm button, a quiet `Button` like Cancel; the "⌘↩ confirms" hint gives way to it, and the buttons sit right-aligned. `confirmLabel={null}` leaves the confirm button out: the choices are Cancel and the secondary one, focus starts on Cancel. The Projects window's close sheet is the one user: during a clone "Stop Clone" (destructive), "Close When Done", "Keep Open" (the cancel label; focused, Esc); during a creation only "Close When Done" and "Keep Open".
-
-~~~jsx
-<ConfirmDialog title="Close while the clone runs?" confirmLabel="Stop Clone" secondaryLabel="Close When Done" cancelLabel="Keep Open" onConfirm={stop} onSecondary={later} onCancel={close}>
-  <code>https://github.com/jj-vcs/jj.git</code> into <code>~/code/jj</code>
-</ConfirmDialog>
-~~~
+- Three buttons (decision 14.d, 2026-12-01): `secondaryLabel` adds a third choice between Cancel and the confirm button, a quiet `Button` like Cancel; the "⌘↩ confirms" hint gives way to it, and the buttons sit right-aligned. `confirmLabel={null}` leaves the confirm button out: the choices are Cancel and the secondary one, focus starts on Cancel; that confirm-less variant has no user in the app now. The leave sheet below uses the three buttons, and leaves out the secondary one when nothing can stop.
 - Leaving a project while a push or fetch runs (2026-12-09): closing the project window, switching to another project or quitting asks this sheet, in front of the project window. The verbs follow the leave: Close, Switch, Quit. Three states, one sheet:
   - **Asking** (tone default): "Close while the push runs?" (one operation) or "Quit while 2 operations run?". The body has one line per operation, the push first: "Pushing to origin. A stopped push may already have reached it." ("them" for several remotes), "Fetching from origin." Buttons: Cancel · "Stop and Close" (secondary) · "Wait and Close" (the gold primary; default, focused).
   - **Waiting** (after Wait and Close, Stop and Close or Retry): the same buttons; the body reads "Waiting for the push to origin…" (or "Waiting for 2 operations…") over a `ProgressBar` with the one operation's progress, indeterminate for two or while it is unknown. A second press of Wait and Close does nothing more. Once every operation ended without a failure, the project closes, switches or quits.
@@ -37,6 +31,16 @@ Confirmation for the few things `jj undo` can't take back. Local edits never ask
 </ConfirmDialog>
 <ConfirmDialog title="The push failed. Close anyway?" confirmLabel="Close Anyway" secondaryLabel="Retry" cancelLabel="Keep Open" onConfirm={leave} onSecondary={retry} onCancel={close}>
   <code>Failed to push some refs to 'origin'</code> jj recorded nothing.
+</ConfirmDialog>
+~~~
+- The Projects window's clone or creation (2026-12-09) uses the same sheet. Closing Projects while one runs asks it in front of the Projects window ("Close while the clone runs?", "Close while the project is created?"); quitting asks it too, in front of the Projects window when only the clone or creation runs, else in front of the key window of the two (the project window when neither is key), with every running operation in one sheet ("Quit while 2 operations run?"). The body names the clone as `https://github.com/jj-vcs/jj.git` into `~/code/jj` (both mono) and a creation by its folder (mono). A creation can't be stopped: when it is among the operations, the sheet has no Stop button (Cancel · Wait and Close). Waiting reads "Waiting for the clone into ~/code/jj…" or "Waiting for ~/code/legacy-git to be created…". Failed: "The clone failed." or "Creating the project failed.", jj's reason in mono without "jj recorded nothing."; Retry runs the clone or creation again with the same input.
+
+~~~jsx
+<ConfirmDialog title="Quit while the clone runs?" tone="default" confirmLabel="Wait and Quit" secondaryLabel="Stop and Quit" onConfirm={wait} onSecondary={stop} onCancel={close}>
+  <code>https://github.com/jj-vcs/jj.git</code> into <code>~/code/jj</code>
+</ConfirmDialog>
+<ConfirmDialog title="Close while the project is created?" tone="default" confirmLabel="Wait and Close" onConfirm={wait} onCancel={close}>
+  <code>~/code/legacy-git</code>
 </ConfirmDialog>
 ~~~
 - ↩ runs the default button wherever the focus is (macOS); Space presses the focused button. destructive: `Button variant="destructive"` is the one primary (gold steps aside); Cancel is the default and has the focus, so ↩ cancels even on the red button; ⌘↩ confirms, Esc cancels. warn/default: the gold primary is the default and has the focus, ↩ confirms from any button (warn adds the `conflict` mark in `--warn` to the title). Without a confirm button Cancel is the default. While `busy` ↩ does nothing.

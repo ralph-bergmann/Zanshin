@@ -3,20 +3,24 @@
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../window/app_windows.dart';
 import 'leave_sheet.dart';
 import 'leave_sheet_model.dart';
 
-/// Shows [model]'s leave sheet over the project window, in the root overlay, while it asks, waits or shows a failure,
-/// and lets it leave with its exit.
+/// Shows [model]'s leave sheet over [window] (the project window or the Projects window), in the root overlay, while it
+/// asks, waits or shows a failure there, and lets it leave with its exit.
 // WHY: the overlay's controller and the model it follows live as long as the host, which is not keyed per project and
-// follows the next project's model.
+// follows the model it is handed next.
 // ignore: extra_lints/avoid_stateful_widget
 class LeaveSheetHost extends StatefulWidget {
-  /// The host of [model]'s sheet around [child].
-  const LeaveSheetHost({required this.model, required this.child, super.key});
+  /// The host of [model]'s sheet on [window] around [child].
+  const LeaveSheetHost({required this.model, required this.child, this.window = mainWindowKey, super.key});
 
-  /// The open project's leave sheet.
+  /// The app's leave sheet.
   final LeaveSheetModel model;
+
+  /// The window the host shows the sheet on: [mainWindowKey] or [projectsWindowKey].
+  final String window;
 
   /// The subtree.
   final Widget child;
@@ -26,7 +30,7 @@ class LeaveSheetHost extends StatefulWidget {
 }
 
 class _LeaveSheetHostState extends State<LeaveSheetHost> {
-  late final _portal = _LeavePortal(widget.model);
+  late final _portal = _LeavePortal(widget.model, widget.window);
 
   @override
   void didUpdateWidget(LeaveSheetHost oldWidget) {
@@ -48,7 +52,7 @@ class _LeaveSheetHostState extends State<LeaveSheetHost> {
       listenable: widget.model,
       builder: (context, _) {
         final LeaveSheetModel model = widget.model;
-        if (!model.shown) {
+        if (!_portal.showsOn(model)) {
           return const SizedBox.shrink();
         }
         // The sheet covers the window: a tap in it is inside the tap group above the host.
@@ -74,10 +78,10 @@ class _LeaveSheetHostState extends State<LeaveSheetHost> {
   );
 }
 
-/// Follows a leave sheet model: shows the overlay at the top of the root overlay each time the sheet opens, above a
-/// menu or popover opened before, and hides it once the exit ended.
+/// Follows a leave sheet model: shows the overlay at the top of the root overlay each time the sheet opens on its
+/// window, above a menu or popover opened before, and hides it once the exit ended.
 class _LeavePortal {
-  _LeavePortal(this._model) {
+  _LeavePortal(this._model, this._window) {
     _model.addListener(_changed);
     // A host that mounts while the sheet already shows; the overlay may not show during the build that mounts it.
     WidgetsBinding.instance.addPostFrameCallback((_) => _changed());
@@ -86,6 +90,7 @@ class _LeavePortal {
   /// The overlay that shows the sheet.
   final controller = OverlayPortalController();
 
+  final String _window;
   LeaveSheetModel _model;
   var _shown = false;
 
@@ -103,6 +108,9 @@ class _LeavePortal {
     WidgetsBinding.instance.addPostFrameCallback((_) => _changed());
   }
 
+  /// Whether [model]'s sheet shows on this window.
+  bool showsOn(LeaveSheetModel model) => model.shown && model.window == _window;
+
   void dispose() {
     _disposed = true;
     _model.removeListener(_changed);
@@ -112,7 +120,7 @@ class _LeavePortal {
     if (_disposed) {
       return;
     }
-    final bool shown = _model.shown;
+    final bool shown = showsOn(_model);
     if (shown && !_shown) {
       controller.show();
     } else if (!shown && _shown) {

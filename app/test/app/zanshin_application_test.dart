@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:zanshin/src/app/boot/zanshin_boot_sequence.dart';
 import 'package:zanshin/src/app/zanshin_application.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/remembered_window_controller.dart' show windowFramesChannel;
@@ -71,7 +72,7 @@ void main() {
       final Widget root = (first.content as AppWindowActionsScope).child;
       expect((first.content as AppWindowActionsScope).actions, same(graph.coordinator));
       expect(root, isA<ZanshinWindowRoot>().having((root) => root.windowKey, 'windowKey', projectsWindowKey));
-      expect((root as ZanshinWindowRoot).child, isA<ProjectsWindow>());
+      expect(((root as ZanshinWindowRoot).child as LeaveSheetHost).child, isA<ProjectsWindow>());
 
       expect(await tester.binding.handleRequestAppExit(), AppExitResponse.cancel, reason: 'the guard refuses');
       expect(asked, 1, reason: 'one exit listener');

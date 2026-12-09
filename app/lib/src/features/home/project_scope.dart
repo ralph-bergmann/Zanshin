@@ -34,7 +34,6 @@ import '../sync/remote_sync.dart';
 import '../sync/sync_model.dart';
 import '../undo_timeline/operation_changes_model.dart';
 import '../undo_timeline/undo_timeline_model.dart';
-import '../window/app_windows.dart';
 
 /// Marks the open repository's root folder in the project graph.
 const projectRoot = Qualifier(#projectRoot);
@@ -101,6 +100,7 @@ class ProjectScope {
       ..addListener(inspector.configChanged);
     // Once each time Zanshin becomes the active app.
     _lifecycle = AppLifecycleListener(onResume: () => unawaited(sync.poll()));
+    _detachLeave = leave.attach(sync);
   }
 
   /// The graph's view model.
@@ -124,7 +124,8 @@ class ProjectScope {
   /// Fetch, Push and the remote-change poll.
   final SyncModel sync;
 
-  /// The question whether to wait for a running push or fetch before the project is left.
+  /// The app's question whether to wait for a running push or fetch before the project is left; it follows [sync]
+  /// while this scope lives.
   final LeaveSheetModel leave;
 
   /// The delete flow of bookmarks and tags.
@@ -147,6 +148,7 @@ class ProjectScope {
   final ProjectsEnvironment _environment;
   final ProjectRepo _repo;
   late final AppLifecycleListener _lifecycle;
+  late final VoidCallback _detachLeave;
 
   /// What the menu bar, Settings and jj log Configurations use of this graph.
   late final binding = GraphMenuBinding(
@@ -183,7 +185,7 @@ class ProjectScope {
     tags.dispose();
     refDelete.dispose();
     // It follows the sync's operations.
-    leave.dispose();
+    _detachLeave();
     sync.dispose();
     _environment.configWrites
       ..removeListener(reasons.invalidate)
@@ -355,13 +357,6 @@ class ProjectModule {
     refresh: session.refreshed,
     leaving: session.leaving,
   );
-
-  /// Provides the leave sheet: the project's leave guard in [windows] over [sync]'s push and fetch.
-  @provides
-  @singleton
-  // WHY: the provider scopes a singleton to the project subcomponent, one per open repository.
-  // ignore: inject_lints/prefer_inject_over_provides
-  LeaveSheetModel leaveSheet(SyncModel sync, AppWindows windows) => LeaveSheetModel(sync: sync, windows: windows);
 
   /// Provides the one delete flow of bookmarks and tags: the verbs through [model], the "now" choice's push through
   /// [sync], a confirm that cannot run in [toasts].

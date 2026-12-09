@@ -15,6 +15,7 @@ import '../graph/active_graph.dart' show GraphMenuSync;
 import '../graph/graph_actions.dart';
 import '../graph/graph_view_model.dart';
 import '../shell/shell_toasts.dart';
+import '../window/leave_operation.dart';
 import 'push_sheet.dart' show pushStoppedText;
 import 'push_sheet_model.dart';
 import 'remote_sync.dart';
@@ -1324,13 +1325,9 @@ enum SyncOperationKind {
   fetch,
 }
 
-/// How a push or fetch failed: git's or jj's `reason`, and whether jj `recorded` what it did (a push that reached some
-/// remotes).
-typedef SyncFailure = ({String reason, bool recorded});
-
 /// A push or fetch the user started, which leaving the project waits for or stops ([SyncModel.operations]). It runs
 /// until [ended]; it failed when [failure] is set. A stop or a cancel is no failure.
-class SyncOperation {
+class SyncOperation extends LeaveOperation {
   /// A [kind] to or from [remotes] that runs at [progress], or that failed with [failure]; [SyncModel] makes the real
   /// ones, the catalogue such states.
   SyncOperation({required this.kind, required this.remotes, this._progress, SyncFailure? failure})
@@ -1342,10 +1339,6 @@ class SyncOperation {
 
   /// The remotes it pushes to or fetches from.
   final List<String> remotes;
-
-  /// Whether the leave sheet watches it: a failure of the window's push then shows in the project's notifications
-  /// too.
-  var watched = false;
 
   double? _progress;
   SyncFailure? _failure;
@@ -1363,14 +1356,17 @@ class SyncOperation {
   /// Whether the leave stopped the window's push.
   var _stopping = false;
 
-  /// Its completion in `[0, 1]` while it runs, null while unknown.
+  @override
   double? get progress => _progress;
 
-  /// How it failed; null while it runs and after a success, a stop or a cancel.
+  @override
   SyncFailure? get failure => _failure;
 
-  /// Whether it ended.
+  @override
   bool get ended => _ended;
+
+  @override
+  bool get canStop => true;
 
   void _end(SyncFailure? failure) {
     _ended = true;

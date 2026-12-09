@@ -17,6 +17,7 @@ import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../window/app_window_actions.dart';
 import '../window/app_windows.dart' show AppWindows, projectsWindowKey;
+import '../window/leave_operation.dart';
 import 'project_registry.dart';
 import 'project_repos.dart' show CloneTicket;
 import 'project_session.dart';
@@ -24,6 +25,7 @@ import 'projects_environment.dart';
 import 'projects_item.dart';
 import 'projects_search_focus.dart';
 import 'projects_tree.dart';
+import 'projects_work.dart';
 import 'relative_time.dart';
 
 part 'projects_window.factory.dart';
@@ -75,9 +77,11 @@ final _log = Logger('zanshin.projects');
 /// neither has an undo.
 ///
 /// **Closing** (the red button and ⌘W, through [windows]' close handler): the window closes at once, unless a clone or
-/// a creation (init, convert) runs; then a sheet asks "Close while the clone runs?" with Stop Clone (destructive),
-/// Close When Done and Keep Open (focused, Esc) — a creation offers no Stop. After Close When Done the window closes
-/// when the work opens, is only listed or is cancelled; a failure keeps it open with its notice.
+/// a creation (init, convert) runs; then the app's leave sheet asks on this window ([ProjectsWork.askProjectsClose]):
+/// Cancel, Stop and Close (not for a creation) and Wait and Close. The clone or creation is reported to [work] from its
+/// start to its end, with its progress, its Stop (the form's Cancel) and its Retry (the same URL, destination and
+/// group; for a creation the same folder and place), so quitting asks about it too. Its failure shows in the notice as
+/// before, and in the sheet while that waits.
 ///
 /// Every successful open reaches [onOpened] (11.12's window coordinator closes the `projects` dialog window there; a
 /// creation's warnings show in the project window's toast, Story 10.23). The identity is read again whenever the window
@@ -87,7 +91,7 @@ final _log = Logger('zanshin.projects');
 /// `projects-clone`, `projects-new-group`, `projects-settings`, `projects-identity-settings`, `projects-notice`,
 /// `projects-notice-open-config-file`, `projects-offer`,
 /// `projects-clone-url`, `projects-clone-destination`, `projects-clone-choose`, `projects-clone-submit`,
-/// `projects-clone-cancel`, `projects-drop-hint`, `projects-close-prompt`, and the tree's.
+/// `projects-clone-cancel`, `projects-drop-hint`, and the tree's.
 // WHY: Flutter needs a State for the search's FocusNode and the search and clone fields' text controllers.
 // ignore: extra_lints/avoid_stateful_widget
 class ProjectsWindow extends StatefulWidget {
@@ -99,6 +103,7 @@ class ProjectsWindow extends StatefulWidget {
     required this.environment,
     required this.searchFocus,
     required this.windows,
+    required this.work,
     @assisted this.onOpened,
     @assisted this.clock,
     @assisted super.key,
@@ -131,6 +136,9 @@ class ProjectsWindow extends StatefulWidget {
   /// The app's windows: the Projects window's close handler.
   final AppWindows windows;
 
+  /// Where the running clone or creation is reported, and closing asks.
+  final ProjectsWork work;
+
   /// Runs after every successful open or creation, with its outcome.
   final ValueChanged<ProjectOpened>? onOpened;
 
@@ -158,6 +166,9 @@ class _Offer {
   ProjectOpenOutcome? outcome;
   var busy = false;
   var closing = false;
+
+  /// The creation confirming started (init, convert), as reported to the leave sheet.
+  ProjectsOperation? creation;
 }
 
 /// A list edit waiting for its confirmation sheet: Delete group or Remove from list, which have no undo.
@@ -170,19 +181,6 @@ class _Question {
   final VoidCallback run;
   var closing = false;
   var confirmed = false;
-}
-
-/// The close sheet's answers.
-enum _CloseChoice { stop, whenDone, keepOpen }
-
-/// The close sheet while a clone (its [url]) or a creation runs into [folder]; a creation has no [url] and no Stop.
-class _ClosePrompt {
-  _ClosePrompt({required this.folder, this.url});
-
-  final String folder;
-  final String? url;
-  _CloseChoice choice = _CloseChoice.keepOpen;
-  var closing = false;
 }
 
 /// The notice under the header: a `title` and `lines`, shown verbatim. After a failed open or creation it is about
@@ -214,6 +212,7 @@ class ProjectsWindowState extends State<ProjectsWindow> {
     environment: widget.environment,
     searchFocus: widget.searchFocus,
     windows: widget.windows,
+    work: widget.work,
     clock: widget.clock ?? DateTime.now,
   );
 
@@ -270,11 +269,13 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     required this._environment,
     required ProjectsSearchFocus searchFocus,
     required this._windows,
+    required this._work,
     required this._clock,
   }) : _editFind = searchFocus;
 
   final _opens = _Opens();
   final AppWindows _windows;
+  final ProjectsWork _work;
   final Clock _clock;
   final _search = ZsTextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'projects search');
@@ -302,12 +303,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   ProjectRepair? _repair;
   _Offer? _offer;
   _Question? _question;
-
-  /// The close sheet while it shows.
-  _ClosePrompt? _closePrompt;
-
-  /// Whether the window closes once the running clone or creation ends (Close When Done).
-  var _closeWhenDone = false;
 
   /// "Now" for the "last opened" labels; [_tick] reads it again each minute, so an idle window stays current.
   late DateTime _now = _clock();
@@ -554,6 +549,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _environment.configWrites.removeListener(_configWritten);
     _editFind.unregister(focusSearch);
     _windows.setCloseHandler(projectsWindowKey, null);
+    // A clone or creation still running stays on the leave sheet until it ends; a sheet shown here moves.
+    _work.projectsWindowGone();
     _tick?.cancel();
     _opens.dispose();
     _search.dispose();
@@ -791,78 +788,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     notifyListeners();
   }
 
-  /// The red button and ⌘W: the window closes at once, unless a clone or a creation runs; then the close sheet asks.
+  /// The red button and ⌘W: the window closes at once, unless a clone or a creation runs; then the leave sheet asks.
   Future<void> _closeRequested() async {
-    final _ClosePrompt? prompt = _whileRunning();
-    if (prompt == null) {
-      _windows.close(projectsWindowKey);
-      return;
-    }
-    if (_closePrompt == null) {
-      _closePrompt = prompt;
-      notifyListeners();
-    }
-  }
-
-  /// The close sheet for the clone or creation that runs; null while none runs.
-  _ClosePrompt? _whileRunning() {
-    if (_cloneBusy) {
-      return _ClosePrompt(folder: _destination, url: _cloneUrl.text.trim());
-    }
-    if (_offer case _Offer(busy: true, kind: _OfferKind.convert || _OfferKind.init, :final String path)) {
-      return _ClosePrompt(folder: path);
-    }
-    return null;
-  }
-
-  void _answerClose(_ClosePrompt prompt, _CloseChoice choice) {
-    prompt
-      ..choice = choice
-      ..closing = true;
-    notifyListeners();
-  }
-
-  /// The close sheet is gone: Stop Clone stops the clone as the form's Cancel does and closes the window; Close When
-  /// Done waits for the end of what runs (or closes now when it ended meanwhile); Keep Open does nothing.
-  void _closePromptClosed(_ClosePrompt prompt) {
-    if (identical(_closePrompt, prompt)) {
-      _closePrompt = null;
-      notifyListeners();
-    }
-    switch (prompt.choice) {
-      case _CloseChoice.keepOpen:
-        _closeWhenDone = false;
-      case _CloseChoice.stop:
-        if (_cloneTicket case final CloneTicket ticket) {
-          unawaited(ticket.cancel());
-        }
-        _windows.close(projectsWindowKey);
-      case _CloseChoice.whenDone:
-        if (_whileRunning() == null) {
-          _windows.close(projectsWindowKey);
-        } else {
-          _closeWhenDone = true;
-        }
-    }
-  }
-
-  /// A clone or creation ended in [outcome]: a close sheet still up leaves as Keep Open (an answer of Close When Done
-  /// given as it ended still counts); after Close When Done the window closes when the work opened, was only listed
-  /// (leaving the open project was refused) or was cancelled; a failure keeps it open with its notice, and the request
-  /// is forgotten.
-  void _workEnded(ProjectOpenOutcome outcome) {
-    if (_closePrompt case final _ClosePrompt prompt) {
-      _closeWhenDone = _closeWhenDone || (prompt.closing && prompt.choice == _CloseChoice.whenDone);
-      prompt
-        ..choice = _CloseChoice.keepOpen
-        ..closing = true;
-      notifyListeners();
-    }
-    if (!_closeWhenDone) {
-      return;
-    }
-    _closeWhenDone = false;
-    if (outcome is ProjectOpened || outcome is ProjectAdded || outcome is ProjectSwitchCancelled) {
+    if (await _work.askProjectsClose()) {
       _windows.close(projectsWindowKey);
     }
   }
@@ -1036,22 +964,26 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       return false;
     }
     final bool added = await _handle(outcome, offer.path, offer.placement, made: offer.kind);
-    if (offer.kind == _OfferKind.convert || offer.kind == _OfferKind.init) {
-      _workEnded(outcome);
+    if (offer.creation case final ProjectsOperation creation) {
+      _work.endWork(creation, failure: _leaveFailure(outcome));
     }
     return added;
   }
 
   Future<void> _confirm(_Offer offer) async {
     offer.busy = true;
-    notifyListeners();
     final ProjectsPlacement place = offer.placement;
-    final ProjectOpenOutcome outcome = switch (offer.kind) {
-      _OfferKind.convert => await _session.convert(offer.path, group: place.group, index: place.index),
-      _OfferKind.init => await _session.initRepo(offer.path, group: place.group, index: place.index),
-      _ => await _session.open(offer.path, group: place.group, index: place.index),
-    };
+    if (offer.kind == _OfferKind.convert || offer.kind == _OfferKind.init) {
+      _work.startWork(offer.creation = _creationOperation(offer.kind, offer.path, place));
+    }
+    notifyListeners();
+    final ProjectOpenOutcome outcome = offer.creation == null
+        ? await _session.open(offer.path, group: place.group, index: place.index)
+        : await _create(offer.kind, offer.path, place);
     if (_disposed) {
+      if (offer.creation case final ProjectsOperation creation) {
+        _work.endWork(creation, failure: _leaveFailure(outcome));
+      }
       return;
     }
     offer
@@ -1059,6 +991,35 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       ..busy = false
       ..closing = true;
     notifyListeners();
+  }
+
+  /// The creation [kind] (convert or init) of [path] at [placement].
+  Future<ProjectOpenOutcome> _create(_OfferKind kind, String path, ProjectsPlacement placement) =>
+      kind == _OfferKind.convert
+      ? _session.convert(path, group: placement.group, index: placement.index)
+      : _session.initRepo(path, group: placement.group, index: placement.index);
+
+  /// The leave sheet's operation for the creation [kind] of [path] at [placement]: no Stop; its Retry creates again.
+  ProjectsOperation _creationOperation(_OfferKind kind, String path, ProjectsPlacement placement) => ProjectsOperation(
+    kind: ProjectsOperationKind.creation,
+    folder: displayPath(path, _environment.home),
+    retry: () => _disposed ? null : _createAgain(kind, path, placement),
+  );
+
+  /// The leave sheet's Retry of a failed creation: the same creation again, without its offer sheet.
+  ProjectsOperation _createAgain(_OfferKind kind, String path, ProjectsPlacement placement) {
+    final ProjectsOperation creation = _creationOperation(kind, path, placement);
+    _work.startWork(creation);
+    unawaited(_createFor(creation, kind, path, placement));
+    return creation;
+  }
+
+  Future<void> _createFor(ProjectsOperation creation, _OfferKind kind, String path, ProjectsPlacement placement) async {
+    final ProjectOpenOutcome outcome = await _create(kind, path, placement);
+    if (!_disposed) {
+      await _handle(outcome, path, placement, made: kind);
+    }
+    _work.endWork(creation, failure: _leaveFailure(outcome));
   }
 
   void _cancel(_Offer offer) {
@@ -1217,16 +1178,45 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     if (url.isEmpty || destination.isEmpty || _cloneBusy) {
       return;
     }
+    await _startClone(url, destination, _targetGroup).done;
+  }
+
+  /// Starts the clone of [url] into [destination] in [group] and reports it to the leave sheet: its progress, its Stop
+  /// (the form's Cancel), its Retry (the same clone again) and its end. Answers its operation and when it is through.
+  ({ProjectsOperation operation, Future<void> done}) _startClone(String url, String destination, String? group) {
     final ticket = CloneTicket();
+    final operation = ProjectsOperation(
+      kind: ProjectsOperationKind.clone,
+      url: url,
+      folder: displayPath(destination, _environment.home),
+      stop: () => unawaited(ticket.cancel()),
+      retry: () => _disposed || _cloneBusy ? null : _startClone(url, destination, group).operation,
+    );
     _cloneTicket = ticket;
+    ticket.addListener(() {
+      operation.progress = ticket.progress;
+      _work.workChanged();
+    });
+    _work.startWork(operation);
     notifyListeners();
+    return (operation: operation, done: _clone(operation, ticket, url, destination, group));
+  }
+
+  Future<void> _clone(
+    ProjectsOperation operation,
+    CloneTicket ticket,
+    String url,
+    String destination,
+    String? group,
+  ) async {
     final ProjectOpenOutcome outcome = await _session.clone(
       url: url,
       destination: destination,
-      group: _targetGroup,
+      group: group,
       ticket: ticket,
     );
     if (_disposed) {
+      _work.endWork(operation, failure: _leaveFailure(outcome));
       return;
     }
     _cloneTicket = null;
@@ -1234,10 +1224,21 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     if (outcome is ProjectOpened) {
       _closeCloneForm();
     }
-    await _handle(outcome, destination, (group: _targetGroup, index: null), made: _OfferKind.clone);
-    _workEnded(outcome);
+    await _handle(outcome, destination, (group: group, index: null), made: _OfferKind.clone);
+    _work.endWork(operation, failure: _leaveFailure(outcome));
   }
 }
+
+/// How [outcome] failed a clone or creation, for the leave sheet: jj's error (its code when it has no text) and hints, or
+/// the refusal; null for an open, a listing or a cancel.
+SyncFailure? _leaveFailure(ProjectOpenOutcome outcome) => switch (outcome) {
+  ProjectOpenFailed(:final String code, :final String? context, :final List<String> hints) => (
+    reason: <String>[context?.trimRight() ?? code, ...hints].join('\n'),
+    recorded: false,
+  ),
+  ProjectRefused(:final String message) => (reason: message, recorded: false),
+  _ => null,
+};
 
 String _nameOf(String path) {
   final List<String> segments = path.split('/').where((segment) => segment.isNotEmpty).toList();
@@ -1290,10 +1291,6 @@ class _Content extends StatelessWidget {
                 if (controller._question case final _Question question)
                   Positioned.fill(
                     child: _QuestionSheet(controller: controller, question: question),
-                  ),
-                if (controller._closePrompt case final _ClosePrompt prompt)
-                  Positioned.fill(
-                    child: _ClosePromptSheet(controller: controller, prompt: prompt),
                   ),
               ],
             );
@@ -1713,47 +1710,6 @@ class _QuestionSheet extends StatelessWidget {
     onClosed: () => controller._questionClosed(question),
     identifier: 'projects-question',
   );
-}
-
-/// [prompt]'s close sheet (DS components/controls/ConfirmDialog.prompt.md): during a clone "‹url› into ‹folder›" with
-/// Stop Clone (destructive), Close When Done and Keep Open; during a creation the folder with Close When Done and Keep
-/// Open. Keep Open has focus and Esc chooses it.
-class _ClosePromptSheet extends StatelessWidget {
-  const _ClosePromptSheet({required this.controller, required this.prompt});
-
-  final ProjectsWindowController controller;
-  final _ClosePrompt prompt;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations strings = context.l10n;
-    const TextStyle mono = ZsType.id;
-    final folder = TextSpan(text: displayPath(prompt.folder, controller._environment.home), style: mono);
-    final String? url = prompt.url;
-    return ZsConfirmDialog(
-      title: url == null ? strings.projectsCloseCreationTitle : strings.projectsCloseCloneTitle,
-      body: Text.rich(
-        TextSpan(
-          children: url == null
-              ? <InlineSpan>[folder]
-              : slotSpans(strings.projectsCloseCloneBody(slot(0), slot(1)), <InlineSpan>[
-                  TextSpan(text: url, style: mono),
-                  folder,
-                ]),
-        ),
-      ),
-      tone: url == null ? ZsConfirmTone.standard : ZsConfirmTone.destructive,
-      confirmLabel: url == null ? null : strings.projectsCloseStopClone,
-      onConfirm: url == null ? null : () => controller._answerClose(prompt, _CloseChoice.stop),
-      secondaryLabel: strings.projectsCloseWhenDone,
-      onSecondary: () => controller._answerClose(prompt, _CloseChoice.whenDone),
-      cancelLabel: strings.projectsCloseKeepOpen,
-      onCancel: () => controller._answerClose(prompt, _CloseChoice.keepOpen),
-      closing: prompt.closing,
-      onClosed: () => controller._closePromptClosed(prompt),
-      identifier: 'projects-close-prompt',
-    );
-  }
 }
 
 /// The sidebar's brand block (DS ui_kits/desktop/kit.css:192-194): padding 6 14 12, gap 9 — the 32 px Nami chip,

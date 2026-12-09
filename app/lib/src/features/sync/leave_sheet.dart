@@ -4,14 +4,16 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import '../projects/projects_work.dart';
 import '../shell/shell_toasts.dart' show toastListText;
 import '../window/app_windows.dart';
+import '../window/leave_operation.dart';
 import 'leave_sheet_model.dart';
 import 'sync_model.dart';
 
 /// The leave sheet's look (DS components/controls/ConfirmDialog, its leave states): while it asks or waits, what runs
-/// and Cancel · Stop and Close · Wait and Close (the default); once an operation failed, git's reason and Keep Open
-/// (the default) · Retry · Close Anyway. The verbs follow [kind].
+/// and Cancel · Stop and Close (only when every operation can stop) · Wait and Close (the default); once an operation
+/// failed, its reason and Keep Open (the default) · Retry · Close Anyway. The verbs follow [kind].
 class LeaveSheet extends StatelessWidget {
   /// The sheet about [operations] in [phase] before the [kind] of leave.
   const LeaveSheet({
@@ -35,7 +37,7 @@ class LeaveSheet extends StatelessWidget {
   final LeavePhase phase;
 
   /// The operations it asks or waits about; the failed ones in [LeavePhase.failed].
-  final List<SyncOperation> operations;
+  final List<LeaveOperation> operations;
 
   /// Cancel, Keep Open and Esc.
   final VoidCallback onCancel;
@@ -62,7 +64,7 @@ class LeaveSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final String verb = kind.name;
-    final String operation = operations.firstOrNull?.kind.name ?? SyncOperationKind.push.name;
+    final String operation = _kindName(operations.firstOrNull);
     final int count = operations.length;
     if (phase == LeavePhase.failed) {
       return ZsConfirmDialog(
@@ -79,28 +81,37 @@ class LeaveSheet extends StatelessWidget {
         body: _Failures(operations: operations),
       );
     }
+    final bool canStop = operations.every((operation) => operation.canStop);
     return ZsConfirmDialog(
       title: strings.leaveTitle(verb, operation, count),
       identifier: 'leave-sheet',
       tone: ZsConfirmTone.standard,
       cancelLabel: strings.leaveCancel,
-      secondaryLabel: strings.leaveStop(verb),
+      secondaryLabel: canStop ? strings.leaveStop(verb) : null,
       confirmLabel: strings.leaveWait(verb),
       closing: closing,
       onClosed: onClosed,
       onCancel: onCancel,
-      onSecondary: onStop,
+      onSecondary: canStop ? onStop : null,
       onConfirm: onWait,
       body: phase == LeavePhase.waiting ? _Waiting(operations: operations) : _Running(operations: operations),
     );
   }
 }
 
-/// One line per running operation, pushes first.
+/// The ICU name of [operation]'s kind: push, fetch, clone or creation.
+String _kindName(LeaveOperation? operation) => switch (operation) {
+  SyncOperation(:final SyncOperationKind kind) => kind.name,
+  ProjectsOperation(:final ProjectsOperationKind kind) => kind.name,
+  _ => SyncOperationKind.push.name,
+};
+
+/// One line per running operation, pushes first, then the fetch, then the clone or creation, whose URL and folder are
+/// in mono.
 class _Running extends StatelessWidget {
   const _Running({required this.operations});
 
-  final List<SyncOperation> operations;
+  final List<LeaveOperation> operations;
 
   @override
   Widget build(BuildContext context) {
@@ -110,14 +121,25 @@ class _Running extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 4,
       children: <Widget>[
-        for (final SyncOperation operation in operations)
-          Text(switch (operation.kind) {
-            SyncOperationKind.push => strings.leavePushing(
-              toastListText(strings, operation.remotes),
-              operation.remotes.length,
+        for (final LeaveOperation operation in operations)
+          switch (operation) {
+            SyncOperation(kind: SyncOperationKind.push, :final List<String> remotes) => Text(
+              strings.leavePushing(toastListText(strings, remotes), remotes.length),
             ),
-            SyncOperationKind.fetch => strings.leaveFetching(toastListText(strings, operation.remotes)),
-          }),
+            SyncOperation(kind: SyncOperationKind.fetch, :final List<String> remotes) => Text(
+              strings.leaveFetching(toastListText(strings, remotes)),
+            ),
+            ProjectsOperation(:final String folder, :final String url) => Text.rich(
+              TextSpan(
+                children: slotSpans(strings.projectsCloseCloneBody(slot(0), slot(1)), <InlineSpan>[
+                  TextSpan(text: url, style: ZsType.id),
+                  TextSpan(text: folder, style: ZsType.id),
+                ]),
+              ),
+            ),
+            ProjectsOperation(:final String folder) => Text(folder, style: ZsType.id),
+            _ => const SizedBox.shrink(),
+          },
       ],
     );
   }
@@ -127,24 +149,28 @@ class _Running extends StatelessWidget {
 class _Waiting extends StatelessWidget {
   const _Waiting({required this.operations});
 
-  final List<SyncOperation> operations;
+  final List<LeaveOperation> operations;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final SyncOperation? single = operations.length == 1 ? operations.single : null;
+    final LeaveOperation? single = operations.length == 1 ? operations.single : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: <Widget>[
-        Text(
-          strings.leaveWaiting(
-            single?.kind.name ?? SyncOperationKind.push.name,
-            toastListText(strings, single?.remotes ?? const <String>[]),
+        Text(switch (single) {
+          ProjectsOperation(:final ProjectsOperationKind kind, :final String folder) => strings.leaveWaitingWork(
+            kind.name,
+            folder,
+          ),
+          _ => strings.leaveWaiting(
+            _kindName(single),
+            toastListText(strings, single is SyncOperation ? single.remotes : const <String>[]),
             operations.length,
           ),
-        ),
+        }),
         LayoutBuilder(
           builder: (context, constraints) => ZsProgressBar(
             value: single?.progress,
@@ -158,11 +184,11 @@ class _Waiting extends StatelessWidget {
   }
 }
 
-/// Each failed operation's reason in mono, then whether jj recorded nothing.
+/// Each failed operation's reason in mono, then, for a push or fetch, whether jj recorded nothing.
 class _Failures extends StatelessWidget {
   const _Failures({required this.operations});
 
-  final List<SyncOperation> operations;
+  final List<LeaveOperation> operations;
 
   @override
   Widget build(BuildContext context) {
@@ -172,10 +198,10 @@ class _Failures extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: <Widget>[
-        for (final SyncOperation operation in operations)
+        for (final LeaveOperation operation in operations)
           if (operation.failure case final SyncFailure failure) ...<Widget>[
             Text(failure.reason, style: ZsType.id.copyWith(color: ZsColors.of(context).textMuted)),
-            if (!failure.recorded) Text(strings.leaveNothingRecorded),
+            if (operation is SyncOperation && !failure.recorded) Text(strings.leaveNothingRecorded),
           ],
       ],
     );
