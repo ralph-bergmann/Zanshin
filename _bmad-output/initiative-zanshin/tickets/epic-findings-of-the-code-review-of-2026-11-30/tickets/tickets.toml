@@ -1016,7 +1016,7 @@ covers = ["R3"]
 after = [71]
 hitl = false
 risk = "medium"
-notes = ["Decided (Ralph, 2026-12-09): 14.26 comes after 14.71 and uses its sheet; ⌘Q asks once for clones, creations, pushes and fetches; the Projects window's close sheet during a clone takes the same buttons (decision 14.d changed).", "Decided (Ralph, 2026-12-09): the failure sheet of a clone offers Retry too, as Story 14.71's does for a push, so the sheets behave the same."]
+notes = ["Decided (Ralph, 2026-12-09): 14.26 comes after 14.71 and uses its sheet; ⌘Q asks once for clones, creations, pushes and fetches; the Projects window's close sheet during a clone takes the same buttons (decision 14.d changed).", "Decided (Ralph, 2026-12-09): the failure sheet of a clone offers Retry too, as Story 14.71's does for a push, so the sheets behave the same.", "Return and Space follow Story 14.27's rule, as in Story 14.71's sheet."]
 refine = true
 
 [[entry]]
@@ -1050,6 +1050,7 @@ after = []
 hitl = false
 risk = "medium"
 refine = true
+notes = ["The sheets of Stories 14.71 and 14.26 (Cancel, Stop and Close, Wait and Close as the default; on a failure Keep Open as the default, Retry, Close Anyway) build on this story's default-button rule, so it comes before them (Ralph, 2026-12-09). Open question for the refine: in a sheet with several buttons, does Return on a focused button that is not the default press that button (today, and scope item 3) or the default button (macOS)?"]
 
 [[entry]]
 id = 28
@@ -2030,7 +2031,7 @@ covers = ["R3"]
 after = [68]
 hitl = false
 risk = "medium"
-notes = ["Decided (Ralph, 2026-12-09): a dialog instead of the silent stop, for push and fetch, on close, switch and quit; buttons Cancel, Wait and Close (default), Stop and Close; on a failure while waiting the project stays open, because after a switch the notifications of the new project would hide the failure.", "What is there: ⌘Q already asks every window's close guard first (AppWindows.mayClose through answerExitRequest, app/lib/src/app/app_exit_handler.dart), as 10.22's \"Discard changes?\" does; the dialog can hook in there.", "Decided (Ralph, 2026-12-09, after a design study): the title is a question (as the DS rule and the clone sheet of decision 14.d), the buttons say what happens in which order (\"Wait and Close\", \"Stop and Close\"; \"Stop Push\" did not say whether the project closes); a failure while waiting shows in the same sheet, not only as a toast, because after a switch the toast would stand in the wrong project; the failure sheet has Keep Open (focused), Retry and Close Anyway."]
+notes = ["Decided (Ralph, 2026-12-09): a dialog instead of the silent stop, for push and fetch, on close, switch and quit; buttons Cancel, Wait and Close (default), Stop and Close; on a failure while waiting the project stays open, because after a switch the notifications of the new project would hide the failure.", "What is there: ⌘Q already asks every window's close guard first (AppWindows.mayClose through answerExitRequest, app/lib/src/app/app_exit_handler.dart), as 10.22's \"Discard changes?\" does; the dialog can hook in there.", "Decided (Ralph, 2026-12-09, after a design study): the title is a question (as the DS rule and the clone sheet of decision 14.d), the buttons say what happens in which order (\"Wait and Close\", \"Stop and Close\"; \"Stop Push\" did not say whether the project closes); a failure while waiting shows in the same sheet, not only as a toast, because after a switch the toast would stand in the wrong project; the failure sheet has Keep Open (focused), Retry and Close Anyway.", "Return and Space follow Story 14.27's rule; best built after 14.27, whose default button this sheet uses. The default moves with the state: Wait and Close while asking, Keep Open after a failure."]
 refine = true
 
 [[entry]]
