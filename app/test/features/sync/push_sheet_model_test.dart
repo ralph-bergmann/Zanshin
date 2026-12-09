@@ -553,6 +553,32 @@ void main() {
       expect(model.stopped, isNull);
     });
 
+    test('a stop that comes too late on a partial push is no stop: the sheet shows the partial push', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed, Future<void> push) =
+          await pushing();
+      sync
+        ..cancelTooLate = true
+        ..pushAnswer = (request) => request.dryRun
+            ? _plans(request)
+            : pushResult(
+                <String, List<PushRef>>{
+                  'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+                  'upstream': <PushRef>[pushRef('main')],
+                },
+                recorded: true,
+                failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Failed to push some bookmarks'),
+                errors: <String, String>{'upstream': 'Could not resolve host'},
+                finished: <String>{'origin'},
+              );
+      model.cancel();
+      sync.pushGate!.complete();
+      await push;
+      expect(model.phase, PushSheetPhase.done);
+      expect(model.stopped, isNull);
+      expect(model.result?.failure?.kind, PushFailureKind.pushError);
+      expect(pushed, isEmpty, reason: 'Done reports it');
+    });
+
     test("the note's Fetch fetches from the remotes the push reached", () async {
       final (PushSheetModel model, FakeRemoteSync sync, _, Future<void> push) = await pushing(done: 1);
       model.cancel();
@@ -586,6 +612,34 @@ void main() {
       model.dispose();
       await push;
       expect(sync.log, contains('cancel jj git push'));
+    });
+
+    test('after a Stop while a Track runs: no note and nothing planned any more', () async {
+      final sync = FakeRemoteSync()
+        ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[
+            if (request.mode == PushMode.bare)
+              pushRef('side', path: PushPath.skip, untracked: PushUntracked.localAhead),
+            if (request.mode == PushMode.custom) pushRef('side'),
+          ],
+        });
+      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: ({remotes}) async {});
+      await model.load();
+      await pumpEventQueue();
+      model.toggle((kind: PushRefKind.bookmark, name: 'side'));
+      await pumpEventQueue();
+      sync.trackGate = Completer<void>();
+      final Future<void> push = model.push();
+      await pumpEventQueue();
+      model
+        ..cancel()
+        ..dispose();
+      final int before = sync.log.length;
+      sync.trackGate!.complete();
+      await push;
+      expect(sync.pushes, isEmpty);
+      expect(model.stopped, isNull);
+      expect(sync.log.skip(before), isNot(contains(endsWith('--dry-run'))));
     });
 
     test('right after Push, before the default remotes are read: nothing is pushed', () async {

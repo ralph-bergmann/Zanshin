@@ -1331,6 +1331,25 @@ void main() {
         expect(find.bySemanticsIdentifier('sync-toast-undo'), findsOneWidget);
       });
 
+      _rigTest('a stopPush that comes too late on a failed push changes nothing: the error toast', (tester) async {
+        final rig = _Rig();
+        await tester.pump();
+        rig.sync
+          ..cancelTooLate = true
+          ..pushGate = Completer<void>()
+          ..pushAnswer = (_) => pushResult(
+            const <String, List<PushRef>>{},
+            failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Could not resolve host'),
+          );
+        final Future<bool> pushed = rig.model.pushNow(request);
+        await tester.pump();
+        rig.model.stopPush();
+        rig.sync.pushGate!.complete();
+        expect(await pushed, isFalse);
+        expect(rig.toasts.current?.tone, ZsToastTone.error);
+        expect(await _toastText(tester, rig.toasts), 'The push failed: Could not resolve host');
+      });
+
       _rigTest('a failure that recorded nothing shows jj\'s text in the error toast', (tester) async {
         final rig = _Rig();
         await tester.pump();

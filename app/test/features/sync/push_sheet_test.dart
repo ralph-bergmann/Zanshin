@@ -597,7 +597,17 @@ void main() {
       );
 
       final int before = rig.sync.log.length;
+      final Completer<void> fetch = rig.sync.fetchGate = Completer<void>();
       await tester.tap(_id('push-stopped-fetch'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<ZsChip>(find.ancestor(of: _id('push-stopped-fetch'), matching: find.byType(ZsChip)).first)
+            .onChanged,
+        isNull,
+        reason: 'off while it fetches',
+      );
+      fetch.complete();
       await settle(tester);
       expect(rig.sync.log[before], 'fetch origin upstream');
       expect(rig.sync.log.skip(before + 1), contains(endsWith('--dry-run')), reason: 'the sheet plans again');

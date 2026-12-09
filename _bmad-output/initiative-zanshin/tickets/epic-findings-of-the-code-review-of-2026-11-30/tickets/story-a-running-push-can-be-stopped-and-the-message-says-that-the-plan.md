@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-a-running-push-can-be-stopped-and-the-message-says-that-the.md
@@ -172,6 +172,36 @@ Design system: `components/push/PushDialog.prompt.md`; `readme.md`'s dated lines
   - `[medium]` `[patch]` (intent) Leaving while tracks run changed without a test — fixed: test in `push_sheet_model_test.dart` (leaving while a track runs: no push, ready, `pushError` `jj.cancelled`, no note), red with the check taken back
   - `[false]` `[reject]` (intent) Extra surfaces (`ZsButton.semanticLabel`, Retry with named remotes) — not defects; both serve criteria 1 and 5.
 
+### 2026-12-09 — Review pass (follow-up: the Witnesses against their tests)
+- verdicts: 26 findings — high 0, medium 2, low 23, false 1, maybe-false 0
+- findings:
+  - `[low]` `[reject]` (blind) "A Fetch shows what origin and upstream has" — carried: the ticket fixes the words verbatim; the question for Ralph stays in `deferred`.
+  - `[low]` `[reject]` (blind) `sync_model.dart` imports `push_sheet.dart` for `pushStoppedText` — carried: same feature folder, `layers_test.dart` passes.
+  - `[low]` `[reject]` (blind) The island's stop toast has no Fetch action — carried: criterion 7 asks only for the text.
+  - `[low]` `[reject]` (blind) The note is a warn note, the toast uses `ZsToastTone.success`, the docs say "neutral" — the toast follows the Fetch stop of Story 14.67 (`_fetchStoppedEntry`, same tone); `ZsToastTone` has no neutral tone, and "neutral" in the docs means no warn or error tone; no user meets a defect.
+  - `[low]` `[reject]` (blind) The island's tooltip keeps `jj git push` while a longer command runs — carried: criterion 7 asks for busy and "Click to stop."; the tooltip is as before.
+  - `[low]` `[reject]` (blind) Nothing shows that a stop is under way; a second Esc after the stop ended closes the window — carried in part (the cancel is idempotent, Fetch's stop behaves the same); Esc in a ready window closes it, as it always did.
+  - `[false]` `[reject]` (blind) A stop that comes too late is ignored without a word — the intent asks for exactly that: "the push reports as today" (Boundaries, matrix row "Stop too late").
+  - `[low]` `[reject]` (blind) The note hides that Tracks were recorded — the text is the ticket's, verbatim; "none of them" refers to the refs, and the sheet plans again after the stop, so the Tracks show.
+  - `[low]` `[reject]` (blind) The note stays after its own Fetch — carried: kept until the next push on purpose.
+  - `[low]` `[reject]` (blind) The slow-git wrapper may leave `sleep 30` behind — carried: test-only.
+  - `[low]` `[reject]` (blind) The named-fetch conformance case may only echo the request; the exact pattern is untested with glob characters — the real side failed with `DefaultFetchRemotes` (`Actual: ['origin']`), so it reads what was fetched; git's ref-name rules forbid `*`, `?` and `[` in a remote name, so a bare and an exact pattern fetch the same remotes and no test can tell them apart.
+  - `[low]` `[patch]` (blind) Behaviour without a test: the note's Fetch chip off while a fetch runs, `fetchStopped`'s guards, `stopPush` with no push, the close handler outside pushing, a toast naming several remotes — patched the chip: "the note's Fetch …" now holds the fetch and reads the chip off (red with `!model.fetching` taken back: `Expected: null Actual: <Closure: (bool) => void>`). The rest is no finding: `fetchStopped`'s guards cannot be reached through the chip (off while busy or fetching, absent with no remote), `stopPush` with no push changes nothing a test could read (the next `pushNow` resets the flag), "the red button cancels" (`push_window_test.dart`) pins the handler outside pushing, and `toastListText` is tested for several names.
+  - `[low]` `[reject]` (blind) `toastListText` repeats `toastList`'s loop; the island tooltip joins with commas — cosmetic; the test pins that both agree, and the comma tooltip is older code.
+  - `[low]` `[reject]` (edge) A Stop while `_goesElsewhere` reads `git.push`, after `git.push` changed outside the app, plans again with stale defaults — needs both within one short config read; the next Push runs `_goesElsewhere` again and loads; the fix adds a branch.
+  - `[low]` `[reject]` (edge) The island's stop toast has no Fetch action — carried, as above.
+  - `[low]` `[reject]` (edge) A `stopPush`, then leaving before the push ends, shows the stop toast during the switch — the Fetch stop of Story 14.67 does the same (`_fetchStopped` shows at once); the user did stop it, and `_show` passes `live: !_disposed`.
+  - `[low]` `[reject]` (edge) The note's Fetch chip looks enabled while `SyncModel` refuses (stale working copy) — carried.
+  - `[medium]` `[patch]` (verification-gap) The too-late tests answer with a recorded success, so neither can fail on the `PushFailureKind.cancelled` check — patched: "a stop that comes too late on a partial push is no stop: the sheet shows the partial push" (`push_sheet_model_test.dart`) and "a stopPush that comes too late on a failed push changes nothing: the error toast" (`sync_model_test.dart`), both red with the kind check taken back.
+  - `[low]` `[reject]` (intent) Leaving while tracks run now stops before git, against "a cancel that is not the user's behaves as today" — known side effect, tested ("leaving while a Track runs …") and named to Ralph as a residual risk; going back would run tracks and git after the project was left.
+  - `[medium]` `[patch]` (intent) Same as the verification-gap finding: the too-late tests cannot fail on the kind check — patched with the same two tests.
+  - `[low]` `[patch]` (intent) `push_window_test.dart` "while pushing Esc stops the push …" is listed with no failure seen — patched: seen red with `cancel()` inert while pushing (`Expected: contains 'cancel jj git push'`); recorded under Witnesses.
+  - `[low]` `[patch]` (intent) The Stop group in `push_sheet_test.dart` failed only at the shared label assertion; no press path was seen failing on its own — patched: with the label kept and the button's press doing nothing, the click, Space and VoiceOver cases fail at `rig.sync.log[before]` (`RangeError … 0..12: 13`) while Esc passes; with `cancel()` inert, Esc fails too; recorded under Witnesses.
+  - `[low]` `[reject]` (intent) `exactNamePattern` has no witness — as the blind finding above: no remote name can hold a glob character, so nothing observable changes.
+  - `[low]` `[patch]` (intent) The `!_disposed` guard in the push's catch (a Stop, then dispose) has no test — patched: "after a Stop while a Track runs: no note and nothing planned any more" (`push_sheet_model_test.dart`, dispose group), red without the guard (`Expected: null Actual: []`).
+  - `[low]` `[reject]` (intent) `fetchStopped`'s guard (nothing while busy or fetching) has no test — not reachable through the chip, which is off then (now witnessed for fetching).
+  - `[low]` `[reject]` (intent) Surfaces: the real-worker test reads `model.stopped`, not the note; ⌘W and ↩ are not driven; the island is tested against the fake — the note's text for two remotes is read in the widget tests, whose fake rule has conformance cases against the real worker; ⌘W shares the red button's handler (carried); ↩ is a named residual risk.
+
 ## Design Notes
 
 **One stop, two surfaces.** The sheet keeps whether the user stopped (apart from `_cancelled`, which leaving sets too). A push result with `PushFailureKind.cancelled` after the user's stop, or the `jj.cancelled` the sheet throws itself before the push, ends in ready with the note; the same result without the user's stop keeps today's path. After the stop the sheet plans again as `_pushFailed` does (`_reloadDue ? load() : _replan()`): signing or tracking may have written an operation. The note stays until the next push.
@@ -254,6 +284,18 @@ Design system: `components/push/PushDialog.prompt.md`; `readme.md`'s dated lines
 
 **After the review's patches (workflow re-run, 2026-12-09):** `cargo make test-app test/features/sync test/conformance/remote_sync_conformance_test.dart test/features/shell/shell_toasts_test.dart test/widgetbook test/l10n test/architecture test/features/home`: 1090 passed; `test-dart-analyze`: 0 findings; `dart format --set-exit-if-changed` in `app`: 0 changed. `packages/zanshin_ui` did not change in the patches (its 615 tests, analyze and format passed before them).
 
+**Follow-up review pass (2026-12-09): the Witnesses read against their tests.** Only tests changed; the production code is as built.
+
+- Witnesses added in this pass (each seen failing with the named change taken back, then put back; `git diff -- app/lib` empty afterwards):
+  - `push_sheet_model_test.dart` "a stop that comes too late on a partial push is no stop: the sheet shows the partial push", with `_pushEnded`'s condition narrowed to `if (_stopping)`: `Expected: PushSheetPhase.done Actual: PushSheetPhase.ready`.
+  - `sync_model_test.dart` "a stopPush that comes too late on a failed push changes nothing: the error toast", with `pushNow`'s branch narrowed to `else if (_pushStopped)`: `Expected: ZsToastTone.error Actual: ZsToastTone.success`.
+  - `push_sheet_model_test.dart` "after a Stop while a Track runs: no note and nothing planned any more" (dispose group), without `!_disposed` in the push's catch: `Expected: null Actual: []`.
+  - `push_sheet_test.dart` "the note's Fetch fetches …" (now holds the fetch and reads the chip), without `!model.fetching` in the chip's `onChanged`: `Expected: null Actual: <Closure: (bool) => void>`.
+- Witnesses recorded in this pass for tests the build added:
+  - `push_window_test.dart` "while pushing Esc stops the push: the window stays open with the note", with `cancel()` returning while pushing (the old inert rule): `Expected: contains 'cancel jj git push'`.
+  - `push_sheet_test.dart` group "Stop (the running push)", the press paths on their own: with the Stop label kept and `onPressed: pushing ? () {} : model.cancel`, "a click on Stop", "Space on Stop" and "VoiceOver" fail at `rig.sync.log[before]` (`RangeError (length): Invalid value: Not in inclusive range 0..12: 13`), Esc passes; with `cancel()` inert while pushing, "Esc stops the push" fails the same way.
+- Checks after the last change: `cargo make test-app test/features/sync test/conformance/remote_sync_conformance_test.dart test/features/shell/shell_toasts_test.dart test/widgetbook test/l10n test/architecture test/features/home`: 1093 passed. `cargo make --allow-private test-dart-analyze`: 0 findings. `dart format --set-exit-if-changed lib test widgetbook` in `app`: the first run formatted `push_sheet_test.dart` (the new chip assertion), the second 0 changed. `packages/zanshin_ui` and `crates/` untouched.
+
 ## Auto Run Result
 
 Status: built
@@ -278,6 +320,12 @@ Status: built
 **Review findings:** 29 findings (high 0, medium 9, low 17, false 3). Patched: 5 entries (all medium) — later tracks ran after a Stop; a named fetch cleared every remote's badge; leaving during tracks had no test; `RepoRemoteSync.fetch(remotes:)` had no real-worker case (the fake was wrong too); the island's "Nothing was sent" toast had no test. Deferred: 1 (the grammar of the approved stop text, a question for Ralph). Rejected: 17 low and 3 false findings, each with its reason in the Review Triage Log (note kept after its Fetch by design; toast without Fetch action; model importing the sheet file; chip enabled while stale; island tooltip without the running command; slow-git `sleep`; no feedback after Stop; close rule in the window; ⌘W sharing the red button's handler; three cosmetic nits; and others).
 
 **Follow-up review recommended: true** (5 medium entries patched on a first pass). The unverified risk: the two code patches — the cancel check inside the tracks loop and `_changesBesides` for the badge — were reviewed only by the triage, not by a fresh lens pass; in particular how the per-track check behaves when leaving the project during a multi-track push.
+
+**Follow-up review pass (2026-12-09).** Four lenses (blind, edge case, verification gap, intent) read the diff and the Witnesses against their tests. 26 findings: high 0, medium 2, low 23, false 1. Patched, tests only (`app/test/features/sync/push_sheet_model_test.dart`, `sync_model_test.dart`, `push_sheet_test.dart`):
+- medium (one entry, two lenses): the too-late tests answered with a recorded success, so neither could fail on the `PushFailureKind.cancelled` check. Two new tests (a partial push in the sheet, an unrecorded failure in `pushNow`) were seen red with the check taken back.
+- low: the `!_disposed` guard after a Stop got a test; the note's Fetch chip being off while a fetch runs got an assertion; the window's "Esc stops the push" and the Stop group's press paths (click, Space, VoiceOver separately from Esc) were seen red and recorded.
+- Rejected: 20 (1 false: a too-late stop reports as today by intent; the rest low, each with its reason in the Review Triage Log, ten of them carried from the first pass). Deferred: none new.
+- Follow-up review recommended for this pass: **false** (no high patched; the patches add tests only).
 
 **Verification:** see "Verification notes" above — targeted `cargo make test-app` runs green (1090 after the patches; the whole suite, 4039, before them), `flutter test` in `packages/zanshin_ui` green (615), both analyze steps 0 findings, `dart format` unchanged, `crates/` untouched, catalogue checked under Marionette. Every behaviour change has a witness seen failing (listed under Witnesses).
 
