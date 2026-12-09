@@ -3,7 +3,7 @@ title: 'The notifications list names the bookmarks and tags that Fetch and Reloa
 type: feature
 ticket: 70
 created: '2026-12-09'
-status: built
+status: done
 baseline_revision: '2028ca4823c3518a82e37a40f7c9131a159cb0fb'
 route: full
 route_source: auto

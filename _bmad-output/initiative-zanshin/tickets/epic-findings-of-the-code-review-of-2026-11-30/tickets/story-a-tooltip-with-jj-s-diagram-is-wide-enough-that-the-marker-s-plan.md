@@ -3,7 +3,7 @@ title: "A tooltip with jj's diagram is wide enough that the marker stays under t
 type: bugfix
 ticket: '69'
 created: '2026-12-09'
-status: built
+status: done
 baseline_revision: '02ac52672f01bd737ba2aa1c5879b816ee529331'
 route: full
 route_source: auto
