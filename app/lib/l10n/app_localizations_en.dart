@@ -4272,6 +4272,146 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushStoppedNothing => 'Push stopped. Nothing was sent.';
 
   @override
+  String leaveTitle(String kind, String operation, int count) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'close': 'Close',
+        'switchProject': 'Switch',
+        'other': 'Quit',
+      },
+    );
+    String _temp1 = intl.Intl.selectLogic(
+      operation,
+      {
+        'push': 'the push runs',
+        'other': 'the fetch runs',
+      },
+    );
+    String _temp2 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count operations run',
+      one: '$_temp1',
+    );
+    return '$_temp0 while $_temp2?';
+  }
+
+  @override
+  String leaveFailedTitle(String kind, String operation, int count) {
+    String _temp0 = intl.Intl.selectLogic(
+      operation,
+      {
+        'push': 'The push failed.',
+        'other': 'The fetch failed.',
+      },
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count operations failed.',
+      one: '$_temp0',
+    );
+    String _temp2 = intl.Intl.selectLogic(
+      kind,
+      {
+        'close': 'Close',
+        'switchProject': 'Switch',
+        'other': 'Quit',
+      },
+    );
+    return '$_temp1 $_temp2 anyway?';
+  }
+
+  @override
+  String leavePushing(String remotes, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'them',
+      one: 'it',
+    );
+    return 'Pushing to $remotes. A stopped push may already have reached $_temp0.';
+  }
+
+  @override
+  String leaveFetching(String remotes) {
+    return 'Fetching from $remotes.';
+  }
+
+  @override
+  String leaveWaiting(String operation, String remotes, int count) {
+    String _temp0 = intl.Intl.selectLogic(
+      operation,
+      {
+        'push': 'Waiting for the push to $remotes…',
+        'other': 'Waiting for the fetch from $remotes…',
+      },
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Waiting for $count operations…',
+      one: '$_temp0',
+    );
+    return '$_temp1';
+  }
+
+  @override
+  String get leaveProgress => 'Progress';
+
+  @override
+  String get leaveNothingRecorded => 'jj recorded nothing.';
+
+  @override
+  String get leaveCancel => 'Cancel';
+
+  @override
+  String leaveStop(String kind) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'close': 'Close',
+        'switchProject': 'Switch',
+        'other': 'Quit',
+      },
+    );
+    return 'Stop and $_temp0';
+  }
+
+  @override
+  String leaveWait(String kind) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'close': 'Close',
+        'switchProject': 'Switch',
+        'other': 'Quit',
+      },
+    );
+    return 'Wait and $_temp0';
+  }
+
+  @override
+  String get leaveKeepOpen => 'Keep Open';
+
+  @override
+  String get leaveRetry => 'Retry';
+
+  @override
+  String leaveAnyway(String kind) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'close': 'Close',
+        'switchProject': 'Switch',
+        'other': 'Quit',
+      },
+    );
+    return '$_temp0 Anyway';
+  }
+
+  @override
   String get pushSheetPush => 'Push';
 
   @override

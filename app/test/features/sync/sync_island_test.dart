@@ -766,7 +766,7 @@ void main() {
       await rig.settle();
       expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, 'Fetched from origin · 1 bookmark changed')]);
 
-      // The stop was that fetch's: the next one ends as ever when leaving cancels it.
+      // The stop was that fetch's: the next one ends as ever, a leave asked for meanwhile runs it on.
       await rig.clear();
       rig.sync
         ..cancelTooLate = false
@@ -774,7 +774,10 @@ void main() {
       await rig.click('sync-fetch');
       rig.leaving.value++;
       await rig.settle();
-      expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.error, 'Cancelled')]);
+      expect(rig.said, isEmpty);
+      rig.sync.fetchGate!.complete();
+      await rig.settle();
+      expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, 'Fetched from origin · 1 bookmark changed')]);
     });
 
     _islandTest('a stopped Fetch that waits behind a check with its login dialog open is ready at once', poll: _five, (

@@ -944,6 +944,43 @@ void main() {
       expect(session.current?.bookmark, 'main');
     });
 
+    test(
+      'a reading asked while the project syncs waits for the sync to end, so a switch asked for meanwhile reaches its '
+      'question at once',
+      () async {
+        var asked = 0;
+        final guarded = ProjectSession(
+          registry: registry,
+          repos: repos,
+          mayLeave: () async {
+            asked++;
+            return false;
+          },
+        );
+        addTearDown(guarded.dispose);
+        await register(<String>['/r/a', '/r/b']);
+        await guarded.open('/r/a');
+        final gate = Completer<void>();
+        final Future<void> run = guarded.syncing(() => gate.future);
+        await pumpEventQueue();
+        // The worker runs a read of /r/a's handle only after its fetch or push.
+        repos.readBehind = (path) => path == '/r/a' ? gate.future : Future<void>.value();
+        repos.log.clear();
+
+        guarded.refresh();
+        final Future<ProjectOpenOutcome> switched = guarded.open('/r/b');
+        await pumpEventQueue();
+        expect(asked, 1, reason: 'the switch asks while the sync still runs');
+        expect(await switched, isA<ProjectSwitchCancelled>());
+        expect(repos.log, isNot(contains('read /r/a')), reason: 'no reading went to the held handle');
+
+        gate.complete();
+        await run;
+        await guarded.open('/r/a');
+        expect(repos.log, contains('read /r/a'), reason: "the sync's end reads");
+      },
+    );
+
     test('a project switched away from mid-sync gets its earlier status back', () async {
       await register(<String>['/r/a', '/r/b']);
       repos.readings['/r/a'] = const ProjectReading(status: ProjectStatus.ahead, bookmark: 'main');
@@ -960,6 +997,33 @@ void main() {
       final ProjectStatus? statusAfterSwitch = registry.entry('/r/a')?.status;
       expect(statusAfterSwitch, ProjectStatus.ahead);
       expect(session.current?.status, ProjectStatus.clean);
+    });
+
+    test('a switch that waited for the sync to end leaves the earlier project off syncing', () async {
+      final gate = Completer<void>();
+      // Wait and Switch: the guard answers once the sync ended, while the switch holds its turn.
+      final waiting = ProjectSession(
+        registry: registry,
+        repos: repos,
+        mayLeave: () async {
+          await gate.future;
+          return true;
+        },
+      );
+      addTearDown(waiting.dispose);
+      await register(<String>['/r/a', '/r/b']);
+      repos.readings['/r/a'] = const ProjectReading(status: ProjectStatus.ahead, bookmark: 'main');
+      await waiting.open('/r/a');
+      final Future<void> run = waiting.syncing(() => gate.future);
+      await pumpEventQueue();
+      final Future<ProjectOpenOutcome> switched = waiting.open('/r/b');
+      await pumpEventQueue();
+      gate.complete();
+      await run;
+      expect(await switched, isA<ProjectOpened>());
+      await waiting.refreshed();
+      final ProjectStatus? status = registry.entry('/r/a')?.status;
+      expect(status, ProjectStatus.ahead);
     });
 
     test('creations run in the serial queue with opens', () async {

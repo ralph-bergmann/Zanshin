@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: MIT
+
+import 'dart:async';
+
+import 'package:flutter/rendering.dart' show SemanticsAction, SemanticsNode;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
+import 'package:zanshin/src/features/sync/remote_sync.dart';
+import 'package:zanshin/src/features/sync/sync_model.dart';
+import 'package:zanshin/src/features/window/app_windows.dart';
+import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
+import 'package:zanshin_ui/zanshin_ui.dart';
+
+import '../../helpers/fake_remote_sync.dart';
+import '../../helpers/icon_registry.dart';
+import '../../helpers/shell_host.dart';
+
+/// The leave sheet's host over a sync model with a fake port and a fetch held at [FakeRemoteSync.fetchGate].
+class _Rig {
+  final sync = FakeRemoteSync();
+  final windows = AppWindows(exitProcess: () async {});
+  final graph = GraphViewModel();
+  final toasts = ShellToasts();
+  late final model = SyncModel(
+    sync: sync,
+    graph: graph,
+    toasts: toasts,
+    pollSetting: () => RemotePollSetting.off,
+  );
+  late final sheet = LeaveSheetModel(sync: model, windows: windows);
+
+  /// The answer of the leave asked last; null while the sheet holds it.
+  bool? answer;
+
+  /// Shows the host, starts a fetch and asks for the [kind] of leave.
+  Future<void> ask(WidgetTester tester, {LeaveKind kind = LeaveKind.close}) async {
+    useShellWindow(tester);
+    await tester.pumpWidget(shellHost(LeaveSheetHost(model: sheet, child: const SizedBox.expand())));
+    await tester.pump();
+    sync.fetchGate = Completer<void>();
+    unawaited(model.fetch());
+    await tester.pump();
+    answer = null;
+    unawaited(windows.mayClose(kind: kind).then((leave) => answer = leave));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  /// Ends the held fetch, refused by jj when [failed].
+  Future<void> endFetch(WidgetTester tester, {bool failed = false}) async {
+    if (failed) {
+      sync.fetchAnswer = () => throw const ZanshinFfiException('jj.network_error', 'no route to host');
+    }
+    sync.fetchGate!.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  void dispose() {
+    sheet.dispose();
+    model.dispose();
+    toasts.dispose();
+    graph.dispose();
+  }
+}
+
+/// A way to press a button of the sheet.
+typedef _Press = Future<void> Function(WidgetTester tester, String label);
+
+/// A test's body over its rig.
+typedef _SheetBody = Future<void> Function(WidgetTester tester, _Rig rig);
+
+void main() {
+  setUpIconRegistry();
+
+  _sheetTest('it asks with what runs; Wait and Close has the focus', (tester, rig) async {
+    await rig.ask(tester);
+    expect(find.text('Close while the fetch runs?'), findsOneWidget);
+    expect(find.text('Fetching from origin.'), findsOneWidget);
+    expect(
+      <String>[for (final ZsButton button in tester.widgetList<ZsButton>(find.byType(ZsButton))) button.label],
+      <String>['Cancel', 'Stop and Close', 'Wait and Close'],
+    );
+    expect(_focusOf(tester, 'Wait and Close').hasPrimaryFocus, isTrue);
+    expect(rig.answer, isNull);
+  });
+
+  _sheetTest('the verbs follow a quit and a switch', (tester, rig) async {
+    await rig.ask(tester, kind: LeaveKind.quit);
+    expect(find.text('Quit while the fetch runs?'), findsOneWidget);
+    expect(find.widgetWithText(ZsButton, 'Stop and Quit'), findsOneWidget);
+    expect(find.widgetWithText(ZsButton, 'Wait and Quit'), findsOneWidget);
+  });
+
+  for (final (String how, _Press press) in <(String, _Press)>[
+    ('a click', _click),
+    (
+      'Space',
+      (tester, _) async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+      },
+    ),
+    (
+      '↩',
+      (tester, _) async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+      },
+    ),
+    ('VoiceOver', _voiceOver),
+  ]) {
+    _sheetTest('$how on Wait and Close waits, and the fetch\'s end closes', (tester, rig) async {
+      await rig.ask(tester);
+      await press(tester, 'Wait and Close');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Waiting for the fetch from origin…'), findsOneWidget);
+      expect(find.bySemanticsIdentifier('leave-progress'), findsOneWidget);
+      expect(rig.answer, isNull);
+      await rig.endFetch(tester);
+      expect(rig.answer, isTrue);
+      expect(find.byType(ZsConfirmDialog), findsNothing, reason: 'the sheet left');
+    });
+  }
+
+  for (final (String how, _Press press) in <(String, _Press)>[('a click', _click), ('VoiceOver', _voiceOver)]) {
+    _sheetTest('$how on Stop and Close stops the fetch and closes', (tester, rig) async {
+      await rig.ask(tester);
+      await press(tester, 'Stop and Close');
+      await tester.pump();
+      expect(rig.sync.log, contains('cancel fetch'));
+      expect(rig.answer, isTrue);
+    });
+  }
+
+  _sheetTest('Esc and Cancel keep the project open; the fetch runs on', (tester, rig) async {
+    await rig.ask(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(rig.answer, isFalse);
+    expect(rig.model.fetching, isTrue);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(ZsConfirmDialog), findsNothing);
+
+    rig.answer = null;
+    unawaited(rig.windows.mayClose().then((leave) => rig.answer = leave));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await _click(tester, 'Cancel');
+    expect(rig.answer, isFalse);
+  });
+
+  _sheetTest("a failure shows git's reason; Keep Open has the focus, so ↩ and Space keep the project open", (
+    tester,
+    rig,
+  ) async {
+    await rig.ask(tester);
+    await _click(tester, 'Wait and Close');
+    await rig.endFetch(tester, failed: true);
+    expect(find.text('The fetch failed. Close anyway?'), findsOneWidget);
+    expect(find.text('no route to host'), findsOneWidget);
+    expect(find.text('jj recorded nothing.'), findsOneWidget);
+    expect(
+      <String>[for (final ZsButton button in tester.widgetList<ZsButton>(find.byType(ZsButton))) button.label],
+      <String>['Keep Open', 'Retry', 'Close Anyway'],
+    );
+    expect(_focusOf(tester, 'Keep Open').hasPrimaryFocus, isTrue);
+    expect(rig.answer, isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(rig.answer, isFalse);
+  });
+
+  _sheetTest('↩ on a failure keeps the project open', (tester, rig) async {
+    await rig.ask(tester);
+    await _click(tester, 'Wait and Close');
+    await rig.endFetch(tester, failed: true);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(rig.answer, isFalse);
+  });
+
+  _sheetTest('Retry fetches again and waits; Close Anyway closes after a failure', (tester, rig) async {
+    await rig.ask(tester);
+    await _click(tester, 'Wait and Close');
+    await rig.endFetch(tester, failed: true);
+    rig.sync
+      ..fetchGate = Completer<void>()
+      ..log.clear();
+    await _click(tester, 'Retry');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(rig.sync.log, <String>['fetch']);
+    expect(find.text('Waiting for the fetch from origin…'), findsOneWidget);
+    await rig.endFetch(tester, failed: true);
+    expect(find.text('The fetch failed. Close anyway?'), findsOneWidget);
+    await _click(tester, 'Close Anyway');
+    expect(rig.answer, isTrue);
+  });
+
+  _sheetTest('it asks about a running push and waits for it; ↩ while it waits changes nothing', (tester, rig) async {
+    useShellWindow(tester);
+    await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.sheet, child: const SizedBox.expand())));
+    await tester.pump();
+    rig.sync.pushGate = Completer<void>();
+    unawaited(
+      rig.model.pushNow(
+        const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['main']),
+      ),
+    );
+    await tester.pump();
+    unawaited(rig.windows.mayClose().then((leave) => rig.answer = leave));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Close while the push runs?'), findsOneWidget);
+    expect(find.text('Pushing to origin. A stopped push may already have reached it.'), findsOneWidget);
+
+    await _click(tester, 'Wait and Close');
+    expect(find.text('Waiting for the push to origin…'), findsOneWidget);
+    expect(
+      <String>[for (final ZsButton button in tester.widgetList<ZsButton>(find.byType(ZsButton))) button.label],
+      <String>['Cancel', 'Stop and Close', 'Wait and Close'],
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.text('Waiting for the push to origin…'), findsOneWidget);
+    expect(rig.sync.log, isNot(contains(startsWith('cancel'))));
+    expect(rig.answer, isNull);
+
+    rig.sync.pushGate!.complete();
+    await tester.pump();
+    expect(rig.answer, isTrue);
+  });
+
+  _sheetTest('a host that mounts while the sheet already asks shows it', (tester, rig) async {
+    useShellWindow(tester);
+    await tester.pumpWidget(shellHost(const SizedBox.expand()));
+    // Builds the models: the guard is registered and the remotes read.
+    expect(rig.sheet.shown, isFalse);
+    await tester.pump();
+    rig.sync.fetchGate = Completer<void>();
+    unawaited(rig.model.fetch());
+    await tester.pump();
+    unawaited(rig.windows.mayClose().then((leave) => rig.answer = leave));
+    await tester.pump();
+    expect(rig.sheet.shown, isTrue);
+
+    await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.sheet, child: const SizedBox.expand())));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Close while the fetch runs?'), findsOneWidget);
+    await _click(tester, 'Cancel');
+    expect(rig.answer, isFalse);
+  });
+
+  _sheetTest('a push that jj recorded although it failed shows its reason without "jj recorded nothing."', (
+    tester,
+    rig,
+  ) async {
+    useShellWindow(tester);
+    await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.sheet, child: const SizedBox.expand())));
+    await tester.pump();
+    rig.sync
+      ..pushGate = Completer<void>()
+      ..pushAnswer = (_) => pushResult(
+        <String, List<PushRef>>{
+          'origin': <PushRef>[pushRef('main', status: PushRefStatus.remoteRejected)],
+        },
+        recorded: true,
+        failure: const PushFailure(kind: PushFailureKind.pushError, message: 'rejected'),
+      );
+    unawaited(
+      rig.model.pushNow(
+        const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['main']),
+      ),
+    );
+    await tester.pump();
+    unawaited(rig.windows.mayClose().then((leave) => rig.answer = leave));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await _click(tester, 'Wait and Close');
+    rig.sync.pushGate!.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('The push failed. Close anyway?'), findsOneWidget);
+    expect(find.text('rejected'), findsOneWidget);
+    expect(find.text('jj recorded nothing.'), findsNothing);
+  });
+}
+
+Future<void> _click(WidgetTester tester, String label) async {
+  await tester.tap(find.widgetWithText(ZsButton, label));
+  await tester.pump();
+}
+
+Future<void> _voiceOver(WidgetTester tester, String label) async {
+  final SemanticsNode node = tester.getSemantics(find.widgetWithText(ZsButton, label));
+  expect(node.label, label);
+  expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+  node.owner!.performAction(node.id, SemanticsAction.tap);
+  await tester.pump();
+}
+
+void _sheetTest(String description, _SheetBody body) => testWidgets(description, (tester) async {
+  final SemanticsHandle semantics = tester.ensureSemantics();
+  final rig = _Rig();
+  try {
+    await body(tester, rig);
+  } finally {
+    rig.dispose();
+    semantics.dispose();
+  }
+});
+
+FocusNode _focusOf(WidgetTester tester, String label) =>
+    Focus.of(tester.element(find.descendant(of: find.widgetWithText(ZsButton, label), matching: find.text(label))));

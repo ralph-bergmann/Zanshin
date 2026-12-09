@@ -45,7 +45,10 @@ class AppExitHandler {
   /// Registers the app-lifecycle listener that answers a quit request; a second call registers nothing.
   void start() {
     _listener ??= AppLifecycleListener(
-      onExitRequested: () => answerExitRequest(mayQuit: _windows.mayClose, closeWorker: _worker.close),
+      onExitRequested: () => answerExitRequest(
+        mayQuit: () => _windows.mayClose(kind: LeaveKind.quit),
+        closeWorker: _worker.close,
+      ),
     );
   }
 }

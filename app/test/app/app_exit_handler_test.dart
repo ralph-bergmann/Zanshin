@@ -73,4 +73,17 @@ void main() {
       expect((asked, worker.closes), (2, 1), reason: 'allowed: the worker closes once, then the exit');
     },
   );
+
+  testWidgets('⌘Q asks the leave guards as a quit, after the close guards', (tester) async {
+    final kinds = <LeaveKind>[];
+    final windows = AppWindows(exitProcess: () async {})
+      ..addLeaveGuard((kind) async {
+        kinds.add(kind);
+        return false;
+      });
+    AppExitHandler(windows, _Worker()).start();
+
+    expect(await tester.binding.handleRequestAppExit(), AppExitResponse.cancel);
+    expect(kinds, <LeaveKind>[LeaveKind.quit]);
+  });
 }

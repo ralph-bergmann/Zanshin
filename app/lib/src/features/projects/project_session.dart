@@ -33,7 +33,8 @@ typedef _ProjectCreate = Future<ProjectCreation> Function(String path);
 ///   project.
 /// - Opens, creations, closes and readings run one at a time, in call order; a clone's network part runs beside them.
 ///   A switch or a close asks for the old handle's close and does not wait for it; before it waits its turn it signals
-///   [leaving], so the project's network calls stop and a reading queued behind them does not hold it.
+///   [leaving], so the project's checks of the remotes stop. No reading goes to the worker while a fetch or push runs
+///   ([syncing]), so none holds a switch behind it.
 /// - **Reading** the open project on opening and after every jj operation in it ([ProjectRepo.changes]); operations
 ///   during a reading coalesce into one more. Every reading records the status and the bookmark label in the
 ///   project's registry entry — the one [current] returns — so the open project and a stored one are the same
@@ -124,9 +125,9 @@ class ProjectSession extends ChangeNotifier {
   Listenable get repaired => _repaired;
 
   /// Fires when a call that may switch away from the open project or close it — an open of another path, a creation,
-  /// a clone's switch, [closeProject] — is asked for, before it waits its turn: the project's network calls stop here,
-  /// so a reading queued behind one of them does not hold the switch or the close. It fires even when the call then
-  /// leaves nothing ([mayLeave] refuses, the path is no workspace). It does not fire without an open project.
+  /// a clone's switch, [closeProject] — is asked for, before it waits its turn: the project's read-only checks of the
+  /// remotes stop here; a fetch or push runs on, and [mayLeave] asks about it. It fires even when the call then leaves
+  /// nothing ([mayLeave] refuses, the path is no workspace). It does not fire without an open project.
   Listenable get leaving => _leaving;
 
   /// The pending [openReport], cleared: it is reported once.
@@ -257,9 +258,9 @@ class ProjectSession extends ChangeNotifier {
     }
   });
 
-  /// Runs the fetch or push [run] of the open project with its dot on [ProjectStatus.syncing] (Story 11.8, I2): the
-  /// readings while it runs keep syncing, and one more reading after it writes the real state back. A project
-  /// switched away from meanwhile gets its last state back.
+  /// Runs the fetch or push [run] of the open project with its dot on [ProjectStatus.syncing]: a reading asked for
+  /// while it runs is not sent to the worker, and one reading after it writes the real state back. A project switched
+  /// away from meanwhile, also by a switch that waited for the sync to end, gets its last state back.
   Future<T> syncing<T>(AsyncValueGetter<T> run) async {
     final String? path = _path;
     if (path == null) {
@@ -274,10 +275,12 @@ class ProjectSession extends ChangeNotifier {
       final int left = _syncing.update(path, (count) => count - 1);
       if (left == 0) {
         _syncing.remove(path);
+        Future<void> restore() => _registry.recordState(path, before?.status, _registry.entry(path)?.bookmark);
         if (path != _path) {
-          await _registry.recordState(path, before?.status, _registry.entry(path)?.bookmark);
+          await restore();
         } else {
-          refresh();
+          // Bound to this project: a switch whose question waited for the sync to end holds the turn before it.
+          unawaited(_serial(() => path == _path ? _readOpen() : restore()));
         }
       }
     }
@@ -291,19 +294,9 @@ class ProjectSession extends ChangeNotifier {
     }
     _refreshQueued = true;
     unawaited(
-      _serial(() async {
+      _serial(() {
         _refreshQueued = false;
-        final ProjectRepo? repo = _repo;
-        final String? path = _path;
-        if (repo == null || path == null) {
-          return;
-        }
-        final ProjectReading? reading = await _read(repo);
-        _refreshFailed = reading == null;
-        if (reading == null || !identical(repo, _repo)) {
-          return;
-        }
-        await _record(path, reading);
+        return _readOpen();
       }),
     );
   }
@@ -602,6 +595,23 @@ class ProjectSession extends ChangeNotifier {
         ..fine('read failure', error, stack);
       return null;
     }
+  }
+
+  /// Reads the open project and records it, in a turn of the serial queue.
+  Future<void> _readOpen() async {
+    final ProjectRepo? repo = _repo;
+    final String? path = _path;
+    // The worker runs it only after the fetch or push, and it would hold every call queued behind it (a switch's
+    // question among them); the sync's end reads.
+    if (repo == null || path == null || _syncing.containsKey(path)) {
+      return;
+    }
+    final ProjectReading? reading = await _read(repo);
+    _refreshFailed = reading == null;
+    if (reading == null || !identical(repo, _repo)) {
+      return;
+    }
+    await _record(path, reading);
   }
 
   Future<T> _serial<T>(AsyncValueGetter<T> task) {

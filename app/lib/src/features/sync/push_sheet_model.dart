@@ -42,6 +42,8 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 ///   or tracking before the stop may have written an operation) and keeps [stopped], the remotes it reached, until the
 ///   next push; [fetchStopped] fetches from them. A push that ends without the cancel was stopped too late and ends as
 ///   any other.
+/// - **Retry** (the leave sheet's): [replanFailed] leaves a failed push's state and plans again; the caller pushes.
+/// - **Leaving** the project cancels only the dry runs ([cancelDryRuns]); the push runs on.
 class PushSheetModel extends ChangeNotifier {
   /// The sheet over [_sync]; [change] is the change row's target (none without one), `syncing` runs the push with the
   /// project's dot on syncing, [onPushed] hears the push's result when the sheet finishes, `fetch` is the project's
@@ -102,8 +104,14 @@ class PushSheetModel extends ChangeNotifier {
   /// Whether [cancelRunning] ran since the last [push] began.
   var _cancelled = false;
 
-  /// Whether the user stopped the running push ([cancel]); leaving cancels it without this.
+  /// Whether the user stopped the running push ([cancel]); a cancel without it is the project's close.
   var _stopping = false;
+
+  /// The push [push] runs, among [_running]; null before its network call starts.
+  NetworkOperation<GitPushResult>? _pushRun;
+
+  /// The dry run of the current command, which [replanFailed] waits for.
+  var _checkRun = Future<void>.value();
 
   List<String>? _stopped;
 
@@ -556,7 +564,7 @@ class PushSheetModel extends ChangeNotifier {
         tracked++;
       }
       _throwIfCancelled();
-      final NetworkOperation<GitPushResult> operation = _push(run);
+      final NetworkOperation<GitPushResult> operation = _pushRun = _push(run);
       progress = operation.progress.listen((event) {
         _progress = event.progress;
         _notify();
@@ -572,9 +580,24 @@ class PushSheetModel extends ChangeNotifier {
       }
       return;
     } finally {
+      _pushRun = null;
       unawaited(progress?.cancel());
     }
     await _pushEnded(result);
+  }
+
+  /// Gets a push that failed ready to run again (the leave sheet's Retry): leaves [PushSheetPhase.done] or the
+  /// refusal, plans again and waits for the command's dry run. True when [push] can run then; false when nothing
+  /// failed, the sheet leaves, or Push cannot run (the sheet shows why). It pushes nothing itself.
+  Future<bool> replanFailed() async {
+    if ((_phase != PushSheetPhase.done && _pushError == null) || _closing) {
+      return false;
+    }
+    _result = null;
+    _pushError = null;
+    await _replan();
+    await _checkRun;
+    return canPush;
   }
 
   /// Done: closes the sheet after a partial push and reports it.
@@ -613,6 +636,15 @@ class PushSheetModel extends ChangeNotifier {
     _cancelled = true;
     for (final NetworkOperation<GitPushResult> operation in _running.toList()) {
       unawaited(operation.cancel());
+    }
+  }
+
+  /// Cancels the dry runs in flight (the project is about to be left); a running push goes on.
+  void cancelDryRuns() {
+    for (final NetworkOperation<GitPushResult> operation in _running.toList()) {
+      if (!identical(operation, _pushRun)) {
+        unawaited(operation.cancel());
+      }
     }
   }
 
@@ -919,7 +951,7 @@ class PushSheetModel extends ChangeNotifier {
       return;
     }
     final int serial = ++_checkSerial;
-    unawaited(() async {
+    _checkRun = () async {
       GitPushResult? result;
       String? error;
       try {
@@ -941,7 +973,7 @@ class PushSheetModel extends ChangeNotifier {
       _checkResult = result;
       _checkError = error;
       _notify();
-    }());
+    }();
   }
 
   void _finish(GitPushResult result) {

@@ -232,6 +232,21 @@ void main() {
     expect(session.current?.path, '/r/zanshin');
   });
 
+  testWidgets('a switch away from the open project asks the leave guards as a switch', (tester) async {
+    final TestComponent graph = await component(tester);
+    final ProjectSession session = graph.session;
+    addTearDown(session.dispose);
+    final kinds = <LeaveKind>[];
+    graph.windows.addLeaveGuard((kind) async {
+      kinds.add(kind);
+      return false;
+    });
+
+    expect(await tester.runAsync(() => session.open('/r/zanshin')), isA<ProjectOpened>());
+    expect(await tester.runAsync(() => session.open('/r/other')), isA<ProjectSwitchCancelled>());
+    expect(kinds, <LeaveKind>[LeaveKind.switchProject]);
+  });
+
   testWidgets('the home is HomePage over the floating shell, titled Zanshin; the Yaru test page is gone', (
     tester,
   ) async {

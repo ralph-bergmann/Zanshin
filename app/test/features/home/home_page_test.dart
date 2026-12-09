@@ -172,6 +172,16 @@ void main() {
     await tester.pump();
   }
 
+  /// Waits for the leave sheet a switch asks with while a push or fetch runs, then presses its [button].
+  Future<void> answerLeave(WidgetTester tester, String button) async {
+    final Finder pressed = find.widgetWithText(ZsButton, button);
+    await settle(tester, () => pressed.evaluate().isNotEmpty);
+    // The sheet's entrance, and the exit of a menu the switch came from.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(pressed);
+    await tester.pump();
+  }
+
   Finder capsuleName(String name) => find.descendant(of: find.byType(ProjectCapsule), matching: find.text(name));
 
   testWidgets(
@@ -276,7 +286,8 @@ void main() {
     expect(shellAfterClose, sameShell, reason: 'closing remounts no shell');
   });
 
-  testWidgets('a switch and a close during a fetch that never ends return at once and cancel the fetch', (
+  testWidgets('a switch during a fetch that never ends asks first; Stop and Switch and a close return at once and '
+      'cancel the fetch', (
     tester,
   ) async {
     final remotes = FakeRemoteSync()..fetchGate = Completer<void>();
@@ -292,6 +303,7 @@ void main() {
     expect(remotes.log, <String>['changes origin', 'fetch'], reason: 'the opening asks the remote');
     var switched = false;
     unawaited(session.open('/r/jj').then((_) => switched = true));
+    await answerLeave(tester, 'Stop and Switch');
     await settle(tester, () => switched);
     expect(session.current?.path, '/r/jj');
     expect(remotes.log, <String>['changes origin', 'fetch', 'cancel fetch', 'changes origin']);
@@ -309,7 +321,7 @@ void main() {
     expect(find.bySemanticsIdentifier('sync-toast'), findsNothing, reason: 'a cancelled fetch shows no toast');
   });
 
-  testWidgets('a switch and a close with a refresh waiting behind a fetch or a push cancel it before they wait', (
+  testWidgets('a refresh asked for during a fetch or a push holds neither the leave sheet of a switch nor a close', (
     tester,
   ) async {
     final remotes = FakeRemoteSync()
@@ -322,10 +334,11 @@ void main() {
 
     unawaited(activeGraph.value!.sync!.fetch());
     await settle(tester, () => session.current?.status == ProjectStatus.syncing);
-    // The app turned active: a reading waits behind the fetch.
+    // The app turned active: no reading goes to the worker while the fetch runs.
     session.refresh();
     var switched = false;
     unawaited(session.open('/r/jj').then((_) => switched = true));
+    await answerLeave(tester, 'Stop and Switch');
     await settle(tester, () => switched);
     expect(session.current?.path, '/r/jj');
     expect(remotes.log, <String>['changes origin', 'fetch', 'cancel fetch', 'changes origin']);
@@ -381,6 +394,9 @@ void main() {
       await tester.pump(ZsMotion.full.durMenu);
       await tester.tap(find.bySemanticsIdentifier('project-menu-recent-1'));
       await tester.pump(ZsMotion.full.durBlink * 2);
+      if (fetching) {
+        await answerLeave(tester, 'Stop and Switch');
+      }
       await settle(tester, () => session.current?.path == '/r/jj');
       expect(find.byType(GraphInspector), findsNothing, reason: "the old project's inspector goes with its graph");
       for (var i = 0; i < 10; i++) {
@@ -1140,14 +1156,17 @@ void main() {
       expect(failure, findsOneWidget);
     });
 
-    testWidgets('a result that comes after a switch is in the list of its own project', (tester) async {
+    testWidgets('a result that comes after the project closed is in the list of its own project', (tester) async {
       final FakeRemoteSync remotes = failingSync()
         ..cancelTooLate = true
         ..fetchGate = Completer<void>();
       final ProjectSession session = await pumpHome(tester, remoteSyncs: (_, _) => remotes);
+      await go(tester, session, '/r/jj');
       await go(tester, session, '/r/zanshin');
       unawaited(activeGraph.value!.sync!.fetch());
       await settle(tester, () => session.current?.status == ProjectStatus.syncing);
+      // A close the windows already agreed to (its leave sheet asks before): the cancel comes too late for the fetch.
+      await go(tester, session, null);
       await go(tester, session, '/r/jj');
       remotes.fetchGate!.complete();
       await tester.pump();
@@ -1161,8 +1180,10 @@ void main() {
       expect(failure, findsOneWidget);
     });
 
-    testWidgets('a fetch stopped by a switch that does not happen says so; the project stays open', (tester) async {
-      final remotes = FakeRemoteSync()..fetchGate = Completer<void>();
+    testWidgets('a switch that does not happen leaves a running fetch alone; it ends with its result', (tester) async {
+      final remotes = FakeRemoteSync()
+        ..fetchGate = Completer<void>()
+        ..fetchAnswer = () => fetchResult(bookmarks: <String>['main']);
       final repos = FakeProjectRepos()..detections['/r/plain'] = const RepoDetectResult(kind: RepoKind.neither);
       final ProjectSession session = await pumpHome(tester, repos: repos, remoteSyncs: (_, _) => remotes);
       await go(tester, session, '/r/zanshin');
@@ -1170,9 +1191,11 @@ void main() {
       await settle(tester, () => session.current?.status == ProjectStatus.syncing);
       await go(tester, session, '/r/plain');
       expect(session.current?.path, '/r/zanshin');
-      expect(remotes.log, <String>['changes origin', 'fetch', 'cancel fetch'], reason: 'the opening asks the remote');
+      expect(remotes.log, <String>['changes origin', 'fetch'], reason: 'the opening asks the remote');
+      expect(find.widgetWithText(ZsButton, 'Stop and Switch'), findsNothing, reason: 'no workspace: nothing asks');
+      remotes.fetchGate!.complete();
       await settle(tester, () => find.byType(ZsToast).evaluate().isNotEmpty);
-      expect(tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText(), contains('Cancelled'));
+      expect(tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText(), startsWith('Fetched from origin'));
     });
 
     testWidgets('a switch straight to a project whose own toast shows at once keeps no toast of the one before', (

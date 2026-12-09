@@ -141,6 +141,17 @@ void main() {
     expect(_calls, <String>['cancel', 'cancel']);
   });
 
+  testWidgets('a standard question that turns destructive while it shows moves the focus to Cancel', (tester) async {
+    await tester.pumpWidget(_dialog(tone: ZsConfirmTone.standard));
+    await tester.pump();
+    expect(_buttonFocus(tester, 'Clear history').hasPrimaryFocus, isTrue);
+    await tester.pumpWidget(_dialog());
+    await tester.pump();
+    expect(_buttonFocus(tester, 'Cancel').hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(_calls, <String>['cancel'], reason: 'Space presses the safe choice');
+  });
+
   testWidgets('VoiceOver: the sheet is named by the title', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(_dialog());

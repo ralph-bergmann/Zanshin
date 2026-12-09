@@ -12,11 +12,14 @@ import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/home/open_report_toast.dart';
 import 'package:zanshin/src/features/projects/project_session.dart' show ProjectOpenReport;
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
+import 'package:zanshin/src/features/sync/leave_sheet.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
 import 'package:zanshin/src/features/sync/push_sheet.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin/src/features/sync/sync_island.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
+import 'package:zanshin/src/features/window/app_windows.dart' show LeaveKind;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
@@ -27,7 +30,8 @@ import '../graph/fake_graph_source.dart';
 /// The "Sync" folder: the top bar's sync island in its states, the warning of a Reload that one remote refused, and the
 /// Push sheet (DS components/push/PushDialog) over demo dry-run plans — the preselection with a skipped ref and a tag,
 /// two remotes, the change row with its inline Allow, a push that failed in part, a plan refused with jj's hints or
-/// with a diagram of jj's, a push that runs (Stop), and one the user stopped with its note.
+/// with a diagram of jj's, a push that runs (Stop), and one the user stopped with its note; and the leave sheet asking
+/// about a push, about a push and a fetch, waiting, and after a failed push.
 final syncFolder = WidgetbookFolder(
   name: 'Sync',
   children: <WidgetbookNode>[
@@ -63,8 +67,71 @@ final syncFolder = WidgetbookFolder(
           ),
       ],
     ),
+    WidgetbookComponent(
+      name: 'Leave sheet',
+      useCases: <WidgetbookUseCase>[
+        for (final _Leave leave in _Leave.values)
+          WidgetbookUseCase(
+            name: leave.label,
+            builder: (context) => _LeaveDemo(leave: leave),
+          ),
+      ],
+    ),
   ],
 );
+
+/// The leave sheet's demo states.
+enum _Leave {
+  push('Asking about a push'),
+  both('A push and a fetch'),
+  waiting('Waiting'),
+  failed('Failed');
+
+  const _Leave(this.label);
+
+  final String label;
+}
+
+/// The leave sheet before a close in [leave]'s state, over hand-made operations; its buttons do nothing.
+class _LeaveDemo extends StatelessWidget {
+  const _LeaveDemo({required this.leave});
+
+  final _Leave leave;
+
+  @override
+  Widget build(BuildContext context) {
+    final push = SyncOperation(kind: SyncOperationKind.push, remotes: const <String>['origin'], progress: 0.4);
+    final fetch = SyncOperation(kind: SyncOperationKind.fetch, remotes: const <String>['origin', 'upstream']);
+    return LeaveSheet(
+      kind: LeaveKind.close,
+      phase: switch (leave) {
+        _Leave.push || _Leave.both => LeavePhase.asking,
+        _Leave.waiting => LeavePhase.waiting,
+        _Leave.failed => LeavePhase.failed,
+      },
+      operations: switch (leave) {
+        _Leave.push || _Leave.waiting => <SyncOperation>[push],
+        _Leave.both => <SyncOperation>[push, fetch],
+        _Leave.failed => <SyncOperation>[
+          SyncOperation(
+            kind: SyncOperationKind.push,
+            remotes: const <String>['origin'],
+            failure: (
+              // l10n-ignore: git's text, as jj passes it on
+              reason: "Failed to push some refs to 'origin'\nHint: Fetch first, then push again.",
+              recorded: false,
+            ),
+          ),
+        ],
+      },
+      onCancel: () {},
+      onStop: () {},
+      onWait: () {},
+      onRetry: () {},
+      onLeaveAnyway: () {},
+    );
+  }
+}
 
 enum _Sheet {
   preselection('Preselection'),

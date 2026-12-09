@@ -21,6 +21,7 @@ import '../graph/graph_view_model.dart';
 import '../graph/immutable_reasons.dart';
 import '../graph/new_change_button.dart';
 import '../graph/stale_notice.dart';
+import '../sync/leave_sheet_host.dart';
 import '../sync/push_sheet_host.dart';
 import '../sync/sync_island.dart';
 import 'project_graph_host_view_model.dart';
@@ -80,29 +81,9 @@ class ProjectGraphSlots {
   factory ProjectGraphSlots._of(ProjectScope scope, {required VoidCallback onReload}) {
     final GraphViewModel model = scope.model;
     final GraphPreferences preferences = scope.preferences;
-    final RefDeleteFlow refDelete = scope.refDelete;
     return ProjectGraphSlots._(
       scope: scope,
-      // Keyed by the scope, so a project switch mounts fresh states (no old search text, selection or scroll).
-      // The Push opener and the delete sheet mount from the graph slot, inside the shell's scope, outside any glass.
-      graph: RefDeleteHost(
-        flow: refDelete,
-        child: PushSheetHost(
-          sync: scope.sync,
-          child: GraphView(
-            key: ObjectKey(scope),
-            model: model,
-            options: preferences.options,
-            inspectorModel: scope.inspector,
-            bookmarks: scope.remoteBookmarks,
-            deleteBookmark: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.bookmark, name, rows)),
-            tags: scope.remoteTags,
-            deleteTag: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.tag, name, rows)),
-            tagUnsigned: scope.tagUnsigned,
-            search: scope.search,
-          ),
-        ),
-      ),
+      graph: _Graph(scope: scope),
       view: GraphViewControls(
         key: ObjectKey(scope),
         model: model,
@@ -158,6 +139,41 @@ class ProjectGraphSlots {
   /// The stale notice, while the working copy is stale; else the out-of-date notice, while the watcher failed. The
   /// stale notice wins: jj refuses until the working copy is updated, and a Reload cannot help.
   final Widget? staleNotice;
+}
+
+/// [scope]'s graph, keyed by the scope, so a project switch mounts fresh states (no old search text, selection or
+/// scroll). The Push opener, the delete sheet and the leave sheet mount from the graph slot, inside the shell's scope,
+/// outside any glass.
+class _Graph extends StatelessWidget {
+  const _Graph({required this.scope});
+
+  final ProjectScope scope;
+
+  @override
+  Widget build(BuildContext context) {
+    final RefDeleteFlow refDelete = scope.refDelete;
+    return LeaveSheetHost(
+      model: scope.leave,
+      child: RefDeleteHost(
+        flow: refDelete,
+        child: PushSheetHost(
+          sync: scope.sync,
+          child: GraphView(
+            key: ObjectKey(scope),
+            model: scope.model,
+            options: scope.preferences.options,
+            inspectorModel: scope.inspector,
+            bookmarks: scope.remoteBookmarks,
+            deleteBookmark: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.bookmark, name, rows)),
+            tags: scope.remoteTags,
+            deleteTag: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.tag, name, rows)),
+            tagUnsigned: scope.tagUnsigned,
+            search: scope.search,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// What the inspector's bookmark chips show of [scope]'s bookmark list.

@@ -2917,6 +2917,56 @@
   },
   "pushStoppedNothing": "Push stopped. Nothing was sent.",
   "@pushStoppedNothing": {"description": "The Push window's note and the toast after the user stopped a push before git ran for any remote."},
+  "leaveTitle": "{kind, select, close{Close} switchProject{Switch} other{Quit}} while {count, plural, =1{{operation, select, push{the push runs} other{the fetch runs}}} other{{count} operations run}}?",
+  "@leaveTitle": {
+    "description": "Title of the sheet that asks, before the project window closes, the app switches to another project or quits, whether to wait for the running push or fetch or stop it. kind is close, switchProject or quit; operation is push or fetch while count is 1; count is how many run.",
+    "placeholders": {"kind": {"type": "String"}, "operation": {"type": "String"}, "count": {"type": "int"}}
+  },
+  "leaveFailedTitle": "{count, plural, =1{{operation, select, push{The push failed.} other{The fetch failed.}}} other{{count} operations failed.}} {kind, select, close{Close} switchProject{Switch} other{Quit}} anyway?",
+  "@leaveFailedTitle": {
+    "description": "Title of the leave sheet once a push or fetch it waited for failed. kind is close, switchProject or quit; operation is push or fetch while count is 1; count is how many failed.",
+    "placeholders": {"kind": {"type": "String"}, "operation": {"type": "String"}, "count": {"type": "int"}}
+  },
+  "leavePushing": "Pushing to {remotes}. A stopped push may already have reached {count, plural, =1{it} other{them}}.",
+  "@leavePushing": {
+    "description": "The leave sheet's line for a running push; remotes are its remotes joined as a list (a, b and c), count is how many they are.",
+    "placeholders": {"remotes": {"type": "String", "example": "origin"}, "count": {"type": "int"}}
+  },
+  "leaveFetching": "Fetching from {remotes}.",
+  "@leaveFetching": {
+    "description": "The leave sheet's line for a running fetch; remotes are its remotes joined as a list (a, b and c).",
+    "placeholders": {"remotes": {"type": "String", "example": "origin"}}
+  },
+  "leaveWaiting": "{count, plural, =1{{operation, select, push{Waiting for the push to {remotes}…} other{Waiting for the fetch from {remotes}…}}} other{Waiting for {count} operations…}}",
+  "@leaveWaiting": {
+    "description": "The leave sheet's line over its progress bar after Wait: operation is push or fetch and remotes its remotes joined as a list while count is 1; count is how many run.",
+    "placeholders": {"operation": {"type": "String"}, "remotes": {"type": "String"}, "count": {"type": "int"}}
+  },
+  "leaveProgress": "Progress",
+  "@leaveProgress": {"description": "VoiceOver name of the leave sheet's progress bar while it waits for the push or fetch."},
+  "leaveNothingRecorded": "jj recorded nothing.",
+  "@leaveNothingRecorded": {"description": "The leave sheet's line below git's reason when the failed push or fetch left nothing in the operation log."},
+  "leaveCancel": "Cancel",
+  "@leaveCancel": {"description": "The leave sheet's button that keeps the project open while the push or fetch runs on."},
+  "leaveStop": "Stop and {kind, select, close{Close} switchProject{Switch} other{Quit}}",
+  "@leaveStop": {
+    "description": "The leave sheet's button that stops the push or fetch, then closes, switches or quits. kind is close, switchProject or quit.",
+    "placeholders": {"kind": {"type": "String"}}
+  },
+  "leaveWait": "Wait and {kind, select, close{Close} switchProject{Switch} other{Quit}}",
+  "@leaveWait": {
+    "description": "The leave sheet's default button: waits for the push or fetch, then closes, switches or quits. kind is close, switchProject or quit.",
+    "placeholders": {"kind": {"type": "String"}}
+  },
+  "leaveKeepOpen": "Keep Open",
+  "@leaveKeepOpen": {"description": "The failed leave sheet's default button: keeps the project open."},
+  "leaveRetry": "Retry",
+  "@leaveRetry": {"description": "The failed leave sheet's button that runs the failed push or fetch again and waits for it."},
+  "leaveAnyway": "{kind, select, close{Close} switchProject{Switch} other{Quit}} Anyway",
+  "@leaveAnyway": {
+    "description": "The failed leave sheet's button that closes, switches or quits although the push or fetch failed. kind is close, switchProject or quit.",
+    "placeholders": {"kind": {"type": "String"}}
+  },
   "pushSheetPush": "Push",
   "@pushSheetPush": {"description": "Runs the push the footer shows."},
   "pushSheetSplitNote": "{name} is new on {fresh}: once it tracks {name}@{tracked}, jj won't create it on {fresh}. Push to one remote at a time.",

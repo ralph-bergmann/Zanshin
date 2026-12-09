@@ -149,8 +149,10 @@ class _RemoteCheck {
 ///   a warning, why it could not be checked; "Up to date" only when every read worked and every remote answered without
 ///   a change. A graph that ends in an error shows that error itself. While it [waitsForRemotes], [stopReload] stops the
 ///   check. A fetch that runs or starts meanwhile reports the remotes instead. It fetches nothing.
-/// - **Leaving** (the project is about to close or switch) and **Dispose** (it closed or switched) cancel the fetch,
-///   check and push still in flight, and the sheet's; after leaving the model stays usable.
+/// - **Leaving** (the project is about to close or switch) cancels the checks and the open sheet's dry runs; a fetch or
+///   push runs on, and the leave sheet asks about it ([operations]: it waits for them, stops them through
+///   [stopOperation] or runs a failed one again through [retryOperation]). After leaving the model stays usable.
+///   **Dispose** (it closed or switched) cancels everything still in flight.
 class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The sync of [_sync] beside [_graph]'s view model, toasting into [_toasts]; `pollSetting` reads the project's
   /// interval and `pollChanged` says when it may have changed; `changeTarget` is the Push sheet's change row; `refresh`
@@ -171,7 +173,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _op = _graph.layout?.operationId;
     _graph.addListener(_graphChanged);
     _pollChanged?.addListener(_schedule);
-    _leaving?.addListener(_cancelRunning);
+    _leaving?.addListener(_cancelChecks);
     _schedule();
     unawaited(_open());
   }
@@ -188,7 +190,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   final Listenable? _leaving;
 
-  /// The fetch, checks and pushes in flight, which leaving and [dispose] cancel.
+  /// The fetch, checks and pushes in flight, which [dispose] cancels; leaving cancels only the checks.
   final _running = <NetworkOperation<Object?>>{};
 
   var _reloading = false;
@@ -211,6 +213,11 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   /// Whether the user stopped the push without the window.
   var _pushStopped = false;
+
+  /// The running fetch, the push without the window and the window's push, as [operations] shows them.
+  SyncOperation? _fetchOperation;
+  SyncOperation? _pushOperation;
+  SyncOperation? _sheetOperation;
   double? _fetchProgress;
   var _changes = const <String, List<String>>{};
 
@@ -303,6 +310,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The open Push sheet's model.
   PushSheetModel? get pushSheet => _push;
 
+  /// The pushes and the fetch the user started that still run, pushes first: what leaving the project asks about.
+  List<SyncOperation> get operations => <SyncOperation>[?_sheetOperation, ?_pushOperation, ?_fetchOperation];
+
   String? get _layoutOp => _graph.layout?.operationId;
 
   /// Whether the project's reads wait for the check that runs: the open sheet's dry runs wait their turn behind it, and
@@ -377,13 +387,18 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _fetching = true;
     _fetchStopped = false;
     _fetchProgress = null;
+    final SyncOperation running = _fetchOperation = SyncOperation(
+      kind: SyncOperationKind.fetch,
+      remotes: remotes ?? fetchRemotes,
+    ).._fetchRemotes = remotes;
+    SyncFailure? failed;
     _push?.fetching = true;
     _notify();
     StreamSubscription<ProgressEvent>? progress;
     try {
       final NetworkOperation<GitFetchResult> operation = _fetch = _inFlight(_sync.fetch(remotes: remotes));
       progress = operation.progress.listen((event) {
-        _fetchProgress = event.progress;
+        _fetchProgress = running._progress = event.progress;
         _notify();
       });
       final SyncRun? syncing = _syncing;
@@ -391,21 +406,14 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _changes = _changesBesides(remotes);
       _show(_fetchedEntry(result));
     } on ZanshinFfiException catch (error) {
-      _log.warning('the fetch failed: ${error.code}');
-      if (error.code == 'jj.cancelled') {
-        if (_fetchStopped) {
-          _show(_fetchStoppedEntry());
-        } else {
-          unawaited(_cancelled(_fetchFailedEntry(error, remotes)));
-        }
-      } else if (error.code != 'jj.stale_working_copy') {
-        _show(_fetchFailedEntry(error, remotes));
-      }
+      failed = _fetchFailed(error, remotes);
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
       // The project closed: nothing to report.
     } finally {
       unawaited(progress?.cancel());
+      running._end(failed);
+      _fetchOperation = null;
       _fetch = null;
       _fetching = false;
       _fetchProgress = null;
@@ -481,24 +489,26 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
     _pushing = true;
     _pushStopped = false;
+    final SyncOperation running = _pushOperation = SyncOperation(
+      kind: SyncOperationKind.push,
+      remotes: request.remotes ?? pushRemotes,
+    ).._request = request;
+    SyncFailure? failed;
     _notify();
+    StreamSubscription<ProgressEvent>? progress;
     try {
       final NetworkOperation<GitPushResult> operation = _windowlessPush = _inFlight(_sync.push(request.asPush));
+      progress = operation.progress.listen((event) {
+        running._progress = event.progress;
+        _notify();
+      });
       final SyncRun? syncing = _syncing;
       final GitPushResult result = await (syncing == null ? operation.result : syncing(() => operation.result));
-      final PushFailure? failure = result.failure;
-      if (failure == null || result.recorded) {
-        _pushed(result);
-      } else if (failure.kind == PushFailureKind.cancelled && _pushStopped) {
-        _show(_pushStoppedEntry(reachedRemotes(result)));
-      } else if (failure.kind == PushFailureKind.cancelled) {
-        unawaited(_cancelled(_pushRefusedEntry(failure)));
-      } else {
-        _show(_pushRefusedEntry(failure));
-      }
-      return failure == null;
+      failed = _pushNowEnded(result);
+      return result.failure == null;
     } on ZanshinFfiException catch (error) {
       _log.warning('the push failed: ${error.code}');
+      failed = _failureOf(error);
       if (error.code != 'jj.stale_working_copy') {
         _show(_pushFailedEntry((_) => <String>[error.context ?? error.code, ...error.hints].join('\n')));
       }
@@ -509,9 +519,13 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     } on Object catch (error, stack) {
       // Not jj's refusal: the caller does not await it, so it is reported here.
       _log.warning('the push failed: ${error.runtimeType}', error, stack);
+      failed = (reason: '$error', recorded: false);
       _show(_pushFailedEntry((_) => '$error'));
       return false;
     } finally {
+      unawaited(progress?.cancel());
+      running._end(failed);
+      _pushOperation = null;
       _windowlessPush = null;
       _pushing = false;
       _notify();
@@ -528,10 +542,59 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     unawaited(_windowlessPush?.cancel());
   }
 
+  /// Stops [operation] as its own Stop does ([stopFetch], [stopPush], the Push window's Stop); the project's
+  /// notifications show the stop of the window's push as well. A Retry of the window's push that has not pushed yet
+  /// pushes nothing. Nothing once it ended.
+  void stopOperation(SyncOperation operation) {
+    if (operation.ended) {
+      return;
+    }
+    if (identical(operation, _fetchOperation)) {
+      stopFetch();
+    } else if (identical(operation, _pushOperation)) {
+      stopPush();
+    } else if (identical(operation, _sheetOperation)) {
+      operation._stopping = true;
+      if (operation._started) {
+        _push?.cancel();
+      } else {
+        _sheetOperation = null;
+        operation._end(null);
+        _notify();
+      }
+    }
+  }
+
+  /// Runs the failed [operation] again as it ran: the fetch from the same remotes, the push without the window with the
+  /// same request, the window's push once its sheet planned again ([PushSheetModel.replanFailed]). The new run, or null
+  /// when it cannot run now; a Retry of the window's push that cannot push ends with [operation]'s failure.
+  SyncOperation? retryOperation(SyncOperation operation) {
+    if (operation._request case final PushRequest request) {
+      unawaited(pushNow(request));
+      return _pushOperation;
+    }
+    if (operation.kind == SyncOperationKind.fetch) {
+      unawaited(fetch(remotes: operation._fetchRemotes));
+      return _fetchOperation;
+    }
+    final PushSheetModel? sheet = _push;
+    if (sheet == null || _sheetOperation != null) {
+      return null;
+    }
+    final SyncOperation again = _sheetOperation = SyncOperation(kind: SyncOperationKind.push, remotes: sheet.chosen);
+    unawaited(_pushAgain(sheet, again, operation.failure));
+    return again;
+  }
+
   /// The sheet's window went: the sheet is gone. Nothing once this model is disposed (it disposed the sheet then).
   void pushSheetClosed() {
     if (_disposed) {
       return;
+    }
+    if (_sheetOperation case final SyncOperation operation) {
+      // Its push is cancelled with the sheet.
+      _sheetOperation = null;
+      operation._end(null);
     }
     _push
       ?..removeListener(_sheetChanged)
@@ -547,7 +610,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _timer?.cancel();
     _graph.removeListener(_graphChanged);
     _pollChanged?.removeListener(_schedule);
-    _leaving?.removeListener(_cancelRunning);
+    _leaving?.removeListener(_cancelChecks);
     _push
       ?..removeListener(_sheetChanged)
       ..dispose();
@@ -775,6 +838,103 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       unawaited(operation.cancel());
     }
     _push?.cancelRunning();
+  }
+
+  /// The project is about to be left: the check in flight stops, and so do the open sheet's dry runs; a fetch or push
+  /// runs on, the leave sheet asks about it.
+  void _cancelChecks() {
+    _check?.cancelled = true;
+    unawaited(_check?.running?.cancel());
+    _push?.cancelDryRuns();
+  }
+
+  /// Reports the fetch from [remotes] (null: the default ones) that [error] ended: the user's stop, the cancel of
+  /// [dispose] once the project closed or switched, or jj's refusal (a stale working copy's has its own notice). How it
+  /// failed; null for a cancel.
+  SyncFailure? _fetchFailed(ZanshinFfiException error, List<String>? remotes) {
+    _log.warning('the fetch failed: ${error.code}');
+    if (error.code == 'jj.cancelled') {
+      if (_fetchStopped) {
+        _show(_fetchStoppedEntry());
+      } else {
+        unawaited(_cancelled(_fetchFailedEntry(error, remotes)));
+      }
+    } else if (error.code != 'jj.stale_working_copy') {
+      _show(_fetchFailedEntry(error, remotes));
+    }
+    return _failureOf(error);
+  }
+
+  /// Reports the [result] of [pushNow]'s push: the push toast while recorded, the user's stop, the cancel of [dispose]
+  /// once the project closed or switched, or jj's refusal. How it failed; null for a success, a stop or a cancel.
+  SyncFailure? _pushNowEnded(GitPushResult result) {
+    final PushFailure? failure = result.failure;
+    if (failure == null || result.recorded) {
+      _pushed(result);
+    } else if (failure.kind == PushFailureKind.cancelled && _pushStopped) {
+      _show(_pushStoppedEntry(reachedRemotes(result)));
+    } else if (failure.kind == PushFailureKind.cancelled) {
+      unawaited(_cancelled(_pushRefusedEntry(failure)));
+    } else {
+      _show(_pushRefusedEntry(failure));
+    }
+    return failure == null || failure.kind == PushFailureKind.cancelled
+        ? null
+        : (reason: _pushFailureText(failure), recorded: result.recorded);
+  }
+
+  /// The Retry of the window's push in [sheet] as [operation]: plans again, then pushes, unless the leave stopped it
+  /// meanwhile; one that cannot push ends with the earlier [failure].
+  Future<void> _pushAgain(PushSheetModel sheet, SyncOperation operation, SyncFailure? failure) async {
+    if (await sheet.replanFailed() && !operation.ended) {
+      await sheet.push();
+    }
+    if (!operation._started && !operation.ended) {
+      if (identical(_sheetOperation, operation)) {
+        _sheetOperation = null;
+      }
+      operation._end(failure);
+      _notify();
+    }
+  }
+
+  /// Follows the window's push in [operations] from its start until the sheet leaves the pushing state or closes; true
+  /// while it runs or as it ends, so listeners hear its progress and its end.
+  bool _followSheetPush() {
+    final PushSheetModel? sheet = _push;
+    if (sheet == null) {
+      return false;
+    }
+    if (sheet.phase == PushSheetPhase.pushing && !sheet.closing) {
+      (_sheetOperation ??= SyncOperation(kind: SyncOperationKind.push, remotes: sheet.chosen))
+        .._started = true
+        .._progress = sheet.progress;
+      return true;
+    }
+    final SyncOperation? operation = _sheetOperation;
+    if (operation == null || !operation._started) {
+      return false;
+    }
+    _sheetOperation = null;
+    // A full success closes the sheet; a partial push shows its result, a refusal its error; a stop or a cancel is no
+    // failure.
+    final GitPushResult? result = sheet.closing || sheet.phase != PushSheetPhase.done ? null : sheet.result;
+    final PushFailure? partial = result?.failure;
+    final ZanshinFfiException? refused = sheet.closing ? null : sheet.pushError;
+    final SyncFailure? failed = partial != null
+        ? (reason: _pushFailureText(partial), recorded: result?.recorded ?? false)
+        : refused == null
+        ? null
+        : _failureOf(refused);
+    operation._end(failed);
+    if (failed != null && operation.watched) {
+      // The window shows it too, but the project may be left once the user answers.
+      _show(_pushFailedEntry((_) => failed.reason));
+    }
+    if (sheet.stopped case final List<String> reached when operation._stopping) {
+      _show(_pushStoppedEntry(reached));
+    }
+    return true;
   }
 
   /// Keeps [operation] in [_running] until it ends.
@@ -1014,9 +1174,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   }
 
   void _sheetChanged() {
+    final bool followed = _followSheetPush();
     final pushing = _push?.phase == PushSheetPhase.pushing;
     // While a Reload reads, the sheet's dry runs say whether it waits for the remotes.
-    if (pushing != _sheetPushing || _reloadReading) {
+    if (pushing != _sheetPushing || _reloadReading || followed) {
       _sheetPushing = pushing;
       _notify();
     }
@@ -1039,8 +1200,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     },
   );
 
-  ShellToastEntry _pushRefusedEntry(PushFailure failure) =>
-      _pushFailedEntry((_) => <String>[failure.message, ?failure.hint].join('\n'));
+  ShellToastEntry _pushRefusedEntry(PushFailure failure) => _pushFailedEntry((_) => _pushFailureText(failure));
 
   void _pushed(GitPushResult result) {
     final PushFailure? failure = result.failure;
@@ -1123,8 +1283,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
   }
 
-  /// Shows [entry], of a fetch, check or push that leaving stopped, only if the project stays open after all: the path
-  /// was no project, or the user kept this one. The project's next read waits its turn behind that switch, so it tells.
+  /// Shows [entry], of a check that leaving stopped, only if the project stays open after all: the path was no project,
+  /// or the user kept this one. The project's next read waits its turn behind that switch, so it tells. A fetch or push
+  /// that [dispose] cancelled shows nothing: this model is disposed by then.
   Future<void> _cancelled(ShellToastEntry entry) async {
     await _refresh?.call();
     if (!_disposed) {
@@ -1153,6 +1314,77 @@ enum MissingRemote {
   /// jj refused to read the remotes.
   unreadable,
 }
+
+/// A push or a fetch.
+enum SyncOperationKind {
+  /// `jj git push`.
+  push,
+
+  /// `jj git fetch`.
+  fetch,
+}
+
+/// How a push or fetch failed: git's or jj's `reason`, and whether jj `recorded` what it did (a push that reached some
+/// remotes).
+typedef SyncFailure = ({String reason, bool recorded});
+
+/// A push or fetch the user started, which leaving the project waits for or stops ([SyncModel.operations]). It runs
+/// until [ended]; it failed when [failure] is set. A stop or a cancel is no failure.
+class SyncOperation {
+  /// A [kind] to or from [remotes] that runs at [progress], or that failed with [failure]; [SyncModel] makes the real
+  /// ones, the catalogue such states.
+  SyncOperation({required this.kind, required this.remotes, this._progress, SyncFailure? failure})
+    : _failure = failure,
+      _ended = failure != null;
+
+  /// A push or a fetch.
+  final SyncOperationKind kind;
+
+  /// The remotes it pushes to or fetches from.
+  final List<String> remotes;
+
+  /// Whether the leave sheet watches it: a failure of the window's push then shows in the project's notifications
+  /// too.
+  var watched = false;
+
+  double? _progress;
+  SyncFailure? _failure;
+  bool _ended;
+
+  /// A fetch's remotes as asked for; null for the default fetch remotes.
+  List<String>? _fetchRemotes;
+
+  /// The request of a push without the window; null for the others.
+  PushRequest? _request;
+
+  /// Whether the window's push started, which a Retry waits for.
+  var _started = false;
+
+  /// Whether the leave stopped the window's push.
+  var _stopping = false;
+
+  /// Its completion in `[0, 1]` while it runs, null while unknown.
+  double? get progress => _progress;
+
+  /// How it failed; null while it runs and after a success, a stop or a cancel.
+  SyncFailure? get failure => _failure;
+
+  /// Whether it ended.
+  bool get ended => _ended;
+
+  void _end(SyncFailure? failure) {
+    _ended = true;
+    _failure = failure;
+  }
+}
+
+/// How [error] failed a fetch or push: jj's text, nothing recorded; null for a cancel, which is no failure.
+SyncFailure? _failureOf(ZanshinFfiException error) => error.code == 'jj.cancelled'
+    ? null
+    : (reason: <String>[error.context ?? error.code, ...error.hints].join('\n'), recorded: false);
+
+/// jj's text of a push's [failure]: its message, then its hint.
+String _pushFailureText(PushFailure failure) => <String>[failure.message, ?failure.hint].join('\n');
 
 /// jj's line per ref of [kind] (`print_imported_changes` and `RefStatus::output`, cli/src/git_util.rs @ v0.48.0):
 /// `<kind>: <symbol> <status>`, each symbol padded to the widest of [refs].

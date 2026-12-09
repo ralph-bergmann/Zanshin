@@ -6,23 +6,31 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/app/app_exit_handler.dart';
 import 'package:zanshin/src/app/app_window_coordinator.dart';
 import 'package:zanshin/src/app/boot/zanshin_boot_sequence.dart';
+import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
+import 'package:zanshin/src/features/sync/remote_sync.dart';
+import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
 import '../helpers/fake_projects.dart';
+import '../helpers/fake_remote_sync.dart';
 import '../helpers/fake_windows.dart';
 
 /// How long `until` waits, in real time, for the coordinator's chains.
@@ -504,6 +512,113 @@ void main() {
       await rig.until(() => asked == 1);
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
+      expect(rig.session.current?.path, '/r/zanshin');
+      expect(rig.open, <String>[mainWindowKey]);
+    });
+
+    group("with the project's push or fetch running", () {
+      /// The project's sync over a fake port and its leave sheet in [rig]'s windows, disposed at the test's end.
+      (SyncModel, FakeRemoteSync, LeaveSheetModel) project(_Rig rig) {
+        final remotes = FakeRemoteSync();
+        final graph = GraphViewModel();
+        final toasts = ShellToasts();
+        final sync = SyncModel(
+          sync: remotes,
+          graph: graph,
+          toasts: toasts,
+          pollSetting: () => RemotePollSetting.off,
+        );
+        final leave = LeaveSheetModel(sync: sync, windows: rig.windows);
+        addTearDown(() {
+          leave.dispose();
+          sync.dispose();
+          toasts.dispose();
+          graph.dispose();
+        });
+        return (sync, remotes, leave);
+      }
+
+      test('the red button asks the leave sheet; Wait and Close closes the project once the push ended', () async {
+        final _Rig rig = await launched();
+        final (SyncModel sync, FakeRemoteSync remotes, LeaveSheetModel leave) = project(rig);
+        await Future<void>.delayed(Duration.zero);
+        remotes.pushGate = Completer<void>();
+        unawaited(
+          sync.pushNow(const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['f'])),
+        );
+
+        rig.close(mainWindowKey);
+        await rig.until(() => leave.shown);
+        expect((leave.kind, leave.phase), (LeaveKind.close, LeavePhase.asking));
+        expect(leave.operations.single.kind, SyncOperationKind.push);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(rig.open, <String>[mainWindowKey], reason: 'the project waits for the answer');
+
+        leave.wait();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(rig.session.current?.path, '/r/zanshin', reason: 'it waits for the push');
+        remotes.pushGate!.complete();
+        await rig.until(() => rig.open.length == 1 && rig.open.single == projectsWindowKey);
+        expect(rig.session.current, isNull);
+      });
+
+      test('a switch with a push running brings a minimised project window back to show the sheet', () async {
+        final _Rig rig = await launched();
+        final (SyncModel sync, FakeRemoteSync remotes, LeaveSheetModel leave) = project(rig);
+        await Future<void>.delayed(Duration.zero);
+        remotes.pushGate = Completer<void>();
+        unawaited(
+          sync.pushNow(const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['f'])),
+        );
+        final main = rig.windows.controllerOf(mainWindowKey)! as WindowController..setMinimized(true);
+
+        unawaited(rig.windows.mayClose(kind: LeaveKind.switchProject));
+        await rig.until(() => leave.shown);
+        expect(leave.kind, LeaveKind.switchProject);
+        expect((main.isMinimized, main.isActivated), (false, true));
+        leave.cancel();
+        remotes.pushGate!.complete();
+      });
+
+      test('⌘Q with a fetch running asks once; a second ⌘Q leaves the shown sheet alone', () async {
+        final _Rig rig = await launched();
+        final (SyncModel sync, FakeRemoteSync remotes, LeaveSheetModel leave) = project(rig);
+        await Future<void>.delayed(Duration.zero);
+        remotes.fetchGate = Completer<void>();
+        unawaited(sync.fetch());
+        await Future<void>.delayed(Duration.zero);
+        var closes = 0;
+        Future<AppExitResponse> quit() => answerExitRequest(
+          mayQuit: () => rig.windows.mayClose(kind: LeaveKind.quit),
+          closeWorker: () async => closes++,
+        );
+
+        final Future<AppExitResponse> first = quit();
+        await rig.until(() => leave.shown);
+        expect(leave.kind, LeaveKind.quit);
+        expect(await quit(), AppExitResponse.cancel, reason: 'the shown sheet answers the first one');
+        expect(leave.phase, LeavePhase.asking);
+
+        leave.wait();
+        remotes.fetchGate!.complete();
+        expect(await first, AppExitResponse.exit);
+        expect(closes, 1);
+      });
+    });
+
+    test('its red button asks the leave guards as a close; refused, the project and the window stay', () async {
+      final _Rig rig = await launched();
+      final kinds = <LeaveKind>[];
+      rig.windows.addLeaveGuard((kind) async {
+        kinds.add(kind);
+        return false;
+      });
+
+      rig.close(mainWindowKey);
+      await rig.until(() => kinds.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(kinds, <LeaveKind>[LeaveKind.close]);
       expect(rig.session.current?.path, '/r/zanshin');
       expect(rig.open, <String>[mainWindowKey]);
     });

@@ -68,6 +68,9 @@ double projectButtonMidY(double zoom) => ZsMetrics.standard.tlMidY * zoom;
 ///   destroyed at once.
 /// - **Close guards** ([addCloseGuard], [mayClose]) are the hook for 10.22's "Discard changes?": closing the project
 ///   and quitting ask them first.
+/// - **Leave guards** ([addLeaveGuard]) are asked after every close guard agreed, with the [LeaveKind]: the open
+///   project's push or fetch asks there whether to wait for it or stop it. Their own list keeps them last, whenever a
+///   window adds a close guard.
 class AppWindows {
   AppWindows({
     this.createController = createRememberedWindow,
@@ -111,6 +114,7 @@ class AppWindows {
 
   final _closeHandlers = <String, CloseHandler>{};
   final _guards = <CloseGuard>[];
+  final _leaveGuards = <LeaveGuard>[];
   final _attached = Completer<void>();
 
   /// The registry [WindowManager] owns — see [attach].
@@ -280,6 +284,14 @@ class AppWindows {
     }
   }
 
+  /// Brings the open window [key] back when it is minimised, then to the front; nothing when it is not open.
+  void raise(String key) {
+    if (controllerOf(key) case final WindowController window when window.isMinimized) {
+      window.setMinimized(false);
+    }
+    activate(key);
+  }
+
   /// The Flutter view id of the open window [key], or null.
   int? viewIdOf(String key) => controllerOf(key)?.rootView.viewId;
 
@@ -319,10 +331,22 @@ class AppWindows {
     return () => _guards.remove(guard);
   }
 
-  /// Asks every close guard in the order they were added and answers false at the first that refuses.
-  Future<bool> mayClose() async {
+  /// Adds [guard] to what [mayClose] asks after the close guards; the returned callback removes it again.
+  VoidCallback addLeaveGuard(LeaveGuard guard) {
+    _leaveGuards.add(guard);
+    return () => _leaveGuards.remove(guard);
+  }
+
+  /// Asks every close guard in the order they were added, then every leave guard with [kind]; answers false at the
+  /// first that refuses.
+  Future<bool> mayClose({LeaveKind kind = LeaveKind.close}) async {
     for (final guard in List<CloseGuard>.of(_guards)) {
       if (!await guard()) {
+        return false;
+      }
+    }
+    for (final guard in List<LeaveGuard>.of(_leaveGuards)) {
+      if (!await guard(kind)) {
         return false;
       }
     }
@@ -637,6 +661,22 @@ typedef CloseHandler = AsyncCallback;
 /// Answers whether a window may close, the app may quit or the open project may be left; false refuses.
 /// [AppWindows.mayClose] asks every guard added with [AppWindows.addCloseGuard].
 typedef CloseGuard = AsyncValueGetter<bool>;
+
+/// Why [AppWindows.mayClose] asks: the project window closes, another project opens, or the app quits.
+enum LeaveKind {
+  /// The project closes: its window's red button, ⌘W, Project › Close.
+  close,
+
+  /// Another project opens or is created in its place.
+  switchProject,
+
+  /// The app quits.
+  quit,
+}
+
+/// Answers whether the open project may be left for [kind]; false refuses. [AppWindows.mayClose] asks every guard
+/// added with [AppWindows.addLeaveGuard] after its close guards.
+typedef LeaveGuard = Future<bool> Function(LeaveKind kind);
 
 Future<void> _exitProcess() => ServicesBinding.instance.exitApplication(AppExitType.required);
 

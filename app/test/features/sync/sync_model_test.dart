@@ -1661,104 +1661,377 @@ void main() {
   });
 
   group('leaving (the project is about to close or switch)', () {
-    _rigTest('a fetch and a push it stopped are reported once the project turns out to stay open, else never', (
-      tester,
-    ) async {
-      const request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
-      for (final (Future<void> Function(_Rig rig) call, ShellToastKind kind)
-          in <(Future<void> Function(_Rig), ShellToastKind)>[
-            ((rig) => rig.model.fetch(), ShellToastKind.syncFetchFailed),
-            ((rig) => rig.model.pushNow(request), ShellToastKind.syncPushFailed),
-          ]) {
-        for (final left in <bool>[false, true]) {
-          // The session reads the project only after the switch it was asked for before.
-          final turn = Completer<bool>();
-          final rig = _Rig(refresh: () => turn.future);
-          await tester.pump();
-          rig.sync
-            ..fetchGate = Completer<void>()
-            ..pushGate = Completer<void>();
-          final ValueGetter<bool> ended = _ended(call(rig));
-          await tester.pump();
-          rig.leaving.value++;
-          await tester.pump();
-          expect(ended(), isTrue, reason: kind.name);
-          expect(rig.toasts.messages, isEmpty, reason: '${kind.name}: the project may still go');
-
-          if (left) {
-            rig.leave();
-          }
-          turn.complete(true);
-          await tester.pump();
-          expect(
-            rig.toasts.messages.map((message) => message.entry.kind),
-            left ? isEmpty : <ShellToastKind>[kind],
-            reason: '${kind.name}, left: $left',
-          );
-          if (!left) {
-            expect(await _toastText(tester, rig.toasts), contains('Cancelled'));
-          }
-        }
-      }
-    });
-
-    _rigTest('cancels a running fetch, poll and pushNow, and the sheet\'s push; the model stays usable', (
-      tester,
-    ) async {
-      const request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
+    _rigTest('stops the poll; a fetch and a pushNow run on to their result', (tester) async {
+      const request = PushRequest(remotes: <String>['upstream'], mode: PushMode.custom, bookmarks: <String>['feat']);
       final rig = _Rig(refresh: () => Completer<bool>().future);
       await tester.pump();
       rig.sync
         ..log.clear()
+        ..changesGate = Completer<void>()
         ..fetchGate = Completer<void>()
-        ..changesGate = Completer<void>();
-      final ValueGetter<bool> fetched = _ended(rig.model.fetch());
-      await tester.pump();
-      rig.leaving.value++;
-      await tester.pump();
-      expect(fetched(), isTrue);
-
+        ..fetchAnswer = () => fetchResult(bookmarks: <String>['main']);
       final ValueGetter<bool> polled = _ended(rig.model.poll());
       await tester.pump();
       rig.leaving.value++;
       await tester.pump();
       expect(polled(), isTrue);
-      expect(rig.sync.log, <String>['fetch', 'cancel fetch', 'changes origin', 'cancel changes origin']);
+      expect(rig.sync.log, <String>['changes origin', 'cancel changes origin']);
 
-      rig.sync
-        ..pushGate = Completer<void>()
-        ..log.clear();
-      final ValueGetter<bool> pushed = _ended(rig.model.pushNow(request));
+      final ValueGetter<bool> fetched = _ended(rig.model.fetch(remotes: <String>['upstream']));
       await tester.pump();
       rig.leaving.value++;
       await tester.pump();
-      expect(pushed(), isTrue);
-      expect(rig.sync.log, <String>[request.asPush.toString(), 'cancel ${request.asPush}']);
-      expect(rig.toasts.messages, isEmpty, reason: 'the project may still go: neither failed');
+      expect(fetched(), isFalse, reason: 'the fetch runs on');
+      rig.sync.fetchGate!.complete();
+      await tester.pump();
+      expect(fetched(), isTrue);
 
       rig.sync
-        ..log.clear()
-        ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
-          'origin': <PushRef>[pushRef('main')],
-        });
+        ..pushGate = Completer<void>()
+        ..pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+          'upstream': <PushRef>[pushRef('feat', status: PushRefStatus.pushed)],
+        }, recorded: true);
+      final Future<bool> pushed = rig.model.pushNow(request);
+      await tester.pump();
+      rig.leaving.value++;
+      await tester.pump();
+      rig.sync.pushGate!.complete();
+      expect(await pushed, isTrue, reason: 'the push runs on');
+      expect(rig.sync.log, isNot(contains(startsWith('cancel jj git push'))));
+      expect(rig.sync.log, isNot(contains('cancel fetch upstream')));
+      expect(
+        rig.toasts.messages.map((message) => message.entry.kind),
+        everyElement(isNot(ShellToastKind.syncFetchFailed)),
+      );
+    });
+
+    _rigTest("stops the open sheet's dry runs; its push runs on", (tester) async {
+      final rig = _Rig(setting: RemotePollSetting.off);
+      rig.sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+        'origin': <PushRef>[pushRef('main')],
+      });
+      await tester.pump();
+      // The sheet's plans wait for the remote.
+      rig.sync.dryRunGate = Completer<void>();
       rig.model.openPush();
       for (var i = 0; i < 5; i++) {
         await tester.pump();
       }
       final PushSheetModel sheet = rig.model.pushSheet!;
+      rig.leaving.value++;
+      await tester.pump();
+      expect(rig.sync.log.where((entry) => entry.startsWith('cancel ')), isNotEmpty, reason: 'the plans stop');
+      expect(rig.sync.log.where((entry) => entry.startsWith('cancel ')), everyElement(endsWith('--dry-run')));
+      rig.sync.dryRunGate!.complete();
+      rig.sync.dryRunGate = null;
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+
+      rig.sync
+        ..pushGate = Completer<void>()
+        ..log.clear();
       final ValueGetter<bool> sheetPushed = _ended(sheet.push());
       await tester.pump();
       rig.leaving.value++;
       await tester.pump();
+      expect(sheetPushed(), isFalse, reason: 'the push runs on');
+      expect(rig.sync.log.where((entry) => entry.startsWith('cancel ')), isEmpty);
+      rig.sync.pushGate!.complete();
+      await tester.pump();
       expect(sheetPushed(), isTrue);
-      expect(rig.sync.log, contains('cancel jj git push'));
+    });
+  });
 
-      rig.model.pushSheetClosed();
+  group('operations (what leaving the project asks about)', () {
+    _rigTest('a fetch and a pushNow run as operations with their remotes and progress, and end without a failure', (
+      tester,
+    ) async {
+      const request = PushRequest(remotes: <String>['upstream'], mode: PushMode.custom, bookmarks: <String>['feat']);
+      final rig = _Rig(setting: RemotePollSetting.off);
+      await tester.pump();
+      expect(rig.model.operations, isEmpty);
+      rig.sync.fetchGate = Completer<void>();
+      final ValueGetter<bool> fetched = _ended(rig.model.fetch());
+      await tester.pump();
+      final SyncOperation fetch = rig.model.operations.single;
+      expect((fetch.kind, fetch.remotes.join(), fetch.ended), (SyncOperationKind.fetch, 'origin', false));
+      rig.sync.emitProgress(const ProgressEvent(1, 'fetch', 0.4, ''));
+      await tester.pump();
+      expect(fetch.progress, 0.4);
+      rig.sync.fetchGate!.complete();
+      await tester.pump();
+      expect(fetched(), isTrue);
+      expect((fetch.ended, fetch.failure), (true, null));
+      expect(rig.model.operations, isEmpty);
+
+      rig.sync.pushGate = Completer<void>();
+      final ValueGetter<bool> pushed = _ended(rig.model.pushNow(request));
+      await tester.pump();
+      final SyncOperation push = rig.model.operations.single;
+      expect((push.kind, push.remotes.join()), (SyncOperationKind.push, 'upstream'));
+      rig.sync.emitProgress(const ProgressEvent(1, 'push', 0.7, ''));
+      await tester.pump();
+      expect(push.progress, 0.7);
+      rig.sync.pushGate!.complete();
+      await tester.pump();
+      expect(pushed(), isTrue);
+      expect((push.ended, push.failure), (true, null));
+    });
+
+    _rigTest("a failed fetch, a refused push and a push that failed after it recorded end with jj's reason", (
+      tester,
+    ) async {
+      final rig = _Rig(setting: RemotePollSetting.off);
+      await tester.pump();
+      rig.sync.fetchAnswer = () => throw const ZanshinFfiException.withReport(
+        'jj.network_error',
+        'no route to host',
+        precondition: null,
+        warnings: <ZanshinWarning>[],
+        hints: <String>['Check the network'],
+      );
+      unawaited(rig.model.fetch());
+      final SyncOperation fetch = rig.model.operations.single;
+      await tester.pump();
+      expect(fetch.failure, (reason: 'no route to host\nCheck the network', recorded: false));
+
+      const request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
+      for (final recorded in <bool>[false, true]) {
+        rig.sync.pushAnswer = (_) => pushResult(
+          <String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('feat')],
+          },
+          recorded: recorded,
+          failure: const PushFailure(kind: PushFailureKind.pushError, message: 'rejected', hint: 'Fetch first'),
+        );
+        unawaited(rig.model.pushNow(request));
+        final SyncOperation push = rig.model.operations.single;
+        await tester.pump();
+        expect(push.failure, (reason: 'rejected\nFetch first', recorded: recorded));
+      }
+    });
+
+    _rigTest(
+      'stopOperation stops a fetch and a pushNow as their own Stop does, with its toast; a cancel is no failure',
+      (
+        tester,
+      ) async {
+        const request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
+        final rig = _Rig(setting: RemotePollSetting.off);
+        await tester.pump();
+        rig.sync.fetchGate = Completer<void>();
+        unawaited(rig.model.fetch());
+        await tester.pump();
+        final SyncOperation fetch = rig.model.operations.single;
+        rig.model.stopOperation(fetch);
+        await tester.pump();
+        expect((fetch.ended, fetch.failure), (true, null));
+        expect(await _toastText(tester, rig.toasts), 'Fetch stopped');
+
+        rig.sync.pushGate = Completer<void>();
+        unawaited(rig.model.pushNow(request));
+        await tester.pump();
+        final SyncOperation push = rig.model.operations.single;
+        rig.model.stopOperation(push);
+        await tester.pump();
+        expect((push.ended, push.failure), (true, null));
+        expect(await _toastText(tester, rig.toasts), 'Push stopped. Nothing was sent.');
+      },
+    );
+
+    _rigTest('retryOperation runs a failed fetch from the same remotes and a failed pushNow with the same request', (
+      tester,
+    ) async {
+      const request = PushRequest(remotes: <String>['upstream'], mode: PushMode.custom, bookmarks: <String>['feat']);
+      final rig = _Rig(setting: RemotePollSetting.off);
+      await tester.pump();
+      rig.sync.fetchAnswer = () => throw const ZanshinFfiException('jj.network_error', 'no route to host');
+      unawaited(rig.model.fetch(remotes: <String>['upstream']));
+      final SyncOperation fetch = rig.model.operations.single;
+      await tester.pump();
+      expect(fetch.failure, isNotNull);
       rig.sync
-        ..fetchGate = null
+        ..fetchAnswer = fetchResult
         ..log.clear();
-      await rig.model.fetch();
-      expect(rig.sync.log, <String>['fetch'], reason: 'a later fetch runs');
+      final SyncOperation? fetchAgain = rig.model.retryOperation(fetch);
+      expect(fetchAgain?.kind, SyncOperationKind.fetch);
+      expect(fetchAgain?.ended, isFalse);
+      await tester.pump();
+      expect(rig.sync.log, <String>['fetch upstream']);
+      expect(fetchAgain?.failure, isNull);
+
+      rig.sync.pushAnswer = (_) => pushResult(
+        <String, List<PushRef>>{
+          'upstream': <PushRef>[pushRef('feat')],
+        },
+        failure: const PushFailure(kind: PushFailureKind.pushError, message: 'rejected'),
+      );
+      unawaited(rig.model.pushNow(request));
+      final SyncOperation push = rig.model.operations.single;
+      await tester.pump();
+      rig.sync.log.clear();
+      final SyncOperation? pushAgain = rig.model.retryOperation(push);
+      expect(pushAgain?.remotes, <String>['upstream']);
+      await tester.pump();
+      expect(rig.sync.pushes, <String>[request.asPush.toString()]);
+    });
+
+    group("the Push window's push", () {
+      /// A rig with the sheet open and ready, its real push held until [FakeRemoteSync.pushGate] opens.
+      Future<(_Rig, PushSheetModel)> sheetRig(WidgetTester tester, {PushAnswer? answer}) async {
+        final rig = _Rig(setting: RemotePollSetting.off);
+        rig.sync.pushAnswer = (request) => request.dryRun
+            ? pushResult(<String, List<PushRef>>{
+                'origin': <PushRef>[pushRef('main')],
+              })
+            : (answer ??
+                  (_) => pushResult(<String, List<PushRef>>{
+                    'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+                  }, recorded: true))(request);
+        await tester.pump();
+        rig.model.openPush();
+        for (var i = 0; i < 5; i++) {
+          await tester.pump();
+        }
+        rig.sync.pushGate = Completer<void>();
+        return (rig, rig.model.pushSheet!);
+      }
+
+      _rigTest('runs as an operation to its chosen remotes from its start until it ends', (tester) async {
+        final (_Rig rig, PushSheetModel sheet) = await sheetRig(tester);
+        expect(rig.model.operations, isEmpty, reason: 'nothing pushes yet');
+        final ValueGetter<bool> pushed = _ended(sheet.push());
+        await tester.pump();
+        final SyncOperation push = rig.model.operations.single;
+        expect((push.kind, push.remotes.join(), push.ended), (SyncOperationKind.push, 'origin', false));
+        rig.sync.emitProgress(const ProgressEvent(1, 'push', 0.5, ''));
+        await tester.pump();
+        expect(push.progress, 0.5);
+        rig.sync.pushGate!.complete();
+        await tester.pump();
+        expect(pushed(), isTrue);
+        expect((push.ended, push.failure), (true, null));
+        expect(rig.model.operations, isEmpty);
+      });
+
+      _rigTest('a push that fails in part ends with its failure; watched, the project shows it too', (tester) async {
+        for (final watched in <bool>[false, true]) {
+          final (_Rig rig, PushSheetModel sheet) = await sheetRig(
+            tester,
+            answer: (_) => pushResult(
+              <String, List<PushRef>>{
+                'origin': <PushRef>[pushRef('main', status: PushRefStatus.remoteRejected)],
+              },
+              failure: const PushFailure(kind: PushFailureKind.pushError, message: 'rejected', hint: 'Fetch first'),
+            ),
+          );
+          unawaited(sheet.push());
+          await tester.pump();
+          final SyncOperation push = rig.model.operations.single..watched = watched;
+          rig.sync.pushGate!.complete();
+          await tester.pump();
+          expect(sheet.phase, PushSheetPhase.done);
+          expect(push.failure, (reason: 'rejected\nFetch first', recorded: false));
+          expect(
+            rig.toasts.messages.map((message) => message.entry.kind),
+            watched ? <ShellToastKind>[ShellToastKind.syncPushFailed] : isEmpty,
+            reason: 'watched: $watched',
+          );
+        }
+      });
+
+      _rigTest("stopOperation stops it as the window's Stop does; the project's notifications show the stop too", (
+        tester,
+      ) async {
+        final (_Rig rig, PushSheetModel sheet) = await sheetRig(tester);
+        unawaited(sheet.push());
+        await tester.pump();
+        final SyncOperation push = rig.model.operations.single;
+        rig.model.stopOperation(push);
+        await tester.pump();
+        expect(sheet.stopped, isNotNull, reason: "the window's stop note");
+        expect((push.ended, push.failure), (true, null));
+        expect(
+          await _toastText(tester, rig.toasts),
+          startsWith('Push stopped. origin may already have taken some refs'),
+        );
+      });
+
+      _rigTest('retryOperation plans again and pushes; a Retry that cannot push ends with the earlier failure', (
+        tester,
+      ) async {
+        var fail = true;
+        final (_Rig rig, PushSheetModel sheet) = await sheetRig(
+          tester,
+          answer: (_) => fail
+              ? pushResult(
+                  <String, List<PushRef>>{
+                    'origin': <PushRef>[pushRef('main', status: PushRefStatus.remoteRejected)],
+                  },
+                  failure: const PushFailure(kind: PushFailureKind.pushError, message: 'rejected'),
+                )
+              : pushResult(<String, List<PushRef>>{
+                  'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+                }, recorded: true),
+        );
+        rig.sync.pushGate = null;
+        await sheet.push();
+        await tester.pump();
+        expect(sheet.phase, PushSheetPhase.done);
+        const SyncFailure failure = (reason: 'rejected', recorded: false);
+
+        fail = false;
+        rig.sync.log.clear();
+        final SyncOperation again = rig.model.retryOperation(
+          SyncOperation(kind: SyncOperationKind.push, remotes: const <String>['origin'], failure: failure),
+        )!;
+        for (var i = 0; i < 8; i++) {
+          await tester.pump();
+        }
+        expect(rig.sync.pushes, hasLength(1), reason: 'pushed again');
+        expect((again.ended, again.failure), (true, null));
+
+        // A sheet with nothing failed cannot retry: the run ends with the failure it had.
+        final (_Rig other, _) = await sheetRig(tester);
+        final SyncOperation refused = other.model.retryOperation(
+          SyncOperation(kind: SyncOperationKind.push, remotes: const <String>['origin'], failure: failure),
+        )!;
+        for (var i = 0; i < 8; i++) {
+          await tester.pump();
+        }
+        expect(other.sync.pushes, isEmpty);
+        expect(refused.failure, failure);
+      });
+
+      _rigTest('a stop of a Retry that has not pushed yet ends it and nothing pushes', (tester) async {
+        final (_Rig rig, PushSheetModel sheet) = await sheetRig(
+          tester,
+          answer: (_) => pushResult(
+            <String, List<PushRef>>{
+              'origin': <PushRef>[pushRef('main', status: PushRefStatus.remoteRejected)],
+            },
+            failure: const PushFailure(kind: PushFailureKind.pushError, message: 'rejected'),
+          ),
+        );
+        rig.sync.pushGate = null;
+        await sheet.push();
+        await tester.pump();
+        rig.sync.log.clear();
+        final SyncOperation again = rig.model.retryOperation(
+          SyncOperation(
+            kind: SyncOperationKind.push,
+            remotes: const <String>['origin'],
+            failure: (reason: 'rejected', recorded: false),
+          ),
+        )!;
+        rig.model.stopOperation(again);
+        expect((again.ended, again.failure), (true, null));
+        for (var i = 0; i < 8; i++) {
+          await tester.pump();
+        }
+        expect(rig.sync.pushes, isEmpty);
+      });
     });
   });
 }

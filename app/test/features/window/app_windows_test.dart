@@ -526,6 +526,57 @@ void main() {
     expect(asked, <String>['second']);
   });
 
+  testWidgets(
+    'the leave guards are asked with the kind of leaving, after every close guard and only when they agreed',
+    (
+      tester,
+    ) async {
+      final (_, AppWindows windows, _, _) = newWindows();
+      final asked = <String>[];
+      var refuse = true;
+      // Added before the close guard, as a project opens before Settings adds its guard: still asked after it.
+      final VoidCallback removeLeave = windows.addLeaveGuard((kind) async {
+        asked.add('leave ${kind.name}');
+        return true;
+      });
+      windows.addCloseGuard(() async {
+        asked.add('close');
+        return !refuse;
+      });
+
+      expect(await windows.mayClose(kind: LeaveKind.quit), isFalse);
+      expect(asked, <String>['close'], reason: 'a refused close guard asks no leave guard');
+
+      refuse = false;
+      asked.clear();
+      expect(await windows.mayClose(kind: LeaveKind.switchProject), isTrue);
+      expect(await windows.mayClose(kind: LeaveKind.quit), isTrue);
+      expect(await windows.mayClose(), isTrue);
+      expect(asked, <String>['close', 'leave switchProject', 'close', 'leave quit', 'close', 'leave close']);
+
+      windows.addLeaveGuard((_) async => false);
+      expect(await windows.mayClose(), isFalse, reason: 'a refused leave guard refuses');
+      removeLeave();
+      asked.clear();
+      expect(await windows.mayClose(), isFalse);
+      expect(asked, <String>['close'], reason: 'a removed leave guard is not asked');
+    },
+  );
+
+  testWidgets('raise brings a minimised window back and to the front; a window that is not open is left alone', (
+    tester,
+  ) async {
+    final (_, AppWindows windows, _, _) = newWindows();
+    windows.raise(mainWindowKey);
+    await windows.openOrActivate(key: mainWindowKey, title: 'Zanshin', builder: _nothing);
+    final main = windows.controllerOf(mainWindowKey)! as WindowController..setMinimized(true);
+    expect(main.isActivated, isFalse);
+
+    windows.raise(mainWindowKey);
+    expect(main.isMinimized, isFalse);
+    expect(main.isActivated, isTrue);
+  });
+
   testWidgets('the process exits when no window that keeps the app alive is left', (tester) async {
     final (_, AppWindows windows, _, List<String> exits) = newWindows();
     await windows.openOrActivate(key: mainWindowKey, title: 'Zanshin', builder: _nothing);

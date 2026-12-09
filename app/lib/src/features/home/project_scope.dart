@@ -29,10 +29,12 @@ import '../projects/project_session.dart';
 import '../projects/projects_environment.dart';
 import '../settings/immutable_heads.dart';
 import '../shell/shell_toasts.dart';
+import '../sync/leave_sheet_model.dart';
 import '../sync/remote_sync.dart';
 import '../sync/sync_model.dart';
 import '../undo_timeline/operation_changes_model.dart';
 import '../undo_timeline/undo_timeline_model.dart';
+import '../window/app_windows.dart';
 
 /// Marks the open repository's root folder in the project graph.
 const projectRoot = Qualifier(#projectRoot);
@@ -82,6 +84,7 @@ class ProjectScope {
     this.toasts,
     this._graphToasts,
     this.sync,
+    this.leave,
     this.refDelete,
     @bookmarkListModel this.bookmarks,
     @tagListModel this.tags,
@@ -120,6 +123,9 @@ class ProjectScope {
 
   /// Fetch, Push and the remote-change poll.
   final SyncModel sync;
+
+  /// The question whether to wait for a running push or fetch before the project is left.
+  final LeaveSheetModel leave;
 
   /// The delete flow of bookmarks and tags.
   final RefDeleteFlow refDelete;
@@ -176,6 +182,8 @@ class ProjectScope {
     bookmarks.dispose();
     tags.dispose();
     refDelete.dispose();
+    // It follows the sync's operations.
+    leave.dispose();
     sync.dispose();
     _environment.configWrites
       ..removeListener(reasons.invalidate)
@@ -347,6 +355,13 @@ class ProjectModule {
     refresh: session.refreshed,
     leaving: session.leaving,
   );
+
+  /// Provides the leave sheet: the project's leave guard in [windows] over [sync]'s push and fetch.
+  @provides
+  @singleton
+  // WHY: the provider scopes a singleton to the project subcomponent, one per open repository.
+  // ignore: inject_lints/prefer_inject_over_provides
+  LeaveSheetModel leaveSheet(SyncModel sync, AppWindows windows) => LeaveSheetModel(sync: sync, windows: windows);
 
   /// Provides the one delete flow of bookmarks and tags: the verbs through [model], the "now" choice's push through
   /// [sync], a confirm that cannot run in [toasts].

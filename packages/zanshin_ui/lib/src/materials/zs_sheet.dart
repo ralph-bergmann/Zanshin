@@ -30,11 +30,12 @@ import 'zs_surface_transition.dart';
 ///
 /// **Keys and focus** (DS components/surfaces/Dialog.jsx:7-24; readme.md:145): Esc runs [onCancel], except while
 /// [busy] or [closing]. After the first frame focus moves to [initialFocus], else to the sheet's first control, else
-/// to the sheet itself; Tab and Shift+Tab stay inside, also from the sheet itself. When [closing] turns true the
-/// sheet takes no pointer and no focus, and focus returns to the node that had it before the sheet opened (Claude's
-/// proposal: at the start of the exit rather than at unmount, so no key reaches a leaving sheet), or at dispose if
-/// it never closed; an opener that is gone by then gets nothing. VoiceOver reads the sheet as a route named
-/// [semanticLabel] until the exit starts; from then on it reads what lies beneath again.
+/// to the sheet itself; a new [initialFocus] while the sheet shows takes the focus too. Tab and Shift+Tab stay inside,
+/// also from the sheet itself. When [closing] turns true the sheet takes no pointer and no focus, and focus returns to
+/// the node that had it before the sheet opened (Claude's proposal: at the start of the exit rather than at unmount, so
+/// no key reaches a leaving sheet), or at dispose if it never closed; an opener that is gone by then gets nothing.
+/// VoiceOver reads the sheet as a route named [semanticLabel] until the exit starts; from then on it reads what lies
+/// beneath again.
 // WHY: Flutter needs a State as the vsync of the fade's AnimationController and for the FocusScopeNode it owns.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsSheet extends StatefulWidget {
@@ -243,12 +244,18 @@ class _SheetController extends ChangeNotifier {
 
   /// Plays the exit or the entrance again when [closing] turns.
   void follow(ZsMotion motion, {required bool closing, required FocusNode? initialFocus}) {
+    final moved = initialFocus != _initialFocus;
     _initialFocus = initialFocus;
+    final WidgetsBinding binding = WidgetsBinding.instance;
     if (closing != _closing) {
       _closing = closing;
       _run(motion);
       // After this frame, so the focus this frame's ExcludeFocus gives up does not override the return.
-      WidgetsBinding.instance.addPostFrameCallback(closing ? (_) => _returnFocus() : _focusInitial);
+      binding.addPostFrameCallback(closing ? (_) => _returnFocus() : _focusInitial);
+    } else if (moved) {
+      // The content's first control changed while it shows (a question that turns destructive): Space must not press
+      // the old one.
+      binding.addPostFrameCallback(_focusInitial);
     }
   }
 

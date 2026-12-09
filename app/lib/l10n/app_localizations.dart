@@ -6226,6 +6226,84 @@ abstract class AppLocalizations {
   /// **'Push stopped. Nothing was sent.'**
   String get pushStoppedNothing;
 
+  /// Title of the sheet that asks, before the project window closes, the app switches to another project or quits, whether to wait for the running push or fetch or stop it. kind is close, switchProject or quit; operation is push or fetch while count is 1; count is how many run.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, close{Close} switchProject{Switch} other{Quit}} while {count, plural, =1{{operation, select, push{the push runs} other{the fetch runs}}} other{{count} operations run}}?'**
+  String leaveTitle(String kind, String operation, int count);
+
+  /// Title of the leave sheet once a push or fetch it waited for failed. kind is close, switchProject or quit; operation is push or fetch while count is 1; count is how many failed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{operation, select, push{The push failed.} other{The fetch failed.}}} other{{count} operations failed.}} {kind, select, close{Close} switchProject{Switch} other{Quit}} anyway?'**
+  String leaveFailedTitle(String kind, String operation, int count);
+
+  /// The leave sheet's line for a running push; remotes are its remotes joined as a list (a, b and c), count is how many they are.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushing to {remotes}. A stopped push may already have reached {count, plural, =1{it} other{them}}.'**
+  String leavePushing(String remotes, int count);
+
+  /// The leave sheet's line for a running fetch; remotes are its remotes joined as a list (a, b and c).
+  ///
+  /// In en, this message translates to:
+  /// **'Fetching from {remotes}.'**
+  String leaveFetching(String remotes);
+
+  /// The leave sheet's line over its progress bar after Wait: operation is push or fetch and remotes its remotes joined as a list while count is 1; count is how many run.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{operation, select, push{Waiting for the push to {remotes}…} other{Waiting for the fetch from {remotes}…}}} other{Waiting for {count} operations…}}'**
+  String leaveWaiting(String operation, String remotes, int count);
+
+  /// VoiceOver name of the leave sheet's progress bar while it waits for the push or fetch.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress'**
+  String get leaveProgress;
+
+  /// The leave sheet's line below git's reason when the failed push or fetch left nothing in the operation log.
+  ///
+  /// In en, this message translates to:
+  /// **'jj recorded nothing.'**
+  String get leaveNothingRecorded;
+
+  /// The leave sheet's button that keeps the project open while the push or fetch runs on.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get leaveCancel;
+
+  /// The leave sheet's button that stops the push or fetch, then closes, switches or quits. kind is close, switchProject or quit.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop and {kind, select, close{Close} switchProject{Switch} other{Quit}}'**
+  String leaveStop(String kind);
+
+  /// The leave sheet's default button: waits for the push or fetch, then closes, switches or quits. kind is close, switchProject or quit.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait and {kind, select, close{Close} switchProject{Switch} other{Quit}}'**
+  String leaveWait(String kind);
+
+  /// The failed leave sheet's default button: keeps the project open.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Open'**
+  String get leaveKeepOpen;
+
+  /// The failed leave sheet's button that runs the failed push or fetch again and waits for it.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get leaveRetry;
+
+  /// The failed leave sheet's button that closes, switches or quits although the push or fetch failed. kind is close, switchProject or quit.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, close{Close} switchProject{Switch} other{Quit}} Anyway'**
+  String leaveAnyway(String kind);
+
   /// Runs the push the footer shows.
   ///
   /// In en, this message translates to:

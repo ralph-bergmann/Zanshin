@@ -24,8 +24,11 @@ class ProjectsModule {
   /// [windows]' close guards first, as closing and quitting do (Story 10.22).
   @provides
   @singleton
-  ProjectSession projectSession(ProjectRegistry registry, ProjectRepos repos, AppWindows windows) =>
-      ProjectSession(registry: registry, repos: repos, mayLeave: windows.mayClose);
+  ProjectSession projectSession(ProjectRegistry registry, ProjectRepos repos, AppWindows windows) => ProjectSession(
+    registry: registry,
+    repos: repos,
+    mayLeave: () => windows.mayClose(kind: LeaveKind.switchProject),
+  );
 
   /// Provides the Projects window's [ProjectsEnvironment] over the boot's [worker] and [diagnostics].
   @provides
