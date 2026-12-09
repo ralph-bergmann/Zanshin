@@ -27,6 +27,9 @@ deferred:
     location: >-
       app/lib/src/features/sync/sync_model.dart (_cancelChecks), app/lib/src/features/sync/push_sheet_model.dart (cancelDryRuns)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-09 — rejected (plan-14-71-closing-run): a cancelled dry run still answers its plan (push.rs reads the
+      cancel token only in push_remotes), so canPush comes back after a refused leave; a test now pins it.
 ---
 
 <intent-contract>
