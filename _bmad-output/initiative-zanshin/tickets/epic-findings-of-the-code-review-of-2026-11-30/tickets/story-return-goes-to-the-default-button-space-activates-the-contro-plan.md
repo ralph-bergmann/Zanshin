@@ -29,6 +29,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/revset_configs/revset_configs_window.dart:404
     severity: medium
+    resolved: >-
+      2026-12-09 — fixed (plan-14-27-closing-run, commit bca8b0d7): the revset Configurations window and the clone
+      form sit in a ZsDefaultButtonScope; Return from a focused Cancel runs OK / Clone.
 ---
 
 <intent-contract>
