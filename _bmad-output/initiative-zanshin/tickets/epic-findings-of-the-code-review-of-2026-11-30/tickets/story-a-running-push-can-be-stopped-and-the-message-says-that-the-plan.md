@@ -26,6 +26,8 @@ deferred:
     location: >-
       app/lib/l10n/app_en.arb (pushStopped)
     severity: low
+    resolved: >-
+      2026-12-09 — decided (Ralph): an ICU plural, "has" for one remote, "have" for several; fixed after the loop.
 ---
 
 <intent-contract>

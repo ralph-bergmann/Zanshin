@@ -33,6 +33,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/sync_model.dart (_reloadedEntry, kind)
     severity: low
+    resolved: >-
+      2026-12-09 — decided (Ralph): keep it; the two toasts report different results, and both rows keep their text.
 ---
 
 <intent-contract>

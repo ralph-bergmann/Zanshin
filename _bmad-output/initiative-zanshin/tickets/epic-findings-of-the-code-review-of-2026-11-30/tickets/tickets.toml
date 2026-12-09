@@ -2013,3 +2013,16 @@ hitl = false
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-08): the toast stays as it is, the notifications list gets the names; Fetch and Reload, bookmarks and tags."]
 refine = true
+
+[[entry]]
+id = 71
+type = "story"
+title = "Leaving a project while a push or a fetch runs asks whether to wait or stop [feature] [UI]"
+description = "\n*(Added 2026-12-09, Ralph — from the story loop of 14.68 to 14.70.)*\n\n**Motivation.** Closing, switching or quitting stops every network call of the project without a word (Story 14.3: leaving does not wait on the network). For a push that is a surprise: the server may already have taken some refs, and nobody sees the message of the stop. Story 14.68 made a push stoppable by the user and found that leaving while the push runs its track steps now stops it before git runs.\n\n**Scope.**\n1. Closing a project, switching to another project in the same window, and quitting the app (⌘Q) ask first when a push or a fetch the user started still runs.\n2. The dialog names what runs, for example \"A push to origin is still running.\", and has three buttons: \"Cancel\", \"Wait and Close\" (the default) and \"Stop and Close\"; for switching and quitting the verbs follow.\n3. While it waits, the dialog shows that it waits and offers \"Stop and Close\". When the operation succeeds, the project closes, switches or the app quits.\n4. When the operation fails while the dialog waits, nothing is closed: the dialog goes away and the project shows the failure.\n5. \"Stop and Close\" stops as Story 14.68 does, and its message stands in the project's notifications.\n6. Reload's check and the check in the background still stop without a dialog.\n7. Quitting with several projects asks once and names every running push and fetch.\n\n**Non-goals.** A dialog for the read-only checks. Waiting without a dialog.\n\n**Related:** 14.3, 14.67, 14.68.\n"
+verify = "With a push held by a slow remote, closing the project shows the dialog; Wait and Close closes after the push, Stop and Close stops it, Cancel keeps the project open."
+covers = ["R3"]
+after = [68]
+hitl = false
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-09): a dialog instead of the silent stop, for push and fetch, on close, switch and quit; buttons Cancel, Wait and Close (default), Stop and Close; on a failure while waiting the project stays open, because after a switch the notifications of the new project would hide the failure.", "What is there: ⌘Q already asks every window's close guard first (AppWindows.mayClose through answerExitRequest, app/lib/src/app/app_exit_handler.dart), as 10.22's \"Discard changes?\" does; the dialog can hook in there."]
+refine = true
