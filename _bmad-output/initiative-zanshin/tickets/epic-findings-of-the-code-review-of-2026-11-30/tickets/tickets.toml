@@ -2026,3 +2026,16 @@ hitl = false
 risk = "medium"
 notes = ["Decided (Ralph, 2026-12-09): a dialog instead of the silent stop, for push and fetch, on close, switch and quit; buttons Cancel, Wait and Close (default), Stop and Close; on a failure while waiting the project stays open, because after a switch the notifications of the new project would hide the failure.", "What is there: ⌘Q already asks every window's close guard first (AppWindows.mayClose through answerExitRequest, app/lib/src/app/app_exit_handler.dart), as 10.22's \"Discard changes?\" does; the dialog can hook in there."]
 refine = true
+
+[[entry]]
+id = 72
+type = "story"
+title = "The name lines in the notifications list stay whole and scroll sideways [fix] [UI]"
+description = "\n*(Added 2026-12-09, Ralph — deferred by Story 14.70.)*\n\n**Motivation.** Story 14.70 names the refs a Fetch or a Reload changed in jj's lines (`bookmark: main@origin [updated] tracked`). The notifications panel and the bell's callout are 320 px wide, so about 36 mono characters fit, and `bookmark: ` already takes 10. The lines wrap: jj's padding no longer lines up, and 20 names take far more height than the 20 lines the limit assumed. With jj's padding kept and the lines whole, the kind (`[updated]`) of a long name slips out of view. Ralph compared four versions in a study of 2026-12-09 and picked version D.\n\n**Scope.**\n1. A name line never wraps. The block of names scrolls sideways as a whole, as `JjDiagram` does for jj's diagrams.\n2. One space follows each name instead of jj's padding, so the kind stands right after the name. The words, the order and the kinds stay jj's.\n3. A folded row shows the message and the first name line, cut at the right edge and without scrolling.\n4. Only a block that really scrolls is a Tab stop; the trackpad scrolls it sideways without moving the list; VoiceOver reads each line whole.\n5. The limit of 20 names stays, now 20 lines.\n6. The design system gets the same rule: `Notifications.prompt.md`, the component's CSS and the bundle.\n\n**Witnesses.**\n- A widget test: a name line longer than the row stays one line, and the block scrolls sideways. Seen failing before the change.\n- A widget test: a long name has its kind right after it, one space apart. Seen failing before the change.\n- A widget test: a block that fits is no Tab stop; a block that scrolls is one.\n- A widget test: 20 names take 20 lines.\n\n**Non-goals.** The toasts. Glyphs in place of `bookmark: ` and `tag: `.\n\n**Related:** 14.69, 14.70.\n"
+verify = "In a 320 px notifications panel, a Fetch with long bookmark names shows one line per name with its kind right after it, and the block scrolls sideways."
+covers = ["R19"]
+after = [70]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-09): version D of the study — lines whole, one space instead of jj's padding, the block scrolls sideways; the limit of 20 stays.", "What is there: `JjDiagram` (app/lib/src/jj_diagram.dart) keeps diagram lines whole, scrolls sideways and is a Tab stop only when it scrolls; 14.70's names are `_listSpan` in app/lib/src/features/notifications/notifications_rail_item.dart, with `.zs-notif-names` in the DS overlays.css."]
+refine = true

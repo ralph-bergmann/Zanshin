@@ -123,6 +123,11 @@ Stories und in den Notes des Epics.
   nachstellen.
 - [x] **14.70** Die Glockenliste nennt nach Fetch und Reload die geänderten Bookmarks und Tags beim Namen, mit neu,
   geändert oder gelöscht. Der Toast bleibt, wie er ist.
+- [ ] **14.71** Wer ein Projekt schließt, wechselt oder die App beendet, während ein Push oder Fetch läuft, wird gefragt:
+  „Cancel“, „Wait and Close“ oder „Stop and Close“. Scheitert die Operation beim Warten, bleibt das Projekt offen.
+  Braucht 14.68.
+- [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
+  jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.27** Return geht an den Default-Button, Leertaste bedient das Control (macOS-Regel). Am besten
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
