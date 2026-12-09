@@ -655,6 +655,81 @@ void main() {
     expect(answer(), isTrue);
   });
 
+  _rigTest('while the sheet shows a failure, a second leave is refused and the failure stays', (tester, rig) async {
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose(kind: LeaveKind.quit));
+    rig.sheet.endWork(clone, failure: (reason: 'no route', recorded: false));
+    await tester.pump();
+    expect(rig.sheet.phase, LeavePhase.failed);
+    expect(await rig.windows.mayClose(kind: LeaveKind.quit), isFalse);
+    expect((rig.sheet.phase, answer()), (LeavePhase.failed, null));
+  });
+
+  _rigTest("an operation that starts while a sheet shows joins it only when that sheet's ask covers it", (
+    tester,
+    rig,
+  ) async {
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> close = _answer(rig.sheet.askProjectsClose());
+    rig.sheet.wait();
+    await rig.holdFetch(tester);
+    expect(rig.sheet.operations, <LeaveOperation>[clone], reason: "the fetch is not the Projects window's concern");
+    rig.sheet.endWork(clone);
+    await tester.pump();
+    expect(close(), isTrue);
+    rig.sheet.closed();
+
+    final ValueGetter<bool?> projectClose = _answer(rig.windows.mayClose());
+    await tester.pump();
+    rig.sheet.startWork(_clone());
+    expect(rig.sheet.operations, <Matcher>[_kind(SyncOperationKind.fetch)], reason: "the clone is not the project's");
+    rig.sheet.cancel();
+    await tester.pump();
+    expect(projectClose(), isFalse);
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+  });
+
+  testWidgets(
+    'after the Projects window went, a reopened one, its close and its new clone show the sheet there again',
+    (
+      tester,
+    ) async {
+      final windows = _KeyWindows();
+      final sheet = LeaveSheetModel(windows: windows);
+      addTearDown(sheet.dispose);
+      Future<String> windowOf(Future<bool> ask) async {
+        unawaited(ask);
+        await tester.pump();
+        final String window = sheet.window;
+        sheet
+          ..cancel()
+          ..closed();
+        await tester.pump();
+        return window;
+      }
+
+      sheet
+        ..startWork(_clone())
+        ..projectsWindowGone();
+      expect(
+        await windowOf(windows.mayClose(kind: LeaveKind.quit)),
+        mainWindowKey,
+        reason: 'the Projects window is gone',
+      );
+      windows.projectsOpen = true;
+      expect(await windowOf(windows.mayClose(kind: LeaveKind.quit)), projectsWindowKey, reason: 'it opened again');
+      windows.projectsOpen = false;
+      expect(await windowOf(sheet.askProjectsClose()), projectsWindowKey);
+      sheet.projectsWindowGone();
+      await tester.pump();
+      sheet.startWork(_clone());
+      expect(await windowOf(windows.mayClose(kind: LeaveKind.quit)), projectsWindowKey);
+    },
+  );
+
   _rigTest("a quit takes over the Projects window's close sheet; that close is refused", (tester, rig) async {
     final ProjectsOperation clone = _clone();
     rig.sheet.startWork(clone);
@@ -797,14 +872,18 @@ ProjectsOperation _clone({VoidCallback? stop, ValueGetter<ProjectsOperation?>? r
   retry: retry,
 );
 
-/// Windows whose every view is the window [key].
+/// Windows whose every view is the window [key]; the Projects window is open while [projectsOpen].
 class _KeyWindows extends AppWindows {
   _KeyWindows() : super(exitProcess: () async {});
 
   String? key;
+  var projectsOpen = false;
 
   @override
   String? keyOfView(int viewId) => key;
+
+  @override
+  bool isOpen(String key) => (key == projectsWindowKey && projectsOpen) || super.isOpen(key);
 }
 
 /// A tracker whose key view the test sets.

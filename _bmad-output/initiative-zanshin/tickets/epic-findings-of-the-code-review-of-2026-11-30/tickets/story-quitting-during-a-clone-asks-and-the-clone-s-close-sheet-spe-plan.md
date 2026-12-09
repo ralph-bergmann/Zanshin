@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-quitting-during-a-clone-asks-and-the-clone-s-close-sheet-spe.md
@@ -198,6 +198,48 @@ Tests, catalogue, DS:
   - `[low]` `[patch]` Blind: `app_module.dart:32` doc line is 150 characters and keeps "(Story 10.22)" — rewrapped; the reference left the rewritten line.
   - Intent audit, descriptive points (no defect claimed): readings A–E; the diff implements A, C1, D2, E1; the remaining divergence points are the rows above.
 
+### 2026-12-09 — Review pass (follow-up: witnesses against their tests)
+
+- verdicts: 38 findings — high 0, medium 8, low 29, false 1, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Blind: `_projectsGone` stays set after the Projects window went; a reopened Projects window's ⌘Q sheet goes to the project window, which may have no host when no project is open — the quit then hangs with no sheet. Grouped with Edge #1, Edge #11, Verification gap #6 and Intent "a host that may not exist". Fixed: `_windowFor` treats the window as gone only while `AppWindows.isOpen(projectsWindowKey)` is false. Test "after the Projects window went, a reopened one, its close and its new clone show the sheet there again"; red before the fix.
+  - `[low]` `[reject]` Blind: `projectsWindowGone` moves a pending Projects close question to the project window — needs the Projects window to go while its own close sheet covers it (an open from elsewhere at that moment); the moved sheet still answers correctly, and the fix adds a branch.
+  - `[medium]` `[patch]` Blind: a creation whose Projects window goes while its offer sheet plays its exit never ends on the leave sheet; every later ⌘Q asks and Wait never ends. Grouped with Edge #3. Fixed: `dispose` ends an offer's finished creation (in a microtask, as the sheet's overlay must not be notified during the unmount). Test "a creation through while its offer sheet still leaves ends when the Projects window goes then"; red before the fix (`Expected: AppExitResponse.exit  Actual: <null>`).
+  - `[low]` `[reject]` Blind: Retry does nothing once the Projects window is gone — the failed sheet stays with Keep Open and Quit Anyway; hiding Retry needs a new `canRetry` on `LeaveOperation`; a clone failing after its window went is rare.
+  - `[low]` `[reject]` Blind: a retried creation runs with no trace in the Projects window — carried: the first pass rejected it (jj refuses a second init of one workspace).
+  - `[low]` `[reject]` Blind: `_leaveFailure` drifted from `_noteFailed` (bare code, no warnings, Retry for a config fault) — the code as the reason is deliberate (a failed sheet needs a reason); warnings are not the failure; a config fault's Retry fails visibly again and Keep Open leaves the notice with its repair.
+  - `[low]` `[reject]` Blind: `SyncFailure` keeps its sync name; `projectsCloseCloneBody` names the gone sheet — carried: rejected in the first pass (rename churn only).
+  - `[low]` `[patch]` Blind: the `AppWindows` class doc still says only the open project's push or fetch asks in the leave guards — fixed: the doc names the app's leave sheet and the quit's clone or creation.
+  - `[false]` `[reject]` Blind: the clone ticket's listener is never removed — carried: `CloneTicket` notifies only on progress and on `cancel()`, neither comes after the clone ended.
+  - `[low]` `[patch]` Blind: tests miss clone progress in the sheet, a reopened Projects window, a creation whose window went, the no-project case — the first three got tests in this pass (rows below); the no-project case is covered by the `isOpen` fix's test.
+  - `[low]` `[reject]` Blind: a refused project close points at the Projects window's clone sheet — 14.71's refusal of a second ask; needs a push and a Projects close sheet at once; the fix adds rules to `_ask`.
+  - `[low]` `[reject]` Blind: `_LeavePortal` captures `window` once — carried: rejected in the first pass (both hosts are built with a fixed window).
+  - `[low]` `[reject]` Blind: DS docs stop short (the `confirmLabel == null` path, the move to the project window, no catalogue case for a creation and a push) — the dead path was mentioned in the first pass; the move is an edge the readme need not list; the widget test "⌘Q with a creation and a push asks once in one sheet without Stop" pins that case.
+  - `[medium]` `[patch]` Edge: `_windowFor` sends a reopened Projects window's quit sheet to a main window that may not be open — same entry as Blind #1; fixed.
+  - `[low]` `[reject]` Edge: while the Projects close sheet shows and a push runs, the clone's own switch (or its Retry's leave ask) is refused — needs a push of the open project in flight while the Projects close sheet waits; changing the refusal rule is more than a direct correction.
+  - `[medium]` `[patch]` Edge: a creation's `endWork` is lost when the window goes between `_confirm` and the offer sheet's `_closed` — same entry as Blind #3; fixed.
+  - `[low]` `[reject]` Edge: a reopened Projects window's close asks about the clone of the window that went — a spurious but correct question (the clone runs); tagging operations by window adds state.
+  - `[low]` `[reject]` Edge: Retry is a silent no-op after the window went — same as Blind #4; rejected.
+  - `[low]` `[reject]` Edge: `_closing` stays true when the window is destroyed during the sheet's exit — the next ask resets it; a later host mounting with `closing` plays an exit from a closed sheet; the fix needs a model call during unmount, which trips the overlay.
+  - `[low]` `[reject]` Edge: an empty `context` string gives a blank reason line — jj's errors carry text or none (null); the fix adds a condition for a case not seen.
+  - `[low]` `[reject]` Edge: a push that starts while a quit sheet about a clone shows is listed after the clone — order only; rare; a re-sort adds code.
+  - `[low]` `[patch]` Edge: `feedback.card.html` still shows "Stop Clone" · "Close When Done" · "Keep Open" — fixed: the three-button example reads Cancel · Stop and Close · Wait and Close (tone default); the readme's dated line names the card.
+  - `[low]` `[reject]` Edge: the plan's task says the controller "drops them on dispose" — the plan's own change log records the review fix (`projectsWindowGone`); no code defect.
+  - `[low]` `[reject]` Edge: Retry claim versus the silent no-op — same as Blind #4; rejected.
+  - `[medium]` `[patch]` Verification gap: `ProjectScope`'s attach and detach of its sync has no test — added "a scope's fetch holds the app's leave until the scope is disposed" (`project_graph_host_test.dart`); red with the attach taken back (`Actual: []`, line 444) and with the detach taken back (`Actual: <null>`, line 448).
+  - `[medium]` `[patch]` Verification gap: the refusal of a second leave while the sheet shows a failure is unpinned — added "while the sheet shows a failure, a second leave is refused and the failure stays"; red with the failure clause of `_ask` taken back (`Actual: <true>`, line 665).
+  - `[low]` `[patch]` Verification gap: `_takeInStarted` limited to the ask's sources is untested — added "an operation that starts while a sheet shows joins it only when that sheet's ask covers it"; red with `_running(sync: true, work: true)` (`Actual: [Instance of 'ProjectsOperation', Instance of 'SyncOperation']`, line 678).
+  - `[low]` `[patch]` Verification gap: the clone's progress in the waiting sheet is untested — added "closing the window the waiting sheet shows the clone's progress"; red without the progress copy in the ticket listener (`Actual: <null>`, line 2623).
+  - `[low]` `[patch]` Verification gap: a creation still running when the Projects window goes is never shown to end — added "quitting a creation that outlives the Projects window still asks on ⌘Q, until it ends"; red without `_confirm`'s disposed branch (`Actual: <null>`, line 3116).
+  - `[low]` `[patch]` Verification gap: the `_projectsGone` resets in `startWork` and `askProjectsClose` are untested — same entry as Blind #1; the reopen test is red with each reset taken back (lines 723 and 719).
+  - `[low]` `[reject]` Intent: the real ⌘Q path and `raise` are not exercised — carried: `AppExitHandler.start` passes exactly the closure the tests call.
+  - `[low]` `[reject]` Intent: the key-window choice is covered only with fakes — carried: a real key window needs two native windows.
+  - `[low]` `[reject]` Intent: "one sheet" is checked with both hosts in one tree — the host's window filter is what decides it; two native windows are out of reach of widget tests.
+  - `[medium]` `[patch]` Intent: the main window's host may not exist when a clone outlived the Projects window and no project is open — same entry as Blind #1; with a Projects window open the sheet now shows there. With neither window open the quit has no host (residual risk).
+  - `[low]` `[reject]` Intent: Esc for the quit sheet, "ends while asking" for a quit, creation plus clone, the creation Retry's placement and the mono styling are tested less directly — each path runs the same code the close tests and the model tests pin.
+  - `[low]` `[reject]` Intent: the DS artifact on claude.ai is not updated — publishing is a Never of this plan; the DS card is the repo file.
+  - `[low]` `[reject]` Intent: scope beyond the intent (takeover, move, detach) — descriptive; each follows from the one-sheet design and is in the change log.
+
 ## Design Notes
 
 **One question for the app.** `LeaveSheetModel` becomes an app singleton (one guard, registered once in its constructor). It holds at most one `SyncModel` (`attach(SyncModel) → VoidCallback detach`; a detach that is not the current one does nothing, so a switch's new scope may attach before the old one detaches) and the Projects window's running work. The constructor keeps an optional `sync:` that attaches at once, so 14.71's tests stay as they are; it also takes an optional `ActiveWindowTracker`. Detaching drops that source's operations from a shown sheet; when none are left the pending leave goes (as 14.71's dispose did). `dispose` removes the guard and lets a pending leave go.
@@ -247,6 +289,7 @@ The model exposes `window` (the key); `ask` raises that window. Order in `ask`: 
 - After the review fixes: `cargo make test-app test/features/projects/projects_window_test.dart test/features/sync/leave_sheet_model_test.dart test/features/sync/leave_sheet_host_test.dart test/app/zanshin_app_test.dart test/l10n` — +221, all passed; `cargo make --allow-private test-dart-analyze` — 0 findings; `dart format --set-exit-if-changed lib test widgetbook` — 0 changed.
 - After adding the two matrix-row tests ("a clone that opens while the sheet still asks …", "⌘Q with a creation and a push asks once in one sheet without Stop"): `cargo make test-app test/features/projects test/features/sync` — +726, all passed; `cargo make --allow-private test-dart-analyze` — 0 findings; `dart format --set-exit-if-changed lib test widgetbook` — 0 changed.
 - Workflow verification on the final patched tree: `cargo make test-app test/features/projects test/features/sync test/features/home test/features/window test/app test/widgetbook test/l10n test/architecture` — +1737, all passed; `cargo make --allow-private test-dart-analyze` — 0 findings; `dart format --set-exit-if-changed lib test widgetbook` — 431 files, 0 changed.
+- Follow-up review pass (targeted checks, no full gate): `cargo make test-app test/features/projects test/features/sync test/features/home test/features/window test/app test/widgetbook test/l10n test/architecture` — +1744, all passed; `cargo make --allow-private test-dart-analyze` — 0 findings; `dart format --set-exit-if-changed lib test widgetbook` — first run reformatted `leave_sheet_model_test.dart`, second run 431 files, 0 changed.
 - Catalogue (Marionette): `projects/projects-window/quit-prompt` (night) shows "Quit while the clone runs?", the URL and `~/jj` in mono, Cancel · Stop and Quit · Wait and Quit (focused) over the Projects window; `sync/leave-sheet/quitting-during-a-clone-and-a-push` (paper) shows "Quit while 2 operations run?" with the push line and the clone line. The running app with a real clone was not tried. The catalogue was stopped.
 
 **Witnesses** (each change taken back for one run; the tests were written after the change):
@@ -265,6 +308,15 @@ The model exposes `window` (the key); `ask` raises that window. Order in `ask`: 
 - Review fixes: the move of a sheet shown on the gone Projects window. Test: "the Projects window going moves a sheet shown there to the project window; its clone stays watched". With the move taken back, it failed with `Expected: (main, 1, null)  Actual: (projects, 0, null)`.
 - Review fixes: a failed conversion's Retry. Test: "closing the window a failed convert shows its reason; Retry runs the same convert again and waits". `_createAgain` running an init failed at the log check: `at location [0] is 'init …'`.
 - Review fixes: a clone refused for a non-empty destination. Test: "closing the window a clone refused for a destination that is not empty shows jj's text in the failed sheet". `_leaveFailure` without its `ProjectRefused` branch never showed the failed sheet: the settle timed out, `Expected: true  Actual: <false>`.
+- Follow-up pass, audit of the entries above: each listed test fails on the change it is listed for. Six changes of behaviour had no entry; they have one now (below), and two of them were defects, fixed test-first.
+- Follow-up fix: a reopened Projects window shows the sheet about the clone of the one that went. Test "after the Projects window went, a reopened one, its close and its new clone show the sheet there again" (`leave_sheet_model_test.dart`), written before the fix: `Expected: 'projects'  Actual: 'main'` (line 717, "it opened again"). With the reset in `askProjectsClose` taken back: the same failure at line 719; with the reset in `startWork` taken back: line 723.
+- Follow-up fix: a creation through while its offer sheet leaves ends when the Projects window goes then. Test "quitting a creation through while its offer sheet still leaves ends when the Projects window goes then", written before the fix: `Expected: AppExitResponse.exit  Actual: <null>` (line 3133).
+- Follow-up witness: `_confirm` ending a creation whose window went. Test "quitting a creation that outlives the Projects window still asks on ⌘Q, until it ends"; with that branch taken back: `Actual: <null>` (line 3116).
+- Follow-up witness: `ProjectScope` attaching its sync to the app's leave sheet and detaching it in `dispose`. Test "a scope's fetch holds the app's leave until the scope is disposed" (`project_graph_host_test.dart`); attach taken back: `Actual: []` (line 444); detach taken back: `Actual: <null>` (line 448).
+- Follow-up witness: a second leave refused while the sheet shows a failure. Test "while the sheet shows a failure, a second leave is refused and the failure stays"; the failure clause of `_ask` taken back: `Actual: <true>` (line 665).
+- Follow-up witness: only operations the shown ask covers join the sheet. Test "an operation that starts while a sheet shows joins it only when that sheet's ask covers it"; `_takeInStarted` over every source: `Actual: [Instance of 'ProjectsOperation', Instance of 'SyncOperation']` (line 678).
+- Follow-up witness: the clone's progress in the waiting sheet. Test "closing the window the waiting sheet shows the clone's progress"; the listener without `operation.progress = ticket.progress`: `Actual: <null>` (line 2623).
+- Follow-up, no behaviour change: the `AppWindows` class doc, the DS `feedback.card.html` three-button example and the DS readme line.
 - Matrix row "Ends while asking": `_changed` settling only outside the asking phase (`if (failed.isEmpty && _phase != LeavePhase.asking)`) → "closing the window a clone that opens while the sheet still asks takes the sheet away and closes the window" failed: the wait for `rig.windows.closed.isNotEmpty` timed out (`Expected: true  Actual: <false>`).
 
 ## Auto Run Result
@@ -293,14 +345,33 @@ Status: built
 - Deferred: the check in the running app (Marionette) that ⌘Q during a clone shows the sheet.
 - Rejected: 3 false and 16 low findings, each with its reason in the triage log.
 
-**Follow-up review recommended: true.** This first pass patched two medium entries in the model's lifetime logic: a clone kept watched after its window is disposed, and the sheet moved off a gone window in a microtask. Neither ran against two real native windows. A second pass should read `projectsWindowGone` and the gone-window flag.
+**Follow-up review pass (2026-12-09, witnesses against their tests).** 38 findings: high 0, medium 8, low 29, false 1. Every listed witness fails on its change. Six changes of behaviour had no witness; each has one now:
+
+- `ProjectScope` attaching and detaching its sync.
+- The refusal of a second leave while the sheet shows a failure.
+- Only operations of the shown ask's sources joining the sheet.
+- The clone's progress in the waiting sheet.
+- A creation's end after its Projects window went.
+- The gone-window resets.
+
+Two defects were fixed test-first:
+
+- A Projects window opened again after one went sent the quit sheet to the project window, which has no host without an open project. `_windowFor` now asks `AppWindows.isOpen(projectsWindowKey)`.
+- A creation that finished while its offer sheet played its exit never ended on the sheet when the window went then, so every later ⌘Q asked and waited forever. `dispose` now ends it.
+
+Doc fixes: the `AppWindows` class doc, and the DS `feedback.card.html` three-button example (it still showed Stop Clone · Close When Done · Keep Open). Patched entries: 4 medium (the gone-window flag, the creation's end, the scope witness, the failed-phase refusal witness) and 6 low. Nothing was deferred. The 23 rejected findings are in the triage log with reasons, 6 of them carried from the first pass.
+
+Files changed in the follow-up: `app/lib/src/features/sync/leave_sheet_model.dart` (`_windowFor`), `app/lib/src/features/projects/projects_window.dart` (`dispose`), `app/lib/src/features/window/app_windows.dart` (doc), `app/test/features/sync/leave_sheet_model_test.dart`, `app/test/features/projects/projects_window_test.dart`, `app/test/features/home/project_graph_host_test.dart`, `_bmad-output/implementation-artifacts/design_system/components/controls/feedback.card.html`, `_bmad-output/implementation-artifacts/design_system/readme.md`.
+
+**Follow-up review recommended: false.** This follow-up pass patched no high entry.
 
 **Verification.** Baseline +1058 passed. Final: `cargo make test-app test/features/projects test/features/sync test/features/home test/features/window test/app test/widgetbook test/l10n test/architecture` +1737 passed; `cargo make --allow-private test-dart-analyze` 0 findings; `dart format --set-exit-if-changed` 0 changed. Witnesses for every change are listed above. The catalogue was checked with Marionette. The full gate is left to the story loop.
 
 **Residual risks**
 
 - The running app was not checked with a real clone and ⌘Q (unticked manual task; deferred).
-- The gone-window flag clears only when a Projects window starts work or asks to close. So a sheet about a clone that outlived its window shows on the project window even after a new Projects window opens. Without a project window it would have no window to show on, but such a clone only outlives its window when a project opens.
+- A clone that outlived its Projects window, with neither a project window nor a Projects window open, has no window to show its quit sheet on. Since the follow-up pass a reopened Projects window shows it.
+- A Projects window opened again closes with a question about the clone of the one that went. A Retry on a failed sheet after the Projects window went does nothing. Both are rare; the triage log has the reasons.
 - With a push and a clone, the front window is the key window. When neither is key (Settings in front, app inactive), the sheet shows on the project window.
 - A quit that takes over a Projects close sheet answers that close with no. A Cancel of the quit then leaves the Projects window open.
 - The DS Window card's viewport (1500×2130) is estimated, not rendered.

@@ -68,9 +68,9 @@ double projectButtonMidY(double zoom) => ZsMetrics.standard.tlMidY * zoom;
 ///   destroyed at once.
 /// - **Close guards** ([addCloseGuard], [mayClose]) are the hook for 10.22's "Discard changes?": closing the project
 ///   and quitting ask them first.
-/// - **Leave guards** ([addLeaveGuard]) are asked after every close guard agreed, with the [LeaveKind]: the open
-///   project's push or fetch asks there whether to wait for it or stop it. Their own list keeps them last, whenever a
-///   window adds a close guard.
+/// - **Leave guards** ([addLeaveGuard]) are asked after every close guard agreed, with the [LeaveKind]: the app's
+///   leave sheet asks there whether to wait for the open project's push or fetch, and on a quit also for the Projects
+///   window's clone or creation, or to stop them. Their own list keeps them last, whenever a window adds a close guard.
 class AppWindows {
   AppWindows({
     this.createController = createRememberedWindow,

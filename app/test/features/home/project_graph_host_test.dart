@@ -420,6 +420,36 @@ void main() {
     other.dispose();
   });
 
+  testWidgets("a scope's fetch holds the app's leave until the scope is disposed", (tester) async {
+    final source = ScriptedGraphSource()..respond = (_) => keysLayout(<String>['a'], at: 'a');
+    final remotes = FakeRemoteSync();
+    final TestComponent component = await testComponent(
+      tester,
+      testModule: TestModule(graphSources: (_) => source, remoteSyncs: (_, _) => remotes),
+    );
+    final toasts = ShellToasts();
+    addTearDown(toasts.dispose);
+    final repos = FakeProjectRepos();
+    final ProjectScope scope = component.projectScopes
+        .create((await tester.runAsync(() => repos.open('/r/one')))!, '/r/one', toasts)
+        .scope;
+    await tester.pump();
+    remotes.fetchGate = Completer<void>();
+    unawaited(scope.sync.fetch());
+    await tester.pump();
+
+    bool? answer;
+    unawaited(component.windows.mayClose().then((leave) => answer = leave));
+    await tester.pump();
+    expect(scope.leave.operations, hasLength(1), reason: "the scope's fetch is on the app's leave sheet");
+    expect(answer, isNull);
+    scope.dispose();
+    await tester.pump();
+    expect(answer, isTrue, reason: 'the fetch went with its scope');
+    remotes.fetchGate!.complete();
+    await tester.pump();
+  });
+
   testWidgets("the bookmark list checks the scope's tag list: a bookmark and a tag of one name hint at the tag", (
     tester,
   ) async {

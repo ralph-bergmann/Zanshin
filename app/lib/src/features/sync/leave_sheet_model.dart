@@ -254,7 +254,9 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
 
   /// The window the sheet about [running] shows on.
   String _windowFor(List<LeaveOperation> running) {
-    if (_projectsGone || !running.any((operation) => operation is ProjectsOperation)) {
+    // A Projects window opened again shows the sheet about the clone of the one that went.
+    final bool gone = _projectsGone && !_windows.isOpen(projectsWindowKey);
+    if (gone || !running.any((operation) => operation is ProjectsOperation)) {
       return mainWindowKey;
     }
     if (running.every((operation) => operation is ProjectsOperation)) {

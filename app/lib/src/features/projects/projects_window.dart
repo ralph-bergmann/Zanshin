@@ -551,6 +551,11 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _windows.setCloseHandler(projectsWindowKey, null);
     // A clone or creation still running stays on the leave sheet until it ends; a sheet shown here moves.
     _work.projectsWindowGone();
+    // A creation through while its offer sheet leaves ends after that exit, which no longer comes; notifying the sheet
+    // during this unmount would trip its overlay.
+    if (_offer case _Offer(:final ProjectOpenOutcome outcome?, :final ProjectsOperation creation?)) {
+      scheduleMicrotask(() => _work.endWork(creation, failure: _leaveFailure(outcome)));
+    }
     _tick?.cancel();
     _opens.dispose();
     _search.dispose();

@@ -2609,6 +2609,22 @@ void main() {
       expect(rig.session.current?.path, '${rig.home}/repo');
     });
 
+    testWidgets("the waiting sheet shows the clone's progress", (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      final Finder bar = find.byWidgetPredicate((w) => w is ZsProgressBar && w.identifier == 'leave-progress');
+      expect(tester.widget<ZsProgressBar>(bar).value, isNull);
+      rig.repos.cloneProgress!.add(const ProgressEvent(1, 'clone', 0.25, ''));
+      await tester.pump();
+      expect(tester.widget<ZsProgressBar>(bar).value, 0.25);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.windows.closed.isNotEmpty);
+    });
+
     testWidgets("Stop and Close stops the clone as the form's Cancel does, then closes the window", (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
@@ -3077,6 +3093,44 @@ void main() {
       final ValueGetter<AppExitResponse?> second = rig.quit();
       await tester.pump();
       expect(second(), AppExitResponse.exit);
+      expect(rig.id('leave-sheet'), findsNothing);
+    });
+
+    testWidgets('a creation that outlives the Projects window still asks on ⌘Q, until it ends', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startCreation(RepoKind.neither, 'Create');
+      await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.leave, child: const SizedBox.expand())));
+      await tester.pump();
+
+      final ValueGetter<AppExitResponse?> first = rig.quit();
+      await rig.sheetIn();
+      expect(find.text('Quit while the project is created?'), findsOneWidget);
+      await rig.choose('Cancel');
+      expect(first(), AppExitResponse.cancel);
+
+      rig.repos.creationGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+      final ValueGetter<AppExitResponse?> second = rig.quit();
+      await tester.pump();
+      expect(second(), AppExitResponse.exit);
+    });
+
+    testWidgets('a creation through while its offer sheet still leaves ends when the Projects window goes then', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startCreation(RepoKind.neither, 'Create');
+      rig.repos.creationGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+      // The window goes before the offer sheet's exit ended.
+      await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.leave, child: const SizedBox.expand())));
+      await tester.pump();
+
+      final ValueGetter<AppExitResponse?> answer = rig.quit();
+      await tester.pump();
+      expect(answer(), AppExitResponse.exit);
       expect(rig.id('leave-sheet'), findsNothing);
     });
 
