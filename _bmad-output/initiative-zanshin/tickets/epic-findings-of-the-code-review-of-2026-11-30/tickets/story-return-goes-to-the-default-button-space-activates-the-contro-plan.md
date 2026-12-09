@@ -3,7 +3,7 @@ title: 'Return goes to the default button, Space activates the control'
 type: bugfix
 ticket: '27'
 created: '2026-12-09'
-status: built
+status: done
 baseline_revision: 'c2845b4ded130a85197daea058a71299cb4e368a'
 route: full
 route_source: auto

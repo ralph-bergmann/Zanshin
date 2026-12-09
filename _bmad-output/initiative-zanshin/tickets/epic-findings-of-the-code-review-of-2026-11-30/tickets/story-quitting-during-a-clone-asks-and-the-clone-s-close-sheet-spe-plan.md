@@ -3,7 +3,7 @@ title: "Quitting during a clone asks, and the clone's close sheet speaks as Stor
 type: feature
 ticket: 26
 created: '2026-12-09'
-status: built
+status: done
 baseline_revision: 'e678ce5868387bc548b09bef39bce32b6ef0b3ef'
 route: full
 route_source: auto

@@ -3,7 +3,7 @@ title: 'Leaving a project while a push or a fetch runs asks whether to wait or s
 type: feature
 ticket: 71
 created: '2026-12-09'
-status: built
+status: done
 baseline_revision: '7e574dc84d40a722388f4a616d7051e800bb2d20'
 route: full
 route_source: auto
