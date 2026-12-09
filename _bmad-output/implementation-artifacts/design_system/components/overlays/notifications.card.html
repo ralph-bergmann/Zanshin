@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1100x1098" name="Notifications — the bell and its list" subtitle="The bell bottom left with its badge, its hover callout and the list that keeps every message; Night and Paper" -->
+<!-- @dsCard group="Components" viewport="1100x1350" name="Notifications — the bell and its list" subtitle="The bell bottom left with its badge, its hover callout and the list that keeps every message; Night and Paper" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -28,9 +28,10 @@ body{margin:0}
   const { Notifications, Island, IconButton, Icon, Callout, ChangeId } = window.ZanshinDesignSystem_a33847;
   const diagram = '  |\n1 | glob:"feat/*" | glob:"fix/*" | bogus:"release/*"\n  | ' + " ".repeat(31) + "^---------------^\n  |\n";
   const messages = [
-    { id: 5, tone: "error", text: <>{"Fetch failed — Invalid `remotes.origin.fetch-bookmarks`:  --> 1:32\n"}<span className="zs-notif-dia">{diagram}</span>{"  = Invalid string pattern"}</>, when: "2 min ago", times: 3, isNew: true, actions: [{ label: "Retry", title: "jj git fetch" }] },
-    { id: 4, text: <>Committed <ChangeId id="qkynoyuu" length={8} /> · “fix the peek position”</>, when: "5 min ago", isNew: true, actions: [{ label: "Undo", title: "jj undo" }] },
-    { id: 3, tone: "warn", text: "Pushed 3 bookmarks to origin · Skipped signing 6 immutable commits · Bookmark feat/onboarding is already up to date on upstream", when: "14 min ago" },
+    { id: 6, tone: "error", text: <>{"Fetch failed — Invalid `remotes.origin.fetch-bookmarks`:  --> 1:32\n"}<span className="zs-notif-dia">{diagram}</span>{"  = Invalid string pattern"}</>, when: "2 min ago", times: 3, isNew: true, actions: [{ label: "Retry", title: "jj git fetch" }] },
+    { id: 5, text: <>Committed <ChangeId id="qkynoyuu" length={8} /> · “fix the peek position”</>, when: "5 min ago", isNew: true, actions: [{ label: "Undo", title: "jj undo" }] },
+    { id: 4, tone: "warn", text: "Pushed 3 bookmarks to origin · Skipped signing 6 immutable commits · Bookmark feat/onboarding is already up to date on upstream", when: "14 min ago" },
+    { id: 3, tone: "warn", text: "Fetched from origin · 2 bookmarks changed", names: ["bookmark: feat@origin [new] untracked", "bookmark: main@origin [updated] tracked", "tag: v1@origin [new] untracked"], after: <span className="zs-notif-warn">Failed to import some Git refs</span>, when: "40 min ago" },
     { id: 2, tone: "warn", text: <>Can’t move <ChangeId id="ovknlmro" length={8} /> onto its own descendant</>, when: "1 h ago" },
     { id: 1, text: "Fetched from origin", when: "1 h ago" },
   ];
@@ -50,7 +51,7 @@ body{margin:0}
         <div className="s"><span className="lbl">Pinned</span><Panel list={messages} /></div>
         <div className="s"><span className="lbl">Without a message</span><Panel list={[]} /></div>
       </div>
-      <p className="p">Every toast goes by itself; the bell keeps what it said until Zanshin quits. The badge counts unseen jj warnings and failures once their toast is gone, amber, or red with a failure among them. From the top: no badge, a warning, the list pinned, a failure.</p>
+      <p className="p">Every toast goes by itself; the bell keeps what it said until Zanshin quits. The badge counts unseen jj warnings and failures once their toast is gone, amber, or red with a failure among them. From the top: no badge, a warning, the list pinned, a failure. A Fetch's row names the bookmarks and tags it changed in jj's lines, folded to its text and the first name; "Show more" opens up to 20, then jj's warning.</p>
     </div>
   );
   ReactDOM.createRoot(document.getElementById("root")).render(<><Theme theme="night" /><Theme theme="paper" /></>);

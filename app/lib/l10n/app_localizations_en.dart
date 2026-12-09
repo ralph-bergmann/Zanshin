@@ -403,6 +403,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String notificationsMoreNames(int count) {
+    return '… and $count more';
+  }
+
+  @override
   String get notificationsEmpty =>
       'No messages yet. Everything that shows at the bottom is kept here until you quit Zanshin.';
 

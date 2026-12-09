@@ -8,8 +8,10 @@ import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/l10n/app_localizations_en.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/notifications/notifications_rail_item.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart' show PushSheetPhase;
 import 'package:zanshin/src/features/sync/remote_sync.dart' show PushMode, PushRequest;
@@ -22,6 +24,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout;
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/jj_marker.dart' show spokenIn;
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/toast_lines.dart';
@@ -41,12 +44,17 @@ const _asking = 'Asking the remotes what changed there. Click to stop.';
 
 /// The island and the toasts of one project over a scripted port and graph.
 class _Rig {
-  _Rig._(this.tester, RemotePollSetting poll, ProjectRefresh? refresh) : poll = ValueNotifier(poll) {
+  _Rig._(this.tester, RemotePollSetting poll, ProjectRefresh? refresh, {required this.list})
+    : poll = ValueNotifier(poll) {
     graph.init(source);
     _refresh = refresh;
   }
 
   final WidgetTester tester;
+
+  /// Whether the notifications list shows beside the toasts.
+  final bool list;
+  final ticks = ValueNotifier<int>(0);
   final sync = FakeRemoteSync();
   final source = ScriptedGraphSource(respond: bookmarkLayout);
   final graph = GraphViewModel();
@@ -67,6 +75,24 @@ class _Rig {
     for (final ZsToast toast in tester.widgetList<ZsToast>(find.byType(ZsToast)))
       (toast.tone, toast.message.toPlainText()),
   ];
+
+  /// The text of each row in the notifications list, top to bottom.
+  List<String> get rows => <String>[for (final Text text in _rowTexts) text.textSpan!.toPlainText()];
+
+  Iterable<Text> get _rowTexts => tester.widgetList<Text>(find.byKey(const ValueKey<String>('notification-text')));
+
+  /// The style of the piece of the first row's text that holds [piece].
+  TextStyle? styleOf(String piece) {
+    TextStyle? found;
+    _rowTexts.first.textSpan!.visitChildren((span) {
+      if (span is TextSpan && (span.text ?? '').contains(piece)) {
+        found = span.style;
+        return false;
+      }
+      return true;
+    });
+    return found;
+  }
 
   ZsIconButton button(String id) =>
       tester.widget<ZsIconButton>(find.byWidgetPredicate((w) => w is ZsIconButton && w.identifier == id));
@@ -112,6 +138,18 @@ class _Rig {
     graph.dispose();
   }
 
+  /// The notifications list alone, as it shows once the project closed.
+  Future<void> showList() async {
+    await tester.pumpWidget(shellHost(_list()));
+    await settle();
+  }
+
+  Widget _list() => SizedBox(
+    width: 320,
+    height: 600,
+    child: NotificationsRailItem(AppLocalizationsEn(), toasts, now: ticks).panel,
+  );
+
   Future<void> _start() async {
     model = SyncModel(
       sync: sync,
@@ -127,7 +165,13 @@ class _Rig {
         Column(
           children: <Widget>[
             SyncIsland(onReload: () => unawaited(model.reload()), sync: model),
-            SizedBox(width: 720, height: 600, child: ShellToastView(toasts: toasts)),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SizedBox(width: 720, height: 600, child: ShellToastView(toasts: toasts)),
+                if (list) _list(),
+              ],
+            ),
           ],
         ),
       ),
@@ -137,7 +181,10 @@ class _Rig {
 
   Future<void> _dispose() async {
     await closeProject();
+    // The list shown after the close goes before its toasts.
+    await tester.pumpWidget(const SizedBox());
     toasts.dispose();
+    ticks.dispose();
     poll.dispose();
     sessionChanged.dispose();
     leaving.dispose();
@@ -270,19 +317,17 @@ void main() {
         expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.warn, text)]);
         expectToastLinesPainted(tester);
         expect(tester.widget<ZsToast>(find.byType(ZsToast)).tooltip, text);
-        expect((rig.toasts.current?.warned, rig.toasts.current?.kind), (true, ShellToastKind.syncReloadReadFailed));
+        // It names refs, so it is a result: a later Reload keeps it.
+        expect((rig.toasts.current?.warned, rig.toasts.current?.kind), (true, null));
         expect(rig.badge, 6);
 
-        // Both refuse: each on a line of its own; the second warning takes the first one's place.
+        // Both refuse: each on a line of its own; a warning without names has the kind that a later one replaces.
         rig.sync.changesErrors['origin'] = gitRefusal('fatal: no route to host\n');
         await rig.click('graph.reload');
         await tester.pump(const Duration(milliseconds: 400));
-        expect(rig.said, <(ZsToastTone, String)>[
-          (
-            ZsToastTone.warn,
-            'Could not check origin: fatal: no route to host\nCould not check upstream: $_denied',
-          ),
-        ]);
+        const both = 'Could not check origin: fatal: no route to host\nCould not check upstream: $_denied';
+        expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.warn, text), (ZsToastTone.warn, both)]);
+        expect((rig.toasts.current?.warned, rig.toasts.current?.kind), (true, ShellToastKind.syncReloadReadFailed));
         expect(rig.badge, 6);
       },
     );
@@ -957,6 +1002,173 @@ void main() {
     );
   });
 
+  group('the notifications list names the refs', () {
+    _islandTest(
+      "a Fetch: jj's line per changed bookmark and tag, in mono and in the result's order; the toast is as before",
+      list: true,
+      (tester, rig) async {
+        rig.sync.fetchAnswer = () => fetchResult(
+          updates: <GitRefUpdate>[
+            _update('feat', GitRefUpdateKind.created),
+            _update('main', GitRefUpdateKind.updated, tracked: true),
+            _update('old-topic', GitRefUpdateKind.deleted),
+          ],
+          tags: <GitRefUpdate>[_update('v1', GitRefUpdateKind.created)],
+        );
+        await rig.click('sync-fetch');
+        expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, 'Fetched from origin · 3 bookmarks changed')]);
+        expect(tester.widget<ZsToast>(find.byType(ZsToast)).maxLines, 1);
+        await rig.click('notification-fold-0');
+        expect(rig.rows.single.split('\n'), <String>[
+          'Fetched from origin · 3 bookmarks changed',
+          'bookmark: feat@origin      [new] untracked',
+          'bookmark: main@origin      [updated] tracked',
+          'bookmark: old-topic@origin [deleted] untracked',
+          'tag: v1@origin [new] untracked',
+        ]);
+        expect(rig.styleOf('bookmark: feat@origin')?.fontFamily, ZsType.monoFamily);
+      },
+    );
+
+    _islandTest(
+      "a Reload: jj's line per ref its check found, by remote, without the tracked part; a reason follows them",
+      list: true,
+      configure: (sync) => sync
+        ..fetchRemoteNames = <String>['origin', 'upstream', 'fork']
+        ..names = <String>['origin', 'upstream', 'fork'],
+      (tester, rig) async {
+        rig.sync
+          ..changes['origin'] = <RemoteRefChange>[
+            _change('b0'),
+            _change('gone', RemoteRefKind.bookmark, RemoteRefChangeKind.deleted),
+          ]
+          ..changes['upstream'] = <RemoteRefChange>[_change('v0', RemoteRefKind.tag, RemoteRefChangeKind.created)]
+          ..changesErrors['fork'] = gitRefusal('fatal: no route to host\n');
+        await rig.click('graph.reload');
+        const text = '2 bookmarks changed on origin · 1 tag changed on upstream';
+        const reason = 'Could not check fork: fatal: no route to host';
+        expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.warn, '$text · $reason')]);
+        expect(tester.widget<ZsToast>(find.byType(ZsToast)).tooltip, '$text · $reason');
+        await rig.click('notification-fold-0');
+        expect(rig.rows.single.split('\n'), <String>[
+          text,
+          'bookmark: b0@origin   [updated]',
+          'bookmark: gone@origin [deleted]',
+          'tag: v0@upstream [new]',
+          reason,
+        ]);
+      },
+    );
+
+    _islandTest(
+      'a later warned Reload keeps the row of an earlier one: each with its name, folded behind "Show more", the reason '
+      'after it',
+      list: true,
+      configure: (sync) => sync
+        ..fetchRemoteNames = <String>['origin', 'fork']
+        ..names = <String>['origin', 'fork'],
+      (tester, rig) async {
+        const reason = 'Could not check fork: fatal: no route to host';
+        rig.sync
+          ..changes['origin'] = <RemoteRefChange>[_change('first')]
+          ..changesErrors['fork'] = gitRefusal('fatal: no route to host\n');
+        await rig.click('graph.reload');
+        rig.sync.changes['origin'] = <RemoteRefChange>[_change('second')];
+        await rig.click('graph.reload');
+        expect(rig.rows, <String>[
+          '1 bookmark changed on origin\nbookmark: second@origin [updated]',
+          '1 bookmark changed on origin\nbookmark: first@origin [updated]',
+        ]);
+        expect(find.bySemanticsIdentifier('notification-fold-1'), findsOneWidget);
+        await rig.click('notification-fold-0');
+        expect(rig.rows.first, '1 bookmark changed on origin\nbookmark: second@origin [updated]\n$reason');
+      },
+    );
+
+    _islandTest('a Fetch and a Reload without names show their toast\'s text, with nothing to unfold', list: true, (
+      tester,
+      rig,
+    ) async {
+      // Short enough for two lines, so that no fold of today's comes in.
+      rig.sync.changesErrors['origin'] = gitRefusal('fatal\n');
+      await rig.click('graph.reload');
+      await rig.click('sync-fetch');
+      expect(rig.rows, <String>['Nothing changed.', 'Could not check origin: fatal']);
+      expect(find.bySemanticsIdentifier('notification-fold-0'), findsNothing);
+      expect(find.bySemanticsIdentifier('notification-fold-1'), findsNothing);
+    });
+
+    _islandTest('a Fetch that changed only tags names them', list: true, (tester, rig) async {
+      rig.sync.fetchAnswer = () => fetchResult(tags: <GitRefUpdate>[_update('v1', GitRefUpdateKind.created)]);
+      await rig.click('sync-fetch');
+      expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, 'Fetched from origin')]);
+      expect(rig.rows, <String>['Fetched from origin\ntag: v1@origin [new] untracked']);
+      expect(find.bySemanticsIdentifier('notification-fold-0'), findsNothing, reason: 'nothing more to show');
+    });
+
+    _islandTest('25 changed refs: 20 lines, then "… and 5 more"', list: true, (tester, rig) async {
+      String name(int i) => 'b${'$i'.padLeft(2, '0')}';
+      rig.sync.fetchAnswer = () => fetchResult(bookmarks: <String>[for (var i = 0; i < 25; i++) name(i)]);
+      await rig.click('sync-fetch');
+      await rig.click('notification-fold-0');
+      expect(rig.rows.single.split('\n'), <String>[
+        'Fetched from origin · 25 bookmarks changed',
+        for (var i = 0; i < 20; i++) 'bookmark: ${name(i)}@origin [updated] tracked',
+        '… and 5 more',
+      ]);
+    });
+
+    _islandTest(
+      "jj's warning follows the names; folded, the row shows the message and the first name, and VoiceOver reads all",
+      list: true,
+      (tester, rig) async {
+        rig.sync.fetchAnswer = () => fetchResult(
+          bookmarks: <String>['feat', 'main'],
+          warnings: const <ZanshinWarning>[
+            ZanshinWarning(code: ZanshinWarningCode.gitImportFailed, message: 'Failed to import some Git refs'),
+          ],
+        );
+        await rig.click('sync-fetch');
+        const message = 'Fetched from origin · 2 bookmarks changed';
+        expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.warn, '$message · Failed to import some Git refs')]);
+        const whole =
+            '$message\n'
+            'bookmark: feat@origin [updated] tracked\n'
+            'bookmark: main@origin [updated] tracked\n'
+            'Failed to import some Git refs';
+        expect(rig.rows, <String>['$message\nbookmark: feat@origin [updated] tracked']);
+        expect(spokenIn(tester, find.bySemanticsIdentifier('notification-0')).first, whole);
+        await rig.click('notification-fold-0');
+        expect(rig.rows, <String>[whole]);
+        expect(
+          rig.styleOf('Failed to import')?.color,
+          ZsColors.of(tester.element(find.byType(ShellToastView))).warn,
+        );
+      },
+    );
+
+    _islandTest('a later Fetch and Reload and a closed project keep the names of an earlier row', list: true, (
+      tester,
+      rig,
+    ) async {
+      rig.sync.fetchAnswer = () => fetchResult(bookmarks: <String>['main']);
+      await rig.click('sync-fetch');
+      rig.sync.fetchAnswer = () => fetchResult(bookmarks: <String>['feat']);
+      await rig.click('sync-fetch');
+      rig.sync.changes['origin'] = _changes(bookmarks: 1);
+      await rig.click('graph.reload');
+      final rows = <String>[
+        '1 bookmark changed on origin\nbookmark: b0@origin [updated]',
+        'Fetched from origin · 1 bookmark changed\nbookmark: feat@origin [updated] tracked',
+        'Fetched from origin · 1 bookmark changed\nbookmark: main@origin [updated] tracked',
+      ];
+      expect(rig.rows, rows);
+      await rig.closeProject();
+      await rig.showList();
+      expect(rig.rows, rows);
+    });
+  });
+
   _islandTest('a Reload after the project stayed open joins no check that leaving cancelled', poll: _five, (
     tester,
     rig,
@@ -1017,10 +1229,11 @@ void _islandTest(
   RemotePollSetting poll = _off,
   ValueSetter<FakeRemoteSync>? configure,
   ProjectRefresh? refresh,
+  bool list = false,
 }) => testWidgets(description, (tester) async {
   final SemanticsHandle semantics = tester.ensureSemantics();
   useShellWindow(tester);
-  final rig = _Rig._(tester, poll, refresh);
+  final rig = _Rig._(tester, poll, refresh, list: list);
   configure?.call(rig.sync);
   await rig._start();
   try {
@@ -1031,10 +1244,14 @@ void _islandTest(
   }
 });
 
-RemoteRefChange _change(String name, [RemoteRefKind kind = RemoteRefKind.bookmark]) => RemoteRefChange(
+RemoteRefChange _change(
+  String name, [
+  RemoteRefKind kind = RemoteRefKind.bookmark,
+  RemoteRefChangeKind change = RemoteRefChangeKind.moved,
+]) => RemoteRefChange(
   kind: kind,
   name: name,
-  change: RemoteRefChangeKind.moved,
+  change: change,
   oldCommitIds: const <String>['a'],
   newCommitId: 'b',
 );
@@ -1043,6 +1260,10 @@ List<RemoteRefChange> _changes({int bookmarks = 0, int tags = 0}) => <RemoteRefC
   for (var i = 0; i < bookmarks; i++) _change('b$i'),
   for (var i = 0; i < tags; i++) _change('v$i', RemoteRefKind.tag),
 ];
+
+/// A ref of origin's that a fetch changed.
+GitRefUpdate _update(String name, GitRefUpdateKind kind, {bool tracked = false}) =>
+    GitRefUpdate(name: name, remote: 'origin', kind: kind, tracked: tracked);
 
 void _twoRemotes(FakeRemoteSync sync) => sync
   ..fetchRemoteNames = <String>['origin', 'upstream']

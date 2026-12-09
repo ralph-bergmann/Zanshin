@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart' show AsyncValueGetter, listEquals;
 import 'package:flutter/widgets.dart';
@@ -90,6 +91,17 @@ class _RemoteCheck {
     for (final String remote in remotes)
       if (changes[remote] case final List<RemoteRefChange> found when found.isNotEmpty)
         (strings) => _remoteChangedText(strings, remote, found),
+  ];
+
+  /// jj's line per ref that changed, by remote as [changedTexts] names them, bookmarks before tags; without jj's
+  /// tracked part, which a check does not read.
+  List<String> get changedLines => <String>[
+    for (final String remote in remotes)
+      for (final RemoteRefKind kind in RemoteRefKind.values)
+        ..._refLines(_kindWord(kind), <(String, String)>[
+          for (final RemoteRefChange change in changes[remote] ?? const <RemoteRefChange>[])
+            if (change.kind == kind) _checkedRef(change, remote),
+        ]),
   ];
 
   /// Why remotes could not be checked, each on a line of its own since git's text has several; null when none failed.
@@ -723,20 +735,32 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       ?reads.text,
       ...check.changedTexts,
       if (stopped) (strings) => strings.syncReloadStopped,
-      ?failed,
     ];
-    if (parts.isEmpty && reads.unchanged && check.answered) {
+    if (parts.isEmpty && failed == null && reads.unchanged && check.answered) {
       parts.add((strings) => strings.syncReloadUpToDate);
     }
-    _showReload(parts, warned: reads.failed || failed != null, cutShort: check.cutShort);
+    _showReload(
+      parts,
+      reasons: failed,
+      names: check.changedLines,
+      warned: reads.failed || failed != null,
+      cutShort: check.cutShort,
+    );
   }
 
-  /// Shows Reload's message of [parts], if any; [cutShort] when leaving may have stopped it.
-  void _showReload(List<LocalizedText> parts, {required bool warned, bool cutShort = false}) {
-    if (parts.isEmpty) {
+  /// Shows Reload's message of [parts] and then the [reasons] why remotes could not be checked, if any; the list names
+  /// the changed refs' [names] between the two. [cutShort] when leaving may have stopped it.
+  void _showReload(
+    List<LocalizedText> parts, {
+    required bool warned,
+    LocalizedText? reasons,
+    List<String> names = const <String>[],
+    bool cutShort = false,
+  }) {
+    if (parts.isEmpty && reasons == null) {
       return;
     }
-    final ShellToastEntry entry = _reloadedEntry(parts, warned: warned);
+    final ShellToastEntry entry = _reloadedEntry(parts, reasons: reasons, names: names, warned: warned);
     if (cutShort) {
       unawaited(_cancelled(entry));
     } else {
@@ -829,15 +853,32 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _notify();
   }
 
-  /// Reload's message of [parts]; [warned] when a read or the check of a remote failed.
-  ShellToastEntry _reloadedEntry(List<LocalizedText> parts, {required bool warned}) {
+  /// Reload's message of [parts], then the [reasons] why remotes could not be checked; [warned] when a read or the check
+  /// of a remote failed. The list names the refs' [names] between the two.
+  ShellToastEntry _reloadedEntry(
+    List<LocalizedText> parts, {
+    required LocalizedText? reasons,
+    required List<String> names,
+    required bool warned,
+  }) {
     final ZsToastTone tone = warned ? ZsToastTone.warn : ZsToastTone.success;
+    String said(BuildContext context, List<LocalizedText> texts) =>
+        texts.map((part) => part(context.l10n)).join(' · '); // l10n-ignore: separator
     return ShellToastEntry(
       tone: tone,
       warned: warned,
-      kind: warned ? ShellToastKind.syncReloadReadFailed : null,
+      // A Reload that names refs is a result, as a fetch is: a later one keeps its row.
+      kind: warned && names.isEmpty ? ShellToastKind.syncReloadReadFailed : null,
+      listText: names.isEmpty
+          ? null
+          : (context) => (
+              message: TextSpan(text: said(context, parts)),
+              names: names,
+              // git's lines, in mono as the toast's tooltip shows them.
+              after: reasons == null ? null : TextSpan(text: reasons(context.l10n), style: ZsType.id),
+            ),
       build: (context, dismiss) {
-        final String text = parts.map((part) => part(context.l10n)).join(' · '); // l10n-ignore: separator
+        final String text = said(context, <LocalizedText>[...parts, ?reasons]);
         return ZsToast(
           tone: tone,
           message: TextSpan(text: text),
@@ -865,21 +906,29 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   ShellToastEntry _fetchedEntry(GitFetchResult result) {
     final bool warned = result.warnings.isNotEmpty;
+    final List<GitRefUpdate> changedBookmarks = result.changedBookmarks;
+    final names = <String>[
+      ..._refLines(_kindWord(RemoteRefKind.bookmark), changedBookmarks.map(_fetchedRef).toList()),
+      ..._refLines(_kindWord(RemoteRefKind.tag), result.changedTags.map(_fetchedRef).toList()),
+    ];
+    final bool nothing = names.isEmpty && result.mutation.abandonedChangeIds.isEmpty && result.numRewritten == 0;
+    InlineSpan said(BuildContext context) => TextSpan(
+      text: nothing
+          ? 'Nothing changed.' // l10n-ignore: jj's text
+          : context.l10n.toastFetched(changedBookmarks.length, result.remotes.join(', ')),
+    );
     return ShellToastEntry(
       tone: warned ? ZsToastTone.warn : ZsToastTone.success,
       warned: warned,
+      listText: names.isEmpty
+          ? null
+          : (context) => (
+              message: said(context),
+              names: names,
+              after: warned ? toastWithWarnings(ZsColors.of(context), null, result.warnings, warn: true) : null,
+            ),
       build: (context, dismiss) {
-        final List<GitRefUpdate> changedBookmarks = result.changedBookmarks;
-        final bool nothing =
-            changedBookmarks.isEmpty &&
-            result.changedTags.isEmpty &&
-            result.mutation.abandonedChangeIds.isEmpty &&
-            result.numRewritten == 0;
-        final InlineSpan text = TextSpan(
-          text: nothing
-              ? 'Nothing changed.' // l10n-ignore: jj's text
-              : context.l10n.toastFetched(changedBookmarks.length, result.remotes.join(', ')),
-        );
+        final InlineSpan text = said(context);
         final (:int maxLines, :InlineSpan? lead) = toastLines(text, result.warnings);
         return ZsToast(
           tone: warned ? ZsToastTone.warn : ZsToastTone.success,
@@ -1104,6 +1153,42 @@ enum MissingRemote {
   /// jj refused to read the remotes.
   unreadable,
 }
+
+/// jj's line per ref of [kind] (`print_imported_changes` and `RefStatus::output`, cli/src/git_util.rs @ v0.48.0):
+/// `<kind>: <symbol> <status>`, each symbol padded to the widest of [refs].
+List<String> _refLines(String kind, List<(String symbol, String status)> refs) {
+  // shortcut: pads by String.length where jj pads by display width; fine for ASCII names, count display width once
+  // names with wide characters matter.
+  final int width = refs.fold(0, (widest, ref) => max(widest, ref.$1.length));
+  return <String>[for (final (String symbol, String status) in refs) '$kind: ${symbol.padRight(width)} $status'];
+}
+
+/// [ref]'s symbol and status in jj's line of a fetch: `[new] untracked`.
+(String, String) _fetchedRef(GitRefUpdate ref) => (
+  remoteBookmarkSymbol(ref.name, ref.remote),
+  // l10n-ignore: jj's text
+  '[${switch (ref.kind) {
+    GitRefUpdateKind.created => 'new',
+    GitRefUpdateKind.updated => 'updated',
+    GitRefUpdateKind.deleted => 'deleted',
+  }}] ${ref.tracked ? 'tracked' : 'untracked'}',
+);
+
+/// jj's word for a ref of [kind].
+String _kindWord(RemoteRefKind kind) => switch (kind) {
+  RemoteRefKind.bookmark => 'bookmark', // l10n-ignore: jj's text
+  RemoteRefKind.tag => 'tag', // l10n-ignore: jj's text
+};
+
+/// [change]'s symbol on [remote] and status in jj's line of a check: `[updated]`.
+(String, String) _checkedRef(RemoteRefChange change, String remote) => (
+  remoteBookmarkSymbol(change.name, remote),
+  switch (change.change) {
+    RemoteRefChangeKind.created => '[new]', // l10n-ignore: jj's text
+    RemoteRefChangeKind.moved => '[updated]', // l10n-ignore: jj's text
+    RemoteRefChangeKind.deleted => '[deleted]', // l10n-ignore: jj's text
+  },
+);
 
 /// What [changes] on [remote] say in Reload's message; there is at least one.
 String _remoteChangedText(AppLocalizations strings, String remote, List<RemoteRefChange> changes) {

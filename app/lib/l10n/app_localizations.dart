@@ -736,6 +736,12 @@ abstract class AppLocalizations {
   /// **'+{count} more'**
   String notificationsMore(int count);
 
+  /// Notifications list, unfolded row of a Fetch or a Reload: after the first 20 lines that name a changed bookmark or tag, how many it leaves out.
+  ///
+  /// In en, this message translates to:
+  /// **'… and {count} more'**
+  String notificationsMoreNames(int count);
+
   /// Notifications list without a message.
   ///
   /// In en, this message translates to:

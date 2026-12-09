@@ -7,7 +7,7 @@ import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/l10n/strings.dart';
-import 'package:zanshin_core/zanshin_core.dart' show ZanshinWarning;
+import 'package:zanshin_core/zanshin_core.dart' show ZanshinWarning, ZanshinWarningCode;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../catalogue_view_model.dart';
@@ -47,6 +47,8 @@ enum _State {
   ),
   folded('Folded', <_Sample>[_Sample.conflicts], list: true),
   repeated('Repeated', <_Sample>[_Sample.patternBroken, _Sample.patternBroken, _Sample.patternBroken], list: true),
+  names('With names', <_Sample>[_Sample.squashed, _Sample.fetchedNames], list: true),
+  manyNames('Many names', <_Sample>[_Sample.manyNames], list: true),
   empty('Empty', <_Sample>[], list: true);
 
   const _State(this.label, this.samples, {this.list = false});
@@ -72,19 +74,49 @@ enum _Sample {
   fetchFailed,
 
   /// A failed fetch whose message holds a diagram of jj's, wider than the list.
-  patternBroken;
+  patternBroken,
+
+  /// A fetch that changed two bookmarks and a tag, with jj's warning: the list names them.
+  fetchedNames,
+
+  /// A fetch that changed 25 bookmarks: the list names 20.
+  manyNames;
+
+  static const _fetched = 'Fetched from origin · 2 bookmarks changed';
+  static const _importFailed = <ZanshinWarning>[
+    ZanshinWarning(code: ZanshinWarningCode.gitImportFailed, message: 'Failed to import some Git refs'),
+  ];
 
   ShellToastEntry get entry => ShellToastEntry(
     tone: _tone,
-    warned: this == _Sample.conflicts,
+    warned: this == _Sample.conflicts || this == _Sample.fetchedNames,
     kind: _tone == ZsToastTone.error ? ShellToastKind.syncFetchFailed : null,
     build: _toast,
+    listText: _listText,
   );
 
   ZsToastTone get _tone => switch (this) {
-    _Sample.squashed || _Sample.pushed => ZsToastTone.success,
-    _Sample.refused || _Sample.conflicts => ZsToastTone.warn,
+    _Sample.squashed || _Sample.pushed || _Sample.manyNames => ZsToastTone.success,
+    _Sample.refused || _Sample.conflicts || _Sample.fetchedNames => ZsToastTone.warn,
     _Sample.fetchFailed || _Sample.patternBroken => ZsToastTone.error,
+  };
+
+  ShellListTextBuilder? get _listText => switch (this) {
+    _Sample.fetchedNames => (context) => (
+      message: const TextSpan(text: _fetched),
+      names: const <String>[
+        'bookmark: feat/onboarding@origin [new] untracked',
+        'bookmark: main@origin            [updated] tracked',
+        'tag: v1.4.0@origin [new] untracked',
+      ],
+      after: toastWithWarnings(ZsColors.of(context), null, _importFailed, warn: true),
+    ),
+    _Sample.manyNames => (context) => (
+      message: const TextSpan(text: 'Fetched from origin · 25 bookmarks changed'),
+      names: <String>[for (var i = 0; i < 25; i++) 'bookmark: topic-${'$i'.padLeft(2, '0')}@origin [new] untracked'],
+      after: null,
+    ),
+    _ => null,
   };
 
   // WHY: a ShellToastEntry builds a ZsToast, which the list reads as data.
@@ -142,6 +174,8 @@ enum _Sample {
         ),
       ],
     ),
+    _Sample.fetchedNames => toastWithWarnings(colors, const TextSpan(text: _fetched), _importFailed),
+    _Sample.manyNames => const TextSpan(text: 'Fetched from origin · 25 bookmarks changed'),
     _Sample.fetchFailed => const TextSpan(text: 'Fetch failed — could not resolve host: github.com'),
     _Sample.patternBroken => const TextSpan(
       text:

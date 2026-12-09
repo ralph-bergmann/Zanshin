@@ -79,6 +79,30 @@ void main() {
       await rig.toastsGone(tester);
     });
 
+    testWidgets('a row with names is the list\'s: the message and the first name, and "Show more" opens the rest', (
+      tester,
+    ) async {
+      const message = 'Fetched from origin · 2 bookmarks changed';
+      final Finder callout = find.byType(RailPreview);
+      final _Rig rig = await _pump(tester);
+      rig.report(
+        message,
+        listText: (context) => (
+          message: const TextSpan(text: message),
+          names: const <String>['bookmark: feat@origin [new] untracked', 'bookmark: main@origin [updated] tracked'],
+          after: null,
+        ),
+      );
+      await rig.toastsGone(tester);
+      await rig.hoverBell(tester);
+      expect(_texts(tester, of: callout), <String>['$message\nbookmark: feat@origin [new] untracked']);
+      await tester.tap(find.descendant(of: callout, matching: find.text('Show more')));
+      await tester.pumpAndSettle();
+      expect(_texts(tester, of: callout), <String>[
+        '$message\nbookmark: feat@origin [new] untracked\nbookmark: main@origin [updated] tracked',
+      ]);
+    });
+
     testWidgets('a message of many lines unfolds inside the window and scrolls there', (tester) async {
       final _Rig rig = await _pump(tester);
       rig.report(<String>[for (var i = 0; i < 90; i++) 'Line $i'].join('\n'));
@@ -750,6 +774,7 @@ class _Rig {
     String? tooltip,
     bool tooltipMono = false,
     InlineSpan? span,
+    ShellListTextBuilder? listText,
     ShellToasts? on,
   }) => (on ?? toasts).show(
     ShellToastEntry(
@@ -757,6 +782,7 @@ class _Rig {
       warned: warned,
       kind: kind,
       listenable: undoWhile,
+      listText: listText,
       build: (context, dismiss) => ZsToast(
         tone: tone,
         message: span ?? TextSpan(text: text),

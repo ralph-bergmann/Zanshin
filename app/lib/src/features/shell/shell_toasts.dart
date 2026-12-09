@@ -241,9 +241,11 @@ class ShellMessage {
 /// What a message reports: a newer one of the same kind replaces it, in its toast's place and in the list
 /// ([ShellToastEntry.kind]).
 ///
-/// Results carrying jj's warnings (fetched, pushed) have no kind, so a later one never removes an earlier one's.
+/// Results carrying jj's warnings (fetched, pushed, a Reload that names changed refs) have no kind, so a later one never
+/// removes an earlier one's.
 enum ShellToastKind {
-  /// Reload could not read the project or its remotes, or could not check a remote for changes.
+  /// Reload could not read the project or its remotes, or could not check a remote for changes, and names no changed
+  /// ref.
   syncReloadReadFailed,
 
   /// A fetch failed.
@@ -265,13 +267,28 @@ enum ShellToastKind {
 /// Builds a toast; [dismiss] closes it.
 typedef ShellToastBuilder = ZsToast Function(BuildContext context, VoidCallback dismiss);
 
+/// What the list shows of a message that names refs, in place of its toast's text: the `message`, one line per name in
+/// mono, then what comes `after` the names, such as jj's warnings; null for nothing after them.
+typedef ShellListText = ({InlineSpan message, List<String> names, InlineSpan? after});
+
+/// Builds a message's [ShellListText].
+typedef ShellListTextBuilder = ShellListText Function(BuildContext context);
+
 /// One message a source reports through [ShellToasts.show]: its [tone] and how to [build] its [ZsToast] — rebuilt at
 /// each build and whenever [listenable] notifies while it stands, so ids and the Undo button follow their model without
-/// showing it again. `dismiss` hides this entry. The list's row reads the same [ZsToast].
+/// showing it again. `dismiss` hides this entry. The list's row reads the same [ZsToast], and its text from [listText] when
+/// that is set.
 @immutable
 class ShellToastEntry {
   /// An entry of [tone].
-  const ShellToastEntry({required this.tone, required this.build, this.listenable, this.warned = false, this.kind});
+  const ShellToastEntry({
+    required this.tone,
+    required this.build,
+    this.listenable,
+    this.warned = false,
+    this.kind,
+    this.listText,
+  });
 
   /// Success, warn (refused, or done with a warning) or error.
   final ZsToastTone tone;
@@ -288,6 +305,11 @@ class ShellToastEntry {
 
   /// What the toast follows.
   final Listenable? listenable;
+
+  /// The list's text, where it has more to say than the toast: the refs a Fetch or a Reload found changed. Its names
+  /// are fixed when the entry is made, so a later result or a closed project leaves them as they were. Null: the list
+  /// shows the toast's text.
+  final ShellListTextBuilder? listText;
 
   /// Whether the bell's badge counts the message while it is unseen: a jj warning or a failure.
   bool get counts => warned || tone == ZsToastTone.error;
@@ -917,14 +939,15 @@ String toastListText(AppLocalizations strings, List<String> items) {
 }
 
 /// [text] followed by one " · " clause per warning text, verbatim in `--warn`; only the messages, joined " · ", without
-/// [text]. A message of several lines is in mono, so the columns of a conflict list and a caret diagram line up.
+/// [text], in `--warn` only when [warn] (the list's row, where they follow the names). A message of several lines is in
+/// mono, so the columns of a conflict list and a caret diagram line up.
 ///
 /// [warnings] holds a text as often as the CLI prints it; here the repeats would only crowd out the others.
-InlineSpan toastWithWarnings(ZsColors colors, InlineSpan? text, List<ZanshinWarning> warnings) {
+InlineSpan toastWithWarnings(ZsColors colors, InlineSpan? text, List<ZanshinWarning> warnings, {bool warn = false}) {
   if (text != null && warnings.isEmpty) {
     return text;
   }
-  final Color? color = text == null ? null : colors.warn;
+  final Color? color = text == null && !warn ? null : colors.warn;
   final messages = <String>{for (final ZanshinWarning warning in warnings) warning.message};
   return TextSpan(
     children: <InlineSpan>[

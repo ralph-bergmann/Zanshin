@@ -1,6 +1,6 @@
 import * as React from "react";
 
-/** The bell's list: every message a toast showed, newest first, kept until Zanshin quits. The body of the pinned panel, and with `limit` of the bell's hover callout. States: filled · new (semibold) · folded (more than two lines) / unfolded · repeated ("3×", for VoiceOver "Happened 3 times") · row hover --fl-hover · empty. */
+/** The bell's list: every message a toast showed, newest first, kept until Zanshin quits. The body of the pinned panel, and with `limit` of the bell's hover callout. States: filled · new (semibold) · folded (more than two lines; with names, the text and the first name) / unfolded · repeated ("3×", for VoiceOver "Happened 3 times") · row hover --fl-hover · empty. */
 export interface NotificationsProps {
   /** newest first */
   messages?: NotificationMessage[];
@@ -15,6 +15,10 @@ export interface NotificationMessage {
   tone?: "success" | "warn" | "error";
   /** the toast's text, line breaks kept; the drawn lines of a jj diagram in a `.zs-notif-dia` span, which scrolls sideways once unfolded */
   text: React.ReactNode;
+  /** the refs a Fetch or a Reload changed, as jj prints them, one line each, in mono below the text: `bookmark: main@origin [updated] tracked` (Reload's lines end after the bracket). Folded: the text and the first name; unfolded: at most 20, then "… and n more" */
+  names?: string[];
+  /** what follows the names once unfolded: jj's warnings in --warn, the reasons why a remote could not be checked; shows only with `names` */
+  after?: React.ReactNode;
   /** "just now", "12 min ago"; a repeated message's is the last time */
   when: string;
   /** how often the same failure came; shown from 2 */

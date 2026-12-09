@@ -392,9 +392,11 @@ class FakeRemoteSync implements RemoteSync {
 ZanshinFfiException gitRefusal(String stderr) =>
     ZanshinFfiException('jj.network_error', 'External git program failed:\n$stderr');
 
-/// A fetch result changing [bookmarks] on [remotes].
+/// A fetch result changing [bookmarks] on [remotes] (updated and tracked), then the bookmark [updates], and the [tags].
 GitFetchResult fetchResult({
   List<String> bookmarks = const <String>[],
+  List<GitRefUpdate> updates = const <GitRefUpdate>[],
+  List<GitRefUpdate> tags = const <GitRefUpdate>[],
   List<String> remotes = const <String>['origin'],
   List<ZanshinWarning> warnings = const <ZanshinWarning>[],
 }) => GitFetchResult(
@@ -413,8 +415,9 @@ GitFetchResult fetchResult({
   changedBookmarks: <GitRefUpdate>[
     for (final String name in bookmarks)
       GitRefUpdate(name: name, remote: remotes.first, kind: GitRefUpdateKind.updated, tracked: true),
+    ...updates,
   ],
-  changedTags: const <GitRefUpdate>[],
+  changedTags: tags,
   numRewritten: 0,
 );
 

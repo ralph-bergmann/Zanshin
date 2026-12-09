@@ -84,6 +84,10 @@
 .zs-notif-t code{font:600 var(--fs-md) var(--font-mono)}
 /* jj's diagram: unfolded, its lines stay whole and scroll sideways, so the marker stays under the part it marks */
 .zs-notif-t:not(.is-folded) .zs-notif-dia{display:block;white-space:pre;overflow-x:auto;scrollbar-width:none;font-family:var(--font-mono)}
+/* the refs a Fetch or a Reload changed, one of jj's lines each; then "… and n more" and the warnings or reasons */
+.zs-notif-names{display:block;font:var(--type-id)}
+.zs-notif-after{display:block}
+.zs-notif-warn{color:var(--warn)}
 /* the last button reaches 6 into the row's padding: its label ends where the text does */
 .zs-notif-f{display:flex;align-items:center;min-height:var(--control-xs);margin:2px -6px 0 0;font-size:var(--fs-id);color:var(--text-dim)}
 .zs-notif-f>span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

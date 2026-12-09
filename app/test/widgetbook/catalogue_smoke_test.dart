@@ -124,6 +124,8 @@ void main() {
           'notifications/list/filled',
           'notifications/list/folded',
           'notifications/list/repeated',
+          'notifications/list/with-names',
+          'notifications/list/many-names',
           'notifications/list/empty',
         ]),
       );
