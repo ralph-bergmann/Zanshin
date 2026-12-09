@@ -26,8 +26,8 @@ import '../graph/fake_graph_source.dart';
 
 /// The "Sync" folder: the top bar's sync island in its states, the warning of a Reload that one remote refused, and the
 /// Push sheet (DS components/push/PushDialog) over demo dry-run plans — the preselection with a skipped ref and a tag,
-/// two remotes, the change row with its inline Allow, a push that failed in part, and a plan refused with jj's hints or
-/// with a diagram of jj's.
+/// two remotes, the change row with its inline Allow, a push that failed in part, a plan refused with jj's hints or
+/// with a diagram of jj's, a push that runs (Stop), and one the user stopped with its note.
 final syncFolder = WidgetbookFolder(
   name: 'Sync',
   children: <WidgetbookNode>[
@@ -75,7 +75,9 @@ enum _Sheet {
   refused('Refused with hints'),
   diagram('Refused with a diagram'),
   signSkips('Sign-on-push skips immutable'),
-  untracked('Untracked on the remote');
+  untracked('Untracked on the remote'),
+  pushing('Pushing'),
+  stopped('Stopped');
 
   const _Sheet(this.label);
 
@@ -270,9 +272,16 @@ class _DemoSync implements RemoteSync {
     this.refusal,
     this.signSkips = false,
     this.untracked = false,
+    this.stops = false,
   });
 
   final List<String> names;
+
+  /// A real push runs until it is stopped.
+  final bool stops;
+
+  /// Completes once a real push that [stops] started.
+  final pushStarted = Completer<void>();
 
   /// No remote answers, as behind a login dialog, until the check is stopped.
   final bool waits;
@@ -317,7 +326,7 @@ class _DemoSync implements RemoteSync {
   );
 
   @override
-  NetworkOperation<GitFetchResult> fetch() => _untilStopped();
+  NetworkOperation<GitFetchResult> fetch({List<String>? remotes}) => _untilStopped();
 
   /// `upstream` refuses the login.
   @override
@@ -371,6 +380,9 @@ class _DemoSync implements RemoteSync {
     }
     if (done && !request.dryRun) {
       return _now(_pushedWithRejection());
+    }
+    if (stops && !request.dryRun) {
+      return _untilStoppedPush(_plan(request, remotes));
     }
     if (request.changes.isNotEmpty || request.named.isNotEmpty) {
       return _now(_namedPlan(request, remotes));
@@ -426,6 +438,45 @@ class _DemoSync implements RemoteSync {
         if (!call.isCompleted) {
           call.completeError(const ZanshinFfiException('jj.cancelled', 'Cancelled')); // l10n-ignore: jj's text
         }
+      },
+    );
+  }
+
+  /// A push that runs until it is cancelled, then answers [plan] as the bridge does: the first remote finished, git
+  /// killed for the second, nothing recorded.
+  NetworkOperation<GitPushResult> _untilStoppedPush(GitPushResult plan) {
+    final call = Completer<GitPushResult>();
+    if (!pushStarted.isCompleted) {
+      pushStarted.complete();
+    }
+    return NetworkOperation<GitPushResult>(
+      result: call.future,
+      progress: const Stream<ProgressEvent>.empty(),
+      cancel: () async {
+        if (call.isCompleted) {
+          return;
+        }
+        call.complete(
+          GitPushResult(
+            remotes: <PushRemote>[
+              for (final (int i, PushRemote remote) in plan.remotes.indexed)
+                PushRemote(
+                  name: remote.name,
+                  refs: remote.refs,
+                  alreadyMatches: remote.alreadyMatches,
+                  finished: i == 0,
+                  error: i == 1 ? 'External git program failed' : null, // l10n-ignore: jj's text
+                ),
+            ],
+            createdBookmarks: const <PushCreatedBookmark>[],
+            hints: const <String>[],
+            nothingChanged: false,
+            dryRun: false,
+            recorded: false,
+            newOpId: 'op2',
+            failure: const PushFailure(kind: PushFailureKind.cancelled, message: 'Cancelled'), // l10n-ignore: jj's text
+          ),
+        );
       },
     );
   }
@@ -577,7 +628,8 @@ class _OpenedToasts extends StatelessWidget {
 }
 
 /// The island in its states: idle, with the poll's badge, a Reload that waits for the remotes (a click stops it),
-/// fetching (a click stops it), without a remote, without a default remote, with remotes jj refuses to read, stale.
+/// fetching (a click stops it), pushing without the Push window (a click stops it), without a remote, without a default
+/// remote, with remotes jj refuses to read, stale.
 class _IslandStates extends StatelessWidget {
   const _IslandStates({required this.viewModelFactory});
 
@@ -596,6 +648,7 @@ class _IslandStates extends StatelessWidget {
             model.badge,
             model.waiting,
             model.fetching,
+            model.pushing,
             model.none,
             model.noDefault,
             model.unreadable,
@@ -642,6 +695,7 @@ class _IslandStatesModel extends ChangeNotifier {
   late final SyncModel waiting = _model(waits: true);
   late final SyncModel refused = _model(names: const <String>['origin', 'upstream']);
   late final SyncModel fetching = _model();
+  late final SyncModel pushing = _model(stops: true);
   late final SyncModel none = _model(names: const <String>[]);
   late final SyncModel noDefault = _model(names: const <String>['fork', 'mirror']);
   late final SyncModel unreadable = _model(unreadable: true);
@@ -651,6 +705,14 @@ class _IslandStatesModel extends ChangeNotifier {
     // After the remotes are read.
     unawaited(fetching.reloadRemotes().then((_) => fetching.fetch()));
     unawaited(waiting.reload());
+    // The delete sheet's "now": a bookmark deleted on the remote.
+    unawaited(
+      pushing.reloadRemotes().then(
+        (_) => pushing.pushNow(
+          const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['old']),
+        ),
+      ),
+    );
   }
 
   @override
@@ -670,13 +732,14 @@ class _IslandStatesModel extends ChangeNotifier {
     bool stale = false,
     bool unreadable = false,
     bool waits = false,
+    bool stops = false,
     List<String> names = const <String>['origin'],
     RemotePollSetting poll = RemotePollSetting.off,
   }) {
     final graph = GraphViewModel()..init(FakeGraphSource((_) => _emptyLayout(), staleCause: stale ? 'stale' : null));
     _graphs.add(graph);
     final model = SyncModel(
-      sync: _DemoSync(names: names, unreadable: unreadable, waits: waits),
+      sync: _DemoSync(names: names, unreadable: unreadable, waits: waits, stops: stops),
       graph: graph,
       toasts: toasts,
       pollSetting: () => poll,
@@ -725,10 +788,15 @@ class _SheetHost extends StatelessWidget {
 
 /// The sheet's model for one [_Sheet] state, played to that state once it loaded.
 class _SheetModel extends ChangeNotifier {
-  _SheetModel(this.sheet)
-    : pushSheet = PushSheetModel(
-        sync: _DemoSync(
-          names: sheet == _Sheet.remotes ? const <String>['origin', 'upstream'] : const <String>['origin'],
+  _SheetModel(_Sheet sheet)
+    : this._(
+        sheet,
+        _DemoSync(
+          names: switch (sheet) {
+            _Sheet.remotes || _Sheet.pushing || _Sheet.stopped => const <String>['origin', 'upstream'],
+            _ => const <String>['origin'],
+          },
+          stops: sheet == _Sheet.pushing || sheet == _Sheet.stopped,
           done: sheet == _Sheet.done,
           gitSwitcher: sheet == _Sheet.gitSwitcher,
           refusal: switch (sheet) {
@@ -739,12 +807,18 @@ class _SheetModel extends ChangeNotifier {
           signSkips: sheet == _Sheet.signSkips,
           untracked: sheet == _Sheet.untracked,
         ),
+      );
+
+  _SheetModel._(this.sheet, this._sync)
+    : pushSheet = PushSheetModel(
+        sync: _sync,
         change: (shown: const ZsChangeId('@'), rev: '@'),
         onPushed: (_) {},
-        fetch: () async {},
+        fetch: ({remotes}) async {},
       );
 
   final _Sheet sheet;
+  final _DemoSync _sync;
   final PushSheetModel pushSheet;
 
   void start() => unawaited(_play());
@@ -770,19 +844,33 @@ class _SheetModel extends ChangeNotifier {
           ..setAllow(PushAllow.emptyDescription, true)
           ..setChange(true);
       case _Sheet.done:
-        // Once the command's dry run passed.
-        final ready = Completer<void>();
-        void check() {
-          if (pushSheet.canPush && !ready.isCompleted) {
-            ready.complete();
-          }
-        }
-
-        pushSheet.addListener(check);
-        check();
-        await ready.future;
-        pushSheet.removeListener(check);
+        await _checked();
         await pushSheet.push();
+      case _Sheet.pushing || _Sheet.stopped:
+        pushSheet.toggleRemote('upstream');
+        await _checked();
+        final Future<void> push = pushSheet.push();
+        if (sheet == _Sheet.stopped) {
+          // Once git runs: the note then names both remotes.
+          await _sync.pushStarted.future;
+          pushSheet.cancel();
+        }
+        await push;
     }
+  }
+
+  /// Completes once the command's dry run passed.
+  Future<void> _checked() async {
+    final ready = Completer<void>();
+    void check() {
+      if (pushSheet.canPush && !ready.isCompleted) {
+        ready.complete();
+      }
+    }
+
+    pushSheet.addListener(check);
+    check();
+    await ready.future;
+    pushSheet.removeListener(check);
   }
 }

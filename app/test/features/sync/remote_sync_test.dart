@@ -167,7 +167,7 @@ void main() {
   test('a git.push written while the Push window is open: Push goes only to the remote the window shows', () async {
     final (String path, RepoHandle handle, RemoteSync sync) = await repo(remotes: <String>['mirror', 'origin']);
     final results = <GitPushResult>[];
-    final model = PushSheetModel(sync: sync, onPushed: results.add, fetch: () async {});
+    final model = PushSheetModel(sync: sync, onPushed: results.add, fetch: ({remotes}) async {});
     addTearDown(model.dispose);
     Future<void> checked() async {
       while (!model.canPush) {
@@ -196,9 +196,64 @@ void main() {
     expect(await pushedTo(), <String>['mirror']);
   });
 
+  test('Stop while git runs for the second remote: the sheet is ready and names both; jj recorded nothing', () async {
+    final (String path, _, RemoteSync sync) = await repo(remotes: <String>['r1', 'r2']);
+    await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.push', '["r1", "r2"]', workspaceRoot: path);
+    final model = PushSheetModel(
+      sync: sync,
+      onPushed: (_) => fail('a stopped push reports nothing'),
+      fetch: ({
+        remotes,
+      }) async {},
+    );
+    addTearDown(model.dispose);
+    await model.load();
+    model.setMode(PushMode.all);
+    while (!model.canPush) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(<String>[...model.chosen, model.command], <String>['r1', 'r2', 'jj git push --all']);
+
+    // git for r2 waits, so r1 is done and r2 has nothing when Stop comes.
+    final marker = File('${temp.path}/git-r2');
+    final String realGit = (Process.runSync('/bin/sh', <String>['-c', 'command -v git']).stdout as String).trim();
+    final wrapper = File('${temp.path}/slow-git')
+      ..writeAsStringSync(
+        "#!/bin/sh\nfor a in \"\$@\"; do [ \"\$a\" = r2 ] && { touch '${marker.path}'; sleep 30; }; done\n"
+        "exec '$realGit' \"\$@\"\n",
+      );
+    Process.runSync('chmod', <String>['755', wrapper.path]);
+    await worker.configSet(
+      const ConfigScopeTarget(ConfigScope.repo),
+      'git.executable-path',
+      wrapper.path,
+      workspaceRoot: path,
+    );
+    List<String> opHeads() => <String>[
+      for (final FileSystemEntity head in Directory('$path/.jj/repo/op_heads/heads').listSync()) head.path,
+    ];
+    final List<String> before = opHeads();
+
+    final Future<void> push = model.push();
+    final DateTime deadline = DateTime.now().add(const Duration(seconds: 20));
+    while (!marker.existsSync()) {
+      if (DateTime.now().isAfter(deadline)) {
+        fail('git never ran for r2');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    model.cancel();
+    await push;
+    expect(model.phase, PushSheetPhase.ready);
+    expect(model.stopped, <String>['r1', 'r2']);
+    expect(opHeads(), before, reason: 'jj recorded none of it');
+    // r1's bare repository (every remote's here) took main.
+    await git('${File(path).parent.path}/origin.git', <String>['rev-parse', '--verify', 'refs/heads/main']);
+  });
+
   test('a reload that a git.push of a wrong type refuses still plans for the remote just chosen', () async {
     final (String path, _, RemoteSync sync) = await repo(remotes: <String>['mirror', 'origin']);
-    final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: () async {});
+    final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: ({remotes}) async {});
     addTearDown(model.dispose);
     await model.load();
     await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.push', '1', workspaceRoot: path);

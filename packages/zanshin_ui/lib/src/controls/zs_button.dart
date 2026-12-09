@@ -38,7 +38,8 @@ part 'zs_split_button.dart';
 ///
 /// [iconOnly] makes it square with [label] as its name and tooltip. [busy] puts a spinner in the icon slot while the
 /// label and width hold, ignores presses and shows the `progress` cursor. A Tab stop; Space / ↩ press it, the press
-/// showing while held. VoiceOver: a button with [label]; busy reads "busy"; disabled with a reason reads the reason.
+/// showing while held. VoiceOver: a button with [semanticLabel], else [label]; busy reads "busy"; disabled with a reason
+/// reads the reason.
 class ZsButton extends StatelessWidget implements ZsControl {
   /// A button labelled [label].
   const ZsButton({
@@ -51,6 +52,7 @@ class ZsButton extends StatelessWidget implements ZsControl {
     this.iconOnly = false,
     this.busy = false,
     this.disabledReason,
+    this.semanticLabel,
     this.focusNode,
     this.statesController,
     this.identifier,
@@ -74,6 +76,7 @@ class ZsButton extends StatelessWidget implements ZsControl {
     required this.identifier,
   }) : busy = false,
        iconColor = null,
+       semanticLabel = null,
        _chevron = true;
 
   /// The verb, in sentence case; the name and tooltip of an icon-only button.
@@ -103,6 +106,9 @@ class ZsButton extends StatelessWidget implements ZsControl {
 
   /// Why the button is disabled.
   final String? disabledReason;
+
+  /// The name VoiceOver reads in place of [label], when the short label alone would not say what the button does.
+  final String? semanticLabel;
 
   /// The button's focus node.
   final FocusNode? focusNode;
@@ -136,7 +142,7 @@ class ZsButton extends StatelessWidget implements ZsControl {
       enabled: onPressed != null,
       disabledReason: disabledReason,
       busy: busy,
-      semantics: SemanticsProperties(button: true, label: label),
+      semantics: SemanticsProperties(button: true, label: semanticLabel ?? label),
       ring: ZsRingPlacement.outside,
       ringRadius: radius,
       // The large primary paints glass: an Opacity above it would drop the blur.

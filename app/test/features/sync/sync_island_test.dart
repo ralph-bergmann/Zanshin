@@ -12,7 +12,7 @@ import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart' show PushSheetPhase;
-import 'package:zanshin/src/features/sync/remote_sync.dart' show PushMode;
+import 'package:zanshin/src/features/sync/remote_sync.dart' show PushMode, PushRequest;
 import 'package:zanshin/src/features/sync/sync_island.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -481,6 +481,42 @@ void main() {
         expect((rig.button('sync-fetch').busy, rig.heard('sync-fetch')), (false, idle));
         expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, 'Fetch stopped')]);
         expect(rig.toasts.current?.counts, isFalse);
+      });
+
+      _islandTest('$how on Push while a push without the window runs stops it; a neutral toast says what it reached', (
+        tester,
+        rig,
+      ) async {
+        final (String, String) idle = rig.heard('sync-push');
+        rig.sync
+          ..pushGate = Completer<void>()
+          ..pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('old')],
+          });
+        unawaited(
+          rig.model.pushNow(
+            const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['old']),
+          ),
+        );
+        await rig.settle();
+        expect(rig.button('sync-push').busy, isTrue);
+        expect(rig.heard('sync-push'), ('Stop the push', 'Pushing…\nClick to stop.\njj git push'));
+
+        await press(tester, 'sync-push');
+        await rig.settle();
+        expect(rig.sync.log, <String>[
+          'jj git push --remote origin --bookmark old',
+          'cancel jj git push --remote origin --bookmark old',
+        ]);
+        expect((rig.button('sync-push').busy, rig.heard('sync-push')), (false, idle));
+        expect(rig.model.pushSheet, isNull, reason: 'a press while it pushes does not open the Push window');
+        expect(rig.said, <(ZsToastTone, String)>[
+          (
+            ZsToastTone.success,
+            'Push stopped. origin may already have taken some refs; jj recorded none of them. A Fetch shows what '
+                'origin has.',
+          ),
+        ]);
       });
     }
 

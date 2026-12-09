@@ -235,6 +235,41 @@ void main() {
       expect(badgeAfterRetry, isNull, reason: 'a successful fetch clears the badge');
     });
 
+    _rigTest('a fetch from named remotes runs without a default fetch remote; its Retry fetches from them again', (
+      tester,
+    ) async {
+      final rig = _Rig();
+      await tester.pump();
+      rig.sync.fetchRemoteNames = <String>[];
+      await rig.model.reloadRemotes();
+      expect(rig.model.canFetch, isFalse, reason: 'no default fetch remote');
+      rig.sync.fetchAnswer = () => throw const ZanshinFfiException('jj.network_error', 'Could not resolve host');
+
+      await rig.model.fetch(remotes: <String>['origin', 'upstream']);
+      expect(rig.sync.log.last, 'fetch origin upstream');
+      expect(await _toastText(tester, rig.toasts), 'Could not resolve host');
+      final ZsToastAction retry = tester.widget<ZsToast>(find.byType(ZsToast)).actions.single;
+      expect(retry.cmd, 'jj git fetch --remote origin --remote upstream');
+      rig.sync.fetchAnswer = fetchResult;
+      await tester.tap(find.bySemanticsIdentifier('sync-toast-retry'));
+      await tester.pump();
+      await tester.pump();
+      expect(rig.sync.log.where((call) => call == 'fetch origin upstream'), hasLength(2));
+    });
+
+    _rigTest('a fetch from named remotes clears only their changes: the badge keeps the others', (tester) async {
+      final rig = _Rig(configure: (sync) => sync.fetchRemoteNames = <String>['origin', 'upstream']);
+      await tester.pump();
+      rig.sync.changes
+        ..['origin'] = <RemoteRefChange>[_change('main')]
+        ..['upstream'] = <RemoteRefChange>[_change('dev')];
+      await rig.model.poll();
+      expect(rig.model.badge, 2);
+      await rig.model.fetch(remotes: <String>['origin']);
+      expect(rig.model.remoteChanges.keys, <String>['upstream']);
+      expect(rig.model.badge, 1);
+    });
+
     _rigTest('a failure offers Retry only while a fetch can run', (tester) async {
       final rig = _Rig();
       await tester.pump();
@@ -1235,6 +1270,65 @@ void main() {
         expect(rig.model.pushRequests, requests + 1, reason: 'the window comes to the front');
         expect(rig.sync.pushes, isEmpty);
         expect(rig.toasts.current, isNull, reason: 'no refusal: the push happens in the window');
+      });
+
+      _rigTest('stopPush stops it: a neutral toast names the remotes it reached, nothing recorded', (tester) async {
+        final rig = _Rig();
+        await tester.pump();
+        rig.sync
+          ..pushGate = Completer<void>()
+          ..pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('feat')],
+          });
+        final Future<bool> pushed = rig.model.pushNow(request);
+        await tester.pump();
+        expect(rig.model.pushing, isTrue);
+        rig.model.stopPush();
+        expect(await pushed, isFalse);
+        expect(rig.sync.log, contains('cancel jj git push --remote origin --bookmark feat'));
+        expect(rig.model.pushing, isFalse);
+        expect(rig.toasts.current?.tone, ZsToastTone.success);
+        expect(
+          await _toastText(tester, rig.toasts),
+          'Push stopped. origin may already have taken some refs; jj recorded none of them. A Fetch shows what origin '
+          'has.',
+        );
+      });
+
+      _rigTest('stopPush while the push waits behind a check: the neutral toast says nothing was sent', (tester) async {
+        final rig = _Rig();
+        await tester.pump();
+        final Completer<void> check = rig.sync.changesGate = Completer<void>();
+        final NetworkOperation<WarnedList<RemoteRefChange>> poll = rig.sync.remoteChanges('origin');
+        rig.sync.pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[pushRef('feat')],
+        });
+        final Future<bool> pushed = rig.model.pushNow(request);
+        await tester.pump();
+        rig.model.stopPush();
+        check.complete();
+        await poll.result;
+        expect(await pushed, isFalse);
+        expect(rig.toasts.current?.tone, ZsToastTone.success);
+        expect(await _toastText(tester, rig.toasts), 'Push stopped. Nothing was sent.');
+      });
+
+      _rigTest('a stopPush that comes too late changes nothing: the pushed toast with Undo', (tester) async {
+        final rig = _Rig();
+        await tester.pump();
+        rig.sync
+          ..cancelTooLate = true
+          ..pushGate = Completer<void>()
+          ..pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('feat', status: PushRefStatus.pushed)],
+          }, recorded: true);
+        final Future<bool> pushed = rig.model.pushNow(request);
+        await tester.pump();
+        rig.model.stopPush();
+        rig.sync.pushGate!.complete();
+        expect(await pushed, isTrue);
+        expect(await _toastText(tester, rig.toasts), 'Pushed feat to origin');
+        expect(find.bySemanticsIdentifier('sync-toast-undo'), findsOneWidget);
       });
 
       _rigTest('a failure that recorded nothing shows jj\'s text in the error toast', (tester) async {

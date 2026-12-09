@@ -17,7 +17,8 @@ import 'sync_model.dart';
 /// - **Fetch** has no shortcut; its tooltip says what a fetch from the default remotes does over `jj git fetch`, then one
 ///   line per remote naming the bookmarks found changed there, which the badge counts. While it runs (busy) a press stops
 ///   it: its name says so, and the tooltip under "Fetching… N%".
-/// - **Push…** opens the Push sheet; its tooltip names the default push remotes over `jj git push`.
+/// - **Push…** opens the Push sheet; its tooltip names the default push remotes over `jj git push`. While a push runs
+///   without the sheet (busy) a press stops it: its name says so, and the tooltip under "Pushing…".
 /// - A tooltip with no remote to name leaves the name out.
 /// - Both are disabled without [sync], while the working copy is stale ("Working copy is stale", before any other
 ///   reason), without a remote ("No remote") and while jj refuses to read the remotes ("The remotes could not be read");
@@ -142,7 +143,7 @@ class _FetchButton extends StatelessWidget {
   }
 }
 
-/// Push…, which opens the Push sheet.
+/// Push…, which opens the Push sheet; while a push without the sheet runs, busy, and a press stops it.
 class _PushButton extends StatelessWidget {
   const _PushButton({required this.sync});
 
@@ -152,14 +153,21 @@ class _PushButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final List<String> pushRemotes = sync.pushRemotes;
+    final bool pushing = sync.pushing;
     return ZsTooltip(
-      message: pushRemotes.isEmpty ? strings.syncPushTooltipNoName : strings.syncPushTooltip(pushRemotes.join(', ')),
+      message: pushing
+          ? <String>[strings.syncPushing, strings.syncClickToStop].join('\n')
+          : pushRemotes.isEmpty
+          ? strings.syncPushTooltipNoName
+          : strings.syncPushTooltip(pushRemotes.join(', ')),
       cmd: 'jj git push', // l10n-ignore: jj command
       child: ZsIconButton(
         icon: ZI.push,
-        label: strings.menuPush,
+        label: pushing ? strings.pushStopName : strings.menuPush,
         tooltip: false,
         active: sync.pushSheet != null,
+        busy: pushing,
+        onStop: sync.stopPush,
         onPressed: sync.canPush ? sync.openPush : null,
         disabledReason: _disabledReason(strings, sync, sync.pushMissing),
         identifier: 'sync-push',

@@ -310,6 +310,7 @@ Push opens a window (`PushDialog` in a `Window`; a sheet until sync #35) instead
 - **Footer:** the exact command (one line per operation), Push (gold), Cancel. Nothing to push · pushing · network and credential errors (Try again).
 - **Partial success** — jj checks the lease ref by ref, pushes the rest, records the operation and ends with "Failed to push some bookmarks": the window stays (`state="done"`, `results`) — *Pushed 2 of 3*, per remote line **pushed** · **moved on origin** (the lease; jj's hint: fetch, point the bookmark where it should be, push again — after a fetch it is often conflicted) · **rejected** (permissions, hooks: the remote's message); Fetch where a lease failed; Done. The push is recorded, so Undo works.
 - **After:** the result toast; undoing a push warns as the CLI does (*Undoing a push operation often leads to conflicted bookmarks.* · Redo). Cards *Push dialog — Night / Paper*.
+- **A running push can be stopped** (2026-12-09) — Cancel reads Stop while the push runs; Stop or Esc stops it, ⌘W and the red button still do nothing. The window is ready again with a warn note over the buttons: the remotes the push reached may already have taken refs jj never recorded, with a Fetch from them, or *Nothing was sent.* The island's Push button stops a push without the window like Fetch does, and its toast says the same. `PushDialog.prompt.md`, *States*.
 
 ## WORKSPACES
 

@@ -9,14 +9,18 @@ import 'package:zanshin_core/zanshin_core.dart';
 /// What a push of [request] answers.
 typedef PushAnswer = GitPushResult Function(PushRequest request);
 
-/// [RemoteSync] for the sync tests (Story 11.8): scripted remotes, a log of every call (`fetch`, `changes <remote>`,
+/// What a cancelled call answers; `ran` says whether it ran or still waited for its turn.
+typedef _CancelAnswer<T> = T Function({required bool ran});
+
+/// [RemoteSync] for the sync tests (Story 11.8): scripted remotes, a log of every call (`fetch` and the remotes it
+/// names, `changes <remote>`,
 /// and each push's command, a dry run with ` --dry-run`; a cancel as `cancel <entry>`), gates that hold a fetch, a poll,
 /// a real push or a read of the remotes, and controllable progress. A cancel ends a held call as the worker does;
 /// [handleFree] says when the worker would run a read of the handle, and the reads of the remotes wait for it. Never a
 /// real jj call.
 class FakeRemoteSync implements RemoteSync {
-  /// A cancelled fetch or poll refuses, as the worker's does.
-  static Never _cancelled() => throw const ZanshinFfiException('jj.cancelled', 'Cancelled');
+  /// A cancelled fetch or poll refuses, as the worker's does, whether it ran or waited for its turn.
+  static Never _cancelled({required bool ran}) => throw const ZanshinFfiException('jj.cancelled', 'Cancelled');
 
   /// Every call in order.
   final log = <String>[];
@@ -80,6 +84,10 @@ class FakeRemoteSync implements RemoteSync {
 
   /// While set, a real push waits for it.
   Completer<void>? pushGate;
+
+  /// How many of the remotes a held push sends something to git finished before a cancel: git runs for the next one,
+  /// which the cancel kills.
+  var pushRemotesDone = 0;
 
   /// While set, a dry run waits for it.
   Completer<void>? dryRunGate;
@@ -164,11 +172,25 @@ class FakeRemoteSync implements RemoteSync {
   }
 
   @override
-  NetworkOperation<GitFetchResult> fetch() {
-    log.add('fetch');
-    return _operation('fetch', () async {
+  NetworkOperation<GitFetchResult> fetch({List<String>? remotes}) {
+    final String entry = <String>['fetch', ...?remotes].join(' ');
+    log.add(entry);
+    return _operation(entry, () async {
       await fetchGate?.future;
-      return fetchAnswer();
+      final GitFetchResult answer = fetchAnswer();
+      // As jj: a fetch from named remotes fetches only those.
+      return remotes == null
+          ? answer
+          : GitFetchResult(
+              mutation: answer.mutation,
+              remotes: remotes,
+              hints: answer.hints,
+              failedRefNames: answer.failedRefNames,
+              changedBookmarks: answer.changedBookmarks,
+              changedTags: answer.changedTags,
+              numRewritten: answer.numRewritten,
+              warnings: answer.warnings,
+            );
     }, _cancelled);
   }
 
@@ -234,12 +256,42 @@ class FakeRemoteSync implements RemoteSync {
         return pushAnswer(request);
       },
       // As the bridge: a dry run has no cancel checkpoint and answers its plan.
-      request.dryRun
-          ? null
-          : () => pushResult(
-              const <String, List<PushRef>>{},
-              failure: const PushFailure(kind: PushFailureKind.cancelled, message: 'Cancelled'),
-            ),
+      request.dryRun ? null : ({required ran}) => _cancelledPush(request, ran: ran),
+    );
+  }
+
+  /// What a cancelled push of [request] answers, as the bridge does: its plan, nothing recorded. One that [ran] got
+  /// through [pushRemotesDone] of the remotes it sends something to, and the next one's git was killed; one cancelled
+  /// while it waited for its turn starts with the cancel and stops before its first remote.
+  GitPushResult _cancelledPush(PushRequest request, {required bool ran}) {
+    final GitPushResult plan = pushAnswer(request);
+    // As the bridge: a remote with nothing to push is not contacted.
+    final sent = <String>[
+      for (final PushRemote remote in plan.remotes)
+        if (remote.refs.any((ref) => ref.path == PushPath.push)) remote.name,
+    ];
+    final List<String> done = ran ? sent.take(pushRemotesDone).toList() : const <String>[];
+    final String? killed = ran && sent.length > pushRemotesDone ? sent[pushRemotesDone] : null;
+    return GitPushResult(
+      signPlan: plan.signPlan,
+      remotes: <PushRemote>[
+        for (final PushRemote remote in plan.remotes)
+          PushRemote(
+            name: remote.name,
+            refs: remote.refs,
+            alreadyMatches: remote.alreadyMatches,
+            finished: done.contains(remote.name),
+            error: remote.name == killed ? 'External git program failed' : null, // l10n-ignore: jj's text
+          ),
+      ],
+      createdBookmarks: plan.createdBookmarks,
+      hints: const <String>[],
+      nothingChanged: false,
+      dryRun: false,
+      recorded: false,
+      newOpId: plan.newOpId,
+      description: plan.description,
+      failure: const PushFailure(kind: PushFailureKind.cancelled, message: 'Cancelled'),
     );
   }
 
@@ -290,13 +342,13 @@ class FakeRemoteSync implements RemoteSync {
 
   /// A call logged as [entry] that [run] answers once the calls sent before it have ended. Its cancel logs
   /// `cancel <entry>` and, while the call still runs, ends it as the worker does with [cancelled]'s answer (a throw for
-  /// a fetch or a poll); a call still waiting for its turn answers that at its turn. Without [cancelled] the call runs
-  /// on to its answer. After the call ended the cancel changes nothing else. A call that [holdsHandle] keeps
-  /// [handleFree] pending until it ends.
+  /// a fetch or a poll), told that it `ran`; a call still waiting for its turn answers that at its turn, told that it did
+  /// not. Without [cancelled] the call runs on to its answer. After the call ended the cancel changes nothing else. A
+  /// call that [holdsHandle] keeps [handleFree] pending until it ends.
   NetworkOperation<T> _operation<T>(
     String entry,
     AsyncValueGetter<T> run,
-    ValueGetter<T>? cancelled, {
+    _CancelAnswer<T>? cancelled, {
     bool holdsHandle = true,
   }) {
     final controller = StreamController<ProgressEvent>();
@@ -311,7 +363,7 @@ class FakeRemoteSync implements RemoteSync {
     Future<T> inTurn() async {
       await turn;
       waiting = false;
-      return cancelledWaiting ? cancelled!() : await run();
+      return cancelledWaiting ? cancelled!(ran: false) : await run();
     }
 
     unawaited(_answer(done, waiting ? inTurn() : run()));
@@ -326,7 +378,7 @@ class FakeRemoteSync implements RemoteSync {
           cancelledWaiting = true;
         } else if (cancelled != null && !cancelTooLate && !done.isCompleted) {
           try {
-            done.complete(cancelled());
+            done.complete(cancelled(ran: true));
           } on Object catch (error, stack) {
             done.completeError(error, stack);
           }

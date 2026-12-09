@@ -2683,7 +2683,9 @@
     "placeholders": {"percent": {"type": "int", "example": "40"}}
   },
   "syncClickToStop": "Click to stop.",
-  "@syncClickToStop": {"description": "Second line of the Fetch button's tooltip while a fetch runs."},
+  "@syncClickToStop": {"description": "Second line of the Fetch or Push button's tooltip while its fetch or push runs."},
+  "syncPushing": "Pushing…",
+  "@syncPushing": {"description": "Push button tooltip while a push without the Push window runs (deleting a ref on the remote)."},
   "syncFetchStop": "Stop the fetch",
   "@syncFetchStop": {"description": "VoiceOver name of the Fetch button while a fetch runs: a press stops it."},
   "syncFetchStopped": "Fetch stopped",
@@ -2896,6 +2898,17 @@
   "@pushSheetCommand": {"description": "VoiceOver name of the footer's command."},
   "pushSheetCancel": "Cancel",
   "@pushSheetCancel": {"description": "Closes the Push sheet without pushing."},
+  "pushSheetStop": "Stop",
+  "@pushSheetStop": {"description": "The Push window's Cancel button while the push runs: a press stops the push."},
+  "pushStopName": "Stop the push",
+  "@pushStopName": {"description": "VoiceOver name of the Push window's Stop button, and of the island's Push button while a push without the window runs: a press stops the push."},
+  "pushStopped": "Push stopped. {remotes} may already have taken some refs; jj recorded none of them. A Fetch shows what {remotes} has.",
+  "@pushStopped": {
+    "description": "The Push window's note and the toast after the user stopped a push that git had run for; remotes are the remotes it reached, joined as a list (a, b and c).",
+    "placeholders": {"remotes": {"type": "String", "example": "origin and upstream"}}
+  },
+  "pushStoppedNothing": "Push stopped. Nothing was sent.",
+  "@pushStoppedNothing": {"description": "The Push window's note and the toast after the user stopped a push before git ran for any remote."},
   "pushSheetPush": "Push",
   "@pushSheetPush": {"description": "Runs the push the footer shows."},
   "pushSheetSplitNote": "{name} is new on {fresh}: once it tracks {name}@{tracked}, jj won't create it on {fresh}. Push to one remote at a time.",

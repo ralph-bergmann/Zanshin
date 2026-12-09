@@ -180,10 +180,7 @@ void main() {
     expect(rig.model.pushSheet, isNull);
   });
 
-  _testWindow('while pushing Esc and the red button do nothing; the finished push closes the window', (
-    tester,
-    rig,
-  ) async {
+  _testWindow('while pushing the red button does nothing; the finished push closes the window', (tester, rig) async {
     rig.sync
       ..pushGate = Completer<void>()
       ..pushAnswer = (request) => request.dryRun
@@ -195,17 +192,30 @@ void main() {
     await tester.pump();
     expect(rig.model.pushSheet?.phase, PushSheetPhase.pushing);
     expect((rig.model.canFetch, rig.model.canPush), (false, false), reason: 'the busy guards stay');
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await rig.windows.redButton!();
     await rig.settle(tester);
     expect(rig.windows.closed, isEmpty);
-    expect(rig.model.pushSheet?.closing, isFalse);
+    expect(rig.sync.log, isNot(contains('cancel jj git push')), reason: 'closing the window does not stop the push');
+    expect(rig.model.pushSheet?.phase, PushSheetPhase.pushing);
 
     rig.sync.pushGate!.complete();
     await rig.settle(tester);
     expect(rig.windows.closed, <String>[pushWindowKey]);
     expect(rig.model.pushSheet, isNull);
     expect(rig.toasts.current, isNotNull, reason: 'the result toasts in the project window');
+  });
+
+  _testWindow('while pushing Esc stops the push: the window stays open with the note', (tester, rig) async {
+    rig.sync.pushGate = Completer<void>();
+    await tester.tap(_id('push-submit'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await rig.settle(tester);
+    expect(rig.sync.log, contains('cancel jj git push'));
+    expect(rig.windows.closed, isEmpty);
+    expect(rig.model.pushSheet?.phase, PushSheetPhase.ready);
+    expect(_id('push-stopped-note'), findsOneWidget);
+    expect((rig.model.canFetch, rig.model.canPush), (true, true), reason: 'the busy guards are off again');
   });
 
   _testWindow('a failed push keeps the window open with the error', (tester, rig) async {

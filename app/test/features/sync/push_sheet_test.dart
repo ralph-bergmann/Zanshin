@@ -472,9 +472,140 @@ void main() {
     rig.dispose();
   });
 
-  testWidgets('Esc while pushing and a click in the project window do nothing; the push closes the sheet', (
-    tester,
-  ) async {
+  group('Stop (the running push)', () {
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    /// The sheet pushing to origin and upstream, held while git runs for the remote after [done] finished ones.
+    Future<_Rig> pushing(WidgetTester tester, {int done = 0}) async {
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync
+          ..names = <String>['origin', 'upstream']
+          ..pushRemotesDone = done,
+      );
+      await tester.tap(_id('push-remote-upstream'));
+      await settle(tester);
+      rig.sync.pushGate = Completer<void>();
+      await tester.tap(_id('push-submit'));
+      await tester.pump();
+      expect(rig.model.pushSheet?.phase, PushSheetPhase.pushing);
+      return rig;
+    }
+
+    for (final (String how, Future<void> Function(WidgetTester) press)
+        in <(String, Future<void> Function(WidgetTester))>[
+          ('a click on Stop', (tester) => tester.tap(_id('push-cancel'))),
+          ('Esc', (tester) => tester.sendKeyEvent(LogicalKeyboardKey.escape)),
+          (
+            'Space on Stop',
+            (tester) async {
+              tester
+                  .widget<FocusableActionDetector>(
+                    find.descendant(of: _id('push-cancel'), matching: find.byType(FocusableActionDetector)),
+                  )
+                  .focusNode!
+                  .requestFocus();
+              await tester.pump();
+              await tester.sendKeyEvent(LogicalKeyboardKey.space);
+            },
+          ),
+          ('VoiceOver', (tester) async => tester.semantics.tap(find.semantics.byLabel('Stop the push'))),
+        ]) {
+      testWidgets('$how stops the push: the sheet stays, plans again and names only the remotes it reached', (
+        tester,
+      ) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        final _Rig rig = await pushing(tester);
+        expect(find.descendant(of: _id('push-cancel'), matching: find.text('Stop')), findsOneWidget);
+        expect(tester.getSemantics(_id('push-cancel')), isSemantics(label: 'Stop the push', isEnabled: true));
+
+        final int before = rig.sync.log.length;
+        await press(tester);
+        await settle(tester);
+        expect(rig.sync.log[before], 'cancel jj git push --remote origin --remote upstream');
+        expect(rig.sync.log.skip(before + 1), contains(endsWith('--dry-run')), reason: 'the sheet plans again');
+        expect((rig.model.pushSheet?.phase, rig.model.pushSheet?.closing), (PushSheetPhase.ready, false));
+        expect(rig.toasts.current, isNull, reason: 'the note says it; no result toast');
+        expect(
+          find.descendant(
+            of: _id('push-stopped-note'),
+            matching: find.textContaining(
+              'Push stopped. origin may already have taken some refs; jj recorded none of them. A Fetch shows what '
+              'origin has.',
+              findRichText: true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.getSemantics(_id('push-cancel')), isSemantics(label: 'Cancel'));
+
+        rig.sync.pushGate = null;
+        await tester.tap(_id('push-submit'));
+        await settle(tester);
+        expect(rig.sync.pushes, hasLength(2), reason: 'Push works again');
+        rig.dispose();
+        semantics.dispose();
+      });
+    }
+
+    testWidgets('a push that waits behind a check: nothing was sent, and the note has no Fetch', (tester) async {
+      final _Rig rig = await open(tester);
+      final Completer<void> check = rig.sync.changesGate = Completer<void>();
+      final NetworkOperation<WarnedList<RemoteRefChange>> poll = rig.sync.remoteChanges('origin');
+      rig.sync.pushGate = Completer<void>();
+      await tester.tap(_id('push-submit'));
+      await tester.pump();
+      await tester.tap(_id('push-cancel'));
+      await tester.pump();
+      check.complete();
+      await poll.result;
+      await settle(tester);
+      expect(rig.model.pushSheet?.phase, PushSheetPhase.ready);
+      expect(
+        find.descendant(
+          of: _id('push-stopped-note'),
+          matching: find.textContaining('Push stopped. Nothing was sent.', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(_id('push-stopped-fetch'), findsNothing);
+      rig.dispose();
+    });
+
+    testWidgets("the note's Fetch fetches from the remotes the push reached, then the sheet plans again", (
+      tester,
+    ) async {
+      final _Rig rig = await pushing(tester, done: 1);
+      await tester.tap(_id('push-cancel'));
+      await settle(tester);
+      expect(
+        find.textContaining('Push stopped. origin and upstream may already have taken', findRichText: true),
+        findsOneWidget,
+      );
+      final ZsTooltip tip = tester.widget<ZsTooltip>(
+        find.ancestor(of: _id('push-stopped-fetch'), matching: find.byType(ZsTooltip)).first,
+      );
+      expect(
+        (tip.message, tip.cmd),
+        (
+          'Downloads new commits and bookmarks from origin and upstream; your own changes stay as they are.',
+          'jj git fetch --remote origin --remote upstream',
+        ),
+      );
+
+      final int before = rig.sync.log.length;
+      await tester.tap(_id('push-stopped-fetch'));
+      await settle(tester);
+      expect(rig.sync.log[before], 'fetch origin upstream');
+      expect(rig.sync.log.skip(before + 1), contains(endsWith('--dry-run')), reason: 'the sheet plans again');
+      rig.dispose();
+    });
+  });
+
+  testWidgets('a click in the project window while pushing does nothing; the push closes the sheet', (tester) async {
     final SemanticsHandle semantics = tester.ensureSemantics();
     final _Rig rig = await open(tester);
     final Finder sheet = _id('push-sheet');
@@ -490,8 +621,6 @@ void main() {
               'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
             }, recorded: true);
     await tester.tap(_id('push-submit'));
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     await tester.tapAt(const Offset(20, 880));
     await tester.pump();

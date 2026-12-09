@@ -19,8 +19,9 @@ abstract interface class RemoteSync {
   /// Every configured remote's name (`RepoHandle.remotes`).
   Future<List<String>> remoteNames();
 
-  /// `jj git fetch` with the CLI's default remotes: no remote is passed (decision 16.44).
-  NetworkOperation<GitFetchResult> fetch();
+  /// `jj git fetch` with the CLI's default remotes: no remote is passed (decision 16.44); with [remotes], `--remote`
+  /// each of them, as an exact name pattern ([fetchCommand]).
+  NetworkOperation<GitFetchResult> fetch({List<String>? remotes});
 
   /// What [remote] has now against the view, without fetching (`RepoHandle.remoteChanges`).
   NetworkOperation<WarnedList<RemoteRefChange>> remoteChanges(String remote);
@@ -217,6 +218,16 @@ class PushRequest {
   );
 }
 
+/// `jj git fetch` as [RemoteSync.fetch] runs it: no remote, else `--remote` with each of [remotes] as an exact name
+/// pattern (a bare word is a glob to jj).
+String fetchCommand(List<String>? remotes) => jjCommand(<String>[
+  'git', 'fetch', // l10n-ignore: jj command
+  for (final String remote in remotes ?? const <String>[]) ...<String>[
+    '--remote', // l10n-ignore: jj flag
+    exactNamePattern(remote),
+  ],
+]);
+
 /// Reads the config value [name]; null when it is not set.
 typedef ConfigValueRead = Future<String?> Function(String name);
 
@@ -243,7 +254,9 @@ class RepoRemoteSync implements RemoteSync {
   ];
 
   @override
-  NetworkOperation<GitFetchResult> fetch() => _handle.gitFetch();
+  NetworkOperation<GitFetchResult> fetch({List<String>? remotes}) => _handle.gitFetch(
+    remotes: remotes == null ? const DefaultFetchRemotes() : NamedFetchRemotes(remotes.map(exactNamePattern).toList()),
+  );
 
   @override
   NetworkOperation<WarnedList<RemoteRefChange>> remoteChanges(String remote) => _handle.remoteChanges(remote);

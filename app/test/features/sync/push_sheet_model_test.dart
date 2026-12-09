@@ -148,8 +148,6 @@ void main() {
     final Future<void> push = model.push();
     await pumpEventQueue();
     expect(model.phase, PushSheetPhase.pushing);
-    model.cancel();
-    expect(model.closing, isFalse, reason: 'Esc and Cancel are inert while pushing');
     sync.pushGate!.complete();
     await push;
     expect(sync.pushes, <String>['jj git push']);
@@ -382,7 +380,7 @@ void main() {
     'cancelRunning (the project is about to close or switch) cancels the running push; the sheet shows it',
     () async {
       final sync = FakeRemoteSync()..pushAnswer = _plans;
-      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: () async {});
+      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: ({remotes}) async {});
       addTearDown(model.dispose);
       await model.load();
       await pumpEventQueue();
@@ -410,10 +408,165 @@ void main() {
     expect(sync.pushes, <String>['jj git push'], reason: 'the project stayed open: Push works again');
   });
 
+  group('Stop (Cancel or Esc while the push runs)', () {
+    /// The sheet pushing to origin and upstream, held while git runs for the remote after [done] finished ones.
+    Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>, Future<void>)> pushing({int done = 0}) async {
+      final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await _sheet(
+        configure: (sync) => sync
+          ..names = <String>['origin', 'upstream']
+          ..pushRemotesDone = done,
+      );
+      model.toggleRemote('upstream');
+      await pumpEventQueue();
+      sync.pushGate = Completer<void>();
+      final Future<void> push = model.push();
+      await pumpEventQueue();
+      expect(model.phase, PushSheetPhase.pushing);
+      return (model, sync, pushed, push);
+    }
+
+    test('stops the push: the sheet is ready, plans again and names only the remotes the push reached', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed, Future<void> push) =
+          await pushing();
+      final int before = sync.log.length;
+      model.cancel();
+      await push;
+      await pumpEventQueue();
+      expect(sync.log[before], 'cancel jj git push --remote origin --remote upstream');
+      expect(model.phase, PushSheetPhase.ready);
+      expect(model.closing, isFalse);
+      expect(pushed, isEmpty, reason: 'nothing was recorded');
+      expect(model.stopped, <String>['origin'], reason: 'git ran for origin; upstream was never reached');
+      expect(sync.log.skip(before + 1), contains(endsWith('--dry-run')), reason: 'the sheet plans again');
+      expect(model.canPush, isTrue);
+
+      sync.pushGate = null;
+      await model.push();
+      expect(model.stopped, isNull, reason: 'the next push clears the note');
+      expect(sync.pushes, hasLength(2));
+    });
+
+    test('a remote git finished counts as reached, beside the one git ran for', () async {
+      final (PushSheetModel model, _, _, Future<void> push) = await pushing(done: 1);
+      model.cancel();
+      await push;
+      expect(model.stopped, <String>['origin', 'upstream']);
+    });
+
+    test('a stop while the default push remotes are read: the push never starts, nothing was sent', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+      final Future<void> push = model.push();
+      model.cancel();
+      await push;
+      expect(sync.pushes, isEmpty);
+      expect((model.phase, model.pushError, model.stopped), (PushSheetPhase.ready, null, const <String>[]));
+    });
+
+    test('a stop while a Track runs: the push never starts, nothing was sent', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+        configure: (sync) => sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[
+            if (request.mode == PushMode.bare)
+              pushRef('side', path: PushPath.skip, untracked: PushUntracked.localAhead),
+            if (request.mode == PushMode.custom) pushRef('side'),
+          ],
+        }),
+      );
+      model.toggle((kind: PushRefKind.bookmark, name: 'side'));
+      await pumpEventQueue();
+      sync.trackGate = Completer<void>();
+      final Future<void> push = model.push();
+      await pumpEventQueue();
+      model.cancel();
+      sync.trackGate!.complete();
+      await push;
+      expect(sync.log, contains('track side@origin'));
+      expect(sync.pushes, isEmpty);
+      expect((model.phase, model.pushError, model.stopped), (PushSheetPhase.ready, null, const <String>[]));
+    });
+
+    test('a stop during the first of two Tracks: the second Track and the push never run', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+        configure: (sync) => sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[
+            for (final name in <String>['side', 'docs'])
+              if (request.mode == PushMode.bare)
+                pushRef(name, path: PushPath.skip, untracked: PushUntracked.localAhead)
+              else if (request.mode == PushMode.custom)
+                pushRef(name),
+          ],
+        }),
+      );
+      model
+        ..toggle((kind: PushRefKind.bookmark, name: 'side'))
+        ..toggle((kind: PushRefKind.bookmark, name: 'docs'));
+      await pumpEventQueue();
+      expect(model.tracks, hasLength(2));
+      sync.trackGate = Completer<void>();
+      final Future<void> push = model.push();
+      await pumpEventQueue();
+      model.cancel();
+      sync.trackGate!.complete();
+      await push;
+      expect(sync.log.where((entry) => entry.startsWith('track')), hasLength(1));
+      expect(sync.pushes, isEmpty);
+      expect((model.phase, model.pushError, model.stopped), (PushSheetPhase.ready, null, const <String>[]));
+    });
+
+    test('leaving while a Track runs: the push never starts; the sheet is ready with jj.cancelled, no note', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+        configure: (sync) => sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[
+            if (request.mode == PushMode.bare)
+              pushRef('side', path: PushPath.skip, untracked: PushUntracked.localAhead),
+            if (request.mode == PushMode.custom) pushRef('side'),
+          ],
+        }),
+      );
+      model.toggle((kind: PushRefKind.bookmark, name: 'side'));
+      await pumpEventQueue();
+      sync.trackGate = Completer<void>();
+      final Future<void> push = model.push();
+      await pumpEventQueue();
+      model.cancelRunning();
+      sync.trackGate!.complete();
+      await push;
+      expect(sync.pushes, isEmpty);
+      expect((model.phase, model.pushError?.code, model.stopped), (PushSheetPhase.ready, 'jj.cancelled', null));
+    });
+
+    test('a stop that comes too late is no stop: the push ends as any other', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed, Future<void> push) =
+          await pushing();
+      sync
+        ..cancelTooLate = true
+        ..pushAnswer = (request) => request.dryRun
+            ? _plans(request)
+            : pushResult(<String, List<PushRef>>{
+                'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+              }, recorded: true);
+      model.cancel();
+      sync.pushGate!.complete();
+      await push;
+      expect(pushed.single.recorded, isTrue);
+      expect(model.closing, isTrue);
+      expect(model.stopped, isNull);
+    });
+
+    test("the note's Fetch fetches from the remotes the push reached", () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _, Future<void> push) = await pushing(done: 1);
+      model.cancel();
+      await push;
+      await pumpEventQueue();
+      await model.fetchStopped();
+      expect(sync.log.last, 'fetch origin upstream');
+    });
+  });
+
   group('dispose (the project closed or switched)', () {
     test('while the remotes are read: nothing is planned any more', () async {
       final sync = FakeRemoteSync()..namesGate = Completer<void>();
-      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: () async {});
+      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: ({remotes}) async {});
       final Future<void> load = model.load();
       model.dispose();
       sync.namesGate!.complete();
@@ -423,7 +576,7 @@ void main() {
 
     test('cancels the running push', () async {
       final sync = FakeRemoteSync()..pushAnswer = _plans;
-      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: () async {});
+      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: ({remotes}) async {});
       await model.load();
       await pumpEventQueue();
       sync.pushGate = Completer<void>();
@@ -437,7 +590,7 @@ void main() {
 
     test('right after Push, before the default remotes are read: nothing is pushed', () async {
       final sync = FakeRemoteSync()..pushAnswer = _plans;
-      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: () async {});
+      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: ({remotes}) async {});
       await model.load();
       await pumpEventQueue();
       expect(model.canPush, isTrue);
@@ -452,7 +605,7 @@ void main() {
         ..names = <String>['origin', 'upstream']
         ..pushAnswer = _plans;
       final pushed = <GitPushResult>[];
-      final model = PushSheetModel(sync: sync, onPushed: pushed.add, fetch: () async {});
+      final model = PushSheetModel(sync: sync, onPushed: pushed.add, fetch: ({remotes}) async {});
       await model.load();
       await pumpEventQueue();
       sync
@@ -487,7 +640,7 @@ void main() {
         sync: sync,
         change: (shown: const ZsChangeId('@'), rev: '@'),
         onPushed: (_) {},
-        fetch: () async {},
+        fetch: ({remotes}) async {},
       );
       final Future<void> load = model.load();
       await pumpEventQueue();
@@ -1122,7 +1275,7 @@ Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> _sheet({
     change: (shown: const ZsChangeId('@'), rev: '@'),
     onPushed: pushed.add,
     // The project's fetch, as `SyncModel.fetch` runs it.
-    fetch: () => sync.fetch().result,
+    fetch: ({remotes}) => sync.fetch(remotes: remotes).result,
   );
   addTearDown(model.dispose);
   await model.load();

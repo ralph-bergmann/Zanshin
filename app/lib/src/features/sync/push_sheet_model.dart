@@ -15,6 +15,9 @@ final _log = Logger('zanshin.sync');
 /// Runs a fetch or push with the project's dot on syncing (`ProjectSession.syncing`).
 typedef SyncRun = Future<T> Function<T>(AsyncValueGetter<T> run);
 
+/// The project's fetch: `jj git fetch` with the default remotes, or with [remotes] when given.
+typedef ProjectFetch = Future<void> Function({List<String>? remotes});
+
 /// The Push sheet's state (Story 11.8 item 7; DS components/push/PushDialog.prompt.md): exactly the parameters of
 /// `jj git push`, from 9.20's dry-run plans — nothing is derived app-side and nothing pushes before [push].
 ///
@@ -35,17 +38,21 @@ typedef SyncRun = Future<T> Function<T>(AsyncValueGetter<T> run);
 /// - **Check:** every command is dry-run as it stands ("Checked with --dry-run"); its failure disables Push.
 /// - **Push** runs the command; a full success closes the sheet and reports through `onPushed`, a partial one stays as
 ///   [PushSheetPhase.done] until [done]. A refusal before the network keeps the sheet ready with jj's text.
+/// - **Stop:** [cancel] while the push runs stops it. Once it ended cancelled, the sheet is ready, plans again (signing
+///   or tracking before the stop may have written an operation) and keeps [stopped], the remotes it reached, until the
+///   next push; [fetchStopped] fetches from them. A push that ends without the cancel was stopped too late and ends as
+///   any other.
 class PushSheetModel extends ChangeNotifier {
   /// The sheet over [_sync]; [change] is the change row's target (none without one), `syncing` runs the push with the
   /// project's dot on syncing, [onPushed] hears the push's result when the sheet finishes, `fetch` is the project's
-  /// fetch the Fetch fix-it runs.
+  /// fetch the Fetch fix-it and [fetchStopped] run.
   PushSheetModel({required this._sync, required this.onPushed, required this._fetch, this.change, this._syncing});
 
   static const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMode.deleted];
 
   final RemoteSync _sync;
   final SyncRun? _syncing;
-  final AsyncCallback _fetch;
+  final ProjectFetch _fetch;
 
   /// The push and dry runs in flight, which [dispose] cancels.
   final _running = <NetworkOperation<GitPushResult>>{};
@@ -95,6 +102,11 @@ class PushSheetModel extends ChangeNotifier {
   /// Whether [cancelRunning] ran since the last [push] began.
   var _cancelled = false;
 
+  /// Whether the user stopped the running push ([cancel]); leaving cancels it without this.
+  var _stopping = false;
+
+  List<String>? _stopped;
+
   /// Every remote's name.
   List<String> get remoteNames => _remoteNames;
 
@@ -130,6 +142,9 @@ class PushSheetModel extends ChangeNotifier {
 
   /// A refusal of the last push before the network.
   ZanshinFfiException? get pushError => _pushError;
+
+  /// The remotes the push the user stopped reached, in its order; empty when it reached none, null without a stop.
+  List<String>? get stopped => _stopped;
 
   /// Whether the sheet leaves; the host keeps it until its exit ends.
   bool get closing => _closing;
@@ -499,6 +514,15 @@ class PushSheetModel extends ChangeNotifier {
   /// toast), then the sheet re-plans.
   Future<void> fetchAndReplan(PushRowKey key) => _fix(key, _fetch);
 
+  /// The stop note's Fetch: the project's fetch from the remotes in [stopped], which plans the sheet again once it ends.
+  /// Nothing while the sheet is busy or the stopped push reached no remote.
+  Future<void> fetchStopped() async {
+    final List<String>? remotes = _stopped;
+    if (!_busy && !_fetching && remotes != null && remotes.isNotEmpty) {
+      await _fetch(remotes: remotes);
+    }
+  }
+
   /// Runs the [tracks], each its own operation, then the command. A full success finishes the sheet; a partial one
   /// shows [PushSheetPhase.done]; a failed track (the push then does not run) or a refusal before the network keeps it
   /// ready with [pushError] — tracking that ran stays. A command without `--remote` runs only while jj's default push
@@ -511,6 +535,8 @@ class PushSheetModel extends ChangeNotifier {
     final List<PushTrack> tracks = this.tracks;
     _phase = PushSheetPhase.pushing;
     _cancelled = false;
+    _stopping = false;
+    _stopped = null;
     _progress = null;
     _pushError = null;
     _notify();
@@ -519,17 +545,17 @@ class PushSheetModel extends ChangeNotifier {
     var tracked = 0;
     try {
       final bool elsewhere = await _goesElsewhere(run);
-      if (_cancelled) {
-        throw const ZanshinFfiException('jj.cancelled', 'Cancelled'); // l10n-ignore: jj's text
-      }
+      _throwIfCancelled();
       if (elsewhere) {
         await load();
         return;
       }
       for (final track in tracks) {
+        _throwIfCancelled();
         await _runTrack(track.key.kind, track.symbol);
         tracked++;
       }
+      _throwIfCancelled();
       final NetworkOperation<GitPushResult> operation = _push(run);
       progress = operation.progress.listen((event) {
         _progress = event.progress;
@@ -538,19 +564,17 @@ class PushSheetModel extends ChangeNotifier {
       final SyncRun? syncing = _syncing;
       result = await (syncing == null ? operation.result : syncing(() => operation.result));
     } on Object catch (error, stack) {
-      await _pushFailed(error, stack, tracked: tracked > 0);
+      if (_stopping && !_disposed && error is ZanshinFfiException && error.code == 'jj.cancelled') {
+        // The sheet's own cancel before the push started: nothing was sent.
+        await _stoppedAt(const <String>[]);
+      } else {
+        await _pushFailed(error, stack, tracked: tracked > 0);
+      }
       return;
     } finally {
       unawaited(progress?.cancel());
     }
-    // Once the project was left nobody presses Done: the result still joins its messages.
-    if (result.failure == null || _disposed) {
-      _finish(result);
-      return;
-    }
-    _result = result;
-    _phase = PushSheetPhase.done;
-    _notify();
+    await _pushEnded(result);
   }
 
   /// Done: closes the sheet after a partial push and reports it.
@@ -561,9 +585,11 @@ class PushSheetModel extends ChangeNotifier {
     }
   }
 
-  /// Cancel and Esc: closes the sheet, except while the push runs.
+  /// Cancel and Esc: while the push runs, stops it; after a partial push, [done]; else closes the sheet.
   void cancel() {
     if (_phase == PushSheetPhase.pushing) {
+      _stopping = true;
+      cancelRunning();
       return;
     }
     if (_phase == PushSheetPhase.done) {
@@ -653,6 +679,39 @@ class PushSheetModel extends ChangeNotifier {
     if ((tracked || _reloadDue) && !_disposed && !closed) {
       await (_reloadDue ? load() : _replan());
     }
+  }
+
+  /// Ends with [result]: a full success (or any result once the project was left) finishes the sheet, the user's stop
+  /// leaves it ready, a partial push shows [PushSheetPhase.done].
+  Future<void> _pushEnded(GitPushResult result) async {
+    // Once the project was left nobody presses Done: the result still joins its messages.
+    if (result.failure == null || _disposed) {
+      _finish(result);
+      return;
+    }
+    if (_stopping && result.failure?.kind == PushFailureKind.cancelled) {
+      await _stoppedAt(reachedRemotes(result));
+      return;
+    }
+    _result = result;
+    _phase = PushSheetPhase.done;
+    _notify();
+  }
+
+  /// Ends the push with jj's cancel once [cancelRunning] ran, before it takes its next step.
+  void _throwIfCancelled() {
+    if (_cancelled) {
+      throw const ZanshinFfiException('jj.cancelled', 'Cancelled'); // l10n-ignore: jj's text
+    }
+  }
+
+  /// Leaves the pushing state after the user's stop, with the sheet ready and [stopped] naming the remotes the push
+  /// [reached]; plans again, as signing or tracking before the stop may have written an operation.
+  Future<void> _stoppedAt(List<String> reached) async {
+    _stopped = reached;
+    _phase = PushSheetPhase.ready;
+    _notify();
+    await (_reloadDue ? load() : _replan());
   }
 
   /// Starts [request], kept in [_running] until it ends.
@@ -938,6 +997,13 @@ typedef PushSplit = ({String tracked, String fresh});
 /// One tracking the push runs first: the row, its remote, the `NAME@REMOTE` symbol, and the command the footer shows
 /// for it.
 typedef PushTrack = ({PushRowKey key, String remote, String symbol, String command});
+
+/// The remotes [result] reached, in its order: git finished for them, or ran for them until a failure or a cancel
+/// killed it — such a remote may have taken refs.
+List<String> reachedRemotes(GitPushResult result) => <String>[
+  for (final PushRemote remote in result.remotes)
+    if (remote.finished || remote.error != null) remote.name,
+];
 
 /// Whether [refusal] of [ref] is an untracked same-name ref the bridge classified by ancestry.
 bool _classified(PushRef ref, PushRefusal refusal) =>

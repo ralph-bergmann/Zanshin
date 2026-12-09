@@ -14,6 +14,7 @@ import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show GraphBookmarkRename, jjCommand, remoteBookmarkSymbol;
 import '../graph/graph_card_menu.dart' show GraphNameRequest;
 import '../graph/graph_name_sheet.dart';
+import '../shell/shell_toasts.dart' show toastListText;
 import 'push_sheet_model.dart';
 import 'remote_sync.dart';
 
@@ -21,8 +22,9 @@ import 'remote_sync.dart';
 /// Feedback Study 4c), over [model]: the window header with the title and the remote chips, the rows with their
 /// per-remote lines, the bulk choices, the change row, the notes, and the footer's exact command with Cancel and the
 /// gold Push (Done after a partial push). Focus starts on Push; ↩ pushes except from the name field (in done it is
-/// Done); Esc and Cancel cancel, not while pushing. The body takes its natural height, or fills the window when
-/// [fill] is set (the user resized it).
+/// Done); Esc and Cancel cancel. While the push runs Cancel reads Stop, and it and Esc stop the push; above the buttons
+/// a note then says what the stopped push reached, with a Fetch from those remotes. The body takes its natural height,
+/// or fills the window when [fill] is set (the user resized it).
 // WHY: Flutter needs a State for the sheet's FocusNodes, the name field's text controller and the scroll controller.
 // ignore: extra_lints/avoid_stateful_widget
 class PushSheet extends StatefulWidget {
@@ -416,6 +418,11 @@ class _Body extends StatelessWidget {
     );
   }
 }
+
+/// What a push the user stopped says: the remotes it [reached] may have taken refs jj did not record, or nothing was
+/// sent.
+String pushStoppedText(AppLocalizations strings, List<String> reached) =>
+    reached.isEmpty ? strings.pushStoppedNothing : strings.pushStopped(toastListText(strings, reached));
 
 /// jj's text of [error]: its context (else its code), then its hints, one per line.
 String _errorText(ZanshinFfiException error) => <String>[error.context ?? error.code, ...error.hints].join('\n');
@@ -1285,7 +1292,8 @@ class _DoneNote extends StatelessWidget {
   }
 }
 
-/// The exact command or the progress, the check line, and Cancel with Push (or Done after the push).
+/// The exact command or the progress, the check line, the note of a stopped push, and Cancel with Push (or Done after
+/// the push).
 class _Footer extends StatelessWidget {
   const _Footer({required this.model, required this.push});
 
@@ -1317,10 +1325,43 @@ class _Footer extends StatelessWidget {
             else if (showCommand && model.phase != PushSheetPhase.loading)
               _Command(model: model),
             if (checkError != null && !done) _Sub(text: checkError, tone: _Tone.error),
+            if (model.stopped case final List<String> reached) _StoppedNote(model: model, reached: reached),
             _FooterActions(model: model, push: push),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The note after the user stopped the push, with a Fetch from the remotes it [reached].
+class _StoppedNote extends StatelessWidget {
+  const _StoppedNote({required this.model, required this.reached});
+
+  final PushSheetModel model;
+  final List<String> reached;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return _Note(
+      text: pushStoppedText(strings, reached),
+      identifier: 'push-stopped-note',
+      details: reached.isEmpty
+          ? null
+          : Align(
+              alignment: AlignmentDirectional.topStart,
+              child: ZsTooltip(
+                message: strings.syncFetchTooltip(toastListText(strings, reached)),
+                cmd: fetchCommand(reached),
+                child: ZsChip(
+                  label: strings.menuFetch,
+                  size: ZsChipSize.sm,
+                  onChanged: model.ready && !model.fetching ? (_) => unawaited(model.fetchStopped()) : null,
+                  identifier: 'push-stopped-fetch',
+                ),
+              ),
+            ),
     );
   }
 }
@@ -1387,7 +1428,7 @@ class _Command extends StatelessWidget {
   }
 }
 
-/// The check line, then Cancel with Push, or Done after the push.
+/// The check line, then Cancel (Stop while the push runs) with Push, or Done after the push.
 class _FooterActions extends StatelessWidget {
   const _FooterActions({required this.model, required this.push});
 
@@ -1426,10 +1467,11 @@ class _FooterActions extends StatelessWidget {
           )
         else ...<Widget>[
           ZsButton(
-            label: strings.pushSheetCancel,
+            label: pushing ? strings.pushSheetStop : strings.pushSheetCancel,
+            semanticLabel: pushing ? strings.pushStopName : null,
             size: ZsButtonSize.md,
             identifier: 'push-cancel',
-            onPressed: pushing ? null : model.cancel,
+            onPressed: model.cancel,
           ),
           ZsButton(
             label: strings.pushSheetPush,

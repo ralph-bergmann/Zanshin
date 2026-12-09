@@ -29,8 +29,8 @@ part 'push_window.factory.dart';
 ///   closed), and the sync learns the sheet is gone ([SyncModel.pushSheetClosed]) once.
 /// - **Size:** 560 wide; until the user resizes or zooms it, its height follows the list (at most 740, at least 360;
 ///   [SettingsHeightFollower]); afterwards it keeps its size and the body fills it.
-/// - **Leaving:** the red button and ⌘W ([AppWindows.setCloseHandler]), Esc and Cancel cancel the sheet — nothing while
-///   it pushes.
+/// - **Leaving:** the red button and ⌘W ([AppWindows.setCloseHandler]), Esc and Cancel cancel the sheet. While it
+///   pushes, Esc and Cancel stop the push instead, and the red button and ⌘W do nothing.
 // WHY: Flutter needs a State to own the controller that binds the window and the sync for the content's lifetime.
 // ignore: extra_lints/avoid_stateful_widget
 class PushWindow extends StatefulWidget {
@@ -115,7 +115,12 @@ class PushWindowController extends ChangeNotifier with WidgetsBindingObserver, H
       _sheet = sync.pushSheet?..addListener(_check);
     }
     _graph.addListener(_check);
-    _windows.setCloseHandler(_windowKey, () async => _sheet?.cancel());
+    _windows.setCloseHandler(_windowKey, () async {
+      // Closing the window must not stop a push: only Stop and Esc do.
+      if (_sheet?.phase != PushSheetPhase.pushing) {
+        _sheet?.cancel();
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _check();
       _bindWindow();

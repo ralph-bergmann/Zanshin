@@ -908,6 +908,15 @@ InlineSpan toastList(AppLocalizations strings, List<InlineSpan> items) {
   return head;
 }
 
+/// [items] as a localized list in plain text, as [toastList] joins them: "a", "a and b", "a, b and c".
+String toastListText(AppLocalizations strings, List<String> items) {
+  String head = items.firstOrNull ?? '';
+  for (var i = 1; i < items.length; i++) {
+    head = i == items.length - 1 ? strings.toastListAnd(head, items[i]) : strings.toastListComma(head, items[i]);
+  }
+  return head;
+}
+
 /// [text] followed by one " · " clause per warning text, verbatim in `--warn`; only the messages, joined " · ", without
 /// [text]. A message of several lines is in mono, so the columns of a conflict list and a caret diagram line up.
 ///

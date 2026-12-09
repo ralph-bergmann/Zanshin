@@ -77,7 +77,7 @@ class _Rig {
       sync: RepoRemoteSync(() => _repo, config: (_) async => null),
       change: const (shown: ZsChangeId('@-'), rev: '@-'),
       onPushed: (_) {},
-      fetch: () async {},
+      fetch: ({remotes}) async {},
     );
     await tester.pumpWidget(
       shellHost(

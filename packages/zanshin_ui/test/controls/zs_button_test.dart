@@ -243,6 +243,16 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a semanticLabel is the VoiceOver name in place of the label, which it still shows', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      zsHost(ZsButton(label: 'Stop', semanticLabel: 'Stop the push', onPressed: () {}, identifier: 'stop')),
+    );
+    expect(find.text('Stop'), findsOneWidget);
+    expect(tester.getSemantics(find.bySemanticsIdentifier('stop')).label, 'Stop the push');
+    handle.dispose();
+  });
+
   group('ZsIconButton', () {
     Widget iconButton({
       bool active = false,

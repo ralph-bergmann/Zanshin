@@ -5764,11 +5764,17 @@ abstract class AppLocalizations {
   /// **'Fetching… {percent}%'**
   String syncFetchingPercent(int percent);
 
-  /// Second line of the Fetch button's tooltip while a fetch runs.
+  /// Second line of the Fetch or Push button's tooltip while its fetch or push runs.
   ///
   /// In en, this message translates to:
   /// **'Click to stop.'**
   String get syncClickToStop;
+
+  /// Push button tooltip while a push without the Push window runs (deleting a ref on the remote).
+  ///
+  /// In en, this message translates to:
+  /// **'Pushing…'**
+  String get syncPushing;
 
   /// VoiceOver name of the Fetch button while a fetch runs: a press stops it.
   ///
@@ -6189,6 +6195,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancel'**
   String get pushSheetCancel;
+
+  /// The Push window's Cancel button while the push runs: a press stops the push.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get pushSheetStop;
+
+  /// VoiceOver name of the Push window's Stop button, and of the island's Push button while a push without the window runs: a press stops the push.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop the push'**
+  String get pushStopName;
+
+  /// The Push window's note and the toast after the user stopped a push that git had run for; remotes are the remotes it reached, joined as a list (a, b and c).
+  ///
+  /// In en, this message translates to:
+  /// **'Push stopped. {remotes} may already have taken some refs; jj recorded none of them. A Fetch shows what {remotes} has.'**
+  String pushStopped(String remotes);
+
+  /// The Push window's note and the toast after the user stopped a push before git ran for any remote.
+  ///
+  /// In en, this message translates to:
+  /// **'Push stopped. Nothing was sent.'**
+  String get pushStoppedNothing;
 
   /// Runs the push the footer shows.
   ///

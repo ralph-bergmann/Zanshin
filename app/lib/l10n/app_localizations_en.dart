@@ -3889,6 +3889,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get syncClickToStop => 'Click to stop.';
 
   @override
+  String get syncPushing => 'Pushing…';
+
+  @override
   String get syncFetchStop => 'Stop the fetch';
 
   @override
@@ -4242,6 +4245,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushSheetCancel => 'Cancel';
+
+  @override
+  String get pushSheetStop => 'Stop';
+
+  @override
+  String get pushStopName => 'Stop the push';
+
+  @override
+  String pushStopped(String remotes) {
+    return 'Push stopped. $remotes may already have taken some refs; jj recorded none of them. A Fetch shows what $remotes has.';
+  }
+
+  @override
+  String get pushStoppedNothing => 'Push stopped. Nothing was sent.';
 
   @override
   String get pushSheetPush => 'Push';

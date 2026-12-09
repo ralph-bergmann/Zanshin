@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show RenderAbstractViewport, SemanticsRo
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/l10n/app_localizations_en.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
@@ -25,6 +26,16 @@ void main() {
   setUp(() {
     toasts = ShellToasts();
     controller = ShellController();
+  });
+
+  test('toastListText joins a plain list as toastList does: a, a and b, a, b and c', () {
+    final strings = AppLocalizationsEn();
+    expect(
+      <String>[
+        for (final int n in <int>[0, 1, 2, 3]) toastListText(strings, <String>['a', 'b', 'c'].take(n).toList()),
+      ],
+      <String>['', 'a', 'a and b', 'a, b and c'],
+    );
   });
   tearDown(() {
     toasts.dispose();

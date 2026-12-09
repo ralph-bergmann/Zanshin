@@ -14,6 +14,7 @@ import '../graph/active_graph.dart' show GraphMenuSync;
 import '../graph/graph_actions.dart';
 import '../graph/graph_view_model.dart';
 import '../shell/shell_toasts.dart';
+import 'push_sheet.dart' show pushStoppedText;
 import 'push_sheet_model.dart';
 import 'remote_sync.dart';
 
@@ -115,7 +116,8 @@ class _RemoteCheck {
 ///   [fetching] with its [fetchProgress] and the project's dot reads syncing ([SyncRun]); its result shows in the
 ///   toast — "Nothing changed." when it changed nothing — and clears the badge; a failure shows jj's text with Retry
 ///   and changes nothing else. A stale working copy's refusal shows no toast (the stale notice is that surface).
-///   [stopFetch] stops it, which is no failure.
+///   [stopFetch] stops it, which is no failure. The Push window's stop note fetches from the remotes it names instead,
+///   with no default fetch remote needed; its Retry fetches from them again.
 /// - **Enable rules:** Fetch while the default fetch remotes are not empty, Push while the repository has a remote;
 ///   both never while the working copy is stale ([GraphViewModel.stale]) or a fetch runs. The remotes are read again
 ///   when the graph's layout lands at a new operation, so a remote the CLI adds or removes shows without a reload, and
@@ -126,7 +128,9 @@ class _RemoteCheck {
 ///   bookmark changes (tags excluded); a remote that fails is silent and keeps its number; checks never overlap; none
 ///   runs while the working copy is stale (no badge shows either) or the setting is Off. Turning it Off clears the badge.
 /// - **Push:** [openPush] opens the sheet ([pushSheet]); its result shows in the toast with Undo while recorded, through
-///   [GraphViewModel.undoOperation] (the undo's own toast carries jj's warning and Redo).
+///   [GraphViewModel.undoOperation] (the undo's own toast carries jj's warning and Redo). While [pushNow]'s push without
+///   the sheet runs ([pushing]), [stopPush] stops it; the neutral toast names the remotes it reached, or that nothing
+///   was sent. A stop that comes too late changes nothing.
 /// - **Reload:** [reload] reads the project (`refresh`), the graph and the remotes' settings again and asks the remotes
 ///   what changed there, also while the poll is Off; one run at a time ([reloading]). It joins a check that already
 ///   runs, so no remote is asked twice. Its toast names what its reads found, then per remote what changed there or, as
@@ -189,6 +193,12 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// Whether the user stopped the running fetch.
   var _fetchStopped = false;
   var _pushing = false;
+
+  /// The push without the window that runs.
+  NetworkOperation<GitPushResult>? _windowlessPush;
+
+  /// Whether the user stopped the push without the window.
+  var _pushStopped = false;
   double? _fetchProgress;
   var _changes = const <String, List<String>>{};
 
@@ -246,7 +256,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   /// Whether Fetch may run: also while the Push window is open, whose Push waits for it, but not while that push runs.
   @override
-  bool get canFetch => !_stale && !_fetching && !_pushing && !_sheetPushing && fetchRemotes.isNotEmpty;
+  bool get canFetch => _canFetch(null);
+
+  /// Whether a push without the Push window runs ([pushNow]); [stopPush] stops it.
+  bool get pushing => _pushing;
 
   /// Whether Push may open its sheet, or bring the open one's window to the front.
   @override
@@ -341,10 +354,11 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     unawaited(_check?.running?.cancel());
   }
 
-  /// `jj git fetch` with the default remotes.
+  /// `jj git fetch` with the default remotes, or with [remotes] when given (the Push window's stop note), which need no
+  /// default fetch remote.
   @override
-  Future<void> fetch() async {
-    if (_disposed || !canFetch) {
+  Future<void> fetch({List<String>? remotes}) async {
+    if (_disposed || !_canFetch(remotes)) {
       return;
     }
     _fetches++;
@@ -355,14 +369,14 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _notify();
     StreamSubscription<ProgressEvent>? progress;
     try {
-      final NetworkOperation<GitFetchResult> operation = _fetch = _inFlight(_sync.fetch());
+      final NetworkOperation<GitFetchResult> operation = _fetch = _inFlight(_sync.fetch(remotes: remotes));
       progress = operation.progress.listen((event) {
         _fetchProgress = event.progress;
         _notify();
       });
       final SyncRun? syncing = _syncing;
       final GitFetchResult result = await (syncing == null ? operation.result : syncing(() => operation.result));
-      _changes = const <String, List<String>>{};
+      _changes = _changesBesides(remotes);
       _show(_fetchedEntry(result));
     } on ZanshinFfiException catch (error) {
       _log.warning('the fetch failed: ${error.code}');
@@ -370,10 +384,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
         if (_fetchStopped) {
           _show(_fetchStoppedEntry());
         } else {
-          unawaited(_cancelled(_fetchFailedEntry(error)));
+          unawaited(_cancelled(_fetchFailedEntry(error, remotes)));
         }
       } else if (error.code != 'jj.stale_working_copy') {
-        _show(_fetchFailedEntry(error));
+        _show(_fetchFailedEntry(error, remotes));
       }
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
@@ -454,14 +468,17 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       return false;
     }
     _pushing = true;
+    _pushStopped = false;
     _notify();
     try {
-      final NetworkOperation<GitPushResult> operation = _inFlight(_sync.push(request.asPush));
+      final NetworkOperation<GitPushResult> operation = _windowlessPush = _inFlight(_sync.push(request.asPush));
       final SyncRun? syncing = _syncing;
       final GitPushResult result = await (syncing == null ? operation.result : syncing(() => operation.result));
       final PushFailure? failure = result.failure;
       if (failure == null || result.recorded) {
         _pushed(result);
+      } else if (failure.kind == PushFailureKind.cancelled && _pushStopped) {
+        _show(_pushStoppedEntry(reachedRemotes(result)));
       } else if (failure.kind == PushFailureKind.cancelled) {
         unawaited(_cancelled(_pushRefusedEntry(failure)));
       } else {
@@ -483,9 +500,20 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _show(_pushFailedEntry((_) => '$error'));
       return false;
     } finally {
+      _windowlessPush = null;
       _pushing = false;
       _notify();
     }
+  }
+
+  /// Stops the push without the window; the toast says what it reached, unless it is too late to stop. Nothing while
+  /// none runs.
+  void stopPush() {
+    if (!_pushing) {
+      return;
+    }
+    _pushStopped = true;
+    unawaited(_windowlessPush?.cancel());
   }
 
   /// The sheet's window went: the sheet is gone. Nothing once this model is disposed (it disposed the sheet then).
@@ -755,6 +783,17 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
   }
 
+  /// The remote changes a fetch from [fetched] leaves: those of the other remotes; none after a default fetch.
+  Map<String, List<String>> _changesBesides(List<String>? fetched) => <String, List<String>>{
+    if (fetched != null)
+      for (final MapEntry<String, List<String>> entry in _changes.entries)
+        if (!fetched.contains(entry.key)) entry.key: entry.value,
+  };
+
+  /// Whether a fetch may run, from [remotes] or, when null, from the default fetch remotes.
+  bool _canFetch(List<String>? remotes) =>
+      !_stale && !_fetching && !_pushing && !_sheetPushing && (remotes ?? fetchRemotes).isNotEmpty;
+
   /// True when [pushNow] must not push: with the Push window open and free, the window comes to the front and its
   /// preview reads again; while stale, a fetch or another push runs, or the window pushes, the error toast says why.
   bool _pushNowDeclined() {
@@ -863,7 +902,19 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     ),
   );
 
-  ShellToastEntry _fetchFailedEntry(ZanshinFfiException error) => ShellToastEntry(
+  /// The neutral message of a push the user stopped, naming the remotes it [reached].
+  ShellToastEntry _pushStoppedEntry(List<String> reached) => ShellToastEntry(
+    tone: ZsToastTone.success,
+    build: (context, dismiss) => ZsToast(
+      message: TextSpan(text: pushStoppedText(context.l10n, reached)),
+      maxLines: toastMostLines,
+      onDismiss: dismiss,
+      identifier: 'sync-toast',
+    ),
+  );
+
+  /// A failed fetch's message; its Retry fetches from [remotes] again, else from the default fetch remotes.
+  ShellToastEntry _fetchFailedEntry(ZanshinFfiException error, List<String>? remotes) => ShellToastEntry(
     tone: ZsToastTone.error,
     kind: ShellToastKind.syncFetchFailed,
     // The list keeps the message: its Retry shows only while [fetch] would run.
@@ -880,15 +931,15 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
             : <String>[error.context ?? error.code, ...error.hints].join('\n'),
         tooltipMono: true,
         actions: <ZsToastAction>[
-          if (canFetch)
+          if (_canFetch(remotes))
             ZsToastAction(
               label: strings.toastRetry,
               tooltip: strings.tipRetryFetch,
-              cmd: 'jj git fetch', // l10n-ignore: jj command
+              cmd: fetchCommand(remotes),
               identifier: 'sync-toast-retry',
               onPressed: () {
                 dismiss();
-                unawaited(fetch());
+                unawaited(fetch(remotes: remotes));
               },
             ),
         ],

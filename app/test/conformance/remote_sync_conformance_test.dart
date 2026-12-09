@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart' show effectiveConfigEntry;
+import 'package:zanshin/src/features/sync/push_sheet_model.dart' show reachedRemotes;
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
@@ -112,6 +113,29 @@ void main() {
       final GitPushResult result = await push.result;
       expect((result.failure?.kind, result.failure?.message), (PushFailureKind.cancelled, 'Cancelled'));
     },
+    'a push cancelled while git runs reaches the remote git ran for': (s) async {
+      await s.holdGit();
+      final NetworkOperation<GitPushResult> push = s.sync.push(const PushRequest(mode: PushMode.all));
+      await s.gitRuns();
+      await push.cancel();
+      final GitPushResult result = await push.result;
+      expect((result.failure?.kind, result.recorded), (PushFailureKind.cancelled, false));
+      expect(reachedRemotes(result), <String>['origin']);
+    },
+    'a push cancelled while it waits behind a check reaches no remote': (s) async {
+      await s.holdGit();
+      final NetworkOperation<Object?> check = s.sync.remoteChanges('origin');
+      await s.gitRuns();
+      final NetworkOperation<GitPushResult> push = s.sync.push(const PushRequest(mode: PushMode.all));
+      await push.cancel();
+      final Future<void> checked = expectLater(check.result, _refuses('jj.cancelled'));
+      await check.cancel();
+      await checked;
+      final GitPushResult result = await push.result;
+      expect((result.failure?.kind, result.recorded), (PushFailureKind.cancelled, false));
+      expect(reachedRemotes(result), isEmpty);
+      expect(result.remotes.map((remote) => remote.name), <String>['origin'], reason: 'the plan comes back');
+    },
     'a fetch cancelled while git runs refuses with jj.cancelled': (s) async {
       await s.holdGit();
       final NetworkOperation<GitFetchResult> fetch = s.sync.fetch();
@@ -122,6 +146,10 @@ void main() {
       );
       await fetch.cancel();
       await refused;
+    },
+    'a fetch from a named remote fetches only that remote': (s) async {
+      final GitFetchResult fetched = await s.sync.fetch(remotes: <String>['upstream']).result;
+      expect(fetched.remotes, <String>['upstream']);
     },
     'a check cancelled while git runs refuses with jj.cancelled': (s) async {
       await s.holdGit();
@@ -244,7 +272,11 @@ void main() {
     setUp(() async {
       final Directory temp = Directory.systemTemp.createTempSync('zanshin_push_cancel_');
       addTearDown(() => temp.delete(recursive: true));
-      final (:String path, handle: _, :RemoteSync sync) = await _ralphsRepo(worker, temp);
+      final (:String path, handle: _, :RemoteSync sync) = await _ralphsRepo(
+        worker,
+        temp,
+        moreRemotes: <String>['upstream'],
+      );
       await sync.track(<String>['main@origin']);
       final marker = File('${temp.path}/git-started');
       subject = (
@@ -313,7 +345,11 @@ Future<void> _git(String path, List<String> args) async {
 
 /// Ralph's repository in a fresh folder below [temp]: `main` one commit ahead of `origin`'s, `fresh` beside it and on
 /// no remote, converted to a colocated jj repository whose `main@origin` is not tracked.
-Future<({String path, RepoHandle handle, RemoteSync sync})> _ralphsRepo(ZanshinWorker worker, Directory temp) async {
+Future<({String path, RepoHandle handle, RemoteSync sync})> _ralphsRepo(
+  ZanshinWorker worker,
+  Directory temp, {
+  List<String> moreRemotes = const <String>[],
+}) async {
   final String root = temp.resolveSymbolicLinksSync();
   final path = '$root/repo';
   await Directory(path).create();
@@ -330,6 +366,9 @@ Future<({String path, RepoHandle handle, RemoteSync sync})> _ralphsRepo(ZanshinW
   await _git(path, <String>['add', '.']);
   await _git(path, <String>['commit', '-m', 'notes', '--no-gpg-sign']);
   await _git(path, <String>['branch', 'fresh']);
+  for (final remote in moreRemotes) {
+    await _git(path, <String>['remote', 'add', remote, 'file://$root/origin.git']);
+  }
   final RepoHandle handle = await worker.convert(path);
   addTearDown(handle.close);
   final sync = RepoRemoteSync(
