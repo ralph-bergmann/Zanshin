@@ -32,7 +32,8 @@ deferred:
       2026-12-09 — checked (Claude, Marionette, debug app): a clone over HTTP held 90 s, then a native quit request
       (AppleScript quit, the ⌘Q path); the Projects window showed "Quit while the clone runs?" with Cancel, Stop and
       Quit, Wait and Quit. Cancel kept the clone and the app; Stop and Quit quit and left no clone folder. Wait and
-      Quit not tried. The covering of sheets by floating windows went to Story 14.77.
+      Quit (a second clone, held 20 s per object) quit once the clone was done and left a complete clone. The
+      covering of sheets by floating windows went to Story 14.77.
 ---
 
 <intent-contract>

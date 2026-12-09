@@ -469,9 +469,25 @@ The full gate is left to the story loop.
 
 **Residual risks**
 
-- The real app with a slow remote was not checked (manual best-effort check).
+- The real app with a slow remote was not checked (manual best-effort check). Done 2026-12-09, see below.
 - During a push or fetch, Reload reports the outcome of the project's last read, not a new one (rejected low).
 - A fetch started from the Push window while the sheet shows a push failure replaces that failure in the sheet (rejected low).
 - A push and a fetch cannot run together through `SyncModel`; the two-operation sheet is covered by the view and the catalogue only.
 - On a switch, the sheet's exit animation is cut short by the scope dispose.
 - A Push window push that finds `git.push` changed outside the app counts as a success for the sheet (rejected low).
+
+## App check (2026-12-09)
+
+Claude, Marionette, debug app. The test remote was a bare repo whose `pre-receive` hook holds every push 30 s and,
+when asked to, refuses it. The test project was cloned from it by the app.
+
+- **Leave sheet, Wait and Switch.** It appears in the project window, shows the waiting state, and switches once the
+  push lands. The floating Push window covers the sheet: that went to Story 14.77.
+- **Stop and Switch.** The project switches at once. No git process is left, and the remote's `main` stays where it was.
+- **A push that fails while the sheet waits.** The sheet shows "The push failed. Switch anyway?" with the error line,
+  "jj recorded nothing." and Keep Open, Retry and Switch Anyway. Retry pushes again and goes back to the waiting state.
+  After the retried push lands, the project switches.
+- **Quit order.** Quitting (AppleScript quit, the ⌘Q path) with an unsaved project config file and a running push
+  asks the Settings question "Discard your edits to config.toml?" first. Cancel keeps the edits, the app, and the
+  push. Discard edits leaves the file as it was saved and then shows "Quit while the push runs?" with Cancel, Stop
+  and Quit, and Wait and Quit. Cancel there keeps the app and the push, and the push lands.
