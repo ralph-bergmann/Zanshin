@@ -994,7 +994,7 @@ description = '''
 1. Quitting during a clone asks in Story 14.71's sheet: "Quit while the clone runs?", the text "‹url› into ‹folder›", "Cancel" (Esc), "Stop and Quit" (stops the clone as the clone form's Cancel does, then quits) and "Wait and Quit" (the default, ↩; quits once the clone ends). While it waits, the sheet shows that it waits, as in Story 14.71.
 2. During a creation (init or convert) the sheet offers only "Cancel" and "Wait and Quit".
 3. ⌘Q asks once: a running clone or creation stands in the same sheet as Story 14.71's running pushes and fetches.
-4. A clone that fails while the sheet waits leaves the app running, and the same sheet shows the clone's error, as Story 14.71 does for a push ("Keep Open", focused, and "Quit Anyway").
+4. A clone that fails while the sheet waits leaves the app running, and the same sheet shows the clone's error, as Story 14.71 does for a push: "Keep Open" (focused), "Retry" (clones again and goes back to waiting) and "Quit Anyway".
 5. The Projects window's close sheet during a clone (Story 14.3) speaks the same way: "Close while the clone runs?", "Cancel", "Stop and Close", "Wait and Close" (the default, ↩), and a failure while waiting shows in the same sheet. This replaces the buttons of decision 14.d.
 6. The design system shows both sheets: `ConfirmDialog.prompt.md` (its clone example) and the DS card of the Projects window (`design-artifacts`, repo files).
 
@@ -1016,7 +1016,7 @@ covers = ["R3"]
 after = [71]
 hitl = false
 risk = "medium"
-notes = ["Decided (Ralph, 2026-12-09): 14.26 comes after 14.71 and uses its sheet; ⌘Q asks once for clones, creations, pushes and fetches; the Projects window's close sheet during a clone takes the same buttons (decision 14.d changed).", "Open question: whether the failure sheet of a clone offers Retry as Story 14.71's does for a push."]
+notes = ["Decided (Ralph, 2026-12-09): 14.26 comes after 14.71 and uses its sheet; ⌘Q asks once for clones, creations, pushes and fetches; the Projects window's close sheet during a clone takes the same buttons (decision 14.d changed).", "Decided (Ralph, 2026-12-09): the failure sheet of a clone offers Retry too, as Story 14.71's does for a push, so the sheets behave the same."]
 refine = true
 
 [[entry]]
