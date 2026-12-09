@@ -45,6 +45,12 @@
 .zs-tip-k{font-weight:400;color:var(--text-faint);white-space:nowrap}
 .zs-tip-cmd{font:400 var(--fs-sm)/1.35 var(--font-mono);color:var(--text-dim);white-space:nowrap}
 .zs-tip.is-mono{font:400 var(--fs-sm)/1.35 var(--font-mono);white-space:pre-wrap}
+/* jj's diagram in a mono tooltip: the bubble as wide as its widest line (--tip-max, set by Tooltip.jsx: 300–640px, at most the
+   window less 8px each side); the drawn lines never wrap, a wider one is cut at the edges and scrolled to the marker (.zs-tip-mark) */
+.zs-tip.has-diagram{max-width:var(--tip-max,300px)}
+.zs-tip.has-diagram .zs-tip-l>span:first-child{min-width:0;flex:1}
+.zs-tip-w{display:block}
+.zs-tip-dia{display:block;white-space:pre;overflow:hidden}
 @keyframes zs-tip-in{from{opacity:0;transform:translateY(calc(-2px * var(--motion)))}}
 @keyframes zs-tip-in-up{from{opacity:0;transform:translateY(calc(2px * var(--motion)))}}
 @keyframes zs-tip-in-x{from{opacity:0;transform:translateX(calc(-2px * var(--motion)))}}

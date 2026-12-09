@@ -12,7 +12,6 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../../../jj_message.dart';
 import '../../../l10n/strings.dart';
 import '../../../links.dart' show OpenUrl, jjDocumentationUrl;
 import '../../window/app_windows.dart';

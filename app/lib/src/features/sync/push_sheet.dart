@@ -8,7 +8,6 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../../jj_message.dart';
 import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show GraphBookmarkRename, jjCommand, remoteBookmarkSymbol;

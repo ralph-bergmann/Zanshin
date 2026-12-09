@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart' show ZanshinWarning, ZanshinWarningCode;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../../jj_message.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show jjCommand;
 import '../projects/project_session.dart' show ProjectOpenReport;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/jj_message.dart';
+import 'package:zanshin_ui/src/jj_message.dart';
 
 const _pest = ' --> 1:6\n  |\n1 | gone(\n  |      ^---\n  |\n  = expected <argument>';
 
@@ -12,6 +12,30 @@ const _alias =
     '  = expected `::`, `..`, `|`, or <primary>';
 
 void main() {
+  test('jjMarkerOffset moves a wide diagram so the marker shows with 16 px free beside it', () {
+    for (final (String what, double left, double right, double width, double offset)
+        in <
+          (
+            String,
+            double,
+            double,
+            double,
+            double,
+          )
+        >[
+          ('a diagram narrower than the view stays', 50, 92, 200, 0),
+          ('a marker at the far right moves the diagram to its end', 950, 992, 1000, 700),
+          ('a marker in the middle keeps 16 px free on its right', 500, 542, 1000, 542 + 16 - 300),
+          ('a marker wider than the view shows its start', 100, 500, 1000, 100),
+        ]) {
+      expect(
+        jjMarkerOffset(left: left, right: right, width: width, view: 300),
+        offset,
+        reason: what,
+      );
+    }
+  });
+
   test('the spoken text: the words of a diagram without its drawing, each reason once', () {
     for (final (String text, String spoken) in <(String, String)>[
       (

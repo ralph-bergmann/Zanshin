@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:flutter/widgets.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show JjMessage, JjMessagePart;
 
 import 'jj_diagram.dart';
-import 'jj_message.dart';
 
 /// A text of jj's, whole: a diagram in it scrolls sideways, so its marker stays under the part it marks, and the words
 /// around it wrap. A text without a diagram is a plain [Text].

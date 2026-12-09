@@ -5,7 +5,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../../jj_message.dart';
 import 'settings_view_model.dart' show SettingsFlush;
 
 /// Writes [text]; true when it landed.

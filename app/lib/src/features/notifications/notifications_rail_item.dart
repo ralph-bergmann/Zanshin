@@ -7,7 +7,6 @@ import 'package:flutter/rendering.dart' show SemanticsProperties;
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../../jj_message.dart';
 import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../projects/relative_time.dart';

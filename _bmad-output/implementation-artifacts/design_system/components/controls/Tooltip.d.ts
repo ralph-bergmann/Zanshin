@@ -10,7 +10,7 @@ export interface TooltipProps {
   shortcut?: string;
   /** bottom (default, top-bar controls) · top · right (rail) · left */
   placement?: "bottom" | "top" | "right" | "left";
-  /** the label is jj's own text (a refusal's `Caused by:` diagram, its hints): mono --fs-sm in --text, lines and spaces kept */
+  /** the label is jj's own text (a refusal's `Caused by:` diagram, its hints): mono --fs-sm in --text, lines and spaces kept. With a diagram (a string label) the bubble is as wide as its widest diagram line, 300–640px and at most the window less 8px each side; diagram lines never wrap, a wider one is cut and opened with the marker in view; the words wrap */
   mono?: boolean;
   /** force it open (specimens) */
   open?: boolean;

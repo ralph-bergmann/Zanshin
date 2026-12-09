@@ -41,7 +41,12 @@ final controlsFolder = WidgetbookFolder(
     _family('MenuButton', _menuButtonMatrix, _menuButtonInteractive),
     _family('SplitButton', _splitButtonMatrix, _splitButtonInteractive),
     _family('Field list', _fieldListMatrix, _fieldListInteractive),
-    _family('Tooltip', _tooltipMatrix, _tooltipInteractive),
+    _family(
+      'Tooltip',
+      _tooltipMatrix,
+      _tooltipInteractive,
+      more: <WidgetbookUseCase>[WidgetbookUseCase(name: 'jj diagram', builder: _tooltipDiagram)],
+    ),
     _family('Popover', _popoverMatrix, _popoverInteractive),
     _family('ConfirmDialog', _confirmMatrix, _confirmInteractive),
     _family('ScrollArea', _scrollAreaMatrix, _scrollAreaInteractive),
@@ -1568,6 +1573,23 @@ Widget _tooltipMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
     ),
   ),
 ]);
+
+final String _beforeNope = 'author(substring:"lena") & ' * 8;
+
+/// A failed fetch's mono tooltip whose diagram line is wider than any bubble, open: it is cut with jj's marker in view.
+Widget _tooltipDiagram(BuildContext context) => _Live(
+  _OpenTooltip(
+    viewModelFactory: catalogueViewModelFactory(_OpenTooltipModel.new),
+    child: ZsTooltip(
+      message:
+          'Fetch failed: Failed to parse revset: Syntax error\nCaused by:  --> 1:${_beforeNope.length + 1}\n  |\n'
+          '1 | ${_beforeNope}nope(x) & all()\n  | ${' ' * _beforeNope.length}^-----^\n  |\n'
+          '  = Function `nope` is unknown',
+      mono: true,
+      child: ZsButton(icon: ZI.fetch, label: 'Fetch', onPressed: () {}),
+    ),
+  ),
+);
 
 /// Opens the tooltip below it once laid out: Marionette and screenshots cannot hover, so the matrix shows one bubble
 /// without a pointer (Ralph, 2026-10-18). A click anywhere closes it, as it closes any tooltip.

@@ -15,9 +15,9 @@ import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart';
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
-import 'package:zanshin/src/jj_message.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show JjMessage;
 
 import '../../helpers/test_worker.dart';
 

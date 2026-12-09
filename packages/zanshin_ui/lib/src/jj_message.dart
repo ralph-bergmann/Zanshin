@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:math' as math;
 import 'dart:ui' show TextRange;
 
 /// A text of jj's, cut into its words and the diagrams its parsers draw: the source line and, under the faulty part, a
@@ -81,6 +82,13 @@ class JjMessagePart {
 
   /// The part cut out of its [message].
   String textIn(String message) => message.substring(start, end);
+}
+
+/// How far a diagram [width] wide moves left in a view [view] wide so that jj's marker, from [left] to [right], shows
+/// with up to 16 px free beside it; a marker wider than the view shows its start.
+double jjMarkerOffset({required double left, required double right, required double width, required double view}) {
+  final double room = math.min(16, math.max(0, (view - (right - left)) / 2));
+  return math.min(right + room - view, left - room).clamp(0, math.max(0, width - view));
 }
 
 final _position = RegExp(r'\s*--> (?:.*:)?\d+:\d+\s*$');

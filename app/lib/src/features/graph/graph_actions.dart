@@ -4,9 +4,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
-import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
+import 'package:zanshin_ui/zanshin_ui.dart' show JjMessage, ZsChangeId;
 
-import '../../jj_message.dart';
 import '../projects/project_repos.dart';
 
 /// Runs verbs on the graph's changes (Story 10.9). A refusal throws [ZanshinFfiException].

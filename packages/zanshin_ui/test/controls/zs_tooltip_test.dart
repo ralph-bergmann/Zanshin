@@ -19,6 +19,11 @@ import '../helpers/zs_host.dart';
 
 const ZsMotion _m = ZsMotion.full;
 
+/// jj's words and the diagram its parser draws under them.
+const _diagramWords = 'Syntax error';
+const _diagramLines = '1 | glob:(\n  |       ^---';
+const _diagram = '$_diagramWords\n$_diagramLines';
+
 void main() {
   useMacFocus();
 
@@ -56,16 +61,24 @@ void main() {
   testWidgets("mono shows jj's text in mono --fs-sm, its lines and leading spaces kept (DS .zs-tip.is-mono)", (
     tester,
   ) async {
-    const text = 'Syntax error\n1 | glob:(\n  |       ^---';
     await tester.pumpWidget(
-      zsHost(const ZsTooltipBubble(animation: kAlwaysCompleteAnimation, message: text, mono: true)),
+      zsHost(const ZsTooltipBubble(animation: kAlwaysCompleteAnimation, message: _diagram, mono: true)),
     );
-    final TextStyle mono = tester.widget<Text>(find.text(text)).style!;
+    final TextStyle mono = tester.widget<Text>(find.text(_diagramWords)).style!;
     expect(mono.fontFamily, zsMono(ZsType.fsSm).fontFamily);
     expect(mono.fontSize, ZsType.fsSm);
+    expect(tester.widget<Text>(find.text(_diagramLines)).style, mono);
 
     await tester.pumpWidget(zsHost(const ZsTooltipBubble(animation: kAlwaysCompleteAnimation, message: 'New change')));
     expect(tester.widget<Text>(find.text('New change')).style!.fontFamily, isNot(mono.fontFamily));
+  });
+
+  testWidgets("a mono bubble draws jj's diagram lines without wrapping and lets its words wrap", (tester) async {
+    await tester.pumpWidget(
+      zsHost(const ZsTooltipBubble(animation: kAlwaysCompleteAnimation, message: _diagram, mono: true)),
+    );
+    expect(tester.widget<Text>(find.text(_diagramLines)).softWrap, isFalse);
+    expect(tester.widget<Text>(find.text(_diagramWords)).softWrap, isNot(isFalse));
   });
 
   testWidgets('a change id in the sentence shows its bold prefix and /n', (tester) async {

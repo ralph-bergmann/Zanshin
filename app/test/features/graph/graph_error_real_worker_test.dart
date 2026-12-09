@@ -32,9 +32,9 @@ import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/undo_timeline/undo_timeline_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
-import 'package:zanshin/src/jj_message.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show JjMessage;
 
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';

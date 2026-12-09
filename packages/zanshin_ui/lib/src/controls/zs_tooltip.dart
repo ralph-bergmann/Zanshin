@@ -30,7 +30,10 @@ import 'zs_tooltip_bubble.dart';
 /// **Bubble.** `--tooltip-bg`, a 1 px `--tooltip-border`, `--shadow-tooltip`, radius `--radius-chip`, padding 5 8 6,
 /// at most 300 wide; the label 500 `--fs-id` in `--text`, the shortcut in `--text-faint`, which reads as dim on the
 /// tooltip (DS components/base.css:50), the command `--fs-sm` mono in `--text-dim`. With [mono] the label is jj's own
-/// text, `--fs-sm` mono in `--text`, its lines and spaces kept (DS `.zs-tip.is-mono`). It takes no pointer.
+/// text, `--fs-sm` mono in `--text`, its lines and spaces kept (DS `.zs-tip.is-mono`); with jj's diagram in it the
+/// bubble is as wide as the widest diagram line, 300 to 640 and at most the window (the overlay the bubble is laid out
+/// in) less 8 px on each side, the diagram lines never wrap and one wider than the bubble is cut with jj's marker in
+/// view ([ZsTooltipBubble]). It takes no pointer.
 ///
 /// **Semantics.** The bubble is not in the semantics tree; the text joins the control's own node: a Zs control below
 /// reads it through [semanticsOf] (the description VoiceOver gets, DS Tooltip.prompt.md:14; r4out a11y KVS-9).

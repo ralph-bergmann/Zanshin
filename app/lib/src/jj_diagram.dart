@@ -16,9 +16,6 @@ class JjDiagram extends StatelessWidget {
   /// The diagram [text], drawn in [style].
   const JjDiagram({required this.text, required this.marker, required this.style, super.key});
 
-  /// What stays free beside the marker when the box opens scrolled to it.
-  static const double _room = 16;
-
   /// The drawn lines.
   final InlineSpan text;
 
@@ -47,9 +44,7 @@ class JjDiagram extends StatelessWidget {
             )
             .first;
         final double hidden = math.max(0, painter.width - box.maxWidth);
-        // A marker wider than the box shows its start.
-        final double room = math.min(_room, math.max(0, (box.maxWidth - (at.right - at.left)) / 2));
-        final double offset = math.min(at.right + room - box.maxWidth, at.left - room).clamp(0, hidden);
+        final double offset = jjMarkerOffset(left: at.left, right: at.right, width: painter.width, view: box.maxWidth);
         final double below = painter.height - at.bottom;
         painter.dispose();
         return ExcludeSemantics(
