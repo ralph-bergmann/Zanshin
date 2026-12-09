@@ -132,7 +132,8 @@ Stories und in den Notes des Epics.
   nach 14.6, das dieselben Controls anfasst.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
   Projects-Fenster `jj undo` im Projekt.
-- [ ] **14.26** Beenden während eines Clones fragt nach (⌘Q). Heute bricht ⌘Q den Clone ab.
+- [ ] **14.26** Beenden während eines Clones fragt nach (⌘Q). Heute bricht ⌘Q den Clone ab. Nutzt das Sheet von 14.71;
+  das Schließen-Sheet des Projects-Fensters bekommt dieselben Knöpfe. Braucht 14.71.
 - [ ] **14.56** Design-System: Change-IDs auch in Menü, Push-Dialog und UI-Kit mit echtem Präfix und `/n`; das Bundle
   passt zu seinen Quellen. Nicht eilig.
 

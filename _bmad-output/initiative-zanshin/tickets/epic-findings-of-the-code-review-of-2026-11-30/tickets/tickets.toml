@@ -984,33 +984,39 @@ refine = true
 [[entry]]
 id = 26
 type = "story"
-title = "Quitting during a clone asks [fix] [UI]"
+title = "Quitting during a clone asks, and the clone's close sheet speaks as Story 14.71's sheet [fix] [UI]"
 description = '''
-*(Added 2026-12-02, Ralph — deferred by Story 14.3.)*
+*(Added 2026-12-02, Ralph — deferred by Story 14.3. Changed 2026-12-09, Ralph: it builds on Story 14.71's sheet.)*
 
-**Motivation.** Quitting the app (⌘Q, or the system's exit request) while a clone or a creation runs, or while Close When Done waits for one, neither asks nor waits; the clone is cut off. Only the Projects window's close button and ⌘W show Story 14.3's prompt (decision 14.d).
+**Motivation.** Quitting the app (⌘Q, or the system's exit request) while a clone or a creation runs, or while Close When Done waits for one, neither asks nor waits; the clone is cut off. Only the Projects window's close button and ⌘W show Story 14.3's prompt (decision 14.d). Story 14.71 adds a sheet for leaving while a push or a fetch runs, with buttons that say what happens in which order; the clone's close sheet ("Stop Clone", "Close When Done", "Keep Open") does not say whether "Stop Clone" also closes.
 
 **Scope.**
-1. Quitting during a clone asks with a ConfirmDialog, the same shape as Story 14.3's close prompt: "Quit while the clone runs?", the text "‹url› into ‹folder›", "Stop Clone" (destructive: stops the clone as the clone form's Cancel does, then quits), "Quit When Done" (quits once the clone ends) and "Keep Open" (the default; Esc chooses it). Decided 2026-12-02 (Ralph).
-2. During a creation (init or convert) the prompt offers only "Quit When Done" and "Keep Open".
-3. A clone that fails after "Quit When Done" leaves the app running and shows the clone's error, as Close When Done does.
-4. The DS card of the Projects window shows the quit prompt (`design-artifacts`, repo files).
+1. Quitting during a clone asks in Story 14.71's sheet: "Quit while the clone runs?", the text "‹url› into ‹folder›", "Cancel" (Esc), "Stop and Quit" (stops the clone as the clone form's Cancel does, then quits) and "Wait and Quit" (the default, ↩; quits once the clone ends). While it waits, the sheet shows that it waits, as in Story 14.71.
+2. During a creation (init or convert) the sheet offers only "Cancel" and "Wait and Quit".
+3. ⌘Q asks once: a running clone or creation stands in the same sheet as Story 14.71's running pushes and fetches.
+4. A clone that fails while the sheet waits leaves the app running, and the same sheet shows the clone's error, as Story 14.71 does for a push ("Keep Open", focused, and "Quit Anyway").
+5. The Projects window's close sheet during a clone (Story 14.3) speaks the same way: "Close while the clone runs?", "Cancel", "Stop and Close", "Wait and Close" (the default, ↩), and a failure while waiting shows in the same sheet. This replaces the buttons of decision 14.d.
+6. The design system shows both sheets: `ConfirmDialog.prompt.md` (its clone example) and the DS card of the Projects window (`design-artifacts`, repo files).
 
-**Non-goals.** What quitting does when no clone or creation runs.
+**Non-goals.** What quitting does when no clone, creation, push or fetch runs.
 
-**Depends on.** Nothing.
+**Depends on.** Story 14.71 (its sheet and its ⌘Q hook).
 
 **Witnesses.**
-- A test that asks the exit handler to quit while a held clone runs: the prompt shows, Keep Open keeps the app, Quit When Done quits once the clone ends.
-- Marionette: ⌘Q during a clone shows the prompt.
+- A test that asks the exit handler to quit while a held clone runs: the sheet shows, Cancel keeps the app, Wait and Quit quits once the clone ends. Seen failing before the change.
+- A test: a clone and a push run, and ⌘Q asks once, naming both.
+- A widget test: the Projects window's close sheet during a clone shows Cancel, Stop and Close, Wait and Close, and ↩ chooses Wait and Close. Seen failing before the change.
+- A test: a clone that fails while the sheet waits keeps the app running and shows the error in the sheet.
+- Marionette: ⌘Q during a clone shows the sheet.
 
-**Related:** 14.3 (items 3, 3a).
+**Related:** 14.3 (items 3, 3a), 14.71.
 '''
-verify = "A test that asks the exit handler to quit while a held clone runs: the prompt shows, Keep Open keeps the app, Quit When Done quits once the clone ends."
+verify = "A test that asks the exit handler to quit while a held clone runs: the sheet of Story 14.71 shows, Cancel keeps the app, Wait and Quit quits once the clone ends; the Projects window's close sheet has the same buttons."
 covers = ["R3"]
-after = []
+after = [71]
 hitl = false
 risk = "medium"
+notes = ["Decided (Ralph, 2026-12-09): 14.26 comes after 14.71 and uses its sheet; ⌘Q asks once for clones, creations, pushes and fetches; the Projects window's close sheet during a clone takes the same buttons (decision 14.d changed).", "Open question: whether the failure sheet of a clone offers Retry as Story 14.71's does for a push."]
 refine = true
 
 [[entry]]
