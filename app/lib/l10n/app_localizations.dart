@@ -6214,11 +6214,11 @@ abstract class AppLocalizations {
   /// **'Stop the push'**
   String get pushStopName;
 
-  /// The Push window's note and the toast after the user stopped a push that git had run for; remotes are the remotes it reached, joined as a list (a, b and c).
+  /// The Push window's note and the toast after the user stopped a push that git had run for; remotes are the remotes it reached, joined as a list (a, b and c), and count is how many they are.
   ///
   /// In en, this message translates to:
-  /// **'Push stopped. {remotes} may already have taken some refs; jj recorded none of them. A Fetch shows what {remotes} has.'**
-  String pushStopped(String remotes);
+  /// **'Push stopped. {remotes} may already have taken some refs; jj recorded none of them. A Fetch shows what {remotes} {count, plural, =1{has} other{have}}.'**
+  String pushStopped(String remotes, int count);
 
   /// The Push window's note and the toast after the user stopped a push before git ran for any remote.
   ///

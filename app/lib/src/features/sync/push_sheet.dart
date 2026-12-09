@@ -421,7 +421,7 @@ class _Body extends StatelessWidget {
 /// What a push the user stopped says: the remotes it [reached] may have taken refs jj did not record, or nothing was
 /// sent.
 String pushStoppedText(AppLocalizations strings, List<String> reached) =>
-    reached.isEmpty ? strings.pushStoppedNothing : strings.pushStopped(toastListText(strings, reached));
+    reached.isEmpty ? strings.pushStoppedNothing : strings.pushStopped(toastListText(strings, reached), reached.length);
 
 /// jj's text of [error]: its context (else its code), then its hints, one per line.
 String _errorText(ZanshinFfiException error) => <String>[error.context ?? error.code, ...error.hints].join('\n');

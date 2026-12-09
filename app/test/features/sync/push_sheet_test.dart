@@ -582,7 +582,11 @@ void main() {
       await tester.tap(_id('push-cancel'));
       await settle(tester);
       expect(
-        find.textContaining('Push stopped. origin and upstream may already have taken', findRichText: true),
+        find.textContaining(
+          'Push stopped. origin and upstream may already have taken some refs; jj recorded none of them. A Fetch shows '
+          'what origin and upstream have.',
+          findRichText: true,
+        ),
         findsOneWidget,
       );
       final ZsTooltip tip = tester.widget<ZsTooltip>(

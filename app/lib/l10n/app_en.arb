@@ -2907,10 +2907,13 @@
   "@pushSheetStop": {"description": "The Push window's Cancel button while the push runs: a press stops the push."},
   "pushStopName": "Stop the push",
   "@pushStopName": {"description": "VoiceOver name of the Push window's Stop button, and of the island's Push button while a push without the window runs: a press stops the push."},
-  "pushStopped": "Push stopped. {remotes} may already have taken some refs; jj recorded none of them. A Fetch shows what {remotes} has.",
+  "pushStopped": "Push stopped. {remotes} may already have taken some refs; jj recorded none of them. A Fetch shows what {remotes} {count, plural, =1{has} other{have}}.",
   "@pushStopped": {
-    "description": "The Push window's note and the toast after the user stopped a push that git had run for; remotes are the remotes it reached, joined as a list (a, b and c).",
-    "placeholders": {"remotes": {"type": "String", "example": "origin and upstream"}}
+    "description": "The Push window's note and the toast after the user stopped a push that git had run for; remotes are the remotes it reached, joined as a list (a, b and c), and count is how many they are.",
+    "placeholders": {
+      "remotes": {"type": "String", "example": "origin and upstream"},
+      "count": {"type": "int", "example": "2"}
+    }
   },
   "pushStoppedNothing": "Push stopped. Nothing was sent.",
   "@pushStoppedNothing": {"description": "The Push window's note and the toast after the user stopped a push before git ran for any remote."},

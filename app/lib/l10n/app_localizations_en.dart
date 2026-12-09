@@ -4258,8 +4258,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushStopName => 'Stop the push';
 
   @override
-  String pushStopped(String remotes) {
-    return 'Push stopped. $remotes may already have taken some refs; jj recorded none of them. A Fetch shows what $remotes has.';
+  String pushStopped(String remotes, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'have',
+      one: 'has',
+    );
+    return 'Push stopped. $remotes may already have taken some refs; jj recorded none of them. A Fetch shows what $remotes $_temp0.';
   }
 
   @override
