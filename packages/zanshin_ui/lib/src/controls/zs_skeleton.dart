@@ -10,12 +10,12 @@ import '../design/zs_motion.dart';
 import 'zs_control.dart';
 
 /// A pending placeholder whose shape is known while jj answers (DS components/controls/Skeleton.{d.ts,jsx,prompt.md};
-/// controls.css:61-67): `--skeleton` bars with a `--skeleton-hi` sweep every `--dur-shimmer`, linear; the card on
+/// controls.css:68-75): `--skeleton` bars with a `--skeleton-hi` sweep every `--dur-shimmer`, linear; the card on
 /// `--card-solid` with a 1 px `--border-strong`, radius `--radius-card`.
 ///
 /// It paints nothing until `--delay-skeleton` has passed, so a load that ends sooner never flashes it. Under reduce
 /// motion the highlight stays off the bars and they pulse instead (opacity 1 → .55 → 1; DS
-/// components/controls/controls.css:66-67). Hidden from VoiceOver; the region it stands in is the busy one.
+/// components/controls/controls.css:74-75). Hidden from VoiceOver; the region it stands in is the busy one.
 // WHY: Flutter needs a State as the vsync of the sweep's AnimationController.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsSkeleton extends StatefulWidget implements ZsControl {
@@ -29,10 +29,10 @@ class ZsSkeleton extends StatefulWidget implements ZsControl {
     super.key,
   });
 
-  /// The card's geometry (DS components/controls/controls.css:63; Skeleton.jsx:5-10).
+  /// The card's geometry (DS components/controls/controls.css:70; Skeleton.jsx:5-10).
   static const _card = Size(240, 62);
 
-  /// The lowest opacity of the reduce-motion pulse (DS components/controls/controls.css:67).
+  /// The lowest opacity of the reduce-motion pulse (DS components/controls/controls.css:75).
   static const _pulse = .55;
 
   /// Bar, card or row.
@@ -218,7 +218,7 @@ class _SkeletonBar extends StatelessWidget {
 /// centre running from one bar width left of the bar to one bar width right of it, so the band enters and leaves
 /// the bar whole; under reduce motion ([motion] 0) it stays off the bar.
 ///
-/// The DS's `background-position:200%` → `-100%` (components/controls/controls.css:63, :69) draws the same sweep;
+/// The DS's `background-position:200%` → `-100%` (components/controls/controls.css:69, :75) draws the same sweep;
 /// its earlier 150 % → −50 % left half the band on the bar at both ends, so every loop jumped from the right edge to
 /// the left one (Ralph, 2026-10-18, in the catalogue; the DS followed with design sync #38).
 @visibleForTesting
@@ -240,7 +240,7 @@ void paintZsSkeletonBar(
   required double radius,
   required double motion,
 }) {
-  // The pulse: opacity `1 − .45 × (1 − --motion)` halfway (DS components/controls/controls.css:67).
+  // The pulse: opacity `1 − .45 × (1 − --motion)` halfway (DS components/controls/controls.css:75).
   final double opacity = 1 - (1 - ZsSkeleton._pulse) * (1 - motion) * (1 - (2 * t - 1).abs());
   final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
   canvas

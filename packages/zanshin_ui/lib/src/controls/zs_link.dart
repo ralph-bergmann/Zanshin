@@ -12,7 +12,7 @@ import 'zs_control_core.dart';
 import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
 
-/// A link, one of two kinds (DS components/controls/Link.{d.ts,jsx,prompt.md}; controls.css:91-97; base.css:14-17):
+/// A link, one of two kinds (DS components/controls/Link.{d.ts,jsx,prompt.md}; controls.css:100-106; base.css:14-17):
 /// inline — `--accent-live-text`, the live copy, so it keeps its colour in an inactive window; a 1 px underline 2 px
 /// below on hover; `--text` while pressed — or [quiet] — `--text-dim` → `--text`, never underlined. [external] adds
 /// " ↗". The text takes the surrounding type; the colour fades on `--dur-hover`.

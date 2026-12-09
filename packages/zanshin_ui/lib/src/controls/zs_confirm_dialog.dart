@@ -15,7 +15,7 @@ import 'zs_control.dart';
 import 'zs_control_text.dart';
 
 /// The confirmation sheet for the few things `jj undo` cannot take back (DS
-/// components/controls/ConfirmDialog.{d.ts,jsx,prompt.md}; controls.css:126-136), the content of 11.2's `ZsSheet`
+/// components/controls/ConfirmDialog.{d.ts,jsx,prompt.md}; controls.css:135-145), the content of 11.2's `ZsSheet`
 /// (420 wide): padding 20 20 16, rows 10 apart — the title (600 `--fs-lg`/1.35, `--tracking-dialog`; warn adds
 /// `ZI.conflict` lg in `--warn`), the [body] (`--fs-control`/1.5 in `--text-muted`), the exact command [cmd] in a well
 /// (padding 8 10, radius `--radius-md`, `--code-bg`, a 1 px `--fl-border`, `--fs-id` mono/1.55), and the footer 8
@@ -145,7 +145,7 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
           includeSemantics: false,
           onKeyEvent: (node, event) => _confirmKey(event, destructive: destructive, dialog: dialog),
           child: Padding(
-            // `padding:20px 20px 16px` (DS components/controls/controls.css:127).
+            // `padding:20px 20px 16px` (DS components/controls/controls.css:136).
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -210,7 +210,7 @@ class _ConfirmCommand extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
     ),
     child: Padding(
-      // `padding:8px 10px` inside the 1 px border (DS components/controls/controls.css:134).
+      // `padding:8px 10px` inside the 1 px border (DS components/controls/controls.css:143).
       padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
       child: Text(cmd, style: zsMono(ZsType.fsId, height: 1.55).copyWith(color: colors.textMuted)),
     ),

@@ -10,7 +10,7 @@ import 'zs_control.dart';
 import 'zs_lerp_builder.dart';
 
 /// A 4 px progress bar for operations that measure themselves (DS components/controls/ProgressBar.{d.ts,jsx,
-/// prompt.md}; controls.css:52-59). Where the DS disagrees with itself the CSS wins (story 11.11; V2 §4): the fill is
+/// prompt.md}; controls.css:59-66). Where the DS disagrees with itself the CSS wins (story 11.11; V2 §4): the fill is
 /// `--accent-live-line` — the live copy, so it keeps its colour in an inactive window — on `--progress-track`, and a
 /// new value moves on `--dur-expand` / `--ease-glide` (it jumps under reduce motion).
 ///
@@ -25,15 +25,15 @@ class ZsProgressBar extends StatefulWidget implements ZsControl {
   const ZsProgressBar({this.value, this.max = 1, this.label, this.width = 200, this.identifier, super.key})
     : assert(max > 0, 'The maximum must be positive.');
 
-  /// The groove's height (DS components/controls/controls.css:56).
+  /// The groove's height (DS components/controls/controls.css:63).
   static const double _height = 4;
 
-  /// The sweep's share of the groove, and its travel in fill widths (DS components/controls/controls.css:58-59).
+  /// The sweep's share of the groove, and its travel in fill widths (DS components/controls/controls.css:65-66).
   static const _sweep = .32;
   static const double _from = -1;
   static const _to = 3.2;
 
-  /// The lowest opacity of the reduce-motion pulse (DS components/controls/controls.css:59).
+  /// The lowest opacity of the reduce-motion pulse (DS components/controls/controls.css:66).
   static const _pulse = .45;
 
   /// The progress, between 0 and [max]; null is indeterminate.
@@ -175,7 +175,7 @@ class _ProgressPainter extends CustomPainter {
     } else {
       final double t = running.value;
       // `width:calc(100% - 68% * var(--motion))`, moved `translateX(-100% … 320% × --motion)`, its opacity dipping to
-      // `1 − .55 × (1 − --motion)` halfway (DS components/controls/controls.css:58-59).
+      // `1 − .55 × (1 − --motion)` halfway (DS components/controls/controls.css:65-66).
       final double width = size.width * (1 - (1 - ZsProgressBar._sweep) * motion);
       final double shift = width * (ZsProgressBar._from + (ZsProgressBar._to - ZsProgressBar._from) * t) * motion;
       final double dip = (1 - ZsProgressBar._pulse) * (1 - motion);

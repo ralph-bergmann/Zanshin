@@ -19,7 +19,7 @@ import 'zs_lerp_builder.dart';
 import 'zs_text_rung.dart';
 
 /// A disclosure row that opens a section (DS components/controls/Disclosure.{d.ts,jsx,prompt.md};
-/// controls.css:99-109): a 30 px header, padding 0 8 0 6, gap 6, radius `--radius-md`, 600 `--fs-md` in
+/// controls.css:108-118): a 30 px header, padding 0 8 0 6, gap 6, radius `--radius-md`, 600 `--fs-md` in
 /// `--text-muted` — hover `--fl-hover` with `--text`, pressed `--fl-on` — with an sm chevron in `--text-dim` that turns
 /// 90° on `--dur-expand` / `--ease-glide`, the label, and a mono [meta] in `--text-faint` at the end (stepping up a
 /// rung on the fill). The body's height follows on `--dur-expand` / glide (it jumps under reduce motion) while its
@@ -41,7 +41,7 @@ class ZsDisclosure extends StatelessWidget implements ZsControl {
     super.key,
   });
 
-  /// `min-height:30px` (DS components/controls/controls.css:101).
+  /// `min-height:30px` (DS components/controls/controls.css:110).
   static const double _header = 30;
 
   /// The header's label.

@@ -21,7 +21,7 @@ import 'zs_lerp_builder.dart';
 import 'zs_tooltip.dart';
 
 /// A small pressable token for rule building and filters (DS components/controls/Chip.{d.ts,jsx,prompt.md};
-/// controls.css:69-89): 26 (sm 22), padding 0 10, gap 5, radius `--radius-chip`, 500 `--fs-md` (mono `--fs-id`) in
+/// controls.css:77-98): 26 (sm 22), padding 0 10, gap 5, radius `--radius-chip`, 500 `--fs-md` (mono `--fs-id`) in
 /// `--text-muted`.
 ///
 /// Neutral: `--fl-hover` → hover `--fl-on` → pressed `--fl-press`, the label `--text` from hover on. On states are
@@ -53,7 +53,7 @@ class ZsChip extends StatelessWidget implements ZsControl {
     super.key,
   });
 
-  /// A filter chip's value is at most this wide (DS components/controls/controls.css:85).
+  /// A filter chip's value is at most this wide (DS components/controls/controls.css:93).
   static const double _maxLabel = 220;
 
   /// The chip's text.
@@ -374,11 +374,11 @@ class _ChipPainter extends CustomPainter {
       oldDelegate.look != look || oldDelegate.radius != radius || oldDelegate.dashed != dashed;
 }
 
-/// The filter chip's ✕ (DS components/controls/controls.css:86-88): 20 px, radius `--radius-tag`, an xs close mark.
+/// The filter chip's ✕ (DS components/controls/controls.css:95-97): 20 px, radius `--radius-tag`, an xs close mark.
 class _RemoveButton extends StatelessWidget {
   const _RemoveButton({required this.label, required this.onPressed});
 
-  /// `width:20px;height:20px` (DS components/controls/controls.css:86).
+  /// `width:20px;height:20px` (DS components/controls/controls.css:95).
   static const double _side = 20;
 
   final String label;

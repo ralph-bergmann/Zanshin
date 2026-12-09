@@ -17,7 +17,7 @@ import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
 
 /// A scroll area with the macOS overlay scroll bar (DS components/controls/ScrollArea.{d.ts,jsx,prompt.md};
-/// controls.css:111-124), over any scrollable [child] that runs on [controller], sideways on [horizontalController],
+/// controls.css:120-133), over any scrollable [child] that runs on [controller], sideways on [horizontalController],
 /// or on both.
 ///
 /// **Bar.** An overlay that never takes width: a 14 px gutter (`--scroll-gutter`) 2 px in from the ends, a pill
@@ -63,7 +63,7 @@ class ZsScrollArea extends StatefulWidget implements ZsControl {
   /// A key or page step's margin and an arrow key's step (DS components/controls/ScrollArea.jsx:9, :47, :56).
   static const double _keyStep = 40;
 
-  /// The gutter's inset from the ends of the area (DS components/controls/controls.css:115).
+  /// The gutter's inset from the ends of the area (DS components/controls/controls.css:124).
   static const double _inset = 2;
 
   /// The thumb's smallest length (DS components/controls/ScrollArea.jsx:22).
@@ -807,7 +807,7 @@ class _BarPainter extends CustomPainter {
   final _ThumbOf thumbOf;
 
   /// The thumb's distance from the outer edge: 4 at `--scroll-w`, 2 at `--scroll-w-hover`, in step with the width
-  /// (DS components/controls/controls.css:118-120).
+  /// (DS components/controls/controls.css:127-129).
   double get _edge => 4 - (thumbWidth - 6) / 2;
 
   @override
