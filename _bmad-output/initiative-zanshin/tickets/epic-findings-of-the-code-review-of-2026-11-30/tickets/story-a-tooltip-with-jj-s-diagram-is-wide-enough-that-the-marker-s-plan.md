@@ -39,6 +39,8 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/{zs_progress_bar,zs_skeleton,zs_chip,zs_link,zs_disclosure,zs_scroll_area,zs_confirm_dialog}.dart
     severity: low
+    resolved: >-
+      2026-12-09 — fixed (plan-14-69-closing-run, commit 6496eef9): all 25 controls.css citations in the seven controls point at their rule again.
 ---
 
 <intent-contract>
