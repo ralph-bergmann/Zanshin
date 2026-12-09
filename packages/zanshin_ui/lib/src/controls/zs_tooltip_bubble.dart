@@ -44,7 +44,8 @@ class ZsTooltipBubble extends StatelessWidget {
   /// `max-width:300px` (DS components/controls/controls.css:38).
   static const double _maxWidth = 300;
 
-  /// How wide a bubble with jj's diagram may grow (DS components/controls/controls.css `.zs-tip.has-diagram`).
+  /// How wide a bubble with jj's diagram may grow (DS components/controls/Tooltip.jsx, the layout effect that sets
+  /// `--tip-max`).
   static const double _diagramMaxWidth = 640;
 
   /// The bubble's distance to the window edge (`ZsTooltip`'s placement keeps it).
@@ -53,7 +54,7 @@ class ZsTooltipBubble extends StatelessWidget {
   /// The padding left and right, and the border.
   static const double _chrome = 16 + 2 * ZsSurface.borderWidth;
 
-  /// The drift of the entrance (DS components/controls/controls.css:47-50).
+  /// The drift of the entrance (DS components/controls/controls.css:54-57).
   static const double _drift = 2;
 
   /// The entrance (forward) and exit (reverse).

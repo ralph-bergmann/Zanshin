@@ -12,7 +12,8 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_pass: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/implementation-artifacts/design_system/components/controls/Tooltip.prompt.md
@@ -28,6 +29,15 @@ deferred:
       best done when Ralph publishes the DS (design-artifacts A and B).
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/controls/Tooltip.jsx
+    severity: low
+  - summary: >-
+      Doc comments in seven zanshin_ui controls cite line numbers in the DS controls.css that no longer match it.
+    evidence: |-
+      They already pointed 1 to 3 lines off before this story; the six lines the story added after
+      controls.css:47 move every rule below them by 6 more. The tooltip files were corrected in the
+      follow-up review pass; the others are untouched code.
+    location: >-
+      packages/zanshin_ui/lib/src/controls/{zs_progress_bar,zs_skeleton,zs_chip,zs_link,zs_disclosure,zs_scroll_area,zs_confirm_dialog}.dart
     severity: low
 ---
 
@@ -144,6 +154,38 @@ deferred:
   - `[low]` `[reject]` (edge) Claim: a side-placed mono diagram tooltip leaves the window -- same as the right/left row.
   - `[false]` `[reject]` (edge) Claim: a short diagram gives a bubble narrower than 300 -- same refutation as the A1/A2 row.
 
+### 2026-12-09 — Review pass (follow-up: Witnesses against their tests)
+- verdicts: 28 findings — high 0, medium 4, low 19, false 5, maybe-false 0
+- findings:
+  - `[false]` `[reject]` (blind) `view` = (widest + 18) − 18 may be one ulp below the measured width, so a fitting diagram takes the cut path -- the widths come from the engine as 32-bit floats; adding and taking 18 from such a value is exact in a double, and both painters measure the same text with the same style.
+  - `[low]` `[reject]` (blind) A shortcut or `cmd` beside a diagram narrows its slot -- carried: same as the logged shortcut row.
+  - `[low]` `[patch]` (blind) Line references into `controls.css` and `Tooltip.jsx` are stale -- fixed in the files this story touched: `_drift` now cites `controls.css:54-57`, `ZsTooltip` `controls.css:36-57` and `Tooltip.jsx:79` (the `m = 8` line). The other seven files already pointed 1-3 lines off before this story; recorded in `deferred`.
+  - `[low]` `[patch]` (blind) `_diagramMaxWidth` cites `.zs-tip.has-diagram`, which only reads `--tip-max` -- the doc now names `Tooltip.jsx`'s layout effect that sets `--tip-max`.
+  - `[low]` `[reject]` (blind) `_margin = 8` copies `ZsTooltip._gap` -- carried: same as the logged 8 px margin row.
+  - `[low]` `[reject]` (blind) Each diagram line is measured three times and the message parsed per build -- carried: same as the logged "laid out twice" row; the parse runs once per bubble build, not per frame (the `AnimatedBuilder` child is built once).
+  - `[low]` `[reject]` (blind) `zanshin_ui` has few tests of its own width logic -- the gate maps a `zanshin_ui` change to the `app` suite too (`gate-plan`), and the width witnesses need the app's fonts; no change escapes them.
+  - `[medium]` `[patch]` (blind) No test with two diagrams of different widths -- see the verification-gap row of the same claim.
+  - `[low]` `[patch]` (blind) `jjMarkerOffset` has no case with the marker at the far left -- row added to the table test (`left - room < 0` clamps to 0).
+  - `[low]` `[reject]` (blind) No case with a window narrower than 316 px and a short diagram -- the same `min` that test (b) witnesses sets the limit; a window that narrow is not a real Zanshin window.
+  - `[low]` `[reject]` (blind) The DS copies `JjMessage`'s two regular expressions with no parity check -- the DS is a demo; a parity test is new infrastructure for it.
+  - `[low]` `[reject]` (blind) An empty word part draws a blank line in Flutter but none in the DS -- jj's diagrams end with a `  = …` line, so neither a blank line between two diagrams nor a trailing one arises in jj's text; DS demo only.
+  - `[low]` `[reject]` (blind) The catalogue shows only the cut case -- test (a) covers the whole-diagram case at the control; a second use case adds nothing a test misses.
+  - `[low]` `[reject]` (edge) A shortcut narrows the diagram's slot -- carried: same as the logged shortcut row.
+  - `[low]` `[reject]` (edge) A right/left placed wide bubble can leave the window -- carried: same as the logged right/left row.
+  - `[false]` `[reject]` (edge) Claim: "at least 300" is only the floor of the max width -- carried: same refutation as the A1/A2 row.
+  - `[medium]` `[patch]` (verification-gap) The 300 px floor of a mono bubble with a short diagram is pinned by no test -- new test "a mono tooltip with a short diagram and long words is 300 wide"; red with the floor dropped (`math.max(_maxWidth, …)` → `widest + _chrome`): line 117 `Expected: 300.0 (±1.0) Actual: <143.39>`; put back, green.
+  - `[medium]` `[patch]` (verification-gap) "As wide as its widest diagram line" is tested with one diagram only -- new test "a mono tooltip with two diagrams is as wide as the wider one"; red with only the first diagram measured (`break` in the loop): line 133 `Expected: 433.79 (±1.0) Actual: <300.0>`; put back, green.
+  - `[low]` `[reject]` (verification-gap) The bubble-level witness checks `softWrap` only -- its recorded red (line 80) fails on the change it is listed for, and the words' assertion fails if they get `softWrap: false`; the geometric wrap is test (a)'s.
+  - `[low]` `[patch]` (intent) "Opens as `JjDiagram` opens" is not pinned at the bubble: test (c) passes with scroll-to-end or without the 16 px -- test (c) now asserts 16 px between the marker's right edge and the clip's; red with the bubble's offset set to `width - view`: line 112 `Expected: 16.0 (±0.01) Actual: <52.81>`; put back, green.
+  - `[medium]` `[patch]` (intent) Criterion 1's "at least 300" is never tested below 300 px of diagram -- same fix as the 300 px floor row.
+  - `[low]` `[reject]` (intent) The `softWrap` witness is structural -- same as the verification-gap `softWrap` row.
+  - `[false]` `[reject]` (intent) Test (b) checks only the horizontal window limit -- the vertical placement is `_position`'s, unchanged by this story; only the width changed.
+  - `[false]` `[reject]` (intent) Witnesses drive only the toast -- carried: same refutation as the logged toast-only row.
+  - `[low]` `[patch]` (intent) The DS's new runtime logic has no Witnesses entry -- a line added under Witnesses: no test harness for the DS, checked by `node --check` and a node run of `zsTipParts`; its render is in `deferred`.
+  - `[low]` `[reject]` (intent) The 300 px guards assert width only, not "wrap as before" -- their code path (`_BubbleBox(maxWidth: _maxWidth, …)` with `_BubbleLines`) is the baseline's, unchanged.
+  - `[false]` `[reject]` (intent) The `JjDiagram` tests do not pin its offset -- the move and the shared function are arithmetic-identical to the old lines, and the table test of `jjMarkerOffset` pins the function both callers use.
+  - `[low]` `[patch]` (intent) The (b) witness cites line 81; the assertion is at line 88 now -- the entry now says line 88 (81 at the time of the red run).
+
 ## Design Notes
 
 **Why move `JjMessage`.** The bubble must know which lines are a diagram and where the marker is; `zanshin_ui` cannot import `app`. Moving the pure parser keeps one parser; a parameter on `ZsTooltip`/`ZsToast` would make every caller parse. `JjDiagram`/`JjMessageText` stay in `app` (they scroll, have a scroll bar and use app l10n).
@@ -181,7 +223,7 @@ Inside, the message is a `Column(crossAxisAlignment: start)` of the parts as `Jj
 
 **Witnesses** (each seen red at baseline `02ac5267`, green after):
 - `app/test/jj_message_tooltip_test.dart` "a mono tooltip with jj's diagram is as wide as the diagram, the marker under the faulty part, the words wrapped" -- red: `jj_marker.dart:54` `Expected: 705.69 (±0.01) Actual: 593.5` (^-----^ under nope(x)).
-- same file, "in a narrow window the bubble keeps 8 px inside it and the marker under the faulty part" -- red: line 81 `Expected: a value less than or equal to <292> Actual: <308.0>`.
+- same file, "in a narrow window the bubble keeps 8 px inside it and the marker under the faulty part" -- red: line 81 at the time (line 88 now) `Expected: a value less than or equal to <292> Actual: <308.0>`.
 - same file, "a diagram wider than any bubble is cut and opens with the marker and the faulty part in view" -- red: `jj_marker.dart:54` `Expected: 771.69 (±0.01) Actual: 593.5`.
 - `packages/zanshin_ui/test/controls/zs_tooltip_test.dart` "a mono bubble draws jj's diagram lines without wrapping and lets its words wrap" -- red with the baseline bubble put back for one run: line 80, `find.text(_diagramLines)` finds no widget (the message was one Text).
 - Review follow-up, test (a) strengthened (bubble width = the diagram paragraph's width + 18, no `ClipRect` in the bubble) -- red with `+ _chrome` dropped from the limit: line 66 `Expected: 433.79 (±1.0) Actual: 415.79`; put back, green.
@@ -189,6 +231,10 @@ Inside, the message is a `Column(crossAxisAlignment: start)` of the parts as `Jj
 - `packages/zanshin_ui/test/jj_message_test.dart` "jjMarkerOffset moves a wide diagram so the marker shows with 16 px free beside it" -- a table test of the new public function (fits → 0; far right → `width - view`; middle → 16 px free on the right; marker wider than the view → `left`); no behaviour change, so no red run.
 - "a tooltip without mono stays at most 300 wide" and "a mono tooltip without a diagram stays at most 300 wide" guard the unchanged paths; they pass at baseline as intended (criterion: no change).
 - The move of `JjMessage` and the shared `jjMarkerOffset` in `JjDiagram` change no behaviour; the existing `JjDiagram` / `expectMarkerUnder` tests in the app suite cover them.
+- Follow-up review, `app/test/jj_message_tooltip_test.dart` test (c) "opens as JjDiagram" (16 px between the marker's right edge and the clip's) -- red with the bubble's offset set to `width - view`: line 112 `Expected: 16.0 (±0.01) Actual: <52.81>`; put back, green.
+- Follow-up review, same file, "a mono tooltip with a short diagram and long words is 300 wide" (the 300 px floor) -- red with the floor dropped: line 117 `Expected: 300.0 (±1.0) Actual: <143.39>`; put back, green.
+- Follow-up review, same file, "a mono tooltip with two diagrams is as wide as the wider one" -- red with only the first diagram measured: line 133 `Expected: 433.79 (±1.0) Actual: <300.0>`; put back, green.
+- The DS (`Tooltip.jsx`, its `_ds_bundle.js` block, `controls.css`) gains runtime logic but has no test harness in the repo: checked by `node --check` and a node run of `zsTipParts` against `JjMessage` (Checks run); its render is in `deferred`.
 
 **Checks run:**
 - `cargo make test-app test/jj_message_tooltip_test.dart` -- red 3/5 at baseline, 5/5 green after.
@@ -198,6 +244,7 @@ Inside, the message is a `Column(crossAxisAlignment: start)` of the parts as `Jj
 - `dart format --set-exit-if-changed app packages/zanshin_ui` -- 0 changed.
 - `node --check _bmad-output/implementation-artifacts/design_system/_ds_bundle.js` -- no output; no `</script` / `<!--` in it. `zsTipParts` run with node on the medium diagram, a text without a diagram and the tooltip test's text gives the same parts as `JjMessage`.
 - Review follow-up: `cargo make test-app test/jj_message_tooltip_test.dart` 5/5; `flutter test test/jj_message_test.dart test/controls/zs_tooltip_test.dart` in `packages/zanshin_ui` 24/24; `test-ui-analyze` and `test-dart-analyze` 0 findings; `dart format --set-exit-if-changed` 0 changed; `node --check _ds_bundle.js` clean after adding `mono` to the layout effect's dependencies in `Tooltip.jsx` and its bundle block (source hash now `7e374ff877f6`). The two docs (`ZsTooltip`, `ZsTooltipBubble`) now both say "the window (the overlay the bubble is laid out in) less 8 px on each side".
+- Follow-up review pass: `cargo make test-app test/jj_message_tooltip_test.dart` 7/7 (and red as listed under Witnesses with each change taken back); `cd packages/zanshin_ui && flutter test` 622 passed; `cargo make test-app` (whole suite) 4055 passed; `cargo make --allow-private test-ui-analyze` and `test-dart-analyze` 0 findings each; `dart format --set-exit-if-changed app/test/jj_message_tooltip_test.dart packages/zanshin_ui` 0 changed; `node --check _ds_bundle.js` clean.
 - Visual: catalogue on macOS, Marionette, `zanshinCatalogue.open path=controls/tooltip/jj-diagram`, screenshot: the bubble is wider than the 300 px ones, cut at its edges, `^-----^` under `nope(x)` near the right edge, the words below on their own lines. The DS card was not rendered (no headless-Chrome comparison run).
 
 **Manual checks (if no CLI):**
@@ -221,8 +268,12 @@ Status: built
 
 **Review.** 28 findings: 5 medium and 5 low patched (test (a) checks the whole diagram fits, test (c) checks the clip, the growth and the marker against the clip; `jjMarkerOffset` table test; `mono` in the DS effect's dependencies; one doc wording), 0 deferred findings, every other finding rejected with its reason in the Review Triage Log. One result for later is in `deferred:` (the DS Tooltip with a diagram was never rendered). Patched counts by verdict: high 0, medium 2 entries (5 rows), low 3 entries.
 
-**Follow-up review recommended:** true -- two medium entries were patched; the unverified risk is the hand-edited `_ds_bundle.js` Tooltip block and its CSS, which were never rendered in a browser.
+**Follow-up review recommended (first pass):** true -- two medium entries were patched; the unverified risk is the hand-edited `_ds_bundle.js` Tooltip block and its CSS, which were never rendered in a browser.
 
 **Verification.** See Verification notes: witnesses red at baseline and green after; `cargo make test-app test/jj_message_tooltip_test.dart` 5/5; `flutter test` in `packages/zanshin_ui` 622 passed (after the review patches); whole `cargo make test-app` 4053 passed (before the test-only review patches); `test-ui-analyze` / `test-dart-analyze` 0 findings; `dart format --set-exit-if-changed` 0 changed; `node --check _ds_bundle.js` clean; catalogue screenshot of the new use case via Marionette. No full gate (gate rule of the run).
+
+**Follow-up review pass (2026-12-09, Witnesses against their tests).** 28 findings: high 0, medium 4, low 19, false 5. Patched: 2 medium entries (no test pinned the 300 px floor of a short diagram; no test had two diagrams) with two new witnesses, and 6 low entries (test (c) now pins the 16 px opening of `jjMarkerOffset` at the bubble; a far-left row in the `jjMarkerOffset` table; three stale doc references in the tooltip files; the `_diagramMaxWidth` doc; a DS line and a corrected line number under Witnesses). Each new or strengthened witness was seen red with its change taken back. Deferred: stale `controls.css` line references in seven untouched controls. Every rejected finding has its reason in the Review Triage Log. Files changed in this pass: `app/test/jj_message_tooltip_test.dart`, `packages/zanshin_ui/test/jj_message_test.dart`, doc comments in `packages/zanshin_ui/lib/src/controls/zs_tooltip.dart` and `zs_tooltip_bubble.dart`. Checks: see the follow-up line under Checks run.
+
+**Follow-up review recommended:** false -- this follow-up pass patched no high finding; patched by verdict: high 0, medium 2 entries, low 6 entries.
 
 **Residual risks.** A mono diagram tooltip with a shortcut, or placed left or right, is not handled (no caller does either). The DS was not rendered. A cut line hides its gutter (`1 |`) as `JjDiagram` does.

@@ -24,6 +24,7 @@ void main() {
           )
         >[
           ('a diagram narrower than the view stays', 50, 92, 200, 0),
+          ('a marker at the far left keeps the diagram at its start', 4, 46, 1000, 0),
           ('a marker at the far right moves the diagram to its end', 950, 992, 1000, 700),
           ('a marker in the middle keeps 16 px free on its right', 500, 542, 1000, 542 + 16 - 300),
           ('a marker wider than the view shows its start', 100, 500, 1000, 100),

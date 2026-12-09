@@ -12,7 +12,7 @@ import 'zs_control.dart';
 import 'zs_tooltip_bubble.dart';
 
 /// The Zs tooltip, "verbs first, jj underneath": [message] (with [shortcut] beside it) over the exact jj [cmd]
-/// (DS components/controls/Tooltip.{d.ts,jsx,prompt.md}; controls.css:36-50), on `RawTooltip`.
+/// (DS components/controls/Tooltip.{d.ts,jsx,prompt.md}; controls.css:36-57), on `RawTooltip`.
 ///
 /// **Timing.** It shows after the delay of [ZsAppearance.tooltips] (Settings' "Show tooltips after", default
 /// `--delay-tooltip`) of rest over [child], and at once within `--dur-tooltip-warm` of any Zs tooltip closing (one
@@ -55,7 +55,7 @@ class ZsTooltip extends StatefulWidget implements ZsControl {
   });
 
   /// The gap between the control and the bubble, and the bubble's margin to the window edge (DS
-  /// components/controls/controls.css:36; Tooltip.jsx:35).
+  /// components/controls/controls.css:36; Tooltip.jsx:79).
   static const double _gap = 8;
 
   /// Whether a Zs tooltip closed within `--dur-tooltip-warm`.

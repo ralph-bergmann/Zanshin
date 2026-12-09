@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -100,6 +101,37 @@ void main() {
     final Rect cut = tester.getRect(clip);
     expect(inside.contains(cut.topLeft) && inside.contains(cut.bottomRight - const Offset(.01, .01)), isTrue);
     expectMarkerUnder(tester, box: clip, marker: '^-----^', faulty: 'nope(x)');
+    final RenderParagraph drawn = tester.renderObject(find.descendant(of: clip, matching: find.byType(RichText)));
+    final int at = drawn.text.toPlainText().indexOf('^-----^');
+    final double markerRight = drawn
+        .getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + '^-----^'.length))
+        .first
+        .toRect()
+        .shift(drawn.localToGlobal(Offset.zero))
+        .right;
+    expect(cut.right - markerRight, moreOrLessEquals(16, epsilon: .01), reason: 'opens as JjDiagram: 16 px free');
+  });
+
+  testWidgets('a mono tooltip with a short diagram and long words is 300 wide', (tester) async {
+    await hoverToast(tester, _fetchFailed('', hint: '\nHint: a hint of jj that is longer than 300 px, so it wraps'));
+    expect(tester.getSize(bubble).width, moreOrLessEquals(300, epsilon: 1));
+    expectMarkerUnderNope(tester);
+  });
+
+  testWidgets('a mono tooltip with two diagrams is as wide as the wider one', (tester) async {
+    const before = 'author(substring:"lena") & description(x) & ';
+    await hoverToast(
+      tester,
+      'Fetch failed: Failed to parse revset: In alias `bad`\nCaused by:\n1:  --> 1:5\n  |\n1 | x | bad\n  |     ^-^\n'
+      '  |\n  = In alias `bad`\n2:  --> 1:${before.length + 1}\n  |\n1 | ${before}nope(x) & all()\n'
+      '  | ${' ' * before.length}^-----^\n  |\n  = Function `nope` is unknown',
+    );
+    final Finder wider = find.descendant(
+      of: bubble,
+      matching: find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().contains('^-----^')),
+    );
+    expect(tester.getSize(bubble).width, moreOrLessEquals(tester.getSize(wider).width + 18, epsilon: 1));
+    expectMarkerUnderNope(tester);
   });
 
   testWidgets('a tooltip without mono stays at most 300 wide', (tester) async {
