@@ -2035,6 +2035,58 @@ notes = ["Decided (Ralph, 2026-12-09): a dialog instead of the silent stop, for 
 refine = true
 
 [[entry]]
+id = 73
+type = "story"
+title = "Leaving no longer pretends to stop the Push window's dry runs [refactor]"
+description = "\n*(Added 2026-12-09, Ralph — from the story loop of 14.27, 14.71 and 14.26.)*\n\n**Motivation.** Leaving a project calls `cancelDryRuns` (Push window) and `_cancelChecks` (sync model), and their docs say leaving stops the Push window's checks. It does not: a cancelled dry run still answers its plan, because `git_push` reads the cancel token only in `push_remotes`, after the dry-run branch has returned (the closing run of Story 14.71 found it; `network_cancel::a_dry_run_cancelled_before_it_starts_answers_its_plan` pins it).\n\n**Scope.**\n1. `cancelDryRuns` and the part of `_cancelChecks` that only reaches the Push window's dry runs go, with their call on leaving.\n2. The docs of the sync model and the Push window say what leaving does to a dry run: nothing; the plan arrives as usual.\n\n**Non-goals.** Making a dry run cancellable. The read-only checks, which leaving still stops.\n\n**Witnesses.** None: the story changes no behaviour (epic C5). The test \"stops the open sheet's dry runs; its push runs on\" in `sync_model_test.dart` changes only its name and the call it no longer makes.\n\n**Related:** 14.71.\n"
+verify = "Leaving with the Push window open still leaves Push enabled after a refused leave; the existing sync model tests pass unchanged apart from the renamed test."
+covers = ["R3"]
+after = [71]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-09): remove both, rather than keep them for a later real cancel or only reword the docs."]
+refine = true
+
+[[entry]]
+id = 74
+type = "story"
+title = "Quitting while a clone outlived its Projects window shows the sheet in a Projects window again [fix] [UI]"
+description = "\n*(Added 2026-12-09, Ralph — from the story loop of 14.27, 14.71 and 14.26.)*\n\n**Motivation.** A clone keeps running when its Projects window closes (Story 14.26 keeps it watched). When no project window and no Projects window is open, ⌘Q has no window for Story 14.26's quit sheet, and a Retry on a failed clone does nothing once the Projects window is gone.\n\n**Scope.**\n1. ⌘Q while a clone or creation runs and no window can show the sheet opens the Projects window again and shows the quit sheet there.\n2. A Retry on a failed clone or creation works when its Projects window was closed and opened again.\n\n**Non-goals.** What quitting does with an open window; the sheet's wording.\n\n**Witnesses.**\n- A test: a held clone, the Projects window closed, no project open; ⌘Q opens the Projects window and the quit sheet shows. Seen failing before the change.\n- A test: the clone fails while the sheet waits after the window came back; Retry clones again. Seen failing before the change.\n\n**Related:** 14.26.\n"
+verify = "Start a clone, close the Projects window with no project open, press ⌘Q: the Projects window comes back with the quit sheet."
+covers = ["R3"]
+after = [26]
+hitl = false
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-09): ⌘Q reopens the Projects window and shows the sheet there.", "What is there: the follow-up review of Story 14.26 counts the Projects window as gone only while AppWindows.isOpen(projectsWindowKey) is false (leave_sheet_model.dart, _windowFor)."]
+refine = true
+
+[[entry]]
+id = 75
+type = "story"
+title = "A fetch from the Push window does not replace the push's failure in the leave sheet [fix] [UI]"
+description = "\n*(Added 2026-12-09, Ralph — from the story loop of 14.27, 14.71 and 14.26.)*\n\n**Motivation.** While Story 14.71's sheet shows a push failure (\"The push failed. Close anyway?\"), the Push window's stop note can start a fetch. The fetch replaces the failure in the sheet, which goes back to waiting; Wait and Close then closes the project once the fetch ends, without the user ever choosing Close Anyway for the failed push.\n\n**Scope.**\n1. A push failure stays in the sheet until the user picks Keep Open, Retry or Close Anyway, also when a fetch starts meanwhile.\n2. The fetch runs on; when the user then leaves, the sheet asks for it as for any running fetch.\n\n**Non-goals.** The sheet's wording; Retry's behaviour.\n\n**Witnesses.**\n- A test: a push fails while the sheet waits, then a fetch starts from the Push window; the sheet still shows the failure with its three buttons, and nothing closes when the fetch ends. Seen failing before the change.\n\n**Related:** 14.71.\n"
+verify = "A failed push in the leave sheet stays there while a fetch from the Push window runs and ends."
+covers = ["R3"]
+after = [71]
+hitl = false
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-09): the failure stays until the user chooses.", "Found by the follow-up review of Story 14.71 (rejected there as low)."]
+refine = true
+
+[[entry]]
+id = 76
+type = "story"
+title = "Return runs the default button in the remaining forms with a gold primary [fix] [UI]"
+description = "\n*(Added 2026-12-09, Ralph — from the story loop of 14.27, 14.71 and 14.26.)*\n\n**Motivation.** Story 14.27 put the macOS rule (Return runs the default button wherever focus sits; Space presses the focused button) into `ZsConfirmDialog`, the Push sheet, the revset Configurations window and the clone form. Five more places have a gold primary but no `ZsDefaultButtonScope`, so a focused button that is not the default still takes Return: the Settings remotes form, the inspector's Save and Squash, the config-file page, the graph's error card and the ref popover.\n\n**Scope.**\n1. Reproduce each place first (epic C1).\n2. Where a place has one clear default button, Return runs it from any focused control, as Story 14.27 says; a disabled or busy default does nothing.\n3. A place without one clear default (for example two equal actions) keeps its keys; the plan records why.\n4. Text fields keep their own Return where Story 14.27 keeps it.\n\n**Non-goals.** Menus, lists, the graph's rows; the five places' wording.\n\n**Witnesses.** Per place that changes: a widget test that tabs to a non-default button and presses Return, and sees the default run. Seen failing before the change.\n\n**Related:** 14.27.\n"
+verify = "In the ref popover and the Settings remotes form, Tab to Cancel and press Return: the gold primary runs."
+covers = ["R18"]
+after = [27]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-09): one story checks all five places and applies 14.27's rule where there is a clear default button.", "Places from the closing run of Story 14.27: settings_remotes_group.dart:814, graph_inspector.dart (Save, Squash), settings_config_file_page.dart:1011, graph_error_card.dart:323, graph_ref_popover.dart:370.", "Open for Ralph's manual check, from the same run: whether ZsDefaultButtonScope swallows a Return that commits an input-method composition (Japanese, say) in a text field inside it. If it does, that fix belongs in this story too."]
+refine = true
+
+[[entry]]
 id = 72
 type = "story"
 title = "The name lines in the notifications list stay whole and scroll sideways [fix] [UI]"

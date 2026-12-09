@@ -130,6 +130,14 @@ Stories und in den Notes des Epics.
   mit „Keep Open“, „Retry“ und „Close Anyway“. Braucht 14.68, am besten nach 14.27.
 - [x] **14.26** Beenden während eines Clones fragt nach (⌘Q). Heute bricht ⌘Q den Clone ab. Nutzt das Sheet von 14.71;
   das Schließen-Sheet des Projects-Fensters bekommt dieselben Knöpfe. Braucht 14.71.
+- [ ] **14.73** Verlassen tut nicht mehr so, als stoppe es die Dry Runs des Push-Fensters: `cancelDryRuns` und der
+  Teil von `_cancelChecks` gehen, die Doku sagt, was passiert. Ändert kein Verhalten. Braucht 14.71.
+- [ ] **14.74** Überlebt ein Clone sein Projects-Fenster und ist kein Fenster offen, öffnet ⌘Q das Projects-Fenster
+  wieder und zeigt dort das Quit-Sheet; Retry geht auch dann. Braucht 14.26.
+- [ ] **14.75** Ein Fetch aus dem Push-Fenster ersetzt im Leave-Sheet nicht den Fehler des Pushs; der Fehler bleibt,
+  bis der Nutzer wählt. Braucht 14.71.
+- [ ] **14.76** Return bedient den Default-Button auch in den übrigen Formularen mit goldenem Primary
+  (Remotes-Formular, Inspector, Config-Seite, Fehlerkarte, Ref-Popover); jede Stelle erst nachstellen. Braucht 14.27.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
