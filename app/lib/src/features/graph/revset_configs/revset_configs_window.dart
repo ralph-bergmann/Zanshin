@@ -52,7 +52,8 @@ final Uri revsetReferenceUrl = jjDocumentationUrl.resolve('revsets/'); // l10n-i
 ///   request, then closes.
 /// - **Leaving:** Esc, ⌘W and the red button ([AppWindows.setCloseHandler]) cancel, asking "Discard changes?" first
 ///   while the draft is dirty; while dirty the window also guards closing the project, switching it and quitting
-///   ([AppWindows.addCloseGuard]). ↩ outside a text field = OK.
+///   ([AppWindows.addCloseGuard]). ↩ outside a text field = OK, a focused Cancel or Apply included (OK is the default
+///   button); Space presses the focused control.
 // WHY: Flutter needs a State for the name and rule fields' text controllers, the name field's and the window's
 // FocusNodes and the editor's ScrollController.
 // ignore: extra_lints/avoid_stateful_widget
@@ -401,11 +402,14 @@ class RevsetConfigsWindowController extends ChangeNotifier {
       unawaited(cancel());
       return KeyEventResult.handled;
     }
-    if ((key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) && !_inTextField) {
-      ok();
-      return KeyEventResult.handled;
-    }
     return KeyEventResult.ignored;
+  }
+
+  /// ↩ wherever the focus is, a focused Cancel or Apply included: OK, but not from a text field or while the window asks.
+  void _default() {
+    if (_asking == null && !_inTextField) {
+      ok();
+    }
   }
 
   /// The selected entry's command and the expression its count asks for (null: none to count).
@@ -611,41 +615,45 @@ class _WindowFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    return Focus(
-      focusNode: controller._root,
-      onKeyEvent: controller._onKey,
-      child: ZsWindowScaffold(
-        title: s.revsetConfigsTitle,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(right: BorderSide(color: colors.flBorder)),
+    // The scope lies around the window's own focus, so ↩ runs OK while the window itself holds the focus too.
+    return ZsDefaultButtonScope(
+      onDefault: controller._default,
+      child: Focus(
+        focusNode: controller._root,
+        onKeyEvent: controller._onKey,
+        child: ZsWindowScaffold(
+          title: s.revsetConfigsTitle,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(right: BorderSide(color: colors.flBorder)),
+                      ),
+                      child: SizedBox(
+                        width: RevsetConfigsWindow.listWidth,
+                        child: _List(controller: controller),
+                      ),
                     ),
-                    child: SizedBox(
-                      width: RevsetConfigsWindow.listWidth,
-                      child: _List(controller: controller),
+                    Expanded(
+                      child: _Editor(
+                        controller: controller,
+                        command: command,
+                        count: count,
+                        marked: marked,
+                        fieldSpan: fieldSpan,
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: _Editor(
-                      controller: controller,
-                      command: command,
-                      count: count,
-                      marked: marked,
-                      fieldSpan: fieldSpan,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            _Footer(controller: controller, openUrl: openUrl),
-          ],
+              _Footer(controller: controller, openUrl: openUrl),
+            ],
+          ),
         ),
       ),
     );

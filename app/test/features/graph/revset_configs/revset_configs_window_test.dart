@@ -30,6 +30,7 @@ import '../../../helpers/jj_marker.dart';
 import '../../../helpers/scripted_graph_source.dart';
 import '../../../helpers/settle_settings.dart';
 import '../../../helpers/shell_host.dart';
+import '../../../helpers/tab_walk.dart';
 import '../graph_harness.dart';
 
 const _mine = RevsetConfiguration(
@@ -887,6 +888,25 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await rig.settle(tester);
     expect(requests.length - before, 1);
+    expect(rig.windows.closed, <String>[revsetConfigsWindowKey]);
+  });
+
+  _testWindow('↩ with the focus on Cancel runs OK; ↩ in a text field does not', (tester, rig) async {
+    await rig.setUp(tester, view: const GraphConfigView('c2'));
+    await rig.tap(tester, 'revset-configs-default');
+    expect(rig.state.draft.dirty, isTrue, reason: 'only a dirty draft tells Cancel (it asks) from OK');
+    await tester.showKeyboard(
+      find.descendant(of: find.bySemanticsIdentifier('revset-configs-name'), matching: find.byType(EditableText)),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await rig.settle(tester);
+    expect(rig.windows.closed, isEmpty, reason: '↩ in a text field is not OK');
+
+    await tabTo(tester, 'revset-configs-cancel');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await rig.settle(tester);
+    expect(find.text('Discard changes'), findsNothing, reason: '↩ on Cancel is OK, not Cancel');
     expect(rig.windows.closed, <String>[revsetConfigsWindowKey]);
   });
 

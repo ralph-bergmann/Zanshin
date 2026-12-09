@@ -36,6 +36,7 @@ import '../../helpers/jj_marker.dart';
 import '../../helpers/recording_shell.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 import '../../helpers/test_component.dart';
 
 const ZsMotion _m = ZsMotion.full;
@@ -2397,6 +2398,62 @@ void main() {
       expect(rig.progress(), findsNothing);
       expect(rig.id('projects-clone-url'), findsOneWidget, reason: 'the form stays');
       expect(rig.session.current, isNull);
+    });
+
+    testWidgets('↩ with the focus on Cancel clones; with the form not ready it does nothing', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      final Finder url = find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText));
+      await tester.showKeyboard(url);
+      await tabTo(tester, 'projects-clone-cancel');
+      await rig.key(LogicalKeyboardKey.enter);
+      expect(rig.id('projects-clone-url'), findsOneWidget, reason: 'Clone is off: ↩ does nothing, Cancel included');
+      expect(rig.repos.log, isEmpty);
+
+      await tester.enterText(url, 'https://example.com/repo.git');
+      await tester.pump();
+      await tabTo(tester, 'projects-clone-cancel');
+      await rig.key(LogicalKeyboardKey.enter);
+      await rig.settle(() => rig.session.current != null);
+      expect(rig.repos.log.first, 'clone https://example.com/repo.git ${rig.home}/repo');
+    });
+
+    testWidgets('↩ on Cancel while the clone runs does nothing', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      await tester.enterText(
+        find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText)),
+        'https://example.com/repo.git',
+      );
+      await tester.pump();
+      await tabTo(tester, 'projects-clone-cancel');
+      rig.repos.cloneGate = Completer<void>();
+      await tester.tap(rig.id('projects-clone-submit'));
+      await tester.pump();
+      await rig.key(LogicalKeyboardKey.enter);
+      expect(rig.repos.log, isNot(contains('cancel clone')), reason: 'Clone is busy: ↩ does nothing, Cancel included');
+      expect(tester.widget<ZsButton>(find.widgetWithText(ZsButton, 'Clone')).busy, isTrue);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+    });
+
+    testWidgets('↩ in the URL field clones', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      await tester.enterText(
+        find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText)),
+        'https://example.com/repo.git',
+      );
+      await tester.pump();
+      await rig.key(LogicalKeyboardKey.enter);
+      await rig.settle(() => rig.session.current != null);
+      expect(rig.repos.log.first, 'clone https://example.com/repo.git ${rig.home}/repo');
     });
 
     testWidgets("a destination that is not empty is refused by the verb with jj's text", (tester) async {

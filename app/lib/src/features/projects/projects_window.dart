@@ -67,7 +67,8 @@ final _log = Logger('zanshin.projects');
 /// **Clone…** opens an inline form under the header: the URL, the destination (mono; pre-filled
 /// `‹last parent or ~›/‹name›` by the CLI's rule), Choose…, Cancel and Clone (gold, busy while it runs; its tooltip the
 /// `jj git clone --no-colocate` command); while it runs a progress bar shows its live progress and Cancel stops it,
-/// which ends it without a notice (Story 11.8, I3). **New group** names a group inline, last inside the selected group, else
+/// which ends it without a notice (Story 11.8, I3). Clone is the form's default button: ↩ anywhere in the form runs it;
+/// while Clone is off or busy, ↩ does nothing. **New group** names a group inline, last inside the selected group, else
 /// inside the selected project's group, else at the top level (Story 11.15 item 2). The tree's row menus rename,
 /// delete and move rows (Story 11.15); every move selects the moved row, and a click below the rows clears the
 /// selection. Delete group and Remove from list ask first (`ZsConfirmDialog`, tone destructive; Ralph, 2026-10-29):
@@ -1517,39 +1518,44 @@ class _CloneForm extends StatelessWidget {
     final bool busy = controller._cloneBusy;
     final bool ready =
         controller._cloneUrl.text.trim().isNotEmpty && controller._cloneDestination.text.trim().isNotEmpty;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.flBorder)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: <Widget>[
-            ZsTextField(
-              controller: controller._cloneUrl,
-              placeholder: strings.cloneUrl,
-              label: strings.cloneUrl,
-              enabled: !busy,
-              identifier: 'projects-clone-url',
-              onChanged: controller._urlEdited,
-              onSubmitted: (_) => unawaited(controller._submitClone()),
-            ),
-            _CloneDestinationRow(controller: controller, busy: busy, ready: ready),
-            if (controller._cloneTicket case final CloneTicket ticket)
-              ListenableBuilder(
-                listenable: ticket,
-                builder: (context, _) => LayoutBuilder(
-                  builder: (context, constraints) => ZsProgressBar(
-                    value: ticket.progress,
-                    width: constraints.maxWidth,
-                    label: context.l10n.cloneProgress,
-                    identifier: 'projects-clone-progress',
+    // Clone is the form's default button: ↩ runs it from the fields and from a focused Choose… or Cancel alike, and does
+    // nothing while it is off or busy.
+    return ZsDefaultButtonScope(
+      onDefault: ready && !busy ? () => unawaited(controller._submitClone()) : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: colors.flBorder)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: <Widget>[
+              ZsTextField(
+                controller: controller._cloneUrl,
+                placeholder: strings.cloneUrl,
+                label: strings.cloneUrl,
+                enabled: !busy,
+                identifier: 'projects-clone-url',
+                onChanged: controller._urlEdited,
+                onSubmitted: (_) => unawaited(controller._submitClone()),
+              ),
+              _CloneDestinationRow(controller: controller, busy: busy, ready: ready),
+              if (controller._cloneTicket case final CloneTicket ticket)
+                ListenableBuilder(
+                  listenable: ticket,
+                  builder: (context, _) => LayoutBuilder(
+                    builder: (context, constraints) => ZsProgressBar(
+                      value: ticket.progress,
+                      width: constraints.maxWidth,
+                      label: context.l10n.cloneProgress,
+                      identifier: 'projects-clone-progress',
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
