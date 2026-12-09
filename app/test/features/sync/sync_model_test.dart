@@ -1727,6 +1727,8 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await tester.pump();
       }
+      // A refused leave keeps the sheet: a cancelled dry run still answers its plan, so Push comes back.
+      expect((sheet.canPush, sheet.checkError, sheet.planError), (true, null, null));
 
       rig.sync
         ..pushGate = Completer<void>()
