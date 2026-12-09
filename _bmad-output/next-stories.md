@@ -138,6 +138,9 @@ Stories und in den Notes des Epics.
   bis der Nutzer wählt. Braucht 14.71.
 - [ ] **14.76** Return bedient den Default-Button auch in den übrigen Formularen mit goldenem Primary
   (Remotes-Formular, Inspector, Config-Seite, Fehlerkarte, Ref-Popover); jede Stelle erst nachstellen. Braucht 14.27.
+- [ ] **14.77** Eine Bestätigung, die ein anderes Fenster verdecken kann (Push- und Configurations-Fenster schweben),
+  wird ein eigenes Dialogfenster, das vorne bleibt und die übrigen Fenster sperrt; zuerst Leave- und Quit-Sheet,
+  alle acht `ZsConfirmDialog` werden geprüft. Braucht 14.71 und 14.26.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
