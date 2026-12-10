@@ -160,6 +160,10 @@ Stories und in den Notes des Epics.
 - [ ] **14.84** Schließen, Wechseln und Beenden fragen nach behaltenen Inspector-Entwürfen; Entwürfe verschwundener
   Changes fallen beim Reload weg. Wortlaut der Frage beim Verfeinern. Braucht 14.78 und 14.77.
 - [ ] **14.85** Der Commit-/Split-Button im Composer des Inspectors folgt der Default-Button-Regel. Braucht 14.76.
+- [ ] **14.86** Bug: Bei offener Bestätigung holen Klick, ⌘` und Window-Menü kein anderes Fenster der App nach vorne;
+  die Fenstereinträge im Window-Menü sind gesperrt (app-modal wie unter macOS). Braucht 14.77.
+- [ ] **14.87** Der Titel des Settings-Fensters nennt sein Projekt: „alpha Settings“ statt „alpha“. Titel der anderen
+  Tabs beim Verfeinern.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im

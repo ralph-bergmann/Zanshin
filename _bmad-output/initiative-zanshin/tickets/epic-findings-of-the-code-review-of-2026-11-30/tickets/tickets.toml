@@ -2210,3 +2210,28 @@ hitl = false
 risk = "low"
 notes = ["Found by the run of Story 14.76 (its report: not covered, the story does not name it)."]
 refine = true
+
+[[entry]]
+id = 86
+type = "bug"
+title = "While a confirmation is open, no other window of the app comes to the front [fix] [UI]"
+description = "\n*(Added 2026-12-10, Ralph — seen in his app check after Story 14.77.)*\n\n**Observed.** With the project window, the Settings window and a confirmation open in Settings (Remove remote), ⌘`, a click into the project window, or picking the project window in the Window menu brings the project window in front of the Settings window. The confirmation window stays on top, now over a window it does not belong to; the Settings window it belongs to lies behind. The Window menu can bring Settings back.\n\n**Expected.** As a Mac user knows it from an app-modal dialog: while a confirmation is open, the app's other windows stay where they are. A click on another window of the app, ⌘` and the Window menu bring no other window to the front, and that window takes no keys; the Window menu's window entries are disabled.\n\n**Reproduction.**\n1. Open a project window and the Settings window.\n2. In Settings › Remotes, remove a remote: the confirmation opens in its own window over Settings.\n3. Press ⌘`, or click into the project window, or pick the project window in the Window menu.\n\n**Cause hypothesis (unverified).** Story 14.77's event filter drops only mouse and scroll events on the other windows; window cycling (⌘`), the Window menu and the window server's ordering on a click still make another window key and order it front.\n\n**Scope.**\n1. Reproduce first (epic C1), also whether keys typed after ⌘` reach the project window.\n2. While a confirmation is open, no other window of the app becomes key or comes to the front, by click, ⌘`, the Window menu or Mission Control.\n3. The Window menu's window entries are disabled while a confirmation is open.\n4. Once the confirmation closes, everything works as before.\n\n**Non-goals.** The confirmation's content; other apps' windows (they come to the front as always).\n\n**Witnesses.**\n- A runner XCTest: with a confirmation open, a click on another window, ⌘` (`selectNextKeyView`/window cycling) and the Window menu's entry leave the confirmation's owner in front and the other window not key. Seen failing before the change.\n- A check on the real screen (computer use, or Ralph): the steps above, and the Settings window stays in front of the project window.\n\n**Related:** 14.77.\n"
+verify = "With a confirmation open in Settings, ⌘`, a click into the project window and the Window menu leave the Settings window in front of the project window."
+covers = ["R3"]
+after = [77]
+hitl = false
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-10): windows and dialogs behave as a Mac user expects; an app-modal confirmation keeps the app's other windows where they are (Claude's proposal).", "Confirms a deferral of Story 14.77 (medium, unverified): another window can become key through ⌘`, the Window menu or Mission Control; the modal monitor drops only mouse and scroll events (app/macos/Runner/WindowFrameStore.swift admit). Seen by Ralph: a mouse click also brought the project window in front of Settings."]
+refine = true
+
+[[entry]]
+id = 87
+type = "story"
+title = "The Settings window's title names its project: ‹project› Settings [fix] [UI]"
+description = "\n*(Added 2026-12-10, Ralph — seen in his app check after Story 14.78.)*\n\n**Motivation.** On the Project tab the Settings window takes the project's name as its title, the same as the project window. The Window menu then lists two windows named `alpha`, and nothing tells which is Settings. A Mac user tells windows apart by their titles (Window menu, Mission Control, ⌘`).\n\n**Scope.**\n1. The Settings window's title reads `‹project› Settings` (for example `alpha Settings`) where it now reads the project's name, after the Finder's `‹name› Info`.\n2. The title follows the project as it does today (switching projects, renaming).\n3. The titles of the window's other tabs and pages are settled when refining (open question below).\n\n**Non-goals.** The project window's title; the in-window header's text, unless the refine decides otherwise.\n\n**Witnesses.**\n- A widget test: the Settings window on project `alpha`'s tab reports the title `alpha Settings`. Seen failing before the change.\n- A check in the running app: the Window menu lists `alpha` and `alpha Settings`.\n\n**Related:** 14.78.\n"
+verify = "Open the project alpha and its Settings: the Window menu lists `alpha` and `alpha Settings`."
+covers = ["R20"]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-10): `‹project› Settings`, as Ralph suggested; windows behave and are named as a Mac user expects.", "Open question: the window title on the General tab (today `General`), on the config file page (today the config title) and on the Immutable commits page (today its title) — for example `Settings` and `alpha Settings` throughout. Settle when refining.", "What is there: `_windowTitle` in app/lib/src/features/settings/settings_window.dart picks the title per tab and page; `ProjectWindowTitle` (app/lib/src/features/projects/project_window_title.dart) sets the native title."]
+refine = true
