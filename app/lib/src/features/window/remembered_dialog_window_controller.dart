@@ -20,8 +20,8 @@ import 'remembered_window_controller.dart';
 /// sized to its content and needs finite maximum constraints for it (r3out windows.md C3). A parented dialog would
 /// become a critical sheet; this one never has a parent.
 ///
-/// [create] restores the frame with the secondary chrome ([WindowChromeKind.secondary]) before the engine shows the
-/// window, as the project window's controller does.
+/// [create] restores the frame with the plan's chrome ([WindowChromeKind.secondary], or [WindowChromeKind.alert] for a
+/// confirmation) before the engine shows the window, as the project window's controller does.
 class RememberedDialogWindowController extends DialogWindowControllerMacOS implements FollowsProjectWindow {
   RememberedDialogWindowController._({
     required this.key,
@@ -33,10 +33,12 @@ class RememberedDialogWindowController extends DialogWindowControllerMacOS imple
   }) : super(owner: WidgetsBinding.instance.windowingOwner as WindowingOwnerMacOS);
 
   /// Creates the native window (still hidden) as [plan] says — under its key, titled, of its size (null: sized to its
-  /// content) within its constraints, resizable or not — and restores its frame with the plan's runner arguments.
+  /// content) within its constraints, resizable or not — and restores its frame with the plan's runner arguments,
+  /// centred over the NSWindow handle [over] when given.
   static Future<RememberedDialogWindowController> create(
     DialogWindowPlan plan, {
     required DialogWindowControllerDelegate delegate,
+    int? over,
   }) async {
     final controller = RememberedDialogWindowController._(
       key: plan.key,
@@ -48,7 +50,7 @@ class RememberedDialogWindowController extends DialogWindowControllerMacOS imple
     );
     await windowFramesChannel.invokeMethod<void>(
       'restore',
-      plan.runnerArguments(window: controller.windowHandle.address),
+      plan.runnerArguments(window: controller.windowHandle.address, over: over),
     );
     return controller;
   }

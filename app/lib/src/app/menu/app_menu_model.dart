@@ -23,6 +23,7 @@ import '../../features/projects/projects_search_focus.dart';
 import '../../features/window/active_window_tracker.dart';
 import '../../features/window/app_window_actions.dart';
 import '../../features/window/app_windows.dart';
+import '../../features/window/sheet_windows.dart' show isConfirmWindowKey;
 import '../../features/window/window_zoom_box.dart';
 import '../../l10n/strings.dart';
 import '../../links.dart';
@@ -158,11 +159,11 @@ class AppMenuModel extends ChangeNotifier {
   ];
 
   /// Whether Minimize, Zoom and Enter Full Screen act on the window [key] (epics.md 11.13 scope 3), by selector: all
-  /// grey with no key window and for Settings, Zoom only for Projects, Configurations and Push, all for the project
-  /// window. While that window is in [fullScreen], Minimize and Zoom are grey too, as AppKit greys them there (Story
-  /// 11.28).
+  /// grey with no key window and for Settings and a confirmation, Zoom only for Projects, Configurations and Push, all
+  /// for the project window. While that window is in [fullScreen], Minimize and Zoom are grey too, as AppKit greys them
+  /// there (Story 11.28).
   static Map<String, bool> windowItemsEnabled(String? key, {bool fullScreen = false}) {
-    final bool all = key != null && key != settingsWindowKey;
+    final bool all = key != null && key != settingsWindowKey && !isConfirmWindowKey(key);
     final bool resizableDialog = key == projectsWindowKey || key == revsetConfigsWindowKey || key == pushWindowKey;
     return <String, bool>{
       _minimize: all && !resizableDialog && !fullScreen,

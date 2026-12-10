@@ -552,13 +552,17 @@ class RunnerTests: XCTestCase {
   }
 
   private func restore(
-    _ messenger: FakeMessenger, _ window: NSWindow, key: String, chrome: String, frame: String
+    _ messenger: FakeMessenger, _ window: NSWindow, key: String, chrome: String, frame: String,
+    level: String = "normal", over: Any? = nil
   ) -> Any? {
     var arguments: [String: Any] = [
-      "window": handle(of: window), "key": key, "chrome": chrome, "frame": frame, "level": "normal",
+      "window": handle(of: window), "key": key, "chrome": chrome, "frame": frame, "level": level,
     ]
     if chrome == "main" {
       arguments["buttonMidY"] = 34.0
+    }
+    if let over = over {
+      arguments["over"] = over
     }
     return call(messenger, "restore", arguments)
   }
@@ -724,6 +728,234 @@ class RunnerTests: XCTestCase {
     }
     other.close()
   }
+
+  // MARK: - A confirmation's window
+
+  func testTheLevelRuleFloatsAndRaisesOnlyWhileZanshinIsActive() {
+    let levels = [WindowLevelMode.normal, .floating, .modal].map {
+      [WindowFrameStore.level(for: $0, active: true), WindowFrameStore.level(for: $0, active: false)]
+    }
+    XCTAssertEqual(levels, [[.normal, .normal], [.floating, .normal], [.modalPanel, .normal]])
+  }
+
+  /// A confirmation's window over `owner`, restored by the store behind `messenger` and shown.
+  private func modalWindow(_ messenger: FakeMessenger, key: String, over owner: NSWindow) -> KeyRecordingWindow {
+    let window = KeyRecordingWindow(
+      contentRect: NSRect(x: 100, y: 100, width: 420, height: 200),
+      styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    XCTAssertNil(
+      restore(messenger, window, key: key, chrome: "alert", frame: "position", level: "modal", over: handle(of: owner)))
+    window.makeKeyAndOrderFront(nil)
+    return window
+  }
+
+  private func mouseDown(on window: NSWindow, _ type: NSEvent.EventType = .leftMouseDown) throws -> NSEvent {
+    try XCTUnwrap(
+      NSEvent.mouseEvent(
+        with: type, location: NSPoint(x: 20, y: 20), modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+  }
+
+  func testAMouseDownOnAnotherWindowWhileAConfirmationIsOpenIsDroppedAndBringsTheConfirmationBack() throws {
+    let projectKey = "xctest-confirm-project"
+    let key = "xctest-confirm-1"
+    defer { [projectKey, key].forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: projectKey)
+    let confirm = modalWindow(messenger, key: key, over: project)
+    project.makeKeyAndOrderFront(nil)
+    confirm.madeKey = 0
+
+    XCTAssertNil(store.admit(try mouseDown(on: project)), "dropped")
+    // The test host is not the active app, so `isKeyWindow` stays false: the request to become key is what counts.
+    XCTAssertEqual(confirm.madeKey, 1, "the confirmation asked to be key again")
+    XCTAssertTrue(NSApp.orderedWindows.first === confirm, "and in front")
+    XCTAssertNotNil(store.admit(try mouseDown(on: confirm)), "a click on the confirmation passes")
+    XCTAssertNotNil(
+      store.admit(try mouseDown(on: project, .leftMouseUp)), "a mouse up on another window passes: its press ends")
+    XCTAssertNil(store.admit(try mouseDown(on: project, .leftMouseDragged)), "a drag on it is dropped")
+
+    confirm.close()
+    XCTAssertNotNil(store.admit(try mouseDown(on: project)), "nothing is dropped once it closed")
+    withExtendedLifetime(store) { project.close() }
+  }
+
+  func testWhileAConfirmationIsOpenTheOtherWindowsCannotBeMoved() throws {
+    let projectKey = "xctest-confirm-move-project"
+    let keys = ["xctest-confirm-move-1", "xctest-confirm-move-2", "xctest-confirm-move-later"]
+    defer { ([projectKey] + keys).forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: projectKey)
+    let fixed = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+    fixed.isReleasedWhenClosed = false
+    fixed.isMovable = false
+    fixed.orderFront(nil)
+    let older = modalWindow(messenger, key: keys[0], over: project)
+
+    // The window server drags a title bar without the app seeing the events, so the monitor cannot drop that drag.
+    XCTAssertFalse(project.isMovable, "the project window stays put")
+    XCTAssertTrue(older.isMovable, "the confirmation moves")
+    let newer = modalWindow(messenger, key: keys[1], over: project)
+    XCTAssertEqual([older.isMovable, newer.isMovable], [false, true], "only the newest confirmation moves")
+    let later = plainWindow()
+    XCTAssertNil(restore(messenger, later, key: keys[2], chrome: "secondary", frame: "position"))
+    XCTAssertFalse(later.isMovable, "a window opened while a confirmation is open stays put too")
+
+    newer.close()
+    XCTAssertEqual([project.isMovable, older.isMovable], [false, true])
+    older.close()
+    XCTAssertEqual([project.isMovable, later.isMovable], [true, true], "movable again once no confirmation is open")
+    XCTAssertFalse(fixed.isMovable, "a window that was not movable stays so")
+    withExtendedLifetime(store) {
+      later.close()
+      fixed.close()
+      project.close()
+    }
+  }
+
+  func testLosingFocusKeepsTheWindowsOrderAmongThemselves() throws {
+    let keys = ["xctest-resign-project", "xctest-resign-push", "xctest-resign-confirm"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: keys[0])
+    let push = plainWindow()
+    XCTAssertNil(restore(messenger, push, key: keys[1], chrome: "secondary", frame: "position", level: "floating"))
+    push.orderFront(nil)
+    let confirm = modalWindow(messenger, key: keys[2], over: project)
+    // The levels while Zanshin is active; the test host never is.
+    push.level = .floating
+    confirm.level = .modalPanel
+    let ours = { NSApp.orderedWindows.filter { [project, push, confirm].contains($0) } }
+    XCTAssertEqual(ours(), [confirm, push, project])
+
+    NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+
+    XCTAssertEqual([project, push, confirm].map(\.level), [.normal, .normal, .normal])
+    XCTAssertEqual(ours(), [confirm, push, project], "the confirmation above Push above the project window")
+
+    store.activationChanged(active: true)
+    XCTAssertEqual([project, push, confirm].map(\.level), [.normal, .floating, .modalPanel])
+    XCTAssertEqual(ours(), [confirm, push, project], "active again, the levels keep the same order")
+    withExtendedLifetime(store) {
+      confirm.close()
+      push.close()
+      project.close()
+    }
+  }
+
+  func testTheAlertChromeHidesTheTitleBarButtons() {
+    let key = "xctest-alert-buttons"
+    defer { frames.removeObject(forKey: key) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let window = NSWindow(
+      contentRect: NSRect(x: 100, y: 100, width: 420, height: 200),
+      styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    XCTAssertNil(restore(messenger, window, key: key, chrome: "alert", frame: "position"))
+    settle(window)
+    XCTAssertFalse(buttons(window).isEmpty)
+    XCTAssertTrue(buttons(window).allSatisfy(\.isHidden), "no title-bar buttons")
+
+    window.styleMask.insert(.resizable)
+    settle(window)
+    XCTAssertTrue(buttons(window).allSatisfy(\.isHidden), "still none after a style change")
+    withExtendedLifetime(store) { window.close() }
+  }
+
+  func testOfTwoConfirmationsOnlyTheNewerTakesClicks() throws {
+    let projectKey = "xctest-confirm-two-project"
+    let keys = ["xctest-confirm-two-1", "xctest-confirm-two-2"]
+    defer { ([projectKey] + keys).forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: projectKey)
+    let older = modalWindow(messenger, key: keys[0], over: project)
+    let newer = modalWindow(messenger, key: keys[1], over: project)
+
+    XCTAssertNil(store.admit(try mouseDown(on: older)), "the older one takes no click")
+    XCTAssertNotNil(store.admit(try mouseDown(on: newer)))
+
+    newer.close()
+    XCTAssertNotNil(store.admit(try mouseDown(on: older)), "the older one takes clicks once the newer closed")
+    XCTAssertNil(store.admit(try mouseDown(on: project)))
+    withExtendedLifetime(store) {
+      older.close()
+      project.close()
+    }
+  }
+
+  func testAConfirmationOpensCentredOverTheWindowItBelongsTo() throws {
+    let keys = ["xctest-over-project", "xctest-over-settings", "xctest-over-confirm"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: keys[0])
+    let settings = plainWindow()
+    settings.setContentSize(NSSize(width: 600, height: 500))
+    XCTAssertNil(restore(messenger, settings, key: keys[1], chrome: "secondary", frame: "full"))
+    let visible = try primaryScreen().visibleFrame
+    settings.setFrameOrigin(NSPoint(x: visible.minX + 20, y: visible.minY + 20))
+    settings.orderFront(nil)
+
+    let confirm = modalWindow(messenger, key: keys[2], over: settings)
+
+    assertCentred(confirm, over: settings, "over Settings, not over the project window")
+    withExtendedLifetime(store) {
+      confirm.close()
+      settings.close()
+      project.close()
+    }
+  }
+
+  func testABadOverIsRefusedAndAnUnknownOneFallsBackToTheProjectWindow() throws {
+    let keys = ["xctest-bad-over-project", "xctest-bad-over-confirm"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: keys[0])
+    let confirm = plainWindow()
+    confirm.setContentSize(NSSize(width: 420, height: 200))
+
+    XCTAssertEqual(
+      (restore(messenger, confirm, key: keys[1], chrome: "alert", frame: "position", level: "modal", over: "1")
+        as? FlutterError)?.code, "bad-args")
+    // A window the store does not hold (one closed meanwhile) is never dereferenced.
+    let other = plainWindow()
+    other.setFrameOrigin(NSPoint(x: -100000, y: -100000))
+    XCTAssertNil(
+      restore(
+        messenger, confirm, key: keys[1], chrome: "alert", frame: "position", level: "modal", over: handle(of: other)))
+    assertCentred(confirm, over: project, "over the project window")
+    withExtendedLifetime(store) {
+      confirm.close()
+      project.close()
+    }
+    other.close()
+  }
+
+  func testOrderAnswersTheWindowHandlesFrontFirst() throws {
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let back = plainWindow()
+    let front = plainWindow()
+    back.orderFront(nil)
+    front.orderFront(nil)
+
+    let order = try XCTUnwrap(call(messenger, "order", [:]) as? [Int])
+
+    let places = [front, back].map { window in order.firstIndex(of: handle(of: window)) }
+    XCTAssertNotNil(places[0])
+    XCTAssertLessThan(try XCTUnwrap(places[0]), try XCTUnwrap(places[1]), "front first")
+    withExtendedLifetime(store) {
+      front.close()
+      back.close()
+    }
+  }
 }
 
 /// A window that notes what its title-bar buttons ask for and does none of it.
@@ -742,6 +974,16 @@ private final class RecordingWindow: NSWindow, NSWindowDelegate {
 
   override func miniaturize(_ sender: Any?) {
     requests.append("miniaturize")
+  }
+}
+
+/// A window that counts its requests to become key and come to the front.
+private final class KeyRecordingWindow: NSWindow {
+  var madeKey = 0
+
+  override func makeKeyAndOrderFront(_ sender: Any?) {
+    madeKey += 1
+    super.makeKeyAndOrderFront(sender)
   }
 }
 

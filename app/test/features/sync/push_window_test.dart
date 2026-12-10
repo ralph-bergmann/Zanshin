@@ -72,8 +72,9 @@ class _Rig {
     pollSetting: () => RemotePollSetting.off,
   );
 
-  /// Creates a real dialog window for the Push window to bind (windowing on for this test).
-  Future<void> bindWindow() async {
+  /// Creates a real dialog window for the Push window to bind (windowing on for this test); unless [keyed], a
+  /// confirmation window opens right after it and takes the key, as when the Push window never becomes key.
+  Future<void> bindWindow({bool keyed = true}) async {
     final bool windowingWasEnabled = isWindowingEnabled;
     isWindowingEnabled = true;
     addTearDown(() => isWindowingEnabled = windowingWasEnabled);
@@ -88,12 +89,21 @@ class _Rig {
     );
     addTearDown(entry.controller.destroy);
     window = entry.controller as DialogWindowController;
+    if (!keyed) {
+      final WindowEntry confirmation = await windows.create(
+        key: 'confirm-1',
+        title: 'Confirm',
+        builder: (_) => const SizedBox(),
+        dialog: confirmWindowSpec,
+      );
+      addTearDown(confirmation.controller.destroy);
+    }
   }
 
-  Future<void> setUp(WidgetTester tester, {bool bound = false}) async {
+  Future<void> setUp(WidgetTester tester, {bool bound = false, bool keyed = true}) async {
     useShellWindow(tester);
     if (bound) {
-      await bindWindow();
+      await bindWindow(keyed: keyed);
     }
     final Directory dir = (await tester.runAsync(() => Directory.systemTemp.createTemp('push_window_test')))!;
     addTearDown(() => dir.deleteSync(recursive: true));
@@ -283,6 +293,24 @@ void main() {
     expect(window.contentSize, pushWindowMinimum * 1.25);
   }, bound: true);
 
+  _testWindow(
+    'a window that never became key follows its list from its first frame on, with its minimum',
+    (
+      tester,
+      rig,
+    ) async {
+      final DialogWindowController window = rig.window!;
+      expect(window.isActivated, isFalse, reason: 'the confirmation took the key');
+      // The engine sizes the window to its first frame's content: a short "Checking…" sheet.
+      window.setSize(const Size(560, 279));
+      await rig.settle(tester);
+      expect(window.contentSize.width, 560);
+      expect(window.contentSize.height, inInclusiveRange(360, 740), reason: 'the minimum and the list set the height');
+    },
+    bound: true,
+    keyed: false,
+  );
+
   _testWindow('the content going drops the sheet and its close handler', (tester, rig) async {
     await tester.pumpWidget(const SizedBox());
     expect(rig.model.pushSheet, isNull);
@@ -290,12 +318,13 @@ void main() {
   });
 }
 
-void _testWindow(String description, _Body body, {bool bound = false}) => testWidgets(description, (tester) async {
-  final rig = _Rig();
-  await rig.setUp(tester, bound: bound);
-  await body(tester, rig);
-  await rig.done(tester);
-});
+void _testWindow(String description, _Body body, {bool bound = false, bool keyed = true}) =>
+    testWidgets(description, (tester) async {
+      final rig = _Rig();
+      await rig.setUp(tester, bound: bound, keyed: keyed);
+      await body(tester, rig);
+      await rig.done(tester);
+    });
 
 Finder _id(String identifier) => find.bySemanticsIdentifier(identifier);
 

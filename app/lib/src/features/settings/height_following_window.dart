@@ -31,6 +31,9 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
   SettingsHeightFollower? _follower;
   SettingsStore? _settings;
 
+  /// The window's content size when it was bound, before its first frame.
+  Size? _boundSize;
+
   /// Whether a window is bound.
   bool get windowBound => _window != null;
 
@@ -51,6 +54,7 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
     double? maxHeight,
   }) {
     _window = window..addListener(_windowChanged);
+    _boundSize = window.contentSize;
     _settings = settings..addListener(_zoomChanged);
     _follower = SettingsHeightFollower(
       setSize: (size) => _outsideFrame(window, () => window.setSize(size)),
@@ -110,8 +114,11 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
     }
   }
 
-  /// The window notified (a resize, a title, its first frame): the follower learns its size from its first frame on,
-  /// which is when it first became key.
+  /// The window notified (a resize, a title, its first frame): the follower learns its size from its first frame on.
+  /// The engine makes the window key on its first frame, and sizes it to that frame's content just before; the window
+  /// does not become key while Zanshin is not active or another window holds the key (a confirmation), so the first
+  /// change of its size since it was bound counts too. The window is bound before its first frame (after the
+  /// content's first build, before that frame is presented).
   void _windowChanged() {
     final DialogWindowController? window = _window;
     final SettingsHeightFollower? follower = _follower;
@@ -119,7 +126,7 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
       return;
     }
     if (!follower.ready) {
-      if (window.isActivated) {
+      if (window.isActivated || window.contentSize != _boundSize) {
         // The window becomes key inside the engine's first-frame callback; the first size sets the minimum, and a
         // resize in there re-enters that callback and crashes the engine (EXC_BAD_ACCESS in
         // -[FlutterWindowOwner onFirstFrame]). A microtask still runs inside it, so the first size waits for a task.

@@ -185,6 +185,7 @@ class MainComponent$Component implements _i1.MainComponent {
           viewModelFactoryOfZanshinAppViewModel$Provider,
           activeWindowTracker$Provider,
           iconRegistry$Provider,
+          appWindows$Provider,
         );
     final zanshinAppFactory$Provider = _ZanshinAppFactory$Provider(
       homePageFactory$Provider,
@@ -2661,6 +2662,7 @@ class _ZanshinWindowRootFactory$Factory
     this._viewModelFactoryOfZanshinAppViewModel$Provider,
     this._activeWindowTracker$Provider,
     this._iconRegistry$Provider,
+    this._appWindows$Provider,
   );
 
   final _ViewModelFactoryOfZanshinAppViewModel$Provider
@@ -2669,6 +2671,8 @@ class _ZanshinWindowRootFactory$Factory
   final _ActiveWindowTracker$Provider _activeWindowTracker$Provider;
 
   final _IconRegistry$Provider _iconRegistry$Provider;
+
+  final _AppWindows$Provider _appWindows$Provider;
 
   @override
   _i72.ZanshinWindowRoot create({
@@ -2680,6 +2684,7 @@ class _ZanshinWindowRootFactory$Factory
     viewModelFactory: _viewModelFactoryOfZanshinAppViewModel$Provider.get(),
     tracker: _activeWindowTracker$Provider.get(),
     icons: _iconRegistry$Provider.get(),
+    windows: _appWindows$Provider.get(),
     windowKey: windowKey,
     child: child,
     sizeToContent: sizeToContent,
@@ -2693,6 +2698,7 @@ class _ZanshinWindowRootFactory$Provider
     this._viewModelFactoryOfZanshinAppViewModel$Provider,
     this._activeWindowTracker$Provider,
     this._iconRegistry$Provider,
+    this._appWindows$Provider,
   );
 
   final _ViewModelFactoryOfZanshinAppViewModel$Provider
@@ -2702,11 +2708,14 @@ class _ZanshinWindowRootFactory$Provider
 
   final _IconRegistry$Provider _iconRegistry$Provider;
 
+  final _AppWindows$Provider _appWindows$Provider;
+
   late final _i72.ZanshinWindowRootFactory _factory =
       _ZanshinWindowRootFactory$Factory(
         _viewModelFactoryOfZanshinAppViewModel$Provider,
         _activeWindowTracker$Provider,
         _iconRegistry$Provider,
+        _appWindows$Provider,
       );
 
   @override

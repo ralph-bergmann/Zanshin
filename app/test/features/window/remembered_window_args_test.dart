@@ -99,6 +99,27 @@ void main() {
     );
   });
 
+  test("a confirmation window's restore names the alert chrome, the modal level and the window it lies over", () {
+    expect(
+      restoreArguments(
+        window: 9,
+        key: 'confirm-1',
+        chrome: WindowChromeKind.alert,
+        frame: WindowFrameMode.position,
+        level: WindowLevel.modalWhileActive,
+        over: 42,
+      ),
+      <String, Object>{
+        'window': 9,
+        'key': 'confirm-1',
+        'chrome': 'alert',
+        'frame': 'position',
+        'level': 'modal',
+        'over': 42,
+      },
+    );
+  });
+
   test('every value is one of the names the runner parses (WindowFrameStore.swift)', () {
     // `flutter test` runs in `app/`.
     final String swift = File('macos/Runner/WindowFrameStore.swift').readAsStringSync();
@@ -145,5 +166,17 @@ void main() {
     final String placeButtons = handler('handlePlaceButtons');
     expect(placeButtons, reads('window', 'Int'));
     expect(placeButtons, reads('buttonMidY', 'Double'));
+    expect(handler('handleRestore'), reads('over', 'Int'));
+    expect(swift, matches(RegExp(r'case "order":\s*result\(')));
+  });
+
+  testWidgets('the stacking order asks the runner for its window handles, front first', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      windowFramesChannel,
+      (call) async => call.method == 'order' ? <int>[3, 1, 2] : null,
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(windowFramesChannel, null));
+
+    expect(await sendOrder(), <int>[3, 1, 2]);
   });
 }

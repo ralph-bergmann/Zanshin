@@ -297,7 +297,7 @@ class RevsetConfigsWindowController extends ChangeNotifier {
   void _draftChanged() {
     final bool dirty = draft.dirty;
     if (dirty && _removeGuard == null) {
-      _removeGuard = _windows.addCloseGuard(_guard);
+      _removeGuard = _windows.addCloseGuard(_guard, window: _windowKey);
     } else if (!dirty) {
       _removeGuard?.call();
       _removeGuard = null;

@@ -1049,6 +1049,9 @@ void main() {
     );
     // Story 11.31: the Push window floats like Configurations; it neither minimises nor goes full screen.
     expect(AppMenuModel.windowItemsEnabled(pushWindowKey), zoomOnly);
+    // A confirmation's window has no title-bar buttons and a fixed size.
+    expect(AppMenuModel.windowItemsEnabled('confirm-1'), allGrey);
+    expect(AppMenuModel.windowItemsEnabled('confirm-12'), allGrey);
 
     // Story 11.28: in full screen Minimize and Zoom are grey; the full-screen item keeps its rule.
     expect(

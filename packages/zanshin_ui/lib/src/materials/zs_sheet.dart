@@ -3,12 +3,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:zanshin_shell/zanshin_shell.dart' show WindowDragArea;
 
 import '../design/zs_colors.dart';
 import '../design/zs_elevation.dart';
 import '../design/zs_glass_filter.dart';
 import '../design/zs_metrics.dart';
 import '../design/zs_motion.dart';
+import '../design/zs_shadow.dart';
+import 'zs_sheet_window_scope.dart';
 import 'zs_surface.dart';
 import 'zs_surface_transition.dart';
 
@@ -36,6 +39,14 @@ import 'zs_surface_transition.dart';
 /// no key reaches a leaving sheet), or at dispose if it never closed; an opener that is gone by then gets nothing.
 /// VoiceOver reads the sheet as a route named [semanticLabel] until the exit starts; from then on it reads what lies
 /// beneath again.
+///
+/// **In a window of its own** (DS ConfirmDialog.prompt.md): under a [ZsSheetWindowScope] the sheet draws nothing in
+/// place and opens one window, after its first frame, titled [semanticLabel] over its own view's window. After every
+/// frame that rebuilt it the window shows the panel: the route, the surface with fill and sheen but no border, shadow
+/// or radius (the window draws those), the Esc shortcut and the focus scope, at [width] × [height]. No scrim and no
+/// motion. Focus moves to [initialFocus] once the panel is mounted there. When [closing] turns true the window closes
+/// after that frame and [onClosed] runs; a sheet that goes closes its window too. A close request on the window (⌘W)
+/// runs [onCancel] unless [busy] or [closing]. [openViews] counts the sheet's own view either way.
 // WHY: Flutter needs a State as the vsync of the fade's AnimationController and for the FocusScopeNode it owns.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsSheet extends StatefulWidget {
@@ -122,6 +133,9 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
   /// Moves the faded layer, and the content's state with it, when the scrim's filter comes or goes.
   final GlobalKey _layer = GlobalKey();
 
+  /// The scope's windows, read once at the start; null draws the sheet in place.
+  ZsSheetWindows? _windows;
+
   @override
   void initState() {
     super.initState();
@@ -133,13 +147,22 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _sheet.start(View.of(context).viewId, ZsMotion.of(context));
+    if (!_sheet.started) {
+      _windows = ZsSheetWindowScope.maybeOf(context);
+    }
+    _sheet.start(View.of(context).viewId, ZsMotion.of(context), windowed: _windows != null);
+    if (_windows case final ZsSheetWindows windows) {
+      _sheet.showAfterFrame(windows, () => mounted ? widget : null);
+    }
   }
 
   @override
   void didUpdateWidget(ZsSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
     _sheet.follow(ZsMotion.of(context), closing: widget.closing, initialFocus: widget.initialFocus);
+    if (_windows case final ZsSheetWindows windows) {
+      _sheet.showAfterFrame(windows, () => mounted ? widget : null);
+    }
   }
 
   @override
@@ -150,6 +173,9 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    if (_windows != null) {
+      return const SizedBox.shrink();
+    }
     final ZsColors colors = ZsColors.of(context);
     final ZsElevation elevation = ZsElevation.of(context);
     final bool closing = widget.closing;
@@ -221,6 +247,13 @@ class _SheetController extends ChangeNotifier {
   // The first frame's focus move may run after the sheet is gone.
   var _disposed = false;
 
+  /// Whether the sheet shows in a window of its own, and that window while it is open.
+  var _windowed = false;
+  ZsSheetWindow? _window;
+
+  /// Whether [start] ran.
+  bool get started => _started;
+
   /// Remembers the node focus returns to and moves focus into the sheet after the first frame.
   void attach({required bool closing, required FocusNode? initialFocus}) {
     _closing = closing;
@@ -229,18 +262,53 @@ class _SheetController extends ChangeNotifier {
     WidgetsBinding.instance.addPostFrameCallback(_focusInitial);
   }
 
-  /// Counts the sheet in the view [viewId] and plays the entrance, once, when the view and the motion tokens are
-  /// readable.
-  void start(int viewId, ZsMotion motion) {
+  /// Counts the sheet in the view [viewId] and plays the entrance, unless it is [windowed], once, when the view and the
+  /// motion tokens are readable.
+  void start(int viewId, ZsMotion motion, {required bool windowed}) {
     if (!_started) {
       _started = true;
       _viewId = viewId;
+      _windowed = windowed;
       ZsSheet._opened(viewId);
       _fadeIn = CurvedAnimation(parent: _fade, curve: motion.easeState);
       _fadeOut = CurvedAnimation(parent: _fade, curve: motion.easeExit.flipped);
-      _run(motion);
+      if (!windowed) {
+        _run(motion);
+      }
     }
   }
+
+  /// After this frame, opens the sheet's window in [windows] unless it is open, and shows the panel of the [sheet] it
+  /// reads then (null: gone) there; once the sheet closes, closes the window instead and reports the end of the exit.
+  /// After the frame, because a value pushed into another view during a build would mark that view dirty mid-build.
+  void showAfterFrame(ZsSheetWindows windows, ValueGetter<ZsSheet?> sheet) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ZsSheet? current = sheet();
+        if (current == null) {
+          return;
+        }
+        if (_closing) {
+          _window?.close();
+          _window = null;
+          if (!_reported) {
+            _reported = true;
+            notifyListeners();
+          }
+          return;
+        }
+        (_window ??= windows.open(
+          ownerView: _viewId!,
+          title: current.semanticLabel,
+          onCloseRequested: () {
+            if (sheet() case final ZsSheet asked) {
+              cancel(busy: asked.busy, closing: asked.closing, onCancel: asked.onCancel);
+            }
+          },
+        )).show(_WindowPanel(sheet: current, controller: this));
+      });
+
+  /// Moves focus into the panel once it is mounted in its window.
+  void panelMounted() => WidgetsBinding.instance.addPostFrameCallback(_focusInitial);
 
   /// Plays the exit or the entrance again when [closing] turns.
   void follow(ZsMotion motion, {required bool closing, required FocusNode? initialFocus}) {
@@ -249,7 +317,11 @@ class _SheetController extends ChangeNotifier {
     final WidgetsBinding binding = WidgetsBinding.instance;
     if (closing != _closing) {
       _closing = closing;
-      _run(motion);
+      if (_windowed) {
+        _reported = false;
+      } else {
+        _run(motion);
+      }
       // After this frame, so the focus this frame's ExcludeFocus gives up does not override the return.
       binding.addPostFrameCallback(closing ? (_) => _returnFocus() : _focusInitial);
     } else if (moved) {
@@ -264,6 +336,11 @@ class _SheetController extends ChangeNotifier {
     _disposed = true;
     if (_viewId case final int viewId) {
       ZsSheet._gone(viewId);
+    }
+    if (_window case final ZsSheetWindow window) {
+      _window = null;
+      // Not while the tree is locked: closing a window takes it out of the app's window list.
+      WidgetsBinding.instance.addPostFrameCallback((_) => window.close());
     }
     _returnFocus();
     _fadeIn.dispose();
@@ -304,7 +381,8 @@ class _SheetController extends ChangeNotifier {
   }
 
   void _focusInitial([Duration? _]) {
-    if (_disposed || _closing) {
+    // A windowed sheet's focus scope is in its window, mounted frames after the sheet.
+    if (_disposed || _closing || (_windowed && _scope.context == null)) {
       return;
     }
     final FocusNode? initial = _initialFocus;
@@ -395,23 +473,104 @@ class _SheetPanel extends StatelessWidget {
             shadow: elevation.shadowDialog,
             radius: ZsMetrics.of(context).radiusDialog,
             clip: true,
-            child: ExcludeFocus(
-              excluding: closing,
-              child: Shortcuts(
-                shortcuts: _SheetController._keys,
-                child: Actions(
-                  actions: <Type, Action<Intent>>{
-                    DismissIntent: CallbackAction<DismissIntent>(
-                      onInvoke: (_) => controller.cancel(busy: sheet.busy, closing: closing, onCancel: sheet.onCancel),
-                    ),
-                  },
-                  child: FocusScope(node: controller._scope, child: sheet.child),
+            child: _SheetContent(sheet: sheet, controller: controller),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The sheet's content in its focus scope under its Esc shortcut, which runs [ZsSheet.onCancel] unless the sheet is
+/// busy or closing; a closing sheet's content takes no focus.
+class _SheetContent extends StatelessWidget {
+  const _SheetContent({required this.sheet, required this.controller});
+
+  final ZsSheet sheet;
+  final _SheetController controller;
+
+  @override
+  Widget build(BuildContext context) => ExcludeFocus(
+    excluding: sheet.closing,
+    child: Shortcuts(
+      shortcuts: _SheetController._keys,
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          DismissIntent: CallbackAction<DismissIntent>(
+            onInvoke: (_) => controller.cancel(busy: sheet.busy, closing: sheet.closing, onCancel: sheet.onCancel),
+          ),
+        },
+        child: FocusScope(node: controller._scope, child: sheet.child),
+      ),
+    ),
+  );
+}
+
+/// The panel a windowed sheet shows in its window: the dialog route VoiceOver reads, on the surface without border,
+/// shadow or radius, which the native window draws, at the sheet's size.
+class _WindowPanel extends StatelessWidget {
+  const _WindowPanel({required this.sheet, required this.controller});
+
+  static const _noShadow = ZsShadowStack(<ZsShadow>[]);
+
+  final ZsSheet sheet;
+  final _SheetController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return _PanelMount(
+      onMounted: controller.panelMounted,
+      child: SizedBox(
+        width: sheet.width,
+        height: sheet.height,
+        child: Semantics(
+          container: true,
+          scopesRoute: true,
+          namesRoute: true,
+          explicitChildNodes: true,
+          label: sheet.semanticLabel,
+          child: ZsSurface(
+            fill: colors.flBgSolid,
+            sheen: colors.flSheen,
+            shadow: _noShadow,
+            radius: 0,
+            // The window has no title bar to drag: its empty space moves it, behind the content's controls.
+            child: Stack(
+              children: <Widget>[
+                const Positioned.fill(
+                  child: WindowDragArea(child: ColoredBox(color: Color(0x00000000))),
                 ),
-              ),
+                _SheetContent(sheet: sheet, controller: controller),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Runs [onMounted] once, when [child] is first mounted.
+// WHY: the panel is mounted in another window, frames after the sheet; only a State's initState tells when.
+// ignore: extra_lints/avoid_stateful_widget
+class _PanelMount extends StatefulWidget {
+  const _PanelMount({required this.onMounted, required this.child});
+
+  final VoidCallback onMounted;
+  final Widget child;
+
+  @override
+  State<_PanelMount> createState() => _PanelMountState();
+}
+
+class _PanelMountState extends State<_PanelMount> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMounted();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

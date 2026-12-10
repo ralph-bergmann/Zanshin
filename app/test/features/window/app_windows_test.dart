@@ -563,6 +563,146 @@ void main() {
     },
   );
 
+  testWidgets('a quit asks the guards front window first; close and switch keep the order they were added in', (
+    tester,
+  ) async {
+    final registry = WindowRegistry();
+    var front = <String>[mainWindowKey, settingsWindowKey, projectsWindowKey];
+    final windows = AppWindows(
+      createController: FakeWindowFactory().call,
+      exitProcess: () async {},
+      stackWindows: (open) async => <String>[
+        for (final String key in front)
+          if (open.containsKey(key)) key,
+      ],
+    )..attach(registry);
+    addTearDown(() {
+      for (final WindowEntry entry in registry.windows) {
+        entry.controller.destroy();
+      }
+    });
+    for (final key in <String>[mainWindowKey, settingsWindowKey, projectsWindowKey]) {
+      await windows.openOrActivate(
+        key: key,
+        title: key,
+        builder: _nothing,
+        dialog: key == mainWindowKey ? null : _settings,
+      );
+    }
+    final asked = <String>[];
+    windows
+      ..addCloseGuard(() async {
+        asked.add('settings');
+        return true;
+      }, window: settingsWindowKey)
+      ..addCloseGuard(() async {
+        asked.add('no window');
+        return true;
+      })
+      ..addCloseGuard(() async {
+        asked.add('configurations, not open');
+        return true;
+      }, window: revsetConfigsWindowKey)
+      ..addLeaveGuard(
+        (kind) async {
+          asked.add('leave ${kind.name}');
+          return true;
+        },
+        window: (kind) => kind == LeaveKind.quit ? projectsWindowKey : mainWindowKey,
+      );
+
+    expect(await windows.mayClose(kind: LeaveKind.quit), isTrue);
+    expect(asked, <String>['settings', 'leave quit', 'no window', 'configurations, not open']);
+
+    front = <String>[projectsWindowKey, settingsWindowKey, mainWindowKey];
+    asked.clear();
+    expect(await windows.mayClose(kind: LeaveKind.quit), isTrue);
+    expect(asked, <String>['leave quit', 'settings', 'no window', 'configurations, not open']);
+
+    asked.clear();
+    expect(await windows.mayClose(kind: LeaveKind.switchProject), isTrue);
+    expect(await windows.mayClose(), isTrue);
+    expect(asked, <String>[
+      ...<String>['settings', 'no window', 'configurations, not open', 'leave switchProject'],
+      ...<String>['settings', 'no window', 'configurations, not open', 'leave close'],
+    ]);
+  });
+
+  testWidgets('a refusal on quit ends the quit at that guard', (tester) async {
+    final windows = AppWindows(
+      createController: FakeWindowFactory().call,
+      exitProcess: () async {},
+      stackWindows: (open) async => <String>[mainWindowKey, settingsWindowKey],
+    );
+    final asked = <String>[];
+    windows
+      ..addCloseGuard(() async {
+        asked.add('settings');
+        return true;
+      }, window: settingsWindowKey)
+      ..addLeaveGuard((kind) async {
+        asked.add('leave');
+        return false;
+      }, window: (_) => mainWindowKey);
+
+    expect(await windows.mayClose(kind: LeaveKind.quit), isFalse);
+    expect(asked, <String>['leave']);
+  });
+
+  testWidgets('a quit whose stacking order fails asks the guards in the order they were added', (tester) async {
+    final windows = AppWindows(
+      createController: FakeWindowFactory().call,
+      exitProcess: () async {},
+      stackWindows: (open) async => throw MissingPluginException('no runner'),
+    );
+    final asked = <String>[];
+    windows
+      ..addLeaveGuard((kind) async {
+        asked.add('leave');
+        return true;
+      }, window: (_) => mainWindowKey)
+      ..addCloseGuard(() async {
+        asked.add('settings');
+        return true;
+      }, window: settingsWindowKey);
+
+    expect(await windows.mayClose(kind: LeaveKind.quit), isTrue);
+    expect(asked, <String>['settings', 'leave']);
+  });
+
+  testWidgets('a confirmation window: content-sized at most 420 wide, alert chrome, modal level, over its owner', (
+    tester,
+  ) async {
+    final (_, AppWindows windows, FakeWindowFactory factory, _) = newWindows();
+    await windows.openOrActivate(key: mainWindowKey, title: 'Zanshin', builder: _nothing);
+    windows.register(
+      await windows.create(
+        key: 'confirm-1',
+        title: 'Discard?',
+        builder: _nothing,
+        dialog: confirmWindowSpec,
+        over: mainWindowKey,
+      ),
+    );
+
+    final AppWindowRequest request = factory.requests.last;
+    expect(request.over, same(windows.controllerOf(mainWindowKey)));
+    expect(
+      (confirmWindowSpec.keepsAppAlive, confirmWindowSpec.resizable, request.size, request.constraints),
+      (false, false, null, const BoxConstraints(maxWidth: 420, maxHeight: 740)),
+    );
+    final NativeWindowPlan plan = planNativeWindow(request);
+    expect(plan.runnerArguments(window: 5, over: 1), <String, Object>{
+      'window': 5,
+      'key': 'confirm-1',
+      'chrome': 'alert',
+      'frame': 'position',
+      'level': 'modal',
+      'over': 1,
+    });
+    expect(factory.requests.first.over, isNull, reason: 'a window over nothing names none');
+  });
+
   testWidgets('raise brings a minimised window back and to the front; a window that is not open is left alone', (
     tester,
   ) async {

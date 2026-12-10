@@ -7,7 +7,9 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import 'active_window_tracker.dart';
+import 'app_windows.dart';
 import 'installed_code_fonts.dart';
+import 'sheet_windows.dart';
 import 'window_chrome_builder.dart';
 import 'window_zoom_box.dart';
 import 'zanshin_app_view_model.dart';
@@ -37,6 +39,9 @@ part 'zanshin_window_root.factory.dart';
 /// Story 11.20: the Settings density reaches the token layer through the view model's appearance (rows, cards and
 /// gaps; text keeps its size), and the Settings zoom scales the whole content in a [WindowZoomBox] with a
 /// [MediaQuery] in zoomed units ([zoomedMediaQuery]); the measured traffic-light block is divided by the zoom.
+///
+/// Every confirmation ([ZsSheet]) in the window opens in a dialog window of its own ([ZsSheetWindowScope] over
+/// [SheetWindows]), under a root of its own, so no other window of the app can cover it.
 class ZanshinWindowRoot extends StatelessWidget {
   /// The root of the window [windowKey] showing [child].
   @assistedInject
@@ -44,6 +49,7 @@ class ZanshinWindowRoot extends StatelessWidget {
     required this._viewModelFactory,
     required this._tracker,
     required this._icons,
+    required this._windows,
     @assisted required this.windowKey,
     @assisted required this.child,
     @assisted this.sizeToContent,
@@ -56,6 +62,7 @@ class ZanshinWindowRoot extends StatelessWidget {
   final ViewModelFactory<ZanshinAppViewModel> _viewModelFactory;
   final ActiveWindowTracker _tracker;
   final IconRegistry _icons;
+  final AppWindows _windows;
 
   /// The window's key (`AppWindows`), which names the root's subtree key.
   final String windowKey;
@@ -66,55 +73,72 @@ class ZanshinWindowRoot extends StatelessWidget {
   /// Whether the window takes its content's size (null: no).
   final bool? sizeToContent;
 
+  /// The confirmations' windows, each under a root of its own sized to its content.
+  SheetWindows get _sheetWindows => SheetWindows(
+    _windows,
+    root: (key, child) => ZanshinWindowRoot(
+      viewModelFactory: _viewModelFactory,
+      tracker: _tracker,
+      icons: _icons,
+      windows: _windows,
+      windowKey: key,
+      sizeToContent: true,
+      child: child,
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => IconRegistryScope(
-    registry: _icons,
-    child: _viewModelFactory(
-      init: (vm) => vm.init(),
-      builder: (context, vm, _) {
-        // The token theme for both modes. The window root follows the theme the MaterialApp resolved, so the first
-        // frame before the shell answered follows the system's brightness too, and takes full screen and the
-        // traffic-light block from the window's chrome report and the key status from the tracker.
-        final ZsAppearance appearance = vm.appearance;
-        final bool contentSized = sizeToContent ?? false;
-        final double zoom = vm.zoomScale;
-        return _WindowMaterialApp(
-          themeMode: vm.effectiveMode,
-          lightTheme: ZsAppTheme.build(appearance.copyWith(theme: ZsTheme.paper)),
-          darkTheme: ZsAppTheme.build(appearance.copyWith(theme: ZsTheme.night)),
-          builder: (context, navigator) => WindowChromeBuilder(
-            watch: vm.chromeWatch,
-            builder: (context, chrome) => ListenableBuilder(
-              listenable: _tracker,
-              builder: (context, _) => MediaQuery(
-                data: zoomedMediaQuery(MediaQuery.of(context), zoom),
-                child: WindowZoomBox(
-                  scale: zoom,
-                  child: ZsRoot(
-                    appearance: appearance.copyWith(
-                      theme: ZsTheme.of(Theme.of(context).brightness),
-                      fullScreen: chrome?.fullScreen,
-                      // In zoomed units, so the bar keeps its rule (block end + 12) under zoom; the buttons keep the
-                      // system's size, and the runner moves the project window's to the zoomed line (AppWindows.zoom).
-                      trafficLights: _zoomedRect(chrome?.trafficLights, zoom),
-                      inactive: !_tracker.isActive(View.of(context).viewId),
-                    ),
-                    shellTheme: vm.shellTheme,
-                    child: CodeStyleScope(
-                      style: vm.codeStyle,
-                      child: _WindowKeyed(
-                        windowKey: windowKey,
-                        navigator: contentSized ? Overlay.wrap(alwaysSizeToContent: true, child: child) : navigator,
+  Widget build(BuildContext context) => ZsSheetWindowScope(
+    windows: _sheetWindows,
+    child: IconRegistryScope(
+      registry: _icons,
+      child: _viewModelFactory(
+        init: (vm) => vm.init(),
+        builder: (context, vm, _) {
+          // The token theme for both modes. The window root follows the theme the MaterialApp resolved, so the first
+          // frame before the shell answered follows the system's brightness too, and takes full screen and the
+          // traffic-light block from the window's chrome report and the key status from the tracker.
+          final ZsAppearance appearance = vm.appearance;
+          final bool contentSized = sizeToContent ?? false;
+          final double zoom = vm.zoomScale;
+          return _WindowMaterialApp(
+            themeMode: vm.effectiveMode,
+            lightTheme: ZsAppTheme.build(appearance.copyWith(theme: ZsTheme.paper)),
+            darkTheme: ZsAppTheme.build(appearance.copyWith(theme: ZsTheme.night)),
+            builder: (context, navigator) => WindowChromeBuilder(
+              watch: vm.chromeWatch,
+              builder: (context, chrome) => ListenableBuilder(
+                listenable: _tracker,
+                builder: (context, _) => MediaQuery(
+                  data: zoomedMediaQuery(MediaQuery.of(context), zoom),
+                  child: WindowZoomBox(
+                    scale: zoom,
+                    child: ZsRoot(
+                      appearance: appearance.copyWith(
+                        theme: ZsTheme.of(Theme.of(context).brightness),
+                        fullScreen: chrome?.fullScreen,
+                        // In zoomed units, so the bar keeps its rule (block end + 12) under zoom; the buttons keep the
+                        // system's size, and the runner moves the project window's to the zoomed line (AppWindows.zoom).
+                        trafficLights: _zoomedRect(chrome?.trafficLights, zoom),
+                        inactive: !_tracker.isActive(View.of(context).viewId),
+                      ),
+                      shellTheme: vm.shellTheme,
+                      child: CodeStyleScope(
+                        style: vm.codeStyle,
+                        child: _WindowKeyed(
+                          windowKey: windowKey,
+                          navigator: contentSized ? Overlay.wrap(alwaysSizeToContent: true, child: child) : navigator,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          home: contentSized ? null : child,
-        );
-      },
+            home: contentSized ? null : child,
+          );
+        },
+      ),
     ),
   );
 }

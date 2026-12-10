@@ -421,7 +421,7 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
     _sessionChanged();
     windows.setCloseHandler(windowKey, close);
     state.confirmDiscard = _confirmDiscard;
-    _removeGuard = windows.addCloseGuard(_guard);
+    _removeGuard = windows.addCloseGuard(_guard, window: windowKey);
     _shown = _pageShown;
     _pageInputs.addListener(_pageInputsChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _bindWindow());

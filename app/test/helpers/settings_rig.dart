@@ -60,7 +60,9 @@ class SettingsRigGraph extends GraphViewModel {
 /// The Settings window over fakes: a jj config ([env]), the repository reads ([reads]), a graph binding with an
 /// optional [sync].
 class SettingsRig {
-  SettingsRig(this.tester);
+  /// The rig over [windows]; windows over a [FakeWindowFactory] when null.
+  SettingsRig(this.tester, {AppWindows? windows})
+    : windows = windows ?? AppWindows(createController: FakeWindowFactory().call, exitProcess: () async {});
 
   final WidgetTester tester;
   final env = FakeProjectsEnvironment();
@@ -70,7 +72,7 @@ class SettingsRig {
   final model = SettingsRigGraph();
 
   /// The app's windows the content registers its close handler and close guard with.
-  final windows = AppWindows(createController: FakeWindowFactory().call, exitProcess: () async {});
+  final AppWindows windows;
 
   /// The project window's sync the remote verbs reload; set before [pump].
   SyncModel? sync;

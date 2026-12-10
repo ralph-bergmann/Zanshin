@@ -89,6 +89,7 @@ export 'src/materials/zs_island.dart' show ZsIsland, ZsIslandShape;
 export 'src/materials/zs_island_separator.dart' show ZsIslandSeparator;
 export 'src/materials/zs_menu_material.dart' show ZsMenuMaterial;
 export 'src/materials/zs_sheet.dart' show ZsSheet;
+export 'src/materials/zs_sheet_window_scope.dart' show ZsSheetWindow, ZsSheetWindowScope, ZsSheetWindows;
 export 'src/materials/zs_surface.dart' show ZsSurface;
 export 'src/materials/zs_surface_transition.dart' show ZsSurfaceMotion, ZsSurfaceTransition;
 export 'src/materials/zs_window_fill.dart' show ZsWindowFill;

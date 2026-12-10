@@ -31,8 +31,11 @@ import FlutterMacOS
 ///   Miniaturizable) plus `.fullSizeContentView`, no forced minimum, on
 ///   `WindowFillBase` (`--fl-bg-solid`, the window fill's base). No vibrancy: the
 ///   window is opaque and Flutter paints the fill.
-/// Both get the transparent titlebar, the hidden title, the empty toolbar, the
-/// drag interceptor and the `--tl-ring` rings, greyed buttons included.
+/// - `alert`, a confirmation's window: the `secondary` chrome with the close,
+///   minimise and zoom buttons hidden; the confirmation's own buttons answer it.
+/// All get the transparent titlebar, the hidden title, the empty toolbar and the
+/// drag interceptor; `main` and `secondary` also the `--tl-ring` rings, greyed
+/// buttons included.
 ///
 /// The project window moves its traffic lights down so they centre on the top
 /// bar, 12 × zoom pt from the window's top edge like every other side (Stories
@@ -133,7 +136,7 @@ final class MainWindowChrome {
             window.backgroundColor = NSColor(named: "CanvasBase") ?? .windowBackgroundColor
             // No minimum here: Dart's constraints set the content minimum (decision 16.37), scaled with the zoom
             // (Story 11.20) — a fixed 880 × 560 would block 90 %.
-        case .secondary:
+        case .secondary, .alert:
             // The engine's dialog mask stays (no minimise; zoom only where resizable); the dialog passes its own
             // minimum through its constraints.
             window.styleMask.insert(.fullSizeContentView)
@@ -309,6 +312,11 @@ final class MainWindowChrome {
             window.standardWindowButton(.zoomButton),
         ].compactMap { $0 }
 
+        // A titlebar rebuild shows the buttons again, so an alert hides them on every pass that re-attaches the overlay.
+        if kind == .alert {
+            buttons.forEach { $0.isHidden = true }
+            return
+        }
         guard !buttons.isEmpty, let host = buttons[0].superview else { return }
 
         if let overlay = trafficLightOverlay {

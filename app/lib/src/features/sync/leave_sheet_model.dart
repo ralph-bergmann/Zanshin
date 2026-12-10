@@ -38,7 +38,7 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
   /// Registers the leave guard in [windows] and follows [sync]'s operations at once, when given; the tracker tells the
   /// key window.
   LeaveSheetModel({required AppWindows windows, SyncModel? sync, this._tracker}) : _windows = windows {
-    _removeGuard = windows.addLeaveGuard(ask);
+    _removeGuard = windows.addLeaveGuard(ask, window: _windowOf);
     if (sync != null) {
       attach(sync);
     }
@@ -284,6 +284,10 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     for (final LeaveOperation operation in <LeaveOperation>[if (sync) ...?_sync?.operations, if (work) ..._work])
       if (!operation.ended) operation,
   ];
+
+  /// The window [ask] for [kind] shows the sheet on, or brings to the front while the sheet shows already.
+  String _windowOf(LeaveKind kind) =>
+      _answer != null ? _window : _windowFor(_running(sync: true, work: kind == LeaveKind.quit));
 
   /// The window the sheet about [running] shows on.
   String _windowFor(List<LeaveOperation> running) {

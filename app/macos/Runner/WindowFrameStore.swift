@@ -4,10 +4,11 @@ import Cocoa
 import FlutterMacOS
 
 /// The chrome a window asks for in `restore` (Story 11.12 item 2): the project
-/// window's, or a dialog window's.
+/// window's, a dialog window's, or a confirmation's (no title-bar buttons).
 enum WindowChromeKind: String {
     case main
     case secondary
+    case alert
 }
 
 /// What the store reads back of a window's saved frame: the
@@ -18,11 +19,13 @@ enum WindowFrameMode: String {
     case position
 }
 
-/// The level a window takes (Story 11.12 item 6): normal, or floating while
-/// Zanshin is active (jj log Configurations).
+/// The level a window takes (Story 11.12 item 6): normal, floating while
+/// Zanshin is active (jj log Configurations), or modal while Zanshin is active
+/// (a confirmation, which also keeps mouse input from the app's other windows).
 enum WindowLevelMode: String {
     case normal
     case floating
+    case modal
 }
 
 /// Remembers the frame of every Dart-created window that asks for it, keyed by
@@ -40,12 +43,16 @@ enum WindowLevelMode: String {
 /// instead of restored off screen. It also forwards the Dock's reopen to Dart
 /// (`reopen`).
 ///
-/// `restore {window, key, chrome: main|secondary, frame: full|position,
-/// level: normal|floating, buttonMidY}` runs, in this order: the chrome
-/// (`MainWindowChrome` of that kind) → `isRestorable = false` → the frame → the
-/// observers. The `main` chrome requires `buttonMidY`, the traffic-light centre
-/// line from the top edge (`ZsMetrics.standard.tlMidY` × zoom); `secondary`
-/// takes none and keeps the system's position.
+/// `restore {window, key, chrome: main|secondary|alert, frame: full|position,
+/// level: normal|floating|modal, buttonMidY, over}` runs, in this order: the
+/// chrome (`MainWindowChrome` of that kind) → `isRestorable = false` → the frame
+/// → the observers. The `main` chrome requires `buttonMidY`, the traffic-light
+/// centre line from the top edge (`ZsMetrics.standard.tlMidY` × zoom); the
+/// others take none and keep the system's position. A dialog's optional `over`
+/// is the handle of the window it opens centred over; a handle the store does
+/// not hold (a window closed meanwhile) is ignored.
+///
+/// `order` answers the handles of the app's windows, front first.
 ///
 /// `placeButtons {window, buttonMidY}` moves an open window's traffic lights to
 /// a new line (a zoom change); a window that has closed in the meantime is
@@ -60,11 +67,12 @@ enum WindowLevelMode: String {
 /// - **The project window** (`main` chrome): the saved size and origin, or the
 ///   first placement (`placeForFirstLaunch`) without a saved frame on a
 ///   connected display.
-/// - **A dialog** (`secondary` chrome), frame `full`: only the saved size, at
+/// - **A dialog** (`secondary` chrome, and a confirmation with the `alert`
+///   chrome the same way), frame `full`: only the saved size, at
 ///   least the content minimum, also when the display it was saved on is gone.
 ///   Frame `position`: nothing; the content decides the size.
-/// - **Dialog placement**, always: centred over the visible project window, else
-///   the screen's visible frame, clamped into it — a sized dialog at once, a
+/// - **Dialog placement**, always: centred over its visible `over` window, else
+///   the visible project window, else the screen's visible frame, clamped into it — a sized dialog at once, a
 ///   content-sized one again on each resize before it shows (its frame means
 ///   nothing before its first frame), and once more when it first becomes key as
 ///   the fallback (Claude's proposal). A position-only dialog then keeps its top
@@ -75,6 +83,11 @@ enum WindowLevelMode: String {
 ///   frame they gave it (the resizable Settings window).
 /// - **Level `floating`**: `.floating` while `NSApp.isActive`, `.normal` once it
 ///   resigns, as the splash does (decisions 16.19, 16.42 b).
+/// - **Level `modal`**: `.modalPanel` while `NSApp.isActive`, `.normal` once it
+///   resigns. While a modal window is open, one local event monitor drops the
+///   mouse and scroll events of the app's other windows, and a dropped mouse
+///   down brings the newest modal window back to the front (`admit`). Not
+///   `runModal`: it would block the Flutter engine's run loop.
 /// In debug builds each restore and each level change logs
 /// `zanshin.window <key>: styleMask … collection … restorable … level …`, the
 /// readout of what CGWindowList cannot see.
@@ -95,6 +108,9 @@ final class WindowFrameStore {
         let mode: WindowFrameMode
         /// The window, for `follow`, which finds it by address only.
         weak var window: NSWindow?
+
+        /// The window a dialog opens centred over while it is visible, instead of the project window.
+        weak var over: NSWindow?
 
         /// The top edge a position-only window keeps, once known.
         var top: CGFloat?
@@ -122,12 +138,34 @@ final class WindowFrameStore {
     private var placements: [ObjectIdentifier: Placement] = [:]
     /// The project window a dialog is first centred over, while it is open.
     private weak var projectWindow: NSWindow?
+    /// The open modal windows in the order they opened; the last one takes the clicks.
+    private var modals: [ObjectIdentifier: NSWindow] = [:]
+    private var modalOrder: [ObjectIdentifier] = []
+    /// The local event monitor, installed while a modal window is open.
+    private var modalMonitor: Any?
+    /// The windows whose level follows Zanshin's activation, with their level mode and key.
+    private var levelled: [ObjectIdentifier: (window: NSWindow, mode: WindowLevelMode, key: String)] = [:]
+    /// The windows made immovable while a modal window is open.
+    private let pinned = NSHashTable<NSWindow>.weakObjects()
+    private var activationObservers: [NSObjectProtocol] = []
 
     init(messenger: FlutterBinaryMessenger) {
         channel = FlutterMethodChannel(name: "zanshin/window_frames", binaryMessenger: messenger)
         channel.setMethodCallHandler { [weak self] call, result in
             self?.handle(call, result: result)
         }
+        let center = NotificationCenter.default
+        activationObservers = [
+            (NSApplication.didBecomeActiveNotification, true), (NSApplication.didResignActiveNotification, false),
+        ].map { name, active in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.activationChanged(active: active)
+            }
+        }
+    }
+
+    deinit {
+        activationObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
     /// The Dock was clicked while no window is visible: Dart brings the
@@ -144,6 +182,8 @@ final class WindowFrameStore {
             handlePlaceButtons(call.arguments, result: result)
         case "follow":
             handleFollow(call.arguments, result: result)
+        case "order":
+            result(NSApp.orderedWindows.map { Int(bitPattern: Unmanaged.passUnretained($0).toOpaque()) })
         default:
             result(FlutterMethodNotImplemented)
         }
@@ -162,20 +202,31 @@ final class WindowFrameStore {
             let level = (args["level"] as? String).flatMap(WindowLevelMode.init(rawValue:)),
             // The project window's line comes from Dart (required); a dialog keeps the system's position (none).
             case let buttonMidY = kind == .main ? (args["buttonMidY"] as? Double).map({ CGFloat($0) }) : nil,
-            kind == .secondary || buttonMidY != nil,
+            kind != .main || buttonMidY != nil,
+            // Optional, but never mistyped.
+            case let overHandle = args["over"] as? Int,
+            args["over"] == nil || overHandle != nil,
             let pointer = UnsafeRawPointer(bitPattern: handle)
         else {
             result(
                 FlutterError(
                     code: "bad-args",
-                    message: "expected a window handle, a key, a chrome (main|secondary), a frame (full|position), "
-                        + "a level (normal|floating) and, for main, a numeric buttonMidY",
+                    message: "expected a window handle, a key, a chrome (main|secondary|alert), a frame "
+                        + "(full|position), a level (normal|floating|modal), for main a numeric buttonMidY, and "
+                        + "optionally an over window handle",
                     details: nil))
             return
         }
         let window = Unmanaged<NSWindow>.fromOpaque(pointer).takeUnretainedValue()
-        restore(window, key: key, kind: kind, mode: mode, level: level, buttonMidY: buttonMidY)
+        let over = overHandle.flatMap(placement(of:))?.window
+        restore(window, key: key, kind: kind, mode: mode, level: level, buttonMidY: buttonMidY, over: over)
         result(nil)
+    }
+
+    /// The open window's placement, found by the window's address, never by dereferencing the handle: the window may
+    /// have closed since Dart sent it.
+    private func placement(of handle: Int) -> Placement? {
+        placements.first { UInt(bitPattern: $0.key) == UInt(bitPattern: handle) }?.value
     }
 
     /// Moves the open window's traffic lights to the new line. The window is found
@@ -203,7 +254,7 @@ final class WindowFrameStore {
             result(FlutterError(code: "bad-args", message: "expected a window handle", details: nil))
             return
         }
-        if let placement = placements.first(where: { UInt(bitPattern: $0.key) == UInt(bitPattern: handle) })?.value,
+        if let placement = placement(of: handle),
             let window = placement.window,
             let project = projectWindow, project.isVisible, window.screen != project.screen
         {
@@ -215,15 +266,15 @@ final class WindowFrameStore {
     /// Applies the chrome of `kind` (its traffic lights on `buttonMidY`, nil for
     /// the system's position), takes the geometry away from AppKit's state
     /// restoration, applies what `mode` reads back of the frame saved under `key`
-    /// (see the class) and the placement, sets the `level`, and keeps saving this
-    /// window's frame under that key from now on.
+    /// (see the class) and the placement (centred over `over` when given), sets
+    /// the `level`, and keeps saving this window's frame under that key from now on.
     ///
     /// Chrome first, always: `.fullSizeContentView` redefines what a frame
     /// means, so a saved frame applied under the old style mask would lose the
     /// titlebar height on every launch.
     private func restore(
         _ window: NSWindow, key: String, kind: WindowChromeKind, mode: WindowFrameMode, level: WindowLevelMode,
-        buttonMidY: CGFloat?
+        buttonMidY: CGFloat?, over: NSWindow?
     ) {
         let id = ObjectIdentifier(window)
         chrome[id] = MainWindowChrome(window: window, kind: kind, buttonMidY: buttonMidY)
@@ -235,6 +286,7 @@ final class WindowFrameStore {
         window.isRestorable = false
 
         let placement = Placement(key: key, mode: mode, window: window)
+        placement.over = over
         placements[id] = placement
         if kind == .main {
             if let saved = load(key) {
@@ -258,11 +310,19 @@ final class WindowFrameStore {
             centre(window, placement)
         }
 
-        var tokens = observe(window, placement)
-        if level == .floating {
-            tokens += floatWhileActive(window, key: key)
+        observers[id] = observe(window, placement)
+        if level != .normal {
+            levelled[id] = (window, level, key)
+            window.level = Self.level(for: level, active: NSApp.isActive)
         }
-        observers[id] = tokens
+        if level == .modal {
+            modals[id] = window
+            modalOrder.append(id)
+            installModalMonitor()
+        }
+        if !modalOrder.isEmpty {
+            pinOthers()
+        }
         #if DEBUG
             Self.log(window, key: key)
         #endif
@@ -318,29 +378,40 @@ final class WindowFrameStore {
         ]
     }
 
-    /// Floats `window` above other windows while Zanshin is active and drops
-    /// it to the normal level otherwise: the floating level is global, so it
-    /// must never hover over other apps' windows.
-    private func floatWhileActive(_ window: NSWindow, key: String) -> [NSObjectProtocol] {
-        let update = { [weak window] in
-            guard let window = window else { return }
-            let wanted: NSWindow.Level = NSApp.isActive ? .floating : .normal
-            guard window.level != wanted else { return }
+    /// The window level of `mode` while Zanshin is `active` or not: the
+    /// floating and the modal-panel level are global, so a window must never
+    /// hover over other apps' windows with them.
+    static func level(for mode: WindowLevelMode, active: Bool) -> NSWindow.Level {
+        switch mode {
+        case .normal: return .normal
+        case .floating: return active ? .floating : .normal
+        case .modal: return active ? .modalPanel : .normal
+        }
+    }
+
+    /// Moves the levelled windows to the level their mode asks for while Zanshin is `active` or not. Once Zanshin is
+    /// no longer active, Zanshin's windows keep their order among themselves: a lowered window would otherwise land
+    /// anywhere among the normal-level windows (the Push window behind the project window). Active, the levels alone
+    /// order them (modal above floating above normal).
+    func activationChanged(active: Bool) {
+        // Taken before any level changes.
+        let order = NSApp.orderedWindows.filter(\.isVisible)
+        var lowered = false
+        for (window, mode, key) in levelled.values {
+            let wanted = Self.level(for: mode, active: active)
+            guard window.level != wanted else { continue }
+            lowered = lowered || wanted < window.level
             window.level = wanted
             #if DEBUG
                 Self.log(window, key: key)
             #endif
         }
-        update()
-        let center = NotificationCenter.default
-        return [
-            center.addObserver(
-                forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-            ) { _ in update() },
-            center.addObserver(
-                forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
-            ) { _ in update() },
-        ]
+        guard lowered else { return }
+        // Back to front, each window goes right above the one that was behind it: it never rises above a window of
+        // another app, and nothing is made key.
+        for (front, behind) in zip(order, order.dropFirst()).reversed() {
+            front.order(.above, relativeTo: behind.windowNumber)
+        }
     }
 
     /// Places a window that has no remembered frame: its requested size,
@@ -371,13 +442,13 @@ final class WindowFrameStore {
         window.setFrame(NSRect(origin: origin, size: size), display: true)
     }
 
-    /// Centres a dialog over the visible project window, else in its screen's
-    /// visible frame, and keeps it inside that visible frame — its title bar
+    /// Centres a dialog over its visible `over` window, else the visible project
+    /// window, else in its screen's visible frame, and keeps it inside that visible frame — its title bar
     /// first when it is taller (Claude's proposal). The size stays the
     /// dialog's own; a frame-`full` dialog shrinks to the visible frame, never
     /// below its content minimum.
     private func centre(_ window: NSWindow, _ placement: Placement) {
-        let over = projectWindow.flatMap { $0.isVisible ? $0 : nil }
+        let over = [placement.over, projectWindow].lazy.compactMap { $0 }.first { $0.isVisible }
         guard let screen = over?.screen ?? window.screen ?? NSScreen.main ?? NSScreen.screens.first else {
             window.center()
             return
@@ -407,6 +478,64 @@ final class WindowFrameStore {
         observers.removeValue(forKey: id)?.forEach(NotificationCenter.default.removeObserver)
         chrome.removeValue(forKey: id)
         placements.removeValue(forKey: id)
+        levelled.removeValue(forKey: id)
+        if modals.removeValue(forKey: id) != nil {
+            modalOrder.removeAll { $0 == id }
+            if modalOrder.isEmpty, let monitor = modalMonitor {
+                NSEvent.removeMonitor(monitor)
+                modalMonitor = nil
+            }
+            pinOthers()
+        }
+    }
+
+    /// While a modal window is open, only the newest one can be moved. The window server moves a window dragged by
+    /// its title bar without the app seeing the drag, so the modal monitor cannot drop that drag.
+    private func pinOthers() {
+        let modal = modalOrder.last.flatMap { modals[$0] }
+        for window in pinned.allObjects where modal == nil || window === modal {
+            window.isMovable = true
+            pinned.remove(window)
+        }
+        guard let modal = modal else { return }
+        // A child window moves with its parent.
+        for window in NSApp.windows where window !== modal && window.parent == nil && window.isMovable {
+            window.isMovable = false
+            pinned.add(window)
+        }
+    }
+
+    private func installModalMonitor() {
+        guard modalMonitor == nil else { return }
+        modalMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [
+                .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
+                .otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel,
+            ]
+        ) { [weak self] event in
+            self?.admit(event) ?? event
+        }
+    }
+
+    /// The modal monitor's rule: `event`, or nil to drop it. While a modal
+    /// window is open, the mouse and scroll events of the app's other windows
+    /// are dropped, and a dropped mouse down brings the newest modal window back
+    /// key and to the front. Events on the newest modal window (or a window it
+    /// owns), events without a window (the menu bar) and mouse ups pass: a press
+    /// that began before the modal window opened must still end in its view.
+    func admit(_ event: NSEvent) -> NSEvent? {
+        guard let modal = modalOrder.last.flatMap({ modals[$0] }), let target = event.window,
+            ![.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(event.type)
+        else { return event }
+        var owner: NSWindow? = target
+        while let window = owner {
+            if window === modal { return event }
+            owner = window.parent
+        }
+        if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
+            modal.makeKeyAndOrderFront(nil)
+        }
+        return nil
     }
 
     private func save(_ window: NSWindow, key: String) {

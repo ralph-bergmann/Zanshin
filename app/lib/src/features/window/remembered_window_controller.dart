@@ -71,6 +71,9 @@ enum WindowChromeKind {
 
   /// A dialog window's: the engine's style mask plus full-size content, no minimum, the window fill's base.
   secondary,
+
+  /// A confirmation's window: the secondary chrome without the close, minimise and zoom buttons.
+  alert,
 }
 
 /// What the runner reads back of a window's saved frame. The runner saves every window's frame;
@@ -91,12 +94,17 @@ enum WindowLevel {
 
   /// `.floating` while Zanshin is active, `.normal` once it resigns (jj log Configurations).
   floatingWhileActive,
+
+  /// `.modalPanel` while Zanshin is active, `.normal` once it resigns; while it is open the other windows of the app
+  /// take no mouse input (a confirmation).
+  modalWhileActive,
 }
 
 /// The `restore` arguments both remembered controllers send on `zanshin/window_frames`: the NSWindow handle
 /// [window], the frame [key], the [chrome] kind, the [frame] mode and the [level], each a name the runner parses
-/// strictly (`main|secondary`, `full|position`, `normal|floating`), and the traffic lights' centre line
-/// [buttonMidY], which the runner requires for the main chrome (sent only when given).
+/// strictly (`main|secondary|alert`, `full|position`, `normal|floating|modal`), the traffic lights' centre line
+/// [buttonMidY], which the runner requires for the main chrome, and the NSWindow handle [over] of the window a dialog
+/// opens centred over (each sent only when given).
 Map<String, Object> restoreArguments({
   required int window,
   required String key,
@@ -104,6 +112,7 @@ Map<String, Object> restoreArguments({
   required WindowFrameMode frame,
   required WindowLevel level,
   double? buttonMidY,
+  int? over,
 }) => <String, Object>{
   'window': window,
   'key': key,
@@ -112,8 +121,10 @@ Map<String, Object> restoreArguments({
   'level': switch (level) {
     WindowLevel.normal => 'normal',
     WindowLevel.floatingWhileActive => 'floating',
+    WindowLevel.modalWhileActive => 'modal',
   },
   'buttonMidY': ?buttonMidY,
+  'over': ?over,
 };
 
 /// The `placeButtons` arguments the project window sends on `zanshin/window_frames` after a zoom change: the NSWindow
@@ -132,6 +143,9 @@ Future<void> sendPlaceButtons({required int window, required double buttonMidY})
 /// the visible project window when it sits on another display.
 Future<void> sendFollow({required int window}) =>
     windowFramesChannel.invokeMethod<void>('follow', <String, Object>{'window': window});
+
+/// Sends `order` on [windowFramesChannel]: the runner answers the NSWindow handles of the app's windows, front first.
+Future<List<int>> sendOrder() async => await windowFramesChannel.invokeListMethod<int>('order') ?? const <int>[];
 
 /// The channel the remembered controllers restore their frames over; the runner also calls `reopen` on it.
 const windowFramesChannel = MethodChannel('zanshin/window_frames');
@@ -173,9 +187,10 @@ sealed class NativeWindowPlan {
   /// The window's level.
   final WindowLevel level;
 
-  /// The `restore` arguments for the NSWindow handle [window]: [restoreArguments] of this plan.
-  Map<String, Object> runnerArguments({required int window}) =>
-      restoreArguments(window: window, key: key, chrome: chrome, frame: frame, level: level);
+  /// The `restore` arguments for the NSWindow handle [window], opening centred over the NSWindow handle [over] when
+  /// given: [restoreArguments] of this plan.
+  Map<String, Object> runnerArguments({required int window, int? over}) =>
+      restoreArguments(window: window, key: key, chrome: chrome, frame: frame, level: level, over: over);
 }
 
 /// A project window's plan, carried out by [RememberedWindowController]: resizable, of [size], with the main chrome,
@@ -196,9 +211,10 @@ final class ProjectWindowPlan extends NativeWindowPlan {
   /// The traffic lights' centre line from the window's top edge, in native points: the top bar's centre at the zoom.
   final double buttonMidY;
 
-  /// The `restore` arguments with `buttonMidY`, which the runner requires for the main chrome.
+  /// The `restore` arguments with `buttonMidY`, which the runner requires for the main chrome; a project window opens
+  /// over nothing, so [over] is ignored.
   @override
-  Map<String, Object> runnerArguments({required int window}) => restoreArguments(
+  Map<String, Object> runnerArguments({required int window, int? over}) => restoreArguments(
     window: window,
     key: key,
     chrome: chrome,
@@ -209,10 +225,10 @@ final class ProjectWindowPlan extends NativeWindowPlan {
 }
 
 /// A dialog window's plan, carried out by `RememberedDialogWindowController`: of [size] (null: sized to its content),
-/// [resizable] or not, with the secondary chrome.
+/// [resizable] or not, with the secondary or the alert chrome.
 final class DialogWindowPlan extends NativeWindowPlan {
-  /// The dialog window [key] titled [title], of [size] within [constraints], [resizable] or not, in [frame] mode at
-  /// [level].
+  /// The dialog window [key] titled [title], of [size] within [constraints], [resizable] or not, with [chrome], in
+  /// [frame] mode at [level].
   const DialogWindowPlan({
     required super.key,
     required super.title,
@@ -221,7 +237,8 @@ final class DialogWindowPlan extends NativeWindowPlan {
     required super.resizable,
     required super.frame,
     required super.level,
-  }) : super(chrome: WindowChromeKind.secondary);
+    super.chrome = WindowChromeKind.secondary,
+  });
 
   /// The first-launch content size, or null for a window sized to its content.
   final Size? size;

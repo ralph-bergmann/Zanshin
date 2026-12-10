@@ -10,6 +10,7 @@ import 'dart:ui' show AppExitType;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/src/widgets/_window.dart';
+import 'package:flutter/src/widgets/_window_macos.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -19,7 +20,7 @@ import 'remembered_dialog_window_controller.dart';
 import 'remembered_window_controller.dart';
 
 export 'remembered_window_controller.dart'
-    show DialogWindowPlan, NativeWindowPlan, ProjectWindowPlan, WindowFrameMode, WindowLevel;
+    show DialogWindowPlan, NativeWindowPlan, ProjectWindowPlan, WindowChromeKind, WindowFrameMode, WindowLevel;
 
 final _log = Logger('zanshin.window');
 
@@ -68,15 +69,17 @@ double projectButtonMidY(double zoom) => ZsMetrics.standard.tlMidY * zoom;
 ///   destroyed at once.
 /// - **Close guards** ([addCloseGuard], [mayClose]) are the hook for 10.22's "Discard changes?": closing the project
 ///   and quitting ask them first.
-/// - **Leave guards** ([addLeaveGuard]) are asked after every close guard agreed, with the [LeaveKind]: the app's
-///   leave sheet asks there whether to wait for the open project's push or fetch, and on a quit also for the Projects
-///   window's clone or creation, or to stop them. Their own list keeps them last, whenever a window adds a close guard.
+/// - **Leave guards** ([addLeaveGuard]) are asked with the [LeaveKind]: the app's leave sheet asks whether to wait
+///   for the open project's push or fetch, and on a quit also for the Projects window's clone or creation, or to stop
+///   them. A close or a switch asks every close guard first and the leave guards after them; a quit asks all guards
+///   of both kinds front window first, each guard naming the window it asks in.
 class AppWindows {
   AppWindows({
     this.createController = createRememberedWindow,
     this.exitProcess = _exitProcess,
     this.placeButtons = placeRememberedWindowButtons,
     this.followDialog = followRememberedDialog,
+    this.stackWindows = stackRememberedWindows,
   });
 
   static void _activate(BaseWindowController controller) {
@@ -105,6 +108,10 @@ class AppWindows {
   /// records the calls instead (the real follower, [followRememberedDialog], needs the runner).
   final DialogFollower followDialog;
 
+  /// Answers the keys of the open windows front to back, for the order a quit asks the guards in; a test answers a
+  /// given order instead (the real one, [stackRememberedWindows], needs the runner).
+  final WindowStacking stackWindows;
+
   /// The open windows by key.
   final _open = <String, _OpenWindow>{};
 
@@ -113,8 +120,8 @@ class AppWindows {
   final _creating = <String, ({Future<WindowEntry> future, bool keepsAppAlive})>{};
 
   final _closeHandlers = <String, CloseHandler>{};
-  final _guards = <CloseGuard>[];
-  final _leaveGuards = <LeaveGuard>[];
+  final _guards = <({CloseGuard guard, String? window})>[];
+  final _leaveGuards = <({LeaveGuard guard, LeaveGuardWindow? window})>[];
   final _attached = Completer<void>();
 
   /// The registry [WindowManager] owns — see [attach].
@@ -188,7 +195,8 @@ class AppWindows {
   ///
   /// A project window takes [size] (default [defaultWindowSize]) and [constraints] (default
   /// [defaultWindowConstraints]); with a [dialog] spec the window is a dialog window, which takes its size and
-  /// constraints from the spec only — passing [size] or [constraints] as well is an [ArgumentError].
+  /// constraints from the spec only — passing [size] or [constraints] as well is an [ArgumentError]. A dialog opens
+  /// centred over the open window [over] when given, else over the project window.
   ///
   /// The very first window has to exist before `runWidget`: the engine only
   /// shows a window once it has presented a frame, and only the warm-up frame
@@ -202,6 +210,7 @@ class AppWindows {
     Size? size,
     BoxConstraints? constraints,
     DialogWindowSpec? dialog,
+    String? over,
   }) async {
     if (isOpen(key)) {
       // Overwriting would leave the open window registered but unreachable:
@@ -232,6 +241,7 @@ class AppWindows {
       constraints: zoomed,
       specConstraints: spec,
       dialog: dialog,
+      over: over == null ? null : controllerOf(over),
     );
     _creating[key] = (future: creating, keepsAppAlive: dialog?.keepsAppAlive ?? true);
     try {
@@ -325,28 +335,41 @@ class AppWindows {
     }
   }
 
-  /// Adds [guard] to what [mayClose] asks; the returned callback removes it again.
-  VoidCallback addCloseGuard(CloseGuard guard) {
-    _guards.add(guard);
-    return () => _guards.remove(guard);
+  /// Adds [guard], which asks in the window [window], to what [mayClose] asks; the returned callback removes it again.
+  VoidCallback addCloseGuard(CloseGuard guard, {String? window}) {
+    final ({CloseGuard guard, String? window}) entry = (guard: guard, window: window);
+    _guards.add(entry);
+    return () => _guards.remove(entry);
   }
 
-  /// Adds [guard] to what [mayClose] asks after the close guards; the returned callback removes it again.
-  VoidCallback addLeaveGuard(LeaveGuard guard) {
-    _leaveGuards.add(guard);
-    return () => _leaveGuards.remove(guard);
+  /// Adds [guard], which asks for a kind of leaving in the window [window] answers for it, to what [mayClose] asks
+  /// after the close guards; the returned callback removes it again.
+  VoidCallback addLeaveGuard(LeaveGuard guard, {LeaveGuardWindow? window}) {
+    final ({LeaveGuard guard, LeaveGuardWindow? window}) entry = (guard: guard, window: window);
+    _leaveGuards.add(entry);
+    return () => _leaveGuards.remove(entry);
   }
 
   /// Asks every close guard in the order they were added, then every leave guard with [kind]; answers false at the
-  /// first that refuses.
+  /// first that refuses. A quit asks them front window first ([stackWindows]; a stable sort, a guard whose window is
+  /// not open last), since each guard brings its window to the front before it asks.
   Future<bool> mayClose({LeaveKind kind = LeaveKind.close}) async {
-    for (final guard in List<CloseGuard>.of(_guards)) {
-      if (!await guard()) {
-        return false;
-      }
+    final asks = <({AsyncValueGetter<bool> ask, String? window})>[
+      for (final (:CloseGuard guard, :String? window) in _guards) (ask: guard, window: window),
+      for (final (:LeaveGuard guard, :LeaveGuardWindow? window) in _leaveGuards)
+        (ask: () => guard(kind), window: window?.call(kind)),
+    ];
+    // Guards of one window keep their order without asking the runner.
+    if (kind == LeaveKind.quit && <String?>{for (final ask in asks) ask.window}.nonNulls.length > 1) {
+      final List<String> front = await _frontToBack();
+      int place(String? window) => switch (front.indexOf(window ?? '')) {
+        -1 => front.length,
+        final int index => index,
+      };
+      mergeSort(asks, compare: (a, b) => place(a.window).compareTo(place(b.window)));
     }
-    for (final guard in List<LeaveGuard>.of(_leaveGuards)) {
-      if (!await guard(kind)) {
+    for (final (:AsyncValueGetter<bool> ask, window: _) in asks) {
+      if (!await ask()) {
         return false;
       }
     }
@@ -368,6 +391,19 @@ class AppWindows {
     }
   }
 
+  /// The keys of the open windows front to back; none when the order cannot be read, which keeps the guards' order.
+  Future<List<String>> _frontToBack() async {
+    try {
+      return await stackWindows(<String, BaseWindowController>{
+        for (final MapEntry<String, _OpenWindow>(:String key, :_OpenWindow value) in _open.entries)
+          key: value.entry.controller,
+      });
+    } catch (error, stackTrace) {
+      _log.warning('Reading the order of the windows failed', error, stackTrace);
+      return const <String>[];
+    }
+  }
+
   Future<WindowEntry> _create({
     required String key,
     required String title,
@@ -376,6 +412,7 @@ class AppWindows {
     required BoxConstraints constraints,
     required BoxConstraints specConstraints,
     required DialogWindowSpec? dialog,
+    required BaseWindowController? over,
   }) async {
     final lifecycle = AppWindowLifecycle._(this, key);
     final BaseWindowController controller = await createController(
@@ -387,6 +424,7 @@ class AppWindows {
         size: size,
         dialog: dialog,
         zoom: _zoom,
+        over: over,
       ),
     );
     final entry = WindowEntry(controller: controller, builder: capture(builder));
@@ -464,8 +502,8 @@ class AppWindows {
 ///   (`FlutterEngineSendWindowMetricsEvent`: "Width and height must be within the specified constraints"), so the
 ///   window would never get its first frame. Its width comes from the content (a stretched column takes the maximum).
 ///   The runner places it once its content size is known.
-/// - [frame] and [level] reach the runner's `restore`; [keepsAppAlive] decides the exit rule (decision 16.42 f):
-///   Projects keeps the app alive, Settings and Configurations do not.
+/// - [chrome], [frame] and [level] reach the runner's `restore`; [keepsAppAlive] decides the exit rule (decision
+///   16.42 f): Projects keeps the app alive, Settings and Configurations do not.
 @immutable
 class DialogWindowSpec {
   /// A dialog within [constraints]; see the class for the rest.
@@ -473,6 +511,7 @@ class DialogWindowSpec {
     required this.constraints,
     this.size,
     this.resizable = true,
+    this.chrome = WindowChromeKind.secondary,
     this.frame = WindowFrameMode.full,
     this.level = WindowLevel.normal,
     this.keepsAppAlive = false,
@@ -487,6 +526,9 @@ class DialogWindowSpec {
   /// Whether the user can resize the window (and zoom it).
   final bool resizable;
 
+  /// The chrome the runner gives the window.
+  final WindowChromeKind chrome;
+
   /// What the runner remembers of the window's frame.
   final WindowFrameMode frame;
 
@@ -496,6 +538,17 @@ class DialogWindowSpec {
   /// Whether an open window of this kind keeps the process running.
   final bool keepsAppAlive;
 }
+
+/// A confirmation's window (DS ConfirmDialog.prompt.md): sized to its content at most 420 wide and 740 high, not
+/// resizable, opening centred over the window it belongs to, without title-bar buttons, above every window of the app
+/// while Zanshin is active and app-modal while open, and it does not keep the app alive.
+const confirmWindowSpec = DialogWindowSpec(
+  constraints: BoxConstraints(maxWidth: 420, maxHeight: 740),
+  resizable: false,
+  chrome: WindowChromeKind.alert,
+  frame: WindowFrameMode.position,
+  level: WindowLevel.modalWhileActive,
+);
 
 /// The Projects window's title, for the Window menu and Mission Control (Story 11.6), in the platform's strings.
 String get projectsWindowTitle => platformStrings().projectsTitle;
@@ -546,7 +599,8 @@ const pushWindowSpec = DialogWindowSpec(
 const pushWindowMinimum = Size(560, 360);
 
 /// What [AppWindows] asks its [AppWindowFactory] for: the window [key] titled [title], with [dialog]'s spec or, for a
-/// project window, of [size] within [constraints]; its lifecycle runs through [delegate], at [zoom].
+/// project window, of [size] within [constraints]; its lifecycle runs through [delegate], at [zoom]; a dialog opens
+/// over the window [over] when given.
 @immutable
 class AppWindowRequest {
   /// The request for the window [key].
@@ -558,6 +612,7 @@ class AppWindowRequest {
     this.size,
     this.dialog,
     this.zoom = 1,
+    this.over,
   });
 
   /// The window's key, also its frame key.
@@ -580,6 +635,9 @@ class AppWindowRequest {
 
   /// The app-wide zoom the window opens at; a project window's traffic lights follow it ([projectButtonMidY]).
   final double zoom;
+
+  /// The open window a dialog opens centred over, or null for the project window.
+  final BaseWindowController? over;
 }
 
 /// Creates the native window behind [AppWindows.create]: a `WindowController` for a project window, a
@@ -613,20 +671,40 @@ NativeWindowPlan planNativeWindow(AppWindowRequest request) {
     size: request.size,
     constraints: request.constraints,
     resizable: dialog.resizable,
+    chrome: dialog.chrome,
     frame: dialog.frame,
     level: dialog.level,
   );
 }
 
 /// The real [AppWindowFactory]: carries out [planNativeWindow]'s plan — a [RememberedWindowController] for a project
-/// window, a [RememberedDialogWindowController] for a dialog window.
+/// window, a [RememberedDialogWindowController] for a dialog window, over the NSWindow of the request's `over`.
 ///
 /// The plan is the tested part; what needs the engine is the controller's constructor call with the plan's values and
 /// the channel call with its runner arguments.
 Future<BaseWindowController> createRememberedWindow(AppWindowRequest request) => switch (planNativeWindow(request)) {
   final ProjectWindowPlan plan => RememberedWindowController.create(plan, delegate: request.delegate),
-  final DialogWindowPlan plan => RememberedDialogWindowController.create(plan, delegate: request.delegate),
+  final DialogWindowPlan plan => RememberedDialogWindowController.create(
+    plan,
+    delegate: request.delegate,
+    over: _handleOf(request.over),
+  ),
 };
+
+/// The real [AppWindows.stackWindows]: the keys of the [open] windows in the order the runner answers their NSWindow
+/// handles, front first; a window the runner does not list, or one without a native window, is left out.
+Future<List<String>> stackRememberedWindows(Map<String, BaseWindowController> open) async {
+  final keys = <int, String>{
+    for (final MapEntry<String, BaseWindowController>(:String key, :BaseWindowController value) in open.entries)
+      if (_handleOf(value) case final int handle) handle: key,
+  };
+  return <String>[for (final int handle in await sendOrder()) ?keys[handle]];
+}
+
+/// Answers the keys of the open windows front to back; see [AppWindows.stackWindows].
+///
+/// The seam exists for tests: the real one ([stackRememberedWindows]) needs the runner.
+typedef WindowStacking = Future<List<String>> Function(Map<String, BaseWindowController> open);
 
 /// The real [WindowButtonPlacer]: tells the runner through a [RememberedWindowController]; any other controller has
 /// no runner chrome to move.
@@ -678,10 +756,20 @@ enum LeaveKind {
 }
 
 /// Answers whether the open project may be left for [kind]; false refuses. [AppWindows.mayClose] asks every guard
-/// added with [AppWindows.addLeaveGuard] after its close guards.
+/// added with [AppWindows.addLeaveGuard]: after the close guards on a close or a switch, among them front window first
+/// on a quit.
 typedef LeaveGuard = Future<bool> Function(LeaveKind kind);
 
+/// The key of the window a [LeaveGuard] asks in for [kind].
+typedef LeaveGuardWindow = String Function(LeaveKind kind);
+
 Future<void> _exitProcess() => ServicesBinding.instance.exitApplication(AppExitType.required);
+
+/// The NSWindow handle of [controller], or null for a controller without a native window.
+int? _handleOf(BaseWindowController? controller) => switch (controller) {
+  final BaseWindowControllerMacOS native => native.windowHandle.address,
+  _ => null,
+};
 
 /// A window this instance keys: its `entry`, whether it keeps the process running, its spec `constraints` at Actual
 /// Size and whether it is sized to its content (which scales its own minimum, Story 11.20).

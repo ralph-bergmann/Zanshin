@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin_shell/zanshin_shell.dart' show WindowDragArea;
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/design/zs_elevation.dart';
@@ -12,6 +13,7 @@ import 'package:zanshin_ui/src/design/zs_motion.dart';
 import 'package:zanshin_ui/src/design/zs_root.dart';
 import 'package:zanshin_ui/src/materials/zs_island.dart';
 import 'package:zanshin_ui/src/materials/zs_sheet.dart';
+import 'package:zanshin_ui/src/materials/zs_sheet_window_scope.dart';
 import 'package:zanshin_ui/src/materials/zs_surface.dart';
 import 'package:zanshin_ui/src/materials/zs_surface_transition.dart';
 
@@ -548,7 +550,253 @@ void main() {
     final MouseCursor? overSheet = tracker.debugDeviceActiveCursor(1);
     expect(overSheet, SystemMouseCursors.basic);
   });
+
+  group('under a sheet window scope', () {
+    testWidgets('the panel shows in a window of its own, opened once, and nothing draws in place', (tester) async {
+      final windows = _Windows();
+      Widget host(String text) => _windowedHost(
+        ZsSheet(semanticLabel: 'Discard changes?', onCancel: () {}, child: Text(text)),
+        windows,
+      );
+      await tester.pumpWidget(host('first'));
+      await tester.pump();
+      expect(windows.opened, hasLength(1));
+      final _Window window = windows.opened.single;
+      expect((window.ownerView, window.title), (tester.view.viewId, 'Discard changes?'));
+      expect(find.descendant(of: find.byType(ZsSheet), matching: find.byType(ZsSurface)), findsNothing);
+      expect(find.descendant(of: find.byType(ZsSheet), matching: find.byType(FadeTransition)), findsNothing);
+      expect(find.descendant(of: _windowArea, matching: find.text('first')), findsOneWidget);
+      expect(find.descendant(of: _windowArea, matching: find.byType(ZsSurface)), findsOneWidget);
+
+      await tester.pumpWidget(host('second'));
+      await tester.pump();
+      expect(
+        find.descendant(of: _windowArea, matching: find.text('second')),
+        findsOneWidget,
+        reason: 'content follows',
+      );
+      expect(windows.opened, hasLength(1), reason: 'one window throughout');
+    });
+
+    testWidgets("the panel's empty space moves its window; a button keeps its press", (tester) async {
+      final windows = _Windows();
+      await tester.pumpWidget(
+        _windowedHost(
+          ZsSheet(
+            semanticLabel: 'Sheet',
+            onCancel: () {},
+            child: SizedBox(
+              width: 300,
+              height: 200,
+              child: Align(
+                alignment: Alignment.bottomRight,
+                child: GestureDetector(
+                  key: const ValueKey<String>('button'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {},
+                  child: const SizedBox(width: 60, height: 30),
+                ),
+              ),
+            ),
+          ),
+          windows,
+        ),
+      );
+      await tester.pump();
+      final Iterable<RenderObject> dragAreas = find
+          .descendant(of: find.byType(WindowDragArea), matching: find.byType(GestureDetector))
+          .evaluate()
+          .map((element) => element.renderObject!);
+      bool drags(Offset at) =>
+          tester.hitTestOnBinding(at).path.any((entry) => dragAreas.any((area) => identical(entry.target, area)));
+      final Rect panel = tester.getRect(find.descendant(of: _windowArea, matching: find.byType(ZsSurface)));
+      expect(drags(panel.topLeft + const Offset(20, 20)), isTrue, reason: 'empty panel space');
+      expect(drags(tester.getCenter(find.byKey(const ValueKey<String>('button')))), isFalse);
+    });
+
+    testWidgets('the panel is the surface without border, shadow or radius', (tester) async {
+      final windows = _Windows();
+      await tester.pumpWidget(
+        _windowedHost(ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, child: const SizedBox(width: 300)), windows),
+      );
+      await tester.pump();
+      final ZsSurface surface = tester.widget<ZsSurface>(
+        find.descendant(of: _windowArea, matching: find.byType(ZsSurface)),
+      );
+      final ZsColors colors = ZsColors.of(tester.element(_windowArea));
+      expect(
+        (surface.fill, surface.sheen, surface.border, surface.radius),
+        (colors.flBgSolid, colors.flSheen, null, 0),
+      );
+      expect(surface.shadow.parts, isEmpty);
+    });
+
+    testWidgets('focus moves to the initial node once the panel is mounted; Esc there cancels', (tester) async {
+      final [FocusNode a, FocusNode b] = _nodes(2);
+      final windows = _Windows();
+      var cancels = 0;
+      await tester.pumpWidget(
+        _windowedHost(
+          ZsSheet(
+            semanticLabel: 'Sheet',
+            onCancel: () => cancels++,
+            initialFocus: b,
+            child: _controls(<FocusNode>[a, b]),
+          ),
+          windows,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.descendant(of: _windowArea, matching: find.byWidgetPredicate((w) => w is Focus && w.focusNode == b)),
+        findsOneWidget,
+      );
+      expect(b.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(cancels, 1);
+    });
+
+    testWidgets('closing closes the window and reports closed once', (tester) async {
+      final windows = _Windows();
+      var closed = 0;
+      Widget host({required bool closing}) => _windowedHost(
+        ZsSheet(
+          semanticLabel: 'Sheet',
+          onCancel: () {},
+          closing: closing,
+          onClosed: () => closed++,
+          child: const SizedBox(width: 300, height: 200),
+        ),
+        windows,
+      );
+      await tester.pumpWidget(host(closing: false));
+      await tester.pump();
+      await tester.pumpWidget(host(closing: true));
+      expect((windows.opened.single.closed, closed), (true, 1));
+      await tester.pumpWidget(host(closing: true));
+      await tester.pump();
+      expect(closed, 1, reason: 'once per exit');
+    });
+
+    for (final (String state, bool busy, bool closing, int expected) in <(String, bool, bool, int)>[
+      ('open', false, false, 1),
+      ('busy', true, false, 0),
+      ('closing', false, true, 0),
+    ]) {
+      testWidgets('a close request on the window of a $state sheet cancels $expected times', (tester) async {
+        final windows = _Windows();
+        var cancels = 0;
+        Widget host({required bool closing}) => _windowedHost(
+          ZsSheet(
+            semanticLabel: 'Sheet',
+            onCancel: () => cancels++,
+            busy: busy,
+            closing: closing,
+            child: const SizedBox(width: 300, height: 200),
+          ),
+          windows,
+        );
+        await tester.pumpWidget(host(closing: false));
+        await tester.pump();
+        await tester.pumpWidget(host(closing: closing));
+        windows.opened.single.onCloseRequested();
+        expect(cancels, expected);
+      });
+    }
+
+    testWidgets('a sheet that goes closes its window after the frame and never reports closed', (tester) async {
+      final windows = _Windows();
+      var closed = 0;
+      await tester.pumpWidget(
+        _windowedHost(
+          ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, onClosed: () => closed++, child: const SizedBox()),
+          windows,
+        ),
+      );
+      await tester.pump();
+      await tester.pumpWidget(_windowedHost(null, windows));
+      await tester.pump();
+      expect((windows.opened.single.closed, closed), (true, 0));
+    });
+
+    testWidgets('the owner view counts in openViews while the sheet is mounted', (tester) async {
+      final windows = _Windows();
+      await tester.pumpWidget(
+        _windowedHost(ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, child: const SizedBox()), windows),
+      );
+      expect(ZsSheet.openViews.value, contains(tester.view.viewId));
+      await tester.pumpWidget(_windowedHost(null, windows));
+      expect(ZsSheet.openViews.value, isNot(contains(tester.view.viewId)));
+    });
+  });
 }
+
+/// A sheet window that records what the sheet does with it.
+class _Window implements ZsSheetWindow {
+  _Window(this._windows, {required this.ownerView, required this.title, required this.onCloseRequested});
+
+  final _Windows _windows;
+  final int ownerView;
+  final String title;
+  final VoidCallback onCloseRequested;
+  var closed = false;
+
+  @override
+  void show(Widget panel) {
+    expect(closed, isFalse, reason: 'a closed window shows nothing');
+    _windows.panel.value = panel;
+  }
+
+  @override
+  void close() {
+    closed = true;
+    _windows.panel.value = null;
+  }
+}
+
+/// The scope's windows: each opened one recorded, the last shown panel in [panel].
+class _Windows implements ZsSheetWindows {
+  final opened = <_Window>[];
+  final panel = ValueNotifier<Widget?>(null);
+
+  @override
+  ZsSheetWindow open({required int ownerView, required String title, required VoidCallback onCloseRequested}) {
+    final window = _Window(this, ownerView: ownerView, title: title, onCloseRequested: onCloseRequested);
+    opened.add(window);
+    return window;
+  }
+}
+
+final Finder _windowArea = find.byKey(const ValueKey<String>('sheet-window'));
+
+/// [sheet] (or nothing) under a [ZsSheetWindowScope] of [windows], and beside it the area that shows their panel.
+Widget _windowedHost(Widget? sheet, _Windows windows) => zsHost(
+  SizedBox(
+    width: 1600,
+    height: 600,
+    child: Row(
+      children: <Widget>[
+        Expanded(
+          child: ZsSheetWindowScope(
+            windows: windows,
+            child: SizedBox.expand(child: Stack(children: <Widget>[?sheet])),
+          ),
+        ),
+        Expanded(
+          child: KeyedSubtree(
+            key: const ValueKey<String>('sheet-window'),
+            child: ValueListenableBuilder<Widget?>(
+              valueListenable: windows.panel,
+              builder: (context, panel, _) => Center(child: panel),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ),
+);
 
 /// A sheet over [beneath] (or nothing), filling the test surface.
 Widget _window(
