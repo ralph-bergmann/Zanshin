@@ -3,7 +3,7 @@ title: 'A confirmation that another window can cover becomes a dialog window tha
 type: bugfix
 ticket: 77
 created: '2026-12-10'
-status: built
+status: done
 baseline_revision: '7e812be6b698409ecbb567b0f4e84f790af22ca9'
 route: full
 route_source: auto

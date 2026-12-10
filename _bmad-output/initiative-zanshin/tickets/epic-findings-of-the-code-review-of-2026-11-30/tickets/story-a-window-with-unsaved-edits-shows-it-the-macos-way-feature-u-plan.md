@@ -3,7 +3,7 @@ title: 'A window with unsaved edits shows it the macOS way'
 type: feature
 ticket: '78'
 created: '2026-12-10'
-status: built
+status: done
 baseline_revision: 'aab35adc5e8b0aa00d56d82d581933394096d7df'
 route: full
 route_source: auto

@@ -137,15 +137,15 @@ Stories und in den Notes des Epics.
   dazu ein Push oder Fetch, fragt ein Sheet für alle. Braucht 14.26.
 - [x] **14.75** Ein Fetch aus dem Push-Fenster ersetzt im Leave-Sheet nicht den Fehler des Pushs; der Fehler bleibt,
   bis der Nutzer wählt. Braucht 14.71.
-- [ ] **14.76** Return bedient den Default-Button auch in den übrigen Formularen mit goldenem Primary
+- [x] **14.76** Return bedient den Default-Button auch in den übrigen Formularen mit goldenem Primary
   (Remotes-Formular, Inspector, Config-Seite, Fehlerkarte, Ref-Popover); jede Stelle erst nachstellen. Dazu: Während
   ein Textfeld eine IME-Eingabe zusammensetzt, gehört Return der Eingabemethode, nicht dem Button (heute startet ein
   Return im Clone-Formular den Clone). Braucht 14.27.
-- [ ] **14.77** Eine Bestätigung, die ein anderes Fenster verdecken kann (Push- und Configurations-Fenster schweben),
+- [x] **14.77** Eine Bestätigung, die ein anderes Fenster verdecken kann (Push- und Configurations-Fenster schweben),
   wird ein eigenes Dialogfenster, das vorne bleibt und die übrigen Fenster sperrt; alle acht `ZsConfirmDialog`
   wechseln. Fragt das Beenden mehrmals, fragt das vordere Fenster zuerst, und jedes fragende Fenster kommt nach
   vorne. Braucht 14.71 und 14.26.
-- [ ] **14.78** Ein Fenster mit ungespeicherten Änderungen zeigt das wie unter macOS üblich: Punkt im Schließen-Knopf,
+- [x] **14.78** Ein Fenster mit ungespeicherten Änderungen zeigt das wie unter macOS üblich: Punkt im Schließen-Knopf,
   Markierung im Window-Menü (Settings-Config-Datei, Configurations-Entwurf).
 - [ ] **14.79** Eine veraltete Prüfung im Push-Fenster lässt Push nicht mehr gesperrt („checking“), wenn der Befehl
   auf den schon geprüften zurückwechselt. Aus dem Closing-Run von 14.73.

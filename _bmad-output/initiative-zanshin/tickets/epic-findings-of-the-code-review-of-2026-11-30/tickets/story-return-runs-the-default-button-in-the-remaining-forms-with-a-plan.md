@@ -3,7 +3,7 @@ title: 'Return runs the default button in the remaining forms with a gold primar
 type: bugfix
 ticket: '76'
 created: '2026-12-10'
-status: built
+status: done
 baseline_revision: '2750c4e68347d5d10c6be92084100edaabcf5659'
 route: full
 route_source: auto
