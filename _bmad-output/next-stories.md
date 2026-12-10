@@ -132,8 +132,9 @@ Stories und in den Notes des Epics.
   das Schließen-Sheet des Projects-Fensters bekommt dieselben Knöpfe. Braucht 14.71.
 - [ ] **14.73** Verlassen tut nicht mehr so, als stoppe es die Dry Runs des Push-Fensters: `cancelDryRuns` und der
   Teil von `_cancelChecks` gehen, die Doku sagt, was passiert. Ändert kein Verhalten. Braucht 14.71.
-- [ ] **14.74** Überlebt ein Clone sein Projects-Fenster und ist kein Fenster offen, öffnet ⌘Q das Projects-Fenster
-  wieder und zeigt dort das Quit-Sheet; Retry geht auch dann. Braucht 14.26.
+- [ ] **14.74** Wer im Projects-Fenster ein Projekt öffnet, während dort ein Clone läuft, wird gefragt („Cancel“,
+  „Stop and Open“, „Wait and Open“), statt dass das Fenster schließt und der Clone ohne Fenster weiterläuft; läuft
+  dazu ein Push oder Fetch, fragt ein Sheet für alle. Braucht 14.26.
 - [ ] **14.75** Ein Fetch aus dem Push-Fenster ersetzt im Leave-Sheet nicht den Fehler des Pushs; der Fehler bleibt,
   bis der Nutzer wählt. Braucht 14.71.
 - [ ] **14.76** Return bedient den Default-Button auch in den übrigen Formularen mit goldenem Primary
