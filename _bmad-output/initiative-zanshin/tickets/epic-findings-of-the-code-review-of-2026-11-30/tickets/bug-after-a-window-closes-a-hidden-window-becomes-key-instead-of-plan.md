@@ -3,7 +3,7 @@ title: 'After a window closes, a hidden window becomes key instead of the frontm
 type: bugfix
 ticket: '90'
 created: '2026-12-10'
-status: built
+status: done
 baseline_revision: 'a9085782484e972940e1b5cdce155d8f6b53c7d1'
 route: oneshot
 route_source: auto
