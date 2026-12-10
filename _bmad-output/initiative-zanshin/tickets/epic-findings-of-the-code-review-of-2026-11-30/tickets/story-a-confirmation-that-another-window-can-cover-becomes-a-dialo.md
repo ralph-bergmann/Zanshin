@@ -91,6 +91,7 @@ app has one way to ask.
 
 ## Notes
 
+- Decision: 2026-12-10 — changes criterion 3: when Zanshin loses focus, its windows keep their order among themselves (a confirmation above the Push or Configurations window, those above the project window); only toward other apps do they drop to the normal level. Seen in the app check of this story: on deactivation the Push window went behind the project window while the wait dialog stayed visible (Ralph).
 - Decision: 2026-12-10 — the story updates the repo-kept design system's ConfirmDialog card to name the dialog window; publishing stays Ralph's (Ralph).
 - Decided (Ralph, 2026-12-09): variant A — a dialog window at floatingWhileActive, app-modal while open; for the leave and the quit sheet together, and checked for every other confirmation.
 - Decided (Ralph, 2026-12-09): all eight confirmations move, also those raised in their own window (ref delete, Projects offer and question, remote removal), so the app has one way to ask.
