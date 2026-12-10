@@ -921,6 +921,226 @@ class RunnerTests: XCTestCase {
     }
   }
 
+  /// A project window, Settings in front of it and a confirmation over Settings, restored by the store behind
+  /// `messenger` under `keys` (project, Settings, confirmation).
+  private func confirmationOverSettings(_ messenger: FakeMessenger, keys: [String]) throws -> (
+    project: NSWindow, settings: NSWindow, confirm: KeyRecordingWindow
+  ) {
+    let project = try visibleProjectWindow(messenger, key: keys[0])
+    let settings = plainWindow()
+    settings.setContentSize(NSSize(width: 600, height: 500))
+    XCTAssertNil(restore(messenger, settings, key: keys[1], chrome: "secondary", frame: "full"))
+    settings.orderFront(nil)
+    return (project, settings, modalWindow(messenger, key: keys[2], over: settings))
+  }
+
+  /// `windows` in the order they lie on screen, front first.
+  private func order(of windows: [NSWindow]) -> [NSWindow] {
+    NSApp.orderedWindows.filter { windows.contains($0) }
+  }
+
+  /// What AppKit posts when ⌘`, the Window menu, the Dock menu or Mission Control makes `window` key; the test host
+  /// is never the active app, so AppKit posts nothing itself.
+  private func becameKey(_ window: NSWindow) {
+    NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+  }
+
+  func testAMouseDownOnAnotherWindowWhileAConfirmationIsOpenPutsTheWindowItBelongsToBackInFront() throws {
+    let keys = ["xctest-restack-click-project", "xctest-restack-click-settings", "xctest-restack-click-confirm"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let (project, settings, confirm) = try confirmationOverSettings(messenger, keys: keys)
+    // The window server may order the clicked window front before the app sees the click.
+    project.orderFront(nil)
+    confirm.madeKey = 0
+
+    XCTAssertNil(store.admit(try mouseDown(on: project)), "dropped")
+
+    XCTAssertEqual(order(of: [project, settings, confirm]), [confirm, settings, project], "Settings back in front")
+    XCTAssertEqual(confirm.madeKey, 1, "the confirmation asked to be key again")
+
+    confirm.close()
+    project.orderFront(nil)
+    XCTAssertNotNil(store.admit(try mouseDown(on: project)), "passes once the confirmation closed")
+    XCTAssertEqual(order(of: [project, settings]), [project, settings], "and the order stays as it is")
+    withExtendedLifetime(store) {
+      settings.close()
+      project.close()
+    }
+  }
+
+  func testAnotherWindowBecomingKeyWhileAConfirmationIsOpenPutsTheWindowsBack() throws {
+    let keys = ["xctest-restack-key-project", "xctest-restack-key-settings", "xctest-restack-key-confirm"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let (project, settings, confirm) = try confirmationOverSettings(messenger, keys: keys)
+    project.makeKeyAndOrderFront(nil)
+    confirm.madeKey = 0
+
+    becameKey(project)
+
+    XCTAssertEqual(order(of: [project, settings, confirm]), [confirm, settings, project], "Settings back in front")
+    XCTAssertEqual(confirm.madeKey, 1, "the confirmation asked to be key again")
+
+    becameKey(settings)
+    XCTAssertEqual(confirm.madeKey, 2, "the window the confirmation belongs to takes no keys either")
+    project.orderFront(nil)
+    becameKey(confirm)
+    XCTAssertEqual(
+      order(of: [project, settings, confirm]), [confirm, settings, project],
+      "the confirmation becoming key brings the window it belongs to in front behind it")
+
+    confirm.close()
+    project.makeKeyAndOrderFront(nil)
+    becameKey(project)
+    XCTAssertEqual(order(of: [project, settings]), [project, settings], "left alone once the confirmation closed")
+    withExtendedLifetime(store) {
+      settings.close()
+      project.close()
+    }
+  }
+
+  func testAConfirmationOpenedOverAWindowBehindAnotherBringsThatWindowInFrontWhenItBecomesKey() throws {
+    let keys = ["xctest-restack-new-project", "xctest-restack-new-settings", "xctest-restack-new-confirm"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: keys[0])
+    let settings = plainWindow()
+    XCTAssertNil(restore(messenger, settings, key: keys[1], chrome: "secondary", frame: "full"))
+    settings.orderFront(nil)
+    // Like the leave sheet on quit: asked over the project window while Settings still lies in front of it.
+    let confirm = modalWindow(messenger, key: keys[2], over: project)
+
+    becameKey(confirm)
+
+    XCTAssertEqual(order(of: [project, settings, confirm]), [confirm, project, settings])
+    withExtendedLifetime(store) {
+      confirm.close()
+      settings.close()
+      project.close()
+    }
+  }
+
+  func testAConfirmationNotShownYetIsNotShownByAKeyChange() throws {
+    let keys = ["xctest-restack-hidden-project", "xctest-restack-hidden-settings", "xctest-restack-hidden-confirm"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: keys[0])
+    let settings = plainWindow()
+    XCTAssertNil(restore(messenger, settings, key: keys[1], chrome: "secondary", frame: "full"))
+    settings.orderFront(nil)
+    // Held by the store from its restore on, but hidden until its first frame.
+    let confirm = KeyRecordingWindow(
+      contentRect: NSRect(x: 100, y: 100, width: 420, height: 200),
+      styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+    confirm.isReleasedWhenClosed = false
+    XCTAssertNil(
+      restore(
+        messenger, confirm, key: keys[2], chrome: "alert", frame: "position", level: "modal", over: handle(of: settings)))
+
+    becameKey(project)
+    XCTAssertNil(store.admit(try mouseDown(on: project)), "the click is still dropped")
+
+    XCTAssertFalse(confirm.isVisible, "no empty confirmation window shows")
+    XCTAssertEqual(confirm.madeKey, 0)
+    withExtendedLifetime(store) {
+      confirm.close()
+      settings.close()
+      project.close()
+    }
+  }
+
+  func testOfTwoConfirmationsTheChainComesBackNewestFirst() throws {
+    let keys = [
+      "xctest-restack-chain-project", "xctest-restack-chain-settings", "xctest-restack-chain-older",
+      "xctest-restack-chain-newer",
+    ]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let (project, settings, older) = try confirmationOverSettings(messenger, keys: keys)
+    let newer = modalWindow(messenger, key: keys[3], over: older)
+    project.makeKeyAndOrderFront(nil)
+    older.madeKey = 0
+    newer.madeKey = 0
+
+    becameKey(project)
+
+    XCTAssertEqual(order(of: [project, settings, older, newer]), [newer, older, settings, project])
+    XCTAssertEqual([newer.madeKey, older.madeKey], [1, 0], "only the newest is made key")
+    withExtendedLifetime(store) {
+      newer.close()
+      older.close()
+      settings.close()
+      project.close()
+    }
+  }
+
+  func testAWindowTheStoreDoesNotHoldBecomingKeyIsLeftAlone() throws {
+    let keys = ["xctest-restack-foreign-project", "xctest-restack-foreign-settings", "xctest-restack-foreign-confirm"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let (project, settings, confirm) = try confirmationOverSettings(messenger, keys: keys)
+    // Like the About panel, which the store never restores.
+    let about = plainWindow()
+    about.makeKeyAndOrderFront(nil)
+    confirm.madeKey = 0
+
+    becameKey(about)
+
+    XCTAssertEqual(order(of: [about, settings, project]), [about, settings, project], "nothing reordered")
+    XCTAssertEqual(confirm.madeKey, 0, "nothing made key")
+    withExtendedLifetime(store) {
+      about.close()
+      confirm.close()
+      settings.close()
+      project.close()
+    }
+  }
+
+  func testWhileAConfirmationIsOpenTheWindowMenuShowsTheOtherWindowsEntriesDisabled() throws {
+    let keys = ["xctest-restack-menu-project", "xctest-restack-menu-settings", "xctest-restack-menu-confirm"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let (mainMenu, windowsMenu) = (NSApp.mainMenu, NSApp.windowsMenu)
+    defer {
+      NSApp.mainMenu = mainMenu
+      NSApp.windowsMenu = windowsMenu
+    }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let (project, settings, confirm) = try confirmationOverSettings(messenger, keys: keys)
+    // AppKit takes a Window menu only from the menu bar, as `MenuStateChannel` sets it; one entry per window.
+    let bar = menuBar()
+    let menu = try XCTUnwrap(bar.item(withTitle: "Window")?.submenu)
+    for window in [project, settings] {
+      menu.addItem(withTitle: "entry", action: #selector(NSWindow.makeKeyAndOrderFront(_:)), keyEquivalent: "")
+        .target = window
+    }
+    NSApp.mainMenu = bar
+    NSApp.windowsMenu = menu
+    let entries = { menu.items.filter { item in [project, settings].contains { $0 === item.target } }.map(\.isEnabled) }
+
+    NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: bar)
+
+    XCTAssertTrue(NSApp.windowsMenu === menu, "the test's Window menu is the app's")
+    XCTAssertFalse(entries().isEmpty)
+    XCTAssertEqual(entries().filter { $0 }, [], "the project window's and Settings' entries are disabled")
+    XCTAssertEqual(menu.item(withTitle: "Minimize")?.isEnabled, true, "an entry for no window is left alone")
+
+    confirm.close()
+    NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: bar)
+    XCTAssertEqual(entries().filter { !$0 }, [], "enabled again once the confirmation closed")
+    withExtendedLifetime(store) {
+      settings.close()
+      project.close()
+    }
+  }
+
   func testAConfirmationOpensCentredOverTheWindowItBelongsTo() throws {
     let keys = ["xctest-over-project", "xctest-over-settings", "xctest-over-confirm"]
     defer { keys.forEach(frames.removeObject(forKey:)) }

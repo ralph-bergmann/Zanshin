@@ -85,9 +85,13 @@ enum WindowLevelMode: String {
 ///   resigns, as the splash does (decisions 16.19, 16.42 b).
 /// - **Level `modal`**: `.modalPanel` while `NSApp.isActive`, `.normal` once it
 ///   resigns. While a modal window is open, one local event monitor drops the
-///   mouse and scroll events of the app's other windows, and a dropped mouse
-///   down brings the newest modal window back to the front (`admit`). Not
-///   `runModal`: it would block the Flutter engine's run loop.
+///   mouse and scroll events of the app's other windows (`admit`); a dropped
+///   mouse down, or another window of the store becoming key (⌘`, the Window
+///   menu, the Dock menu, Mission Control), puts the stack back: the window the
+///   modal window belongs to in front of the app's other windows, the newest
+///   modal window key and in front of it (`restack`). The Window menu's entries
+///   for the other windows are disabled while it is open. Not `runModal`: it
+///   would block the Flutter engine's run loop.
 /// In debug builds each restore and each level change logs
 /// `zanshin.window <key>: styleMask … collection … restorable … level …`, the
 /// readout of what CGWindowList cannot see.
@@ -149,7 +153,8 @@ final class WindowFrameStore {
     private var levelled: [ObjectIdentifier: (window: NSWindow, mode: WindowLevelMode, key: String)] = [:]
     /// The windows made immovable while a modal window is open.
     private let pinned = NSHashTable<NSWindow>.weakObjects()
-    private var activationObservers: [NSObjectProtocol] = []
+    /// The app-wide observers: activation, key changes and menu tracking.
+    private var appObservers: [NSObjectProtocol] = []
 
     init(messenger: FlutterBinaryMessenger) {
         channel = FlutterMethodChannel(name: "zanshin/window_frames", binaryMessenger: messenger)
@@ -157,17 +162,29 @@ final class WindowFrameStore {
             self?.handle(call, result: result)
         }
         let center = NotificationCenter.default
-        activationObservers = [
+        appObservers = [
             (NSApplication.didBecomeActiveNotification, true), (NSApplication.didResignActiveNotification, false),
         ].map { name, active in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 self?.activationChanged(active: active)
             }
-        }
+        } + [
+            // ⌘`, the Window menu, the Dock menu and Mission Control all make a window key without an event the modal
+            // monitor sees, and AppKit offers no public way to stop them short of `runModal`.
+            center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) {
+                [weak self] note in
+                guard let window = note.object as? NSWindow else { return }
+                self?.keyChanged(to: window)
+            },
+            center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) {
+                [weak self] _ in
+                self?.updateWindowsMenu()
+            },
+        ]
     }
 
     deinit {
-        activationObservers.forEach(NotificationCenter.default.removeObserver)
+        appObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
     /// The Dock was clicked while no window is visible: Dart brings the
@@ -539,23 +556,68 @@ final class WindowFrameStore {
 
     /// The modal monitor's rule: `event`, or nil to drop it. While a modal
     /// window is open, the mouse, scroll and gesture events of the app's other windows
-    /// are dropped, and a dropped mouse down brings the newest modal window back
-    /// key and to the front. Events on the newest modal window (or a window it
+    /// are dropped, and a dropped mouse down puts the stack back (`restack`).
+    /// Events on the newest modal window (or a window it
     /// owns), events without a window (the menu bar) and mouse ups pass: a press
     /// that began before the modal window opened must still end in its view.
     func admit(_ event: NSEvent) -> NSEvent? {
         guard let modal = modalOrder.last.flatMap({ modals[$0] }), let target = event.window,
             ![.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(event.type)
         else { return event }
-        var owner: NSWindow? = target
-        while let window = owner {
-            if window === modal { return event }
-            owner = window.parent
-        }
+        if Self.belongs(target, to: modal) { return event }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
-            modal.makeKeyAndOrderFront(nil)
+            // The window server may already have ordered the clicked window front.
+            restack()
         }
         return nil
+    }
+
+    /// Whether `window` is `modal` or a window it owns.
+    private static func belongs(_ window: NSWindow, to modal: NSWindow) -> Bool {
+        var owner: NSWindow? = window
+        while let next = owner {
+            if next === modal { return true }
+            owner = next.parent
+        }
+        return false
+    }
+
+    /// While a confirmation is open, a store window becoming key puts the stack back; the newest confirmation becoming
+    /// key brings the window it belongs to in front behind it. A window the store does not hold (the About panel), or
+    /// one the confirmation owns, is left alone.
+    private func keyChanged(to window: NSWindow) {
+        guard let modal = modalOrder.last.flatMap({ modals[$0] }), placements[ObjectIdentifier(window)] != nil,
+            window === modal || !Self.belongs(window, to: modal)
+        else { return }
+        restack()
+    }
+
+    /// Brings the newest modal window back key and to the front, with the windows it belongs to right behind it: an
+    /// older modal window it was opened over, and so on down to the first window that is not modal (Settings). Levels
+    /// already keep a modal window above the floating ones; this orders the windows within a level.
+    private func restack() {
+        // A modal window is held from its restore on, but stays hidden until its first frame: showing it early would
+        // show an empty window.
+        guard let newest = modalOrder.last.flatMap({ modals[$0] }), newest.isVisible else { return }
+        var chain = [newest]
+        while let next = chain.last.flatMap({ placements[ObjectIdentifier($0)]?.over }), next.isVisible,
+            !chain.contains(next)
+        {
+            chain.append(next)
+            if modals[ObjectIdentifier(next)] == nil { break }
+        }
+        chain.dropFirst().reversed().forEach { $0.orderFront(nil) }
+        newest.makeKeyAndOrderFront(nil)
+    }
+
+    /// Disables the Window menu's entries for every window but the newest modal one while a modal window is open, and
+    /// enables them again once none is. The engine's Window menu does not auto-enable, so the value stays as set.
+    private func updateWindowsMenu() {
+        let modal = modalOrder.last.flatMap { modals[$0] }
+        for item in NSApp.windowsMenu?.items ?? [] {
+            guard let window = item.target as? NSWindow else { continue }
+            item.isEnabled = modal.map { Self.belongs(window, to: $0) } ?? true
+        }
     }
 
     private func save(_ window: NSWindow, key: String) {
