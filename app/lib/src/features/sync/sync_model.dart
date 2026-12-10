@@ -150,9 +150,10 @@ class _RemoteCheck {
 ///   a warning, why it could not be checked; "Up to date" only when every read worked and every remote answered without
 ///   a change. A graph that ends in an error shows that error itself. While it [waitsForRemotes], [stopReload] stops the
 ///   check. A fetch that runs or starts meanwhile reports the remotes instead. It fetches nothing.
-/// - **Leaving** (the project is about to close or switch) cancels the checks and the open sheet's dry runs; a fetch or
-///   push runs on, and the leave sheet asks about it ([operations]: it waits for them, stops them through
-///   [stopOperation] or runs a failed one again through [retryOperation]). After leaving the model stays usable.
+/// - **Leaving** (the project is about to close or switch) cancels the checks. It does nothing to the open sheet's dry
+///   runs: their plans arrive as usual. A fetch or push runs on, and the leave sheet asks about it ([operations]: it
+///   waits for them, stops them through [stopOperation] or runs a failed one again through [retryOperation]). After
+///   leaving the model stays usable.
 ///   **Dispose** (it closed or switched) cancels everything still in flight.
 class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The sync of [_sync] beside [_graph]'s view model, toasting into [_toasts]; `pollSetting` reads the project's
@@ -841,12 +842,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _push?.cancelRunning();
   }
 
-  /// The project is about to be left: the check in flight stops, and so do the open sheet's dry runs; a fetch or push
-  /// runs on, the leave sheet asks about it.
+  /// The project is about to be left: the check in flight stops; a fetch or push runs on, the leave sheet asks about it.
   void _cancelChecks() {
     _check?.cancelled = true;
     unawaited(_check?.running?.cancel());
-    _push?.cancelDryRuns();
   }
 
   /// Reports the fetch from [remotes] (null: the default ones) that [error] ended: the user's stop, the cancel of

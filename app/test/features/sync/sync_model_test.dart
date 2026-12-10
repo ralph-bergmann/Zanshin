@@ -1706,7 +1706,7 @@ void main() {
       );
     });
 
-    _rigTest("stops the open sheet's dry runs; its push runs on", (tester) async {
+    _rigTest("the open sheet's dry runs and its push run on", (tester) async {
       final rig = _Rig(setting: RemotePollSetting.off);
       rig.sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
         'origin': <PushRef>[pushRef('main')],
@@ -1719,16 +1719,16 @@ void main() {
         await tester.pump();
       }
       final PushSheetModel sheet = rig.model.pushSheet!;
+      expect(rig.sync.log, contains(endsWith('--dry-run')), reason: 'the plans wait for the remote');
       rig.leaving.value++;
       await tester.pump();
-      expect(rig.sync.log.where((entry) => entry.startsWith('cancel ')), isNotEmpty, reason: 'the plans stop');
-      expect(rig.sync.log.where((entry) => entry.startsWith('cancel ')), everyElement(endsWith('--dry-run')));
       rig.sync.dryRunGate!.complete();
       rig.sync.dryRunGate = null;
       for (var i = 0; i < 5; i++) {
         await tester.pump();
       }
-      // A refused leave keeps the sheet: a cancelled dry run still answers its plan, so Push comes back.
+      expect(rig.sync.log.where((entry) => entry.startsWith('cancel ')), isEmpty, reason: 'the plans run on');
+      // After leaving its plans answer, so Push is enabled in a sheet that a refused leave keeps.
       expect((sheet.canPush, sheet.checkError, sheet.planError), (true, null, null));
 
       rig.sync

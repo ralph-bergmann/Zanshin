@@ -43,7 +43,7 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 ///   next push; [fetchStopped] fetches from them. A push that ends without the cancel was stopped too late and ends as
 ///   any other.
 /// - **Retry** (the leave sheet's): [replanFailed] leaves a failed push's state and plans again; the caller pushes.
-/// - **Leaving** the project cancels only the dry runs ([cancelDryRuns]); the push runs on.
+/// - **Leaving** the project does nothing to the sheet: its dry runs answer their plans as usual, and the push runs on.
 class PushSheetModel extends ChangeNotifier {
   /// The sheet over [_sync]; [change] is the change row's target (none without one), `syncing` runs the push with the
   /// project's dot on syncing, [onPushed] hears the push's result when the sheet finishes, `fetch` is the project's
@@ -106,9 +106,6 @@ class PushSheetModel extends ChangeNotifier {
 
   /// Whether the user stopped the running push ([cancel]); a cancel without it is the project's close.
   var _stopping = false;
-
-  /// The push [push] runs, among [_running]; null before its network call starts.
-  NetworkOperation<GitPushResult>? _pushRun;
 
   /// The dry run of the current command, which [replanFailed] waits for.
   var _checkRun = Future<void>.value();
@@ -564,7 +561,7 @@ class PushSheetModel extends ChangeNotifier {
         tracked++;
       }
       _throwIfCancelled();
-      final NetworkOperation<GitPushResult> operation = _pushRun = _push(run);
+      final NetworkOperation<GitPushResult> operation = _push(run);
       progress = operation.progress.listen((event) {
         _progress = event.progress;
         _notify();
@@ -580,7 +577,6 @@ class PushSheetModel extends ChangeNotifier {
       }
       return;
     } finally {
-      _pushRun = null;
       unawaited(progress?.cancel());
     }
     await _pushEnded(result);
@@ -640,15 +636,6 @@ class PushSheetModel extends ChangeNotifier {
     _cancelled = true;
     for (final NetworkOperation<GitPushResult> operation in _running.toList()) {
       unawaited(operation.cancel());
-    }
-  }
-
-  /// Cancels the dry runs in flight (the project is about to be left); a running push goes on.
-  void cancelDryRuns() {
-    for (final NetworkOperation<GitPushResult> operation in _running.toList()) {
-      if (!identical(operation, _pushRun)) {
-        unawaited(operation.cancel());
-      }
     }
   }
 
