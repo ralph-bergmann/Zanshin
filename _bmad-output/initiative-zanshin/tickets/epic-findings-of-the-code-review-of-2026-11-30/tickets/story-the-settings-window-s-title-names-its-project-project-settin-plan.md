@@ -30,6 +30,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/_ds_bundle.js
     severity: low
+    resolved: >-
+      2026-12-10 — fixed (plan-14-87-closing-run, commit 94499657): the 8 drifted blocks of _ds_bundle.js, the
+      Settings title among them, recompiled from their sources; all 77 blocks now match.
 ---
 
 <intent-contract>
