@@ -166,6 +166,8 @@ Stories und in den Notes des Epics.
   Tabs beim Verfeinern.
 - [ ] **14.88** Bug: Nach einem Klick ins Projektfenster oder ⌘´ bei offener Bestätigung gehen die Tasten ans
   Projektfenster; Esc schließt die Bestätigung nicht mehr. Braucht 14.86.
+- [ ] **14.89** Design System aufräumen: Prüfsummen im Bundle-Kopf, Fehlerstelle von zkCheckToml, example.com statt
+  echter Adresse im Kit. Braucht 14.87.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im

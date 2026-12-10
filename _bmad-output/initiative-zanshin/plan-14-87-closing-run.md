@@ -24,6 +24,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/_ds_bundle.js:1
     severity: low
+    resolved: >-
+      2026-12-10 — handed on (Ralph): Story 14.89, item 1.
   - summary: >-
       The block-vs-source check (Babel recompile and compare) exists only in a session scratchpad, so bundle drift cannot be re-checked from the repo.
     evidence: |-
@@ -31,6 +33,8 @@ deferred:
     location: >-
       .claude/skills/design-artifacts/SKILL.md
     severity: low
+    resolved: >-
+      2026-12-10 — fixed (Ralph's decision): bundle_check.js and bundle_receive.ts kept in .claude/skills/design-artifacts/, SKILL.md section E says when and how to run them.
   - summary: >-
       The kit's mock user config carries a real-looking personal name and email.
     evidence: |-
@@ -38,6 +42,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/dialogs.jsx
     severity: low
+    resolved: >-
+      2026-12-10 — handed on (Ralph decided: an example.com address): Story 14.89, item 3.
   - summary: >-
       zkCheckToml places the TOML error at the first textual match of the line, not at the regex match.
     evidence: |-
@@ -45,6 +51,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/dialogs.jsx
     severity: low
+    resolved: >-
+      2026-12-10 — handed on (Ralph): Story 14.89, item 2.
   - summary: >-
       The kit page runs every kit file twice (its bundle block, then the source), and this is written down nowhere durable.
     evidence: |-
@@ -52,6 +60,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/index.html:16-25
     severity: low
+    resolved: >-
+      2026-12-10 — fixed (Ralph's decision): SKILL.md section E of design-artifacts notes the double run and that a kit file's top-level side effect must guard itself.
   - summary: >-
       The kit's Settings and Projects windows show an enabled green zoom button that does nothing.
     evidence: |-
@@ -59,6 +69,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/dialogs.jsx
     severity: low
+    resolved: >-
+      2026-12-10 — rejected (Ralph): stays as it is; in the app the Settings and Projects windows are resizable and the button zooms.
 ---
 
 <intent-contract>

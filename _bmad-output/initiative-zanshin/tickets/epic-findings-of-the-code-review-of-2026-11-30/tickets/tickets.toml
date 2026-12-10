@@ -2248,3 +2248,16 @@ hitl = false
 risk = "medium"
 notes = ["Seen by Ralph 2026-12-10 after Bug 14.86: the same failure after a click and after ⌘´; the window order and the Window menu work.", "Keyboard note for the app check: on Ralph's German keyboard ⌘` is ⌘´ (the key right of ß), backwards ⇧⌘´."]
 refine = true
+
+[[entry]]
+id = 89
+type = "story"
+title = "Tidy the design system: bundle hashes, the kit's TOML error position, no real address in the kit [fix]"
+description = "\n*(Added 2026-12-10, Ralph — from the deferrals of Story 14.87's closing run.)*\n\n**Motivation.** The closing run brought every block of `_ds_bundle.js` back in line with its source and left three small faults in the design system's repo files (`_bmad-output/implementation-artifacts/design_system/`).\n\n**Scope.**\n1. The bundle header's `sourceHashes` (line 1 of `_ds_bundle.js`) match their sources again: 12 entries are stale (DiffHunk, FileRow, Chip, ConfirmDialog, GraphEdge, PushDialog, GraphSearch, ImmutablePage, SettingsPage, `data.js`, `dialogs.jsx`, `layout.js`). An entry is the first 12 hex digits of the source's sha256. Nothing reads them, but `design/DESIGN-SYSTEM-SYNC.md` keeps them with each rewritten block.\n2. `zkCheckToml` in `ui_kits/desktop/dialogs.jsx` places a TOML error at the regex match (`m.index`), not at the first identical text of the line (`text.indexOf(m[0])`, which can hit an earlier line, for example in a comment).\n3. The kit's mock user config (`ZK_FILES.user` in `ui_kits/desktop/dialogs.jsx`) uses an example name and an `example.com` address, as the rest of the kit does, instead of the git author's real name and address.\n\nEach source changed here gets its block in `_ds_bundle.js` rewritten and its hash updated; `.claude/skills/design-artifacts/bundle_check.js` must end with `differing 0`.\n\n**Non-goals.** The kit's green zoom button in Settings and Projects (decided: stays as it is; in the app both windows are resizable and the button zooms). Publishing to claude.ai (Ralph's, after the loop).\n\n**Witnesses.**\n- Item 2: a check that shows the error at the second of two identical lines, seen failing before the change (in the kit page, or a small script run on the kit source).\n- Items 1 and 3 change no behaviour: the plan says so, and lists the hash comparison and the bundle check.\n\n**Related:** 14.87.\n"
+verify = "bundle_check.js prints differing 0; every sourceHashes entry matches its source; dialogs.jsx holds no real personal address."
+covers = ["R15"]
+after = [87]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-10): replace the real address with an example.com one; leave the kit's zoom button as it is; bundle the three faults into one ticket.", "The bundle check and its receiver live in .claude/skills/design-artifacts/ (section E of its SKILL.md)."]
+refine = false
