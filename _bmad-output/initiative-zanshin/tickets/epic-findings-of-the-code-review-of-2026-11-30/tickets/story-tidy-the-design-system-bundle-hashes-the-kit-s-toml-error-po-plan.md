@@ -3,7 +3,7 @@ title: 'Tidy the design system: bundle hashes, the kit''s TOML error position, n
 type: bugfix
 ticket: '89'
 created: '2026-12-10'
-status: built
+status: done
 baseline_revision: 'b7ee14d4fb3639868be291e83cd7082d9927fe48'
 route: oneshot
 route_source: auto

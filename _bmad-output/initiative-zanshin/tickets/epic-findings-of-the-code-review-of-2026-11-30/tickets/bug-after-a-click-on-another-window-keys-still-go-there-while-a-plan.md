@@ -3,7 +3,7 @@ title: 'After a click on another window, keys still go there while a confirmatio
 type: bugfix
 ticket: 88
 created: '2026-12-10'
-status: built
+status: done
 baseline_revision: 'bd960cc2fd8d9190de7fa8e916fbb14eebeb1996'
 route: oneshot
 route_source: auto

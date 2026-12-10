@@ -164,9 +164,9 @@ Stories und in den Notes des Epics.
   die Fenstereinträge im Window-Menü sind gesperrt (app-modal wie unter macOS). Braucht 14.77.
 - [x] **14.87** Der Titel des Settings-Fensters nennt sein Projekt: „alpha Settings“ statt „alpha“. Titel der anderen
   Tabs beim Verfeinern.
-- [ ] **14.88** Bug: Nach einem Klick ins Projektfenster oder ⌘´ bei offener Bestätigung gehen die Tasten ans
+- [x] **14.88** Bug: Nach einem Klick ins Projektfenster oder ⌘´ bei offener Bestätigung gehen die Tasten ans
   Projektfenster; Esc schließt die Bestätigung nicht mehr. Braucht 14.86.
-- [ ] **14.89** Design System aufräumen: Prüfsummen im Bundle-Kopf, Fehlerstelle von zkCheckToml, example.com statt
+- [x] **14.89** Design System aufräumen: Prüfsummen im Bundle-Kopf, Fehlerstelle von zkCheckToml, example.com statt
   echter Adresse im Kit. Braucht 14.87.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
