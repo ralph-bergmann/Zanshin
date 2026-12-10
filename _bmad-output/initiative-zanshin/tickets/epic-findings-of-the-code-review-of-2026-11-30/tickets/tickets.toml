@@ -2171,3 +2171,42 @@ covers = ["R3"]
 risk = "low"
 notes = ["What is there: a refused clone ends as ProjectRefused(cloneDestinationNotEmpty), which the Projects window turns into a note (projectsCloneFailed with jj's text)."]
 refine = true
+
+[[entry]]
+id = 83
+type = "story"
+title = "The Push window no longer jumps when it first becomes key after a confirmation [fix] [UI]"
+description = "\n*(Added 2026-12-10, Ralph — deferred by Story 14.77.)*\n\n**Motivation.** A Push window that is shown but not yet key (opened while Zanshin was not active, then a confirmation held the key) jumps when it first becomes key: the runner centres a window when it first becomes key, and places it again at its grown height. Seen in the app check of Story 14.77: after Cancel on the leave sheet, the Push window moved from y 865 to y 723 with its height unchanged (centred at its first-frame height 279, centred again at 563). A user reaches it by switching apps between clicking Push and the window's first frame.\n\n**Scope.**\n1. Reproduce first (epic C1).\n2. A window that is already shown and laid out is not centred again when it first becomes key.\n3. A window that becomes key before it was shown is centred as today.\n\n**Non-goals.** Where a window opens the first time; the remembered frames.\n\n**Witnesses.**\n- An XCTest: a window shown at one height, grown, then made key for the first time keeps its position. Seen failing before the change.\n\n**Related:** 14.77, 11.12.\n"
+verify = "Click Push, switch to another app before the Push window shows, switch back, answer a confirmation: the Push window does not move."
+covers = ["R3"]
+after = [77]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-10): stop the first-key centring for a window that is already shown and laid out (Claude's recommendation in Story 14.77's deferral).", "What is there: the first-key centring is in WindowFrameStore (app/macos/Runner/WindowFrameStore.swift); Story 14.77's plan, deferred, has the evidence."]
+refine = true
+
+[[entry]]
+id = 84
+type = "story"
+title = "Closing, switching and quitting ask about the inspector's kept drafts [feature] [UI]"
+description = "\n*(Added 2026-12-10, Ralph — deferred by Story 14.78.)*\n\n**Motivation.** Since Story 14.78 the project window shows the macOS edited dot while the inspector keeps a describe or composer draft. On macOS that dot says closing will ask, but closing the project, switching projects and quitting still drop the drafts without asking. A draft of a change that is no longer in the repository (abandoned, say) can no longer be selected, so its dot stays until the project closes.\n\n**Scope.**\n1. Reproduce first (epic C1): keep a describe draft, close the project; keep a draft, abandon its change.\n2. Closing the project, switching projects and quitting ask before they drop kept inspector drafts, in the same confirmation as the other questions of Stories 14.71, 14.26 and 14.77.\n3. A draft of a change that is no longer in the repository is dropped on reload, and the dot goes with it.\n\n**Non-goals.** Keeping drafts across app starts; the inspector's own Cancel.\n\n**Witnesses.**\n- A test: a kept describe draft, closing the project asks first. Seen failing before the change.\n- A test: a kept draft of a change that is then abandoned is dropped on reload, and the project window's edited state clears. Seen failing before the change.\n\n**Related:** 14.78, 14.77, 14.71, 14.26.\n"
+verify = "Type a description in the inspector without saving and close the project: the app asks. Abandon a change with a kept draft: the dot goes."
+covers = ["R3"]
+after = [78, 77]
+hitl = false
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-10): the close and quit questions also name kept inspector drafts, and drafts of changes no longer in the repository are dropped on reload (Claude's recommendation in Story 14.78's deferral).", "Open question: the question's title, text and buttons when drafts are kept (alone, and together with a running push, fetch or clone) — settle when refining.", "What is there: the drafts are `_drafts` and `_composerDrafts` in app/lib/src/features/graph/graph_inspector.dart; the project window's edited state goes through app/lib/src/features/home/project_scope.dart."]
+refine = true
+
+[[entry]]
+id = 85
+type = "story"
+title = "The inspector composer's Commit and Split button follows the default-button rule [fix] [UI]"
+description = "\n*(Added 2026-12-10, Ralph — noticed by the run of Story 14.76.)*\n\n**Motivation.** Story 14.76 gave the remaining forms with a gold primary a default-button scope, so Return runs the default button wherever focus sits. The inspector composer's Commit / Split button is gold too but has no scope; Story 14.76 did not name it.\n\n**Scope.**\n1. Reproduce first (epic C1): focus a non-default control of the composer and press Return.\n2. Where the composer has one clear default button, Return runs it from any focused control, as Stories 14.27 and 14.76 say; a disabled or busy default does nothing; Return during an input-method composition belongs to the input method.\n3. Without one clear default, the composer keeps its keys, and the plan records why.\n\n**Non-goals.** The composer's wording and layout.\n\n**Witnesses.**\n- A widget test that tabs to a non-default control of the composer, presses Return, and sees the default run. Seen failing before the change.\n\n**Related:** 14.76, 14.27.\n"
+verify = "In the inspector composer, Tab to a non-default control and press Return: Commit (or Split) runs."
+covers = ["R18"]
+after = [76]
+hitl = false
+risk = "low"
+notes = ["Found by the run of Story 14.76 (its report: not covered, the story does not name it)."]
+refine = true

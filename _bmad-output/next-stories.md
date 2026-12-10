@@ -155,6 +155,11 @@ Stories und in den Notes des Epics.
   Projekt aufgeht, ein Init- oder Convert-Angebot kommt davor. Braucht 14.74.
 - [ ] **14.82** Bug: Ein Clone in einen Ordner, der schon ein Repository enthält, tut nichts und sagt nichts; jjs
   Ablehnung soll sichtbar werden. Erst nachstellen.
+- [ ] **14.83** Das Push-Fenster springt nicht mehr, wenn es nach einer Bestätigung zum ersten Mal aktiv wird: ein
+  schon gezeigtes Fenster wird nicht neu zentriert. Braucht 14.77.
+- [ ] **14.84** Schließen, Wechseln und Beenden fragen nach behaltenen Inspector-Entwürfen; Entwürfe verschwundener
+  Changes fallen beim Reload weg. Wortlaut der Frage beim Verfeinern. Braucht 14.78 und 14.77.
+- [ ] **14.85** Der Commit-/Split-Button im Composer des Inspectors folgt der Default-Button-Regel. Braucht 14.76.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
