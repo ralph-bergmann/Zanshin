@@ -202,7 +202,7 @@ function ZKProjects({ tree, setTree, activeId, onOpen, onClose, onSettings, acti
 }
 
 // page "immutable": Settings › Project › Immutable commits (ImmutablePage) — a page inside the Project tab, reached from History's navigation row
-// or the card menu of an immutable change; the window's title becomes the page's name, ‹ MyApp returns to the tab.
+// or the card menu of an immutable change; the window's title stays the tab's, ‹ MyApp returns to the tab.
 // page "config" (sync #20): either tab's config file (ConfigFilePage), reached from the scope line's Edit…; the Remotes group is RemotesGroup.
 const ZK_REMOTES = [
   { name: "origin", url: "git@github.com:ralph/myapp.git" },
@@ -246,10 +246,10 @@ function ZKSettings({ tab, setTab, page, setPage, imm, setImm, trunk, setTrunk, 
   const [ask, setAsk] = React.useState(null);
   const leave = (fn) => { if (dirty) setAsk(() => fn); else fn(); };
   const names = remotes.map((r) => r.name), opts = (v) => (names.includes(v) ? names : [...names, v]);
-  // the window title is the tab's or page's name (Window menu, Mission Control); no Esc, no ✕ — changes apply at once (the config file on Save)
+  // the window title says whose settings show (Window menu, Mission Control): "‹project› Settings" on a project's tab and its pages, else "Settings"; no Esc, no ✕ — changes apply at once (the config file on Save)
   return (
     <div onMouseDown={onFocus} style={style}>
-      <Window title={sub === "config" ? "Config file" : sub === "immutable" ? "Immutable commits" : tab === "general" ? "General" : "Project"} titleHidden active={active} buttons={{ close: true, zoom: true }} onClose={() => leave(onClose)} width={620} headerAlign="center"
+      <Window title={tab === "project" && project ? project.name + " Settings" : "Settings"} titleHidden active={active} buttons={{ close: true, zoom: true }} onClose={() => leave(onClose)} width={620} headerAlign="center"
         style={sub === "config" ? { height: 680, maxHeight: 740 } : { maxHeight: 740 }}
         header={<Segmented variant="tabs" label="Settings" value={tab} onChange={(v) => leave(() => { setTab(v); setPage(null); })} options={[{ value: "general", label: "General", icon: "settings" },
           project ? { value: "project", label: project.name, icon: <span className="zk-set-mark"><NamiMark size={14}/></span> } : { value: "project", label: "Project", icon: "folder", disabled: true, title: "Open a project first" }]}/>}>

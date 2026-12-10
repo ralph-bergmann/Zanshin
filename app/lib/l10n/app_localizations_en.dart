@@ -3176,6 +3176,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get revsetConfigsDiscard => 'Discard changes';
 
   @override
+  String get settingsWindowTitle => 'Settings';
+
+  @override
+  String settingsWindowTitleProject(String project) {
+    return '$project Settings';
+  }
+
+  @override
   String get settingsTabGeneral => 'General';
 
   @override

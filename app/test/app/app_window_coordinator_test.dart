@@ -292,7 +292,7 @@ void main() {
 
         final List<AppWindowRequest> requests = settingsRequests(rig);
         expect(requests, hasLength(1));
-        expect(requests.single.title, 'Immutable commits');
+        expect(requests.single.title, 'zanshin Settings');
         expect(requests.single.dialog, same(settingsWindowSpec));
         expect(settingsWindowSpec.constraints, const BoxConstraints(maxWidth: 620, maxHeight: 740));
         expect(settingsWindowSpec.constraints.smallest, Size.zero, reason: 'no minimum');
@@ -308,13 +308,13 @@ void main() {
       },
     );
 
-    test('Story 11.19: the Config file page titles the window "Config file"', () async {
+    test("the user's Config file page titles the window Settings", () async {
       final _Rig rig = await launched();
       rig.coordinator.settingsState.openPage(SettingsPage.configFile);
 
       await rig.coordinator.openSettings();
 
-      expect(settingsRequests(rig).single.title, 'Config file');
+      expect(settingsRequests(rig).single.title, 'Settings');
     });
 
     test("a target names the user's or the project's Config file page", () async {
@@ -322,7 +322,7 @@ void main() {
       final SettingsWindowState settingsState = rig.coordinator.settingsState;
 
       await rig.coordinator.openSettings(target: SettingsTarget.projectConfigFile);
-      expect(settingsRequests(rig).single.title, 'Config file');
+      expect(settingsRequests(rig).single.title, 'zanshin Settings');
       expect((settingsState.tab, settingsState.page), (SettingsTab.project, SettingsPage.configFile));
 
       await rig.coordinator.openSettings(target: SettingsTarget.userConfigFile);
@@ -337,7 +337,7 @@ void main() {
         await rig.coordinator.openProjectConfigFile(file);
 
         final SettingsWindowState settingsState = rig.coordinator.settingsState;
-        expect(settingsRequests(rig).single.title, 'Config file');
+        expect(settingsRequests(rig).single.title, 'broken Settings');
         expect((settingsState.page, settingsState.projectFile), (SettingsPage.configFile, file));
         expect(settingsState.projectOpen, project);
       });
@@ -353,7 +353,7 @@ void main() {
 
       expect(settingsState.tab, SettingsTab.general);
       expect(settingsState.projectOpen, isFalse);
-      expect(settingsRequests(rig).single.title, 'General');
+      expect(settingsRequests(rig).single.title, 'Settings');
     });
 
     test('a target switches: Project titles the window with the project; General, then the project closes', () async {
@@ -361,7 +361,7 @@ void main() {
       final SettingsWindowState settingsState = rig.coordinator.settingsState;
 
       await rig.coordinator.openSettings(target: SettingsTarget.project);
-      expect(settingsRequests(rig).single.title, 'zanshin');
+      expect(settingsRequests(rig).single.title, 'zanshin Settings');
       expect(settingsState.tab, SettingsTab.project);
       await rig.coordinator.openSettings(target: SettingsTarget.general);
       expect(settingsState.tab, SettingsTab.general);

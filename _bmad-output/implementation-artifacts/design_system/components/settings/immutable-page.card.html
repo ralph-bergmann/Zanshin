@@ -31,7 +31,7 @@
       <div className="g">
         <div>
           <p className="cap"><b>1 · The way in</b> — Project › History. Immutable heads used to be a raw revset field; now a navigation row: the set in words, the key it writes, the count with the swatch, ›. The card menu of an immutable change opens the page directly (Immutable commits…).</p>
-          <Shell title="Project">
+          <Shell title="MyApp Settings">
             <SettingsGroup title="Remotes">
               <SettingsRow label="Fetch from" configKey="git.fetch"><Select label="Fetch from" value="origin" options={["origin", "upstream"]}/></SettingsRow>
               <SettingsRow label="Push to" configKey="git.push"><Select label="Push to" value="origin" options={["origin", "upstream"]}/></SettingsRow>
@@ -48,8 +48,8 @@
           </Shell>
         </div>
         <div>
-          <p className="cap"><b>2 · The page</b> — inside the Project tab; the window's title becomes “Immutable commits”. Shown changed: two bookmarks (<b>v1.4.2</b> is a tag's name too, so its chip warns: jj reads <code>present(v1.4.2)</code> as the tag), other people's changes and a custom revset with a term the preview can't evaluate — so <b>Reset to jj's default</b> appears. Every change applies at once; the graph re-hatches.</p>
-          <Shell title="Immutable commits">
+          <p className="cap"><b>2 · The page</b> — inside the Project tab; the window's title stays “MyApp Settings”. Shown changed: two bookmarks (<b>v1.4.2</b> is a tag's name too, so its chip warns: jj reads <code>present(v1.4.2)</code> as the tag), other people's changes and a custom revset with a term the preview can't evaluate — so <b>Reset to jj's default</b> appears. Every change applies at once; the graph re-hatches.</p>
+          <Shell title="MyApp Settings">
             <ImmutablePage config={cfg} onChange={setCfg} project="MyApp" trunkName={trunk} onBack={() => {}}
               tags={["v1.0.0", "v1.4.2"]} remoteBookmarks={["release/1.5.x@origin"]} bookmarks={["develop", "docs/api-reference", "release/1.1.0-rc1", "exp/riverpod-3", "v1.4.2"]}
               count={cfg.others ? 14 : 3} heads={["main", "v1.0.0", "v1.4.2", ...cfg.bookmarks, ...(cfg.custom.trim() ? ["custom revset"] : []), ...(cfg.others ? ["9 changes by others"] : [])]}

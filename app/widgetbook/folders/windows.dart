@@ -529,7 +529,7 @@ class _OpenSettingsWindow extends StatelessWidget {
     onPressed: () => _open(
       context,
       key: _key,
-      title: platformStrings().settingsTabGeneral,
+      title: platformStrings().settingsWindowTitle,
       dialog: settingsWindowSpec,
       content: _DemoSettingsWindow(
         windows: CatalogueWindows._of(context),

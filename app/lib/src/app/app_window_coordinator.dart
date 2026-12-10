@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 
 import '../features/projects/project_session.dart';
+import '../features/settings/settings_window.dart' show settingsWindowTitleFor;
 import '../features/settings/settings_window_state.dart';
 import '../features/window/app_window_actions.dart';
 import '../features/window/app_windows.dart';
@@ -199,15 +200,12 @@ class AppWindowCoordinator implements AppWindowActions {
     await _serial(() {
       settingsState.projectOpen = _projectOpen;
       show?.call();
-      final AppLocalizations s = platformStrings();
       return _show(
         settingsWindowKey,
-        switch ((settingsState.tab, settingsState.page)) {
-          (_, SettingsPage.configFile) => s.settingsConfigTitle,
-          (SettingsTab.general, _) => s.settingsTabGeneral,
-          (SettingsTab.project, SettingsPage.immutableCommits) => s.settingsImmutableTitle,
-          (SettingsTab.project, null) => session.current?.name ?? s.settingsTabGeneral,
-        },
+        settingsWindowTitleFor(
+          platformStrings(),
+          settingsState.projectFile?.name ?? (settingsState.tab == SettingsTab.project ? session.current?.name : null),
+        ),
         () => AppWindowActionsScope(actions: this, child: buildSettings()),
         dialog: settingsWindowSpec,
       );

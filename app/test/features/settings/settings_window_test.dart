@@ -1407,6 +1407,78 @@ void main() {
     expect(vm.immutableHeadLabels, isNull);
     expect(rig.state.tab, SettingsTab.general);
   });
+
+  group("the window's title says whose settings it shows (Window menu, Mission Control)", () {
+    late DialogWindowController window;
+
+    Future<_Rig> pumped(WidgetTester tester) async {
+      final bool windowingWasEnabled = isWindowingEnabled;
+      isWindowingEnabled = true;
+      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
+      window = DialogWindowController(
+        size: const Size(620, 400),
+        title: 'Zanshin',
+        delegate: DialogWindowControllerDelegate(),
+      );
+      addTearDown(window.destroy);
+      final rig = _Rig(tester)..windowController = window;
+      await rig.pump();
+      return rig;
+    }
+
+    Future<void> tapTab(WidgetTester tester, _Rig rig, String label) async {
+      await tester.tap(find.descendant(of: rig.id('settings-tabs'), matching: find.text(label)));
+      await rig.settle();
+    }
+
+    testWidgets("General and the user's config file read Settings; the project's tab and pages read "
+        '‹project› Settings', (tester) async {
+      final _Rig rig = await pumped(tester);
+      expect(window.title, 'Settings', reason: 'the General tab');
+
+      await rig.tap('settings-config-edit');
+      expect(window.title, 'Settings', reason: "the user's config file");
+      await rig.tap('settings-page-back');
+
+      await tapTab(tester, rig, 'zanshin');
+      expect(window.title, 'zanshin Settings', reason: "the project's tab");
+
+      await rig.tap('settings-immutable-commits');
+      expect(window.title, 'zanshin Settings', reason: 'the Immutable commits page');
+      await rig.tap('settings-page-back');
+
+      await rig.tap('settings-config-edit');
+      expect(window.title, 'zanshin Settings', reason: "the project's config file");
+      await rig.tap('settings-page-back');
+
+      await tapTab(tester, rig, 'General');
+      expect(window.title, 'Settings', reason: 'back on General');
+    });
+
+    testWidgets('the title follows the project shown: another project, or a config file opened from Projects', (
+      tester,
+    ) async {
+      final _Rig rig = await pumped(tester);
+      await tapTab(tester, rig, 'zanshin');
+      expect(window.title, 'zanshin Settings');
+
+      await tester.runAsync(() => rig.session.open('/r/other'));
+      await rig.settle();
+      expect(window.title, 'other Settings', reason: 'the project switch');
+
+      rig.state.showProjectFile((root: '/r/broken', file: '/c/broken.toml', name: 'broken'));
+      await rig.settle();
+      expect(window.title, 'broken Settings', reason: 'a config file of a project that need not be open');
+      await rig.tap('settings-page-back');
+      expect(window.title, 'Settings', reason: 'back on General');
+
+      await tapTab(tester, rig, 'other');
+      expect(window.title, 'other Settings');
+      await tester.runAsync(rig.session.closeProject);
+      await rig.settle();
+      expect(window.title, 'Settings', reason: 'the project closed');
+    });
+  });
 }
 
 typedef _Rig = SettingsRig;

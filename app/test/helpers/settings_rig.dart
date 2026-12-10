@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: MIT
 
+// The windowing API is experimental and only reachable through implementation
+// imports; see https://github.com/flutter/flutter/issues/30701.
+// ignore_for_file: invalid_use_of_internal_member
+
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/src/widgets/_window.dart' show BaseWindowController, WindowScope;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
@@ -85,6 +90,9 @@ class SettingsRig {
 
   /// The code style a window root would provide (null: none, so `ZsType.code`); set before [pump].
   TextStyle? codeStyle;
+
+  /// The window the content is in, as the coordinator's window host gives it (null: none); set before [pump].
+  BaseWindowController? windowController;
   late SettingsStore store;
   late ProjectSession session;
 
@@ -141,7 +149,9 @@ class SettingsRig {
       codeFonts: codeFonts,
       readsOf: (_) => reads,
     );
-    final Widget window = settingsWindow(state: state, windows: windows, viewModel: viewModel);
+    final BaseWindowController? controller = windowController;
+    final Widget content = settingsWindow(state: state, windows: windows, viewModel: viewModel);
+    final Widget window = controller == null ? content : WindowScope(controller: controller, child: content);
     final TextStyle? code = codeStyle;
     await tester.pumpWidget(shellHost(code == null ? window : CodeStyleScope(style: code, child: window)));
     await settle();

@@ -64,20 +64,20 @@
         <div className="col">
           <div>
             <p className="cap"><b>1 · Remotes, a row as a form</b> — Settings › MyApp › Remotes: the list (name, fetch URL, the push URL when it differs; the credential in <i>mirror</i> hidden), ••• per row, Add remote… last, then Fetch from / Push to. Add with a name jj refuses: the form stays, the field is marked, jj's message verbatim under the command. ↩ runs, Esc cancels.</p>
-            <Shell title="Project" path={REPO}>
+            <Shell title="MyApp Settings" path={REPO}>
               <RemotesGroup remotes={a} onRun={runA} initialForm={{ mode: "add", of: null, name: "origin", url: "https://github.com/jj-vcs/jj.git", push: "", refusal: { message: "Git remote named 'origin' already exists" } }}>{sync}</RemotesGroup>
             </Shell>
           </div>
           <div>
             <p className="cap"><b>2 · Remove, refused</b> — Remove… asks first (ConfirmDialog, a sheet on this window). jj refuses <i>upstream</i>: it was added with a push URL, a git key jj doesn't manage. The refusal shows under the row with one plain sentence. Try it on <i>origin</i> — that one goes.</p>
-            <Shell title="Project" path={REPO}>
+            <Shell title="MyApp Settings" path={REPO}>
               <RemotesGroup remotes={b} onRun={runB} initialNotes={{ upstream: { refusal: NONSTD("upstream") } }}>{sync}</RemotesGroup>
             </Shell>
           </div>
         </div>
         <div>
           <p className="cap"><b>3 · Config file</b> — General's scope line, <b>Edit…</b>: the user file as text, the GUI half of <code>jj config edit --user</code>. Monospaced, line numbers, no wrapping; Save checks it first. Shown: a value without quotes — nothing written, line 9 marked, jj's message, Show. Revert brings the saved file back; leaving with edits asks. The Settings window is resizable (minimum 620 × 420): a taller window gives the editor the room, a wider one the long lines and URLs.</p>
-          <Shell title="Config file" tab="general" path={USER} edit={false} height={760} fill>
+          <Shell title="Settings" tab="general" path={USER} edit={false} height={760} fill>
             <ConfigFilePage scope="user" path={USER} back="General" text={file} onBack={() => {}}
               initialDraft={BAD} initialError={{ message: "invalid string\nexpected `\"`, `'`", start: at, end: at + 3 }}
               onSave={(t) => { const m = t.match(/^[\w.-]+ = (?!["'\[{]|true|false|\d)(\S+)/m); if (m) { const s = t.indexOf(m[0]) + m[0].length - m[1].length; return { error: { message: "invalid string\nexpected `\"`, `'`", start: s, end: s + m[1].length } }; } setFile(t); return null; }}/>

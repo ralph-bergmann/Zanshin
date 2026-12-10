@@ -33,8 +33,8 @@ part 'settings_window.factory.dart';
 /// hosted by the coordinator in the parentless, content-sized `settings` dialog window.
 ///
 /// - **Header:** the tabs `[⚙ General | <project>]` centred, the title hidden; the window's title (Window menu,
-///   Mission Control) is "General", the project's name, or the page's name. Project is disabled with "Open a project
-///   first" while no project is open.
+///   Mission Control) is "‹project› Settings" while a project's settings show, else "Settings". Project is disabled
+///   with "Open a project first" while no project is open.
 /// - **Body:** the scope line (where the tab's jj settings go, from `jj config path`, and " · Edit…" opening the tab's
 ///   Config file page, Story 11.19), the tab's groups — or its page — scrolling, then the footer pointing at View
 ///   options. The Config file page takes the window's height and scrolls inside its editor.
@@ -123,16 +123,10 @@ class SettingsWindowContentState extends State<SettingsWindow> {
   );
 }
 
-/// The window's title: the Config file page's, "General", the Immutable commits page's or the [project]'s name (the
-/// open project's while its tab shows, else null).
-String _windowTitle(AppLocalizations s, {required bool onConfig, required bool onPage, required String? project}) =>
-    onConfig
-    ? s.settingsConfigTitle
-    : project == null
-    ? s.settingsTabGeneral
-    : onPage
-    ? s.settingsImmutableTitle
-    : project;
+/// The window's title, which tells it apart from the project window in the Window menu: "‹[project]› Settings" while a
+/// project's settings show, else "Settings".
+String settingsWindowTitleFor(AppLocalizations s, String? project) =>
+    project == null ? s.settingsWindowTitle : s.settingsWindowTitleProject(project);
 
 /// The window's content for its tab and page: the title, the scaffold with the shown page, and the sheets over it.
 class _SettingsContent extends StatelessWidget {
@@ -154,10 +148,10 @@ class _SettingsContent extends StatelessWidget {
     final onConfig = state.page == SettingsPage.configFile;
     final bool onPage = onProject && state.page == SettingsPage.immutableCommits;
     final String? tabProject = onProject ? project : null;
-    final String title = _windowTitle(s, onConfig: onConfig, onPage: onPage, project: tabProject);
     final ProjectConfigFile? file = state.projectFile;
     final String? filePath = file?.file ?? (onProject ? vm.repoPath : vm.userPath);
     final String? scopeProject = file?.name ?? tabProject;
+    final String title = settingsWindowTitleFor(s, scopeProject);
     // Keyed by the project too: a switch disposes the old project's fields, pending edits included, so none
     // writes into the new project's config. The controller starts the page's choices in the view model over on
     // the same key.

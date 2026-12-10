@@ -4546,7 +4546,19 @@ abstract class AppLocalizations {
   /// **'Discard changes'**
   String get revsetConfigsDiscard;
 
-  /// The Settings window's General tab, and the window's title while it shows.
+  /// The Settings window's title (Window menu, Mission Control) on the General tab and the user's config file page.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsWindowTitle;
+
+  /// The Settings window's title (Window menu, Mission Control) while it shows a project's settings: its tab, its Immutable commits page or its config file page.
+  ///
+  /// In en, this message translates to:
+  /// **'{project} Settings'**
+  String settingsWindowTitleProject(String project);
+
+  /// The Settings window's General tab, and the back button of its Config file page.
   ///
   /// In en, this message translates to:
   /// **'General'**
@@ -5302,7 +5314,7 @@ abstract class AppLocalizations {
   /// **'Edit…'**
   String get settingsConfigEdit;
 
-  /// The Config file page's title, and the Settings window's title on it.
+  /// The Config file page's title, and the file's name in the Discard sheet while its path is unknown.
   ///
   /// In en, this message translates to:
   /// **'Config file'**
@@ -5482,7 +5494,7 @@ abstract class AppLocalizations {
   /// **'Use a different email'**
   String get settingsOwnEmailSwitch;
 
-  /// Settings › Project › History row, the page it opens, and the window title on it.
+  /// Settings › Project › History row and the page it opens.
   ///
   /// In en, this message translates to:
   /// **'Immutable commits'**
