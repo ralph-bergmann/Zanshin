@@ -54,16 +54,19 @@ MediaQueryData zoomedMediaQuery(MediaQueryData data, double scale) => scale == 1
         devicePixelRatio: data.devicePixelRatio * scale,
       );
 
-/// Keeps every window's zoom on the settings' `appearance.zoom` (Story 11.20): sets [windows]'s zoom now and on
+/// Keeps every window's zoom on the settings' `appearance.zoom`: sets [windows]'s zoom now and on
 /// every change, and handles ⌘= app-wide as Zoom In (the same key as the View menu's ⌘+ without Shift, which the
 /// menu's character activator never sees; app-wide, so it works with nothing focused); the returned callback stops
-/// both.
+/// both. The key must type `=`. On macOS a dead key at the US `=` position, such as the German ´, also arrives with
+/// the logical key `equal`, and ⌘´ is the Mac's "Move focus to next window", which AppKit runs only on a key Flutter
+/// leaves unhandled.
 VoidCallback bindWindowZoom(SettingsStore store, AppWindows windows) {
   final HardwareKeyboard keyboard = HardwareKeyboard.instance;
   void apply() => windows.zoom = zoomScaleOf(store.value.appearance.zoom);
   bool zoomIn(KeyEvent event) {
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.equal ||
+        event.character != '=' ||
         !keyboard.isMetaPressed ||
         keyboard.isShiftPressed ||
         keyboard.isControlPressed ||

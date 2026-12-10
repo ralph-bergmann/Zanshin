@@ -161,7 +161,7 @@ void main() {
         if (shift) {
           await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
         }
-        await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+        await tester.sendKeyEvent(LogicalKeyboardKey.equal, character: '=');
         if (shift) {
           await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
         }
@@ -179,6 +179,47 @@ void main() {
       await press();
       final AppSettings afterDispose = store.value;
       expect(afterDispose.appearance.zoom, 110);
+    });
+
+    testWidgets('⌘ with the equal key zooms in only when it types =; the German ´ key is left unhandled', (
+      tester,
+    ) async {
+      final Directory dir = (await tester.runAsync(() => Directory.systemTemp.createTemp('window_zoom_box_test')))!;
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final SettingsStore store = (await tester.runAsync(() => SettingsStore.load(File('${dir.path}/s.json'))))!;
+      addTearDown(() => settleSettingsWrites(tester, store));
+      final registry = WindowRegistry();
+      addTearDown(registry.dispose);
+      final windows = AppWindows(createController: FakeWindowFactory().call, exitProcess: () async {})
+        ..attach(registry);
+      addTearDown(bindWindowZoom(store, windows));
+      await tester.pumpWidget(const SizedBox());
+
+      Future<bool> press(String character) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft, platform: 'macos');
+        final bool handled = await tester.sendKeyDownEvent(
+          LogicalKeyboardKey.equal,
+          physicalKey: PhysicalKeyboardKey.equal,
+          character: character,
+          platform: 'macos',
+        );
+        await tester.sendKeyUpEvent(
+          LogicalKeyboardKey.equal,
+          physicalKey: PhysicalKeyboardKey.equal,
+          platform: 'macos',
+        );
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft, platform: 'macos');
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        return handled;
+      }
+
+      expect(await press('´'), isFalse, reason: '⌘´ goes on to AppKit');
+      expect(await press(''), isFalse, reason: 'the dead key may type nothing');
+      final AppSettings afterGerman = store.value;
+      expect(afterGerman.appearance.zoom, 100);
+      expect(await press('='), isTrue);
+      final AppSettings afterUs = store.value;
+      expect(afterUs.appearance.zoom, 110);
     });
   });
 }
