@@ -143,5 +143,5 @@
     delete c.stat;
   });
 
-  window.ZK_DATA = { me: "Ralph Stein", email: "ralph@dasralph.de", now: "2026-09-25T14:00", changes, wc: "ovknlmro", HOME_TREE, activeProjectId: "p_myapp", REVSETS, CONFIGS, OPS, opCount: 142 };
+  window.ZK_DATA = { me: "Ralph Stein", email: "ralph@example.com", now: "2026-09-25T14:00", changes, wc: "ovknlmro", HOME_TREE, activeProjectId: "p_myapp", REVSETS, CONFIGS, OPS, opCount: 142 };
 })();

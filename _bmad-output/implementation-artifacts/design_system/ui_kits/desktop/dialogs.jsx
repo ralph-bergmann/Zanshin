@@ -164,7 +164,7 @@ function ZKProjects({ tree, setTree, activeId, onOpen, onClose, onSettings, acti
             <button type="button" className="zs-dialog-navitem"><Icon name="cloud" size="md"/><span>Remotes</span></button>
             <button type="button" className="zs-dialog-navitem" onClick={onSettings} title="Settings — ⌘, (the tab shown last)"><Icon name="settings" size="md"/><span>Settings…</span></button>
           </nav>
-          <div className="zk-signed"><div className="zk-signed-l">Signed in</div><div className="zk-signed-u"><span className="zk-avatar">A</span><div><div>Alice Sralph</div><div className="zk-signed-m">alice@dasralph.de</div></div></div></div>
+          <div className="zk-signed"><div className="zk-signed-l">Signed in</div><div className="zk-signed-u"><span className="zk-avatar">A</span><div><div>Alice Sralph</div><div className="zk-signed-m">alice@example.com</div></div></div></div>
         </>}
         header={<>
           <span className="zs-win-grow"></span>
@@ -209,7 +209,7 @@ const ZK_REMOTES = [
   { name: "upstream", url: "https://github.com/acme-platform/myapp.git", pushUrl: "git@github.com:ralph/myapp.git" },
 ];
 const ZK_FILES = {
-  user: '[user]\nname = "Ralph Stein"\nemail = "ralph@dasralph.de"\n\n[ui]\ndefault-command = "log"\ndiff-editor = ":builtin"\n\n[revsets]\ngit-sign-on-push = "~signed() & mine()"\n',
+  user: '[user]\nname = "Ralph Stein"\nemail = "ralph@example.com"\n\n[ui]\ndefault-command = "log"\ndiff-editor = ":builtin"\n\n[revsets]\ngit-sign-on-push = "~signed() & mine()"\n',
   repo: '[revset-aliases]\n"trunk()" = "main@origin"\n\n[git]\nfetch = ["origin", "upstream"]\npush = "origin"\n',
 };
 // what jj answers — jj-lib's messages, verbatim (a mock; the app runs the verbs)
@@ -229,11 +229,11 @@ function zkRunRemote(list, setList, op) {
 function zkCheckToml(text) {
   const m = text.match(/^[\w."-]+ *= *(?!["'[{]|true\b|false\b|-?\d)(\S.*)$/m);
   if (!m) return null;
-  const start = text.indexOf(m[0]) + m[0].length - m[1].length;
+  const start = m.index + m[0].length - m[1].length;
   return { error: { message: "invalid string\nexpected `\"`, `'`", start, end: start + m[1].length } };
 }
 function ZKSettings({ tab, setTab, page, setPage, imm, setImm, trunk, setTrunk, immInfo = {}, onClose, prefs, setPref, project, active = true, onFocus, style }) {
-  const [g, setG] = React.useState({ name: "Ralph Stein", email: "ralph@dasralph.de" });
+  const [g, setG] = React.useState({ name: "Ralph Stein", email: "ralph@example.com" });
   const [p, setP] = React.useState({ fetch: "origin", push: "origin", auto: "15", own: false, email: "ralph@work.example" });
   const [d, setD] = React.useState({ words: true, inline: "3", context: "3" });
   const [remotes, setRemotes] = React.useState(ZK_REMOTES);
