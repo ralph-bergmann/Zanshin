@@ -80,7 +80,7 @@
           <Shell title="Settings" tab="general" path={USER} edit={false} height={760} fill>
             <ConfigFilePage scope="user" path={USER} back="General" text={file} onBack={() => {}}
               initialDraft={BAD} initialError={{ message: "invalid string\nexpected `\"`, `'`", start: at, end: at + 3 }}
-              onSave={(t) => { const m = t.match(/^[\w.-]+ = (?!["'\[{]|true|false|\d)(\S+)/m); if (m) { const s = m.index + m[0].length - m[1].length; return { error: { message: "invalid string\nexpected `\"`, `'`", start: s, end: s + m[1].length } }; } setFile(t); return null; }}/>
+              onSave={(t) => { const m = t.match(/^[\w."-]+ *= *(?!["'[{]|true\b|false\b|-?\d)(\S.*)$/m); if (m) { const s = m.index + m[0].length - m[1].length; return { error: { message: "invalid string\nexpected `\"`, `'`", start: s, end: s + m[1].length } }; } setFile(t); return null; }}/>
           </Shell>
         </div>
       </div>

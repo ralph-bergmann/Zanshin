@@ -1,6 +1,6 @@
 // Receives one POST body from the Browser pane and writes it to the design system's _ds_bundle.js, then exits.
 // The browser compiles the .jsx sources with Babel (no build tool is installed locally); this only moves the text to disk.
-// Run in the foreground before bundle_check.js with DS_FIX:
+// Run in the foreground right after bundle_check.js with DS_FIX (its page timer keeps posting until this listens):
 //   deno run --allow-net=127.0.0.1:8791 --allow-write=<abs path> .claude/skills/design-artifacts/bundle_receive.ts <abs path>
 // It exits after one write, or after 3 minutes without one.
 const target = Deno.args[0];
@@ -19,8 +19,9 @@ const server = Deno.serve({ hostname: "127.0.0.1", port: 8791, signal: ac.signal
   }
   await Deno.writeTextFile(target, text);
   console.log(`wrote ${text.length} chars to ${target}`);
+  clearTimeout(timeout);
   setTimeout(() => ac.abort(), 100);
   return new Response("ok", { headers: cors });
 });
-setTimeout(() => { console.error("timeout, nothing received"); ac.abort(); }, 180_000);
+const timeout = setTimeout(() => { console.error("timeout, nothing received"); ac.abort(); }, 180_000);
 await server.finished;
