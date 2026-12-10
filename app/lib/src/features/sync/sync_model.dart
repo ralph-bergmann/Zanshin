@@ -154,7 +154,8 @@ class _RemoteCheck {
 ///   runs: their plans arrive as usual. A fetch or push runs on, and the leave sheet asks about it ([operations]: it
 ///   waits for them, stops them through [stopOperation] or runs a failed one again through [retryOperation]). After
 ///   leaving the model stays usable.
-///   **Dispose** (it closed or switched) cancels everything still in flight.
+///   **Dispose** (it closed or switched) cancels the fetch, checks and pushes still in flight; the sheet's dry runs
+///   answer their plans, which the disposed sheet drops.
 class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The sync of [_sync] beside [_graph]'s view model, toasting into [_toasts]; `pollSetting` reads the project's
   /// interval and `pollChanged` says when it may have changed; `changeTarget` is the Push sheet's change row; `refresh`

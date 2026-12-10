@@ -56,7 +56,8 @@ class PushSheetModel extends ChangeNotifier {
   final SyncRun? _syncing;
   final ProjectFetch _fetch;
 
-  /// The push and dry runs in flight, which [dispose] cancels.
+  /// The push in flight, which [cancelRunning] cancels. The dry runs are not here: a dry run has no cancel checkpoint
+  /// and answers its plan anyway.
   final _running = <NetworkOperation<GitPushResult>>{};
 
   /// The change row's target.
@@ -630,8 +631,8 @@ class PushSheetModel extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Cancels the push, also one that still reads the default remotes, and the dry runs in flight; the sheet stays
-  /// usable.
+  /// Cancels the push, also one that still reads the default remotes; the sheet stays usable. The dry runs in flight
+  /// answer their plans as usual; after [dispose] the sheet drops them.
   void cancelRunning() {
     _cancelled = true;
     for (final NetworkOperation<GitPushResult> operation in _running.toList()) {
@@ -797,7 +798,7 @@ class PushSheetModel extends ChangeNotifier {
     final base = PushRequest(remotes: _remotesArg, dryRun: true);
     try {
       final List<GitPushResult> results = await Future.wait(<Future<GitPushResult>>[
-        for (final PushMode mode in _modes) _push(base.inMode(mode)).result,
+        for (final PushMode mode in _modes) _sync.push(base.inMode(mode)).result,
       ]);
       for (var i = 0; i < _modes.length; i++) {
         plans[_modes[i]] = results[i];
@@ -819,9 +820,11 @@ class PushSheetModel extends ChangeNotifier {
       return (plan: null, error: null);
     }
     try {
-      final GitPushResult plan = await _push(
-        PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true),
-      ).result;
+      final GitPushResult plan = await _sync
+          .push(
+            PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true),
+          )
+          .result;
       return (plan: plan, error: null);
     } on ZanshinFfiException catch (error) {
       return (plan: null, error: error);
@@ -946,7 +949,7 @@ class PushSheetModel extends ChangeNotifier {
       GitPushResult? result;
       String? error;
       try {
-        result = await _push(dry).result;
+        result = await _sync.push(dry).result;
         final PushFailure? failure = result.failure;
         if (failure != null) {
           error = <String>[failure.message, ?failure.hint].join('\n');

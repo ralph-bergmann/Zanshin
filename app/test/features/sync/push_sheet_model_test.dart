@@ -686,7 +686,7 @@ void main() {
       expect(pushed, hasLength(1));
     });
 
-    test('cancels the dry runs still out and plans nothing more', () async {
+    test('drops the dry runs still out and plans nothing more', () async {
       final sync = FakeRemoteSync()
         ..pushAnswer = _plans
         ..dryRunGate = Completer<void>();
@@ -702,11 +702,58 @@ void main() {
       expect(out, hasLength(4), reason: "the four modes' dry runs");
 
       model.dispose();
-      // As the bridge: a cancelled dry run runs on and answers its plan.
+      // The sheet sends no cancel to a dry run (the bridge has no cancel checkpoint for one); the plans that arrive are
+      // dropped.
       sync.dryRunGate!.complete();
       await load;
       await pumpEventQueue();
-      expect(sync.log.skip(out.length), <String>[for (final String entry in out) 'cancel $entry']);
+      expect(sync.log.skip(out.length), isEmpty);
+      expect(model.phase, PushSheetPhase.loading, reason: 'the plans were not applied');
+    });
+
+    test("drops the change row's dry run still out", () async {
+      final gate = Completer<void>();
+      final sync = FakeRemoteSync();
+      sync.pushAnswer = (request) {
+        // The last of the four modes' dry runs holds the change row's dry run, which starts after them.
+        if (request.mode == PushMode.deleted) {
+          sync.dryRunGate = gate;
+        }
+        return _plans(request);
+      };
+      final model = PushSheetModel(
+        sync: sync,
+        change: (shown: const ZsChangeId('@'), rev: '@'),
+        onPushed: (_) {},
+        fetch: ({remotes}) async {},
+      );
+      final Future<void> load = model.load();
+      await pumpEventQueue();
+      final int out = sync.log.length;
+      expect(sync.log.last, contains('--change'), reason: "the change row's dry run is out");
+
+      model.dispose();
+      gate.complete();
+      await load;
+      await pumpEventQueue();
+      expect(sync.log.skip(out), isEmpty);
+    });
+
+    test("drops the command's check still out", () async {
+      final sync = FakeRemoteSync()..pushAnswer = _plans;
+      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: ({remotes}) async {});
+      await model.load();
+      await pumpEventQueue();
+      sync.dryRunGate = Completer<void>();
+      model.setMode(PushMode.tracked);
+      await pumpEventQueue();
+      final int out = sync.log.length;
+      expect(sync.log.last, 'jj git push --tracked --dry-run', reason: 'the check is out');
+
+      model.dispose();
+      sync.dryRunGate!.complete();
+      await pumpEventQueue();
+      expect(sync.log.skip(out), isEmpty);
     });
   });
 
