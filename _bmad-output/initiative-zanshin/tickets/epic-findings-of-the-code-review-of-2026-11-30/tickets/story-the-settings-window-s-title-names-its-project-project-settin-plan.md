@@ -3,7 +3,7 @@ title: "The Settings window's title names its project: ‹project› Settings"
 type: bugfix
 ticket: '87'
 created: '2026-12-10'
-status: built
+status: done
 baseline_revision: '361947f14ed9ab130abed3ecba753f830181e707'
 route: oneshot
 route_source: auto

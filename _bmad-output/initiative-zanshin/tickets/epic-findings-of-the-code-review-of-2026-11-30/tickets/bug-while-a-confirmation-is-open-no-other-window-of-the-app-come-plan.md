@@ -3,7 +3,7 @@ title: 'While a confirmation is open, no other window of the app comes to the fr
 type: bugfix
 ticket: 86
 created: '2026-12-10'
-status: built
+status: done
 baseline_revision: 'b260870b33085944ef66a3f1dda5df27bebe69ad'
 route: full
 route_source: auto
