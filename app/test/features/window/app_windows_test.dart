@@ -148,6 +148,11 @@ void main() {
       same(followRememberedDialog),
       reason: 'the real follower asks the runner to move a dialog called again',
     );
+    expect(
+      AppWindows().stackWindows,
+      same(stackRememberedWindows),
+      reason: 'the real stacking asks the runner for the order of the windows a quit asks in',
+    );
     expect(plans, hasLength(4));
     final [NativeWindowPlan project, NativeWindowPlan projects, NativeWindowPlan settings, NativeWindowPlan configs] =
         plans;
@@ -668,6 +673,32 @@ void main() {
 
     expect(await windows.mayClose(kind: LeaveKind.quit), isTrue);
     expect(asked, <String>['settings', 'leave']);
+  });
+
+  testWidgets('a quit whose guards name one window keeps their order and does not ask the runner', (tester) async {
+    var stacked = 0;
+    final windows = AppWindows(
+      createController: FakeWindowFactory().call,
+      exitProcess: () async {},
+      stackWindows: (open) async {
+        stacked++;
+        return <String>[settingsWindowKey];
+      },
+    );
+    final asked = <String>[];
+    windows
+      ..addCloseGuard(() async {
+        asked.add('no window');
+        return true;
+      })
+      ..addCloseGuard(() async {
+        asked.add('settings');
+        return true;
+      }, window: settingsWindowKey);
+
+    expect(await windows.mayClose(kind: LeaveKind.quit), isTrue);
+    expect(asked, <String>['no window', 'settings']);
+    expect(stacked, 0, reason: 'one window has nothing to order');
   });
 
   testWidgets('a confirmation window: content-sized at most 420 wide, alert chrome, modal level, over its owner', (

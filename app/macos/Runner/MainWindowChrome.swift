@@ -141,6 +141,10 @@ final class MainWindowChrome {
             // minimum through its constraints.
             window.styleMask.insert(.fullSizeContentView)
             window.backgroundColor = NSColor(named: "WindowFillBase") ?? .windowBackgroundColor
+            // A confirmation is a question, not a window to pick from the Window menu, as with a system alert.
+            if kind == .alert {
+                window.isExcludedFromWindowsMenu = true
+            }
         }
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden

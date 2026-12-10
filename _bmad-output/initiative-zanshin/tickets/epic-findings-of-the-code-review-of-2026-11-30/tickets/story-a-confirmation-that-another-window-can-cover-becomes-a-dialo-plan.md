@@ -10,9 +10,9 @@ route_source: auto
 risk: high
 review: thorough
 review_source: pinned
-lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
+lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment, witness-audit]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-a-confirmation-that-another-window-can-cover-becomes-a-dialo.md
@@ -54,6 +54,20 @@ deferred:
     evidence: |-
       Covered by quit_order_test.dart's Projects clone case (the leave sheet asks on the Projects window first); the real-screen check needs a slow remote for clone.
     severity: low
+  - summary: >-
+      A confirmation window that goes away without `NSWindow.willCloseNotification` would stay the newest modal window, and the monitor would then drop every click in the app.
+    evidence: |-
+      Follow-up review of 2026-12-10 (blind lens). `WindowFrameStore` holds the modal windows strongly and forgets one only in `forget`, run by the will-close observer; `admit` does not check that the newest modal window is visible. Unverified: settle by checking that every way a confirmation window goes (destroyWindow from Dart, its owner closing, quit) posts will-close, for example with the CGWindowList helper and a click on the project window afterwards.
+    location: >-
+      app/macos/Runner/WindowFrameStore.swift forget, admit
+    severity: medium (unverified)
+  - summary: >-
+      The restack when Zanshin loses focus orders every visible Zanshin window relative to another; with a window in full screen or on another Space this may move windows across Spaces.
+    evidence: |-
+      Follow-up review of 2026-12-10 (blind lens). `activationChanged` calls `order(.above, relativeTo:)` for each pair of visible windows from `NSApp.orderedWindows` whenever a level dropped, also with only the Push or Configurations window open. Unverified: settle by switching to another app with the project window in full screen and the Push window open, and with the Push window on another Space.
+    location: >-
+      app/macos/Runner/WindowFrameStore.swift activationChanged
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -169,6 +183,7 @@ Every one draws through `ZsSheet` (`ZsConfirmDialog.build` → `ZsSheet`), so th
 - `AppWindows`: `DialogWindowSpec.chrome`, `AppWindowRequest.over`, `create(over:)`, `confirmWindowSpec`, `stackWindows` (`WindowStacking`, real one `stackRememberedWindows` over `sendOrder()`), `LeaveGuardWindow`. `mayClose(kind: quit)` sorts only when guards of two or more windows ask: with one window there is nothing to order, and the runner round trip stays out of every other quit (without that rule, tests with no `order` handler hung on every quit).
 - Runner: `WindowLevelMode.modal`, `WindowChromeKind.alert`, `restore`'s optional `over` (found among the store's placements by address; mistyped → `bad-args`, unknown → ignored), `WindowFrameStore.level(for:active:)` shared by `floating` and `modal` (`followActive` replaces `floatWhileActive`), the modal windows in opening order with one local event monitor (`admit(_:)`: events without a window and events on the newest modal window or a window it owns pass; others are dropped, a dropped mouse down brings the newest modal window key and to the front), `order` (`NSApp.orderedWindows` as handles). `MainWindowChrome`: `alert` takes the secondary appearance and hides the three buttons on every pass that re-attaches the overlay.
 - Menu: Minimize, Zoom and Full Screen are grey for a confirmation window (`windowItemsEnabled`), as for Settings.
+- Follow-up review: the monitor also drops the trackpad's gestures (`WindowFrameStore.modalEvents`: magnify, rotate, smart magnify, swipe), and the `alert` chrome keeps a confirmation out of the Window menu (`isExcludedFromWindowsMenu`). `WindowFrameStore.monitorsEvents` tells a test whether the monitor is installed.
 - Confirmation bodies checked: leave sheet, ref delete, Configurations discard, Settings discard, Projects questions read only `ZsColors`, `ZsMetrics`, `ZsAppearance` and strings, which every window root provides; no body changed.
 - Design system: `ConfirmDialog.prompt.md` (the window, the in-place catalogue look, a click on another window), `readme.md` (dated line, and the *Windows* sentence that still called confirmations sheets on their window).
 
@@ -211,6 +226,63 @@ Every one draws through `ZsSheet` (`ZsConfirmDialog.build` → `ZsSheet`), so th
   - `[low]` `[reject]` (intent) The height fix depends on the first size differing — same as the blind height finding above.
   - `[false]` `[reject]` (intent) Requirement 1 met only in the plan — requirement 1 asks exactly that the plan records it.
   - `[false]` `[reject]` (intent) Additions the intent did not ask for (alert chrome, ⌘W, greyed Window menu, no scrim) — each follows from the Design Notes and requirements 2 and 4; no defect.
+
+### 2026-12-10 — Review pass (follow-up, with the witness audit)
+- verdicts: 53 findings — high 0, medium 6, low 25, false 8, maybe-false 14
+- findings:
+  - `[maybe-false]` `[defer]` (blind) Keys and menu commands reach another window once it becomes key (⌘`, Window menu) — carried: same as the deferred keyboard/menu entry.
+  - `[low]` `[patch]` (blind) Trackpad gestures (magnify, rotate, smart magnify, swipe) pass the modal monitor; Flutter turns them into zooms and pans of the shell or graph behind the confirmation — added to the monitor's events (`WindowFrameStore.modalEvents`); the event-types XCTest fails without them.
+  - `[low]` `[patch]` (blind) Confirmation windows are listed in the Window menu (`NSApp.windowsMenu` lists every window not excluded) — the `alert` chrome sets `isExcludedFromWindowsMenu`; the alert-chrome XCTest checks it and failed with it taken back ("not listed in the Window menu").
+  - `[maybe-false]` `[defer]` (blind) A confirmation window that goes without will-close stays the newest modal and the monitor drops every click — deferred, medium (unverified): settle by checking that destroyWindow, the owner closing and quit each post will-close.
+  - `[maybe-false]` `[reject]` (blind) The key window after a confirmation closes is left to AppKit — carried: same claim as the rejected focus-on-close row.
+  - `[maybe-false]` `[reject]` (blind) The native window does not carry a dialog subrole for VoiceOver — the Flutter route node (scopes and names the route, labelled) is the same as the in-place sheet's and is now tested; if the window's own announcement matters, low; settle with VoiceOver on a confirmation.
+  - `[low]` `[reject]` (blind) The height follower stays idle when the first frame's size equals the bound size — carried: same as the rejected equal-size rows.
+  - `[maybe-false]` `[reject]` (blind) Each confirmation builds a whole window root, so its first frame may follow the system's brightness rather than Zanshin's theme — at most one frame before the shell answers, with no size difference; if true, low; settle by opening a confirmation with Zanshin's theme set against the system's.
+  - `[maybe-false]` `[reject]` (blind) ⌘Q while a confirmation is already open has no test — the Settings and Configurations guards join their own open question and the leave sheet's `_windowOf` answers the window it already shows in; if true, low; settle with a quit test over an open discard question.
+  - `[maybe-false]` `[defer]` (blind) The restack on losing focus may move windows across Spaces or out of full screen — deferred, medium (unverified): settle by switching apps with the project window in full screen and the Push window on another Space.
+  - `[low]` `[patch]` (blind) The DS readme's *Windows* paragraph contradicts the confirmation window — carried: the earlier pass found the readme part false and patched the `WindowFrameStore` doc; not patched again.
+  - `[low]` `[reject]` (blind) The `mayClose` doc and the optional `window:` parameter (minimised windows, unnamed guards) — carried: same as the rejected minimised-window and unnamed-guard rows.
+  - `[medium]` `[patch]` (blind) `stackRememberedWindows` is untested — grouped with the verification-gap seam finding below; the seam is now pinned. The handle-to-key mapping itself needs a real `BaseWindowControllerMacOS` and stays to the app.
+  - `[maybe-false]` `[defer]` (edge) Another window becomes key and takes Return, Esc and typing — carried: same as the deferred keyboard/menu entry.
+  - `[false]` `[reject]` (edge) A newer confirmation may not become key, so Esc answers the older one — the engine shows a dialog window with `makeKeyAndOrderFront` (`FlutterWindowController.mm`), so the newest one takes the key.
+  - `[low]` `[patch]` (edge) Trackpad gestures pass the monitor — same as the blind row above; fixed with it.
+  - `[maybe-false]` `[reject]` (edge) A click between `restore` and the modal window's first frame is dropped — carried: same as the rejected early-modal row.
+  - `[low]` `[reject]` (edge) `catchError` also catches a throwing `register`, leaving a native window — `register` throws only on a programming error (a duplicate key, which the key loop prevents); the fix adds branches for a case nobody meets.
+  - `[low]` `[reject]` (edge) A late creation failure cancels a sheet's newer question — needs a failed native window creation (exceptional) plus a reopen before it fails; the fix adds a guard for a case nobody meets.
+  - `[false]` `[reject]` (edge) The deferred close by key may destroy a newer confirmation that reused the key — the key stays open (`isOpen`) until the timer's `windows.close(key)` runs, so no confirmation can take it meanwhile.
+  - `[maybe-false]` `[reject]` (edge) A body taller than 740 points overflows and clips the buttons — needs a very long jj error; the in-place sheet overflowed a smaller window the same way; if true, low.
+  - `[maybe-false]` `[reject]` (edge) A follower bound after the engine sized the window never becomes ready — settle by checking that every caller binds before the window's first frame; if true, low.
+  - `[maybe-false]` `[reject]` (edge) A size change before the first frame that is not the first frame's sizing becomes the follower's start — settle by looking for a resize (zoom, restore) before the first frame; if true, low.
+  - `[false]` `[reject]` (edge) Mouse ups pass, contrary to the task text — the earlier review pass changed the rule on purpose (its "mouse ups now pass the monitor" row) and the Implementation Notes record it.
+  - `[medium]` `[patch]` (verification-gap) The XCTests call `admit` directly, so nothing checks that the monitor is installed or which events it sees — XCTest `testWhileAConfirmationIsOpenTheModalMonitorIsInstalledForTheMouseScrollingAndGestures` added (installed with the confirmation, the mouse, scrolling and gesture types, removed after close); with the `installModalMonitor()` call taken back it failed "installed with the confirmation", with the gestures taken back the type check failed. Sending a real event through AppKit was tried: neither `postEvent` + `nextEvent` nor `NSApp.sendEvent` runs a local monitor in the test host.
+  - `[medium]` `[patch]` (verification-gap) Nothing checks the real stacking seam, so a broken default silently brings back the old quit order — `expect(AppWindows().stackWindows, same(stackRememberedWindows))` added to the seam test; with the default taken back it failed "Expected: same instance as …".
+  - `[low]` `[patch]` (verification-gap) A doc comment of `_HeldSwitch` sat on `_PhaseWindows` — moved.
+  - `[maybe-false]` `[defer]` (intent) The native behaviour is tested through hand-set levels, direct `admit` calls and fakes — carried: same as the deferred real-click row; the monitor's installation is now tested.
+  - `[false]` `[reject]` (intent) The restack lifts a Zanshin window above another app's window lying between two of Zanshin's — `order(.above, relativeTo: behind)` puts each window directly above the one behind it, so a foreign window in between ends above both; none rises.
+  - `[low]` `[reject]` (intent) That the newer of two confirmations lies in front is not asserted — the engine orders each new dialog front with `makeKeyAndOrderFront` and the dropped-click test asserts the newest comes back in front; a missing assertion, no defect.
+  - `[maybe-false]` `[reject]` (intent) Focus return and key handoff after close are untested in the windowed path — carried: same as the rejected focus-on-close row.
+  - `[low]` `[reject]` (intent) The height fix is tested with a fake `setSize` — the engine's first-frame sizing is not reachable in a widget test; the repeated app check showed the Push window at full height under the confirmation.
+  - `[false]` `[reject]` (intent) Bringing a window to the front on quit comes from older guard code — the intent asks to keep it and witness it; `quit_order_test.dart` asserts the Settings window activated before its question.
+  - `[false]` `[reject]` (intent) Pinning the other windows goes beyond the intent — carried: same as the rejected pinning row.
+  - `[false]` `[reject]` (intent) Project menu items stay enabled for a confirmation owned by Settings (reading A2) — the intent keeps "the menu bar greys what it greys today"; `openViews` counts the owner view.
+  - `[medium]` `[patch]` (witness) `testLosingFocusKeepsTheWindowsOrderAmongThemselves` could pass without the restack: with only the restack loop taken back it passed, because the store lowers its windows in dictionary order and the order is kept by chance — the test now runs eight rounds; with the loop taken back rounds 2, 4, 7 and 8 failed "the confirmation above Push above the project window".
+  - `[low]` `[patch]` (witness) `testTheAlertChromeHidesTheTitleBarButtons` was never seen failing — taken back: "no title-bar buttons" and "still none after a style change" failed.
+  - `[low]` `[patch]` (witness) The unknown-`over` half of `testABadOverIsRefusedAndAnUnknownOneFallsBackToTheProjectWindow` could not fail: the other window was never shown — confirmed (it passed with the handle dereferenced); the window is now shown on screen away from the project window, and with the handle dereferenced the test failed "over the project window" (470 ≠ 1504).
+  - `[low]` `[patch]` (witness) Witness 1's name in the plan matched no test — the entry now names the test.
+  - `[low]` `[reject]` (witness) The Dart-to-runner hop of `over` (`createRememberedWindow`, `RememberedDialogWindowController.create`) is untested — both need the engine's native window, which the widget tests do not have; the app check showed the leave sheet centred over the Push window.
+  - `[medium]` `[patch]` (witness) `stackRememberedWindows` is untested — grouped with the stacking-seam row above; fixed with it.
+  - `[low]` `[patch]` (witness) Dropping the rule that a quit sorts only with two or more named windows fails no test — test "a quit whose guards name one window keeps their order and does not ask the runner" added; with the rule taken back it failed "Expected ['no window', 'settings'] Actual ['settings', 'no window']".
+  - `[medium]` `[patch]` (witness) The monitor's installation and event mask are untested — grouped with the verification-gap monitor row; fixed with it.
+  - `[low]` `[reject]` (witness) `admit`'s owned-window, windowless and right/other mouse-down branches are untested — the first two carried from the rejected `admit` row; the right and other buttons share the left button's line, and the mask test covers that the monitor sees them.
+  - `[low]` `[reject]` (witness) `pinOthers` leaving child windows alone is untested — one condition; a child window moves with its parent, a regression shows at once in use.
+  - `[low]` `[patch]` (witness) The windowed panel's size and route semantics are untested — `zs_sheet_test.dart` "the panel has the sheet's size and is the dialog route VoiceOver reads" added; with the size box taken back it failed "Expected Size(320.0, 180.0) Actual Size(0.0, 0.0)", with the route flags taken back "missing flags: namesRoute,scopesRoute".
+  - `[low]` `[reject]` (witness) A second exit of one windowed sheet (`_reported` reset) is untested — a sheet that closes, opens again and closes again within one `ZsSheet`; no confirmation does that.
+  - `[low]` `[reject]` (witness) A scope swapped under a running sheet is untested — no window root swaps its scope.
+  - `[low]` `[reject]` (witness) `_windowOf`'s open-answer branch is untested — a quit while the leave sheet already asks; it sorts by the window the sheet already shows in; rare.
+  - `[low]` `[reject]` (witness) Clearing the close handler on close and on a failed create is untested — a stale handler only runs `onCloseRequested` of a closed sheet, which `cancel` ignores while closing.
+  - `[low]` `[reject]` (witness) Key reuse and close request are tested by `sheet_windows_test.dart` but not listed as witnesses — the test can fail on both (audit: sound); only the record lacks them.
+  - `[false]` `[reject]` (witness) Closing at once when no frame runs could become "always `Timer.run`" unnoticed — both close the window; no bad outcome.
+  - `[low]` `[patch]` (witness) Three RunnerTests were never recorded red: two confirmations, centring over the owner, `order` — taken back in this pass: with `admit` taking the oldest modal, "the older one takes no click" failed; with `over` ignored, "over Settings, not over the project window" (1504 ≠ 320); with `order` answering nothing, "XCTUnwrap failed".
 
 ## Design Notes
 
@@ -262,7 +334,7 @@ Checks run, with their outcome:
 
 Witnesses, each seen failing with its change taken back:
 
-- `sheet_windows_test.dart` "switching projects during a push shows the leave sheet in a confirmation window" (witness 1): with the root's scope taken back, the request key was `push` instead of `confirm-1`.
+- `sheet_windows_test.dart` "a switch during a held push, with the Push window open, asks in a modal window of its own over the project window, and nothing of it shows in the project window" (witness 1): with the root's scope taken back, the request key was `push` instead of `confirm-1`.
 - RunnerTests, mouse down on another window while a modal window is open (witness 2): with the drop taken back, `XCTAssertNil` (the event was dropped), `madeKey` 0 ≠ 1 and "and in front" failed.
 - `app/test/app/quit_order_test.dart` (witness 3): with the sort taken back, "Expected (true, main) Actual (false, main)": Settings asked first.
 - `app_windows_test.dart` quit order front first: with the sort taken back, the asked order was `[settings, no window, configurations, not open, leave quit]` instead of `[settings, leave quit, …]`; the refusal test asked `[settings, leave]` instead of `[leave]`.
@@ -340,6 +412,26 @@ Final verification after the review patches and the close fix (orchestrator, 202
 - `cargo make --allow-private test-runner`: 32 XCTests passed.
 - Not run, by the gate rule: `cargo make test` / `test-full` / `coverage`.
 
+**Follow-up review pass (2026-12-10), witness audit and patches.** Witnesses added or repaired in this pass, each seen failing with its change taken back (the take-backs were made in one or two runs and the files restored from a copy afterwards):
+
+- RunnerTests `testLosingFocusKeepsTheWindowsOrderAmongThemselves`: with only the restack loop taken back, the one-round test passed (the order was kept by chance). Now eight rounds; with the loop taken back, rounds 2, 4, 7 and 8 failed "the confirmation above Push above the project window".
+- RunnerTests `testTheAlertChromeHidesTheTitleBarButtons`: with the hide taken back, "no title-bar buttons" and "still none after a style change" failed; with the Window-menu exclusion taken back, "not listed in the Window menu" failed.
+- RunnerTests `testABadOverIsRefusedAndAnUnknownOneFallsBackToTheProjectWindow`: with the handle dereferenced instead of looked up, it passed while the other window was hidden; now shown on screen, it failed "over the project window" (470 ≠ 1504).
+- RunnerTests `testWhileAConfirmationIsOpenTheModalMonitorIsInstalledForTheMouseScrollingAndGestures` (new): with the `installModalMonitor()` call taken back, "installed with the confirmation" failed; with the gestures taken out of `modalEvents`, the type check failed (four missing types). A test through AppKit's event path was tried first: `postEvent` + `nextEvent` and `NSApp.sendEvent` both left the event to the window, so the test host does not run local monitors that way.
+- RunnerTests `testOfTwoConfirmationsOnlyTheNewerTakesClicks` (`admit` on the oldest modal: "the older one takes no click"), `testAConfirmationOpensCentredOverTheWindowItBelongsTo` (`over` ignored: 1504 ≠ 320) and `testOrderAnswersTheWindowHandlesFrontFirst` (`order` answering nothing: "XCTUnwrap failed"): recorded red for the first time.
+- `app_windows_test.dart` "a quit whose guards name one window keeps their order and does not ask the runner" (new): with the two-window rule taken back, "Expected ['no window', 'settings'] Actual ['settings', 'no window']".
+- `app_windows_test.dart` seam test, `stackWindows` line (new): with another default, "Expected: same instance as …".
+- `zs_sheet_test.dart` "the panel has the sheet's size and is the dialog route VoiceOver reads" (new): with the size box taken back, "Expected Size(320.0, 180.0) Actual Size(0.0, 0.0)"; with the route flags taken back, "missing flags: namesRoute,scopesRoute".
+
+Checks of this pass:
+
+- `cargo make --allow-private test-runner`: 33 XCTests passed (after restoring every take-back).
+- `cargo make test-app test/features/window test/app test/features/sync test/features/settings test/features/projects test/features/bookmarks test/features/graph test/features/home test/widgetbook test/l10n test/architecture`: +3840, all passed.
+- `flutter test` in `packages/zanshin_ui`: +647, all passed (before the `isSemantics` change; `zs_sheet_test.dart` +35 after it).
+- `cargo make --allow-private test-dart-analyze`: 0 findings. `cargo make --allow-private test-ui-analyze`: first 1 finding (`containsSemantics` deprecated), 0 after switching to `isSemantics`.
+- `dart format --set-exit-if-changed lib test widgetbook` in `app/`: 0 of 434 changed; `dart format --set-exit-if-changed lib test` in `packages/zanshin_ui`: 0 of 148 changed.
+- Not run, by the gate rule: `cargo make test` / `test-full` / `coverage`.
+
 ## Auto Run Result
 
 Status: built
@@ -359,14 +451,24 @@ Status: built
 - `app/lib/main.inject.dart`, `app/test/helpers/test_component.inject.dart`: regenerated.
 - Tests: `RunnerTests.swift`, `sheet_windows_test.dart` (new), `quit_order_test.dart` (new), `app_windows_test.dart`, `remembered_window_args_test.dart`, `app_menu_model_test.dart`, `push_window_test.dart`, `settings_rig.dart`, `zs_sheet_test.dart`.
 - Design system (repo only): `ConfirmDialog.prompt.md`, `readme.md`.
+- Follow-up pass: `WindowFrameStore.swift` (gesture events, `monitorsEvents`), `MainWindowChrome.swift` (Window-menu exclusion), `RunnerTests.swift`, `app_windows_test.dart`, `sheet_windows_test.dart`, `zs_sheet_test.dart`.
 
 **Review findings.** 32 findings from four lenses (high 0, medium 2, low 19, false 3, maybe-false 8). Patched (8 entries): leave-guard docs; pinning of a window opened while a confirmation is open; mouse ups pass the monitor; the `WindowFrameStore` dialog doc names `alert`; a failed confirmation-window create cancels the sheet; quit-order tests for the Configurations guard (medium) and a Projects clone (medium); an XCTest for the alert chrome's hidden buttons. Deferred: keyboard, Window menu and Mission Control may still make another window key (medium, unverified); inherited widgets of the owner window per confirmation (medium, unverified); the project window behind other apps after reactivation (medium, unverified). Rejected, with reasons in the Review Triage Log: the decided quit order (Stop then Cancel), the height follower's equal-size case, admit's child-window test, minimised windows in the order, unnamed guards, unused `confirm-N` frames, a stale native title, an early modal entry before the first frame, the Projects-close-plus-push quit window, focus on close, per-confirmation window tests, and three non-defects (pinning beyond the finding, requirement 1 in the plan, additions from the Design Notes).
 
-**Follow-up review recommended: true.** Two medium entries were patched (patched counts: high 0, medium 2, low 6). The named risk: the changes made after the review lenses ran were not reviewed by them. These are the close timing in `sheet_windows.dart` (`Timer.run` after a frame), mouse ups passing `admit`, and pinning on `restore`. Tests and one app run cover them.
+**Follow-up review pass (2026-12-10).** Five lenses: the four review lenses and a witness audit of the plan's Witnesses against the tests they name. 53 findings (high 0, medium 6, low 25, false 8, maybe-false 14), all in the Review Triage Log. Patched entries: high 0, medium 3, low 9.
+- Medium: the restack witness could pass by chance (now eight rounds, seen failing); the modal monitor's installation and event types had no test (XCTest added); the real stacking seam had no test (seam pinned).
+- Low: the monitor now drops trackpad gestures; confirmations stay out of the Window menu; the unknown-`over` test can now fail; the alert-chrome test and three other RunnerTests are now recorded red; a test for the one-window quit rule; a test for the windowed panel's size and route semantics; witness 1's name in the plan; a misplaced doc comment.
+- Deferred, medium (unverified): a confirmation window gone without will-close would block every click; the restack across Spaces and full screen.
+- Rejected, with reasons in the log: the rest, including six carried rows.
+
+**Follow-up review recommended: false.** This follow-up pass patched no high finding (patched counts: high 0, medium 3, low 9).
+
+**Earlier pass.** Two medium entries were patched (high 0, medium 2, low 6). The named risk then was that the changes made after the review lenses ran had not been reviewed. These were the close timing in `sheet_windows.dart`, mouse ups passing `admit`, and pinning on `restore`. This follow-up pass reviewed them.
 
 **Verification.** See Verification above: the targeted checks are green (app +3839, zanshin_ui +646, analyze 0 findings in both, format unchanged, 32 XCTests). Witnesses are listed. App checks were run with Marionette, window captures and the CGWindowList order: the leave sheet in its own window at level 8 above Push at level 3, centred, without title-bar buttons; one window through waiting; the order kept after another app became active; Push at full height. The short Push window did not reproduce on the current build. Its cause (the height follower waited for the key) is fixed with a witness. No Marionette call resized a view in the first run.
 
 **Residual risks.**
 - App check task open. Real-input clicks and drags were refused or interrupted in computer use and not worked around. There is no full-screen screenshot. ⌘Q during a clone was not checked for lack of a slow clone source (`deferred:`).
 - Ralph's decision is needed on the Push window's first-key re-centring jump (`deferred:`, recommended: stop centring a window that is already shown).
-- The three deferred medium (unverified) items above.
+- The three deferred medium (unverified) items above, and the two of the follow-up pass (a confirmation window gone without will-close; the restack across Spaces and full screen).
+- The modal monitor is tested by its installation, its event types and its rule (`admit`); the test host does not run a local event monitor on a posted or sent event, so no test drives a real event through it.

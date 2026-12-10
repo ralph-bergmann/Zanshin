@@ -143,6 +143,8 @@ final class WindowFrameStore {
     private var modalOrder: [ObjectIdentifier] = []
     /// The local event monitor, installed while a modal window is open.
     private var modalMonitor: Any?
+    /// Whether the modal monitor is installed.
+    var monitorsEvents: Bool { modalMonitor != nil }
     /// The windows whose level follows Zanshin's activation, with their level mode and key.
     private var levelled: [ObjectIdentifier: (window: NSWindow, mode: WindowLevelMode, key: String)] = [:]
     /// The windows made immovable while a modal window is open.
@@ -505,20 +507,22 @@ final class WindowFrameStore {
         }
     }
 
+    /// The events the modal monitor sees: the mouse, scrolling and the trackpad's gestures, which Flutter turns into
+    /// zooms and pans as it does scrolling.
+    static let modalEvents: NSEvent.EventTypeMask = [
+        .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
+        .otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel, .magnify, .rotate, .smartMagnify, .swipe,
+    ]
+
     private func installModalMonitor() {
         guard modalMonitor == nil else { return }
-        modalMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [
-                .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
-                .otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel,
-            ]
-        ) { [weak self] event in
+        modalMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.modalEvents) { [weak self] event in
             self?.admit(event) ?? event
         }
     }
 
     /// The modal monitor's rule: `event`, or nil to drop it. While a modal
-    /// window is open, the mouse and scroll events of the app's other windows
+    /// window is open, the mouse, scroll and gesture events of the app's other windows
     /// are dropped, and a dropped mouse down brings the newest modal window back
     /// key and to the front. Events on the newest modal window (or a window it
     /// owns), events without a window (the menu bar) and mouse ups pass: a press

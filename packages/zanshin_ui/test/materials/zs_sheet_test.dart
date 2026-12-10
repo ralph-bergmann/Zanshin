@@ -614,6 +614,28 @@ void main() {
       expect(drags(tester.getCenter(find.byKey(const ValueKey<String>('button')))), isFalse);
     });
 
+    testWidgets("the panel has the sheet's size and is the dialog route VoiceOver reads", (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final windows = _Windows();
+      await tester.pumpWidget(
+        _windowedHost(
+          ZsSheet(semanticLabel: 'Discard changes?', width: 320, height: 180, onCancel: () {}, child: const SizedBox()),
+          windows,
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester.getSize(find.descendant(of: _windowArea, matching: find.byType(ZsSurface))),
+        const Size(320, 180),
+        reason: "the window takes its size from the panel's",
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Discard changes?')),
+        isSemantics(label: 'Discard changes?', scopesRoute: true, namesRoute: true),
+      );
+      semantics.dispose();
+    });
+
     testWidgets('the panel is the surface without border, shadow or radius', (tester) async {
       final windows = _Windows();
       await tester.pumpWidget(

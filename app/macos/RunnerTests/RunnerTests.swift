@@ -782,6 +782,32 @@ class RunnerTests: XCTestCase {
     withExtendedLifetime(store) { project.close() }
   }
 
+  // The test host never runs a local event monitor on a posted or sent event, so the monitor's presence and its
+  // event types are what a test can check; `admit` is its rule.
+  func testWhileAConfirmationIsOpenTheModalMonitorIsInstalledForTheMouseScrollingAndGestures() throws {
+    let projectKey = "xctest-confirm-monitor-project"
+    let key = "xctest-confirm-monitor-1"
+    defer { [projectKey, key].forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: projectKey)
+    XCTAssertFalse(store.monitorsEvents, "no confirmation, no monitor")
+    let confirm = modalWindow(messenger, key: key, over: project)
+
+    XCTAssertTrue(store.monitorsEvents, "installed with the confirmation")
+    let types: [NSEvent.EventTypeMask] = [
+      .leftMouseDown, .leftMouseDragged, .rightMouseDown, .rightMouseDragged, .otherMouseDown, .otherMouseDragged,
+      .scrollWheel, .magnify, .rotate, .smartMagnify, .swipe,
+    ]
+    XCTAssertEqual(
+      types.filter { !WindowFrameStore.modalEvents.contains($0) }, [],
+      "the mouse, scrolling and the trackpad's gestures, which zoom and pan Flutter's views")
+
+    confirm.close()
+    XCTAssertFalse(store.monitorsEvents, "removed once the confirmation closed")
+    withExtendedLifetime(store) { project.close() }
+  }
+
   func testWhileAConfirmationIsOpenTheOtherWindowsCannotBeMoved() throws {
     let projectKey = "xctest-confirm-move-project"
     let keys = ["xctest-confirm-move-1", "xctest-confirm-move-2", "xctest-confirm-move-later"]
@@ -819,31 +845,36 @@ class RunnerTests: XCTestCase {
   func testLosingFocusKeepsTheWindowsOrderAmongThemselves() throws {
     let keys = ["xctest-resign-project", "xctest-resign-push", "xctest-resign-confirm"]
     defer { keys.forEach(frames.removeObject(forKey:)) }
-    let messenger = FakeMessenger()
-    let store = WindowFrameStore(messenger: messenger)
-    let project = try visibleProjectWindow(messenger, key: keys[0])
-    let push = plainWindow()
-    XCTAssertNil(restore(messenger, push, key: keys[1], chrome: "secondary", frame: "position", level: "floating"))
-    push.orderFront(nil)
-    let confirm = modalWindow(messenger, key: keys[2], over: project)
-    // The levels while Zanshin is active; the test host never is.
-    push.level = .floating
-    confirm.level = .modalPanel
-    let ours = { NSApp.orderedWindows.filter { [project, push, confirm].contains($0) } }
-    XCTAssertEqual(ours(), [confirm, push, project])
+    // A lowered window lands on top of the normal-level windows, and the store lowers its windows in no fixed order:
+    // several rounds, so a store that only lowers them puts Push above the confirmation in at least one.
+    for round in 1...8 {
+      let messenger = FakeMessenger()
+      let store = WindowFrameStore(messenger: messenger)
+      let project = try visibleProjectWindow(messenger, key: keys[0])
+      let push = plainWindow()
+      XCTAssertNil(restore(messenger, push, key: keys[1], chrome: "secondary", frame: "position", level: "floating"))
+      push.orderFront(nil)
+      let confirm = modalWindow(messenger, key: keys[2], over: project)
+      // The levels while Zanshin is active; the test host never is.
+      push.level = .floating
+      confirm.level = .modalPanel
+      let ours = { NSApp.orderedWindows.filter { [project, push, confirm].contains($0) } }
+      XCTAssertEqual(ours(), [confirm, push, project], "round \(round)")
 
-    NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+      NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
 
-    XCTAssertEqual([project, push, confirm].map(\.level), [.normal, .normal, .normal])
-    XCTAssertEqual(ours(), [confirm, push, project], "the confirmation above Push above the project window")
+      XCTAssertEqual([project, push, confirm].map(\.level), [.normal, .normal, .normal], "round \(round)")
+      XCTAssertEqual(
+        ours(), [confirm, push, project], "round \(round): the confirmation above Push above the project window")
 
-    store.activationChanged(active: true)
-    XCTAssertEqual([project, push, confirm].map(\.level), [.normal, .floating, .modalPanel])
-    XCTAssertEqual(ours(), [confirm, push, project], "active again, the levels keep the same order")
-    withExtendedLifetime(store) {
-      confirm.close()
-      push.close()
-      project.close()
+      store.activationChanged(active: true)
+      XCTAssertEqual([project, push, confirm].map(\.level), [.normal, .floating, .modalPanel], "round \(round)")
+      XCTAssertEqual(ours(), [confirm, push, project], "round \(round): active again, the levels keep the same order")
+      withExtendedLifetime(store) {
+        confirm.close()
+        push.close()
+        project.close()
+      }
     }
   }
 
@@ -860,6 +891,7 @@ class RunnerTests: XCTestCase {
     settle(window)
     XCTAssertFalse(buttons(window).isEmpty)
     XCTAssertTrue(buttons(window).allSatisfy(\.isHidden), "no title-bar buttons")
+    XCTAssertTrue(window.isExcludedFromWindowsMenu, "not listed in the Window menu")
 
     window.styleMask.insert(.resizable)
     settle(window)
@@ -926,7 +958,10 @@ class RunnerTests: XCTestCase {
         as? FlutterError)?.code, "bad-args")
     // A window the store does not hold (one closed meanwhile) is never dereferenced.
     let other = plainWindow()
-    other.setFrameOrigin(NSPoint(x: -100000, y: -100000))
+    // Shown away from the project window, so a dialog centred over it would not be centred over the project window.
+    let visible = try primaryScreen().visibleFrame
+    other.setFrameOrigin(NSPoint(x: visible.minX + 20, y: visible.minY + 20))
+    other.orderFront(nil)
     XCTAssertNil(
       restore(
         messenger, confirm, key: keys[1], chrome: "alert", frame: "position", level: "modal", over: handle(of: other)))

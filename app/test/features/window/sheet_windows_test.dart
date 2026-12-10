@@ -208,7 +208,6 @@ Future<void> _pumpFrames(WidgetTester tester) async {
   }
 }
 
-/// What [_switchDuringHeldPush] leaves for the test: `leave` gives the answer once there is one.
 /// Windows over a fake factory that record the scheduler phase of each close.
 class _PhaseWindows extends AppWindows {
   _PhaseWindows() : super(createController: FakeWindowFactory().call, exitProcess: () async {});
@@ -222,6 +221,7 @@ class _PhaseWindows extends AppWindows {
   }
 }
 
+/// What [_switchDuringHeldPush] leaves for the test: `leave` gives the answer once there is one.
 typedef _HeldSwitch = ({FakeWindowFactory factory, AppWindows windows, FakeRemoteSync sync, ValueGetter<bool?> leave});
 
 /// Opens the project window with the leave sheet and the Push window, holds a push, and asks to switch projects.
