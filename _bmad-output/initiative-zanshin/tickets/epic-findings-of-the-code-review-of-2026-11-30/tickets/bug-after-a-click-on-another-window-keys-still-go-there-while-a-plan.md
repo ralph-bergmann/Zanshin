@@ -26,6 +26,8 @@ deferred:
     location: >-
       app/macos/Runner/WindowFrameStore.swift keyChanged, admit
     severity: medium (unverified)
+    resolved: >-
+      2026-12-10 — checked by Ralph in the app: after a click on the project window, Esc closes the confirmation; ⌘´ / ⇧⌘´ leave the window order unchanged.
 ---
 
 <intent-contract>
