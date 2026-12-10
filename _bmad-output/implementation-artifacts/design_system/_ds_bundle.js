@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"7a0975b1eb2b","components/actions/SplitButton.jsx":"b8de3bc9c390","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"12489ebc99a0","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"ee9489e8a4df","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"c389ddae92da","components/controls/ConfirmDialog.jsx":"bb339a76dc0f","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"b4ee6e478fd0","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"5acdc779a7e0","components/graph/ChangeId.jsx":"33d9f359227b","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"54a06bd4f2a0","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"80ebe0f7ca84","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"3a17920adefb","components/overlays/PeekCard.jsx":"26f2d1511591","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"f98ce541cc93","components/search/GraphSearch.jsx":"d58ce1ecb94c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"23f6212e9c92","components/settings/ImmutablePage.jsx":"ce85bc119a6e","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"85a8b934a2d2","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"24045d3c2286","ui_kits/desktop/chrome.jsx":"d7eb72f8aa42","ui_kits/desktop/data.js":"fe7f8a739340","ui_kits/desktop/dialogs.jsx":"578d3874421b","ui_kits/desktop/graph.jsx":"71ca2d19ff34","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"026baa7838fe","ui_kits/desktop/layout.js":"cb0482023945","ui_kits/desktop/search.jsx":"9b571dd11bc0"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
+/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"7a0975b1eb2b","components/actions/SplitButton.jsx":"b8de3bc9c390","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"12489ebc99a0","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"ee9489e8a4df","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"c389ddae92da","components/controls/ConfirmDialog.jsx":"bb339a76dc0f","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"b4ee6e478fd0","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"5acdc779a7e0","components/graph/ChangeId.jsx":"33d9f359227b","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"54a06bd4f2a0","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"80ebe0f7ca84","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"3a17920adefb","components/overlays/PeekCard.jsx":"26f2d1511591","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"f98ce541cc93","components/search/GraphSearch.jsx":"d58ce1ecb94c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"23f6212e9c92","components/settings/ImmutablePage.jsx":"ce85bc119a6e","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"85a8b934a2d2","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"689f2b243a5b","ui_kits/desktop/chrome.jsx":"d7eb72f8aa42","ui_kits/desktop/data.js":"fe7f8a739340","ui_kits/desktop/dialogs.jsx":"578d3874421b","ui_kits/desktop/graph.jsx":"71ca2d19ff34","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"026baa7838fe","ui_kits/desktop/layout.js":"cb0482023945","ui_kits/desktop/search.jsx":"9b571dd11bc0"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
 
 (() => {
 
@@ -1424,6 +1424,7 @@ function zsDiffRow(l, i) {
 function zsDiffDigits(ls) {
   return Math.max(1, ...ls.map(l => String(Math.max(l.l || 0, l.r || 0)).length));
 }
+
 // The diff options menu (2026-11-14, Story 10.33): whitespace (an app setting) and context lines (jj's diff.color-words.context, user config).
 const ZS_WS = [["show", "Show all whitespace", "jj diff"], ["amount", "Ignore changes in amount", "jj diff -b"], ["all", "Ignore all whitespace", "jj diff -w"]];
 function zsDiffOptionItems({
@@ -1451,6 +1452,7 @@ function zsDiffOptionItems({
     note: "Every diff follows these. Context lines is jj's diff.color-words.context in your user config, as in Settings › General › Diffs. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn't see."
   }];
 }
+
 // The bar's path, name first (Story 10.39): the name (500) then the folder dimmed, cut like a FileRow's. With copyPath a flat button that
 // copies it and shows "Copied" in --add for 1.3 s; without, plain text.
 function ZsDiffPath({
@@ -1520,7 +1522,7 @@ function DiffView({
       context = 3
     } = options;
     const ws = (ZS_WS.find(([id]) => id === whitespace) || ZS_WS[0])[1];
-    const label = "Diff options \u2014 " + ws + ", " + (context == null ? "context lines unreadable" : context + (context === 1 ? " context line" : " context lines"));
+    const label = "Diff options — " + ws + ", " + (context == null ? "context lines unreadable" : context + (context === 1 ? " context line" : " context lines"));
     return /*#__PURE__*/React.createElement(__ds_scope.MenuButton, {
       iconOnly: true,
       icon: "view-options",
@@ -1550,7 +1552,10 @@ function DiffView({
     size: "sm"
   }), /*#__PURE__*/React.createElement("span", null, "Viewed \u2014 diff folded away. Click to show it again.")) : onlyWhitespace ? /*#__PURE__*/React.createElement("div", {
     className: "zs-diff-note"
-  }, "Only whitespace changed in this file.") : children ? /*#__PURE__*/React.createElement("div", {
+  }, "Only whitespace changed in this file.") : children ?
+  /*#__PURE__*/
+  // the hunks scroll sideways as one unit, every line as wide as the widest (Story 10.38)
+  React.createElement("div", {
     className: "zs-diff-hunks",
     style: {
       maxHeight
@@ -5051,8 +5056,8 @@ Object.assign(__ds_scope, { SettingsGroup });
 // components/settings/SettingsPage.jsx
 try { (() => {
 // SettingsPage — a page inside a Settings tab, reached from a navigation row (SettingsRow onOpen). The back button names the tab it
-// returns to ("‹ MyApp"), then the title (17/600) and one sentence on what the page decides, then its groups. The window title becomes
-// the page's name; the tabs, the scope line and the footer stay. Changes apply at once, as everywhere in Settings. ⌘[ goes back.
+// returns to ("‹ MyApp"), then the title (17/600) and one sentence on what the page decides, then its groups. The window title stays
+// the tab's ("MyApp Settings"); the tabs, the scope line and the footer stay. Changes apply at once, as everywhere in Settings. ⌘[ goes back.
 function SettingsPage({
   back,
   onBack,
@@ -7769,6 +7774,46 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const m = name.match(/[A-Z][A-Z0-9]+-\d+/);
     return m ? m[0] : name.split("/").pop();
   };
+
+  // Settings › General (sync #21). Density: [card compact, card detailed, gap x, gap y] — components/density.css.
+  // Zoom: the steps of Zoom In ⌘+ · Zoom Out ⌘− · Actual Size ⌘0.
+  const ZK_DENSITY = {
+    compact: [40, 62, 56, 48],
+    balanced: [44, 68, 62, 54],
+    comfy: [48, 74, 68, 60]
+  };
+  const ZK_ZOOM_STEPS = [90, 100, 110, 125, 150];
+  window.ZK_ZOOM_STEPS = ZK_ZOOM_STEPS;
+  // The kit zooms the page with CSS zoom; the browser then reports rects and pointer positions in zoomed pixels while CSS
+  // keeps unzoomed ones, so these divide them back — kit plumbing only (the app scales its views' pixel ratio instead).
+  (() => {
+    if (window.__zsZoomPatched) return;
+    window.__zsZoomPatched = true; // the kit page runs this file twice: in _ds_bundle.js, then from source
+    const k = () => window.__zsZoom || 1;
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      const r = rect.call(this),
+        z = k();
+      return z === 1 ? r : new DOMRect(r.x / z, r.y / z, r.width / z, r.height / z);
+    };
+    for (const p of ["clientX", "clientY", "pageX", "pageY", "x", "y"]) {
+      const d = Object.getOwnPropertyDescriptor(MouseEvent.prototype, p);
+      Object.defineProperty(MouseEvent.prototype, p, {
+        configurable: true,
+        get() {
+          return d.get.call(this) / k();
+        }
+      });
+    }
+    const at = Document.prototype.elementFromPoint,
+      all = Document.prototype.elementsFromPoint;
+    Document.prototype.elementFromPoint = function (x, y) {
+      return at.call(this, x * k(), y * k());
+    };
+    Document.prototype.elementsFromPoint = function (x, y) {
+      return all.call(this, x * k(), y * k());
+    };
+  })();
   function zkNewId(taken) {
     const a = "kmnopqrstuvwxyz";
     let s;
@@ -8031,6 +8076,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       key: i
     }, s.mono)));
   }
+
   // one toast with its own time: it goes after --dur-toast-hold (the kit's toasts have one line); the pointer or focus on it pauses the time
   function ZKToast({
     onGone,
@@ -8280,8 +8326,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, [repo.changes, imm, trunk]);
 
     // ---- derived graph ----
+    // Settings › Density (sync #21): card heights and the gaps between cards — the sets of components/density.css
+    const [hC, hD, gx, gy] = ZK_DENSITY[prefs.density] || ZK_DENSITY.compact;
+    Object.assign(window.ZK_G, {
+      gapX: gx,
+      gapY: gy
+    });
     const W = opts.cardW,
-      H = opts.detailed ? 62 : 40;
+      H = opts.detailed ? hD : hC;
     const visibleChanges = React.useMemo(() => {
       if (revset === "default" || revset === "all") return repo.changes;
       const keep = window.zkRevsetMatch(revset, configs, D.me);
@@ -8305,12 +8357,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           ...c,
           parents: direct,
           gapParents: hidden,
+          realParents: P(c).length,
           endBelow: c.endBelow || !direct.length && !hidden.length && P(c).length > 0
         };
       });
     }, [repo.changes, revset, configs]);
     const nodes = React.useMemo(() => window.zkFold(visibleChanges, repo.wc, opts.stacks, expanded), [visibleChanges, repo.wc, opts.stacks, expanded]);
-    const L = React.useMemo(() => window.zkLayout(nodes, W, H, opts.layout), [nodes, W, H, opts.layout]);
+    const L = React.useMemo(() => window.zkLayout(nodes, W, H, opts.layout), [nodes, W, H, opts.layout, gx, gy]);
     const byId = id => repo.changes.find(c => c.id === id);
     const selected = sel ? byId(sel) : null;
     const project = window.zkFlatten(tree, 0, true).map(x => x.node).find(n => n.id === activeId) || {
@@ -8344,6 +8397,26 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     React.useEffect(() => {
       document.documentElement.dataset.density = prefs.density;
     }, [prefs.density]);
+    // Zoom (sync #21): every window scales; the kit scales the page (see ZK_ZOOM_STEPS)
+    React.useEffect(() => {
+      const z = (prefs.zoom || 100) / 100;
+      window.__zsZoom = z;
+      document.documentElement.style.zoom = z === 1 ? "" : String(z);
+    }, [prefs.zoom]);
+    React.useEffect(() => {
+      const k = e => {
+        if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+        const d = e.key === "=" || e.key === "+" ? 1 : e.key === "-" ? -1 : e.key === "0" ? 0 : null;
+        if (d == null) return;
+        e.preventDefault();
+        setPrefs(p => ({
+          ...p,
+          zoom: d === 0 ? 100 : ZK_ZOOM_STEPS[Math.max(0, Math.min(ZK_ZOOM_STEPS.length - 1, ZK_ZOOM_STEPS.indexOf(p.zoom || 100) + d))]
+        }));
+      };
+      window.addEventListener("keydown", k);
+      return () => window.removeEventListener("keydown", k);
+    }, []);
     React.useEffect(() => {
       const root = document.documentElement;
       if (prefs.accent === "macos" && SYS_ACCENT !== "multicolor") root.dataset.accent = SYS_ACCENT;else delete root.dataset.accent;
@@ -9686,6 +9759,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 
 // ui_kits/desktop/chrome.jsx
 try { (() => {
+function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
 // Chrome — everything that floats over the graph: the top bar (Place · View · Action) — the View capsule reads
 // [search field] · gap legend · count · View options (search.jsx) — the project menu, the rail with its hover callouts and pinned panels, the bell bottom left.
 (() => {
@@ -10041,6 +10115,7 @@ try { (() => {
       onClick: onNew
     }, "New change"))));
   }
+
   // the refs of a view (Story 10.44): bookmarks with their state (a "remote" one is the untracked origin copy), or tags (no state mark).
   // A bookmark row also carries the change of a tag with the same name: jj reads the bare name as the tag, so the row warns.
   const zkRefs = (changes, kind) => kind === "tags" ? changes.flatMap(c => (c.tags || []).map(name => ({
@@ -10188,7 +10263,7 @@ try { (() => {
         size: "sm",
         icon: "abandon",
         iconSize: "md",
-        label: "Delete…",
+        label: "Delete\u2026",
         title: "Delete… — jj " + ref + " delete " + r.name,
         onClick: stop
       })];
@@ -10261,7 +10336,7 @@ try { (() => {
       className: "zk-rt-acts"
     }, buttons(r)))), !rows.length && /*#__PURE__*/React.createElement("div", {
       className: "zk-co-more"
-    }, "No ", ref, " matches “", q, "”.")));
+    }, "No ", ref, " matches \u201C", q, "\u201D.")));
   }
   function ZKRailContent({
     id,
@@ -10349,7 +10424,7 @@ try { (() => {
       setCo(null);
       setPinned(pinned === id ? null : id);
     };
-    const button = (it, rest) => /*#__PURE__*/React.createElement(IconButton, Object.assign({
+    const button = (it, rest) => /*#__PURE__*/React.createElement(IconButton, _extends({
       key: it.id,
       size: "lg",
       icon: it.icon,
@@ -11193,7 +11268,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     SettingsGroup,
     SettingsRow,
     HatchSwatch,
-    ImmutablePage
+    ImmutablePage,
+    RemotesGroup,
+    ConfigFilePage,
+    ConfirmDialog,
+    Link
   } = window.ZanshinDesignSystem_a33847;
   const Swatch = HatchSwatch || (() => null);
   function zkFlatten(nodes, depth = 0, all = false, out = [], parent = null) {
@@ -11686,7 +11765,71 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   }
 
   // page "immutable": Settings › Project › Immutable commits (ImmutablePage) — a page inside the Project tab, reached from History's navigation row
-  // or the card menu of an immutable change; the window's title becomes the page's name, ‹ MyApp returns to the tab.
+  // or the card menu of an immutable change; the window's title stays the tab's, ‹ MyApp returns to the tab.
+  // page "config" (sync #20): either tab's config file (ConfigFilePage), reached from the scope line's Edit…; the Remotes group is RemotesGroup.
+  const ZK_REMOTES = [{
+    name: "origin",
+    url: "git@github.com:ralph/myapp.git"
+  }, {
+    name: "upstream",
+    url: "https://github.com/acme-platform/myapp.git",
+    pushUrl: "git@github.com:ralph/myapp.git"
+  }];
+  const ZK_FILES = {
+    user: '[user]\nname = "Ralph Stein"\nemail = "ralph@dasralph.de"\n\n[ui]\ndefault-command = "log"\ndiff-editor = ":builtin"\n\n[revsets]\ngit-sign-on-push = "~signed() & mine()"\n',
+    repo: '[revset-aliases]\n"trunk()" = "main@origin"\n\n[git]\nfetch = ["origin", "upstream"]\npush = "origin"\n'
+  };
+  // what jj answers — jj-lib's messages, verbatim (a mock; the app runs the verbs)
+  function zkRunRemote(list, setList, op) {
+    const has = n => list.some(r => r.name === n),
+      name = op.verb === "rename" ? op.newName : op.name;
+    if ((op.verb === "add" || op.verb === "rename") && name === "git") return {
+      refusal: {
+        message: "Git remote named 'git' is reserved for local Git repository",
+        help: "jj uses the name git for the repository on disk. Pick another name."
+      }
+    };
+    if ((op.verb === "add" || op.verb === "rename") && has(name)) return {
+      refusal: {
+        message: "Git remote named '" + name + "' already exists"
+      }
+    };
+    if (op.verb === "remove" && (list.find(r => r.name === op.name) || {}).pushUrl) return {
+      refusal: {
+        message: "Git remote named '" + op.name + "' has nonstandard configuration",
+        help: /*#__PURE__*/React.createElement(React.Fragment, null, "Its git config has entries jj doesn\u2019t manage, such as a push URL, so jj leaves it alone. ", /*#__PURE__*/React.createElement("code", null, "git remote remove " + op.name), " removes it.")
+      }
+    };
+    if (op.verb === "add") setList([...list, {
+      name: op.name,
+      url: op.url,
+      pushUrl: op.pushUrl
+    }]);
+    if (op.verb === "rename") setList(list.map(r => r.name === op.name ? {
+      ...r,
+      name: op.newName
+    } : r));
+    if (op.verb === "set-url") setList(list.map(r => r.name === op.name ? {
+      ...r,
+      url: op.url || r.url,
+      pushUrl: op.pushUrl || r.pushUrl
+    } : r));
+    if (op.verb === "remove") setList(list.filter(r => r.name !== op.name));
+    return null;
+  }
+  // a TOML check good enough for the kit: a value that is no string, number, bool, array or table
+  function zkCheckToml(text) {
+    const m = text.match(/^[\w."-]+ *= *(?!["'[{]|true\b|false\b|-?\d)(\S.*)$/m);
+    if (!m) return null;
+    const start = text.indexOf(m[0]) + m[0].length - m[1].length;
+    return {
+      error: {
+        message: "invalid string\nexpected `\"`, `'`",
+        start,
+        end: start + m[1].length
+      }
+    };
+  }
   function ZKSettings({
     tab,
     setTab,
@@ -11716,33 +11859,57 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       own: false,
       email: "ralph@work.example"
     });
-    const sub = tab === "project" && page === "immutable" && ImmutablePage;
+    const [d, setD] = React.useState({
+      words: true,
+      inline: "3",
+      context: "3"
+    });
+    const [remotes, setRemotes] = React.useState(ZK_REMOTES);
+    const [files, setFiles] = React.useState(ZK_FILES);
+    const [dirty, setDirty] = React.useState(false);
+    const sub = page === "config" && ConfigFilePage ? "config" : tab === "project" && page === "immutable" && ImmutablePage ? "immutable" : null;
     const setp = (k, v) => setP(o => ({
       ...o,
       [k]: v
     }));
-    // the window title is the tab's name (Window menu, Mission Control); no Esc, no ✕ — changes apply at once
+    const scope = tab === "general" ? "user" : "repo",
+      path = tab === "general" ? "~/.config/jj/config.toml" : project.path + "/.jj/repo/config.toml";
+    // unsaved edits in the config file ask before they go (the app: a ConfirmDialog sheet on this window)
+    const [ask, setAsk] = React.useState(null);
+    const leave = fn => {
+      if (dirty) setAsk(() => fn);else fn();
+    };
+    const names = remotes.map(r => r.name),
+      opts = v => names.includes(v) ? names : [...names, v];
+    // the window title says whose settings show (Window menu, Mission Control): "‹project› Settings" on a project's tab and its pages, else "Settings"; no Esc, no ✕ — changes apply at once (the config file on Save)
     return /*#__PURE__*/React.createElement("div", {
       onMouseDown: onFocus,
       style: style
     }, /*#__PURE__*/React.createElement(Window, {
-      title: tab === "general" ? "General" : sub ? "Immutable commits" : "Project",
+      title: tab === "project" && project ? project.name + " Settings" : "Settings",
       titleHidden: true,
       active: active,
       buttons: {
-        close: true
+        close: true,
+        zoom: true
       },
-      onClose: onClose,
+      onClose: () => leave(onClose),
       width: 620,
       headerAlign: "center",
-      style: {
+      style: sub === "config" ? {
+        height: 680,
+        maxHeight: 740
+      } : {
         maxHeight: 740
       },
       header: /*#__PURE__*/React.createElement(Segmented, {
         variant: "tabs",
         label: "Settings",
         value: tab,
-        onChange: setTab,
+        onChange: v => leave(() => {
+          setTab(v);
+          setPage(null);
+        }),
         options: [{
           value: "general",
           label: "General",
@@ -11765,9 +11932,30 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       })
     }, /*#__PURE__*/React.createElement("div", {
       className: "zk-set-scope"
-    }, tab === "general" ? /*#__PURE__*/React.createElement(React.Fragment, null, "For Zanshin on this Mac \xB7 jj settings go to ", /*#__PURE__*/React.createElement("code", null, "~/.config/jj/config.toml")) : /*#__PURE__*/React.createElement(React.Fragment, null, "For ", project.name, " only \xB7 ", /*#__PURE__*/React.createElement("code", null, project.path, "/.jj/repo/config.toml"))), /*#__PURE__*/React.createElement("div", {
-      className: "zk-set-bd"
-    }, tab === "general" ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SettingsGroup, {
+    }, tab === "general" ? /*#__PURE__*/React.createElement(React.Fragment, null, "For Zanshin on this Mac \xB7 jj settings go to ", /*#__PURE__*/React.createElement("code", null, path)) : /*#__PURE__*/React.createElement(React.Fragment, null, "For ", project.name, " only \xB7 ", /*#__PURE__*/React.createElement("code", null, path)), sub !== "config" && ConfigFilePage && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 ", /*#__PURE__*/React.createElement(Link, {
+      onClick: () => setPage("config"),
+      title: "jj config edit --" + scope
+    }, "Edit\u2026"))), /*#__PURE__*/React.createElement("div", {
+      className: "zk-set-bd" + (sub === "config" ? " is-fill" : "")
+    }, sub === "config" ? /*#__PURE__*/React.createElement(ConfigFilePage, {
+      key: scope,
+      scope: scope,
+      path: path,
+      project: project && project.name,
+      back: tab === "general" ? "General" : project.name,
+      text: files[scope],
+      onBack: () => leave(() => setPage(null)),
+      onDirtyChange: setDirty,
+      onSave: t => {
+        const e = zkCheckToml(t);
+        if (e) return e;
+        setFiles(f => ({
+          ...f,
+          [scope]: t
+        }));
+        return null;
+      }
+    }) : tab === "general" ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SettingsGroup, {
       title: "Appearance"
     }, /*#__PURE__*/React.createElement(SettingsRow, {
       label: "Theme"
@@ -11790,7 +11978,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         icon: "auto"
       }]
     })), /*#__PURE__*/React.createElement(SettingsRow, {
-      label: "Density"
+      label: "Density",
+      hint: "Space between rows and cards. Text keeps its size."
     }, /*#__PURE__*/React.createElement(Segmented, {
       variant: "inset",
       label: "Density",
@@ -11806,6 +11995,17 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         value: "comfy",
         label: "Comfy"
       }]
+    })), /*#__PURE__*/React.createElement(SettingsRow, {
+      label: "Zoom",
+      hint: "Text and everything with it, in every window. \u2318+ \u2318\u2212 \u23180"
+    }, /*#__PURE__*/React.createElement(Select, {
+      label: "Zoom",
+      value: String(prefs.zoom || 100),
+      onChange: v => setPref("zoom", +v),
+      options: window.ZK_ZOOM_STEPS.map(z => ({
+        value: String(z),
+        label: z === 100 ? "100% (Actual Size)" : z + "%"
+      }))
     })), /*#__PURE__*/React.createElement(SettingsRow, {
       label: "Accent colour",
       hint: "Selection, focus and controls take the colour from System Settings \u203A Appearance. Gold stays with @ and the primary action."
@@ -11846,6 +12046,46 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         value: "split",
         label: "Side by side"
       }]
+    })), /*#__PURE__*/React.createElement(SettingsRow, {
+      label: "Changed words",
+      hint: "Marks the words that changed inside a line, where jj diff underlines them."
+    }, /*#__PURE__*/React.createElement(Switch, {
+      label: "Mark changed words",
+      checked: d.words,
+      onChange: v => setD({
+        ...d,
+        words: v
+      })
+    })), /*#__PURE__*/React.createElement(SettingsRow, {
+      label: "Inline changes",
+      configKey: "diff.color-words.max-inline-alternation",
+      hint: "How often a line may switch between removed and added words before it shows as an old and a new line. Experimental in jj."
+    }, /*#__PURE__*/React.createElement(Select, {
+      label: "Inline changes",
+      value: d.inline,
+      onChange: v => setD({
+        ...d,
+        inline: v
+      }),
+      options: [["0", "Never"], ["1", "Up to 1"], ["2", "Up to 2"], ["3", "Up to 3"], ["5", "Up to 5"], ["-1", "Always"]].map(([value, label]) => ({
+        value,
+        label
+      }))
+    })), /*#__PURE__*/React.createElement(SettingsRow, {
+      label: "Context lines",
+      configKey: "diff.color-words.context",
+      hint: "Unchanged lines shown around each change."
+    }, /*#__PURE__*/React.createElement(Select, {
+      label: "Context lines",
+      value: d.context,
+      onChange: v => setD({
+        ...d,
+        context: v
+      }),
+      options: ["0", "1", "2", "3", "5", "10", "20"].map(n => ({
+        value: n,
+        label: n
+      }))
     }))), /*#__PURE__*/React.createElement(SettingsGroup, {
       title: "Identity"
     }, /*#__PURE__*/React.createElement(SettingsRow, {
@@ -11868,14 +12108,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         email: e.target.value
       }),
       "aria-label": "Email"
-    })))) : sub ? /*#__PURE__*/React.createElement(ImmutablePage, _extends({
+    })))) : sub === "immutable" ? /*#__PURE__*/React.createElement(ImmutablePage, _extends({
       config: imm,
       onChange: setImm,
       project: project.name,
       trunkName: trunk,
       onBack: () => setPage(null)
-    }, immInfo)) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SettingsGroup, {
-      title: "Remotes"
+    }, immInfo)) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(RemotesGroup, {
+      remotes: remotes,
+      onRun: op => zkRunRemote(remotes, setRemotes, op)
     }, /*#__PURE__*/React.createElement(SettingsRow, {
       label: "Fetch from",
       configKey: "git.fetch"
@@ -11883,7 +12124,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       label: "Fetch from",
       value: p.fetch,
       onChange: v => setp("fetch", v),
-      options: ["origin", "upstream"]
+      options: opts(p.fetch)
     })), /*#__PURE__*/React.createElement(SettingsRow, {
       label: "Push to",
       configKey: "git.push"
@@ -11891,7 +12132,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       label: "Push to",
       value: p.push,
       onChange: v => setp("push", v),
-      options: ["origin", "upstream"]
+      options: opts(p.push)
     })), /*#__PURE__*/React.createElement(SettingsRow, {
       label: "Check for remote changes automatically"
     }, /*#__PURE__*/React.createElement(Segmented, {
@@ -11945,7 +12186,17 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       "aria-label": "Project email"
     }))))), /*#__PURE__*/React.createElement("footer", {
       className: "zk-set-ft"
-    }, "How the graph looks lives with the graph: ", /*#__PURE__*/React.createElement("b", null, "View options"), " in the toolbar.")));
+    }, "How the graph looks lives with the graph: ", /*#__PURE__*/React.createElement("b", null, "View options"), " in the toolbar."), ask && /*#__PURE__*/React.createElement(ConfirmDialog, {
+      title: "Discard your edits to config.toml?",
+      confirmLabel: "Discard edits",
+      onCancel: () => setAsk(null),
+      onConfirm: () => {
+        const fn = ask;
+        setAsk(null);
+        setDirty(false);
+        fn();
+      }
+    }, "The file stays as you last saved it.")));
   }
   Object.assign(window, {
     ZKProjects,
@@ -12094,6 +12345,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     return /*#__PURE__*/React.createElement("div", {
       className: "zk-stackpop",
       style: style
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "zk-stackpop-rows"
     }, n.members.slice().reverse().map(m => /*#__PURE__*/React.createElement("div", {
       key: m.id,
       className: "zk-stackpop-row"
@@ -12103,7 +12356,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "zk-stackpop-subj"
     }, m.subject), /*#__PURE__*/React.createElement("span", {
       className: "zk-stackpop-date"
-    }, m.date))), /*#__PURE__*/React.createElement("div", {
+    }, m.date)))), /*#__PURE__*/React.createElement("div", {
       className: "zk-stackpop-hint"
     }, "Click to expand ", n.count, " changes"));
   }
@@ -12330,7 +12583,6 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const bend = my(L.pos.get(n.id).y + H + G.gapY / 2);
       lines.push({
         k: pid + ">" + n.id,
-        dashed: n.gapParents.includes(pid),
         d: [[a.x, a.y], [a.x, bend], [b.x, bend], [b.x, b.y]].map(([x, y]) => x.toFixed(1) + "," + y.toFixed(1)).join(" ")
       });
     }));
@@ -12385,7 +12637,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, lines.map(e => /*#__PURE__*/React.createElement("polyline", {
       key: e.k,
       points: e.d,
-      className: "zk-mini-e" + (e.dashed ? " dashed" : "")
+      className: "zk-mini-e"
     })), pts.map(p => /*#__PURE__*/React.createElement("circle", {
       key: p.id,
       cx: p.x,
@@ -12866,7 +13118,7 @@ try { (() => {
       style: {
         flex: 1
       }
-    }, "Every change is picked — Split needs something left behind. To describe this change, click its title."), discard, /*#__PURE__*/React.createElement(Button, {
+    }, "Every change is picked \u2014 Split needs something left behind. To describe this change, click its title."), discard, /*#__PURE__*/React.createElement(Button, {
       onClick: onClear
     }, "Cancel")));
     return /*#__PURE__*/React.createElement("div", {
@@ -12906,7 +13158,7 @@ try { (() => {
       className: "zk-comp-m"
     }, sel.size ? /*#__PURE__*/React.createElement(React.Fragment, null, nf(selF.length), " ", stat(s)) : "nothing yet"), /*#__PURE__*/React.createElement("span", {
       className: "zk-comp-n" + (msg && !hotNow ? " is-msg" : "")
-    }, hotNow ? "set back to the parent\u2019s content" : msg ? /*#__PURE__*/React.createElement(React.Fragment, null, "\u201C", first(msg), "\u201D") : "no description yet"))), /*#__PURE__*/React.createElement("div", {
+    }, hotNow ? "set back to the parent’s content" : msg ? /*#__PURE__*/React.createElement(React.Fragment, null, "\u201C", first(msg), "\u201D") : "no description yet"))), /*#__PURE__*/React.createElement("div", {
       className: "zk-comp-ft"
     }, hotNow ? /*#__PURE__*/React.createElement("code", {
       className: "zk-comp-cmd is-rem",
@@ -12934,7 +13186,58 @@ try { (() => {
     }, isWC ? "Commit" : "Split")));
   }
 
-  // The description under the subject: 3 lines, then "Show more" while it is cut; open \u2192 "Show less". A new selection starts closed
+  // An inspector id (Story 10.30): max(prefix, 8) chars, the prefix bold, a faint lowered subscript (jj / git). A click copies the FULL id
+  // ("Click to copy" over it; "Copied" briefly; a Tab stop, Enter / Space copy too); a failed clipboard write shows the full id as selectable text until a click outside or Esc.
+  function ZKCopyId({
+    id = "",
+    prefix = 0,
+    sub
+  }) {
+    const [state, setState] = React.useState(null); // null · "copied" · "failed"
+    React.useEffect(() => {
+      if (state !== "failed") return;
+      const k = e => {
+        if (e.key === "Escape") {
+          e.stopImmediatePropagation();
+          setState(null);
+        }
+      };
+      const out = e => {
+        if (!e.target.closest(".zk-copyid")) setState(null);
+      };
+      window.addEventListener("keydown", k, true);
+      window.addEventListener("mousedown", out, true);
+      return () => {
+        window.removeEventListener("keydown", k, true);
+        window.removeEventListener("mousedown", out, true);
+      };
+    }, [state]);
+    const copy = () => navigator.clipboard.writeText(id).then(() => {
+      setState("copied");
+      setTimeout(() => setState(s => s === "copied" ? null : s), 1300);
+    }, () => setState("failed"));
+    const n = Math.max(prefix, 8);
+    return /*#__PURE__*/React.createElement("span", {
+      className: "zk-copyid",
+      title: "Click to copy\n" + id,
+      role: "button",
+      tabIndex: 0,
+      onClick: copy,
+      onKeyDown: e => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          copy();
+        }
+      }
+    }, /*#__PURE__*/React.createElement("b", null, id.slice(0, prefix)), id.slice(prefix, n), sub && /*#__PURE__*/React.createElement("sub", null, sub), state === "copied" && /*#__PURE__*/React.createElement("span", {
+      className: "zk-copyid-tip"
+    }, "Copied"), state === "failed" && /*#__PURE__*/React.createElement("span", {
+      className: "zk-copyid-pop",
+      onClick: e => e.stopPropagation()
+    }, id));
+  }
+
+  // The description under the subject: 3 lines, then "Show more" while it is cut; open → "Show less". A new selection starts closed
   // (the inspector keys it by the change). Story 10.38.
   function ZKDesc({
     text
@@ -13247,9 +13550,16 @@ try { (() => {
     }, /*#__PURE__*/React.createElement("header", {
       className: "zk-ins-hd"
     }, /*#__PURE__*/React.createElement("span", {
-      className: "zk-ins-id",
-      title: "commit " + c.commit
-    }, /*#__PURE__*/React.createElement("b", null, c.id.slice(0, 2)), c.id.slice(2)), /*#__PURE__*/React.createElement("span", {
+      className: "zk-ins-ids"
+    }, /*#__PURE__*/React.createElement(ZKCopyId, {
+      id: c.id,
+      prefix: 2,
+      sub: "jj"
+    }), /*#__PURE__*/React.createElement(ZKCopyId, {
+      id: c.commit,
+      prefix: 0,
+      sub: "git"
+    })), /*#__PURE__*/React.createElement("span", {
       className: "zk-ins-flags"
     }, isWC && /*#__PURE__*/React.createElement(Flag, {
       kind: "wc"
@@ -13818,45 +14128,106 @@ try { (() => {
       gut.set(e.gx, k + 1);
       e.xg = e.gx + (k ? (k % 2 ? 6 : -6) * Math.ceil(k / 2) : 0);
     });
-    // entries: first parent in the centre, every other parent beside it — the farther the parent, the farther out
-    const approach = e => e.kind === "gutter" ? e.xg : e.p.cx,
-      used = new Map();
+    // entry slots (router.dart): ≥ 2 dashed lines into a single-parent change (not a stack) share the first one's port
+    const single = n => !n.stack && (n.realParents ?? n.parents.length + n.gapParents.length) === 1;
     nodes.forEach(n => {
+      const d = E.filter(e => e.n === n && e.dashed);
+      if (single(n) && d.length > 1) d.forEach(e => {
+        e.slot = d[0];
+      });
+    });
+    // ports by local direction (router.dart): a line's reach at a card edge = how far it runs straight from the edge to the near
+    // side of the band it first turns in (straight: Infinity); vertical there when reach ≥ gapY. At the parent's top a mergeUp
+    // turns below its child, the rest above the parent; at the child's bottom a fork turns above its parent, the rest below the child.
+    const stretch = e => e.p.y - GY - (e.n.y + H);
+    E.forEach(e => {
+      e.rIn = e.kind === "straight" ? Infinity : e.kind === "fork" ? stretch(e) : 0;
+      e.rOut = e.kind === "straight" ? Infinity : e.kind === "mergeUp" ? stretch(e) : 0;
+      e.noIn = e.noOut = false;
+      e.extIn = e.extOut = 0;
+    });
+    // one card edge: one line, else the vertical one that stays straight longest, at the centre (none vertical: the centre stays
+    // free); the rest per side of the x they turn toward (right above the centre counts as right) — vertical innermost (longest
+    // first), then turning lines nearest first; `no` bans the centre, `ext` adds fan slots (the column tie-break below)
+    const place = (lines, mid, fanOf, reach, toward, tie, no, ext, set) => {
+      let centre = null;
+      lines.forEach(l => {
+        if (!no(l) && (lines.length === 1 || reach(l) >= GY && (!centre || reach(l) > reach(centre)))) centre = l;
+      });
+      if (centre) set(centre, mid);
+      [-1, 1].forEach(s => {
+        const key = l => reach(l) >= GY ? -reach(l) : Math.abs(toward(l) - mid);
+        const list = lines.filter(l => l !== centre && (toward(l) < mid ? -1 : 1) === s).sort((a, b) => key(a) - key(b) || tie(a) - tie(b));
+        const xs = fanOf(list.reduce((m, l) => m + 1 + ext(l), 0), W);
+        let slot = 0;
+        list.forEach(l => {
+          slot += ext(l);
+          set(l, mid + s * xs[slot++]);
+        });
+      });
+    };
+    const approach = e => e.kind === "gutter" ? e.xg : e.p.cx,
+      turn = e => e.kind === "gutter" ? e.xg : e.xi;
+    const owner = e => !e.slot || e.slot === e;
+    const entries = () => nodes.forEach(n => {
       const ins = E.filter(e => e.n === n);
-      ins.forEach(e => {
-        if (e.i === 0) e.xi = n.cx;
-      });
-      [-1, 1].forEach(s => {
-        const list = ins.filter(e => e.xi == null && Math.sign(approach(e) - n.cx) === s).sort((a, b) => Math.abs(approach(a) - n.cx) - Math.abs(approach(b) - n.cx) || a.p.u - b.p.u);
-        const xs = GP.entries(list.length, W);
-        list.forEach((e, k) => {
-          e.xi = n.cx + s * xs[k];
-        });
+      place(ins.filter(owner), n.cx, GP.entries, e => e.rIn, approach, e => e.p.u, e => e.noIn, e => e.extIn, (e, x) => {
+        e.xi = x;
       });
       ins.forEach(e => {
-        if (e.xi == null) e.xi = n.cx;
+        if (e.slot) e.xi = e.slot.xi;
       });
-      used.set(n.id, ins.map(e => e.xi));
     });
-    // exits per side: lines climbing the parent's own lane innermost, then by how far they turn; the width decides the spacing
-    nodes.forEach(p => {
-      const outs = E.filter(e => e.p === p);
-      outs.forEach(e => {
-        if (e.kind === "straight") e.xo = p.cx;
-      });
-      [-1, 1].forEach(s => {
-        const side = outs.filter(e => e.kind !== "straight" && e.side === s);
-        if (!side.length) return;
-        const turn = e => e.kind === "gutter" ? e.xg : e.xi;
-        const upL = side.filter(e => e.kind === "mergeUp").sort((a, b) => b.n.u - a.n.u || Math.abs(a.xi - p.cx) - Math.abs(b.xi - p.cx));
-        const rest = side.filter(e => e.kind !== "mergeUp").sort((a, b) => Math.abs(turn(a) - p.cx) - Math.abs(turn(b) - p.cx));
-        const list = [...upL, ...rest],
-          xs = GP.exits(list.length, W);
-        list.forEach((e, k) => {
-          e.xo = p.cx + s * xs[k];
+    const exits = () => nodes.forEach(p => place(E.filter(e => e.p === p), p.cx, GP.exits, e => e.rOut, turn, () => 0, e => e.noOut, e => e.extOut, (e, x) => {
+      e.xo = x;
+    }));
+    // two vertical lines never share an x, also across the card edges of one column: where the straight stretches (card edge
+    // through the first turn band) of lines of different card edges overlap on one x, the one that stays straight longer keeps its
+    // port (tie: the lower edge index), the other leaves the centre or sits one fan slot further out; two turning lines are left to the tracks
+    const ban = () => {
+      const claims = [];
+      E.forEach((e, k) => {
+        const top = e.p.y,
+          bottom = e.n.y + H;
+        claims.push({
+          e,
+          k,
+          entry: false,
+          at: e.xo,
+          lo: e.kind === "straight" ? bottom : top - e.rOut - GY,
+          hi: top,
+          len: e.rOut
+        });
+        if (e.kind !== "straight" && owner(e)) claims.push({
+          e,
+          k,
+          entry: true,
+          at: e.xi,
+          lo: bottom,
+          hi: bottom + e.rIn + GY,
+          len: e.rIn
         });
       });
-    });
+      claims.sort((a, b) => a.at - b.at || a.lo - b.lo);
+      const moved = new Set();
+      claims.forEach((a, i) => {
+        for (let j = i + 1; j < claims.length && claims[j].at === a.at && claims[j].lo < a.hi; j++) {
+          const b = claims[j],
+            sameEdge = a.entry === b.entry && (a.entry ? a.e.n === b.e.n : a.e.p === b.e.p);
+          if (a.e === b.e || a.len < GY && b.len < GY || sameEdge || moved.has(a) || moved.has(b)) continue;
+          const l = a.len < b.len || a.len === b.len && a.k > b.k ? a : b;
+          if (l.at === (l.entry ? l.e.n.cx : l.e.p.cx)) l.e[l.entry ? "noIn" : "noOut"] = true;else l.e[l.entry ? "extIn" : "extOut"]++;
+          moved.add(l);
+        }
+      });
+      return moved.size > 0;
+    };
+    let passes = 0;
+    do {
+      entries();
+      exits();
+    } while (++passes < 8 && ban());
+    const used = new Map(nodes.map(n => [n.id, [...new Set(E.filter(e => e.n === n).map(e => e.xi))]]));
     E.forEach(e => {
       const {
         p,
@@ -13985,9 +14356,10 @@ try { (() => {
     const key = d0(t),
       today = d0(now),
       d = new Date(key);
+    // never a year in a day label (sync #22): years are labels of their own at year boundaries (DayAxis years)
     return {
       key,
-      label: key >= today ? "Today" : key === d0(today - 3600000) ? "Yesterday" : MONTHS[d.getMonth()] + " " + d.getDate() + (d.getFullYear() !== new Date(now).getFullYear() ? ", " + d.getFullYear() : "")
+      label: key >= today ? "Today" : key === d0(today - 3600000) ? "Yesterday" : MONTHS[d.getMonth()] + " " + d.getDate()
     };
   }
 

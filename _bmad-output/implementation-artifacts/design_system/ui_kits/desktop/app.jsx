@@ -18,6 +18,7 @@ window.ZK_ZOOM_STEPS = ZK_ZOOM_STEPS;
 // The kit zooms the page with CSS zoom; the browser then reports rects and pointer positions in zoomed pixels while CSS
 // keeps unzoomed ones, so these divide them back — kit plumbing only (the app scales its views' pixel ratio instead).
 (() => {
+  if (window.__zsZoomPatched) return; window.__zsZoomPatched = true; // the kit page runs this file twice: in _ds_bundle.js, then from source
   const k = () => window.__zsZoom || 1;
   const rect = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function () { const r = rect.call(this), z = k(); return z === 1 ? r : new DOMRect(r.x / z, r.y / z, r.width / z, r.height / z); };
