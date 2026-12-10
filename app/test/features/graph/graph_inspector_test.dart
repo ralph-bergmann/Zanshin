@@ -56,6 +56,7 @@ import '../../helpers/jj_marker.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 import '../../helpers/word_marks.dart';
 import 'graph_harness.dart';
 
@@ -2189,6 +2190,68 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect((actions.ran.single as GraphDescribe).description, 'S\n');
+    await unmount(tester);
+  });
+
+  testWidgets('↩ on a focused Cancel saves the describe form, not cancels it', (tester) async {
+    await pump(tester);
+    await openForm(tester);
+    final Finder editable = find.byType(EditableText);
+    await tester.enterText(find.descendant(of: _id('inspector-details'), matching: editable), '');
+    await tester.enterText(find.descendant(of: _id('inspector-summary'), matching: editable), 'S');
+    await tester.pump();
+    await tabTo(tester, 'inspector-cancel');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect((actions.ran.single as GraphDescribe).description, 'S\n');
+    await unmount(tester);
+  });
+
+  testWidgets('↩ on a focused Cancel while Save is blocked does nothing; the form stays', (tester) async {
+    await pump(tester);
+    await openForm(tester);
+    await tester.enterText(find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText)), 'S');
+    await tester.pump();
+    actions.hold = Completer<void>();
+    unawaited(graph.run(const GraphEdit(_mutable)));
+    await tester.pump();
+    await tabTo(tester, 'inspector-cancel');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(actions.ran.whereType<GraphDescribe>(), isEmpty);
+    expect(_id('inspector-summary'), findsOneWidget, reason: 'Cancel did not run');
+    actions.hold!.complete();
+    await tester.pump();
+    await tester.pump();
+    await unmount(tester);
+  });
+
+  testWidgets('↩ in Details is left to the field (a new line) and saves nothing', (tester) async {
+    await pump(tester);
+    await openForm(tester);
+    final Finder field = find.descendant(of: _id('inspector-details'), matching: find.byType(EditableText));
+    await tester.enterText(field, 'D');
+    await tester.pump();
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
+    await tester.pump();
+    expect(actions.ran.whereType<GraphDescribe>(), isEmpty);
+    await unmount(tester);
+  });
+
+  testWidgets('⌘↩ in Details saves the describe form', (tester) async {
+    await pump(tester);
+    await openForm(tester);
+    final Finder editable = find.byType(EditableText);
+    await tester.enterText(find.descendant(of: _id('inspector-summary'), matching: editable), 'S');
+    await tester.enterText(find.descendant(of: _id('inspector-details'), matching: editable), 'D');
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump();
+    await tester.pump();
+    expect((actions.ran.single as GraphDescribe).description, 'S\n\nD\n');
     await unmount(tester);
   });
 

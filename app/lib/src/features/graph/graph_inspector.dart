@@ -3511,7 +3511,8 @@ class _DescribeController extends ChangeNotifier {
   }
 }
 
-/// The describe form's content for the [form] controller.
+/// The describe form's content for the [form] controller. Save (Squash in squash mode) is the default: ↩ runs it
+/// wherever the focus is in the form, Cancel and Load new included, and nothing while Save is off; ⌘↩ saves too.
 class _DescribeBody extends StatelessWidget {
   const _DescribeBody({
     required this.form,
@@ -3536,6 +3537,7 @@ class _DescribeBody extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final squash = squashCommand != null;
     void save() => form.save(model, changeKey, squash: squash, blocked: blocked, onClosed: onClosed);
+    final VoidCallback? saveIfOn = blocked == null && model.graph.hasActions ? save : null;
     final String command =
         squashCommand ?? GraphDescribe.fromParagraphs(shortId, InspectorViewModel.paragraphsOf(form.draft)).command;
     return CallbackShortcuts(
@@ -3543,31 +3545,34 @@ class _DescribeBody extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): save,
         const SingleActivator(LogicalKeyboardKey.numpadEnter, meta: true): save,
       },
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: colors.flHover, borderRadius: BorderRadius.circular(12)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: <Widget>[
-            _DescribeFields(form: form, model: model, changeKey: changeKey, squash: squash, onSave: save),
-            if (!squash && model.describedMeanwhile(changeKey))
-              _DescriptionChangedHint(
-                identifier: 'inspector-load-new',
-                onLoad: () => model.loadNewDescription(changeKey),
+      child: ZsDefaultButtonScope(
+        onDefault: saveIfOn,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: colors.flHover, borderRadius: BorderRadius.circular(12)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: <Widget>[
+              _DescribeFields(form: form, model: model, changeKey: changeKey, squash: squash, onSave: save),
+              if (!squash && model.describedMeanwhile(changeKey))
+                _DescriptionChangedHint(
+                  identifier: 'inspector-load-new',
+                  onLoad: () => model.loadNewDescription(changeKey),
+                ),
+              _DescribeActions(
+                form: form,
+                model: model,
+                changeKey: changeKey,
+                squash: squash,
+                blocked: blocked,
+                command: command,
+                onClosed: onClosed,
+                onSave: saveIfOn,
               ),
-            _DescribeActions(
-              form: form,
-              model: model,
-              changeKey: changeKey,
-              squash: squash,
-              blocked: blocked,
-              command: command,
-              onClosed: onClosed,
-              onSave: save,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -3656,8 +3661,8 @@ class _DescribeFields extends StatelessWidget {
   }
 }
 
-/// The describe form's bottom row: its [command], Cancel and Save (Squash when [squash]); Save calls [onSave] unless
-/// [blocked], Cancel closes the form of [form] and calls [onClosed].
+/// The describe form's bottom row: its [command], Cancel and Save (Squash when [squash]); Save calls [onSave] and is off
+/// while it is null ([blocked] says why), Cancel closes the form of [form] and calls [onClosed].
 class _DescribeActions extends StatelessWidget {
   const _DescribeActions({
     required this.form,
@@ -3677,7 +3682,7 @@ class _DescribeActions extends StatelessWidget {
   final String? blocked;
   final String command;
   final VoidCallback onClosed;
-  final VoidCallback onSave;
+  final VoidCallback? onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -3705,7 +3710,7 @@ class _DescribeActions extends StatelessWidget {
           child: ZsButton(
             label: squash ? strings.inspectorSquashConfirm : strings.inspectorSave,
             variant: ZsButtonVariant.primary,
-            onPressed: blocked == null && model.graph.hasActions ? onSave : null,
+            onPressed: onSave,
             disabledReason: blocked,
             identifier: 'inspector-save',
           ),

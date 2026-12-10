@@ -28,8 +28,8 @@ enum _Mode { add, rename, url }
 /// for remote changes).
 ///
 /// - **Forms:** Add, Rename and Set URL edit in the row: the fields on a 72 px label column, the exact command, jj's
-///   refusal, Cancel and the verb (off until something would change). ↩ runs it, Esc cancels and returns focus to the
-///   row's •••.
+///   refusal, Cancel and the verb (off until something would change). ↩ runs it wherever the focus is in the form, Esc
+///   cancels and returns focus to the row's •••.
 /// - **Remove** asks first: the window's sheet ([SettingsViewModel.askRemove]); its refusal shows under the row.
 /// - **No rows:** a line says whether the project has no remote or jj refused to read them
 ///   ([SettingsViewModel.remotesRead]); nothing shows before the first answer.
@@ -706,7 +706,8 @@ class _FormHead extends StatelessWidget {
   }
 }
 
-/// The form's fields for its [mode], the command they make, jj's refusal, Cancel and the run button.
+/// The form's fields for its [mode], the command they make, jj's refusal, Cancel and the run button. The run button is
+/// the default: ↩ runs it wherever the focus is in the form, Cancel included, and nothing while it is off or runs.
 class _FormBody extends StatelessWidget {
   const _FormBody({
     required this.form,
@@ -730,23 +731,27 @@ class _FormBody extends StatelessWidget {
     void run() => unawaited(form.run(vm: vm, remote: remote, onDone: onDone));
     final RemoteRefusal? refusal = form.refusal;
     final marks = refusal != null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: <Widget>[
-        switch (mode) {
-          _Mode.add => _AddFields(form: form, onRun: run, marks: marks),
-          _Mode.rename => _RenameField(form: form, onRun: run, remote: remote, marks: marks),
-          _Mode.url => _UrlFields(form: form, onRun: run, remote: remote!),
-        },
-        _FormCommand(command: form.op(remote).command),
-        if (refusal != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 82),
-            child: _Refusal(refusal: refusal),
-          ),
-        _FormButtons(mode: mode, busy: form.running, onCancel: onCancel, onRun: form.ready(remote) ? run : null),
-      ],
+    final bool ready = form.ready(remote);
+    return ZsDefaultButtonScope(
+      onDefault: ready && !form.running ? run : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: <Widget>[
+          switch (mode) {
+            _Mode.add => _AddFields(form: form, onRun: run, marks: marks),
+            _Mode.rename => _RenameField(form: form, onRun: run, remote: remote, marks: marks),
+            _Mode.url => _UrlFields(form: form, onRun: run, remote: remote!),
+          },
+          _FormCommand(command: form.op(remote).command),
+          if (refusal != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 82),
+              child: _Refusal(refusal: refusal),
+            ),
+          _FormButtons(mode: mode, busy: form.running, onCancel: onCancel, onRun: ready ? run : null),
+        ],
+      ),
     );
   }
 }

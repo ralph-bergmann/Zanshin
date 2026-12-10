@@ -17,6 +17,9 @@ import 'graph_shown_view.dart';
 /// when jj names them. [onOpenConfigFile] leads to that file. A failing [search] gets its own title, its text above jj's
 /// message, and [onShowAll] and [onEditSearch] in place of the other buttons.
 ///
+/// The gold button, [onEditSearch] or [onOpenConfigFile], is the default: ↩ runs it wherever the focus is in the card.
+/// A card without one leaves ↩ to the focused button.
+///
 /// VoiceOver: a live region that says the title and the reason in words ([JjMessage.spoken]); the template and the reason
 /// in the box are silent, so the reason is there once.
 // WHY: Flutter needs a State for the message's ScrollController.
@@ -86,7 +89,7 @@ class _GraphErrorCardState extends State<GraphErrorCard> {
     };
     // jj's TOML message ends with a line break, which would show as an empty line.
     final String reason = (fault?.template?.reason ?? error.context ?? error.code).trimRight();
-    return Semantics(
+    final Widget card = Semantics(
       container: true,
       explicitChildNodes: true,
       liveRegion: true,
@@ -119,6 +122,9 @@ class _GraphErrorCardState extends State<GraphErrorCard> {
         ),
       ),
     );
+    // No scope without a gold button: Retry keeps its own ↩.
+    final VoidCallback? gold = widget.onEditSearch ?? widget.onOpenConfigFile;
+    return gold == null ? card : ZsDefaultButtonScope(onDefault: gold, child: card);
   }
 }
 

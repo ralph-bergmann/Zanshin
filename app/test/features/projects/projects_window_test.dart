@@ -2468,6 +2468,46 @@ void main() {
       expect(rig.repos.log.first, 'clone https://example.com/repo.git ${rig.home}/repo');
     });
 
+    testWidgets('↩ while the destination holds a composition commits it and clones nothing; the next ↩ clones', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      await tester.enterText(
+        find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText)),
+        'https://example.com/repo.git',
+      );
+      await tester.showKeyboard(
+        find.descendant(of: rig.id('projects-clone-destination'), matching: find.byType(EditableText)),
+      );
+      final destination = '${rig.home}/ime-にほn';
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: destination,
+          selection: TextSelection.collapsed(offset: destination.length),
+          composing: TextRange(start: destination.length - 3, end: destination.length),
+        ),
+      );
+      await tester.pump();
+      expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse, reason: 'the input method commits');
+      await tester.pump();
+      expect(rig.repos.log, isEmpty);
+
+      final committed = '${rig.home}/ime-にほん';
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: committed,
+          selection: TextSelection.collapsed(offset: committed.length),
+        ),
+      );
+      await tester.pump();
+      await rig.key(LogicalKeyboardKey.enter);
+      await rig.settle(() => rig.session.current != null);
+      expect(rig.repos.log.first, 'clone https://example.com/repo.git $committed');
+    });
+
     testWidgets("a destination that is not empty is refused by the verb with jj's text", (tester) async {
       final rig = _Rig(tester);
       await rig.pump();

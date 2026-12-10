@@ -272,6 +272,56 @@ void main() {
     expect((button, outer), (0, 1), reason: '⌘↩ belongs to the sheet around');
   });
 
+  testWidgets('in a default-button scope ↩ goes to a composing input method first, then runs the default', (
+    tester,
+  ) async {
+    var defaults = 0;
+    await tester.pumpWidget(
+      zsHost(
+        ZsDefaultButtonScope(
+          onDefault: () => defaults++,
+          child: const SizedBox(width: 160, child: ZsTextField(label: 'Destination')),
+        ),
+        overlay: true,
+      ),
+    );
+    await tester.showKeyboard(find.byType(EditableText));
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'にほn',
+        selection: TextSelection.collapsed(offset: 3),
+        composing: TextRange(start: 2, end: 3),
+      ),
+    );
+    await tester.pump();
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse, reason: 'the input method commits');
+    expect(defaults, 0);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: 'にほん', selection: TextSelection.collapsed(offset: 3)),
+    );
+    await tester.pump();
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isTrue);
+    expect(defaults, 1);
+  });
+
+  testWidgets('in a default-button scope ↩ in a multi-line field makes a new line and runs no default', (
+    tester,
+  ) async {
+    var defaults = 0;
+    await tester.pumpWidget(
+      zsHost(
+        ZsDefaultButtonScope(
+          onDefault: () => defaults++,
+          child: const SizedBox(width: 160, child: ZsTextField(label: 'Details', multiline: true)),
+        ),
+        overlay: true,
+      ),
+    );
+    await tester.showKeyboard(find.byType(EditableText));
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
+    expect(defaults, 0);
+  });
+
   testWidgets('a radio in a default-button scope gives ↩ to the default and chooses nothing', (tester) async {
     var value = 'a';
     var defaults = 0;

@@ -18,6 +18,7 @@ import 'package:zanshin_ui/zanshin_ui.dart' show ZsScrollArea;
 
 import '../../helpers/icon_registry.dart';
 import '../../helpers/settings_rig.dart';
+import '../../helpers/tab_walk.dart';
 
 const _userPath = '/Users/me/.config/jj/config.toml';
 const _repoPath = '/Users/me/.config/jj/repos/r-zanshin/config.toml';
@@ -378,6 +379,41 @@ void main() {
 
       expect(rig.env.configFileWrites, <String>['$_userPath a = 1\n']);
       await rig.afterSaved();
+    });
+
+    testWidgets('↩ on a focused Revert saves the draft, not reverts it', (tester) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfig();
+      await rig.edit('a = 1\n');
+      await tabTo(tester, 'settings-config-revert');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await rig.settle();
+
+      expect(rig.env.configFileWrites, <String>['$_userPath a = 1\n']);
+      expect(rig.editorText, 'a = 1\n');
+      await rig.afterSaved();
+    });
+
+    testWidgets('a clean draft: ↩ on the focused back link does nothing', (tester) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfig();
+      await tester.showKeyboard(rig.editor);
+      await tabTo(tester, 'settings-page-back');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await rig.settle();
+
+      expect(rig.env.configFileWrites, isEmpty);
+      expect(rig.id('settings-config-editor'), findsOneWidget, reason: 'the page stays');
+    });
+
+    testWidgets('↩ in the editor is left to it (a new line) and saves nothing', (tester) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfig();
+      await rig.edit('a = 1\n');
+      expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
+      await rig.settle();
+
+      expect(rig.env.configFileWrites, isEmpty);
     });
 
     testWidgets("a parse error writes nothing and shows jj's message at its line and column; Show; Revert clears it", (

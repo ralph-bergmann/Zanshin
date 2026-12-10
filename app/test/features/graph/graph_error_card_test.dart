@@ -27,6 +27,7 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 
 const _userPath = '/Users/me/.config/jj/config.toml';
 
@@ -396,6 +397,41 @@ void main() {
     expect(rig.windows.configurations, 1);
     await rig.finish();
     handle.dispose();
+  });
+
+  testWidgets('↩ on a focused Retry opens the config file, the gold button', (tester) async {
+    final rig = _Rig(tester);
+    rig.source.respond = (_) => throw _broken();
+    await rig.pump();
+    await tabTo(tester, 'graph.retry');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(rig.windows.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
+    await rig.finish();
+  });
+
+  testWidgets('↩ on a focused all() leads to the search, the gold button', (tester) async {
+    final rig = _Rig(tester, view: const GraphConfigView('own'), query: 'gone(');
+    rig.source.respond = (_) => throw _unparsed(_pest);
+    await rig.pump();
+    await tabTo(tester, 'graph.show-all');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(rig.windows.configurations, 1);
+    expect(rig.search.view, const GraphConfigView('own'), reason: 'all() did not run');
+    await rig.finish();
+  });
+
+  testWidgets('without a gold button ↩ on a focused Retry loads again', (tester) async {
+    final rig = _Rig(tester);
+    rig.source.respond = (_) => throw _broken(scope: null, path: '/Users/me/.config/jj/conf.d/x.toml');
+    await rig.pump();
+    await tabTo(tester, 'graph.retry');
+    rig.source.respond = (_) => keysLayout(<String>['a', 'b'], at: 'a');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(_card, findsNothing);
+    await rig.finish();
   });
 
   testWidgets('another setting at fault: the general title, the setting, its file and Open config file', (

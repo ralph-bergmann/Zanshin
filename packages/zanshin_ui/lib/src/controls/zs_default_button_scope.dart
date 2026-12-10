@@ -9,9 +9,10 @@ import 'package:flutter/widgets.dart';
 /// Inside the scope no Zs control takes ↩ (see [encloses]), so ↩ bubbles up to this scope. It runs [onDefault] on an
 /// unmodified ↩ or numpad ↩ and takes the key's down and repeat; a null [onDefault] is a disabled default, which takes
 /// ↩ and runs nothing. ⌘↩, ⌃↩ and ⌥↩ pass on to the sheet around (the destructive confirm). Only a control whose own
-/// key handler takes ↩ (a field's completion list, a menu, a list) keeps it. A plain text field's submit or newline
-/// comes through the platform text input, which never sees a ↩ the scope took, so it gives way to the default (the
-/// macOS rule).
+/// key handler takes ↩ (a field's completion list, a menu, a list) keeps it. A single-line text field's submit comes
+/// through the platform text input, which never sees a ↩ the scope took, so it gives way to the default (the macOS
+/// rule). Two cases pass ↩ on to the focused text field instead: while it holds an input method's composition (↩
+/// commits it, the next ↩ runs the default) and while it is multi-line (↩ makes a new line).
 class ZsDefaultButtonScope extends StatelessWidget {
   /// A scope whose ↩ runs [onDefault].
   const ZsDefaultButtonScope({required this.onDefault, required this.child, super.key});
@@ -56,8 +57,23 @@ KeyEventResult _handleKey(KeyEvent event, VoidCallback? onDefault) {
       keyboard.isAltPressed) {
     return KeyEventResult.ignored;
   }
+  if (_fieldTakesReturn()) {
+    return KeyEventResult.ignored;
+  }
   if (event is KeyDownEvent) {
     onDefault?.call();
   }
   return KeyEventResult.handled;
+}
+
+/// Whether the focused text field needs ↩ itself: an input method commits its composition, a multi-line field makes
+/// a new line.
+bool _fieldTakesReturn() {
+  final EditableTextState? field = FocusManager.instance.primaryFocus?.context
+      ?.findAncestorStateOfType<EditableTextState>();
+  if (field == null) {
+    return false;
+  }
+  final TextEditingValue value = field.textEditingValue;
+  return field.widget.maxLines != 1 || (value.isComposingRangeValid && !value.composing.isCollapsed);
 }

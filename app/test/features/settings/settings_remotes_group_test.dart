@@ -23,6 +23,7 @@ import '../../helpers/jj_marker.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/settings_rig.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 
 const _credential = Remote(name: 'mirror', url: 'https://ralph:tok@git.example.com/t.git', pushUrl: null);
 
@@ -649,6 +650,41 @@ void main() {
     await rig.settle();
     final List<String> verbsAfterUrl = rig.reads.verbs;
     expect(verbsAfterUrl, <String>['add fork https://x/y.git null']);
+  });
+
+  testWidgets('↩ on a focused Cancel runs the gold verb, not Cancel', (tester) async {
+    final SettingsRig rig = await _pump(tester);
+    await rig.tap('settings-remote-add');
+    await rig.type('Name', 'fork');
+    await rig.type('URL', 'https://x/y.git');
+    await tabTo(tester, 'settings-remote-cancel');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await rig.settle();
+    expect(rig.reads.verbs, <String>['add fork https://x/y.git null']);
+  });
+
+  testWidgets('↩ on a focused Cancel does nothing while the verb is off or runs', (tester) async {
+    final SettingsRig rig = await _pump(tester);
+    await rig.tap('settings-remote-add');
+    await rig.type('Name', 'fork');
+    await tabTo(tester, 'settings-remote-cancel');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await rig.settle();
+    expect(rig.reads.verbs, isEmpty, reason: 'no URL yet');
+    expect(rig.id('settings-remote-form'), findsOneWidget, reason: 'Cancel did not run');
+
+    rig.reads.verbGate = Completer<void>();
+    await rig.type('URL', 'https://x/y.git');
+    await rig.tap('settings-remote-run');
+    await tabTo(tester, 'settings-remote-cancel');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await rig.settle();
+    expect(rig.reads.verbs, hasLength(1), reason: 'the running verb is not run again');
+    expect(rig.id('settings-remote-form'), findsOneWidget, reason: 'Cancel did not run');
+    rig.reads.verbGate!.complete();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await rig.settle();
   });
 
   testWidgets('a rename re-reads the trunk alias and recounts the immutable commits', (tester) async {

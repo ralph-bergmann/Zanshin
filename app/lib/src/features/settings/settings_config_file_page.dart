@@ -28,9 +28,10 @@ part 'settings_config_file_page.factory.dart';
 ///   after a save), the changed-on-disk notice, then a gutter of line numbers (at least 44 px) beside the editor — the
 ///   file's exact text in the Settings code style ([CodeStyleScope]), no wrapping, scrolling both ways.
 ///   Tab moves focus; no tab characters.
-/// - **Save** (gold, ⌘S) writes the draft through jj, which checks it first; a refusal writes nothing and shows
-///   jj's message under the well — with its spot marked (gutter number in `--rem`, the span wavy-underlined), its
-///   line and column, a sentence and **Show** when jj names the spot. It stays until the next Save or Revert.
+/// - **Save** (gold, ⌘S; ↩ wherever the focus is outside the editor, nothing while Save is off) writes the draft
+///   through jj, which checks it first; a refusal writes nothing and shows jj's message under the well — with its spot
+///   marked (gutter number in `--rem`, the span wavy-underlined), its line and column, a sentence and **Show** when jj
+///   names the spot. It stays until the next Save or Revert.
 ///   **Revert** goes back to the saved text. Both are off while nothing changed. A landed save re-reads Settings
 ///   ([SettingsViewModel.configFileSaved]) and tells the session, which opens the project the file kept from opening
 ///   ([ProjectSession.configFileSaved]).
@@ -205,19 +206,22 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
         bindings: <ShortcutActivator, VoidCallback>{
           const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => unawaited(_page.save()),
         },
-        child: SettingsPage(
-          back: widget.back,
-          onBack: widget.onBack,
-          title: s.settingsConfigTitle,
-          intro: widget.scope == ConfigScope.user
-              ? s.settingsConfigIntroUser
-              : s.settingsConfigIntroProject(project ?? widget.back),
-          spacing: 14,
-          children: <Widget>[
-            Expanded(child: _Well(page: _page)),
-            if (_page.parse != null || _page.failure != null) _SaveError(page: _page),
-            _Footer(page: _page),
-          ],
+        child: ZsDefaultButtonScope(
+          onDefault: _page.dirty ? () => unawaited(_page.save()) : null,
+          child: SettingsPage(
+            back: widget.back,
+            onBack: widget.onBack,
+            title: s.settingsConfigTitle,
+            intro: widget.scope == ConfigScope.user
+                ? s.settingsConfigIntroUser
+                : s.settingsConfigIntroProject(project ?? widget.back),
+            spacing: 14,
+            children: <Widget>[
+              Expanded(child: _Well(page: _page)),
+              if (_page.parse != null || _page.failure != null) _SaveError(page: _page),
+              _Footer(page: _page),
+            ],
+          ),
         ),
       );
     },
