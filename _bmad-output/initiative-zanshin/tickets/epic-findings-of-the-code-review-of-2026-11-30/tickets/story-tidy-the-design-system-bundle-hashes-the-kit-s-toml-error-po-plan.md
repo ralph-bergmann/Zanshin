@@ -47,6 +47,8 @@ deferred:
     location: >-
       .claude/skills/design-artifacts/bundle_check.js
     severity: low
+    resolved: >-
+      2026-12-10 — fixed (Ralph's go, commit 6519808e): bundle_check.js reports and fixes stale sourceHashes; SKILL.md section E says so.
   - summary: >-
       bundle_receive.ts keeps running for its full 180 s after a successful write and then prints "timeout, nothing received".
     evidence: |-
@@ -57,6 +59,8 @@ deferred:
     location: >-
       .claude/skills/design-artifacts/bundle_receive.ts:25
     severity: low
+    resolved: >-
+      2026-12-10 — fixed (Ralph's go, commit 6519808e): the receiver clears its timeout after the write (exit after 1 s); the check posts from a page timer, so the receiver starts after it.
 ---
 
 <intent-contract>

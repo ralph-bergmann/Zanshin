@@ -27,6 +27,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/settings/remotes-config.card.html:83
     severity: low
+    resolved: >-
+      2026-12-10 — fixed (Ralph's go, commit 6519808e): the card uses the kit's regex; five cases checked against the old one, all wrong before, right after.
 ---
 
 <intent-contract>
