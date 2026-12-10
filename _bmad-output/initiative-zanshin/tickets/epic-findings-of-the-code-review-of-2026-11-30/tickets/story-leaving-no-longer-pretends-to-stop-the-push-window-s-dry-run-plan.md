@@ -3,7 +3,7 @@ title: "Leaving no longer pretends to stop the Push window's dry runs [refactor]
 type: refactor
 ticket: 73
 created: '2026-12-10'
-status: built
+status: done
 baseline_revision: '79f4aa020c80a364615b0bb80a0fdc48cc43f4a6'
 route: oneshot
 route_source: auto

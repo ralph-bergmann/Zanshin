@@ -130,12 +130,12 @@ Stories und in den Notes des Epics.
   mit „Keep Open“, „Retry“ und „Close Anyway“. Braucht 14.68, am besten nach 14.27.
 - [x] **14.26** Beenden während eines Clones fragt nach (⌘Q). Heute bricht ⌘Q den Clone ab. Nutzt das Sheet von 14.71;
   das Schließen-Sheet des Projects-Fensters bekommt dieselben Knöpfe. Braucht 14.71.
-- [ ] **14.73** Verlassen tut nicht mehr so, als stoppe es die Dry Runs des Push-Fensters: `cancelDryRuns` und der
+- [x] **14.73** Verlassen tut nicht mehr so, als stoppe es die Dry Runs des Push-Fensters: `cancelDryRuns` und der
   Teil von `_cancelChecks` gehen, die Doku sagt, was passiert. Ändert kein Verhalten. Braucht 14.71.
-- [ ] **14.74** Wer im Projects-Fenster ein Projekt öffnet, während dort ein Clone läuft, wird gefragt („Cancel“,
+- [x] **14.74** Wer im Projects-Fenster ein Projekt öffnet, während dort ein Clone läuft, wird gefragt („Cancel“,
   „Stop and Open“, „Wait and Open“), statt dass das Fenster schließt und der Clone ohne Fenster weiterläuft; läuft
   dazu ein Push oder Fetch, fragt ein Sheet für alle. Braucht 14.26.
-- [ ] **14.75** Ein Fetch aus dem Push-Fenster ersetzt im Leave-Sheet nicht den Fehler des Pushs; der Fehler bleibt,
+- [x] **14.75** Ein Fetch aus dem Push-Fenster ersetzt im Leave-Sheet nicht den Fehler des Pushs; der Fehler bleibt,
   bis der Nutzer wählt. Braucht 14.71.
 - [ ] **14.76** Return bedient den Default-Button auch in den übrigen Formularen mit goldenem Primary
   (Remotes-Formular, Inspector, Config-Seite, Fehlerkarte, Ref-Popover); jede Stelle erst nachstellen. Dazu: Während

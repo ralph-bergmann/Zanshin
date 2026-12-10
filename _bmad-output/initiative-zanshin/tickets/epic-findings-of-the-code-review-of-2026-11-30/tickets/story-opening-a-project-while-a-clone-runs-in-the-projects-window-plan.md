@@ -3,7 +3,7 @@ title: 'Opening a project while a clone runs in the Projects window asks first'
 type: bugfix
 ticket: 74
 created: '2026-12-10'
-status: built
+status: done
 baseline_revision: '4e7ae48b6ddfa7a3fda60658717fa7df89a95432'
 route: full
 route_source: auto

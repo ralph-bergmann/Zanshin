@@ -3,7 +3,7 @@ title: "A fetch from the Push window does not replace the push's failure in the 
 type: bugfix
 ticket: 75
 created: '2026-12-10'
-status: built
+status: done
 baseline_revision: '223f5eb5dba7ccec6875cc8892e96ff79d0affaa'
 route: oneshot
 route_source: auto
