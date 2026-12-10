@@ -187,6 +187,30 @@ Same as above but with `--release` on both sides. Useful when debugging
 perceived performance issues — Rust debug builds can be orders of magnitude
 slower than release.
 
+### How do I try a slow push by hand?
+
+Some cases only show while a push is still running: switching projects, quitting, or a confirmation window over the
+Push window. A real push is over too fast to try them. This script builds a test repository whose push waits:
+
+```sh
+scripts/test-repos/slow-push.sh                          # ~/zanshin-test/slow-push, each push waits 60 s
+scripts/test-repos/slow-push.sh ~/zanshin-test/slow 120  # another folder, 120 s
+```
+
+It builds two repositories in the folder:
+
+- `origin.git` is the remote. Its `pre-receive` hook sleeps before Git accepts a push.
+- `work` is the jj repository to open in Zanshin. `main` is on `origin` already, and one change on top of it waits
+  to be pushed.
+
+Open `work` in Zanshin and push `main`. While the push waits, try what you want to check, such as switching to
+another project to see the leave confirmation.
+
+After one push there is nothing left to push. Run the script again: it deletes the folder and builds it fresh. It
+deletes only a folder it made itself; for any other folder that is not empty, it stops with a message.
+
+The script slows down pushes only. Git runs no hook in the repository on fetch or clone, so those stay fast.
+
 ### How do I build a release artefact (unsigned `.app`)?
 
 ```sh
