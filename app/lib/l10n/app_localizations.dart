@@ -6196,16 +6196,16 @@ abstract class AppLocalizations {
   /// **'Push stopped. Nothing was sent.'**
   String get pushStoppedNothing;
 
-  /// Title of the sheet that asks, before the project window or the Projects window closes, the app switches to another project or quits, whether to wait for the running push, fetch, clone or creation or stop it. kind is close, switchProject or quit; operation is push, fetch, clone or creation while count is 1; count is how many run.
+  /// Title of the sheet that asks, before the project window or the Projects window closes, the app switches to another project, the Projects window opens a project or the app quits, whether to wait for the running push, fetch, clone or creation or stop it. kind is close, switchProject, open or quit; operation is push, fetch, clone or creation while count is 1; count is how many run.
   ///
   /// In en, this message translates to:
-  /// **'{kind, select, close{Close} switchProject{Switch} other{Quit}} while {count, plural, =1{{operation, select, push{the push runs} fetch{the fetch runs} clone{the clone runs} other{the project is created}}} other{{count} operations run}}?'**
+  /// **'{kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} while {count, plural, =1{{operation, select, push{the push runs} fetch{the fetch runs} clone{the clone runs} other{the project is created}}} other{{count} operations run}}?'**
   String leaveTitle(String kind, String operation, int count);
 
-  /// Title of the leave sheet once a push, fetch, clone or creation it waited for failed. kind is close, switchProject or quit; operation is push, fetch, clone or creation while count is 1; count is how many failed.
+  /// Title of the leave sheet once a push, fetch, clone or creation it waited for failed. kind is close, switchProject, open or quit; operation is push, fetch, clone or creation while count is 1; count is how many failed.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{{operation, select, push{The push failed.} fetch{The fetch failed.} clone{The clone failed.} other{Creating the project failed.}}} other{{count} operations failed.}} {kind, select, close{Close} switchProject{Switch} other{Quit}} anyway?'**
+  /// **'{count, plural, =1{{operation, select, push{The push failed.} fetch{The fetch failed.} clone{The clone failed.} other{Creating the project failed.}}} other{{count} operations failed.}} {kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} anyway?'**
   String leaveFailedTitle(String kind, String operation, int count);
 
   /// The leave sheet's line for a running push; remotes are its remotes joined as a list (a, b and c), count is how many they are.
@@ -6244,25 +6244,25 @@ abstract class AppLocalizations {
   /// **'jj recorded nothing.'**
   String get leaveNothingRecorded;
 
-  /// The leave sheet's button that keeps the project, the Projects window and the app open while the push, fetch, clone or creation runs on.
+  /// The leave sheet's button that keeps the project, the Projects window and the app open while the push, fetch, clone or creation runs on; before an open from the Projects window, nothing opens.
   ///
   /// In en, this message translates to:
   /// **'Cancel'**
   String get leaveCancel;
 
-  /// The leave sheet's button that stops the push, fetch or clone, then closes the project or the Projects window, switches or quits. kind is close, switchProject or quit.
+  /// The leave sheet's button that stops the push, fetch or clone, then closes the project or the Projects window, switches, opens the project chosen in the Projects window or quits. kind is close, switchProject, open or quit.
   ///
   /// In en, this message translates to:
-  /// **'Stop and {kind, select, close{Close} switchProject{Switch} other{Quit}}'**
+  /// **'Stop and {kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}}'**
   String leaveStop(String kind);
 
-  /// The leave sheet's default button: waits for the push, fetch, clone or creation, then closes the project or the Projects window, switches or quits. kind is close, switchProject or quit.
+  /// The leave sheet's default button: waits for the push, fetch, clone or creation, then closes the project or the Projects window, switches, opens the project chosen in the Projects window or quits. kind is close, switchProject, open or quit.
   ///
   /// In en, this message translates to:
-  /// **'Wait and {kind, select, close{Close} switchProject{Switch} other{Quit}}'**
+  /// **'Wait and {kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}}'**
   String leaveWait(String kind);
 
-  /// The failed leave sheet's default button: keeps the project, the Projects window and the app open.
+  /// The failed leave sheet's default button: keeps the project, the Projects window and the app open; before an open from the Projects window, nothing opens.
   ///
   /// In en, this message translates to:
   /// **'Keep Open'**
@@ -6274,10 +6274,10 @@ abstract class AppLocalizations {
   /// **'Retry'**
   String get leaveRetry;
 
-  /// The failed leave sheet's button that closes the project or the Projects window, switches or quits although the push, fetch, clone or creation failed. kind is close, switchProject or quit.
+  /// The failed leave sheet's button that closes the project or the Projects window, switches, opens the project chosen in the Projects window or quits although the push, fetch, clone or creation failed. kind is close, switchProject, open or quit.
   ///
   /// In en, this message translates to:
-  /// **'{kind, select, close{Close} switchProject{Switch} other{Quit}} Anyway'**
+  /// **'{kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} Anyway'**
   String leaveAnyway(String kind);
 
   /// Runs the push the footer shows.

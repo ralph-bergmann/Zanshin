@@ -3145,6 +3145,343 @@ void main() {
     });
   });
 
+  group('opening during a clone', () {
+    testWidgets('opening a project asks on the Projects window and opens nothing; Esc keeps all, the clone runs on', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+
+      await rig.doubleClick('top');
+      await rig.sheetIn();
+      expect(rig.leave.window, projectsWindowKey);
+      expect(find.text('Open while the clone runs?'), findsOneWidget);
+      expect(find.text('https://example.com/repo.git into ~/repo', findRichText: true), findsOneWidget);
+      expect(rig.leaveButtons(), <String>['Cancel', 'Stop and Open', 'Wait and Open']);
+      expect(_focusOf(tester, 'Wait and Open').hasPrimaryFocus, isTrue, reason: 'Wait and Open is the default');
+      expect(rig.opened, isEmpty);
+      expect(rig.session.current, isNull);
+
+      await rig.key(LogicalKeyboardKey.escape);
+      await rig.sheetOut();
+      expect(rig.id('leave-sheet'), findsNothing);
+      expect(rig.opened, isEmpty);
+      expect(rig.session.current, isNull);
+      expect(rig.progress(), findsOneWidget, reason: 'the clone runs on');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+      expect(rig.session.current?.path, '${rig.home}/repo', reason: 'the clone opens its own project as before');
+    });
+
+    testWidgets('Wait and Open waits; the clone ends only listed, then the chosen project opens', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+
+      await rig.doubleClick('top');
+      await rig.choose('Wait and Open');
+      expect(find.text('Waiting for the clone into ~/repo…'), findsOneWidget);
+      expect(rig.opened, isEmpty);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.opened.isNotEmpty);
+      expect(rig.session.current?.path, rig.top);
+      expect(rig.opened, hasLength(1), reason: 'the clone did not open');
+      expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
+    });
+
+    testWidgets('Cancel while it waits opens nothing; the clone then opens its own project', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+
+      await rig.doubleClick('top');
+      await rig.choose('Wait and Open');
+      await rig.choose('Cancel');
+      expect(rig.id('leave-sheet'), findsNothing);
+      expect(rig.opened, isEmpty);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.opened.isNotEmpty);
+      expect(rig.session.current?.path, '${rig.home}/repo');
+      expect(rig.opened, hasLength(1), reason: 'the chosen project did not open');
+    });
+
+    testWidgets('a quit while the open sheet shows is refused; the open sheet stays', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+
+      await rig.doubleClick('top');
+      await rig.sheetIn();
+      final ValueGetter<AppExitResponse?> answer = rig.quit();
+      await tester.pump();
+      expect(answer(), AppExitResponse.cancel);
+      await rig.sheetIn();
+      expect(find.text('Open while the clone runs?'), findsOneWidget);
+      expect(find.text('Quit while the clone runs?'), findsNothing);
+      expect(rig.leave.kind, LeaveKind.open);
+    });
+
+    testWidgets('several folders dropped during a clone are listed without asking', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+      final jj = '${rig.home}/dropped-jj';
+      final other = '${rig.home}/dropped-other';
+
+      shell.folderDragHandler!(
+        FolderDropped(
+          viewId: tester.view.viewId,
+          position: tester.getCenter(rig.row('MOBILE')),
+          paths: <String>[jj, other],
+        ),
+      );
+      await rig.settle(() => rig.registry.entry(other) != null);
+      expect(rig.id('leave-sheet'), findsNothing);
+      expect(rig.registry.entry(jj), isNotNull);
+      expect(rig.opened, isEmpty);
+      expect(rig.progress(), findsOneWidget, reason: 'the clone runs on');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+    });
+
+    testWidgets("Stop and Open stops the clone as the form's Cancel does, then opens the project", (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+
+      await rig.doubleClick('top');
+      await rig.choose('Stop and Open');
+      expect(rig.repos.log, contains('cancel clone'));
+      await rig.settle(() => rig.opened.isNotEmpty);
+      expect(rig.session.current?.path, rig.top);
+      expect(rig.registry.entry('${rig.home}/repo'), isNull, reason: 'the clone stopped');
+    });
+
+    testWidgets('a clone that fails while it waits shows its reason; Retry clones again, lists it, then opens', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await tester.tap(find.text('MOBILE'));
+      await tester.pump();
+      final destination = '${rig.home}/repo';
+      rig.repos.creationFailures[destination] = const ZanshinFfiException('jj.network_error', 'no route');
+      await rig.startClone();
+
+      await rig.doubleClick('top');
+      await rig.choose('Wait and Open');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('The clone failed. Open anyway?').evaluate().isNotEmpty);
+      await rig.sheetIn();
+      expect(find.descendant(of: rig.id('leave-sheet'), matching: find.text('no route')), findsOneWidget);
+      expect(rig.leaveButtons(), <String>['Keep Open', 'Retry', 'Open Anyway']);
+      expect(_focusOf(tester, 'Keep Open').hasPrimaryFocus, isTrue);
+      expect(rig.opened, isEmpty);
+
+      rig.repos
+        ..creationFailures.remove(destination)
+        ..cloneGate = Completer<void>()
+        ..log.clear();
+      await rig.choose('Retry');
+      expect(rig.repos.log, <String>['clone https://example.com/repo.git $destination']);
+      expect(find.text('Waiting for the clone into ~/repo…'), findsOneWidget);
+      expect(rig.opened, isEmpty);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.opened.isNotEmpty);
+      expect(rig.session.current?.path, rig.top);
+      expect(rig.opened, hasLength(1), reason: 'the retried clone did not open');
+      expect(rig.registry.entry(destination)!.group, 'g2');
+    });
+
+    testWidgets('after a failed clone Keep Open opens nothing, and Open Anyway opens the project', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.network_error', 'no route');
+      await rig.startClone();
+
+      await rig.doubleClick('top');
+      await rig.choose('Wait and Open');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('The clone failed. Open anyway?').evaluate().isNotEmpty);
+      await rig.sheetIn();
+      await rig.key(LogicalKeyboardKey.enter);
+      await rig.sheetOut();
+      expect(rig.id('leave-sheet'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(rig.opened, isEmpty, reason: 'Keep Open');
+
+      // The form keeps the failed clone's URL: Clone runs it again.
+      rig.repos.cloneGate = Completer<void>();
+      await tester.tap(rig.id('projects-clone-submit'));
+      await tester.pump();
+      await rig.doubleClick('top');
+      await rig.choose('Wait and Open');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('The clone failed. Open anyway?').evaluate().isNotEmpty);
+      await rig.choose('Open Anyway');
+      await rig.settle(() => rig.opened.isNotEmpty);
+      expect(rig.session.current?.path, rig.top);
+    });
+
+    testWidgets('Add directory asks too; Cancel opens nothing', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+
+      rig.env.pickerAnswers.add(rig.top);
+      await tester.tap(rig.id('projects-add-directory'));
+      await tester.pump();
+      await rig.sheetIn();
+      expect(find.text('Open while the clone runs?'), findsOneWidget);
+      await rig.choose('Cancel');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(rig.opened, isEmpty);
+      expect(rig.repos.log, isNot(contains('open ${rig.top}')));
+    });
+
+    testWidgets("an offer's Create asks when a clone started while the offer showed; Cancel keeps the offer", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final plain = '${rig.home}/plain';
+      rig.repos.detections[plain] = const RepoDetectResult(kind: RepoKind.neither);
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      await tester.enterText(
+        find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText)),
+        'https://example.com/repo.git',
+      );
+      await tester.pump();
+      rig.env.pickerAnswers.add(plain);
+      await tester.tap(rig.id('projects-add-directory'));
+      await tester.pump();
+      await rig.sheetIn();
+      expect(rig.id('projects-offer'), findsOneWidget);
+      // The offer covers the form: its Clone runs as a clone started elsewhere would.
+      rig.repos.cloneGate = Completer<void>();
+      tester
+          .widget<ZsButton>(find.byWidgetPredicate((w) => w is ZsButton && w.identifier == 'projects-clone-submit'))
+          .onPressed!();
+      await tester.pump();
+
+      await tester.tap(find.descendant(of: rig.id('projects-offer'), matching: find.text('Create')));
+      await tester.pump();
+      await rig.sheetIn();
+      expect(find.text('Open while the clone runs?'), findsOneWidget);
+      await rig.choose('Cancel');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(rig.repos.log, isNot(contains('init $plain')));
+      expect(rig.id('projects-offer'), findsOneWidget, reason: 'the offer stays');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+    });
+
+    testWidgets('with a push of the open project one sheet on the Projects window names both; the clone is listed', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.mayLeave = () => rig.windows.mayClose(kind: LeaveKind.switchProject);
+      await rig.pump(openUnderHome: 'code/work/api-server', mainHost: true);
+      final open = '${rig.home}/code/work/api-server';
+      await rig.startClone();
+      final FakeRemoteSync remotes = await rig.holdPush();
+
+      await rig.doubleClick('top');
+      await rig.sheetIn();
+      expect(rig.leave.window, projectsWindowKey);
+      expect(rig.id('leave-sheet'), findsOneWidget);
+      expect(find.text('Open while 2 operations run?'), findsOneWidget);
+      expect(find.text('Pushing to origin. A stopped push may already have reached it.'), findsOneWidget);
+      expect(find.text('https://example.com/repo.git into ~/repo', findRichText: true), findsOneWidget);
+      expect(rig.leaveButtons(), <String>['Cancel', 'Stop and Open', 'Wait and Open']);
+
+      await rig.choose('Wait and Open');
+      expect(find.text('Waiting for 2 operations…'), findsOneWidget);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.registry.entry('${rig.home}/repo') != null);
+      expect(rig.session.current?.path, open);
+      expect(rig.opened, isEmpty, reason: 'the push still runs');
+      remotes.pushGate!.complete();
+      await rig.settle(() => rig.opened.isNotEmpty);
+      expect(rig.session.current?.path, rig.top);
+      expect(rig.opened, hasLength(1));
+    });
+
+    testWidgets('a creation running after its offer asks without Stop: "Open while the project is created?"', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final plain = '${rig.home}/plain';
+      rig.repos.creationFailures[plain] = const ZanshinFfiException('jj.io_error', 'Permission denied');
+      await rig.startCreation(RepoKind.neither, 'Create');
+      // A Retry from a close sheet runs the creation again without its offer.
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      rig.repos.creationGate!.complete();
+      await rig.sheetOut();
+      await rig.settle(() => find.text('Creating the project failed. Close anyway?').evaluate().isNotEmpty);
+      await rig.sheetIn();
+      rig.repos
+        ..creationFailures.remove(plain)
+        ..creationGate = Completer<void>();
+      await rig.choose('Retry');
+      await rig.choose('Cancel');
+      expect(rig.id('leave-sheet'), findsNothing);
+      expect(rig.windows.closed, isEmpty);
+
+      await rig.doubleClick('top');
+      await rig.sheetIn();
+      expect(find.text('Open while the project is created?'), findsOneWidget);
+      expect(find.descendant(of: rig.id('leave-sheet'), matching: find.text('~/plain')), findsOneWidget);
+      expect(rig.leaveButtons(), <String>['Cancel', 'Wait and Open']);
+      await rig.choose('Wait and Open');
+      expect(find.text('Waiting for ~/plain to be created…'), findsOneWidget);
+      rig.repos.creationGate!.complete();
+      await rig.settle(() => rig.session.current?.path == rig.top);
+    });
+
+    testWidgets('with nothing running opening goes at once; a push of the open project asks to switch as before', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.mayLeave = () => rig.windows.mayClose(kind: LeaveKind.switchProject);
+      await rig.pump(openUnderHome: 'code/work/api-server', mainHost: true);
+      final FakeRemoteSync remotes = await rig.holdPush();
+
+      await rig.doubleClick('top');
+      await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty);
+      expect(rig.leave.window, mainWindowKey);
+      await rig.choose('Wait and Switch');
+      remotes.pushGate!.complete();
+      await rig.settle(() => rig.opened.isNotEmpty);
+      expect(rig.session.current?.path, rig.top);
+    });
+
+    testWidgets('a clone that ends during a push with no open sheet asks to switch; Cancel lists the clone', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.mayLeave = () => rig.windows.mayClose(kind: LeaveKind.switchProject);
+      await rig.pump(openUnderHome: 'code/work/api-server', mainHost: true);
+      final open = '${rig.home}/code/work/api-server';
+      await rig.startClone();
+      final FakeRemoteSync remotes = await rig.holdPush();
+
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty);
+      expect(rig.leave.window, mainWindowKey);
+      await rig.choose('Cancel');
+      await rig.settle(() => rig.registry.entry('${rig.home}/repo') != null);
+      expect(rig.session.current?.path, open);
+      expect(rig.opened, isEmpty);
+      remotes.pushGate!.complete();
+      await rig.settle(() => find.byType(ZsSpinner).evaluate().isEmpty);
+    });
+  });
+
   testWidgets('a minute later an idle window shows the new "last opened" times', (tester) async {
     final rig = _Rig(tester);
     await rig.pump();
@@ -3505,6 +3842,15 @@ class _Rig {
 
   Future<void> key(LogicalKeyboardKey key) async {
     await tester.sendKeyEvent(key);
+    await tester.pump();
+  }
+
+  /// Double-clicks the row named [name], which opens its project.
+  Future<void> doubleClick(String name) async {
+    await tester.tap(find.text(name));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text(name));
+    await tester.pump(kDoubleTapTimeout);
     await tester.pump();
   }
 

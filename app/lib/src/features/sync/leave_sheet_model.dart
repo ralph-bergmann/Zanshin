@@ -11,15 +11,17 @@ import '../window/leave_operation.dart';
 import 'sync_model.dart';
 
 /// The app's leave sheet: before the project window closes, the app switches to another project or quits while a push
-/// or fetch the user started runs, and before the Projects window closes or the app quits while a clone or creation
-/// runs, it asks whether to wait for them or stop them.
+/// or fetch the user started runs, and before the Projects window closes, opens a project or the app quits while a
+/// clone or creation runs, it asks whether to wait for them or stop them.
 ///
 /// - **Sources:** the open project's push and fetch ([attach], by the project's scope) and the Projects window's clone
 ///   or creation ([startWork], [workChanged], [endWork]).
 /// - **Asking:** [ask], the leave guard ([AppWindows.addLeaveGuard]), asks about the push and fetch on the project
 ///   window; a quit also about the clone or creation, on the Projects window when only they run, else on the key
 ///   window of the two (the project window when neither is key). [askProjectsClose] asks about the clone or creation
-///   on the Projects window. With none of its operations running an ask lets the leave go at once. Else a second ask
+///   on the Projects window; [askProjectsOpen], before that window opens a project while its clone or creation runs,
+///   asks there about them and the push and fetch, and while it shows ([opening]) a clone that ends is only listed.
+///   With none of its operations running an ask lets the leave go at once. Else a second ask
 ///   while the sheet shows is refused and brings the sheet's [window] to the front; only a quit takes the Projects
 ///   window's close sheet over, since quitting closes that window too.
 /// - **Answers:** [cancel] keeps everything open; [wait] waits for the operations; [stop] stops them as their own Stop
@@ -91,6 +93,9 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
   /// failed ones in [LeavePhase.failed].
   List<LeaveOperation> get operations => _operations;
 
+  @override
+  bool get opening => _answer != null && _kind == LeaveKind.open;
+
   /// Follows [sync]'s push and fetch from now on, instead of another project's; the returned callback stops it again
   /// and takes them off the sheet, unless another project's came since.
   VoidCallback attach(SyncModel sync) {
@@ -113,6 +118,15 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
   Future<bool> askProjectsClose() {
     _projectsGone = false;
     return _ask(LeaveKind.close, sync: false, work: true);
+  }
+
+  @override
+  Future<bool> askProjectsOpen() {
+    _projectsGone = false;
+    if (_running(sync: false, work: true).isEmpty) {
+      return Future<bool>.value(true);
+    }
+    return _ask(LeaveKind.open, sync: true, work: true, window: projectsWindowKey);
   }
 
   @override
@@ -208,7 +222,8 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     super.dispose();
   }
 
-  Future<bool> _ask(LeaveKind kind, {required bool sync, required bool work}) {
+  /// Asks about the operations of the sources [sync] and [work] cover, on [window] when given.
+  Future<bool> _ask(LeaveKind kind, {required bool sync, required bool work, String? window}) {
     final List<LeaveOperation> running = _running(sync: sync, work: work);
     if (_answer case final Completer<bool> shown) {
       if (kind == LeaveKind.quit && !_coversSync && running.isNotEmpty) {
@@ -235,7 +250,7 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     _kind = kind;
     _coversSync = sync;
     _coversWork = work;
-    _window = _windowFor(running);
+    _window = window ?? _windowFor(running);
     _phase = LeavePhase.asking;
     _operations = running;
     _stopping = false;

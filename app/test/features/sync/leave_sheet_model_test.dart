@@ -606,6 +606,66 @@ void main() {
     }
   });
 
+  _rigTest('opening from the Projects window with no clone or creation running goes at once, a fetch running or not', (
+    tester,
+    rig,
+  ) async {
+    expect(await rig.sheet.askProjectsOpen(), isTrue);
+    await rig.holdFetch(tester);
+    expect(await rig.sheet.askProjectsOpen(), isTrue);
+    expect((rig.sheet.shown, rig.sheet.opening), (false, false));
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+  });
+
+  _rigTest('opening during a clone asks on the Projects window about the clone and the fetch; opening while it shows', (
+    tester,
+    rig,
+  ) async {
+    await rig.holdFetch(tester);
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    expect(rig.sheet.opening, isFalse);
+    final ValueGetter<bool?> first = _answer(rig.sheet.askProjectsOpen());
+    await tester.pump();
+    expect((rig.sheet.kind, rig.sheet.window, rig.sheet.opening), (LeaveKind.open, projectsWindowKey, true));
+    expect(rig.sheet.operations, <Matcher>[_kind(SyncOperationKind.fetch), same(clone)]);
+    rig.sheet.cancel();
+    await tester.pump();
+    expect((first(), rig.sheet.opening), (false, false));
+    rig.sheet.closed();
+
+    final ValueGetter<bool?> second = _answer(rig.sheet.askProjectsOpen());
+    rig.sheet.wait();
+    expect(rig.sheet.opening, isTrue, reason: 'it waits');
+    rig.sheet.endWork(clone, failure: (reason: 'no route', recorded: false));
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+    expect((rig.sheet.phase, rig.sheet.opening, second()), (LeavePhase.failed, true, null));
+    rig.sheet.leaveAnyway();
+    await tester.pump();
+    expect((second(), rig.sheet.opening), (true, false));
+  });
+
+  _rigTest('opening from a Projects window that came back shows its later quit sheet there again', (
+    tester,
+    rig,
+  ) async {
+    rig.sheet
+      ..startWork(_clone())
+      ..projectsWindowGone();
+    await tester.pump();
+    unawaited(rig.sheet.askProjectsOpen());
+    await tester.pump();
+    rig.sheet
+      ..cancel()
+      ..closed();
+    unawaited(rig.windows.mayClose(kind: LeaveKind.quit));
+    await tester.pump();
+    expect(rig.sheet.window, projectsWindowKey);
+    rig.sheet.cancel();
+  });
+
   _rigTest('Stop stops the clone, and its end leaves whatever it was; a creation cannot stop', (tester, rig) async {
     var stopped = 0;
     final ProjectsOperation clone = _clone(stop: () => stopped++);

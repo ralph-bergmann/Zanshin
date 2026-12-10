@@ -2907,14 +2907,14 @@
   },
   "pushStoppedNothing": "Push stopped. Nothing was sent.",
   "@pushStoppedNothing": {"description": "The Push window's note and the toast after the user stopped a push before git ran for any remote."},
-  "leaveTitle": "{kind, select, close{Close} switchProject{Switch} other{Quit}} while {count, plural, =1{{operation, select, push{the push runs} fetch{the fetch runs} clone{the clone runs} other{the project is created}}} other{{count} operations run}}?",
+  "leaveTitle": "{kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} while {count, plural, =1{{operation, select, push{the push runs} fetch{the fetch runs} clone{the clone runs} other{the project is created}}} other{{count} operations run}}?",
   "@leaveTitle": {
-    "description": "Title of the sheet that asks, before the project window or the Projects window closes, the app switches to another project or quits, whether to wait for the running push, fetch, clone or creation or stop it. kind is close, switchProject or quit; operation is push, fetch, clone or creation while count is 1; count is how many run.",
+    "description": "Title of the sheet that asks, before the project window or the Projects window closes, the app switches to another project, the Projects window opens a project or the app quits, whether to wait for the running push, fetch, clone or creation or stop it. kind is close, switchProject, open or quit; operation is push, fetch, clone or creation while count is 1; count is how many run.",
     "placeholders": {"kind": {"type": "String"}, "operation": {"type": "String"}, "count": {"type": "int"}}
   },
-  "leaveFailedTitle": "{count, plural, =1{{operation, select, push{The push failed.} fetch{The fetch failed.} clone{The clone failed.} other{Creating the project failed.}}} other{{count} operations failed.}} {kind, select, close{Close} switchProject{Switch} other{Quit}} anyway?",
+  "leaveFailedTitle": "{count, plural, =1{{operation, select, push{The push failed.} fetch{The fetch failed.} clone{The clone failed.} other{Creating the project failed.}}} other{{count} operations failed.}} {kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} anyway?",
   "@leaveFailedTitle": {
-    "description": "Title of the leave sheet once a push, fetch, clone or creation it waited for failed. kind is close, switchProject or quit; operation is push, fetch, clone or creation while count is 1; count is how many failed.",
+    "description": "Title of the leave sheet once a push, fetch, clone or creation it waited for failed. kind is close, switchProject, open or quit; operation is push, fetch, clone or creation while count is 1; count is how many failed.",
     "placeholders": {"kind": {"type": "String"}, "operation": {"type": "String"}, "count": {"type": "int"}}
   },
   "leavePushing": "Pushing to {remotes}. A stopped push may already have reached {count, plural, =1{it} other{them}}.",
@@ -2942,24 +2942,24 @@
   "leaveNothingRecorded": "jj recorded nothing.",
   "@leaveNothingRecorded": {"description": "The leave sheet's line below git's reason when the failed push or fetch left nothing in the operation log."},
   "leaveCancel": "Cancel",
-  "@leaveCancel": {"description": "The leave sheet's button that keeps the project, the Projects window and the app open while the push, fetch, clone or creation runs on."},
-  "leaveStop": "Stop and {kind, select, close{Close} switchProject{Switch} other{Quit}}",
+  "@leaveCancel": {"description": "The leave sheet's button that keeps the project, the Projects window and the app open while the push, fetch, clone or creation runs on; before an open from the Projects window, nothing opens."},
+  "leaveStop": "Stop and {kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}}",
   "@leaveStop": {
-    "description": "The leave sheet's button that stops the push, fetch or clone, then closes the project or the Projects window, switches or quits. kind is close, switchProject or quit.",
+    "description": "The leave sheet's button that stops the push, fetch or clone, then closes the project or the Projects window, switches, opens the project chosen in the Projects window or quits. kind is close, switchProject, open or quit.",
     "placeholders": {"kind": {"type": "String"}}
   },
-  "leaveWait": "Wait and {kind, select, close{Close} switchProject{Switch} other{Quit}}",
+  "leaveWait": "Wait and {kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}}",
   "@leaveWait": {
-    "description": "The leave sheet's default button: waits for the push, fetch, clone or creation, then closes the project or the Projects window, switches or quits. kind is close, switchProject or quit.",
+    "description": "The leave sheet's default button: waits for the push, fetch, clone or creation, then closes the project or the Projects window, switches, opens the project chosen in the Projects window or quits. kind is close, switchProject, open or quit.",
     "placeholders": {"kind": {"type": "String"}}
   },
   "leaveKeepOpen": "Keep Open",
-  "@leaveKeepOpen": {"description": "The failed leave sheet's default button: keeps the project, the Projects window and the app open."},
+  "@leaveKeepOpen": {"description": "The failed leave sheet's default button: keeps the project, the Projects window and the app open; before an open from the Projects window, nothing opens."},
   "leaveRetry": "Retry",
   "@leaveRetry": {"description": "The failed leave sheet's button that runs the failed push, fetch, clone or creation again and waits for it."},
-  "leaveAnyway": "{kind, select, close{Close} switchProject{Switch} other{Quit}} Anyway",
+  "leaveAnyway": "{kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} Anyway",
   "@leaveAnyway": {
-    "description": "The failed leave sheet's button that closes the project or the Projects window, switches or quits although the push, fetch, clone or creation failed. kind is close, switchProject or quit.",
+    "description": "The failed leave sheet's button that closes the project or the Projects window, switches, opens the project chosen in the Projects window or quits although the push, fetch, clone or creation failed. kind is close, switchProject, open or quit.",
     "placeholders": {"kind": {"type": "String"}}
   },
   "pushSheetPush": "Push",

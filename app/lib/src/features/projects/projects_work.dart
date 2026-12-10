@@ -4,9 +4,13 @@ import 'package:flutter/foundation.dart';
 
 import '../window/leave_operation.dart';
 
-/// Where the Projects window reports its running clone or creation, and asks before it closes: the app's leave sheet,
-/// which also asks about that work when the app quits.
+/// Where the Projects window reports its running clone or creation, and asks before it closes or opens a project: the
+/// app's leave sheet, which also asks about that work when the app quits.
 abstract interface class ProjectsWork {
+  /// Whether the sheet of [askProjectsOpen] asks, waits or shows a failure: a clone that ends then is only listed, so
+  /// the project the user chose opens instead.
+  bool get opening;
+
   /// [operation] started.
   void startWork(ProjectsOperation operation);
 
@@ -23,6 +27,10 @@ abstract interface class ProjectsWork {
   /// The Projects window's red button and ⌘W: true lets the window close. With no clone or creation running, true at
   /// once; else the leave sheet asks on the Projects window.
   Future<bool> askProjectsClose();
+
+  /// Before the Projects window opens a project: true lets it open. With no clone or creation running, true at once;
+  /// else the leave sheet asks on the Projects window, about them and the open project's push and fetch.
+  Future<bool> askProjectsOpen();
 }
 
 /// A clone or a creation (init, convert).

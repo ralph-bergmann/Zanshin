@@ -4263,6 +4263,7 @@ class AppLocalizationsEn extends AppLocalizations {
       {
         'close': 'Close',
         'switchProject': 'Switch',
+        'open': 'Open',
         'other': 'Quit',
       },
     );
@@ -4306,6 +4307,7 @@ class AppLocalizationsEn extends AppLocalizations {
       {
         'close': 'Close',
         'switchProject': 'Switch',
+        'open': 'Open',
         'other': 'Quit',
       },
     );
@@ -4374,6 +4376,7 @@ class AppLocalizationsEn extends AppLocalizations {
       {
         'close': 'Close',
         'switchProject': 'Switch',
+        'open': 'Open',
         'other': 'Quit',
       },
     );
@@ -4387,6 +4390,7 @@ class AppLocalizationsEn extends AppLocalizations {
       {
         'close': 'Close',
         'switchProject': 'Switch',
+        'open': 'Open',
         'other': 'Quit',
       },
     );
@@ -4406,6 +4410,7 @@ class AppLocalizationsEn extends AppLocalizations {
       {
         'close': 'Close',
         'switchProject': 'Switch',
+        'open': 'Open',
         'other': 'Quit',
       },
     );

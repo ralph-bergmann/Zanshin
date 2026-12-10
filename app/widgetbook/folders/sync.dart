@@ -96,7 +96,9 @@ enum _Leave {
   cloneFailed('A failed clone', phase: LeavePhase.failed),
   creationFailed('A failed creation', phase: LeavePhase.failed),
   quitClone('Quitting during a clone', kind: LeaveKind.quit),
-  quitBoth('Quitting during a clone and a push', kind: LeaveKind.quit);
+  quitBoth('Quitting during a clone and a push', kind: LeaveKind.quit),
+  openClone('Opening during a clone', kind: LeaveKind.open),
+  openBoth('Opening during a clone and a push', kind: LeaveKind.open);
 
   const _Leave(this.label, {this.kind = LeaveKind.close, this.phase = LeavePhase.asking});
 
@@ -109,7 +111,7 @@ enum _Leave {
   final LeavePhase phase;
 }
 
-/// The leave sheet before [leave]'s close or quit in its state, over hand-made operations; its buttons do nothing.
+/// The leave sheet before [leave]'s close, open or quit in its state, over hand-made operations; its buttons do nothing.
 class _LeaveDemo extends StatelessWidget {
   const _LeaveDemo({required this.leave});
 
@@ -130,9 +132,9 @@ class _LeaveDemo extends StatelessWidget {
         push,
         SyncOperation(kind: SyncOperationKind.fetch, remotes: const <String>['origin', 'upstream']),
       ],
-      _Leave.clone || _Leave.cloneWaiting || _Leave.quitClone => <LeaveOperation>[clone],
+      _Leave.clone || _Leave.cloneWaiting || _Leave.quitClone || _Leave.openClone => <LeaveOperation>[clone],
       _Leave.creation || _Leave.creationWaiting => <LeaveOperation>[creation],
-      _Leave.quitBoth => <LeaveOperation>[push, clone],
+      _Leave.quitBoth || _Leave.openBoth => <LeaveOperation>[push, clone],
       _Leave.cloneFailed => <LeaveOperation>[
         ProjectsOperation(
           kind: ProjectsOperationKind.clone,

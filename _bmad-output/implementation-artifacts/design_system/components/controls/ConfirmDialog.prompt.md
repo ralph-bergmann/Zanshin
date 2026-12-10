@@ -43,6 +43,13 @@ Confirmation for the few things `jj undo` can't take back. Local edits never ask
   <code>~/code/legacy-git</code>
 </ConfirmDialog>
 ~~~
+- Opening a project from the Projects window while its clone or creation runs (2026-12-10) asks the same sheet first, in front of the Projects window, with Open verbs: "Open while the clone runs?" or "Open while the project is created?", Cancel · "Stop and Open" (not for a creation) · "Wait and Open" (default). Nothing opens while it asks about a running operation; when every operation ends first, the sheet goes and the open goes on. Wait and Open opens the chosen project once every operation ended without a failure, and a clone that ends meanwhile is only listed. Failed: "The clone failed. Open anyway?" with Keep Open · Retry · "Open Anyway". With a push or fetch of the open project too, one sheet on the Projects window names all of them ("Open while 2 operations run?").
+
+~~~jsx
+<ConfirmDialog title="Open while the clone runs?" tone="default" confirmLabel="Wait and Open" secondaryLabel="Stop and Open" onConfirm={wait} onSecondary={stop} onCancel={close}>
+  <code>https://github.com/jj-vcs/jj.git</code> into <code>~/code/jj</code>
+</ConfirmDialog>
+~~~
 - ↩ runs the default button wherever the focus is (macOS); Space presses the focused button. destructive: `Button variant="destructive"` is the one primary (gold steps aside); Cancel is the default and has the focus, so ↩ cancels even on the red button; ⌘↩ confirms, Esc cancels. warn/default: the gold primary is the default and has the focus, ↩ confirms from any button (warn adds the `conflict` mark in `--warn` to the title). Without a confirm button Cancel is the default. While `busy` ↩ does nothing.
 - The 18px modal sheet over the blurred scrim; in = `--dur-dialog` glide from 8px below at .985; out = `closing`: the scrim fades, the sheet drops 4px (`--dur-exit-lg`, `--ease-exit`). While it runs: `busy`.
 - Keyboard · VoiceOver · Reduce motion: focus starts on Cancel (destructive) or the primary; Tab cycles inside; Esc and Cancel cancel, a click on the scrim does nothing; focus returns to the opener · alertdialog, labelled by the title, described by the body · fades only.

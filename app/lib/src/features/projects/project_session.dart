@@ -224,14 +224,16 @@ class ProjectSession extends ChangeNotifier {
   /// `:259-270` @ v0.46.0; Story 11.8, I3): a folder that is not empty is refused with jj's text ([ProjectRefused]),
   /// and the session creates or removes no folder itself. [ticket] carries the clone's progress and its Cancel; a
   /// cancelled clone ends as [ProjectSwitchCancelled], with no failure. The clone itself runs outside the call order,
-  /// so opens and closes go on while it runs; its switch takes its turn when it ends.
+  /// so opens and closes go on while it runs; its switch takes its turn when it ends. When [opens] answers false then
+  /// (another project is about to open), the clone is only listed ([ProjectAdded]).
   Future<ProjectOpenOutcome> clone({
     required String url,
     required String destination,
     String? group,
     int? index,
     CloneTicket? ticket,
-  }) => _clone(url, destination, group: group, index: index, ticket: ticket);
+    ValueGetter<bool>? opens,
+  }) => _clone(url, destination, group: group, index: index, ticket: ticket, opens: opens);
 
   /// Closes the open project (11.13 binds ⌘W to it; 11.12's close intercept runs it): the handle closes and no
   /// project is open.
@@ -434,6 +436,7 @@ class ProjectSession extends ChangeNotifier {
     String? group,
     int? index,
     CloneTicket? ticket,
+    ValueGetter<bool>? opens,
   }) async {
     if (!await _mayLeaveFor(null)) {
       return const ProjectSwitchCancelled();
@@ -461,7 +464,7 @@ class ProjectSession extends ChangeNotifier {
       final String target = projectKey(canonicalPath(spelled));
       // The clone ran outside the queue: the open project (one opened meanwhile, or edited meanwhile) is asked about
       // again before it is left.
-      if (!await _mayLeaveFor(null)) {
+      if (!(opens?.call() ?? true) || !await _mayLeaveFor(null)) {
         await _registry.add(target, group: group, index: index);
         unawaited(_closeRepo(creation.repo));
         return ProjectAdded(target);

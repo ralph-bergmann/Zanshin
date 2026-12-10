@@ -670,6 +670,9 @@ enum LeaveKind {
   /// Another project opens or is created in its place.
   switchProject,
 
+  /// A project opens from the Projects window while its clone or creation runs.
+  open,
+
   /// The app quits.
   quit,
 }

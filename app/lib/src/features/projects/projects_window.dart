@@ -81,7 +81,9 @@ final _log = Logger('zanshin.projects');
 /// Cancel, Stop and Close (not for a creation) and Wait and Close. The clone or creation is reported to [work] from its
 /// start to its end, with its progress, its Stop (the form's Cancel) and its Retry (the same URL, destination and
 /// group; for a creation the same folder and place), so quitting asks about it too. Its failure shows in the notice as
-/// before, and in the sheet while that waits.
+/// before, and in the sheet while that waits. **Opening** a project here (a double-click, ••• › Open, Add directory, an
+/// offer's confirm) asks the same sheet first while a clone or creation runs ([ProjectsWork.askProjectsOpen]), with
+/// Open verbs; a clone that ends while it shows is only listed, so the chosen project opens instead.
 ///
 /// Every successful open reaches [onOpened] (11.12's window coordinator closes the `projects` dialog window there; a
 /// creation's warnings show in the project window's toast, Story 10.23). The identity is read again whenever the window
@@ -811,7 +813,15 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
   }
 
+  /// One folder opens, so it asks the leave sheet first; several are only listed.
   Future<void> _addFolders(List<String> paths, ProjectsPlacement placement) async {
+    if (paths.length == 1 && (!await _work.askProjectsOpen() || _disposed)) {
+      return;
+    }
+    await _addEach(paths, placement);
+  }
+
+  Future<void> _addEach(List<String> paths, ProjectsPlacement placement) async {
     final single = paths.length == 1;
     int? index = placement.index;
     final List<ProjectOpened>? batch = single ? null : <ProjectOpened>[];
@@ -976,6 +986,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   Future<void> _confirm(_Offer offer) async {
+    if (!await _work.askProjectsOpen() || _disposed) {
+      return;
+    }
     offer.busy = true;
     final ProjectsPlacement place = offer.placement;
     if (offer.kind == _OfferKind.convert || offer.kind == _OfferKind.init) {
@@ -1055,6 +1068,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   Future<void> _openEntry(ProjectEntry entry) async {
+    if (!await _work.askProjectsOpen()) {
+      return;
+    }
     final ProjectOpenOutcome outcome = await _session.open(entry.path);
     if (!_disposed) {
       await _handle(outcome, entry.path, (group: entry.group, index: null));
@@ -1219,6 +1235,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       destination: destination,
       group: group,
       ticket: ticket,
+      opens: () => !_work.opening,
     );
     if (_disposed) {
       _work.endWork(operation, failure: _leaveFailure(outcome));
