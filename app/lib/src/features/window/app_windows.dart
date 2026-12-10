@@ -80,6 +80,7 @@ class AppWindows {
     this.placeButtons = placeRememberedWindowButtons,
     this.followDialog = followRememberedDialog,
     this.stackWindows = stackRememberedWindows,
+    this.markEdited = markRememberedWindowEdited,
   });
 
   static void _activate(BaseWindowController controller) {
@@ -112,8 +113,15 @@ class AppWindows {
   /// given order instead (the real one, [stackRememberedWindows], needs the runner).
   final WindowStacking stackWindows;
 
+  /// Tells the native window whether it holds unsaved edits; a test records the calls instead (the real marker,
+  /// [markRememberedWindowEdited], needs the runner).
+  final WindowEditedMarker markEdited;
+
   /// The open windows by key.
   final _open = <String, _OpenWindow>{};
+
+  /// The keys reported as holding unsaved edits ([setEdited]); a key is forgotten when its open window closes.
+  final _edited = <String>{};
 
   /// The windows being created, by key, so a second open of the same key waits for the first, and a window on its
   /// way counts for the exit rule.
@@ -376,6 +384,27 @@ class AppWindows {
     return true;
   }
 
+  /// Whether [key] was last reported as holding unsaved edits ([setEdited]) and its window has not closed since.
+  bool isEdited(String key) => _edited.contains(key);
+
+  /// Keeps whether [key] holds unsaved edits, whether or not its window is open. On a change it tells the native
+  /// window only while that window is open ([markEdited]), which shows the dot in its close button and the mark in the
+  /// Window menu. The state is forgotten when the open window closes. A failing marker is logged; the state still
+  /// follows.
+  void setEdited(String key, {required bool edited}) {
+    if (edited == isEdited(key)) {
+      return;
+    }
+    if (edited) {
+      _edited.add(key);
+    } else {
+      _edited.remove(key);
+    }
+    if (controllerOf(key) case final BaseWindowController controller) {
+      unawaited(_markEdited(key, controller, edited));
+    }
+  }
+
   /// Adds [entry] to the registry, which renders its window.
   void register(WindowEntry entry) => _attachedRegistry.register(entry);
 
@@ -384,7 +413,13 @@ class AppWindows {
   ///
   /// Also takes windows this instance does not key, so the splash goes through the same exit rule.
   void unregister(WindowEntry entry) {
-    _open.removeWhere((_, open) => identical(open.entry, entry));
+    _open.removeWhere((key, open) {
+      final bool closed = identical(open.entry, entry);
+      if (closed) {
+        _edited.remove(key);
+      }
+      return closed;
+    });
     _attachedRegistry.unregister(entry);
     if (!_open.values.any((open) => open.keepsAppAlive) && !_creating.values.any((open) => open.keepsAppAlive)) {
       unawaited(exitProcess());
@@ -401,6 +436,14 @@ class AppWindows {
     } catch (error, stackTrace) {
       _log.warning('Reading the order of the windows failed', error, stackTrace);
       return const <String>[];
+    }
+  }
+
+  Future<void> _markEdited(String key, BaseWindowController controller, bool edited) async {
+    try {
+      await markEdited(controller, edited);
+    } catch (error, stackTrace) {
+      _log.warning('Setting the edited state of the window $key to $edited failed', error, stackTrace);
     }
   }
 
@@ -731,6 +774,19 @@ Future<void> followRememberedDialog(DialogWindowController dialog) async {
 ///
 /// The seam exists for tests: the real follower ([followRememberedDialog]) needs the runner.
 typedef DialogFollower = AsyncValueSetter<DialogWindowController>;
+
+/// The real [AppWindows.markEdited]: tells the runner through the NSWindow handle of [window]; a controller without a
+/// native window has nothing to mark.
+Future<void> markRememberedWindowEdited(BaseWindowController window, bool edited) async {
+  if (_handleOf(window) case final int handle) {
+    await sendEdited(window: handle, edited: edited);
+  }
+}
+
+/// Tells the native window whether it holds unsaved edits; see [AppWindows.setEdited].
+///
+/// The seam exists for tests: the real marker ([markRememberedWindowEdited]) needs the runner.
+typedef WindowEditedMarker = Future<void> Function(BaseWindowController window, bool edited);
 
 /// Runs instead of destroying a window when the user asks to close it (the red button, ⌘W); see
 /// [AppWindows.setCloseHandler].

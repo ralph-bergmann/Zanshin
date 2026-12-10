@@ -25,6 +25,7 @@ import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart' show PushChangeTarget;
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart';
+import 'package:zanshin/src/features/window/app_windows.dart' show mainWindowKey;
 import 'package:zanshin_core/zanshin_core.dart'
     show
         Bookmark,
@@ -448,6 +449,29 @@ void main() {
     expect(answer, isTrue, reason: 'the fetch went with its scope');
     remotes.fetchGate!.complete();
     await tester.pump();
+  });
+
+  testWidgets("the open project's unsaved drafts mark the project window until the project closes", (tester) async {
+    final source = ScriptedGraphSource()..respond = (_) => keysLayout(<String>['a'], at: 'a');
+    final TestComponent component = await testComponent(tester, testModule: TestModule(graphSources: (_) => source));
+    final toasts = ShellToasts();
+    addTearDown(toasts.dispose);
+    final ProjectScope scope = component.projectScopes
+        .create((await tester.runAsync(() => FakeProjectRepos().open('/r/one')))!, '/r/one', toasts)
+        .scope;
+    await tester.pump();
+    bool edited() => component.windows.isEdited(mainWindowKey);
+    expect(edited(), isFalse);
+
+    scope.inspector.updateDraft('a', (summary: 'mine', details: ''));
+    expect(edited(), isTrue, reason: 'a describe draft');
+    scope.inspector.updateDraft('a', (summary: '', details: ''));
+    expect(edited(), isFalse, reason: 'typed back');
+    scope.inspector.updateComposerDraft('a', (summary: 'mine', details: ''));
+    expect(edited(), isTrue, reason: 'a composer draft');
+
+    scope.dispose();
+    expect(edited(), isFalse, reason: 'the project closed: its drafts went with it');
   });
 
   testWidgets("the bookmark list checks the scope's tag list: a bookmark and a tag of one name hint at the tag", (

@@ -991,6 +991,34 @@ class RunnerTests: XCTestCase {
       back.close()
     }
   }
+
+  func testEditedMarksAndClearsTheWindowsDocumentEditedState() {
+    let key = "xctest-edited"
+    defer { frames.removeObject(forKey: key) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let window = plainWindow()
+    XCTAssertNil(restore(messenger, window, key: key, chrome: "secondary", frame: "position"))
+
+    XCTAssertNil(call(messenger, "edited", ["window": handle(of: window), "edited": true]))
+    XCTAssertTrue(window.isDocumentEdited, "edited true marks the window")
+    XCTAssertNil(call(messenger, "edited", ["window": handle(of: window), "edited": false]))
+    XCTAssertFalse(window.isDocumentEdited, "edited false clears the mark")
+
+    XCTAssertEqual((call(messenger, "edited", ["window": handle(of: window)]) as? FlutterError)?.code, "bad-args")
+    XCTAssertEqual(
+      (call(messenger, "edited", ["window": handle(of: window), "edited": "true"]) as? FlutterError)?.code, "bad-args")
+    XCTAssertEqual((call(messenger, "edited", ["edited": true]) as? FlutterError)?.code, "bad-args")
+    XCTAssertFalse(window.isDocumentEdited, "a refused call marks nothing")
+
+    // A window the store does not hold (one closed meanwhile) is skipped, never dereferenced.
+    let other = plainWindow()
+    XCTAssertNil(call(messenger, "edited", ["window": handle(of: other), "edited": true]))
+    XCTAssertFalse(other.isDocumentEdited, "an unknown handle marks nothing")
+
+    withExtendedLifetime(store) { window.close() }
+    other.close()
+  }
 }
 
 /// A window that notes what its title-bar buttons ask for and does none of it.

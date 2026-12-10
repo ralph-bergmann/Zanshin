@@ -106,10 +106,10 @@ class MainComponent$Component implements _i1.MainComponent {
   ) {
     final activeGraph$Provider = _ActiveGraph$Provider();
     final activeWindowTracker$Provider = _ActiveWindowTracker$Provider();
-    final appWindows$Provider = _AppWindows$Provider(bootModule);
+    _appWindows$Provider = _AppWindows$Provider(bootModule);
     final zanshinWorker$Provider = _ZanshinWorker$Provider(bootModule);
     final appExitHandler$Provider = _AppExitHandler$Provider(
-      appWindows$Provider,
+      _appWindows$Provider,
       zanshinWorker$Provider,
     );
     _settingsStore$Provider = _SettingsStore$Provider(bootModule);
@@ -123,7 +123,7 @@ class MainComponent$Component implements _i1.MainComponent {
     _projectSession$Provider = _ProjectSession$Provider(
       projectRegistry$Provider,
       projectRepos$Provider,
-      appWindows$Provider,
+      _appWindows$Provider,
       projectsModule,
     );
     final projectsSearchFocus$Provider = _ProjectsSearchFocus$Provider();
@@ -185,7 +185,7 @@ class MainComponent$Component implements _i1.MainComponent {
           viewModelFactoryOfZanshinAppViewModel$Provider,
           activeWindowTracker$Provider,
           iconRegistry$Provider,
-          appWindows$Provider,
+          _appWindows$Provider,
         );
     final zanshinAppFactory$Provider = _ZanshinAppFactory$Provider(
       homePageFactory$Provider,
@@ -200,7 +200,7 @@ class MainComponent$Component implements _i1.MainComponent {
       projectsModule,
     );
     _leaveSheetModel$Provider = _LeaveSheetModel$Provider(
-      appWindows$Provider,
+      _appWindows$Provider,
       activeWindowTracker$Provider,
       appModule,
     );
@@ -213,7 +213,7 @@ class MainComponent$Component implements _i1.MainComponent {
       projectRegistry$Provider,
       _projectsEnvironment$Provider,
       projectsSearchFocus$Provider,
-      appWindows$Provider,
+      _appWindows$Provider,
       projectsWork$Provider,
     );
     final openUrl$Provider = _OpenUrl$Provider(appModule);
@@ -221,12 +221,12 @@ class MainComponent$Component implements _i1.MainComponent {
         _RevsetConfigsWindowFactory$Provider(
           _settingsStore$Provider,
           activeGraph$Provider,
-          appWindows$Provider,
+          _appWindows$Provider,
           openUrl$Provider,
         );
     final pushWindowFactory$Provider = _PushWindowFactory$Provider(
       activeGraph$Provider,
-      appWindows$Provider,
+      _appWindows$Provider,
       _settingsStore$Provider,
     );
     final settingsViewModel$Provider = _SettingsViewModel$Provider(
@@ -252,7 +252,7 @@ class MainComponent$Component implements _i1.MainComponent {
           settingsAuthorFactFactory$Provider,
         );
     final settingsWindowFactory$Provider = _SettingsWindowFactory$Provider(
-      appWindows$Provider,
+      _appWindows$Provider,
       settingsWindowState$Provider,
       settingsViewModel$Provider,
       settingsConfigFilePageFactory$Provider,
@@ -261,7 +261,7 @@ class MainComponent$Component implements _i1.MainComponent {
       settingsProjectTabFactory$Provider,
     );
     final appWindowCoordinator$Provider = _AppWindowCoordinator$Provider(
-      appWindows$Provider,
+      _appWindows$Provider,
       _projectSession$Provider,
       settingsWindowState$Provider,
       zanshinAppFactory$Provider,
@@ -283,7 +283,7 @@ class MainComponent$Component implements _i1.MainComponent {
       _settingsStore$Provider,
       activeGraph$Provider,
       projectsSearchFocus$Provider,
-      appWindows$Provider,
+      _appWindows$Provider,
       appWindowActions$Provider,
       openUrl$Provider,
     );
@@ -300,12 +300,14 @@ class MainComponent$Component implements _i1.MainComponent {
       appWindowCoordinator$Provider,
       appMenuModel$Provider,
       _settingsStore$Provider,
-      appWindows$Provider,
+      _appWindows$Provider,
       appExitHandler$Provider,
       windowAppearanceSync$Provider,
       installedCodeFonts$Provider,
     );
   }
+
+  late final _AppWindows$Provider _appWindows$Provider;
 
   late final _SettingsStore$Provider _settingsStore$Provider;
 
@@ -510,6 +512,7 @@ class ProjectComponent$Subcomponent implements _i7.ProjectComponent {
           projectComponent$operationChangesOf$Provider,
           _parent._projectsEnvironment$Provider,
           _projectComponent$projectRepo$Provider,
+          _parent._appWindows$Provider,
         );
   }
 
@@ -1453,6 +1456,7 @@ class _ProjectComponent$ProjectScope$Provider
     this._projectComponent$operationChangesOf$Provider,
     this._projectsEnvironment$Provider,
     this._projectComponent$projectRepo$Provider,
+    this._appWindows$Provider,
   );
 
   final _ProjectComponent$GraphViewModel$Provider
@@ -1504,6 +1508,8 @@ class _ProjectComponent$ProjectScope$Provider
   final _ProjectComponent$ProjectRepo$Provider
   _projectComponent$projectRepo$Provider;
 
+  final _AppWindows$Provider _appWindows$Provider;
+
   late final _i7.ProjectScope _singleton = _create();
 
   _i7.ProjectScope _create() => _i7.ProjectScope(
@@ -1524,6 +1530,7 @@ class _ProjectComponent$ProjectScope$Provider
     _projectComponent$operationChangesOf$Provider.get(),
     _projectsEnvironment$Provider.get(),
     _projectComponent$projectRepo$Provider.get(),
+    _appWindows$Provider.get(),
   );
 
   @override

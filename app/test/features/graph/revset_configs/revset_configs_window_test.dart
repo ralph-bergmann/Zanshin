@@ -554,6 +554,30 @@ void main() {
     expect(find.textContaining('Built-in · '), findsOneWidget);
   });
 
+  _testWindow('the window shows unsaved edits from an edit of the name until Apply, and until Cancel › Discard', (
+    tester,
+    rig,
+  ) async {
+    await rig.setUp(tester);
+    bool edited() => rig.windows.isEdited(revsetConfigsWindowKey);
+    await rig.tap(tester, 'revset-configs-item-c1');
+    expect(edited(), isFalse, reason: 'a selection is no edit');
+
+    await rig.type(tester, 'revset-configs-name', 'Mine, edited');
+    expect(edited(), isTrue, reason: 'an edit of the name');
+    await rig.tap(tester, 'revset-configs-apply');
+    expect(edited(), isFalse, reason: 'applied');
+
+    await rig.type(tester, 'revset-configs-name', 'Mine, again');
+    expect(edited(), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard changes'));
+    await tester.pumpAndSettle();
+    expect(rig.windows.closed, <String>[revsetConfigsWindowKey]);
+    expect(edited(), isFalse, reason: 'discarded');
+  });
+
   _testWindow('a clean Esc closes without asking; a dirty Esc, ⌘W or red button asks "Discard changes?": Cancel '
       'keeps the window and the edits, Discard drops them and closes', (tester, rig) async {
     await rig.setUp(tester);

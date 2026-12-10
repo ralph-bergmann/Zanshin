@@ -2606,6 +2606,121 @@ void main() {
       await tester.pump();
     }
 
+    group('unsaved drafts', () {
+      bool unsaved() => inspector.unsavedDrafts.value;
+
+      Future<void> save(WidgetTester tester) async {
+        await tester.tap(_button('inspector-save'));
+        await tester.pump();
+        await tester.pump();
+      }
+
+      testWidgets('the describe form holds unsaved drafts from the first edit until typed back or a Save that writes', (
+        tester,
+      ) async {
+        await pump(tester);
+        await openForm(tester);
+        expect(unsaved(), isFalse, reason: 'an open form alone is no edit');
+        final String prefill = shown(tester, summary);
+
+        await tester.enterText(summary, 'my text');
+        await tester.pump();
+        expect(unsaved(), isTrue, reason: 'the first edit');
+        await tester.enterText(summary, prefill);
+        await tester.pump();
+        expect(unsaved(), isFalse, reason: 'typed back to the description');
+
+        await tester.enterText(summary, 'my text');
+        await tester.pump();
+        await save(tester);
+        expect(actions.ran.single, isA<GraphDescribe>());
+        expect(unsaved(), isFalse, reason: 'saved');
+        await unmount(tester);
+      });
+
+      testWidgets('a draft of a change no longer selected still counts as unsaved', (tester) async {
+        await pump(tester);
+        await openForm(tester);
+        final String prefill = shown(tester, summary);
+        await tester.enterText(summary, 'my text');
+        await tester.pump();
+
+        graph.select(_at);
+        await tester.pump();
+        await tester.pump();
+        expect(unsaved(), isTrue, reason: "the other change's draft stays unsaved");
+        // An edit of the selected change, typed back, leaves the other change's draft unsaved.
+        await openForm(tester);
+        final String atPrefill = shown(tester, summary);
+        await tester.enterText(summary, 'x');
+        await tester.pump();
+        await tester.enterText(summary, atPrefill);
+        await tester.pump();
+        expect(unsaved(), isTrue, reason: 'the change no longer selected still holds its draft');
+
+        graph.select(_mutable);
+        await tester.pump();
+        await tester.pump();
+        expect(shown(tester, summary), 'my text', reason: 'the changed draft comes back open');
+        await tester.enterText(summary, prefill);
+        await tester.pump();
+        expect(unsaved(), isFalse, reason: 'typed back to the description');
+        await unmount(tester);
+      });
+
+      testWidgets('a refused Save keeps the unsaved draft; Load new drops it', (tester) async {
+        actions.refuse = immutableError();
+        await pump(tester);
+        await openForm(tester);
+        await tester.enterText(summary, 'my text');
+        await tester.pump();
+        await save(tester);
+        expect(actions.ran.single, isA<GraphDescribe>());
+        expect(unsaved(), isTrue, reason: 'refused: the draft stays');
+
+        details.descriptions[_mutable] = 'newer\n';
+        await reload(tester);
+        expect(hint, findsOneWidget);
+        await tester.tap(_button('inspector-load-new'));
+        await tester.pump();
+        expect(unsaved(), isFalse, reason: 'Load new');
+        await unmount(tester);
+      });
+
+      testWidgets('the composer holds unsaved drafts from the first edit until typed back or a run that writes', (
+        tester,
+      ) async {
+        final Finder composerSummary = await editComposer(tester);
+        expect(unsaved(), isTrue, reason: 'the first edit');
+        await tester.enterText(composerSummary, 'about $_at');
+        await tester.pump();
+        expect(unsaved(), isFalse, reason: 'typed back to the description');
+
+        await tester.enterText(composerSummary, 'mine');
+        await tester.pump();
+        await runComposer(tester);
+        expect(actions.ran.single, isA<GraphCommit>());
+        expect(unsaved(), isFalse, reason: 'the run wrote');
+        await unmount(tester);
+      });
+
+      testWidgets('a refused composer run keeps the unsaved draft; Load new drops it', (tester) async {
+        actions.refuse = immutableError();
+        await editComposer(tester);
+        await runComposer(tester);
+        expect(actions.ran.single, isA<GraphCommit>());
+        expect(unsaved(), isTrue, reason: 'refused: the draft stays');
+
+        details.descriptions[_at] = 'theirs\n';
+        await reload(tester);
+        expect(hint, findsOneWidget);
+        await tester.tap(_button('inspector-composer-load-new'));
+        await tester.pump();
+        expect(unsaved(), isFalse, reason: 'Load new');
+        await unmount(tester);
+      });
+    });
+
     testWidgets('a composer run over a description changed unnoticed writes nothing and shows the hint; a second '
         'run writes', (tester) async {
       final Finder composerSummary = await editComposer(tester);

@@ -52,8 +52,8 @@ final Uri revsetReferenceUrl = jjDocumentationUrl.resolve('revsets/'); // l10n-i
 ///   request, then closes.
 /// - **Leaving:** Esc, ⌘W and the red button ([AppWindows.setCloseHandler]) cancel, asking "Discard changes?" first
 ///   while the draft is dirty; while dirty the window also guards closing the project, switching it and quitting
-///   ([AppWindows.addCloseGuard]). ↩ outside a text field = OK, a focused Cancel or Apply included (OK is the default
-///   button); Space presses the focused control.
+///   ([AppWindows.addCloseGuard]) and shows unsaved edits ([AppWindows.setEdited]). ↩ outside a text field = OK, a
+///   focused Cancel or Apply included (OK is the default button); Space presses the focused control.
 // WHY: Flutter needs a State for the name and rule fields' text controllers, the name field's and the window's
 // FocusNodes and the editor's ScrollController.
 // ignore: extra_lints/avoid_stateful_widget
@@ -302,6 +302,7 @@ class RevsetConfigsWindowController extends ChangeNotifier {
       _removeGuard?.call();
       _removeGuard = null;
     }
+    _windows.setEdited(_windowKey, edited: dirty);
     _syncFields();
     _rebuild();
   }

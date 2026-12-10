@@ -74,6 +74,19 @@ void main() {
       expect(calls.single.method, 'placeButtons');
       expect(calls.single.arguments, <String, Object>{'window': 42, 'buttonMidY': 37.4});
     });
+
+    testWidgets('edited sends the window handle and whether it holds unsaved edits', (tester) async {
+      final List<MethodCall> calls = recordCalls(tester);
+
+      await sendEdited(window: 9, edited: true);
+      await sendEdited(window: 9, edited: false);
+
+      expect(calls.map((call) => call.method), <String>['edited', 'edited']);
+      expect(calls.map((call) => call.arguments), <Object>[
+        <String, Object>{'window': 9, 'edited': true},
+        <String, Object>{'window': 9, 'edited': false},
+      ]);
+    });
   });
 
   test("a dialog window's restore names the secondary chrome, the position-only frame and the floating level", () {
@@ -167,6 +180,10 @@ void main() {
     expect(placeButtons, reads('window', 'Int'));
     expect(placeButtons, reads('buttonMidY', 'Double'));
     expect(handler('handleRestore'), reads('over', 'Int'));
+    expect(swift, matches(RegExp(r'case "edited":\s*handleEdited\(')));
+    final String edited = handler('handleEdited');
+    expect(edited, reads('window', 'Int'));
+    expect(edited, reads('edited', 'Bool'));
     expect(swift, matches(RegExp(r'case "order":\s*result\(')));
   });
 

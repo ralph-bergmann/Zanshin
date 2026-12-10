@@ -186,6 +186,8 @@ final class WindowFrameStore {
             handleFollow(call.arguments, result: result)
         case "order":
             result(NSApp.orderedWindows.map { Int(bitPattern: Unmanaged.passUnretained($0).toOpaque()) })
+        case "edited":
+            handleEdited(call.arguments, result: result)
         default:
             result(FlutterMethodNotImplemented)
         }
@@ -262,6 +264,20 @@ final class WindowFrameStore {
         {
             centre(window, placement)
         }
+        result(nil)
+    }
+
+    /// Sets whether the open window holds unsaved edits; AppKit then draws the dot in its close button and marks it in
+    /// the Window menu. Found among the open placements by its address, as in `handlePlaceButtons`.
+    private func handleEdited(_ arguments: Any?, result: @escaping FlutterResult) {
+        guard let args = arguments as? [String: Any],
+            let handle = args["window"] as? Int,
+            let edited = args["edited"] as? Bool
+        else {
+            result(FlutterError(code: "bad-args", message: "expected a window handle and a bool edited", details: nil))
+            return
+        }
+        placement(of: handle)?.window?.isDocumentEdited = edited
         result(nil)
     }
 

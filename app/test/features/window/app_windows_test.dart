@@ -11,6 +11,7 @@ import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/remembered_dialog_window_controller.dart' show FollowsProjectWindow;
 import 'package:zanshin/src/features/window/remembered_window_controller.dart' show windowFramesChannel;
@@ -152,6 +153,11 @@ void main() {
       AppWindows().stackWindows,
       same(stackRememberedWindows),
       reason: 'the real stacking asks the runner for the order of the windows a quit asks in',
+    );
+    expect(
+      AppWindows().markEdited,
+      same(markRememberedWindowEdited),
+      reason: "the real marker sets the NSWindow's edited state",
     );
     expect(plans, hasLength(4));
     final [NativeWindowPlan project, NativeWindowPlan projects, NativeWindowPlan settings, NativeWindowPlan configs] =
@@ -404,8 +410,84 @@ void main() {
 
     await followRememberedDialog(windows.controllerOf(projectsWindowKey)! as DialogWindowController);
     await placeRememberedWindowButtons(windows.controllerOf(mainWindowKey)! as WindowController, 30);
+    await markRememberedWindowEdited(windows.controllerOf(projectsWindowKey)!, true);
 
     expect(calls, isEmpty);
+  });
+
+  group('unsaved edits', () {
+    /// Windows whose marker runs [mark], over a registry torn down with the test, with the project window and Settings
+    /// open.
+    Future<AppWindows> markingWindows(WindowEditedMarker mark) async {
+      final registry = WindowRegistry();
+      final windows = AppWindows(createController: FakeWindowFactory().call, exitProcess: () async {}, markEdited: mark)
+        ..attach(registry);
+      addTearDown(() {
+        for (final WindowEntry entry in registry.windows) {
+          entry.controller.destroy();
+        }
+      });
+      await windows.openOrActivate(key: mainWindowKey, title: 'Zanshin', builder: _nothing);
+      await windows.openOrActivate(key: settingsWindowKey, title: 'General', builder: _nothing, dialog: _settings);
+      return windows;
+    }
+
+    testWidgets('setEdited marks the open window once per change, and isEdited follows', (tester) async {
+      final marked = <(BaseWindowController, bool)>[];
+      final AppWindows windows = await markingWindows((window, edited) async => marked.add((window, edited)));
+      final BaseWindowController settings = windows.controllerOf(settingsWindowKey)!;
+
+      windows
+        ..setEdited(settingsWindowKey, edited: true)
+        ..setEdited(settingsWindowKey, edited: true);
+      expect(windows.isEdited(settingsWindowKey), isTrue);
+      expect(windows.isEdited(mainWindowKey), isFalse, reason: 'only the window that reported');
+      expect(marked, <(BaseWindowController, bool)>[(settings, true)], reason: 'a repeated report sends nothing');
+
+      windows
+        ..setEdited(settingsWindowKey, edited: false)
+        ..setEdited(settingsWindowKey, edited: false);
+      expect(windows.isEdited(settingsWindowKey), isFalse);
+      expect(marked, <(BaseWindowController, bool)>[(settings, true), (settings, false)]);
+    });
+
+    testWidgets('a closed window forgets its edits and opens again clean; a window not open is not marked', (
+      tester,
+    ) async {
+      final marked = <(BaseWindowController, bool)>[];
+      final AppWindows windows = await markingWindows((window, edited) async => marked.add((window, edited)))
+        ..setEdited(settingsWindowKey, edited: true)
+        ..close(settingsWindowKey);
+      expect(windows.isEdited(settingsWindowKey), isFalse, reason: "a closed window's key is forgotten");
+      await windows.openOrActivate(key: settingsWindowKey, title: 'General', builder: _nothing, dialog: _settings);
+      expect(windows.isEdited(settingsWindowKey), isFalse, reason: 'the reopened window starts clean');
+
+      windows.setEdited(revsetConfigsWindowKey, edited: true);
+      expect(windows.isEdited(revsetConfigsWindowKey), isTrue);
+      expect(marked, hasLength(1), reason: 'a window that is not open has no native window to mark');
+    });
+
+    testWidgets('a failing marker is logged as a warning and the edited state still follows', (tester) async {
+      final records = <LogRecord>[];
+      final StreamSubscription<LogRecord> logs = Logger.root.onRecord.listen(records.add);
+      addTearDown(logs.cancel);
+      final AppWindows windows = await markingWindows((window, edited) async => throw MissingPluginException('none'));
+
+      windows.setEdited(settingsWindowKey, edited: true);
+      await tester.pump();
+
+      expect(windows.isEdited(settingsWindowKey), isTrue);
+      expect(
+        records,
+        contains(
+          isA<LogRecord>()
+              .having((r) => r.level, 'level', Level.WARNING)
+              .having((r) => r.error, 'error', isA<MissingPluginException>()),
+        ),
+      );
+      windows.setEdited(settingsWindowKey, edited: false);
+      expect(windows.isEdited(settingsWindowKey), isFalse);
+    });
   });
 
   test('the real follower moves a dialog that follows the project window', () async {

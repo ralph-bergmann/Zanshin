@@ -164,7 +164,8 @@ final class InspectorPicksCleared {
 /// - **Drafts** live per change key for the session; the form's open state too while the draft differs from the
 ///   description, so a draft survives a selection change and comes back open — an untouched form closes. [save]
 ///   joins the fields as the CLI's `-m` paragraphs and runs `jj describe` through the graph's runner — nothing when
-///   the text equals the current description.
+///   the text equals the current description. [unsavedDrafts] tells whether any describe or composer draft holds an
+///   edit.
 /// - **Diff** (Story 10.24): with `show` it reads the summary diff ([summaryOf]: ± and fingerprints per file); then the
 ///   focused file's diff ([focusedDiff]) — both by the commit id, so a hidden or divergent node reads its own commit.
 ///   The first file starts focused; a reload keeps the focused path while it is
@@ -294,6 +295,8 @@ class InspectorViewModel extends ChangeNotifier {
   // until Load new, an edit or a run that writes. It is no draft, because a stale untouched draft is dropped.
   final _composerHeld = <String, InspectorDraft>{};
 
+  final _unsaved = ValueNotifier<bool>(false);
+
   // The picks the last whitespace-mode switch cleared, for [undoClearedPicks]; [_restoring] while its switch back runs.
   final _picksCleared = ValueNotifier<InspectorPicksCleared?>(null);
   _ClearedPicks? _cleared;
@@ -401,6 +404,10 @@ class InspectorViewModel extends ChangeNotifier {
   /// The last whitespace-mode switch that cleared picks of the shown change; null when the last switch cleared
   /// nothing, after [undoClearedPicks] and once another change is selected.
   ValueListenable<InspectorPicksCleared?> get picksCleared => _picksCleared;
+
+  /// Whether a kept describe or composer draft, of any change, differs from the description it was first kept over:
+  /// edits that a project close, a switch or a quit would drop.
+  ValueListenable<bool> get unsavedDrafts => _unsaved;
 
   /// `diff.color-words.context` as `jj diff` in the workspace reads it; null when jj cannot read it.
   int? get contextLines => _context.lines;
@@ -798,6 +805,7 @@ class InspectorViewModel extends ChangeNotifier {
   void loadNewDescription(String key) {
     _drafts.remove(key);
     _hinted.remove(key);
+    _draftsChanged();
     _notify();
   }
 
@@ -806,6 +814,7 @@ class InspectorViewModel extends ChangeNotifier {
     _composerDrafts.remove(key);
     _composerHeld.remove(key);
     _composerHinted.remove(key);
+    _draftsChanged();
     _notify();
   }
 
@@ -824,8 +833,10 @@ class InspectorViewModel extends ChangeNotifier {
   }
 
   /// Keeps [draft] as [key]'s; the first one records the description shown as its base.
-  void updateDraft(String key, InspectorDraft draft) =>
-      _drafts[key] = (draft: draft, base: _drafts[key]?.base ?? (key == _key ? description ?? '' : ''));
+  void updateDraft(String key, InspectorDraft draft) {
+    _drafts[key] = (draft: draft, base: _drafts[key]?.base ?? (key == _key ? description ?? '' : ''));
+    _draftsChanged();
+  }
 
   /// The card menu's "Describe…" (10.15 calls it): selects [key] and opens its form.
   void describe(String key) {
@@ -848,6 +859,7 @@ class InspectorViewModel extends ChangeNotifier {
     if (key == _key ? _unchanged(draft) : joinMessageParagraphs(paragraphs).isEmpty) {
       _drafts.remove(key);
       _hinted.remove(key);
+      _draftsChanged();
       closeForm(key);
       return null;
     }
@@ -880,6 +892,7 @@ class InspectorViewModel extends ChangeNotifier {
     if (result is GraphActionDone) {
       _drafts.remove(key);
       _hinted.remove(key);
+      _draftsChanged();
       closeForm(key);
     }
     return result;
@@ -991,6 +1004,7 @@ class InspectorViewModel extends ChangeNotifier {
   void updateComposerDraft(String key, InspectorDraft draft) {
     _composerDrafts[key] = (draft: draft, base: _composerDrafts[key]?.base ?? (key == _key ? description ?? '' : ''));
     _composerHeld.remove(key);
+    _draftsChanged();
     _clearComposerError();
   }
 
@@ -1144,6 +1158,7 @@ class InspectorViewModel extends ChangeNotifier {
         _composerHinted.remove(key);
         _drafts.remove(key);
         _hinted.remove(key);
+        _draftsChanged();
         if (_key == key) {
           _picked.clear();
           _partial.clear();
@@ -1234,6 +1249,7 @@ class InspectorViewModel extends ChangeNotifier {
       menu.dispose();
     }
     _picksCleared.dispose();
+    _unsaved.dispose();
     super.dispose();
   }
 
@@ -1521,9 +1537,19 @@ class InspectorViewModel extends ChangeNotifier {
     final bool untouched = (draft.summary.isEmpty && draft.details.isEmpty) || draft == draftFrom(kept.base);
     if (_describedMeanwhile(key, kept.base) && untouched) {
       drafts.remove(key);
+      _draftsChanged();
       return null;
     }
     return draft;
+  }
+
+  /// Sets [unsavedDrafts]: compared with each draft's base, not the current description, so the drafts of changes no
+  /// longer selected count too.
+  void _draftsChanged() {
+    bool edited(({InspectorDraft draft, String base}) kept) => kept.draft != draftFrom(kept.base);
+    if (!_disposed) {
+      _unsaved.value = _drafts.values.any(edited) || _composerDrafts.values.any(edited);
+    }
   }
 
   /// The composer's fresh read before [action] writes [key]'s fields over [base], as in [save]: whether [action]

@@ -34,6 +34,7 @@ import '../sync/remote_sync.dart';
 import '../sync/sync_model.dart';
 import '../undo_timeline/operation_changes_model.dart';
 import '../undo_timeline/undo_timeline_model.dart';
+import '../window/app_windows.dart';
 
 /// Marks the open repository's root folder in the project graph.
 const projectRoot = Qualifier(#projectRoot);
@@ -91,8 +92,10 @@ class ProjectScope {
     this.operationChanges,
     this._environment,
     this._repo,
+    this._windows,
   ) {
     toasts.enter();
+    inspector.unsavedDrafts.addListener(_draftsChanged);
     _environment.configWrites
       // A config write in Settings changes the alias without an operation: the reasons are read again.
       ..addListener(reasons.invalidate)
@@ -147,6 +150,7 @@ class ProjectScope {
   final GraphToasts _graphToasts;
   final ProjectsEnvironment _environment;
   final ProjectRepo _repo;
+  final AppWindows _windows;
   late final AppLifecycleListener _lifecycle;
   late final VoidCallback _detachLeave;
 
@@ -192,11 +196,17 @@ class ProjectScope {
       ..removeListener(inspector.configChanged);
     _graphToasts.dispose();
     _cleanup.dispose();
+    // The drafts are kept for the session only: a close, a switch or a quit drops them.
+    inspector.unsavedDrafts.removeListener(_draftsChanged);
+    _windows.setEdited(mainWindowKey, edited: false);
     inspector.dispose();
     search.dispose();
     preferences.dispose();
     model.dispose();
   }
+
+  /// The project window shows unsaved edits while the inspector holds a draft.
+  void _draftsChanged() => _windows.setEdited(mainWindowKey, edited: inspector.unsavedDrafts.value);
 }
 
 /// Provides the objects that exist once per open repository. Each is a `@singleton` of one [ProjectComponent], so a

@@ -220,7 +220,10 @@ class _TabContent extends StatelessWidget {
         scope: project != null || file != null ? ConfigScope.repo : ConfigScope.user,
         back: project ?? context.l10n.settingsTabGeneral,
         onBack: state.closePage,
-        onEditing: (editing) => state.editing = editing,
+        onEditing: (editing) {
+          state.editing = editing;
+          window.windows.setEdited(window.windowKey, edited: editing);
+        },
         projectFile: file,
       );
     }

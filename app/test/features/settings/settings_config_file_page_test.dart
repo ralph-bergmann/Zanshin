@@ -11,6 +11,7 @@ import 'package:zanshin/src/features/settings/immutable_heads.dart' show immutab
 import 'package:zanshin/src/features/settings/settings_config_file_page.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
+import 'package:zanshin/src/features/window/app_windows.dart' show settingsWindowKey;
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show GeneralSettings;
@@ -527,6 +528,37 @@ void main() {
       final SettingsPage? pageAfterDiscard = rig.state.page;
       expect(pageAfterDiscard, isNull);
       expect(rig.env.configFileWrites, isEmpty);
+    });
+
+    testWidgets('the window shows unsaved edits from the first edit until Save, Revert, the saved text or Discard', (
+      tester,
+    ) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfig();
+      bool edited() => rig.windows.isEdited(settingsWindowKey);
+      expect(edited(), isFalse, reason: 'an open page alone is no edit');
+
+      await rig.edit('a = 1\n');
+      expect(edited(), isTrue, reason: 'the first edit');
+      await rig.tap('settings-config-save');
+      expect(edited(), isFalse, reason: 'saved');
+      await rig.afterSaved();
+
+      await rig.edit('a = 2\n');
+      expect(edited(), isTrue);
+      await rig.tap('settings-config-revert');
+      expect(edited(), isFalse, reason: 'reverted');
+
+      await rig.edit('a = 3\n');
+      expect(edited(), isTrue);
+      await rig.edit('a = 1\n');
+      expect(edited(), isFalse, reason: 'typed back to the saved text');
+
+      await rig.edit('a = 4\n');
+      await rig.tap('settings-page-back');
+      await rig.answer('Discard edits');
+      expect(rig.state.page, isNull);
+      expect(edited(), isFalse, reason: 'discarded');
     });
 
     testWidgets('the other tab with edits asks first', (tester) async {

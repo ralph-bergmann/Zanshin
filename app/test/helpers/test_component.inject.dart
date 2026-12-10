@@ -616,6 +616,7 @@ class ProjectComponent$Subcomponent implements _i13.ProjectComponent {
           projectComponent$operationChangesOf$Provider,
           _parent._projectsEnvironment$Provider,
           _projectComponent$projectRepo$Provider,
+          _parent._appWindows$Provider,
         );
   }
 
@@ -1559,6 +1560,7 @@ class _ProjectComponent$ProjectScope$Provider
     this._projectComponent$operationChangesOf$Provider,
     this._projectsEnvironment$Provider,
     this._projectComponent$projectRepo$Provider,
+    this._appWindows$Provider,
   );
 
   final _ProjectComponent$GraphViewModel$Provider
@@ -1610,6 +1612,8 @@ class _ProjectComponent$ProjectScope$Provider
   final _ProjectComponent$ProjectRepo$Provider
   _projectComponent$projectRepo$Provider;
 
+  final _AppWindows$Provider _appWindows$Provider;
+
   late final _i13.ProjectScope _singleton = _create();
 
   _i13.ProjectScope _create() => _i13.ProjectScope(
@@ -1630,6 +1634,7 @@ class _ProjectComponent$ProjectScope$Provider
     _projectComponent$operationChangesOf$Provider.get(),
     _projectsEnvironment$Provider.get(),
     _projectComponent$projectRepo$Provider.get(),
+    _appWindows$Provider.get(),
   );
 
   @override

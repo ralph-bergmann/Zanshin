@@ -144,6 +144,11 @@ Future<void> sendPlaceButtons({required int window, required double buttonMidY})
 Future<void> sendFollow({required int window}) =>
     windowFramesChannel.invokeMethod<void>('follow', <String, Object>{'window': window});
 
+/// Sends `edited` on [windowFramesChannel]: the runner sets whether the open window with the NSWindow handle [window]
+/// holds unsaved edits, and AppKit draws the dot in its close button and marks it in the Window menu.
+Future<void> sendEdited({required int window, required bool edited}) =>
+    windowFramesChannel.invokeMethod<void>('edited', <String, Object>{'window': window, 'edited': edited});
+
 /// Sends `order` on [windowFramesChannel]: the runner answers the NSWindow handles of the app's windows, front first.
 Future<List<int>> sendOrder() async => await windowFramesChannel.invokeListMethod<int>('order') ?? const <int>[];
 
