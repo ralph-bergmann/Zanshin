@@ -28,6 +28,9 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet_model.dart (cancelRunning, _running)
     severity: low
+    resolved: >-
+      2026-12-10 — fixed (plan-14-73-closing-run, commit fc1ed280): dispose and Stop no longer send a cancel to the
+      dry runs; the docs and the renamed test say the plans are dropped.
 ---
 
 <intent-contract>
