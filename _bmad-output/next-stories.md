@@ -170,6 +170,8 @@ Stories und in den Notes des Epics.
   echter Adresse im Kit. Braucht 14.87.
 - [x] **14.90** Bug: Nach ⌘´ und dem Schließen eines Fensters wird ein verdecktes Fenster aktiv (Haken im
   Window-Menü, ⌘W schließt es) statt des vordersten, wie bei TextEdit.
+- [ ] **14.91** Bug: Auf deutschem Layout zoomt ⌘´ (echte Tastatur) die App, statt das Fenster zu wechseln; der
+  Zoom-In-Handler hält die Tottaste ´ für ⌘=.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
