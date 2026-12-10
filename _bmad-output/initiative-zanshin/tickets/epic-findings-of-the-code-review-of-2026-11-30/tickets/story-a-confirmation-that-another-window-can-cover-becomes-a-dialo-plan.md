@@ -35,6 +35,9 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/materials/zs_sheet.dart, app/lib/src/features/window/sheet_windows.dart
     severity: medium (unverified)
+    resolved: >-
+      2026-12-10 — rejected (plan-14-77-closing-run): SheetWindows.root is a full ZanshinWindowRoot, and the eight
+      ZsConfirmDialog bodies read only strings, Zs tokens and widgets they build themselves.
   - summary: >-
       After Zanshin was reactivated (with `open`) in the app check, the project window stayed behind the Finder and Claude windows while the Push and the confirmation window came back in front.
     evidence: |-
@@ -61,6 +64,9 @@ deferred:
     location: >-
       app/macos/Runner/WindowFrameStore.swift forget, admit
     severity: medium (unverified)
+    resolved: >-
+      2026-12-10 — rejected (plan-14-77-closing-run): every way a confirmation window goes (destroyWindow:,
+      closeAllWindows, quit) ends in close, which posts will-close; no path hides or minimises one.
   - summary: >-
       The restack when Zanshin loses focus orders every visible Zanshin window relative to another; with a window in full screen or on another Space this may move windows across Spaces.
     evidence: |-
