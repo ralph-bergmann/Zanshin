@@ -147,6 +147,10 @@ Stories und in den Notes des Epics.
   vorne. Braucht 14.71 und 14.26.
 - [ ] **14.78** Ein Fenster mit ungespeicherten Änderungen zeigt das wie unter macOS üblich: Punkt im Schließen-Knopf,
   Markierung im Window-Menü (Settings-Config-Datei, Configurations-Entwurf).
+- [ ] **14.79** Eine veraltete Prüfung im Push-Fenster lässt Push nicht mehr gesperrt („checking“), wenn der Befehl
+  auf den schon geprüften zurückwechselt. Aus dem Closing-Run von 14.73.
+- [ ] **14.80** Cancel im Open-Sheet, nachdem dort der Clone endete: welches Projekt dann aufgeht, entscheidet Ralph
+  vor dem Start (heute keines). Braucht 14.74.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im

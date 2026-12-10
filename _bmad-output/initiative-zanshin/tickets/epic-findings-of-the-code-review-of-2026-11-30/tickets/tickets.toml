@@ -2124,3 +2124,27 @@ hitl = false
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-09): version D of the study — lines whole, one space instead of jj's padding, the block scrolls sideways; the limit of 20 stays.", "What is there: `JjDiagram` (app/lib/src/jj_diagram.dart) keeps diagram lines whole, scrolls sideways and is a Tab stop only when it scrolls; 14.70's names are `_listSpan` in app/lib/src/features/notifications/notifications_rail_item.dart, with `.zs-notif-names` in the DS overlays.css."]
 refine = true
+
+[[entry]]
+id = 79
+type = "story"
+title = "A stale check no longer leaves the Push window's Push disabled [fix] [UI]"
+description = "\n*(Added 2026-12-10, Ralph — deferred by the closing run of Story 14.73.)*\n\n**Motivation.** The Push window checks the command it would run with a dry run. When the user changes the command and then changes it back to the one already checked, the check returns early without starting a new round (`_recheck` in the Push window's model). The check of the other command still answers, is taken as current, and marks that command as checked. Push then stays disabled while no check is out, until the next edit.\n\n**Scope.**\n1. Reproduce first (epic C1): with command A checked, change to B while its check is held, change back to A, then let B's check answer.\n2. A check that answers for a command that is no longer the current one leaves Push as the current command's check says: enabled when A passed.\n\n**Non-goals.** Making a dry run cancellable; the check's wording.\n\n**Witnesses.**\n- A test that changes the command to B and back to A while B's check is held, lets it answer, and sees Push enabled. Seen failing before the change.\n\n**Related:** 14.73.\n"
+verify = "Change the Push window's command and back while its check is still out: Push is enabled once the checks have answered."
+covers = ["R3"]
+risk = "medium"
+notes = ["Found by the review of the closing run of Story 14.73 (medium, pre-existing): `_recheck` returns early when the command equals the checked one, without bumping `_checkSerial`; plan-14-73-closing-run.md, deferred."]
+refine = true
+
+[[entry]]
+id = 80
+type = "story"
+title = "Cancel after the clone ended while the open sheet asked leaves a project to open [fix] [UI]"
+description = "\n*(Added 2026-12-10, Ralph — a residual risk of Story 14.74.)*\n\n**Motivation.** With a push or fetch of the open project and a clone in the Projects window running, opening another project from the Projects window asks in one sheet (Story 14.74). When the clone ends while that sheet still asks, the cloned project only joins the list, so the project the user chose can open after waiting. If the user then picks Cancel, neither the chosen project nor the cloned one opens, although without the open the finished clone would have asked to open its project (Story 14.71's switch sheet).\n\n**Scope.**\n1. Reproduce first (epic C1).\n2. After Cancel, the app does what Ralph decides (the open question below).\n\n**Non-goals.** The sheet's wording; what happens after Wait and Open or Stop and Open.\n\n**Witnesses.**\n- A test: a held push and a held clone, open a project from the Projects window, let the clone succeed while the sheet asks, pick Cancel, and see the decided outcome. Seen failing before the change.\n\n**Related:** 14.74, 14.71.\n"
+verify = "Run a push and a clone, open another project from the Projects window, let the clone end, pick Cancel: the app does what the decision says."
+covers = ["R3"]
+after = [74]
+risk = "low"
+unknown = "Which project opens after Cancel: the cloned one (as the clone would have asked through Story 14.71's switch sheet), none (as today), or the sheet asks again about the clone's open."
+notes = ["Found by the run of Story 14.74 (residual risk in its report)."]
+refine = true
