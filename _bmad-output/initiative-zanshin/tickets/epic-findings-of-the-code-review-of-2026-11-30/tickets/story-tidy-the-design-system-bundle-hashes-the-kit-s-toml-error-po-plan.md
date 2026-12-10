@@ -25,6 +25,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/settings/remotes-config.card.html:56
     severity: low
+    resolved: >-
+      2026-12-10 — fixed (plan-14-89-closing-run, commit 275809ce): the three cards use an example.com address.
   - summary: >-
       The remotes-config card's inline TOML check has the same error-position fault zkCheckToml had.
     evidence: |-
@@ -34,6 +36,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/settings/remotes-config.card.html:83
     severity: low
+    resolved: >-
+      2026-12-10 — fixed (plan-14-89-closing-run, commit 275809ce): the card places the TOML error at m.index.
   - summary: >-
       bundle_check.js does not compare the header's sourceHashes, so they drift again after the next hand rewrite.
     evidence: |-
