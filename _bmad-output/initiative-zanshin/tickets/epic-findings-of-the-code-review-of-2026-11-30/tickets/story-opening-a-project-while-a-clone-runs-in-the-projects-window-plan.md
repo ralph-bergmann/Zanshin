@@ -27,6 +27,14 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_window.dart, app/lib/src/features/sync/leave_sheet_model.dart
     severity: low
+    resolved: >-
+      2026-12-10 — checked (Claude, Marionette, debug app): a clone over HTTP whose object requests the server held
+      20 s each, then a double-click on another project row in the Projects window. The Projects window showed "Open
+      while the clone runs?" with the clone's URL and folder and Cancel, Stop and Open, Wait and Open. Cancel kept the
+      clone running and opened nothing. Wait and Open showed "Waiting for the clone into …" with a progress bar, then
+      opened the chosen project; the clone was only listed, not opened. Stop and Open waited for the stop, opened the
+      chosen project and left no clone folder. The failure path and the merged sheet with a push or fetch were not
+      tried.
 ---
 
 <intent-contract>
