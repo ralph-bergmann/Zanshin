@@ -747,6 +747,8 @@ class RunnerTests: XCTestCase {
     XCTAssertNil(
       restore(messenger, window, key: key, chrome: "alert", frame: "position", level: "modal", over: handle(of: owner)))
     window.makeKeyAndOrderFront(nil)
+    // Once another test made the test host active, AppKit posts the key change, and the store answers it next turn.
+    turn()
     return window
   }
 
@@ -939,10 +941,16 @@ class RunnerTests: XCTestCase {
     NSApp.orderedWindows.filter { windows.contains($0) }
   }
 
-  /// What AppKit posts when ⌘`, the Window menu, the Dock menu or Mission Control makes `window` key; the test host
-  /// is never the active app, so AppKit posts nothing itself.
+  /// What AppKit posts when ⌘`, the Window menu, the Dock menu or Mission Control makes `window` key; while the test
+  /// host is not the active app, AppKit posts nothing itself. The store answers on the next turn of the main run loop.
   private func becameKey(_ window: NSWindow) {
     NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+    turn()
+  }
+
+  /// Runs the main run loop for 50 ms, so what was queued for its next turn has run.
+  private func turn() {
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
   }
 
   func testAMouseDownOnAnotherWindowWhileAConfirmationIsOpenPutsTheWindowItBelongsToBackInFront() throws {
@@ -977,6 +985,7 @@ class RunnerTests: XCTestCase {
     let store = WindowFrameStore(messenger: messenger)
     let (project, settings, confirm) = try confirmationOverSettings(messenger, keys: keys)
     project.makeKeyAndOrderFront(nil)
+    turn()
     confirm.madeKey = 0
 
     becameKey(project)
@@ -1065,6 +1074,7 @@ class RunnerTests: XCTestCase {
     let (project, settings, older) = try confirmationOverSettings(messenger, keys: keys)
     let newer = modalWindow(messenger, key: keys[3], over: older)
     project.makeKeyAndOrderFront(nil)
+    turn()
     older.madeKey = 0
     newer.madeKey = 0
 
@@ -1098,6 +1108,39 @@ class RunnerTests: XCTestCase {
     withExtendedLifetime(store) {
       about.close()
       confirm.close()
+      settings.close()
+      project.close()
+    }
+  }
+
+  func testAfterAnotherWindowBecameKeyWhileAConfirmationIsOpenTheKeysReachTheConfirmation() throws {
+    let keys = ["xctest-restack-focus-project", "xctest-restack-focus-settings", "xctest-restack-focus-confirm"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let (project, settings, confirm) = try confirmationOverSettings(messenger, keys: keys)
+    // As in the app, the engine's window owners start observing their windows after the store did.
+    let focus = ViewFocus()
+    [project, settings, confirm].forEach { $0.delegate = focus }
+    let keyChanges = KeyChanges()
+    confirm.onMakeKey = keyChanges.makeKey
+    keyChanges.makeKey(confirm)
+    turn()
+    XCTAssertIdentical(focus.focused, confirm)
+
+    // A click on the project window, or ⌘`.
+    keyChanges.makeKey(project)
+    turn()
+    XCTAssertIdentical(focus.focused, confirm, "an Esc or a Tab reaches the confirmation, not the project window")
+    keyChanges.makeKey(settings)
+    turn()
+    XCTAssertIdentical(focus.focused, confirm, "nor Settings")
+
+    confirm.close()
+    keyChanges.makeKey(settings)
+    turn()
+    XCTAssertIdentical(focus.focused, settings, "once it closed, the keys reach the window it belonged to")
+    withExtendedLifetime((store, focus)) {
       settings.close()
       project.close()
     }
@@ -1263,10 +1306,44 @@ private final class RecordingWindow: NSWindow, NSWindowDelegate {
 /// A window that counts its requests to become key and come to the front.
 private final class KeyRecordingWindow: NSWindow {
   var madeKey = 0
+  /// What AppKit would do to make the window key, which it does not in the test host.
+  var onMakeKey: ((NSWindow) -> Void)?
 
   override func makeKeyAndOrderFront(_ sender: Any?) {
     madeKey += 1
     super.makeKeyAndOrderFront(sender)
+    onMakeKey?(self)
+  }
+}
+
+/// Stands in for AppKit's key changes, which the test host never makes: the key window resigns, then the new one
+/// becomes key, both posted at once; a window that is already key changes nothing.
+private final class KeyChanges {
+  private(set) var key: NSWindow?
+
+  func makeKey(_ window: NSWindow) {
+    guard window !== key else { return }
+    let center = NotificationCenter.default
+    if let old = key {
+      center.post(name: NSWindow.didResignKeyNotification, object: old)
+    }
+    key = window
+    center.post(name: NSWindow.didBecomeKeyNotification, object: window)
+  }
+}
+
+/// Stands in for the engine's window owner, a delegate that tells the engine when its window becomes or resigns key,
+/// and for the framework's view focus: a view that gains focus takes the keyboard focus, and a view that loses it
+/// parks the focus in no view. `focused` is the window whose view a typed key reaches.
+private final class ViewFocus: NSObject, NSWindowDelegate {
+  private(set) var focused: NSWindow?
+
+  func windowDidBecomeKey(_ notification: Notification) {
+    focused = notification.object as? NSWindow
+  }
+
+  func windowDidResignKey(_ notification: Notification) {
+    focused = nil
   }
 }
 

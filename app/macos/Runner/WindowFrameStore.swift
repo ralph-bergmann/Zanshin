@@ -89,9 +89,11 @@ enum WindowLevelMode: String {
 ///   mouse down, or another window of the store becoming key (⌘`, the Window
 ///   menu, the Dock menu, Mission Control), puts the stack back: the window the
 ///   modal window belongs to in front of the app's other windows, the newest
-///   modal window key and in front of it (`restack`). The Window menu's entries
-///   for the other windows are disabled while it is open. Not `runModal`: it
-///   would block the Flutter engine's run loop.
+///   modal window key and in front of it (`restack`; after a key change on the
+///   next turn of the run loop, so Flutter's keyboard focus ends in the modal
+///   window too). The Window menu's entries for the other windows are disabled
+///   while it is open. Not `runModal`: it would block the Flutter engine's run
+///   loop.
 /// In debug builds each restore and each level change logs
 /// `zanshin.window <key>: styleMask … collection … restorable … level …`, the
 /// readout of what CGWindowList cannot see.
@@ -585,11 +587,17 @@ final class WindowFrameStore {
     /// While a confirmation is open, a store window becoming key puts the stack back; the newest confirmation becoming
     /// key brings the window it belongs to in front behind it. A window the store does not hold (the About panel), or
     /// one the confirmation owns, is left alone.
+    ///
+    /// On the next turn of the main run loop: the engine tells Flutter which view has the keyboard focus from each
+    /// window's delegate, which hears of the key change after this observer. Making the confirmation key here would
+    /// reach Flutter first, and the other window's focus after it, so typed keys would go to that window.
     private func keyChanged(to window: NSWindow) {
         guard let modal = modalOrder.last.flatMap({ modals[$0] }), placements[ObjectIdentifier(window)] != nil,
             window === modal || !Self.belongs(window, to: modal)
         else { return }
-        restack()
+        DispatchQueue.main.async { [weak self] in
+            self?.restack()
+        }
     }
 
     /// Brings the newest modal window back key and to the front, with the windows it belongs to right behind it: an
