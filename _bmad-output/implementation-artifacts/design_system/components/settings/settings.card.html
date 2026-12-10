@@ -54,7 +54,7 @@
             <SettingsRow label="Context lines" configKey="diff.color-words.context" hint="Unchanged lines shown around each change."><Select label="Context lines" value={context} onChange={setContext} options={["0", "1", "2", "3", "5", "10", "20"].map((n) => ({ value: n, label: n }))}/></SettingsRow>
           </SettingsGroup>
           <SettingsGroup title="Identity">
-            <SettingsRow label="Email" configKey="user.email"><TextField defaultValue="ralph@dasralph.de" aria-label="Email"/></SettingsRow>
+            <SettingsRow label="Email" configKey="user.email"><TextField defaultValue="ralph@example.com" aria-label="Email"/></SettingsRow>
           </SettingsGroup>
         </div>
       </div>

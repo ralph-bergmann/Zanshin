@@ -53,7 +53,7 @@
     <SettingsRow label="Fetch from" configKey="git.fetch"><Select label="Fetch from" value="origin" options={["origin", "upstream", "mirror"]}/></SettingsRow>
     <SettingsRow label="Push to" configKey="git.push"><Select label="Push to" value="origin" options={["origin", "upstream", "mirror"]}/></SettingsRow>
   </>;
-  const FILE = '[user]\nname = "Ralph Stein"\nemail = "ralph@dasralph.de"\n\n[ui]\ndefault-command = "log"\ndiff-editor = ":builtin"\npager = "less -FRX"\n\n[revsets]\ngit-sign-on-push = "~signed() & mine()"\n\n[aliases]\ntug = ["bookmark", "move", "--from", "closest_bookmark(@-)", "--to", "@-"]\n\n[revset-aliases]\n"closest_bookmark(to)" = "heads(::to & bookmarks())"\n';
+  const FILE = '[user]\nname = "Ralph Stein"\nemail = "ralph@example.com"\n\n[ui]\ndefault-command = "log"\ndiff-editor = ":builtin"\npager = "less -FRX"\n\n[revsets]\ngit-sign-on-push = "~signed() & mine()"\n\n[aliases]\ntug = ["bookmark", "move", "--from", "closest_bookmark(@-)", "--to", "@-"]\n\n[revset-aliases]\n"closest_bookmark(to)" = "heads(::to & bookmarks())"\n';
   const BAD = FILE.replace('pager = "less -FRX"', 'pager = "less -FRX"\nconflict-marker-style = git');
   const at = BAD.indexOf("git", BAD.indexOf("conflict-marker-style"));
   function Demo() {
@@ -80,7 +80,7 @@
           <Shell title="Settings" tab="general" path={USER} edit={false} height={760} fill>
             <ConfigFilePage scope="user" path={USER} back="General" text={file} onBack={() => {}}
               initialDraft={BAD} initialError={{ message: "invalid string\nexpected `\"`, `'`", start: at, end: at + 3 }}
-              onSave={(t) => { const m = t.match(/^[\w.-]+ = (?!["'\[{]|true|false|\d)(\S+)/m); if (m) { const s = t.indexOf(m[0]) + m[0].length - m[1].length; return { error: { message: "invalid string\nexpected `\"`, `'`", start: s, end: s + m[1].length } }; } setFile(t); return null; }}/>
+              onSave={(t) => { const m = t.match(/^[\w.-]+ = (?!["'\[{]|true|false|\d)(\S+)/m); if (m) { const s = m.index + m[0].length - m[1].length; return { error: { message: "invalid string\nexpected `\"`, `'`", start: s, end: s + m[1].length } }; } setFile(t); return null; }}/>
           </Shell>
         </div>
       </div>
