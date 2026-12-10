@@ -449,27 +449,82 @@ void main() {
     expect(answer(), isNull);
   });
 
-  _rigTest('an operation that starts while the sheet shows is watched too: the sheet asks about it again', (
+  _rigTest('an operation that starts while the sheet shows a failure is not watched; Close Anyway asks about it', (
+    tester,
+    rig,
+  ) async {
+    await rig.holdWindowPush(tester, _rejected);
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+    await tester.pump();
+    rig.sync.pushGate!.complete();
+    await tester.pump();
+    expect(rig.sheet.phase, LeavePhase.failed);
+
+    await rig.holdFetch(tester);
+    expect(rig.model.fetching, isTrue);
+    expect(rig.sheet.phase, LeavePhase.failed);
+    expect(rig.sheet.operations.single, _kind(SyncOperationKind.push));
+    final LeaveOperation fetch = rig.model.operations.singleWhere((operation) => !operation.ended);
+    expect(fetch.watched, isFalse);
+
+    rig.sheet.leaveAnyway();
+    expect(rig.sheet.phase, LeavePhase.asking);
+    expect(rig.sheet.operations, <LeaveOperation>[fetch]);
+    expect(fetch.watched, isTrue);
+    await tester.pump();
+    expect(answer(), isNull, reason: 'the fetch is asked about first');
+    rig.sheet.wait();
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+    expect(answer(), isTrue);
+  });
+
+  _rigTest('Retry on a failure waits for an operation that started meanwhile too', (tester, rig) async {
+    await rig.holdWindowPush(tester, _rejected);
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+    await tester.pump();
+    rig.sync.pushGate!.complete();
+    await tester.pump();
+    await rig.holdFetch(tester);
+    final LeaveOperation fetch = rig.model.operations.singleWhere((operation) => !operation.ended);
+
+    rig.sync.pushGate = null;
+    rig.sheet.retry();
+    expect(rig.sheet.phase, LeavePhase.waiting);
+    expect(rig.sheet.operations, contains(fetch));
+    expect(fetch.watched, isTrue);
+    await _settle(tester);
+    expect(answer(), isNull, reason: 'the fetch still runs');
+    rig.sync.fetchGate!.complete();
+    await _settle(tester);
+    expect(answer(), isNull, reason: 'the push could not run while the fetch ran');
+  });
+
+  _rigTest("a quit sheet keeps a fetch's failure while a clone starts; Quit Anyway asks about the clone", (
     tester,
     rig,
   ) async {
     rig.sync.fetchAnswer = () => throw _refused;
     await rig.holdFetch(tester);
-    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose(kind: LeaveKind.quit));
     await tester.pump();
     rig.sync.fetchGate!.complete();
     await tester.pump();
     expect(rig.sheet.phase, LeavePhase.failed);
 
-    rig.sync.fetchAnswer = fetchResult;
-    await rig.holdFetch(tester);
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    expect(rig.sheet.phase, LeavePhase.failed);
+    expect(rig.sheet.operations.single, _kind(SyncOperationKind.fetch));
+
+    rig.sheet.leaveAnyway();
     expect(rig.sheet.phase, LeavePhase.asking);
-    final LeaveOperation fetch = rig.sheet.operations.single;
-    expect((fetch.ended, fetch.watched), (false, true));
-    rig.sheet.wait();
+    expect(rig.sheet.operations, <LeaveOperation>[clone]);
     await tester.pump();
-    expect(answer(), isNull, reason: 'Wait waits for the new fetch');
-    rig.sync.fetchGate!.complete();
+    expect(answer(), isNull, reason: 'the clone is asked about first');
+    rig.sheet
+      ..wait()
+      ..endWork(clone);
     await tester.pump();
     expect(answer(), isTrue);
   });

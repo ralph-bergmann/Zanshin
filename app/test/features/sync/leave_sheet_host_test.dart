@@ -63,6 +63,43 @@ class _Rig {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
+  /// Shows the host, asks for a close while a push without the window runs, waits for it and lets origin reject it;
+  /// then starts a fetch held at [FakeRemoteSync.fetchGate].
+  Future<void> failPushThenFetch(WidgetTester tester) async {
+    useShellWindow(tester);
+    await tester.pumpWidget(shellHost(LeaveSheetHost(model: sheet, child: const SizedBox.expand())));
+    await tester.pump();
+    sync
+      ..pushGate = Completer<void>()
+      ..pushAnswer = (_) => pushResult(
+        <String, List<PushRef>>{
+          'origin': <PushRef>[pushRef('main', status: PushRefStatus.remoteRejected)],
+        },
+        failure: const PushFailure(kind: PushFailureKind.pushError, message: 'rejected'),
+      );
+    unawaited(
+      model.pushNow(const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['main'])),
+    );
+    await tester.pump();
+    answer = null;
+    unawaited(windows.mayClose().then((leave) => answer = leave));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await _click(tester, 'Wait and Close');
+    sync.pushGate!.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    sync.fetchGate = Completer<void>();
+    unawaited(model.fetch());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  /// The labels of the sheet's buttons.
+  List<String> buttons(WidgetTester tester) => <String>[
+    for (final ZsButton button in tester.widgetList<ZsButton>(find.byType(ZsButton))) button.label,
+  ];
+
   void dispose() {
     sheet.dispose();
     model.dispose();
@@ -367,6 +404,89 @@ void main() {
     expect(find.text('The push failed. Close anyway?'), findsOneWidget);
     expect(find.text('rejected'), findsOneWidget);
     expect(find.text('jj recorded nothing.'), findsNothing);
+  });
+
+  _sheetTest("a fetch that starts while the sheet shows a push's failure leaves the failure; its end closes nothing", (
+    tester,
+    rig,
+  ) async {
+    await rig.failPushThenFetch(tester);
+    expect(rig.model.fetching, isTrue);
+    expect(find.text('The push failed. Close anyway?'), findsOneWidget);
+    expect(rig.buttons(tester), <String>['Keep Open', 'Retry', 'Close Anyway']);
+
+    await rig.endFetch(tester);
+    expect(rig.answer, isNull, reason: "the fetch's end leaves nothing");
+    expect(find.text('The push failed. Close anyway?'), findsOneWidget);
+    await _click(tester, 'Close Anyway');
+    expect(rig.answer, isTrue, reason: 'with the fetch ended, Close Anyway closes');
+  });
+
+  _sheetTest('Close Anyway while that fetch runs asks about it; nothing closes until that sheet is answered', (
+    tester,
+    rig,
+  ) async {
+    await rig.failPushThenFetch(tester);
+    await _click(tester, 'Close Anyway');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Close while the fetch runs?'), findsOneWidget);
+    expect(rig.buttons(tester), <String>['Cancel', 'Stop and Close', 'Wait and Close']);
+    expect(rig.answer, isNull);
+
+    await _click(tester, 'Wait and Close');
+    expect(rig.answer, isNull);
+    await rig.endFetch(tester);
+    expect(rig.answer, isTrue);
+  });
+
+  for (final (String how, _Press press) in <(String, _Press)>[
+    ('a click on Keep Open', _click),
+    (
+      '↩',
+      (tester, _) async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+      },
+    ),
+    (
+      'Esc',
+      (tester, _) async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+      },
+    ),
+  ]) {
+    _sheetTest("$how on a push's failure keeps the project open; the fetch that started meanwhile runs on", (
+      tester,
+      rig,
+    ) async {
+      await rig.failPushThenFetch(tester);
+      expect(find.text('The push failed. Close anyway?'), findsOneWidget);
+      await press(tester, 'Keep Open');
+      expect(rig.answer, isFalse);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(ZsConfirmDialog), findsNothing);
+      expect(rig.model.fetching, isTrue);
+      expect(rig.sync.log, isNot(contains('cancel fetch')));
+    });
+  }
+
+  _sheetTest("a fetch that fails meanwhile shows in the notifications; the sheet keeps only the push's failure", (
+    tester,
+    rig,
+  ) async {
+    await rig.failPushThenFetch(tester);
+    await rig.endFetch(tester, failed: true);
+    expect(
+      <ShellToastKind?>[for (final message in rig.toasts.messages) message.entry.kind],
+      contains(ShellToastKind.syncFetchFailed),
+    );
+    expect(find.text('The push failed. Close anyway?'), findsOneWidget);
+    expect(find.text('rejected'), findsOneWidget);
+    expect(find.text('no route to host'), findsNothing);
+    expect(rig.answer, isNull);
+    await _click(tester, 'Close Anyway');
+    expect(rig.answer, isTrue, reason: 'the failed fetch has ended');
   });
 }
 

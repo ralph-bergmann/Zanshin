@@ -28,6 +28,8 @@ import 'sync_model.dart';
 ///   does ([SyncModel.stopOperation], [ProjectsOperation.stop]), then leaves. Once every operation ended without a
 ///   failure it leaves; a failure turns the sheet to [LeavePhase.failed]: [cancel] keeps everything open, [retry] runs
 ///   the failed ones again and waits ([SyncModel.retryOperation], [ProjectsOperation.retry]), [leaveAnyway] leaves.
+///   An operation that starts while the sheet shows a failure does not replace the failure; [leaveAnyway] asks about it
+///   first while it runs.
 /// - **A project that goes** (its scope detaches) takes its push and fetch off the sheet; with none left a pending
 ///   leave goes. **The Projects window going** ([projectsWindowGone]) keeps its clone or creation watched until it
 ///   ends, so a later quit still asks; a sheet shown on it moves to the project window. [dispose] lets a pending leave
@@ -200,8 +202,24 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     _changed();
   }
 
-  /// Close Anyway, Switch Anyway, Quit Anyway: leaves although an operation failed.
-  void leaveAnyway() => _settle(true);
+  /// Close Anyway, Switch Anyway, Quit Anyway: leaves although an operation failed. An operation the ask covers that
+  /// started meanwhile and still runs is asked about first.
+  void leaveAnyway() {
+    if (_answer == null) {
+      return;
+    }
+    final List<LeaveOperation> running = _running(sync: _coversSync, work: _coversWork);
+    if (running.isEmpty) {
+      _settle(true);
+      return;
+    }
+    for (final operation in running) {
+      operation.watched = true;
+    }
+    _operations = running;
+    _phase = LeavePhase.asking;
+    notifyListeners();
+  }
 
   /// The sheet's exit ended.
   void closed() {
@@ -341,10 +359,13 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     notifyListeners();
   }
 
-  /// Watches an operation the shown ask covers that started while the sheet shows (the Push window, the Projects
-  /// window are not behind it), so the leave does not cut it off unasked: after a failure the sheet asks about it
-  /// again; after Stop it stops too.
+  /// Watches an operation the shown ask covers that started while the sheet asks or waits (the Push window, the
+  /// Projects window are not behind it), so the leave does not cut it off unasked; after Stop it stops too. A failure
+  /// stays until the user answers it: [leaveAnyway] asks about what started meanwhile.
   void _takeInStarted() {
+    if (_phase == LeavePhase.failed) {
+      return;
+    }
     final started = <LeaveOperation>[
       for (final LeaveOperation operation in _running(sync: _coversSync, work: _coversWork))
         if (!_operations.contains(operation)) operation..watched = true,
@@ -352,12 +373,7 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     if (started.isEmpty) {
       return;
     }
-    if (_phase == LeavePhase.failed) {
-      _operations = started;
-      _phase = LeavePhase.asking;
-    } else {
-      _operations = <LeaveOperation>[..._operations, ...started];
-    }
+    _operations = <LeaveOperation>[..._operations, ...started];
     if (_stopping) {
       started.forEach(_stopOne);
     }
