@@ -1146,6 +1146,184 @@ class RunnerTests: XCTestCase {
     }
   }
 
+  /// A window restored by the store behind `messenger` with `chrome`, whose key state `keyChanges` keeps as AppKit
+  /// would; not shown yet.
+  private func keyedWindow(
+    _ messenger: FakeMessenger, key: String, chrome: String, level: String = "normal", _ keyChanges: KeyChanges
+  ) -> KeyRecordingWindow {
+    let window = KeyRecordingWindow(
+      contentRect: NSRect(x: 100, y: 100, width: 700, height: 500), styleMask: [.titled, .closable, .resizable],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    XCTAssertNil(restore(messenger, window, key: key, chrome: chrome, frame: "full", level: level))
+    window.isKey = keyChanges.isKey
+    window.onMakeKey = keyChanges.makeKey
+    return window
+  }
+
+  /// `windows` in the window server's order, front first; unlike `order(of:)` with panels.
+  private func screenOrder(of windows: [NSWindow]) -> [NSWindow] {
+    (NSWindow.windowNumbers(options: []) ?? []).compactMap { NSApp.window(withWindowNumber: $0.intValue) }
+      .filter { windows.contains($0) }
+  }
+
+  func testClosingTheKeyWindowMakesTheFrontmostRemainingWindowKey() throws {
+    let keys = ["xctest-close-key-project", "xctest-close-key-settings", "xctest-close-key-projects"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let keyChanges = KeyChanges()
+    let project = keyedWindow(messenger, key: keys[0], chrome: "main", keyChanges)
+    let settings = keyedWindow(messenger, key: keys[1], chrome: "secondary", keyChanges)
+    let projects = keyedWindow(messenger, key: keys[2], chrome: "secondary", keyChanges)
+    // As in the app, the engine's window owners start observing their windows after the store did.
+    let focus = ViewFocus()
+    [project, settings, projects].forEach { $0.delegate = focus }
+    // After ⌘` cycling: Settings over the project window, Projects hidden behind them and key last before Settings.
+    projects.makeKeyAndOrderFront(nil)
+    project.orderFront(nil)
+    settings.makeKeyAndOrderFront(nil)
+    turn()
+    XCTAssertEqual(order(of: [project, settings, projects]), [settings, project, projects])
+
+    keyChanges.close(settings)
+    XCTAssertIdentical(keyChanges.key, projects, "AppKit made the hidden window key")
+    turn()
+
+    XCTAssertIdentical(keyChanges.key, project, "the frontmost remaining window is key")
+    XCTAssertEqual(project.madeKey, 1, "made key and main, so the Window menu checks it")
+    XCTAssertIdentical(focus.focused, project, "typed keys and ⌘W reach the project window, not the hidden Projects")
+    XCTAssertEqual(order(of: [project, projects]), [project, projects], "nothing reordered")
+    withExtendedLifetime((store, focus)) {
+      project.close()
+      projects.close()
+    }
+  }
+
+  func testClosingTheKeyWindowLeavesAFloatingWindowInFrontUnkeyed() throws {
+    let keys = ["xctest-close-floating-project", "xctest-close-floating-settings", "xctest-close-floating-push"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let keyChanges = KeyChanges()
+    let project = keyedWindow(messenger, key: keys[0], chrome: "main", keyChanges)
+    let settings = keyedWindow(messenger, key: keys[1], chrome: "secondary", keyChanges)
+    let push = keyedWindow(messenger, key: keys[2], chrome: "secondary", level: "floating", keyChanges)
+    // Push floats while Zanshin is active; the test host never is.
+    push.level = .floating
+    project.makeKeyAndOrderFront(nil)
+    push.orderFront(nil)
+    settings.makeKeyAndOrderFront(nil)
+    turn()
+    XCTAssertEqual(order(of: [project, settings, push]), [push, settings, project])
+
+    keyChanges.close(settings)
+    turn()
+
+    XCTAssertIdentical(keyChanges.key, project, "the frontmost normal window stays key")
+    XCTAssertEqual(push.madeKey, 0, "Push, floating in front, is not made key")
+    XCTAssertEqual(project.madeKey, 1, "the window AppKit made key is not made key again")
+    withExtendedLifetime(store) {
+      push.close()
+      project.close()
+    }
+  }
+
+  func testClosingTheKeyWindowMakesTheFrontmostNormalWindowKeyUnderAFloatingWindow() throws {
+    let keys = [
+      "xctest-close-under-floating-project", "xctest-close-under-floating-settings",
+      "xctest-close-under-floating-projects", "xctest-close-under-floating-push",
+    ]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let keyChanges = KeyChanges()
+    let project = keyedWindow(messenger, key: keys[0], chrome: "main", keyChanges)
+    let settings = keyedWindow(messenger, key: keys[1], chrome: "secondary", keyChanges)
+    let projects = keyedWindow(messenger, key: keys[2], chrome: "secondary", keyChanges)
+    let push = keyedWindow(messenger, key: keys[3], chrome: "secondary", level: "floating", keyChanges)
+    // Push floats while Zanshin is active; the test host never is.
+    push.level = .floating
+    projects.makeKeyAndOrderFront(nil)
+    project.orderFront(nil)
+    push.orderFront(nil)
+    settings.makeKeyAndOrderFront(nil)
+    turn()
+    XCTAssertEqual(order(of: [project, settings, projects, push]), [push, settings, project, projects])
+
+    keyChanges.close(settings)
+    XCTAssertIdentical(keyChanges.key, projects, "AppKit made the hidden window key")
+    turn()
+
+    XCTAssertIdentical(keyChanges.key, project, "the frontmost normal window is key")
+    XCTAssertEqual(push.madeKey, 0, "Push, floating in front, is not made key")
+    withExtendedLifetime(store) {
+      push.close()
+      project.close()
+      projects.close()
+    }
+  }
+
+  func testClosingTheKeyWindowLeavesAPanelTheStoreDoesNotHoldInFront() throws {
+    let keys = ["xctest-close-foreign-project", "xctest-close-foreign-settings", "xctest-close-foreign-projects"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let keyChanges = KeyChanges()
+    let project = keyedWindow(messenger, key: keys[0], chrome: "main", keyChanges)
+    let settings = keyedWindow(messenger, key: keys[1], chrome: "secondary", keyChanges)
+    let projects = keyedWindow(messenger, key: keys[2], chrome: "secondary", keyChanges)
+    // Like the About panel, which the store never restores.
+    let about = NSPanel(
+      contentRect: NSRect(x: 100, y: 100, width: 300, height: 200), styleMask: [.titled, .closable],
+      backing: .buffered, defer: false)
+    about.isReleasedWhenClosed = false
+    about.hidesOnDeactivate = false
+    projects.makeKeyAndOrderFront(nil)
+    project.orderFront(nil)
+    settings.makeKeyAndOrderFront(nil)
+    about.orderFront(nil)
+    turn()
+    XCTAssertEqual(screenOrder(of: [about, settings, project]), [about, settings, project])
+
+    keyChanges.close(settings)
+    turn()
+
+    XCTAssertEqual(project.madeKey, 0, "nothing is made key while a window the store does not hold is in front")
+    XCTAssertEqual(screenOrder(of: [about, project]), [about, project], "the panel stays in front")
+    withExtendedLifetime(store) {
+      about.close()
+      project.close()
+      projects.close()
+    }
+  }
+
+  func testClosingAWindowThatIsNotKeyMakesNoWindowKey() throws {
+    let keys = ["xctest-close-other-project", "xctest-close-other-push", "xctest-close-other-projects"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let keyChanges = KeyChanges()
+    let project = keyedWindow(messenger, key: keys[0], chrome: "main", keyChanges)
+    let push = keyedWindow(messenger, key: keys[1], chrome: "secondary", keyChanges)
+    let projects = keyedWindow(messenger, key: keys[2], chrome: "secondary", keyChanges)
+    // The project window key behind Push; Projects, behind both, closes once a project opened.
+    projects.orderFront(nil)
+    project.makeKeyAndOrderFront(nil)
+    push.orderFront(nil)
+    turn()
+
+    keyChanges.close(projects)
+    turn()
+
+    XCTAssertIdentical(keyChanges.key, project, "the key window stays key")
+    XCTAssertEqual(push.madeKey, 0, "Push in front is not made key")
+    withExtendedLifetime(store) {
+      push.close()
+      project.close()
+    }
+  }
+
   func testWhileAConfirmationIsOpenTheWindowMenuShowsTheOtherWindowsEntriesDisabled() throws {
     let keys = ["xctest-restack-menu-project", "xctest-restack-menu-settings", "xctest-restack-menu-confirm"]
     defer { keys.forEach(frames.removeObject(forKey:)) }
@@ -1308,6 +1486,10 @@ private final class KeyRecordingWindow: NSWindow {
   var madeKey = 0
   /// What AppKit would do to make the window key, which it does not in the test host.
   var onMakeKey: ((NSWindow) -> Void)?
+  /// Whether AppKit counts the window as key, which it does for no window in the test host.
+  var isKey: ((NSWindow) -> Bool)?
+
+  override var isKeyWindow: Bool { isKey?(self) ?? super.isKeyWindow }
 
   override func makeKeyAndOrderFront(_ sender: Any?) {
     madeKey += 1
@@ -1320,6 +1502,8 @@ private final class KeyRecordingWindow: NSWindow {
 /// becomes key, both posted at once; a window that is already key changes nothing.
 private final class KeyChanges {
   private(set) var key: NSWindow?
+  /// The window that was key before `key`; one step of history only.
+  private(set) weak var previous: NSWindow?
 
   func makeKey(_ window: NSWindow) {
     guard window !== key else { return }
@@ -1327,8 +1511,23 @@ private final class KeyChanges {
     if let old = key {
       center.post(name: NSWindow.didResignKeyNotification, object: old)
     }
+    previous = key
     key = window
     center.post(name: NSWindow.didBecomeKeyNotification, object: window)
+  }
+
+  func isKey(_ window: NSWindow) -> Bool {
+    window === key
+  }
+
+  /// Closes `window`. When it was key, the window that was key before it becomes key, also when another window lies
+  /// in front of it: what the app showed after ⌘` cycling. One step of history only, so it does not model a second
+  /// close in a row.
+  func close(_ window: NSWindow) {
+    window.close()
+    if window === key, let previous = previous {
+      makeKey(previous)
+    }
   }
 }
 

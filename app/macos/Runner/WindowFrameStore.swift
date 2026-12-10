@@ -94,6 +94,9 @@ enum WindowLevelMode: String {
 ///   window too). The Window menu's entries for the other windows are disabled
 ///   while it is open. Not `runModal`: it would block the Flutter engine's run
 ///   loop.
+/// - **The key window closes**: on the next turn of the run loop the frontmost
+///   window at the level of the new key window becomes key and main when the
+///   store holds it (`keyFrontmost`).
 /// In debug builds each restore and each level change logs
 /// `zanshin.window <key>: styleMask … collection … restorable … level …`, the
 /// readout of what CGWindowList cannot see.
@@ -409,10 +412,32 @@ final class WindowFrameStore {
                 self.centre(window, placement)
             },
             center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) {
-                [weak self] _ in
+                [weak self, weak window] _ in
                 self?.forget(id)
+                // AppKit picks the next key window inside `close`, after this notification.
+                if window?.isKeyWindow == true {
+                    DispatchQueue.main.async { self?.keyFrontmost() }
+                }
             },
         ]
+    }
+
+    /// After the key window closed, makes the frontmost window at the level of the window AppKit made key into the key
+    /// and main window, when the store holds it: after ⌘` cycling AppKit can pick the window that was key before,
+    /// hidden behind another one. Within one level only, so a floating window (Push) never takes the keys of the normal
+    /// windows below it.
+    private func keyFrontmost() {
+        // The window server's order, front first: unlike `NSApp.orderedWindows` it counts panels (the About panel).
+        let windows = (NSWindow.windowNumbers(options: []) ?? []).compactMap {
+            NSApp.window(withWindowNumber: $0.intValue)
+        }
+        guard let key = windows.first(where: \.isKeyWindow),
+            let front = windows.first(where: {
+                $0.level == key.level && $0.isVisible && $0.canBecomeKey && $0.isOnActiveSpace
+            }),
+            front !== key, placements[ObjectIdentifier(front)] != nil
+        else { return }
+        front.makeKeyAndOrderFront(nil)
     }
 
     /// The window level of `mode` while Zanshin is `active` or not: the
