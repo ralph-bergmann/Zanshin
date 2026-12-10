@@ -151,6 +151,10 @@ Stories und in den Notes des Epics.
   auf den schon geprüften zurückwechselt. Aus dem Closing-Run von 14.73.
 - [ ] **14.80** Cancel im Open-Sheet, nachdem dort der Clone endete: welches Projekt dann aufgeht, entscheidet Ralph
   vor dem Start (heute keines). Braucht 14.74.
+- [ ] **14.81** Add directory während eines Clones prüft erst den Ordner; das Open-Sheet fragt nur, wenn er als
+  Projekt aufgeht, ein Init- oder Convert-Angebot kommt davor. Braucht 14.74.
+- [ ] **14.82** Bug: Ein Clone in einen Ordner, der schon ein Repository enthält, tut nichts und sagt nichts; jjs
+  Ablehnung soll sichtbar werden. Erst nachstellen.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im

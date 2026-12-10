@@ -2148,3 +2148,26 @@ risk = "low"
 unknown = "Which project opens after Cancel: the cloned one (as the clone would have asked through Story 14.71's switch sheet), none (as today), or the sheet asks again about the clone's open."
 notes = ["Found by the run of Story 14.74 (residual risk in its report)."]
 refine = true
+
+[[entry]]
+id = 81
+type = "story"
+title = "Add directory during a clone checks the folder before the open sheet asks [fix] [UI]"
+description = "\n*(Added 2026-12-10, Ralph — a residual risk of Story 14.74.)*\n\n**Motivation.** Since Story 14.74, opening a project from the Projects window while a clone or creation runs asks in the leave sheet first. Add directory asks before it has checked the folder. When the folder is no jj repository, the user answers the open sheet (Wait and Open, say), and only then gets the offer to init or convert it; the finished clone has meanwhile only joined the list.\n\n**Scope.**\n1. Reproduce first (epic C1): a held clone, Add directory with a plain folder or a Git repository.\n2. Add directory checks the folder first; the open sheet asks only when the folder opens as a project.\n3. An init or convert offer comes before the open sheet; the open that follows it asks as any open during a clone does.\n\n**Non-goals.** The sheet's wording; Add directory with several folders.\n\n**Witnesses.**\n- A test: a held clone, Add directory with a folder that is no repository; the init offer shows first, and no open sheet asks before it. Seen failing before the change.\n\n**Related:** 14.74.\n"
+verify = "Start a clone, then Add directory with a plain folder: the init offer comes first, not the open sheet."
+covers = ["R3"]
+after = [74]
+risk = "low"
+notes = ["Found by the run of Story 14.74 (residual risk in its report)."]
+refine = true
+
+[[entry]]
+id = 82
+type = "bug"
+title = "A clone into a folder that already holds a repository gives no feedback [fix] [UI]"
+description = "\n*(Added 2026-12-10, Ralph — seen in his use of the app.)*\n\n**Observed.** Cloning into a folder that already holds a repository does nothing, and the app says nothing.\n\n**Expected.** jj refuses a clone into a folder that is not empty (\"Destination path exists and is not an empty directory\"), and the Projects window shows that refusal as a \"Clone failed\" note with jj's text, so the user can choose another folder.\n\n**Reproduction.** In the Projects window, clone a repository into a folder that already holds a repository. The exact steps (which folder the form names, and whether the form closes) are settled while reproducing.\n\n**Cause hypothesis (unverified).** The app maps jj's refusal to a note in the Projects window; the note may not reach the screen (shown behind the clone form, or dropped), or the form may not send the clone at all.\n\n**Scope.**\n1. Reproduce first (epic C1); if the note shows as expected, record the evidence and close the ticket with no change.\n2. A refused clone shows jj's refusal where the user sees it, and the form keeps the input.\n\n**Non-goals.** Cloning into a non-empty folder anyway (jj refuses it too).\n\n**Witnesses.**\n- A widget test that clones into a folder that is not empty and sees the refusal on screen. Seen failing before the change.\n\n**Related:** 14.26, 14.74.\n"
+verify = "Clone into a folder that already holds a repository: the Projects window shows jj's refusal, and the form keeps its input."
+covers = ["R3"]
+risk = "low"
+notes = ["What is there: a refused clone ends as ProjectRefused(cloneDestinationNotEmpty), which the Projects window turns into a note (projectsCloneFailed with jj's text)."]
+refine = true
