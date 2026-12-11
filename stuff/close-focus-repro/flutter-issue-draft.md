@@ -10,7 +10,7 @@
    Replace `lib/main.dart` with the code sample below. Run `flutter run -d macos`.
 2. Window A opens. Click **Open B**.
 3. Click into window A, then click **Open C**.
-4. Press ⌘` (Move focus to next window) until B is key, in front of A, and C is hidden behind A.
+4. Press ⌘` (Move focus to next window; on a US keyboard the key left of 1) until B is key, in front of A, and C is hidden behind A.
 5. Close B with its red close button.
 
 ### Expected results
