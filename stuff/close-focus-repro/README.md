@@ -3,7 +3,7 @@
 Minimal macOS app that reproduces a multi-window focus bug in Flutter's windowing API: after the key window
 closes, Flutter makes a window key that is hidden behind another one, instead of the frontmost window.
 
-Seen in Zanshin on Flutter master 3.51.0-1.0.pre-456 (framework 5a1b24f9ad, engine d37fbf7239, 2026-12-01).
+Reported as https://github.com/flutter/flutter/issues/198395. Seen in Zanshin on Flutter master 3.51.0-1.0.pre-456 (framework 5a1b24f9ad, engine d37fbf7239, 2026-12-01).
 
 ## Run
 

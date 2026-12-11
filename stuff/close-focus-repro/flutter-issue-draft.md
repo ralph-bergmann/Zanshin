@@ -1,11 +1,8 @@
-<!-- Draft for a flutter/flutter bug report (template 02_bug.yml). Check every line yourself before posting,
-     paste your own `flutter doctor -v`, and delete this comment. -->
-
 **Title:** [macOS][windowing] After the key window closes, a framework focus request makes a hidden window key
 
 ### Steps to reproduce
 
-1. On the main channel with `flutter config --enable-windowing`, create a macOS app and set up the runner as in
+1. On the master channel with `flutter config --enable-windowing`, create a macOS app and set up the runner as in
    `examples/multiple_windows`: a headless `FlutterEngine` in `AppDelegate`, no window in `MainMenu.xib`.
    Replace `lib/main.dart` with the code sample below. Run `flutter run -d macos`.
 2. Window A opens. Click **Open B**.
@@ -227,7 +224,22 @@ REPRO key window: C (made key by Flutter's view focus request); frontmost window
 <details><summary>Doctor output</summary>
 
 ```console
-PASTE `flutter doctor -v` HERE
+❯ flutter doctor -v
+[✓] Flutter (Channel master, 3.51.0-1.0.pre-456, on macOS 27.2.1 26B131 darwin-arm64, locale de-DE) [2,9s]
+    • Flutter version 3.51.0-1.0.pre-456 on channel master at /Users/ralph.bergmann/development/sdks/flutter
+    • Upstream repository https://github.com/flutter/flutter.git
+    • Framework revision 5a1b24f9ad (10 days ago), 2026-12-01 11:43:25 +0000
+    • Engine revision 92dd8d7b91
+    • Dart version 3.15.0 (build 3.15.0-197.0.dev)
+    • DevTools version 2.63.0-dev.0
+    • Feature flags: enable-web, enable-linux-desktop, enable-macos-desktop, enable-windows-desktop, enable-android, enable-ios, cli-animations, enable-native-assets, enable-record-use, enable-swift-package-manager,
+      omit-legacy-version-file, enable-windowing, enable-lldb-debugging, enable-uiscene-migration, enable-riscv64, enable-macos-arm64-only, enable-hcpp
+
+[!] Xcode - develop for iOS and macOS (Xcode 27.2) [2,7s]
+    • Xcode at /Applications/Xcode.app/Contents/Developer
+    • Build 27B52
+    ✗ Unable to get list of installed Simulator runtimes.
+    • CocoaPods version 1.17.0
 ```
 
 </details>
