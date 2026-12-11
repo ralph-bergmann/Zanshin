@@ -3,7 +3,7 @@ title: 'On a German keyboard, ⌘´ zooms in instead of moving to the next windo
 type: bugfix
 ticket: '91'
 created: '2026-12-11'
-status: built
+status: done
 baseline_revision: 'd7187211c4cb51acb5d0df4f18ced4d39c5d62d5'
 route: oneshot
 route_source: auto
