@@ -172,6 +172,8 @@ Stories und in den Notes des Epics.
   Window-Menü, ⌘W schließt es) statt des vordersten, wie bei TextEdit.
 - [x] **14.91** Bug: Auf deutschem Layout zoomt ⌘´ (echte Tastatur) die App, statt das Fenster zu wechseln; der
   Zoom-In-Handler hält die Tottaste ´ für ⌘=.
+- [ ] **14.92** Bug: Nach dem Schließen macht Flutters Fokus-Anfrage weiter ein verdecktes Fenster aktiv (der Fix von
+  14.90 greift nicht); Miniprojekt in `stuff/close-focus-repro/`.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
