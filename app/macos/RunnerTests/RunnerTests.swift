@@ -937,7 +937,7 @@ class RunnerTests: XCTestCase {
       XCTAssertNil(restore(messenger, push, key: keys[1], chrome: "secondary", frame: "position", level: "floating"))
       push.orderFront(nil)
       let confirm = modalWindow(messenger, key: keys[2], over: project)
-      // The levels while Zanshin is active; the test host never is.
+      // The levels while Zanshin is active; the test host normally is not.
       push.level = .floating
       confirm.level = .modalPanel
       let ours = { NSApp.orderedWindows.filter { [project, push, confirm].contains($0) } }
@@ -1289,7 +1289,7 @@ class RunnerTests: XCTestCase {
     let project = keyedWindow(messenger, key: keys[0], chrome: "main", keyChanges)
     let settings = keyedWindow(messenger, key: keys[1], chrome: "secondary", keyChanges)
     let push = keyedWindow(messenger, key: keys[2], chrome: "secondary", level: "floating", keyChanges)
-    // Push floats while Zanshin is active; the test host never is.
+    // Push floats while Zanshin is active; the test host normally is not.
     push.level = .floating
     project.makeKeyAndOrderFront(nil)
     push.orderFront(nil)
@@ -1322,7 +1322,7 @@ class RunnerTests: XCTestCase {
     let settings = keyedWindow(messenger, key: keys[1], chrome: "secondary", keyChanges)
     let projects = keyedWindow(messenger, key: keys[2], chrome: "secondary", keyChanges)
     let push = keyedWindow(messenger, key: keys[3], chrome: "secondary", level: "floating", keyChanges)
-    // Push floats while Zanshin is active; the test host never is.
+    // Push floats while Zanshin is active; the test host normally is not.
     push.level = .floating
     projects.makeKeyAndOrderFront(nil)
     project.orderFront(nil)
@@ -1367,10 +1367,13 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(screenOrder(of: [about, settings, project]), [about, settings, project])
 
     keyChanges.close(settings)
+    // When macOS made the test host the active app, AppKit itself raised the project window over the panel inside
+    // `close`. The store must find the panel in front either way.
+    about.orderFront(nil)
     turn()
 
     XCTAssertEqual(project.madeKey, 0, "nothing is made key while a window the store does not hold is in front")
-    XCTAssertEqual(screenOrder(of: [about, project]), [about, project], "the panel stays in front")
+    XCTAssertEqual(screenOrder(of: [about, project]), [about, project], "the store raises nothing over the panel")
     withExtendedLifetime(store) {
       about.close()
       project.close()
@@ -1564,9 +1567,9 @@ private final class RecordingWindow: NSWindow, NSWindowDelegate {
 /// A window that counts its requests to become key and come to the front.
 private final class KeyRecordingWindow: NSWindow {
   var madeKey = 0
-  /// What AppKit would do to make the window key, which it does not in the test host.
+  /// What AppKit would do to make the window key, which it does not in the inactive test host.
   var onMakeKey: ((NSWindow) -> Void)?
-  /// Whether AppKit counts the window as key, which it does for no window in the test host.
+  /// Whether AppKit counts the window as key, which it does for no window in the inactive test host.
   var isKey: ((NSWindow) -> Bool)?
 
   override var isKeyWindow: Bool { isKey?(self) ?? super.isKeyWindow }
@@ -1578,8 +1581,11 @@ private final class KeyRecordingWindow: NSWindow {
   }
 }
 
-/// Stands in for AppKit's key changes, which the test host never makes: the key window resigns, then the new one
-/// becomes key, both posted at once; a window that is already key changes nothing.
+/// Stands in for AppKit's key changes, which the inactive test host does not get: the key window resigns, then the new
+/// one becomes key, both posted at once; a window that is already key changes nothing.
+///
+/// macOS can make the test host the active app. AppKit then also makes a window of its own choice key when the key
+/// window closes, and raises it: a test that needs a window order after `close` sets it again.
 private final class KeyChanges {
   private(set) var key: NSWindow?
   /// The window that was key before `key`; one step of history only.
