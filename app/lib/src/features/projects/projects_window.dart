@@ -85,7 +85,8 @@ final _log = Logger('zanshin.projects');
 /// offer's confirm) asks the same sheet first while a clone or creation runs ([ProjectsWork.askProjectsOpen]), with
 /// Open verbs; a clone that ends while it shows is only listed, so the chosen project opens instead. One added folder
 /// is checked before that sheet: one that would not open gets its offer or note instead, and only the offer's confirm
-/// asks. A clone that ends during the check or behind an offer is only listed too.
+/// asks. A clone that ends during the check or behind an offer is only listed too. The clone form closes after every
+/// clone that succeeded, opened or only listed, and stays filled after any other.
 ///
 /// Every successful open reaches [onOpened] (11.12's window coordinator closes the `projects` dialog window there; a
 /// creation's warnings show in the project window's toast, Story 10.23). The identity is read again whenever the window
@@ -1269,7 +1270,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
     _cloneTicket = null;
     notifyListeners();
-    if (outcome is ProjectOpened) {
+    // Also after a clone that was only listed: its folder is there, so the same clone again would be refused.
+    if (outcome is ProjectOpened || outcome is ProjectAdded) {
       _closeCloneForm();
     }
     await _handle(outcome, destination, (group: group, index: null), made: _OfferKind.clone);

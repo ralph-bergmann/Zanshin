@@ -3503,6 +3503,33 @@ void main() {
       expect(rig.opened, hasLength(1));
     });
 
+    testWidgets('cancelling the offer once the clone behind it is listed shows no clone form; Clone… opens it empty', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final plain = '${rig.home}/plain';
+      rig.repos.detections[plain] = const RepoDetectResult(kind: RepoKind.neither);
+      await rig.startClone();
+
+      await rig.add(plain);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.progress().evaluate().isEmpty);
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      expect(rig.sheets(), isEmpty);
+      expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
+      expect(rig.opened, isEmpty);
+      expect(rig.id('projects-clone-url'), findsNothing, reason: 'the clone is through: its form closes');
+
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      for (final field in <String>['projects-clone-url', 'projects-clone-destination']) {
+        final Finder text = find.descendant(of: rig.id(field), matching: find.byType(EditableText));
+        expect(tester.widget<EditableText>(text).controller.text, isEmpty, reason: field);
+      }
+    });
+
     testWidgets('a clone that fails behind the offer shows its notice under it; the offer stays', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
@@ -3518,6 +3545,7 @@ void main() {
       await rig.settle(() => find.text('Clone failed').evaluate().isNotEmpty);
       expect(find.text('no route'), findsOneWidget);
       expect(rig.sheets(), <String>['projects-offer']);
+      expect(find.text('https://example.com/repo.git'), findsOneWidget, reason: 'the form stays filled');
     });
 
     testWidgets('a folder that is missing or cannot be read shows its note and asks nothing; the clone runs on', (
@@ -3560,6 +3588,7 @@ void main() {
       expect(rig.session.current, isNull);
       expect(rig.opened, isEmpty);
       expect(rig.sheets(), isEmpty, reason: 'nothing is known about the folder yet');
+      expect(rig.id('projects-clone-url'), findsNothing, reason: 'the clone is through: its form closes');
 
       check.complete();
       await rig.settle(() => rig.opened.isNotEmpty);
@@ -3661,6 +3690,30 @@ void main() {
       expect(rig.opened, hasLength(1));
     });
 
+    testWidgets('cancelling the open sheet after the clone was listed, while a push still runs, shows no clone form', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      rig.mayLeave = () => rig.windows.mayClose(kind: LeaveKind.switchProject);
+      await rig.pump(openUnderHome: 'code/work/api-server', mainHost: true);
+      await rig.startClone();
+      final FakeRemoteSync remotes = await rig.holdPush();
+
+      await rig.doubleClick('top');
+      await rig.sheetIn();
+      expect(find.text('Open while 2 operations run?'), findsOneWidget);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.progress().evaluate().isEmpty);
+      await rig.choose('Cancel');
+      expect(rig.sheets(), isEmpty);
+      expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
+      expect(rig.session.current?.path, '${rig.home}/code/work/api-server');
+      expect(rig.opened, isEmpty);
+      expect(rig.id('projects-clone-url'), findsNothing, reason: 'the clone is through: its form closes');
+      remotes.pushGate!.complete();
+      await tester.pump();
+    });
+
     testWidgets('a creation running after its offer asks without Stop: "Open while the project is created?"', (
       tester,
     ) async {
@@ -3742,9 +3795,11 @@ void main() {
       await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty);
       expect(rig.leave.window, mainWindowKey);
       await rig.choose('Cancel');
-      await rig.settle(() => rig.registry.entry('${rig.home}/repo') != null);
+      await rig.settle(() => rig.progress().evaluate().isEmpty);
+      expect(rig.registry.entry('${rig.home}/repo'), isNotNull);
       expect(rig.session.current?.path, open);
       expect(rig.opened, isEmpty);
+      expect(rig.id('projects-clone-url'), findsNothing, reason: 'the clone is through: its form closes');
       remotes.pushGate!.complete();
       await rig.settle(() => find.byType(ZsSpinner).evaluate().isEmpty);
     });
