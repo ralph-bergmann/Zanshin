@@ -24,6 +24,9 @@ deferred:
     location: >-
       packages/flutter/lib/src/widgets/_window.dart _WindowManagerState.build (Flutter); stuff/close-focus-repro/README.md "Why"
     severity: low
+    resolved: >-
+      2026-12-12 — fixed (plan-14-92-closing-run, commit eb2ddf7c): the README names the real cause, and a draft of the
+      follow-up comment stands below the filed issue text. Posting it is Ralph's.
   - summary: >-
       AppWindows.attached and its Completer serve only a test and can go.
     evidence: |-
