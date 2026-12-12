@@ -47,6 +47,8 @@ deferred:
       `design_system`, `ZsDefaultButtonScope`'s class doc and `ZsButton` among them. The forms of Story 14.76 use the
       scope since 2026-12-10, so the wording was out of date before this story, which corrected the split button only.
     severity: low
+    resolved: >-
+      2026-12-12 — fixed (plan-14-85-closing-run, commit 5b45aaee): the comments and prompts say "sheet, dialog or form"
 ---
 
 <intent-contract>
