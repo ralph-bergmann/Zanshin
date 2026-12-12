@@ -715,6 +715,57 @@ void main() {
     ]);
   });
 
+  testWidgets('a quit asks a guard that comes before the leave guards no later than the first of them', (tester) async {
+    var front = <String>[];
+    String leaveWindow = mainWindowKey;
+    final windows = AppWindows(
+      createController: FakeWindowFactory().call,
+      exitProcess: () async {},
+      stackWindows: (open) async => front,
+    );
+    final asked = <String>[];
+    windows
+      ..addLeaveGuard((kind) async {
+        asked.add('leave');
+        return true;
+      }, window: (_) => leaveWindow)
+      ..addCloseGuard(() async {
+        asked.add('settings');
+        return true;
+      }, window: settingsWindowKey)
+      ..addCloseGuard(
+        () async {
+          asked.add('drafts');
+          return true;
+        },
+        window: mainWindowKey,
+        beforeLeaveGuards: true,
+      );
+    Future<List<String>> quit(List<String> order, {required String leave}) async {
+      front = order;
+      leaveWindow = leave;
+      asked.clear();
+      expect(await windows.mayClose(kind: LeaveKind.quit), isTrue);
+      return <String>[...asked];
+    }
+
+    expect(
+      await quit(<String>[projectsWindowKey, settingsWindowKey, mainWindowKey], leave: projectsWindowKey),
+      <String>['drafts', 'leave', 'settings'],
+      reason: 'the leave guard asks in front',
+    );
+    expect(
+      await quit(<String>[mainWindowKey, settingsWindowKey, projectsWindowKey], leave: projectsWindowKey),
+      <String>['drafts', 'settings', 'leave'],
+      reason: 'its own window lies in front',
+    );
+    expect(
+      await quit(<String>[settingsWindowKey, mainWindowKey], leave: mainWindowKey),
+      <String>['settings', 'drafts', 'leave'],
+      reason: 'both ask in one window behind',
+    );
+  });
+
   testWidgets('a refusal on quit ends the quit at that guard', (tester) async {
     final windows = AppWindows(
       createController: FakeWindowFactory().call,

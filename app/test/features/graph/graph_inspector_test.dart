@@ -2719,6 +2719,42 @@ void main() {
         expect(unsaved(), isFalse, reason: 'Load new');
         await unmount(tester);
       });
+
+      testWidgets(
+        "a change's dropped drafts go with their form's open state and their hints, the other change's stay",
+        (
+          tester,
+        ) async {
+          final Finder composerSummary = await editComposer(tester);
+          await openForm(tester);
+          await tester.enterText(summary, 'my text');
+          await tester.pump();
+          expect(inspector.unsavedDraftCount, 2, reason: 'the form and the composer');
+          graph.select(_mutable);
+          await tester.pump();
+          await tester.pump();
+          await openForm(tester);
+          await tester.enterText(summary, 'other');
+          await tester.pump();
+          expect(inspector.unsavedDraftCount, 3);
+          graph.select(_at);
+          details.descriptions[_at] = 'theirs\n';
+          await reload(tester);
+          expect(hint, findsWidgets);
+
+          inspector.dropDrafts(<String>{_at});
+          await tester.pump();
+          expect(inspector.unsavedDraftCount, 1);
+          expect(unsaved(), isTrue, reason: "the other change's draft");
+          expect(summary, findsNothing, reason: 'the form is closed');
+          expect(hint, findsNothing);
+          expect(shown(tester, composerSummary), 'theirs');
+
+          inspector.dropDrafts(<String>{_mutable});
+          expect((inspector.unsavedDraftCount, unsaved()), (0, false));
+          await unmount(tester);
+        },
+      );
     });
 
     testWidgets('a composer run over a description changed unnoticed writes nothing and shows the hint; a second '

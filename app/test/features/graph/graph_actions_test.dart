@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/bookmarks/list_model.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_card_menu.dart' show graphCardMenuEntries;
+import 'package:zanshin/src/features/graph/graph_inspector.dart' show InspectorViewModel;
 import 'package:zanshin/src/features/graph/graph_layout.dart' show GraphCommitContent, GraphEdgeKind, GraphLayout;
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_toasts.dart';
@@ -89,6 +90,44 @@ Future<void> until(ValueGetter<bool> done) async {
   expect(done(), isTrue);
 }
 
+/// What a draft check answers for what jj found.
+typedef FoundAnswer = Future<FoundChanges> Function(FoundChanges found);
+
+/// A repository whose change [second] has a typed draft, and the checks whether that change still exists: jj is asked,
+/// then [answer] answers.
+class _DraftsCheck {
+  _DraftsCheck(
+    this.repo,
+    this.model,
+    this.inspector, {
+    required this.first,
+    required this.second,
+    required this.answer,
+  });
+
+  final ProjectRepo repo;
+  final GraphViewModel model;
+  final InspectorViewModel inspector;
+  final String first;
+  final String second;
+
+  /// The operation of each check.
+  final asked = <String>[];
+  FoundAnswer answer;
+
+  Future<FoundChanges> find(
+    String operationId,
+    String expression, {
+    required int limit,
+    required String shortPrefixes,
+  }) async {
+    asked.add(operationId);
+    return answer(
+      await repo.handle.findChanges(operationId, expression, limit: limit, shortPrefixes: shortPrefixes),
+    );
+  }
+}
+
 /// What whitespace-ignoring rows show (Story 10.41): the changed rows' new texts, the context rows', the gap rows and
 /// the whitespace-only parts' folds among them.
 typedef _RowSummary = ({List<String> changed, List<String> context, int gaps, int folds});
@@ -162,6 +201,18 @@ void main() {
     final ProjectRepo repo = await (await repos()).open(path);
     addTearDown(repo.close);
     return repo;
+  }
+
+  /// The inspector of [model]'s selection in the repository [name].
+  InspectorViewModel inspectorOf(ProjectRepo repo, GraphViewModel model, SettingsStore settings, String name) {
+    final inspector = InspectorViewModel(
+      graph: model,
+      details: RepoGraphDetails(repo, FakeProjectsEnvironment(), root: pathOf(name)),
+      viewed: ProjectViewedStore(settings, pathOf(name)),
+      settings: settings,
+    );
+    addTearDown(inspector.dispose);
+    return inspector;
   }
 
   Future<void> describeAt(ProjectRepo repo, String description) async {
@@ -1812,6 +1863,50 @@ void main() {
       toasts.dispose();
     });
 
+    test(
+      'a draft on one commit of a divergent change stays when that commit is abandoned and goes with the last commit',
+      () async {
+        final (ProjectRepo repo, GraphViewModel model, String key, _) = await divergentAt();
+        final String changeId = model.layout!.changeIdOf(model.layout!.indexOfKey(key)!);
+        final SettingsStore settings = await SettingsStore.load(File('${temp.path}/shapes-settings.json'));
+        final InspectorViewModel inspector = inspectorOf(repo, model, settings, 'shapes')
+          ..updateDraft(key, (summary: 'typed', details: ''));
+        final asked = <String>[];
+        final cleanup = ViewStateCleanup(
+          graph: model,
+          stacks: ProjectStackStore(settings, pathOf('shapes')),
+          viewed: ProjectViewedStore(settings, pathOf('shapes')),
+          inspector: inspector,
+          find: (op, expression, {required limit, required shortPrefixes}) async {
+            final FoundChanges found = await repo.handle.findChanges(
+              op,
+              expression,
+              limit: limit,
+              shortPrefixes: shortPrefixes,
+            );
+            asked.add(expression);
+            return found;
+          },
+        );
+        addTearDown(cleanup.dispose);
+
+        await repo.handle.abandon(<String>[key]);
+        await model.reloaded();
+        await until(() => asked.isNotEmpty);
+        await settle();
+        expect(model.layout!.indexOfKey(key), isNull);
+        expect(asked.toSet(), <String>{'(change_id($changeId)) & ::visible_heads()'});
+        expect(inspector.unsavedDraftCount, 1, reason: "the change's other commit is still there");
+
+        await repo.handle.abandon(<String>[
+          for (final ShowEntry entry in await repo.handle.show(revset: 'change_id($changeId)')) entry.change.commitId,
+        ]);
+        await model.reloaded();
+        await until(() => !inspector.unsavedDrafts.value);
+        expect(inspector.draftOf(key), isNull);
+      },
+    );
+
     test('Revert lands before @ and New without a target is a child of @, neither refused', () async {
       final (ProjectRepo repo, GraphViewModel model, _, _) = await divergentAt();
       final String c2 = (await repo.handle.show(
@@ -1837,6 +1932,7 @@ void main() {
         GraphViewModel model,
         ProjectStackStore stacks,
         ProjectViewedStore viewed,
+        InspectorViewModel inspector,
         String first,
         String second,
       })
@@ -1858,7 +1954,47 @@ void main() {
         ..save(<String>{'$third:fa:a.txt', '$first:fb:a.txt', '$second:fc:b.txt'});
       final model = GraphViewModel()..init(RepoGraphSource(repo), revset: second);
       addTearDown(model.dispose);
-      return (repo: repo, model: model, stacks: stacks, viewed: viewed, first: first, second: second);
+      return (
+        repo: repo,
+        model: model,
+        stacks: stacks,
+        viewed: viewed,
+        inspector: inspectorOf(repo, model, settings, name),
+        first: first,
+        second: second,
+      );
+    }
+
+    /// `second` shows with a typed draft, no other view state is kept, and each check of the draft is answered by
+    /// [answer].
+    Future<_DraftsCheck> draftsCheck(String name, FoundAnswer answer) async {
+      final (
+        :ProjectRepo repo,
+        :GraphViewModel model,
+        :ProjectStackStore stacks,
+        :ProjectViewedStore viewed,
+        :InspectorViewModel inspector,
+        :String first,
+        :String second,
+      ) = await setUpCleanup(
+        name,
+      );
+      stacks.save(const GraphStackToggles());
+      viewed.save(const <String>{});
+      model.setRevset('all()');
+      await model.reloaded();
+      await until(() => model.layout?.indexOfKey(second) != null);
+      final check = _DraftsCheck(repo, model, inspector, first: first, second: second, answer: answer);
+      final cleanup = ViewStateCleanup(
+        graph: model,
+        stacks: stacks,
+        viewed: viewed,
+        inspector: inspector,
+        find: check.find,
+      );
+      addTearDown(cleanup.dispose);
+      inspector.updateDraft(second, (summary: 'typed', details: ''));
+      return check;
     }
 
     test(
@@ -1869,6 +2005,7 @@ void main() {
           :GraphViewModel model,
           :ProjectStackStore stacks,
           :ProjectViewedStore viewed,
+          :InspectorViewModel inspector,
           :String first,
           :String second,
         ) = await setUpCleanup(
@@ -1878,6 +2015,7 @@ void main() {
           graph: model,
           stacks: stacks,
           viewed: viewed,
+          inspector: inspector,
           find: (op, expression, {required limit, required shortPrefixes}) =>
               repo.handle.findChanges(op, expression, limit: limit, shortPrefixes: shortPrefixes),
         );
@@ -1888,6 +2026,41 @@ void main() {
         expect(stacks.load(), GraphStackToggles(expanded: <String>{first}, collapsed: const <String>{'not-an-id'}));
       },
     );
+
+    test('a change abandoned after the first layout keeps its marks and toggles', () async {
+      final (
+        :ProjectRepo repo,
+        :GraphViewModel model,
+        :ProjectStackStore stacks,
+        :ProjectViewedStore viewed,
+        :InspectorViewModel inspector,
+        :String first,
+        :String second,
+      ) = await setUpCleanup(
+        'cleanup-once',
+      );
+      final cleanup = ViewStateCleanup(
+        graph: model,
+        stacks: stacks,
+        viewed: viewed,
+        inspector: inspector,
+        find: (op, expression, {required limit, required shortPrefixes}) =>
+            repo.handle.findChanges(op, expression, limit: limit, shortPrefixes: shortPrefixes),
+      );
+      addTearDown(cleanup.dispose);
+      await until(() => viewed.load().length == 2);
+      stacks.save(GraphStackToggles(expanded: <String>{first, second}));
+      model.setRevset('all()');
+      await model.reloaded();
+      await until(() => model.layout!.indexOfKey(second) != null);
+
+      await repo.handle.abandon(<String>[second]);
+      await model.reloaded();
+      await until(() => model.layout!.indexOfKey(second) == null);
+      await settle();
+      expect(viewed.load(), <String>{'$first:fb:a.txt', '$second:fc:b.txt'});
+      expect(stacks.load(), GraphStackToggles(expanded: <String>{first, second}));
+    });
 
     // A refused query, and a closed handle (the project closed mid-query).
     for (final (String name, Object error) in <(String, Object)>[
@@ -1900,6 +2073,7 @@ void main() {
           :GraphViewModel model,
           :ProjectStackStore stacks,
           :ProjectViewedStore viewed,
+          :InspectorViewModel inspector,
           first: _,
           second: _,
         ) = await setUpCleanup(
@@ -1912,6 +2086,7 @@ void main() {
           graph: model,
           stacks: stacks,
           viewed: viewed,
+          inspector: inspector,
           find: (op, expression, {required limit, required shortPrefixes}) async {
             asked = true;
             throw error;
@@ -1931,6 +2106,7 @@ void main() {
         :GraphViewModel model,
         :ProjectStackStore stacks,
         :ProjectViewedStore viewed,
+        :InspectorViewModel inspector,
         first: _,
         second: _,
       ) = await setUpCleanup(
@@ -1943,6 +2119,7 @@ void main() {
         graph: model,
         stacks: stacks,
         viewed: viewed,
+        inspector: inspector,
         find: (op, expression, {required limit, required shortPrefixes}) async {
           final FoundChanges found = await repo.handle.findChanges(
             op,
@@ -1967,6 +2144,7 @@ void main() {
         :GraphViewModel model,
         :ProjectStackStore stacks,
         :ProjectViewedStore viewed,
+        :InspectorViewModel inspector,
         :String first,
         :String second,
       ) = await setUpCleanup(
@@ -1978,6 +2156,7 @@ void main() {
         graph: model,
         stacks: stacks,
         viewed: viewed,
+        inspector: inspector,
         find: (op, expression, {required limit, required shortPrefixes}) async {
           viewed.save(<String>{...viewed.load(), newMark});
           final GraphStackToggles toggles = stacks.load();
@@ -1998,6 +2177,52 @@ void main() {
         stacks.load(),
         GraphStackToggles(expanded: <String>{first, newToggle}, collapsed: const <String>{'not-an-id'}),
       );
+    });
+
+    // A check without a usable answer: refused, a closed handle, truncated.
+    for (final (String name, FoundAnswer answer) in <(String, FoundAnswer)>[
+      ('drafts-refused', (_) async => throw const ZanshinFfiException('jj.revset_parse_error')),
+      ('drafts-closed', (_) async => throw RepoHandleClosedError()),
+      (
+        'drafts-truncated',
+        (found) async => FoundChanges(entries: found.entries, truncated: true, warnings: const []),
+      ),
+    ]) {
+      test("an abandoned change's draft stays while the check gives no usable answer, and goes with the next "
+          'operation: $name', () async {
+        final _DraftsCheck check = await draftsCheck(name, answer);
+        await check.repo.handle.abandon(<String>[check.second]);
+        await check.model.reloaded();
+        await until(() => check.model.layout!.indexOfKey(check.second) == null);
+        await settle();
+        expect(check.asked, hasLength(1), reason: 'the check ran');
+        expect(check.inspector.unsavedDraftCount, 1);
+
+        check.answer = (found) async => found;
+        await check.repo.handle.describe(changeId: check.first, description: 'first, again');
+        await check.model.reloaded();
+        await until(() => !check.inspector.unsavedDrafts.value);
+        expect(check.asked, hasLength(2));
+        expect(check.asked.toSet(), hasLength(2), reason: 'each check asks at its own operation');
+      });
+    }
+
+    test('an answer that comes after the next operation landed drops no draft', () async {
+      final gate = Completer<void>();
+      final _DraftsCheck check = await draftsCheck('drafts-outdated', (found) async {
+        await gate.future;
+        return found;
+      });
+      await check.repo.handle.abandon(<String>[check.second]);
+      await check.model.reloaded();
+      await until(() => check.asked.length == 1);
+      await check.repo.handle.undo();
+      await check.model.reloaded();
+      await until(() => check.model.layout!.indexOfKey(check.second) != null);
+
+      gate.complete();
+      await settle();
+      expect(check.inspector.draftOf(check.second), (summary: 'typed', details: ''));
     });
   });
 

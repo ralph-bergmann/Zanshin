@@ -1384,6 +1384,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorDiscard => 'Discard';
 
   @override
+  String inspectorDraftsDiscardTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Discard $count unsaved descriptions?',
+      one: 'Discard your unsaved description?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String inspectorDraftsDiscardBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'You typed them in the inspector and haven’t saved them. Cancel keeps them here.',
+      one: 'You typed it in the inspector and haven’t saved it. Cancel keeps it here.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String inspectorDraftsDiscardConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Discard descriptions',
+      one: 'Discard description',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get inspectorComposerKeepsAt => 'Keeps';
 
   @override

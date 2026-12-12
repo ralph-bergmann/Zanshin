@@ -1984,6 +1984,24 @@ abstract class AppLocalizations {
   /// **'Discard'**
   String get inspectorDiscard;
 
+  /// Title of the question before the project is closed, switched or quit while the inspector keeps typed descriptions that were not saved.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Discard your unsaved description?} other{Discard {count} unsaved descriptions?}}'**
+  String inspectorDraftsDiscardTitle(int count);
+
+  /// Body of the question about unsaved descriptions: where the text is, and what Cancel does.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You typed it in the inspector and haven’t saved it. Cancel keeps it here.} other{You typed them in the inspector and haven’t saved them. Cancel keeps them here.}}'**
+  String inspectorDraftsDiscardBody(int count);
+
+  /// Button of the question about unsaved descriptions: lets the project go without them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Discard description} other{Discard descriptions}}'**
+  String inspectorDraftsDiscardConfirm(int count);
+
   /// Composer result preview on @ while the pointer or focus is on Discard: the working copy keeps the files that are not discarded.
   ///
   /// In en, this message translates to:

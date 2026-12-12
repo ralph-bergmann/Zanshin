@@ -5,6 +5,7 @@
 // ignore_for_file: invalid_use_of_internal_member, implementation_imports
 
 import 'dart:async';
+import 'dart:math' show min;
 import 'dart:ui' show AppExitType;
 
 import 'package:flutter/foundation.dart';
@@ -72,7 +73,9 @@ double projectButtonMidY(double zoom) => ZsMetrics.standard.tlMidY * zoom;
 /// - **Leave guards** ([addLeaveGuard]) are asked with the [LeaveKind]: the app's leave sheet asks whether to wait
 ///   for the open project's push or fetch, and on a quit also for the Projects window's clone or creation, or to stop
 ///   them. A close or a switch asks every close guard first and the leave guards after them; a quit asks all guards
-///   of both kinds front window first, each guard naming the window it asks in.
+///   of both kinds front window first, each guard naming the window it asks in. A close guard can ask to come before
+///   every leave guard on a quit too: the leave sheet goes away by itself when its work ends, so a question that must
+///   not be missed comes before it.
 class AppWindows {
   AppWindows({
     this.createController = createRememberedWindow,
@@ -128,7 +131,7 @@ class AppWindows {
   final _creating = <String, ({Future<WindowEntry> future, bool keepsAppAlive})>{};
 
   final _closeHandlers = <String, CloseHandler>{};
-  final _guards = <({CloseGuard guard, String? window})>[];
+  final _guards = <_GuardEntry>[];
   final _leaveGuards = <({LeaveGuard guard, LeaveGuardWindow? window})>[];
   final _attached = Completer<void>();
 
@@ -344,8 +347,9 @@ class AppWindows {
   }
 
   /// Adds [guard], which asks in the window [window], to what [mayClose] asks; the returned callback removes it again.
-  VoidCallback addCloseGuard(CloseGuard guard, {String? window}) {
-    final ({CloseGuard guard, String? window}) entry = (guard: guard, window: window);
+  /// With [beforeLeaveGuards] a quit asks it before every leave guard, whichever window lies in front.
+  VoidCallback addCloseGuard(CloseGuard guard, {String? window, bool beforeLeaveGuards = false}) {
+    final _GuardEntry entry = (guard: guard, window: window, beforeLeaveGuards: beforeLeaveGuards);
     _guards.add(entry);
     return () => _guards.remove(entry);
   }
@@ -360,13 +364,14 @@ class AppWindows {
 
   /// Asks every close guard in the order they were added, then every leave guard with [kind]; answers false at the
   /// first that refuses. A quit asks them front window first ([stackWindows]; a stable sort, a guard whose window is
-  /// not open last), since each guard brings its window to the front before it asks.
+  /// not open last), since each guard brings its window to the front before it asks. A close guard added to come before
+  /// the leave guards moves up to the first of them.
   Future<bool> mayClose({LeaveKind kind = LeaveKind.close}) async {
-    final asks = <({AsyncValueGetter<bool> ask, String? window})>[
-      for (final (:CloseGuard guard, :String? window) in _guards) (ask: guard, window: window),
+    final leaveAsks = <_GuardEntry>[
       for (final (:LeaveGuard guard, :LeaveGuardWindow? window) in _leaveGuards)
-        (ask: () => guard(kind), window: window?.call(kind)),
+        (guard: () => guard(kind), window: window?.call(kind), beforeLeaveGuards: false),
     ];
+    final asks = <_GuardEntry>[..._guards, ...leaveAsks];
     // Guards of one window keep their order without asking the runner.
     if (kind == LeaveKind.quit && <String?>{for (final ask in asks) ask.window}.nonNulls.length > 1) {
       final List<String> front = await _frontToBack();
@@ -374,10 +379,12 @@ class AppWindows {
         -1 => front.length,
         final int index => index,
       };
-      mergeSort(asks, compare: (a, b) => place(a.window).compareTo(place(b.window)));
+      final int firstLeave = leaveAsks.map((ask) => place(ask.window)).fold(front.length, min);
+      int turn(_GuardEntry ask) => ask.beforeLeaveGuards ? min(place(ask.window), firstLeave) : place(ask.window);
+      mergeSort(asks, compare: (a, b) => turn(a).compareTo(turn(b)));
     }
-    for (final (:AsyncValueGetter<bool> ask, window: _) in asks) {
-      if (!await ask()) {
+    for (final ask in asks) {
+      if (!await ask.guard()) {
         return false;
       }
     }
@@ -820,6 +827,9 @@ typedef LeaveGuard = Future<bool> Function(LeaveKind kind);
 typedef LeaveGuardWindow = String Function(LeaveKind kind);
 
 Future<void> _exitProcess() => ServicesBinding.instance.exitApplication(AppExitType.required);
+
+/// A guard with the window it asks in and whether a quit asks it before every leave guard.
+typedef _GuardEntry = ({CloseGuard guard, String? window, bool beforeLeaveGuards});
 
 /// The NSWindow handle of [controller], or null for a controller without a native window.
 int? _handleOf(BaseWindowController? controller) => switch (controller) {

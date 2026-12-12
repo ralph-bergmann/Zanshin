@@ -23,6 +23,7 @@ import '../graph/immutable_reasons.dart';
 import '../graph/inspector_viewed_store.dart';
 import '../graph/project_files.dart';
 import '../graph/project_stack_store.dart';
+import '../graph/unsaved_drafts_question.dart';
 import '../graph/view_state_cleanup.dart';
 import '../projects/project_repos.dart' show ProjectRepo;
 import '../projects/project_session.dart';
@@ -80,6 +81,7 @@ class ProjectScope {
     this._cleanup,
     this.search,
     this.inspector,
+    this.draftsQuestion,
     this.reasons,
     this.toasts,
     this._graphToasts,
@@ -117,6 +119,9 @@ class ProjectScope {
 
   /// The inspector of the graph's selection.
   final InspectorViewModel inspector;
+
+  /// The question before the project is left while [inspector] keeps unsaved drafts.
+  final UnsavedDraftsQuestion draftsQuestion;
 
   /// Why a change is immutable.
   final ImmutableReasons reasons;
@@ -196,6 +201,7 @@ class ProjectScope {
       ..removeListener(inspector.configChanged);
     _graphToasts.dispose();
     _cleanup.dispose();
+    draftsQuestion.dispose();
     // The drafts are kept for the session only: a close, a switch or a quit drops them.
     inspector.unsavedDrafts.removeListener(_draftsChanged);
     _windows.setEdited(mainWindowKey, edited: false);
@@ -304,18 +310,28 @@ class ProjectModule {
     files: files,
   );
 
-  /// Provides the pass that drops the view state of changes gone from the repository, once the first layout lands.
+  /// Provides the question before the project is left while [inspector] keeps unsaved drafts.
+  @provides
+  @singleton
+  // WHY: the provider scopes a singleton to the project subcomponent, one per open repository.
+  // ignore: inject_lints/prefer_inject_over_provides
+  UnsavedDraftsQuestion unsavedDraftsQuestion(InspectorViewModel inspector, AppWindows windows) =>
+      UnsavedDraftsQuestion(inspector, windows);
+
+  /// Provides the passes that drop the view state and the inspector's drafts of changes gone from the repository.
   @provides
   @singleton
   ViewStateCleanup viewStateCleanup(
     GraphViewModel model,
     GraphStackStore stacks,
     InspectorViewedStore viewed,
+    InspectorViewModel inspector,
     ProjectRepo repo,
   ) => ViewStateCleanup(
     graph: model,
     stacks: stacks,
     viewed: viewed,
+    inspector: inspector,
     find: (operationId, expression, {required limit, required shortPrefixes}) =>
         repo.handle.findChanges(operationId, expression, limit: limit, shortPrefixes: shortPrefixes),
   );

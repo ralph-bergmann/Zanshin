@@ -818,6 +818,21 @@
   },
   "inspectorDiscard": "Discard",
   "@inspectorDiscard": {"description": "Composer button: jj restore of the picked files or parts, which sets them back to the parent's content. Never \"Revert\" (jj revert is another verb)."},
+  "inspectorDraftsDiscardTitle": "{count, plural, =1{Discard your unsaved description?} other{Discard {count} unsaved descriptions?}}",
+  "@inspectorDraftsDiscardTitle": {
+    "description": "Title of the question before the project is closed, switched or quit while the inspector keeps typed descriptions that were not saved.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "inspectorDraftsDiscardBody": "{count, plural, =1{You typed it in the inspector and haven’t saved it. Cancel keeps it here.} other{You typed them in the inspector and haven’t saved them. Cancel keeps them here.}}",
+  "@inspectorDraftsDiscardBody": {
+    "description": "Body of the question about unsaved descriptions: where the text is, and what Cancel does.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "inspectorDraftsDiscardConfirm": "{count, plural, =1{Discard description} other{Discard descriptions}}",
+  "@inspectorDraftsDiscardConfirm": {
+    "description": "Button of the question about unsaved descriptions: lets the project go without them.",
+    "placeholders": {"count": {"type": "int"}}
+  },
   "inspectorComposerKeepsAt": "Keeps",
   "@inspectorComposerKeepsAt": {"description": "Composer result preview on @ while the pointer or focus is on Discard: the working copy keeps the files that are not discarded."},
   "inspectorComposerThisKeeps": "This change keeps",

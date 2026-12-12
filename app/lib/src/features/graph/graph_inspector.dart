@@ -132,6 +132,10 @@ enum ComposerPart {
   selected,
 }
 
+/// A kept draft with its base, the description shown when it was first kept, and the id of the change it belongs to:
+/// the card's key is a commit id when the change is divergent.
+typedef _KeptDraft = ({InspectorDraft draft, String base, String changeId});
+
 /// The picks a whitespace-mode switch cleared: the change's key, the mode they were made in, the files picked whole and
 /// the partial picks.
 typedef _ClearedPicks = ({
@@ -165,7 +169,8 @@ final class InspectorPicksCleared {
 ///   description, so a draft survives a selection change and comes back open — an untouched form closes. [save]
 ///   joins the fields as the CLI's `-m` paragraphs and runs `jj describe` through the graph's runner — nothing when
 ///   the text equals the current description. [unsavedDrafts] tells whether any describe or composer draft holds an
-///   edit.
+///   edit, [unsavedDraftCount] how many do. A draft goes with its change: [dropDrafts] drops those of changes that
+///   left the repository.
 /// - **Diff** (Story 10.24): with `show` it reads the summary diff ([summaryOf]: ± and fingerprints per file); then the
 ///   focused file's diff ([focusedDiff]) — both by the commit id, so a hidden or divergent node reads its own commit.
 ///   The first file starts focused; a reload keeps the focused path while it is
@@ -246,6 +251,8 @@ class InspectorViewModel extends ChangeNotifier {
     if (draft.details.isNotEmpty) draft.details,
   ];
 
+  static bool _edited(_KeptDraft kept) => kept.draft != draftFrom(kept.base);
+
   /// A renamed [file]'s source path; null for every other kind.
   static String? _renameSource(FileChange file) => file.kind == FileChangeKind.renamed ? file.fromPath : null;
 
@@ -268,8 +275,7 @@ class InspectorViewModel extends ChangeNotifier {
   // The tree's collapsed folders, by path; for the session only.
   final _collapsed = <String>{};
 
-  // Each draft with its base: the description shown when it was first kept.
-  final _drafts = <String, ({InspectorDraft draft, String base})>{};
+  final _drafts = <String, _KeptDraft>{};
   final _open = <String>{};
 
   /// The action row's Squash menu.
@@ -282,7 +288,7 @@ class InspectorViewModel extends ChangeNotifier {
   // Story 10.26: [_partial] holds the files picked by sections and mode — never empty, never full, never in [_picked].
   final _picked = <String>{};
   final _partial = <String, ({Set<HunkKey> keys, bool mode})>{};
-  final _composerDrafts = <String, ({InspectorDraft draft, String base})>{};
+  final _composerDrafts = <String, _KeptDraft>{};
 
   // The keys whose Save found a newer description in its fresh read: their form shows the hint until Load new or a
   // Save that writes.
@@ -408,6 +414,15 @@ class InspectorViewModel extends ChangeNotifier {
   /// Whether a kept describe or composer draft, of any change, differs from the description it was first kept over:
   /// edits that a project close, a switch or a quit would drop.
   ValueListenable<bool> get unsavedDrafts => _unsaved;
+
+  /// How many drafts [unsavedDrafts] is about: a change's describe and composer drafts are two.
+  int get unsavedDraftCount => _keptDrafts.where((kept) => _edited(kept.value)).length;
+
+  /// The change ids of the kept drafts whose card the graph does not show: their change is gone, or only out of view.
+  Set<String> get draftsOutOfView => <String>{
+    for (final MapEntry<String, _KeptDraft>(:String key, :_KeptDraft value) in _keptDrafts)
+      if (graph.layout?.indexOfKey(key) == null) value.changeId,
+  };
 
   /// `diff.color-words.context` as `jj diff` in the workspace reads it; null when jj cannot read it.
   int? get contextLines => _context.lines;
@@ -556,6 +571,9 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// [discardAction]'s command as the composer previews it: the change named by its short id.
   String? get discardCommand => _discard(short: true)?.command;
+
+  /// Every describe and composer draft by its card's key.
+  Iterable<MapEntry<String, _KeptDraft>> get _keptDrafts => _drafts.entries.followedBy(_composerDrafts.entries);
 
   List<String> get _listed => <String>[for (final FileChange file in _entry?.fileChanges ?? const []) file.path];
 
@@ -834,8 +852,30 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// Keeps [draft] as [key]'s; the first one records the description shown as its base.
   void updateDraft(String key, InspectorDraft draft) {
-    _drafts[key] = (draft: draft, base: _drafts[key]?.base ?? (key == _key ? description ?? '' : ''));
+    _keep(_drafts, key, draft);
     _draftsChanged();
+  }
+
+  /// Drops the describe and composer drafts of [changeIds], whose changes left the repository, with their forms' open
+  /// state, hints and held text.
+  void dropDrafts(Set<String> changeIds) {
+    final keys = <String>{
+      for (final MapEntry<String, _KeptDraft>(:String key, :_KeptDraft value) in _keptDrafts)
+        if (changeIds.contains(value.changeId)) key,
+    };
+    if (keys.isEmpty) {
+      return;
+    }
+    for (final key in keys) {
+      _drafts.remove(key);
+      _composerDrafts.remove(key);
+      _composerHeld.remove(key);
+    }
+    _open.removeAll(keys);
+    _hinted.removeAll(keys);
+    _composerHinted.removeAll(keys);
+    _draftsChanged();
+    _notify();
   }
 
   /// The card menu's "Describe…" (10.15 calls it): selects [key] and opens its form.
@@ -1002,7 +1042,7 @@ class InspectorViewModel extends ChangeNotifier {
   /// Keeps [draft] as [key]'s composer draft, in place of any held text; the first one records the description shown
   /// as its base.
   void updateComposerDraft(String key, InspectorDraft draft) {
-    _composerDrafts[key] = (draft: draft, base: _composerDrafts[key]?.base ?? (key == _key ? description ?? '' : ''));
+    _keep(_composerDrafts, key, draft);
     _composerHeld.remove(key);
     _draftsChanged();
     _clearComposerError();
@@ -1528,8 +1568,8 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// [key]'s draft in [drafts], when it was edited. A draft that is stale — the selection's description changed since
   /// it was kept, and it is empty or still the old prefill — is dropped, so the fields show the new description.
-  InspectorDraft? _keptDraft(Map<String, ({InspectorDraft draft, String base})> drafts, String key) {
-    final ({InspectorDraft draft, String base})? kept = drafts[key];
+  InspectorDraft? _keptDraft(Map<String, _KeptDraft> drafts, String key) {
+    final _KeptDraft? kept = drafts[key];
     if (kept == null) {
       return null;
     }
@@ -1543,12 +1583,23 @@ class InspectorViewModel extends ChangeNotifier {
     return draft;
   }
 
+  /// Keeps [draft] in [drafts] as [key]'s; the first one records the description shown and the change it belongs to.
+  void _keep(Map<String, _KeptDraft> drafts, String key, InspectorDraft draft) {
+    final _KeptDraft? kept = drafts[key];
+    final GraphLayout? layout = graph.layout;
+    final int? node = layout?.indexOfKey(key);
+    drafts[key] = (
+      draft: draft,
+      base: kept?.base ?? (key == _key ? description ?? '' : ''),
+      changeId: kept?.changeId ?? (node == null ? key : layout!.changeIdOf(node)),
+    );
+  }
+
   /// Sets [unsavedDrafts]: compared with each draft's base, not the current description, so the drafts of changes no
   /// longer selected count too.
   void _draftsChanged() {
-    bool edited(({InspectorDraft draft, String base}) kept) => kept.draft != draftFrom(kept.base);
     if (!_disposed) {
-      _unsaved.value = _drafts.values.any(edited) || _composerDrafts.values.any(edited);
+      _unsaved.value = unsavedDraftCount > 0;
     }
   }
 
@@ -1595,8 +1646,8 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// The selection [key]'s description changed since its draft in [drafts] was first kept, and the draft differs
   /// from it.
-  bool _changedUnder(Map<String, ({InspectorDraft draft, String base})> drafts, String key) {
-    final ({InspectorDraft draft, String base})? kept = drafts[key];
+  bool _changedUnder(Map<String, _KeptDraft> drafts, String key) {
+    final _KeptDraft? kept = drafts[key];
     return kept != null && _describedMeanwhile(key, kept.base) && !_unchanged(kept.draft);
   }
 
