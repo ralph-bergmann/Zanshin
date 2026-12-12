@@ -106,7 +106,8 @@ class DemoProjectsWindow extends StatelessWidget {
 }
 
 /// [ProjectRepos] for the catalogue: [demoGitRepository] is a Git repository, a path under `plain` a plain folder,
-/// everything else a jj workspace; creations succeed (a clone after [cloneGate], when set) and read clean.
+/// everything else a jj workspace; creations succeed (a clone after [cloneGate], when set) and read clean. As in jj, a
+/// clone into a file or a folder that is not empty is refused.
 class DemoProjectRepos implements ProjectRepos {
   /// Repositories under [home].
   DemoProjectRepos(this.home);
@@ -139,6 +140,10 @@ class DemoProjectRepos implements ProjectRepos {
 
   @override
   Future<ProjectCreation> clone({required String url, required String destination, CloneTicket? ticket}) async {
+    final folder = Directory(destination);
+    if (File(destination).existsSync() || (folder.existsSync() && folder.listSync().isNotEmpty)) {
+      throw const ZanshinFfiException('jj.destination_not_empty');
+    }
     await cloneGate?.future;
     return ProjectCreation(repo: _DemoRepo());
   }

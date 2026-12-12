@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
@@ -77,6 +78,10 @@ final projectsFolder = WidgetbookFolder(
             );
           },
         ),
+        WidgetbookUseCase(
+          name: 'Failed clone',
+          builder: (context) => const _Sized(DemoProjectsWindow(setup: _failClone)),
+        ),
         // The red button and ⌘Q while a clone runs (Marionette cannot press them).
         WidgetbookUseCase(
           name: 'Close prompt',
@@ -143,6 +148,12 @@ void _openCloneForm(ProjectsWindowState state, {required bool busy}) {
   if (busy) {
     unawaited(state.controller.submitClone());
   }
+}
+
+/// Clones into a folder of the demo's home that holds a repository: jj refuses it.
+void _failClone(ProjectsWindowState state, String home) {
+  Directory('$home/jj/.jj').createSync(recursive: true);
+  _openCloneForm(state, busy: true);
 }
 
 /// Starts a clone the demo holds, then asks to close the window as its red button does: the leave sheet asks.

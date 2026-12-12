@@ -188,9 +188,10 @@ class _Question {
   var confirmed = false;
 }
 
-/// The notice under the header: a `title` and `lines`, shown verbatim. After a failed open or creation it is about
-/// `project` (its registry key) and leads to the `broken` config file that caused it, when Settings can edit that file.
-typedef _Notice = ({String title, List<String> lines, String? project, _BrokenFile? broken});
+/// The notice under the header: a `title` and `lines`, shown verbatim, about a failure (`failed`) or a success with
+/// warnings. After a failed open or creation it is about `project` (its registry key) and leads to the `broken` config
+/// file that caused it, when Settings can edit that file.
+typedef _Notice = ({bool failed, String title, List<String> lines, String? project, _BrokenFile? broken});
 
 /// A broken config file that Settings can edit: the `repair` its button starts, and whose file it is.
 typedef _BrokenFile = ({ProjectRepair repair, ConfigScope scope});
@@ -715,8 +716,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
   }
 
+  /// Notes a failure.
   void _note(String title, [List<String?> lines = const <String?>[], String? project, _BrokenFile? broken]) =>
       _setNotice((
+        failed: true,
         title: title,
         lines: lines.nonNulls.where((line) => line.isNotEmpty).toList(),
         project: project,
@@ -977,6 +980,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       outcome.warnings.isEmpty
           ? null
           : (
+              failed: false,
               title: switch (made) {
                 _OfferKind.convert => strings.projectsConverted(name),
                 _OfferKind.init => strings.projectsCreated(name),
@@ -2018,9 +2022,10 @@ class _IdentityRow extends StatelessWidget {
   }
 }
 
-/// The notice under the header (Claude's proposal): padding 8 12, `--fs-control`; the title in `--text`, then each line
-/// verbatim in `--text-muted`, then "Open config file" when a broken config file caused it; a hairline below; dismissed
-/// by its ✕.
+/// The notice under the header (Claude's proposal): padding 8 12, `--fs-control`; the title, then each line verbatim in
+/// `--text-muted`, then "Open config file" when a broken config file caused it; a hairline below; dismissed by its ✕.
+/// A failure shows the alert icon before its title, both in `--rem`, on `--rem-bg`; a success with warnings shows its
+/// title in `--text`, without icon or fill.
 class _NoticeBlock extends StatelessWidget {
   const _NoticeBlock({required this.notice, required this.onOpenConfigFile, required this.onDismiss});
 
@@ -2031,35 +2036,45 @@ class _NoticeBlock extends StatelessWidget {
   final VoidCallback onDismiss;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      border: Border(bottom: BorderSide(color: ZsColors.of(context).flBorder)),
-    ),
-    child: Semantics(
-      identifier: 'projects-notice',
-      container: true,
-      liveRegion: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 8,
-          children: <Widget>[
-            Expanded(
-              child: _NoticeText(notice: notice, onOpenConfigFile: onOpenConfigFile),
-            ),
-            ZsIconButton(
-              icon: ZI.close,
-              label: context.l10n.noticeDismiss,
-              size: ZsIconButtonSize.sm,
-              identifier: 'projects-notice-dismiss',
-              onPressed: onDismiss,
-            ),
-          ],
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: notice.failed ? colors.remBg : null,
+        border: Border(bottom: BorderSide(color: colors.flBorder)),
+      ),
+      child: Semantics(
+        identifier: 'projects-notice',
+        container: true,
+        liveRegion: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: <Widget>[
+              if (notice.failed)
+                // As high as the title's line, so the icon stands centred on it.
+                SizedBox(
+                  height: ZsType.fsControl * ZsType.secondary.height!,
+                  child: ZanshinIcon(ZI.alert, size: ZsIconSize.md, color: colors.rem),
+                ),
+              Expanded(
+                child: _NoticeText(notice: notice, onOpenConfigFile: onOpenConfigFile),
+              ),
+              ZsIconButton(
+                icon: ZI.close,
+                label: context.l10n.noticeDismiss,
+                size: ZsIconButtonSize.sm,
+                identifier: 'projects-notice-dismiss',
+                onPressed: onDismiss,
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The notice's title and lines, and its button under them.
@@ -2080,7 +2095,7 @@ class _NoticeText extends StatelessWidget {
         Text(
           notice.title,
           style: style.copyWith(
-            color: colors.text,
+            color: notice.failed ? colors.rem : colors.text,
             fontWeight: FontWeight.w500,
             fontVariations: const <FontVariation>[FontVariation.weight(500)],
           ),

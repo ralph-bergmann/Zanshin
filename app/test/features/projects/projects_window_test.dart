@@ -838,6 +838,163 @@ void main() {
     });
   });
 
+  group("the note's look", () {
+    final Finder notice = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.identifier == 'projects-notice',
+    );
+    final Finder alert = find.descendant(
+      of: notice,
+      matching: find.byWidgetPredicate((widget) => widget is ZanshinIcon && widget.name == ZI.alert),
+    );
+
+    /// The note's title [text], and the fill behind the note.
+    (Text, Color?) look(WidgetTester tester, String text) {
+      final Finder box = find.ancestor(of: notice, matching: find.byType(DecoratedBox)).first;
+      return (
+        tester.widget<Text>(find.descendant(of: notice, matching: find.text(text))),
+        (tester.widget<DecoratedBox>(box).decoration as BoxDecoration).color,
+      );
+    }
+
+    /// Adds `~/new`, detected as [kind], and presses the offer's [button] when there is one.
+    Future<void> add(_Rig rig, RepoKind kind, {String? button}) async {
+      rig.repos.detections['${rig.home}/new'] = RepoDetectResult(kind: kind);
+      await rig.add('${rig.home}/new');
+      if (button != null) {
+        await rig.pressOffer(button);
+        await rig.sheetOut();
+      }
+    }
+
+    Future<void> clone(_Rig rig) async {
+      await rig.startClone();
+      rig.repos.cloneGate!.complete();
+    }
+
+    const failure = ZanshinFfiException('jj.io_error', 'Permission denied');
+    for (final (String what, String title, Future<void> Function(_Rig rig) act)
+        in <(String, String, Future<void> Function(_Rig rig))>[
+          (
+            'a clone into a folder that is not empty',
+            'Clone failed',
+            (rig) {
+              rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.destination_not_empty');
+              return clone(rig);
+            },
+          ),
+          (
+            'a clone that failed',
+            'Clone failed',
+            (rig) {
+              rig.repos.creationFailures['${rig.home}/repo'] = failure;
+              return clone(rig);
+            },
+          ),
+          (
+            'a project that did not open',
+            'Could not open new',
+            (rig) {
+              rig.repos.openFailures['${rig.home}/new'] = failure;
+              return add(rig, RepoKind.jj);
+            },
+          ),
+          (
+            'a repository that was not created',
+            _en.projectsInitFailed,
+            (rig) {
+              rig.repos.creationFailures['${rig.home}/new'] = failure;
+              return add(rig, RepoKind.neither, button: 'Create');
+            },
+          ),
+          (
+            'a conversion that failed',
+            'Conversion failed',
+            (rig) {
+              rig.repos.creationFailures['${rig.home}/new'] = failure;
+              return add(rig, RepoKind.git, button: 'Convert');
+            },
+          ),
+          ('a folder that does not exist', '/new does not exist.', (rig) => add(rig, RepoKind.pathNotFound)),
+        ]) {
+      for (final ZsTheme theme in ZsTheme.values) {
+        testWidgets('$what shows as an error, ${theme.name}', (tester) async {
+          final rig = _Rig(tester);
+          await rig.pump(appearance: ZsAppearance(theme: theme));
+          await act(rig);
+          await rig.settle(() => notice.evaluate().isNotEmpty);
+
+          final ZsColors colors = ZsColors.of(tester.element(notice));
+          final shown = title.startsWith('/') ? '${rig.home}$title' : title;
+          final (Text text, Color? fill) = look(tester, shown);
+          expect(alert, findsOneWidget);
+          expect(tester.widget<ZanshinIcon>(alert).color, colors.rem);
+          expect(text.style?.color, colors.rem);
+          expect(fill, colors.remBg);
+          final Rect icon = tester.getRect(alert);
+          final Rect line = tester.getRect(find.text(shown));
+          expect(icon.right, lessThan(line.left), reason: 'the icon stands before the title');
+          // The missing folder's title wraps: the icon stays on its first line.
+          const double firstLine = ZsType.fsControl * 1.5;
+          expect(icon.center.dy, closeTo(line.top + firstLine / 2, .5), reason: "centred on the title's first line");
+        });
+      }
+    }
+
+    for (final (String what, String title, Future<void> Function(_Rig rig) act)
+        in <(String, String, Future<void> Function(_Rig rig))>[
+          ('cloned', 'Cloned repo', clone),
+          ('created', 'Created a repository in new', (rig) => add(rig, RepoKind.neither, button: 'Create')),
+          ('converted', 'Converted new', (rig) => add(rig, RepoKind.git, button: 'Convert')),
+        ]) {
+      testWidgets('a project $what with warnings shows no error', (tester) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        for (final name in <String>['repo', 'new']) {
+          rig.repos.creationWarnings['${rig.home}/$name'] = const <ZanshinWarning>[
+            ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.'),
+          ];
+        }
+        await act(rig);
+        await rig.settle(() => rig.session.current != null);
+        await rig.sheetOut();
+
+        final (Text text, Color? fill) = look(tester, title);
+        expect(find.text('Name and email not configured.'), findsOneWidget);
+        expect(alert, findsNothing);
+        expect(text.style?.color, ZsColors.of(tester.element(notice)).text);
+        expect(fill, isNull);
+      });
+    }
+
+    testWidgets('a refused clone keeps the URL and the destination as typed', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final destination = '${rig.home}/full';
+      rig.repos.creationFailures[destination] = const ZanshinFfiException('jj.destination_not_empty');
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      final Finder url = find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText));
+      final Finder folder = find.descendant(
+        of: rig.id('projects-clone-destination'),
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(url, 'https://example.com/repo.git');
+      await tester.enterText(folder, destination);
+      await tester.pump();
+      await tester.tap(rig.id('projects-clone-submit'));
+      await rig.settle(() => notice.evaluate().isNotEmpty);
+
+      expect(alert, findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('Destination path exists and is not an empty directory')).style?.color,
+        ZsColors.of(tester.element(notice)).textMuted,
+        reason: "jj's text keeps its colour",
+      );
+      expect(tester.widget<EditableText>(url).controller.text, 'https://example.com/repo.git');
+      expect(tester.widget<EditableText>(folder).controller.text, destination);
+    });
+  });
+
   group('a broken config file', () {
     const file = '/c/repos/top/config.toml';
     const userFile = '/c/config.toml';
