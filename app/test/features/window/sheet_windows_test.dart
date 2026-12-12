@@ -17,6 +17,7 @@ import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
 import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
+import 'package:zanshin/src/features/window/app_window_manager.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/sheet_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -257,7 +258,7 @@ Future<_HeldSwitch> _switchDuringHeldPush(WidgetTester tester, RecordingShell sh
     toasts.dispose();
     graph.dispose();
   });
-  await tester.pumpWidget(WindowManager(initialWindows: <WindowEntry>[main]), wrapWithView: false);
+  await tester.pumpWidget(AppWindowManager(windows: windows, initialWindows: <WindowEntry>[main]), wrapWithView: false);
   shell.theme.complete(const ShellTheme(brightness: Brightness.dark, accentColor: Color(0xFF4757A1)));
   await tester.pump();
   await windows.openOrActivate(

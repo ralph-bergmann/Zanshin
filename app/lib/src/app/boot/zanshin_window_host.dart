@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_shell/zanshin_shell.dart';
 
+import '../../features/window/app_window_manager.dart';
 import '../../features/window/app_windows.dart';
 import '../../features/window/splash_window_controller.dart';
 import '../menu/app_menu_model.dart';
@@ -64,7 +65,7 @@ class ZanshinWindowHost implements BootWindowHost {
     _followReduceMotion();
     final entry = WindowEntry(
       controller: splash,
-      builder: windows.capture((_) => SplashCard(status: status, version: version, reduceMotion: _reduceMotion)),
+      builder: (_) => SplashCard(status: status, version: version, reduceMotion: _reduceMotion),
     );
     _splash = splash;
     _splashEntry = entry;
@@ -137,7 +138,7 @@ class ZanshinWindowHost implements BootWindowHost {
     runWidget(
       AppMenuBar(
         model: _menu,
-        child: WindowManager(initialWindows: <WindowEntry>[entry]),
+        child: AppWindowManager(windows: windows, initialWindows: <WindowEntry>[entry]),
       ),
     );
   }

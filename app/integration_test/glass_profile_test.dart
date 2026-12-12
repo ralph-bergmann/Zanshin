@@ -27,6 +27,7 @@ import 'package:zanshin/src/features/projects/projects_environment.dart' show Di
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/sync/sync_island.dart';
+import 'package:zanshin/src/features/window/app_window_manager.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart'
     show
@@ -72,9 +73,10 @@ const _leg = Duration(seconds: 5);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final IconRegistry registry = await IconRegistry.load();
+  final windows = AppWindows();
   // WHY: the multi-window API is internal; this profile opens its window the way main.dart does.
   // ignore: invalid_use_of_internal_member
-  final WindowEntry entry = await AppWindows().create(
+  final WindowEntry entry = await windows.create(
     key: 'glass-profile',
     title: 'Glass profile (${_glass ? 'glass' : 'solid'})',
     size: const Size(1440, 900),
@@ -92,7 +94,7 @@ Future<void> main() async {
       registry: registry,
       // WHY: the multi-window API is internal; this profile runs its window the way main.dart does.
       // ignore: invalid_use_of_internal_member
-      child: WindowManager(initialWindows: <WindowEntry>[entry]),
+      child: AppWindowManager(windows: windows, initialWindows: <WindowEntry>[entry]),
     ),
   );
 }

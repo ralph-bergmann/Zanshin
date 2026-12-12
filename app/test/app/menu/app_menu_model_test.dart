@@ -29,6 +29,7 @@ import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/active_window_tracker.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
+import 'package:zanshin/src/features/window/app_window_manager.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -1383,7 +1384,7 @@ class _Rig {
       title: 'Zanshin',
       builder: (_) => _content(mainSheet, field: field, text: text),
     );
-    Widget root = WindowManager(initialWindows: <WindowEntry>[main]);
+    Widget root = AppWindowManager(windows: windows, initialWindows: <WindowEntry>[main]);
     if (menuBar) {
       final PlatformMenuDelegate original = WidgetsBinding.instance.platformMenuDelegate;
       WidgetsBinding.instance.platformMenuDelegate = delegate = _MenuDelegate(events);

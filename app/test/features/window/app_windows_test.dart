@@ -1109,9 +1109,9 @@ void main() {
     windows.requestClose(settingsWindowKey);
   });
 
-  testWidgets('register and unregister fail loudly while no registry is captured', (tester) async {
-    // No attach(): a dropped capture() must not silently leave a native window
-    // unrendered, nor silently skip the exit rule.
+  testWidgets('register and unregister fail loudly while no registry is attached', (tester) async {
+    // No attach(): a missing AppWindowManager must not silently leave a native
+    // window unrendered, nor silently skip the exit rule.
     final factory = FakeWindowFactory();
     final windows = AppWindows(createController: factory.call, exitProcess: () async {});
     final WindowEntry entry = await windows.create(key: mainWindowKey, title: 'Zanshin', builder: _nothing);

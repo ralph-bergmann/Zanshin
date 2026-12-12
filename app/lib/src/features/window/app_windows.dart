@@ -58,7 +58,7 @@ double projectButtonMidY(double zoom) => ZsMetrics.standard.tlMidY * zoom;
 
 /// The app's windows, keyed so the same window never opens twice.
 ///
-/// Every window is created from Dart and lives in the [WindowRegistry] that [WindowManager] owns. A destroyed
+/// Every window is created from Dart and lives in the [WindowRegistry] that `AppWindowManager` owns. A destroyed
 /// window removes itself again.
 ///
 /// - **Kinds:** a project window (the regular `WindowController`, the main chrome, [defaultWindowConstraints]) or,
@@ -137,7 +137,7 @@ class AppWindows {
   final _leaveGuards = <({LeaveGuard guard, LeaveGuardWindow? window})>[];
   final _attached = Completer<void>();
 
-  /// The registry [WindowManager] owns — see [attach].
+  /// The registry `AppWindowManager` owns — see [attach].
   WindowRegistry? _registry;
   double _zoom = 1;
 
@@ -160,7 +160,7 @@ class AppWindows {
     }
   }
 
-  /// The captured registry, or a loud failure.
+  /// The attached registry, or a loud failure.
   ///
   /// Both callers are on the dangerous side of the seam: without a registry a
   /// created window would never be rendered, and the exit rule would never fire
@@ -170,19 +170,15 @@ class AppWindows {
     final WindowRegistry? registry = _registry;
     if (registry == null) {
       throw StateError(
-        'No WindowRegistry attached. The first window built must pass through '
-        'capture() (or attach() must be called) before windows are registered.',
+        'No WindowRegistry attached. AppWindowManager must be mounted (or '
+        'attach() must be called) before windows are registered.',
       );
     }
     return registry;
   }
 
-  /// Takes over the registry of the running [WindowManager].
-  ///
-  /// [WindowManager] keeps its registry private; the only way in is
-  /// [WindowRegistry.of] from a window's content, so [capture] wraps every
-  /// window builder and hands it over on the first build. The first call wins:
-  /// every window resolves the same registry.
+  /// Takes over the registry of the running `AppWindowManager`, which hands it
+  /// over when it is mounted. The first call wins.
   void attach(WindowRegistry registry) {
     if (_registry != null) {
       return;
@@ -190,12 +186,6 @@ class AppWindows {
     _registry = registry;
     _attached.complete();
   }
-
-  /// Wraps [builder] so the window it builds hands its registry to [attach].
-  WidgetBuilder capture(WidgetBuilder builder) => (context) {
-    attach(WindowRegistry.of(context));
-    return builder(context);
-  };
 
   /// Whether the window [key] is open (or being created).
   bool isOpen(String key) => _open.containsKey(key) || _creating.containsKey(key);
@@ -215,7 +205,7 @@ class AppWindows {
   /// shows a window once it has presented a frame, and only the warm-up frame
   /// is timer-driven — every later frame waits for the display link of a view
   /// that would not exist yet. So the first window goes into
-  /// [WindowManager.initialWindows], not into the registry.
+  /// `AppWindowManager.initialWindows`, not into the registry.
   Future<WindowEntry> create({
     required String key,
     required String title,
@@ -494,7 +484,7 @@ class AppWindows {
         over: over,
       ),
     );
-    final entry = WindowEntry(controller: controller, builder: capture(builder));
+    final entry = WindowEntry(controller: controller, builder: builder);
     lifecycle._entry = entry;
     _open[key] = (
       entry: entry,

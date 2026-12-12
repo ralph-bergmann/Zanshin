@@ -16,8 +16,8 @@ import 'zanshin_app_view_model.dart';
 
 part 'zanshin_window_root.factory.dart';
 
-/// The root of every app window (Story 11.12 item 5): each window is built from the `WindowManager`'s context, so it
-/// has no theme or DI ancestor of its own, and this root installs them over the shared DI graph.
+/// The root of every app window: each window is built from the `AppWindowManager`'s context, so it has no theme or DI
+/// ancestor of its own, and this root installs them over the shared DI graph.
 ///
 /// A `material_ui` `MaterialApp` with the token theme for both modes from a [ZanshinAppViewModel] over [child]; its
 /// builder wraps the navigator in [WindowChromeBuilder] (full screen and the measured traffic-light block, Story 11.4)

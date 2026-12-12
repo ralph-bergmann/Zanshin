@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:marionette_flutter/marionette_flutter.dart';
 import 'package:zanshin/src/app/zanshin_marionette.dart';
 import 'package:zanshin/src/features/window/active_window_tracker.dart';
+import 'package:zanshin/src/features/window/app_window_manager.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -59,9 +60,9 @@ Future<void> main() async {
   runWidget(
     IconRegistryScope(
       registry: registry,
-      // WHY: the first window must be part of `runWidget`; `WindowManager` is the windowing API's `@internal` host.
+      // WHY: the first window must be part of `runWidget`; `WindowEntry` is the windowing API's `@internal` type.
       // ignore: invalid_use_of_internal_member
-      child: WindowManager(initialWindows: <WindowEntry>[entry]),
+      child: AppWindowManager(windows: windows, initialWindows: <WindowEntry>[entry]),
     ),
   );
 }
