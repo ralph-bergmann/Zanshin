@@ -4,7 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-import '../window/app_windows.dart' show settingsWindowMinimum, settingsWindowSpec;
+import '../window/app_windows.dart' show DialogMove, settingsWindowMinimum, settingsWindowSpec;
 
 /// The Settings window's tallest content height while its height follows the tab (DS readme.md:189).
 final double settingsWindowMaxHeight = settingsWindowSpec.constraints.maxHeight;
@@ -19,7 +19,8 @@ final double settingsWindowMaxHeight = settingsWindowSpec.constraints.maxHeight;
 /// window from then on.
 ///
 /// A size the window takes while the follower's own call runs is its answer to that call, not the user's: the runner
-/// limits the height on a display too low for it. The window is [limited] then, and the follower goes on following.
+/// limits the height on a display too low for it. The window is [limited] then, and the follower goes on following. The
+/// same holds for a size it takes while the runner moves it to another display ([windowMove]).
 ///
 /// Pure: [setSize] and [setConstraints] are the window controller's.
 ///
@@ -71,6 +72,9 @@ class SettingsHeightFollower extends ChangeNotifier {
 
   /// While the window calls run: the sizes they cause are the window's answer, not the user's.
   var _applying = false;
+
+  /// While the runner moves the window to another display: the sizes it takes are the runner's answer, not the user's.
+  var _moving = false;
   var _limited = false;
   double _zoom;
 
@@ -119,10 +123,27 @@ class SettingsHeightFollower extends ChangeNotifier {
   BoxConstraints get _minimumConstraints =>
       BoxConstraints(minWidth: minimum.width * _zoom, minHeight: minimum.height * _zoom);
 
+  /// The window was called again and the runner moves it to the project window's display, step by step. Once it moved, a
+  /// limited window asks for the height of its content again: only the follower knows it, and the new display may have
+  /// room for it. One that stayed does not ask: the runner would pull a window the user dragged partly below the screen
+  /// back up.
+  void windowMove(DialogMove move) {
+    _moving = move == DialogMove.started;
+    if (_moving) {
+      return;
+    }
+    _checkLimited();
+    final Size? asked = _asked;
+    if (move == DialogMove.moved && _limited && asked != null) {
+      _apply(() => setSize(asked));
+    }
+  }
+
   /// The window took [size] (its content size): its first frame, or a resize.
   void windowSized(Size size) {
     final Size? last = _last;
-    if (_applying) {
+    // Before the first frame was read a move changes nothing: the first size sets the minimum.
+    if (_applying || (_moving && ready)) {
       _last = size;
       return;
     }

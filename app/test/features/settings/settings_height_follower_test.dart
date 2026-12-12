@@ -3,6 +3,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/settings/settings_height_follower.dart';
+import 'package:zanshin/src/features/window/app_windows.dart' show DialogMove;
 
 /// A follower over a recorded window: every size and constraints it asks for.
 class _Window {
@@ -19,8 +20,6 @@ class _Window {
 class _LowWindow {
   _LowWindow({required this.limit, this.run});
 
-  final double limit;
-
   /// Runs the window calls; null: at once.
   final ValueSetter<VoidCallback>? run;
 
@@ -34,12 +33,25 @@ class _LowWindow {
     },
     run: run,
   );
+  double limit;
   Size size = Size.zero;
 
   /// The first frame is up at [first].
   void open(Size first) {
     size = first;
     follower.windowSized(first);
+  }
+
+  /// The runner moves the window to another display, with room for [limit]: a higher window takes that height before the
+  /// answer.
+  void moveTo({required double limit}) {
+    this.limit = limit;
+    follower.windowMove(DialogMove.started);
+    if (size.height > limit) {
+      size = Size(size.width, limit);
+      follower.windowSized(size);
+    }
+    follower.windowMove(DialogMove.moved);
   }
 
   void _take(Size asked) {
@@ -202,6 +214,74 @@ void main() {
         ..contentHeight(700)
         ..windowSized(const Size(620, 470));
       expect((window.follower.following, window.follower.limited), (false, false));
+    });
+
+    test('moved to a display too low for it the window is limited and goes on following; moved back it is as high as '
+        'the content asks for', () {
+      final window = _LowWindow(limit: 1000)..open(const Size(620, 450));
+      addTearDown(window.follower.dispose);
+      window.follower.contentHeight(700);
+      expect((window.size, window.follower.limited), (const Size(620, 700), false));
+      var notified = 0;
+      window.follower.addListener(() => notified++);
+
+      window.moveTo(limit: 500);
+      expect(window.size, const Size(620, 500));
+      expect((window.follower.following, window.follower.limited), (true, true));
+      expect(notified, 1, reason: 'the content learns that it is limited');
+
+      window.follower.contentHeight(460);
+      expect(window.size, const Size(620, 460), reason: 'shrinks to the content');
+      window.follower.contentHeight(700);
+      expect(window.size, const Size(620, 500), reason: 'grows to the limit again');
+
+      window.moveTo(limit: 1000);
+      expect(window.size, const Size(620, 700));
+      expect((window.follower.following, window.follower.limited), (true, false));
+    });
+
+    test('a resize after the move answered is the user: it stops following', () {
+      final window = _LowWindow(limit: 1000)..open(const Size(620, 450));
+      addTearDown(window.follower.dispose);
+      window.follower.contentHeight(700);
+      window
+        ..moveTo(limit: 500)
+        ..follower.windowSized(const Size(620, 470));
+      expect((window.follower.following, window.follower.limited), (false, false));
+    });
+
+    test('a resize after a call that moved nothing is the user too', () {
+      final window = _LowWindow(limit: 1000)..open(const Size(620, 450));
+      addTearDown(window.follower.dispose);
+      window.follower
+        ..contentHeight(700)
+        ..windowMove(DialogMove.started)
+        ..windowMove(DialogMove.stayed)
+        ..windowSized(const Size(620, 470));
+      expect((window.follower.following, window.follower.limited), (false, false));
+    });
+
+    test('a window the user resized keeps the lower height when it is called back to a higher display', () {
+      final window = _LowWindow(limit: 1000)..open(const Size(620, 450));
+      addTearDown(window.follower.dispose);
+      window
+        ..follower.contentHeight(700)
+        .._take(const Size(620, 600))
+        ..moveTo(limit: 500)
+        ..moveTo(limit: 1000);
+      expect(window.size, const Size(620, 500));
+      expect((window.follower.following, window.follower.limited), (false, false));
+    });
+
+    test('a first frame that comes during a move still sets the minimum', () {
+      final window = _Window();
+      addTearDown(window.follower.dispose);
+      window.follower
+        ..windowMove(DialogMove.started)
+        ..windowSized(const Size(620, 600))
+        ..windowMove(DialogMove.moved);
+      expect(window.follower.ready, isTrue);
+      expect(window.constraints, hasLength(1));
     });
 
     test('at zoom 125 the minimum is 775 × 525, the cap 925 and the content height × 1.25 (Story 11.20)', () {

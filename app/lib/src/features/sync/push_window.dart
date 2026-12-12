@@ -192,6 +192,8 @@ class PushWindowController extends ChangeNotifier with WidgetsBindingObserver, H
     if (_windows.controllerOf(_windowKey) case final DialogWindowController window) {
       bindFollowedWindow(
         window,
+        windows: _windows,
+        key: _windowKey,
         settings: _settings,
         minimum: pushWindowMinimum,
         maxHeight: pushWindowSpec.constraints.maxHeight,

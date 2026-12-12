@@ -265,6 +265,63 @@ void main() {
       expect(rig.store.value.general.diffWordMarks, isFalse, reason: 'the tab scrolls to its lower rows');
     });
 
+    testWidgets('called again while the project window is on a display too low for it, the window shows its footer and '
+        'goes on following the tab; called back, it is as high as before', (tester) async {
+      final bool windowingWasEnabled = isWindowingEnabled;
+      isWindowingEnabled = true;
+      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
+      final display = FakeProjectDisplay();
+      final rig = _Rig(
+        tester,
+        windows: AppWindows(
+          createController: FakeWindowFactory().call,
+          exitProcess: () async {},
+          followDialog: display.follow,
+        ),
+      );
+      final registry = WindowRegistry();
+      addTearDown(registry.dispose);
+      rig.windows.attach(registry);
+      final WindowEntry entry = await rig.windows.create(
+        key: settingsWindowKey,
+        title: 'General',
+        builder: (_) => const SizedBox(),
+        dialog: settingsWindowSpec,
+      );
+      addTearDown(entry.controller.destroy);
+      final window = entry.controller as DialogWindowController;
+      rig.windowController = window;
+      await rig.pump(project: false);
+      // The window's first size waits for an event-loop task of its own.
+      await tester.pump(Duration.zero);
+      await rig.settle();
+      final Size tall = window.contentSize;
+      expect(tall.height, greaterThan(500));
+
+      Future<void> callAgain({required double displayHeight}) async {
+        display.height = displayHeight;
+        await rig.windows.openOrActivate(
+          key: settingsWindowKey,
+          title: 'General',
+          builder: (_) => const SizedBox(),
+          dialog: settingsWindowSpec,
+        );
+        await rig.settle();
+        // The view is as high as the window.
+        tester.view.physicalSize = window.contentSize;
+        await tester.pumpAndSettle();
+      }
+
+      await callAgain(displayHeight: 500);
+      expect(window.contentSize, const Size(620, 500), reason: 'the runner limits the height');
+      expect(rig.content.following, isTrue, reason: 'the move is no resize by the user');
+      final Finder footer = find.textContaining('How the graph looks', findRichText: true);
+      expect(tester.getRect(footer).bottom, lessThan(500), reason: 'the footer is in the window');
+
+      await callAgain(displayHeight: 1000);
+      expect(window.contentSize, tall);
+    });
+
     testWidgets('the first size waits for an event-loop task: only then does the window get its minimum', (
       tester,
     ) async {

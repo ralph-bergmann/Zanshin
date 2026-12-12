@@ -553,7 +553,7 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
       return;
     }
     if (windows.controllerOf(windowKey) case final DialogWindowController window) {
-      bindFollowedWindow(window, settings: viewModel.store);
+      bindFollowedWindow(window, windows: windows, key: windowKey, settings: viewModel.store);
     }
   }
 }

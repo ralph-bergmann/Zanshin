@@ -13,7 +13,7 @@ import 'package:flutter/src/widgets/_window_macos.dart' show BaseWindowControlle
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 
-import '../window/app_windows.dart' show settingsWindowMinimum;
+import '../window/app_windows.dart' show AppWindows, settingsWindowMinimum;
 import '../window/window_zoom_box.dart' show zoomScaleOf;
 import 'settings_height_follower.dart';
 
@@ -31,6 +31,9 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
   DialogWindowController? _window;
   SettingsHeightFollower? _follower;
   SettingsStore? _settings;
+
+  /// Removes the bound window's move handler.
+  VoidCallback? _removeMoveHandler;
 
   /// The window's content size when it was bound, before its first frame.
   Size? _boundSize;
@@ -51,9 +54,12 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
   /// The content's natural height, for the follower.
   void contentHeight(double height) => _follower?.contentHeight(height);
 
-  /// Follows [window]'s height, with [minimum] and [maxHeight] at Actual Size, scaled by [settings]' zoom.
+  /// Follows the height of [window], the window [key] of [windows], with [minimum] and [maxHeight] at Actual Size, scaled
+  /// by [settings]' zoom.
   void bindFollowedWindow(
     DialogWindowController window, {
+    required AppWindows windows,
+    required String key,
     required SettingsStore settings,
     Size minimum = settingsWindowMinimum,
     double? maxHeight,
@@ -69,6 +75,8 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
       maxHeight: maxHeight,
       zoom: _zoom(settings),
     )..addListener(notifyListeners);
+    windows.setMoveHandler(key, (move) => _follower?.windowMove(move));
+    _removeMoveHandler = () => windows.setMoveHandler(key, null);
     WidgetsBinding.instance.addObserver(this);
     _windowChanged();
   }
@@ -77,6 +85,9 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
   void unbindFollowedWindow() {
     _settings?.removeListener(_zoomChanged);
     _settings = null;
+    // Once: a second call could come when a new window under the same key has set its own.
+    _removeMoveHandler?.call();
+    _removeMoveHandler = null;
     _window?.removeListener(_windowChanged);
     _window = null;
     _follower?.dispose();

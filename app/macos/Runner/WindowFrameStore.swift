@@ -60,8 +60,12 @@ enum WindowLevelMode: String {
 ///
 /// `follow {window}` moves an open dialog to centre over the visible project
 /// window when it sits on another display (or on none), and does nothing
-/// otherwise; Dart sends it when the user calls an open dialog again. A window
-/// that has closed in the meantime is skipped.
+/// otherwise; Dart sends it when the user calls an open dialog again. A dialog
+/// of any kind that is too large for the visible frame there is limited to it,
+/// never below its content minimum, so its footer buttons stay on the screen. It
+/// answers whether it moved the window: after a move Dart asks once more for the
+/// height the content needs, which only Dart knows. A window that has closed in
+/// the meantime is skipped (false).
 ///
 /// Every window's frame is saved on each move and resize; `restore` reads back:
 /// - **The project window** (`main` chrome): the saved size and origin, or the
@@ -89,7 +93,9 @@ enum WindowLevelMode: String {
 ///   A window that does not grow stays where the user moved it, also beyond the edge.
 /// - **The user's frame**: once the user resized (a live resize) or zoomed a
 ///   position-only dialog, it keeps the frame they gave it (Settings, Push), past
-///   the bottom too.
+///   the bottom too, until `follow` moves it to another display. One that `follow`
+///   limited keeps the lower height when it is called back to a higher display, as
+///   a `full` dialog does.
 /// - **Level `floating`**: `.floating` while `NSApp.isActive`, `.normal` once it
 ///   resigns, as the splash does (decisions 16.19, 16.42 b).
 /// - **Level `modal`**: `.modalPanel` while `NSApp.isActive`, `.normal` once it
@@ -283,20 +289,22 @@ final class WindowFrameStore {
     }
 
     /// Moves the open dialog over the visible project window when it sits on
-    /// another display; a dialog on no screen counts as another display. Found
-    /// among the open placements by its address, as in `handlePlaceButtons`.
+    /// another display, limited to the visible frame there; a dialog on no screen
+    /// counts as another display. Answers whether it moved it. Found among the
+    /// open placements by its address, as in `handlePlaceButtons`.
     private func handleFollow(_ arguments: Any?, result: @escaping FlutterResult) {
         guard let args = arguments as? [String: Any], let handle = args["window"] as? Int else {
             result(FlutterError(code: "bad-args", message: "expected a window handle", details: nil))
             return
         }
-        if let placement = placement(of: handle),
-            let window = placement.window,
+        guard let placement = placement(of: handle), let window = placement.window,
             let project = projectWindow, project.isVisible, window.screen != project.screen
-        {
-            centre(window, placement)
+        else {
+            result(false)
+            return
         }
-        result(nil)
+        centre(window, placement, limited: true)
+        result(true)
     }
 
     /// Sets whether the open window holds unsaved edits; AppKit then draws the dot in its close button and marks it in
@@ -539,9 +547,9 @@ final class WindowFrameStore {
     /// Centres a dialog over its visible `over` window, else the visible project
     /// window, else in its screen's visible frame, and keeps it inside that visible frame — its title bar
     /// first when it is taller (Claude's proposal). The size stays the
-    /// dialog's own; a frame-`full` dialog shrinks to the visible frame, never
-    /// below its content minimum.
-    private func centre(_ window: NSWindow, _ placement: Placement) {
+    /// dialog's own; a frame-`full` dialog, and with `limited` any dialog,
+    /// shrinks to the visible frame, never below its content minimum.
+    private func centre(_ window: NSWindow, _ placement: Placement, limited: Bool = false) {
         let over = [placement.over, projectWindow].lazy.compactMap { $0 }.first { $0.isVisible }
         guard let screen = over?.screen ?? window.screen ?? NSScreen.main ?? NSScreen.screens.first else {
             window.center()
@@ -550,9 +558,10 @@ final class WindowFrameStore {
         let visible = screen.visibleFrame
         let anchor = over?.frame ?? visible
         var size = window.frame.size
-        if placement.mode == .full {
-            // A size saved on a larger display, or brought from one by `follow`, shrinks to this visible frame. Never a
-            // content-sized window: its Flutter content would fight the shrink.
+        if placement.mode == .full || limited {
+            // A size saved on a larger display, or brought from one by `follow`, shrinks to this visible frame. Not a
+            // content-sized window at its first placement: the engine has limited its content to the display already,
+            // and a change of size inside its first frame crashes the engine.
             size = Self.atLeastMinimum(
                 NSSize(width: min(size.width, visible.width), height: min(size.height, visible.height)), of: window)
         }
@@ -561,7 +570,13 @@ final class WindowFrameStore {
         if size == window.frame.size {
             window.setFrameOrigin(NSPoint(x: x, y: y))
         } else {
-            window.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true)
+            let frame = NSRect(origin: NSPoint(x: x, y: y), size: size)
+            if placement.mode == .position {
+                // Before the window takes it: the resize observer runs inside the call and would put the window back at
+                // the top edge it had on the other display.
+                placement.frame = frame
+            }
+            window.setFrame(frame, display: true)
         }
         if placement.mode == .position {
             placement.frame = window.frame

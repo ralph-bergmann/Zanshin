@@ -66,6 +66,20 @@ void main() {
       expect(calls.single.arguments, <String, Object>{'window': 7});
     });
 
+    testWidgets("follow hands on the runner's answer, whether it moved the window; without one it is false", (
+      tester,
+    ) async {
+      bool? answer;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(windowFramesChannel, (call) async => answer);
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(windowFramesChannel, null));
+
+      expect(await sendFollow(window: 7), isFalse);
+      answer = false;
+      expect(await sendFollow(window: 7), isFalse);
+      answer = true;
+      expect(await sendFollow(window: 7), isTrue);
+    });
+
     testWidgets("placeButtons sends the window handle and the traffic lights' new line", (tester) async {
       final List<MethodCall> calls = recordCalls(tester);
 

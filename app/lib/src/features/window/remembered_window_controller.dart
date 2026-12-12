@@ -140,9 +140,10 @@ Future<void> sendPlaceButtons({required int window, required double buttonMidY})
     .invokeMethod<void>('placeButtons', placeButtonsArguments(window: window, buttonMidY: buttonMidY));
 
 /// Sends `follow` on [windowFramesChannel]: the runner moves the open dialog with the NSWindow handle [window] over
-/// the visible project window when it sits on another display.
-Future<void> sendFollow({required int window}) =>
-    windowFramesChannel.invokeMethod<void>('follow', <String, Object>{'window': window});
+/// the visible project window when it sits on another display, limited to the visible area there, and answers whether it
+/// moved it; false without an answer.
+Future<bool> sendFollow({required int window}) async =>
+    await windowFramesChannel.invokeMethod<bool>('follow', <String, Object>{'window': window}) ?? false;
 
 /// Sends `edited` on [windowFramesChannel]: the runner sets whether the open window with the NSWindow handle [window]
 /// holds unsaved edits, and AppKit draws the dot in its close button and marks it in the Window menu.

@@ -108,8 +108,9 @@ class AppWindows {
   /// Moves a project window's traffic lights to the zoomed line; a test records the calls instead.
   final WindowButtonPlacer placeButtons;
 
-  /// Moves the open dialog, called again, over the visible project window when it sits on another display; a test
-  /// records the calls instead (the real follower, [followRememberedDialog], needs the runner).
+  /// Moves the open dialog, called again, over the visible project window when it sits on another display, limited to
+  /// the visible area there, and answers whether it moved it; a test records the calls instead (the real follower,
+  /// [followRememberedDialog], needs the runner).
   final DialogFollower followDialog;
 
   /// Answers the keys of the open windows front to back, for the order a quit asks the guards in; a test answers a
@@ -131,6 +132,7 @@ class AppWindows {
   final _creating = <String, ({Future<WindowEntry> future, bool keepsAppAlive})>{};
 
   final _closeHandlers = <String, CloseHandler>{};
+  final _moveHandlers = <String, MoveHandler>{};
   final _guards = <_GuardEntry>[];
   final _leaveGuards = <({LeaveGuard guard, LeaveGuardWindow? window})>[];
   final _attached = Completer<void>();
@@ -263,8 +265,9 @@ class AppWindows {
   }
 
   /// Opens the window for [key], or brings it to the front when it is already open; [size], [constraints] and
-  /// [dialog] as for [create]. An open dialog window first moves to the project window's display ([followDialog]),
-  /// and comes to the front only if it is still open then; a failed move is logged and it still comes to the front.
+  /// [dialog] as for [create]. An open dialog window first moves to the project window's display, limited to the visible
+  /// area there ([followDialog]), and comes to the front only if it is still open then; a failed move is logged and it
+  /// still comes to the front.
   Future<void> openOrActivate({
     required String key,
     required String title,
@@ -281,14 +284,17 @@ class AppWindows {
     }
     if (_open[key]?.entry.controller case final BaseWindowController open) {
       if (open is DialogWindowController) {
+        _moveHandlers[key]?.call(DialogMove.started);
+        var moved = false;
         try {
-          await followDialog(open);
+          moved = await followDialog(open);
         } catch (error, stackTrace) {
           _log.warning('Moving the window $key to the project window failed', error, stackTrace);
         }
         if (!identical(controllerOf(key), open)) {
           return;
         }
+        _moveHandlers[key]?.call(moved ? DialogMove.moved : DialogMove.stayed);
       }
       _activate(open);
       return;
@@ -343,6 +349,17 @@ class AppWindows {
       _closeHandlers.remove(key);
     } else {
       _closeHandlers[key] = handler;
+    }
+  }
+
+  /// Tells [handler] when the open dialog window [key] is called again: [DialogMove.started] before [followDialog] runs,
+  /// then by its answer [DialogMove.moved] or [DialogMove.stayed], which a window that closed meanwhile does not hear.
+  /// A size the window takes in between is the runner's, not the user's. Null removes the handler.
+  void setMoveHandler(String key, MoveHandler? handler) {
+    if (handler == null) {
+      _moveHandlers.remove(key);
+    } else {
+      _moveHandlers[key] = handler;
     }
   }
 
@@ -770,17 +787,17 @@ Future<void> placeRememberedWindowButtons(WindowController window, double button
 typedef WindowButtonPlacer = Future<void> Function(WindowController window, double buttonMidY);
 
 /// The real [AppWindows.followDialog]: tells the runner through a [FollowsProjectWindow] (a
-/// [RememberedDialogWindowController]); any other controller has no runner frame to move.
-Future<void> followRememberedDialog(DialogWindowController dialog) async {
-  if (dialog case final FollowsProjectWindow following) {
-    await following.follow();
-  }
-}
+/// [RememberedDialogWindowController]) and hands on its answer; any other controller has no runner frame to move: false.
+Future<bool> followRememberedDialog(DialogWindowController dialog) async => switch (dialog) {
+  final FollowsProjectWindow following => await following.follow(),
+  _ => false,
+};
 
-/// Moves an open dialog, called again, over the visible project window when it sits on another display.
+/// Moves an open dialog, called again, over the visible project window when it sits on another display, limited to the
+/// visible area there; answers whether it moved it.
 ///
 /// The seam exists for tests: the real follower ([followRememberedDialog]) needs the runner.
-typedef DialogFollower = AsyncValueSetter<DialogWindowController>;
+typedef DialogFollower = Future<bool> Function(DialogWindowController dialog);
 
 /// The real [AppWindows.markEdited]: tells the runner through the NSWindow handle of [window]; a controller without a
 /// native window has nothing to mark.
@@ -798,6 +815,21 @@ typedef WindowEditedMarker = Future<void> Function(BaseWindowController window, 
 /// Runs instead of destroying a window when the user asks to close it (the red button, ⌘W); see
 /// [AppWindows.setCloseHandler].
 typedef CloseHandler = AsyncCallback;
+
+/// The steps of an open dialog window called again; see [AppWindows.setMoveHandler].
+enum DialogMove {
+  /// The runner is asked to move the window to the project window's display.
+  started,
+
+  /// The runner moved it.
+  moved,
+
+  /// The window stayed: it was on that display already, or the move failed.
+  stayed,
+}
+
+/// Hears the steps of an open dialog window called again; see [AppWindows.setMoveHandler].
+typedef MoveHandler = ValueChanged<DialogMove>;
 
 /// Answers whether a window may close, the app may quit or the open project may be left; false refuses.
 /// [AppWindows.mayClose] asks every guard added with [AppWindows.addCloseGuard].
