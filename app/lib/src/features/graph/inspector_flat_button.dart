@@ -8,8 +8,8 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 typedef InspectorFlatButtonBuilder = Widget Function(ZsControlStatus status);
 
 /// A flat button on [ZsControlCore]: a click or Space runs [onPressed], and ↩ too unless it is a checkbox ([checked]
-/// set) or sits inside a sheet or dialog with a default button, where ↩ runs that default; [builder] paints it per
-/// state.
+/// set) or sits inside a sheet, dialog or form with a default button, where ↩ runs that default; [builder] paints it
+/// per state.
 class InspectorFlatButton extends StatelessWidget {
   /// The button reading [label].
   const InspectorFlatButton({

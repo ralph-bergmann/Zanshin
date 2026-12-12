@@ -33,8 +33,8 @@ import 'zs_tooltip.dart';
 /// 1 px `--border-strong` edge, a toggle that is on an `--accent-line` one (DS tokens/contrast.css:23, :26).
 ///
 /// A Tab stop each (the ring outside, the ✕'s inside); Space toggles (an add chip: presses), ↩ goes to the default
-/// button of the sheet or dialog around it; the filter chip's ✕ is its own Tab stop, a button, and Delete / Backspace
-/// on the chip remove it. VoiceOver: toggle and not are buttons with a toggled state; filter
+/// button of the sheet, dialog or form around it; the filter chip's ✕ is its own Tab stop, a button, and Delete /
+/// Backspace on the chip remove it. VoiceOver: toggle and not are buttons with a toggled state; filter
 /// reads its value (and its [warning] as the hint), its ✕ "Remove ‹label›".
 class ZsChip extends StatelessWidget implements ZsControl {
   /// A chip labelled [label].

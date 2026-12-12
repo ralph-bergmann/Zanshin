@@ -42,11 +42,11 @@ typedef ZsControlStatusBuilder = Widget Function(BuildContext context, ZsControl
 /// focus takes none: Tab skips it.
 ///
 /// **Keys:** Space activates the focused control. ↩ activates it too, unless [activateOnReturn] is false or a
-/// `ZsDefaultButtonScope` lies around it: then ↩ passes on to the sheet's or dialog's default button, as macOS does.
-/// ⌘, ⌃ or ⌥ with either key passes on as well.
+/// `ZsDefaultButtonScope` lies around it: then ↩ passes on to the default button of the sheet, dialog or form, as
+/// macOS does. ⌘, ⌃ or ⌥ with either key passes on as well.
 ///
-/// **Busy:** activation is ignored, the cursor is `progress` and the semantics value reads "busy" (Claude's proposal,
-/// Story 11.11: the DS's `aria-busy`).
+/// **Busy:** activation is ignored, the cursor is `progress` and the semantics value reads "busy" (Claude's proposal:
+/// the DS's `aria-busy`).
 ///
 /// **Semantics:** one container node with [identifier], the control's [semantics], enabled, the reason as hint, the
 /// text of an enclosing `ZsTooltip` as tooltip (unless it repeats the label or hint), and a tap action that
@@ -112,7 +112,7 @@ class ZsControlCore extends StatefulWidget {
   /// The caller's states controller; the core keeps its own when null.
   final WidgetStatesController? statesController;
 
-  /// Shortcuts besides Space and ↩ (inside a sheet or dialog with a default button ↩ runs that default).
+  /// Shortcuts besides Space and ↩ (inside a sheet, dialog or form with a default button ↩ runs that default).
   final Map<ShortcutActivator, Intent>? shortcuts;
 
   /// Actions for [shortcuts].
@@ -451,7 +451,7 @@ class _CoreController extends ChangeNotifier {
   }) {
     final LogicalKeyboardKey key = event.logicalKey;
     final bool activation = key == LogicalKeyboardKey.space || (takesReturn && _isReturn(key));
-    // A ↩ the control does not take bubbles up to the default button of the sheet around it.
+    // A ↩ the control does not take bubbles up to the default button of the sheet, dialog or form around it.
     if (!activateOnKeys || !focus.hasPrimaryFocus || !activation) {
       return KeyEventResult.ignored;
     }

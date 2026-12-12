@@ -24,7 +24,7 @@ import 'zs_tooltip.dart';
 /// unchecking clears it at once while the fill fades on `--dur-hover`. Under reduce motion it is simply there.
 ///
 /// [value] null is mixed (only with [tristate]); a click on a mixed box selects all. A Tab stop; Space toggles, ↩ goes
-/// to the default button of the sheet or dialog around it.
+/// to the default button of the sheet, dialog or form around it.
 /// VoiceOver: a checkbox, "mixed" when partial, named [label], which is also its tooltip unless [tooltip] is false. A [presentational] box
 /// takes no pointer and no focus and is hidden from VoiceOver: the button around it owns the role.
 // WHY: Flutter needs a State as the vsync of ToggleableStateMixin's animation controllers, which draw the mark.

@@ -26,9 +26,9 @@ import 'zs_text_rung.dart';
 /// opacity fades on `--dur-panel` / `--ease-state`; it is clipped while it moves, and a closed body is hidden from
 /// VoiceOver.
 ///
-/// The ring sits inside the header. Space / ↩ toggle (inside a sheet or dialog with a default button ↩ runs that
-/// default), → opens, ← closes, each through [onToggle]; the disclosure shows what [open] says. VoiceOver: a button,
-/// expanded or collapsed.
+/// The ring sits inside the header. Space / ↩ toggle (inside a sheet, dialog or form with a default button ↩ runs
+/// that default), → opens, ← closes, each through [onToggle]; the disclosure shows what [open] says. VoiceOver: a
+/// button, expanded or collapsed.
 class ZsDisclosure extends StatelessWidget implements ZsControl {
   /// A disclosure labelled [label] over [child].
   const ZsDisclosure({

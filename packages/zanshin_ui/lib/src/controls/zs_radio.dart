@@ -29,8 +29,8 @@ _RadioLook _lerpRadio(_RadioLook a, _RadioLook b, double t) => (
 ///
 /// `RawRadio` gives the group's keys (arrows move, wrap and skip disabled options; Tab reaches the chosen one) and the
 /// radio semantics (checked, in a mutually exclusive group); `ZsRadioGroup` puts the label beside it. Space chooses the
-/// focused radio; ↩ chooses nothing and goes to the default button of the sheet or dialog around it. A radio disabled
-/// while it has the focus keeps it and its ring, and takes no key, click or activation.
+/// focused radio; ↩ chooses nothing and goes to the default button of the sheet, dialog or form around it. A radio
+/// disabled while it has the focus keeps it and its ring, and takes no key, click or activation.
 // WHY: Flutter needs a State for the radio's FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsRadio<T> extends StatefulWidget implements ZsControl {
@@ -189,7 +189,7 @@ class _RadioBody<T> extends StatelessWidget {
         skipTraversal: true,
         includeSemantics: false,
         // Before the app's shortcuts turn ↩ or Space into RawRadio's activation: ↩ never chooses, and goes on to the
-        // default button of a sheet around; a held radio takes Space too.
+        // default button of a sheet, dialog or form around; a held radio takes Space too.
         onKeyEvent: (node, event) => _radioKey(event.logicalKey, held: held, inScope: inScope),
         child: IgnorePointer(
           ignoring: held,

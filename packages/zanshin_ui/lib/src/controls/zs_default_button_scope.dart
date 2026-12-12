@@ -3,8 +3,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// A sheet or dialog that has a default button, as macOS has one: ↩ runs [onDefault] wherever the focus is inside
-/// [child], and Space stays with the focused control.
+/// A sheet, dialog or form that has a default button, as macOS has one: ↩ runs [onDefault] wherever the focus is
+/// inside [child], and Space stays with the focused control.
 ///
 /// Inside the scope no Zs control takes ↩ (see [encloses]), so ↩ bubbles up to this scope. It runs [onDefault] on an
 /// unmodified ↩ or numpad ↩ and takes the key's down and repeat; a null [onDefault] is a disabled default, which takes
@@ -26,7 +26,7 @@ class ZsDefaultButtonScope extends StatelessWidget {
   /// The default button's action; null while the default button is disabled or busy.
   final VoidCallback? onDefault;
 
-  /// The sheet's or dialog's content.
+  /// The content of the sheet, dialog or form.
   final Widget child;
 
   @override
