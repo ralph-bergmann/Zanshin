@@ -149,12 +149,12 @@ Stories und in den Notes des Epics.
   Markierung im Window-Menü (Settings-Config-Datei, Configurations-Entwurf).
 - [ ] **14.79** Eine veraltete Prüfung im Push-Fenster lässt Push nicht mehr gesperrt („checking“), wenn der Befehl
   auf den schon geprüften zurückwechselt. Aus dem Closing-Run von 14.73.
-- [ ] **14.80** Cancel im Open-Sheet, nachdem dort der Clone endete: welches Projekt dann aufgeht, entscheidet Ralph
-  vor dem Start (heute keines). Braucht 14.74.
+- [x] **14.80** Entfällt (Ralph, 2026-12-12): Nach Cancel im Open-Sheet geht kein Projekt auf, wie heute; das geklonte
+  steht in der Liste.
 - [ ] **14.81** Add directory während eines Clones prüft erst den Ordner; das Open-Sheet fragt nur, wenn er als
   Projekt aufgeht, ein Init- oder Convert-Angebot kommt davor. Braucht 14.74.
-- [ ] **14.82** Bug: Ein Clone in einen Ordner, der schon ein Repository enthält, tut nichts und sagt nichts; jjs
-  Ablehnung soll sichtbar werden. Erst nachstellen.
+- [ ] **14.82** Eine Fehlermeldung im Projects-Fenster („Clone failed“ usw.) sieht wie ein Fehler aus: Alert-Icon,
+  Fehlerfarbe, blass roter Hintergrund. Bisher graue Schrift, leicht zu übersehen.
 - [ ] **14.83** Das Push-Fenster springt nicht mehr, wenn es nach einer Bestätigung zum ersten Mal aktiv wird: ein
   schon gezeigtes Fenster wird nicht neu zentriert. Braucht 14.77.
 - [ ] **14.84** Schließen, Wechseln und Beenden fragen nach behaltenen Inspector-Entwürfen; Entwürfe verschwundener
