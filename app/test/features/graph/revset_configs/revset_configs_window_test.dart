@@ -17,6 +17,8 @@ import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_draft.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_window.dart';
+import 'package:zanshin/src/features/projects/project_registry.dart';
+import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -24,6 +26,7 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../../helpers/fake_graph_search_source.dart';
+import '../../../helpers/fake_projects.dart';
 import '../../../helpers/fake_window_actions.dart';
 import '../../../helpers/icon_registry.dart';
 import '../../../helpers/jj_marker.dart';
@@ -635,6 +638,49 @@ void main() {
     expect(draft.dirty, isFalse);
     expect(await rig.windows.mayClose(), isTrue, reason: 'clean again: the guard is gone');
   });
+
+  for (final keeps in <bool>[true, false]) {
+    _testWindow('while dirty a project that is created asks once, when it is through: '
+        '${keeps ? 'Cancel keeps the draft and lists it' : 'Discard opens it'}', (tester, rig) async {
+      await rig.setUp(tester);
+      final repos = FakeProjectRepos();
+      final registry = ProjectRegistry(rig.store);
+      final session = ProjectSession(
+        registry: registry,
+        repos: repos,
+        mayLeave: () => rig.windows.mayClose(kind: LeaveKind.switchProject),
+      );
+      addTearDown(session.dispose);
+      await tester.runAsync(() => session.open('/r/zanshin'));
+      await rig.tap(tester, 'revset-configs-add');
+
+      repos.creationGate = Completer<void>();
+      ProjectOpenOutcome? outcome;
+      unawaited(session.initRepo('/r/new').then((ended) => outcome = ended));
+      final Finder question = find.text('Discard changes?');
+      // The session's settings writes are real file IO.
+      Future<void> until(ValueGetter<bool> done) async {
+        while (!done()) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1)));
+          await tester.pumpAndSettle();
+        }
+      }
+
+      await until(() => repos.log.contains('init /r/new') || question.evaluate().isNotEmpty);
+      expect(question, findsNothing, reason: 'it starts without a question');
+
+      repos.creationGate!.complete();
+      await until(() => question.evaluate().isNotEmpty || outcome != null);
+      expect(question, findsOneWidget);
+      await tester.tap(find.text(keeps ? 'Cancel' : 'Discard changes').last);
+      await until(() => outcome != null);
+      expect(question, findsNothing);
+      expect(outcome, keeps ? isA<ProjectAdded>() : isA<ProjectOpened>());
+      expect(registry.entry('/r/new'), isNotNull);
+      expect(session.current?.path, keeps ? '/r/zanshin' : '/r/new');
+      expect(rig.state.draft.dirty, keeps);
+    });
+  }
 
   _testWindow('without a project the preview has no count and OK only saves; Revset reference opens jj\'s page', (
     tester,

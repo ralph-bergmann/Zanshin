@@ -83,11 +83,14 @@ final _log = Logger('zanshin.projects');
 /// group; for a creation the same folder and place), so quitting asks about it too. Its failure shows in the notice as
 /// before, and in the sheet while that waits. **Opening** a project here (a double-click, ••• › Open, Add directory, an
 /// offer's confirm) asks the same sheet first while a clone or creation runs ([ProjectsWork.askProjectsOpen]), with
-/// Open verbs; a clone that ends while it shows is only listed, so the chosen project opens instead. One added folder
-/// is checked before that sheet: one that would not open gets its offer or note instead, and only the offer's confirm
-/// asks. A clone that ends during the check or behind an offer is only listed too. The clone form closes after every
-/// clone that succeeded, opened or only listed, and stays filled after any other. Starting a clone, also by Retry, takes
-/// the notice of an earlier failed clone away; any other notice stays.
+/// Open verbs; a clone or creation that ends while it shows is only listed, so the chosen project opens instead. One
+/// added folder is checked before that sheet: one that would not open gets its offer or note instead, and only the
+/// offer's confirm asks. A clone or creation that ends during the check or behind another folder's offer is only listed
+/// too, as is one that ends while a quit or the close of the open project waits. Any other that succeeds switches to its
+/// project, and only then, once, the questions about leaving the open project come; when one is refused, or one of those
+/// cases came up while they showed, the new project is only listed. The clone form closes after every clone that
+/// succeeded, opened or only listed, and stays filled after any other. Starting a clone, also by Retry, takes the notice
+/// of an earlier failed clone away, and a creation that succeeds its own earlier failure's; any other notice stays.
 ///
 /// Every successful open reaches [onOpened] (11.12's window coordinator closes the `projects` dialog window there; a
 /// creation's warnings show in the project window's toast, Story 10.23). The identity is read again whenever the window
@@ -897,6 +900,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         return true;
       case ProjectAdded(path: final String added):
         _selected = 'project:$added';
+        // A creation's Retry made it: the first try's failure is no longer true.
+        if (made != _OfferKind.open && _notice?.project == added) {
+          _setNotice(null);
+        }
         notifyListeners();
         return true;
       case ProjectNotARepo(kind: RepoKind.pathNotFound):
@@ -1028,7 +1035,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     notifyListeners();
     final ProjectOpenOutcome outcome = offer.creation == null
         ? await _session.open(offer.path, group: place.group, index: place.index)
-        : await _create(offer.kind, offer.path, place);
+        : await _create(offer.creation!, offer.kind, offer.path, place);
     if (_disposed) {
       if (offer.creation case final ProjectsOperation creation) {
         _work.endWork(creation, failure: _leaveFailure(outcome));
@@ -1042,11 +1049,28 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     notifyListeners();
   }
 
-  /// The creation [kind] (convert or init) of [path] at [placement].
-  Future<ProjectOpenOutcome> _create(_OfferKind kind, String path, ProjectsPlacement placement) =>
-      kind == _OfferKind.convert
-      ? _session.convert(path, group: placement.group, index: placement.index)
-      : _session.initRepo(path, group: placement.group, index: placement.index);
+  /// The creation [kind] (convert or init) of [path] at [placement], reported as [creation].
+  Future<ProjectOpenOutcome> _create(
+    ProjectsOperation creation,
+    _OfferKind kind,
+    String path,
+    ProjectsPlacement placement,
+  ) {
+    bool opens() => _mayOpenMade(creation);
+    return kind == _OfferKind.convert
+        ? _session.convert(path, group: placement.group, index: placement.index, opens: opens)
+        : _session.initRepo(path, group: placement.group, index: placement.index, opens: opens);
+  }
+
+  /// Whether the project that [operation], a clone or creation, made may open now; else it is only listed.
+  bool _mayOpenMade(ProjectsOperation operation) {
+    final _Offer? offer = _offer;
+    // Its open would close the window under the folder the user is adding.
+    final bool adding = _checking > 0 || (offer != null && !identical(offer.creation, operation));
+    // The close or quit asked the open project's questions already; a switch would ask them again.
+    final bool closing = _work.closesProject && _session.current != null;
+    return !_work.opening && !adding && !closing;
+  }
 
   /// The leave sheet's operation for the creation [kind] of [path] at [placement]: no Stop; its Retry creates again.
   ProjectsOperation _creationOperation(_OfferKind kind, String path, ProjectsPlacement placement) => ProjectsOperation(
@@ -1064,7 +1088,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   Future<void> _createFor(ProjectsOperation creation, _OfferKind kind, String path, ProjectsPlacement placement) async {
-    final ProjectOpenOutcome outcome = await _create(kind, path, placement);
+    final ProjectOpenOutcome outcome = await _create(creation, kind, path, placement);
     if (!_disposed) {
       await _handle(outcome, path, placement, made: kind);
     }
@@ -1271,8 +1295,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       destination: destination,
       group: group,
       ticket: ticket,
-      // Its open would close the window under the folder the user is adding.
-      opens: () => !_work.opening && _offer == null && _checking == 0,
+      opens: () => _mayOpenMade(operation),
     );
     if (_disposed) {
       _work.endWork(operation, failure: _leaveFailure(outcome));

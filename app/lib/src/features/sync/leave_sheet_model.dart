@@ -20,7 +20,8 @@ import 'sync_model.dart';
 ///   window; a quit also about the clone or creation, on the Projects window when only they run, else on the key
 ///   window of the two (the project window when neither is key). [askProjectsClose] asks about the clone or creation
 ///   on the Projects window; [askProjectsOpen], before that window opens a project while its clone or creation runs,
-///   asks there about them and the push and fetch, and while it shows ([opening]) a clone that ends is only listed.
+///   asks there about them and the push and fetch, and while it shows ([opening]) a clone or creation that ends is only
+///   listed, as it is while the sheet of a quit or of the project window's close shows ([closesProject]).
 ///   With none of its operations running an ask lets the leave go at once. Else a second ask
 ///   while the sheet shows is refused and brings the sheet's [window] to the front; only a quit takes the Projects
 ///   window's close sheet over, since quitting closes that window too.
@@ -97,6 +98,11 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
 
   @override
   bool get opening => _answer != null && _kind == LeaveKind.open;
+
+  @override
+  bool get closesProject =>
+      // The Projects window's own close does not cover the project's push and fetch.
+      _answer != null && _coversSync && (_kind == LeaveKind.close || _kind == LeaveKind.quit);
 
   @override
   bool get working => _running(sync: false, work: true).isNotEmpty;

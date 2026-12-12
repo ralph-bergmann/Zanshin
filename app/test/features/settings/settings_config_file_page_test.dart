@@ -7,16 +7,19 @@ import 'package:flutter/rendering.dart' show RenderEditable, RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/projects/project_registry.dart';
+import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart' show immutableHeadsKey;
 import 'package:zanshin/src/features/settings/settings_config_file_page.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
-import 'package:zanshin/src/features/window/app_windows.dart' show settingsWindowKey;
+import 'package:zanshin/src/features/window/app_windows.dart' show LeaveKind, settingsWindowKey;
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show GeneralSettings;
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsScrollArea;
 
+import '../../helpers/fake_projects.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/settings_rig.dart';
 import '../../helpers/tab_walk.dart';
@@ -53,7 +56,12 @@ extension on SettingsRig {
   Future<void> settleSession() async {
     var done = false;
     unawaited(session.refreshed().whenComplete(() => done = true));
-    while (!done) {
+    await settleUntil(() => done);
+  }
+
+  /// Lets a session go on (its settings writes are real file IO) until [done].
+  Future<void> settleUntil(ValueGetter<bool> done) async {
+    while (!done()) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1)));
       await tester.pump();
     }
@@ -616,6 +624,42 @@ void main() {
       await rig.answer('Discard edits');
       expect(await asking, isTrue);
     });
+
+    for (final keeps in <bool>[true, false]) {
+      testWidgets('a project created while edits are open asks about them once, when it is through: '
+          '${keeps ? 'Cancel keeps them and lists it' : 'Discard edits opens it'}', (tester) async {
+        final rig = SettingsRig(tester);
+        await rig.openConfig();
+        final repos = FakeProjectRepos();
+        final registry = ProjectRegistry(rig.store);
+        final session = ProjectSession(
+          registry: registry,
+          repos: repos,
+          mayLeave: () => rig.windows.mayClose(kind: LeaveKind.switchProject),
+        );
+        addTearDown(session.dispose);
+        await tester.runAsync(() => session.open(settingsRigProject));
+        await rig.edit('a = 1\n');
+
+        repos.creationGate = Completer<void>();
+        ProjectOpenOutcome? outcome;
+        unawaited(session.initRepo('/r/new').then((ended) => outcome = ended));
+        final Finder question = find.text('Discard your edits to config.toml?');
+        await rig.settleUntil(() => repos.log.contains('init /r/new') || question.evaluate().isNotEmpty);
+        expect(question, findsNothing, reason: 'it starts without a question');
+
+        repos.creationGate!.complete();
+        await rig.settleUntil(() => question.evaluate().isNotEmpty || outcome != null);
+        expect(question, findsOneWidget);
+        await rig.answer(keeps ? 'Cancel' : 'Discard edits');
+        await rig.settleUntil(() => outcome != null);
+        expect(question, findsNothing);
+        expect(outcome, keeps ? isA<ProjectAdded>() : isA<ProjectOpened>());
+        expect(registry.entry('/r/new'), isNotNull);
+        expect(session.current?.path, keeps ? settingsRigProject : '/r/new');
+        expect(rig.state.editing, keeps);
+      });
+    }
 
     testWidgets("the mark and Show follow the refused draft only; jj's message stays", (tester) async {
       final rig = SettingsRig(tester);

@@ -7,9 +7,13 @@ import '../window/leave_operation.dart';
 /// Where the Projects window reports its running clone or creation, and asks before it closes or opens a project: the
 /// app's leave sheet, which also asks about that work when the app quits.
 abstract interface class ProjectsWork {
-  /// Whether the sheet of [askProjectsOpen] asks, waits or shows a failure: a clone that ends then is only listed, so
-  /// the project the user chose opens instead.
+  /// Whether the sheet of [askProjectsOpen] asks, waits or shows a failure: a clone or creation that ends then is only
+  /// listed, so the project the user chose opens instead.
   bool get opening;
+
+  /// Whether the sheet asks, waits or shows a failure for closing the open project, also by a quit: the project's other
+  /// questions were answered before it, so a clone or creation that ends then does not ask them again by switching away.
+  bool get closesProject;
 
   /// Whether a clone or creation of the Projects window runs, so [askProjectsOpen] would ask.
   bool get working;

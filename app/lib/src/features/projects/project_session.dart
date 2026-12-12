@@ -27,14 +27,16 @@ typedef _ProjectCreate = Future<ProjectCreation> Function(String path);
 ///   plain folder and a folder inside a repository are reported, never opened. A path the registry does not hold yet
 ///   is added when it opens — at the given group and index, else last at the top level (Claude's proposal).
 /// - **Create** — [convert], [initRepo], [clone] — runs the creation without detecting again (the caller detected)
-///   and switches to the new repository as an open does; the creation's warnings come with the outcome.
+///   and without a question. Once it is through, it asks [mayLeave] and switches to the new repository as an open does;
+///   the creation's warnings come with the outcome. Refused, the new project is only listed ([ProjectAdded]).
 /// - **Switch** (Claude's proposal): the new handle opens and is read first, then [current] and [repo] switch to it
 ///   and listeners hear it, then the old handle closes. A failed open or creation changes nothing about the current
 ///   project.
 /// - Opens, creations, closes and readings run one at a time, in call order; a clone's network part runs beside them.
-///   A switch or a close asks for the old handle's close and does not wait for it; before it waits its turn it signals
-///   [leaving], so the project's checks of the remotes stop. No reading goes to the worker while a fetch or push runs
-///   ([syncing]), so none holds a switch behind it.
+///   A switch or a close asks for the old handle's close and does not wait for it. It signals [leaving], so the
+///   project's checks of the remotes stop: an open and a close before they wait their turn, a creation or clone once it
+///   is through and about to switch. No reading goes to the worker while a fetch or push runs ([syncing]), so none
+///   holds a switch behind it.
 /// - **Reading** the open project on opening and after every jj operation in it ([ProjectRepo.changes]); operations
 ///   during a reading coalesce into one more. Every reading records the status and the bookmark label in the
 ///   project's registry entry — the one [current] returns — so the open project and a stored one are the same
@@ -58,8 +60,9 @@ class ProjectSession extends ChangeNotifier {
   final ProjectRepos _repos;
   final Clock _clock;
 
-  /// Asked before an open or a creation would switch away from an open project (the window close guards, Story
-  /// 10.22): false cancels it with [ProjectSwitchCancelled]. Null asks nothing.
+  /// Asked before an open, or a creation or clone that is through, would switch away from an open project (the window
+  /// close guards): false cancels an open with [ProjectSwitchCancelled] and only lists a new project ([ProjectAdded]).
+  /// Null asks nothing.
   final CloseGuard? mayLeave;
 
   final _openReport = ValueNotifier<ProjectOpenReport?>(null);
@@ -89,6 +92,9 @@ class ProjectSession extends ChangeNotifier {
   /// Whether the last [refresh] reading failed (its state stayed).
   var _refreshFailed = false;
   var _queue = Future<void>.value();
+
+  /// The [closeProject] calls that wait their turn.
+  var _closesWaiting = 0;
   var _disposed = false;
 
   /// The registry entry of the open project, or null when none is open.
@@ -124,10 +130,11 @@ class ProjectSession extends ChangeNotifier {
   /// Fires when saving the repaired file opened its project, so Projects can close as after any open.
   Listenable get repaired => _repaired;
 
-  /// Fires when a call that may switch away from the open project or close it — an open of another path, a creation,
-  /// a clone's switch, [closeProject] — is asked for, before it waits its turn: the project's read-only checks of the
+  /// Fires when the open project may be left: when an open of another path or [closeProject] is asked for, before it
+  /// waits its turn, and when a creation or clone is through and about to switch. The project's read-only checks of the
   /// remotes stop here; a fetch or push runs on, and [mayLeave] asks about it. It fires even when the call then leaves
-  /// nothing ([mayLeave] refuses, the path is no workspace). It does not fire without an open project.
+  /// nothing ([mayLeave] refuses, the path is no workspace). It does not fire without an open project, nor for a
+  /// creation or clone that fails or is only listed without asking.
   Listenable get leaving => _leaving;
 
   /// The pending [openReport], cleared: it is reported once.
@@ -215,18 +222,15 @@ class ProjectSession extends ChangeNotifier {
       _serial(() => _add(path, group: group, index: index));
 
   /// Converts the Git repository at [path] to a colocated jj workspace (the CLI's `jj git init --colocate <path>`),
-  /// registers it at [index] in [group] and opens it.
-  Future<ProjectOpenOutcome> convert(String path, {String? group, int? index}) {
-    _leave();
-    return _serial(() => _create('converting', path, _repos.convert, group: group, index: index));
-  }
+  /// registers it at [index] in [group] and opens it. When [opens] answers false once it is converted, or the user then
+  /// refuses to leave the open project, it is only listed ([ProjectAdded]).
+  Future<ProjectOpenOutcome> convert(String path, {String? group, int? index, ValueGetter<bool>? opens}) =>
+      _serial(() => _create('converting', path, _repos.convert, group: group, index: index, opens: opens));
 
   /// Creates a jj repository in the folder [path] (the CLI's `jj git init --no-colocate <path>`), registers it at
-  /// [index] in [group] and opens it.
-  Future<ProjectOpenOutcome> initRepo(String path, {String? group, int? index}) {
-    _leave();
-    return _serial(() => _create('creating', path, _repos.init, group: group, index: index));
-  }
+  /// [index] in [group] and opens it, or only lists it as [convert] does.
+  Future<ProjectOpenOutcome> initRepo(String path, {String? group, int? index, ValueGetter<bool>? opens}) =>
+      _serial(() => _create('creating', path, _repos.init, group: group, index: index, opens: opens));
 
   /// Clones [url] into [destination] (the CLI's `jj git clone --no-colocate <url> <destination>`), registers the
   /// clone at [index] in [group] and opens it. The verb applies the CLI's destination rules (`clone.rs:186-196`,
@@ -234,7 +238,8 @@ class ProjectSession extends ChangeNotifier {
   /// and the session creates or removes no folder itself. [ticket] carries the clone's progress and its Cancel; a
   /// cancelled clone ends as [ProjectSwitchCancelled], with no failure. The clone itself runs outside the call order,
   /// so opens and closes go on while it runs; its switch takes its turn when it ends. When [opens] answers false then
-  /// (another project is about to open), the clone is only listed ([ProjectAdded]).
+  /// (another project is about to open), or the user refuses to leave the open project, the clone is only listed
+  /// ([ProjectAdded]).
   Future<ProjectOpenOutcome> clone({
     required String url,
     required String destination,
@@ -248,7 +253,11 @@ class ProjectSession extends ChangeNotifier {
   /// project is open.
   Future<void> closeProject() {
     _leave();
-    return _serial(_close);
+    _closesWaiting++;
+    return _serial(() {
+      _closesWaiting--;
+      return _close();
+    });
   }
 
   /// Reopens the project the registry says was open (the launch, item 2); nothing stored opens nothing. A stored
@@ -410,18 +419,16 @@ class ProjectSession extends ChangeNotifier {
     }
   }
 
-  /// Runs the creation [create] ([doing] names it in the log) on [path] and switches to the new repository.
+  /// Runs the creation [create] ([doing] names it in the log) on [path] and ends it ([_finish]).
   Future<ProjectOpenOutcome> _create(
     String doing,
     String path,
     _ProjectCreate create, {
     String? group,
     int? index,
+    ValueGetter<bool>? opens,
   }) async {
     final String target = projectKey(path);
-    if (!await _mayLeaveFor(null)) {
-      return const ProjectSwitchCancelled();
-    }
     _log.fine('$doing a project at $target');
     final ProjectCreation creation;
     try {
@@ -429,14 +436,7 @@ class ProjectSession extends ChangeNotifier {
     } on ZanshinFfiException catch (error, stack) {
       return _failed(doing, error, stack);
     }
-    return _switchTo(
-      creation.repo,
-      target,
-      group: group,
-      index: index,
-      warnings: creation.warnings,
-      trackable: creation.trackableRemoteBookmarks,
-    );
+    return _finish(creation, target, group: group, index: index, opens: opens);
   }
 
   Future<ProjectOpenOutcome> _clone(
@@ -447,9 +447,6 @@ class ProjectSession extends ChangeNotifier {
     CloneTicket? ticket,
     ValueGetter<bool>? opens,
   }) async {
-    if (!await _mayLeaveFor(null)) {
-      return const ProjectSwitchCancelled();
-    }
     final String spelled = projectKey(canonicalPath(destination));
     _log.fine('cloning $url into $spelled');
     final ProjectCreation creation;
@@ -466,27 +463,46 @@ class ProjectSession extends ChangeNotifier {
       }
       return _failed('cloning', error, stack);
     }
-    _leave();
-    return _serial(() async {
+    return _serial(() {
       // The folder exists now: the registry's key when another spelling of it is listed (a missing entry, say), else
       // its canonical form.
       final String target = projectKey(canonicalPath(spelled));
-      // The clone ran outside the queue: the open project (one opened meanwhile, or edited meanwhile) is asked about
-      // again before it is left.
-      if (!(opens?.call() ?? true) || !await _mayLeaveFor(null)) {
-        await _registry.add(target, group: group, index: index);
-        unawaited(_closeRepo(creation.repo));
-        return ProjectAdded(target);
-      }
-      return _switchTo(
-        creation.repo,
-        target,
-        group: group,
-        index: index,
-        warnings: creation.warnings,
-        trackable: creation.trackableRemoteBookmarks,
-      );
+      return _finish(creation, target, group: group, index: index, opens: opens);
     });
+  }
+
+  /// The end a creation and a clone share, in their turn of the call order: switches to the new repository at [path],
+  /// or only lists it when the user refuses to leave the open project, or when, before that question or after it, [opens]
+  /// answers false or a [closeProject] waits its turn (the user already answered for the open project then).
+  Future<ProjectOpenOutcome> _finish(
+    ProjectCreation creation,
+    String path, {
+    String? group,
+    int? index,
+    ValueGetter<bool>? opens,
+  }) async {
+    bool mayOpen() => _closesWaiting == 0 && (opens?.call() ?? true);
+    bool switches = mayOpen();
+    if (switches) {
+      _leave();
+      // The question can wait for long, for a push say: what holds the switch back may have come meanwhile.
+      switches = await _mayLeaveFor(null) && mayOpen();
+    }
+    if (!switches) {
+      await _registry.add(path, group: group, index: index);
+      // An entry that was listed before tells about the folder as it was: missing, say, which would keep it closed.
+      await _registry.recordState(path, null, null);
+      unawaited(_closeRepo(creation.repo));
+      return ProjectAdded(path);
+    }
+    return _switchTo(
+      creation.repo,
+      path,
+      group: group,
+      index: index,
+      warnings: creation.warnings,
+      trackable: creation.trackableRemoteBookmarks,
+    );
   }
 
   /// The switch both an open and a creation end in (11.5's order): [repo] is read, the reading recorded with [path]
@@ -686,7 +702,8 @@ class ProjectOpenReport {
 /// the Projects window's notice ([ProjectSession.failedOpen]).
 typedef ProjectFailedOpen = ({String path, ProjectOpenOutcome outcome});
 
-/// The jj workspace is in the registry at [path] without being opened ([ProjectSession.add]).
+/// The jj workspace is in the registry at [path] without being opened: by [ProjectSession.add], or a creation or clone
+/// that did not switch to it.
 final class ProjectAdded extends ProjectOpenOutcome {
   /// The workspace is registered at [path].
   const ProjectAdded(this.path);
@@ -759,8 +776,8 @@ final class ProjectRefused extends ProjectOpenOutcome {
   final String message;
 }
 
-/// Leaving the open project was refused ([ProjectSession.mayLeave] answered false — "Discard changes?" was
-/// cancelled, Story 10.22); the current project stays.
+/// An open whose leaving of the open project was refused ([ProjectSession.mayLeave] answered false — "Discard changes?"
+/// was cancelled), or a clone the user cancelled; the current project stays.
 final class ProjectSwitchCancelled extends ProjectOpenOutcome {
   /// The switch was cancelled.
   const ProjectSwitchCancelled();

@@ -708,6 +708,46 @@ void main() {
     expect((second(), rig.sheet.opening), (true, false));
   });
 
+  _rigTest('closesProject while the sheet asks, waits or shows a failure for a quit, not for the Projects window', (
+    tester,
+    rig,
+  ) async {
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> close = _answer(rig.sheet.askProjectsClose());
+    expect((rig.sheet.shown, rig.sheet.closesProject), (true, false));
+
+    final ValueGetter<bool?> quit = _answer(rig.windows.mayClose(kind: LeaveKind.quit));
+    await tester.pump();
+    expect((close(), rig.sheet.phase, rig.sheet.closesProject), (false, LeavePhase.asking, true));
+    rig.sheet.wait();
+    expect((rig.sheet.phase, rig.sheet.closesProject), (LeavePhase.waiting, true));
+    rig.sheet.endWork(clone, failure: (reason: 'no route', recorded: false));
+    expect((rig.sheet.phase, rig.sheet.closesProject), (LeavePhase.failed, true));
+    rig.sheet.cancel();
+    await tester.pump();
+    expect((quit(), rig.sheet.shown, rig.sheet.closesProject), (false, true, false), reason: 'only its exit plays');
+  });
+
+  _rigTest('closesProject while the sheet asks about the push for closing the project, not for a switch', (
+    tester,
+    rig,
+  ) async {
+    await rig.holdPushNow(tester, _pushed);
+    for (final (LeaveKind kind, bool closes) in <(LeaveKind, bool)>[
+      (LeaveKind.close, true),
+      (LeaveKind.switchProject, false),
+    ]) {
+      unawaited(rig.sheet.ask(kind));
+      expect((rig.sheet.shown, rig.sheet.closesProject), (true, closes), reason: '$kind');
+      rig.sheet
+        ..cancel()
+        ..closed();
+    }
+    rig.sync.pushGate!.complete();
+    await tester.pump();
+  });
+
   _rigTest('opening from a Projects window that came back shows its later quit sheet there again', (
     tester,
     rig,

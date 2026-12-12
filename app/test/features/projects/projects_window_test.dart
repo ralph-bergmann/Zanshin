@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart' show AsyncCallback;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -4033,6 +4034,239 @@ void main() {
     });
   });
 
+  group('with a project open', () {
+    /// The rig with `api-server` open, its path, and the leavings its windows' guards were asked about since. Without
+    /// [mainHost] the project window's leave sheet does not show in this view.
+    Future<(_Rig, String, List<LeaveKind>)> opened(WidgetTester tester, {bool mainHost = true}) async {
+      final rig = _Rig(tester);
+      final asked = <LeaveKind>[];
+      rig.windows.addLeaveGuard((kind) async {
+        asked.add(kind);
+        return true;
+      });
+      rig.mayLeave = () => rig.windows.mayClose(kind: LeaveKind.switchProject);
+      await rig.pump(openUnderHome: 'code/work/api-server', mainHost: mainHost);
+      return (rig, '${rig.home}/code/work/api-server', asked);
+    }
+
+    for (final _Work work in _Work.values) {
+      testWidgets('a ${work.name} starts at once while a push runs and asks about the push when it is through: Cancel '
+          'lists the new project', (tester) async {
+        final (_Rig rig, String open, _) = await opened(tester);
+        final FakeRemoteSync remotes = await rig.holdPush();
+
+        await rig.start(work);
+        await rig.sheetIn();
+        expect(rig.id('leave-sheet'), findsNothing, reason: 'it runs without a question');
+
+        rig.through(work);
+        await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty);
+        expect(rig.leave.window, mainWindowKey);
+        await rig.choose('Cancel');
+        await rig.settle(() => rig.repos.repoAt(rig.made(work)).closed);
+        await rig.sheetOut();
+        expect(rig.sheets(), isEmpty, reason: 'its offer closes');
+        expect(rig.row(work.folder), findsOneWidget, reason: 'the list shows it');
+        expect(rig.session.current?.path, open);
+        expect(<Object>[...rig.opened, ...rig.windows.closed], isEmpty, reason: 'the Projects window stays');
+        remotes.pushGate!.complete();
+        await rig.settle(() => find.byType(ZsSpinner).evaluate().isEmpty);
+      });
+
+      testWidgets('a ${work.name} that is through after Wait and Switch opens', (tester) async {
+        final (_Rig rig, _, List<LeaveKind> asked) = await opened(tester);
+        final FakeRemoteSync remotes = await rig.holdPush();
+        await rig.start(work);
+        expect(asked, isEmpty);
+
+        rig.through(work);
+        await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty);
+        await rig.choose('Wait and Switch');
+        remotes.pushGate!.complete();
+        await rig.settle(() => rig.session.current?.path == rig.made(work));
+        await rig.sheetOut();
+        await rig.settle(() => rig.opened.isNotEmpty);
+        expect(rig.opened, hasLength(1));
+        expect(asked, <LeaveKind>[LeaveKind.switchProject]);
+      });
+
+      testWidgets('a ${work.name} that fails shows its note and asks nothing', (tester) async {
+        final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+        rig.repos.creationFailures[rig.made(work)] = const ZanshinFfiException('jj.io_error', 'Permission denied');
+        final FakeRemoteSync remotes = await rig.holdPush();
+
+        await rig.start(work);
+        rig.through(work);
+        await rig.sheetOut();
+        await rig.settle(() => find.text('Permission denied').evaluate().isNotEmpty);
+        await rig.sheetIn();
+        expect(rig.sheets(), isEmpty);
+        expect(asked, isEmpty);
+        expect(rig.session.current?.path, open);
+        expect(rig.registry.entry(rig.made(work)), isNull);
+        remotes.pushGate!.complete();
+        await rig.settle(() => find.byType(ZsSpinner).evaluate().isEmpty);
+      });
+
+      testWidgets('a ${work.name} that is through while a quit waits for it is only listed; the quit asked once and '
+          'goes on', (tester) async {
+        final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+        await rig.start(work);
+
+        final ValueGetter<AppExitResponse?> answer = rig.quit();
+        await rig.choose('Wait and Quit');
+        expect(asked, <LeaveKind>[LeaveKind.quit]);
+        rig.through(work);
+        await rig.settle(() => rig.repos.opened.any((repo) => repo.path == rig.made(work)));
+        // The listing's handle closes at its end; a switch would ask or open instead.
+        await rig.settle(() => rig.repos.repoAt(rig.made(work)).closed || asked.length > 1);
+        expect(asked, <LeaveKind>[LeaveKind.quit]);
+        await rig.sheetOut();
+        await rig.settle(() => answer() != null);
+        expect(answer(), AppExitResponse.exit);
+        expect(rig.session.current?.path, open);
+        expect(rig.registry.entry(rig.made(work)), isNotNull);
+        expect(rig.opened, isEmpty);
+      });
+
+      testWidgets('a ${work.name} that is through while closing the project waits for a push is only listed; the close '
+          'asked once and goes on', (tester) async {
+        final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+        final FakeRemoteSync remotes = await rig.holdPush();
+        await rig.start(work);
+
+        bool? answer;
+        unawaited(rig.windows.mayClose().then((closes) => answer = closes));
+        await rig.choose('Wait and Close');
+        expect(asked, <LeaveKind>[LeaveKind.close]);
+        rig.through(work);
+        await rig.settle(() => rig.repos.opened.any((repo) => repo.path == rig.made(work)));
+        await rig.settle(() => rig.repos.repoAt(rig.made(work)).closed);
+        expect(asked, <LeaveKind>[LeaveKind.close]);
+        expect(rig.session.current?.path, open);
+        expect(rig.registry.entry(rig.made(work)), isNotNull);
+
+        remotes.pushGate!.complete();
+        await rig.settle(() => answer != null);
+        expect(answer, isTrue);
+        await rig.sheetOut();
+      });
+
+      testWidgets('a ${work.name} leaves a running check of the remotes alone until it is through', (tester) async {
+        final (_Rig rig, _, _) = await opened(tester);
+        late final FakeRemoteSync remotes;
+        // Adding a folder stops the checks itself, as any open does, so this one starts once the offer shows.
+        await rig.start(work, first: () async => remotes = await rig.holdCheck());
+        final Matcher stopped = contains('cancel changes origin');
+        await rig.sheetIn();
+        expect(remotes.log, isNot(stopped));
+
+        rig.through(work);
+        await rig.settle(() => rig.session.current?.path == rig.made(work));
+        expect(remotes.log, stopped);
+        await rig.sheetOut();
+        await rig.settle(() => rig.opened.isNotEmpty);
+      });
+    }
+
+    testWidgets('a clone is only listed when a folder gets its offer while the clone waits to switch; the offer and '
+        'the window stay', (tester) async {
+      final (_Rig rig, String open, _) = await opened(tester, mainHost: false);
+      final FakeRemoteSync remotes = await rig.holdPush();
+      await rig.startClone();
+      rig.through(_Work.clone);
+      await rig.settle(() => rig.leave.shown);
+      expect((rig.leave.kind, rig.leave.window), (LeaveKind.switchProject, mainWindowKey));
+      rig.leave.wait();
+
+      final other = '${rig.home}/other';
+      rig.repos.detections[other] = const RepoDetectResult(kind: RepoKind.neither);
+      await rig.add(other);
+      expect(rig.sheets(), <String>['projects-offer']);
+      remotes.pushGate!.complete();
+      await rig.settle(() => !rig.leave.working);
+      await rig.sheetOut();
+
+      expect(rig.session.current?.path, open);
+      expect(rig.registry.entry(rig.made(_Work.clone)), isNotNull);
+      expect(rig.sheets(), <String>['projects-offer']);
+      expect(<Object>[...rig.opened, ...rig.windows.closed], isEmpty);
+    });
+
+    for (final work in const <_Work>[_Work.creation, _Work.conversion]) {
+      testWidgets("a retried ${work.name} that is through behind another folder's offer is only listed; the offer and "
+          'the window stay, and the offer can be confirmed', (tester) async {
+        final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+        // A reading of the open project holds the retried creation's turn, so the folder is checked before it.
+        await rig.startCreationWithoutOffer(work: work, behindReading: true);
+        final FakeRemoteSync remotes = await rig.holdCheck();
+        final other = '${rig.home}/other';
+        rig.repos.detections[other] = const RepoDetectResult(kind: RepoKind.neither);
+        await rig.add(other);
+        expect(rig.sheets(), <String>['projects-offer']);
+        expect(find.text('Permission denied'), findsOneWidget, reason: 'the first try');
+
+        rig.repos.readGate!.complete();
+        rig.through(work);
+        await rig.settle(() => !rig.leave.working);
+        expect(find.text('Permission denied'), findsNothing, reason: 'the Retry made it');
+        expect(rig.registry.entry(rig.made(work)), isNotNull);
+        expect(rig.sheets(), <String>['projects-offer']);
+        expect(rig.session.current?.path, open);
+        expect(<Object>[...rig.opened, ...asked, ...rig.windows.closed], isEmpty);
+        expect(remotes.log, isNot(contains('cancel changes origin')), reason: 'nothing was left');
+
+        await rig.pressOffer('Create');
+        await rig.settle(() => rig.session.current?.path == other);
+        await rig.sheetOut();
+        expect(rig.opened, hasLength(1));
+        expect(asked, <LeaveKind>[LeaveKind.switchProject]);
+      });
+
+      testWidgets('a retried ${work.name} that is through while another folder is being checked is only listed; then '
+          "the folder's offer shows", (tester) async {
+        final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+        await rig.startCreationWithoutOffer(work: work);
+        final other = '${rig.home}/other';
+        rig.repos.detections[other] = const RepoDetectResult(kind: RepoKind.neither);
+        final Completer<void> check = rig.repos.detectGate = Completer<void>();
+        await rig.add(other);
+        expect(rig.sheets(), isEmpty);
+
+        rig.through(work);
+        await rig.settle(() => !rig.leave.working);
+        expect(rig.registry.entry(rig.made(work)), isNotNull);
+        check.complete();
+        await rig.sheetIn();
+        expect(rig.sheets(), <String>['projects-offer']);
+        expect(rig.session.current?.path, open);
+        expect(<Object>[...rig.opened, ...asked], isEmpty);
+      });
+
+      for (final waits in <bool>[false, true]) {
+        testWidgets('a retried ${work.name} that is through while the open sheet ${waits ? 'waits' : 'asks'} is only '
+            'listed; the chosen project opens', (tester) async {
+          final (_Rig rig, _, List<LeaveKind> asked) = await opened(tester);
+          await rig.startCreationWithoutOffer(work: work);
+          await rig.doubleClick('top');
+          await rig.sheetIn();
+          expect(find.text('Open while the project is created?'), findsOneWidget);
+          if (waits) {
+            await rig.choose('Wait and Open');
+          }
+
+          rig.through(work);
+          await rig.settle(() => rig.opened.isNotEmpty);
+          expect(rig.session.current?.path, rig.top);
+          expect(rig.registry.entry(rig.made(work)), isNotNull);
+          expect(rig.opened, hasLength(1));
+          expect(asked, <LeaveKind>[LeaveKind.switchProject], reason: 'asked for top alone');
+          await rig.sheetOut();
+        });
+      }
+    }
+  });
+
   testWidgets('a minute later an idle window shows the new "last opened" times', (tester) async {
     final rig = _Rig(tester);
     await rig.pump();
@@ -4213,6 +4447,17 @@ ZanshinFfiException _brokenFile(String file, {ConfigScope? scope = ConfigScope.r
       hints: hints ?? <String>['Check the config file: $file'],
       configFault: ConfigFault(path: file, scope: scope),
     );
+
+/// What makes a new project from the Projects window, in [folder] under the home folder.
+enum _Work {
+  clone('repo'),
+  creation('plain'),
+  conversion('plain');
+
+  const _Work(this.folder);
+
+  final String folder;
+}
 
 /// The window content over a fresh settings store, a session on fake repositories and a fake environment.
 class _Rig {
@@ -4438,25 +4683,48 @@ class _Rig {
 
   /// Adds `~/plain`, detected as [kind], by the offer's [button] (Create or Convert); the creation runs until its
   /// gate opens.
-  Future<void> startCreation(RepoKind kind, String button) async {
+  Future<void> startCreation(RepoKind kind, String button, {AsyncCallback? first}) async {
     final path = '$home/plain';
     repos
       ..detections[path] = RepoDetectResult(kind: kind)
       ..creationGate = Completer<void>();
     env.pickerAnswers.add(path);
     await tester.tap(id('projects-add-directory'));
-    await tester.pump();
+    // With a project open its open in real time is still the turn before.
+    await settle(() => find.byType(ZsConfirmDialog).evaluate().isNotEmpty);
     await sheetIn();
+    await first?.call();
     await tester.tap(find.descendant(of: id('projects-offer'), matching: find.text(button)));
     await settle(() => repos.log.contains('${kind == RepoKind.git ? 'convert' : 'init'} $path'));
   }
 
-  /// Leaves the creation of `~/plain` running, until its gate opens, with no offer over the list: the Retry of a close
-  /// sheet runs a failed creation again without its offer.
-  Future<void> startCreationWithoutOffer() async {
+  /// Starts [work] by the window's controls; it runs until [through]. [first] runs right before: for a creation that is
+  /// once its offer shows.
+  Future<void> start(_Work work, {AsyncCallback? first}) async {
+    switch (work) {
+      case _Work.clone:
+        await first?.call();
+        await startClone();
+      case _Work.creation:
+        await startCreation(RepoKind.neither, 'Create', first: first);
+      case _Work.conversion:
+        await startCreation(RepoKind.git, 'Convert', first: first);
+    }
+  }
+
+  /// Opens the gate that holds [work].
+  void through(_Work work) => (work == _Work.clone ? repos.cloneGate! : repos.creationGate!).complete();
+
+  /// The project [work] makes.
+  String made(_Work work) => '$home/${work.folder}';
+
+  /// Leaves the creation or conversion [work] of `~/plain` running, until its gate opens, with no offer over the list:
+  /// the Retry of a close sheet runs a failed creation again without its offer. [behindReading] it waits its turn until
+  /// the reading of the open project ends, which [FakeProjectRepos.readGate] holds.
+  Future<void> startCreationWithoutOffer({_Work work = _Work.creation, bool behindReading = false}) async {
     final plain = '$home/plain';
     repos.creationFailures[plain] = const ZanshinFfiException('jj.io_error', 'Permission denied');
-    await startCreation(RepoKind.neither, 'Create');
+    await start(work);
     redButton();
     await choose('Wait and Close');
     repos.creationGate!.complete();
@@ -4466,6 +4734,10 @@ class _Rig {
     repos
       ..creationFailures.remove(plain)
       ..creationGate = Completer<void>();
+    if (behindReading) {
+      repos.readGate = Completer<void>();
+      session.refresh();
+    }
     await choose('Retry');
     await choose('Cancel');
     expect(sheets(), isEmpty);
@@ -4532,13 +4804,18 @@ class _Rig {
       button.label,
   ];
 
-  /// Starts a push to origin in the open project's sync, held until its gate opens, and attaches that sync to the
-  /// leave sheet as the project's window does.
-  Future<FakeRemoteSync> holdPush() async {
+  /// The open project's sync over a fake port, attached to the leave sheet as the project's window does.
+  Future<(SyncModel, FakeRemoteSync)> attachSync(RemotePollSetting poll) async {
     final remotes = FakeRemoteSync();
     final graph = GraphViewModel();
     final toasts = ShellToasts();
-    final sync = SyncModel(sync: remotes, graph: graph, toasts: toasts, pollSetting: () => RemotePollSetting.off);
+    final sync = SyncModel(
+      sync: remotes,
+      graph: graph,
+      toasts: toasts,
+      pollSetting: () => poll,
+      leaving: session.leaving,
+    );
     final VoidCallback detach = leave.attach(sync);
     addTearDown(() {
       detach();
@@ -4547,6 +4824,22 @@ class _Rig {
       graph.dispose();
     });
     await tester.pump();
+    return (sync, remotes);
+  }
+
+  /// Starts a check of origin in the open project's sync, which runs until it is cancelled.
+  Future<FakeRemoteSync> holdCheck() async {
+    final (SyncModel sync, FakeRemoteSync remotes) = await attachSync(RemotePollSetting.fiveMinutes);
+    remotes.changesGate = Completer<void>();
+    unawaited(sync.poll());
+    await tester.pump();
+    expect(remotes.log, contains('changes origin'));
+    return remotes;
+  }
+
+  /// Starts a push to origin in the open project's sync, held until its gate opens.
+  Future<FakeRemoteSync> holdPush() async {
+    final (SyncModel sync, FakeRemoteSync remotes) = await attachSync(RemotePollSetting.off);
     remotes.pushGate = Completer<void>();
     unawaited(
       sync.pushNow(const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['main'])),

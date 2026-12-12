@@ -460,44 +460,77 @@ void main() {
       },
     );
 
-    test('Story 10.22: a guard that refuses keeps the project on a switch (ProjectSwitchCancelled)', () async {
+    test(
+      'a guard that refuses keeps the project on a switch: an open is cancelled, a project made is listed',
+      () async {
+        final _Rig rig = await launched(mayLeave: true);
+        var refuse = true;
+        var asked = 0;
+        rig.windows.addCloseGuard(() async {
+          asked++;
+          return !refuse;
+        });
+
+        rig.repos.detections['/r/plain'] = const RepoDetectResult(kind: RepoKind.neither);
+        expect(await rig.session.open('/r/plain'), isA<ProjectNotARepo>());
+        expect(asked, 0, reason: 'a path that is no workspace asks nothing');
+
+        final Matcher cancelled = isA<ProjectSwitchCancelled>();
+        final Matcher opened = isA<ProjectOpened>();
+        final ProjectSession session = rig.session;
+        final Future<ProjectOpenOutcome> jjWhileRefused = session.open('/r/jj');
+        expect(await jjWhileRefused, cancelled);
+        expect(asked, 1);
+        final String? openAfterOneRefusal = session.current?.path;
+        expect(openAfterOneRefusal, '/r/zanshin');
+        final Matcher listed = isA<ProjectAdded>();
+        expect(await session.initRepo('/r/new'), listed);
+        expect(await session.convert('/r/git'), listed);
+        final ProjectOpenOutcome cloned = await session.clone(
+          url: 'https://example.org/r.git',
+          destination: '${rig.dir.path}/clone',
+        );
+        expect(cloned, listed, reason: 'what was made stays, only the switch is refused');
+        expect(asked, 4, reason: 'once each');
+        expect(
+          <String>[for (final ProjectEntry entry in rig.store.value.projects.projects) entry.name],
+          <String>['zanshin', 'new', 'git', 'clone'],
+        );
+        final String? openAfterAllRefusals = session.current?.path;
+        expect(openAfterAllRefusals, '/r/zanshin');
+        expect(await session.open('/r/zanshin'), opened, reason: 'the open project asks nothing');
+
+        refuse = false;
+        final Future<ProjectOpenOutcome> jjWhileAllowed = session.open('/r/jj');
+        expect(await jjWhileAllowed, opened);
+        final String? openAfterAllowed = session.current?.path;
+        expect(openAfterAllowed, '/r/jj');
+      },
+    );
+
+    test('its red button during a creation asks once: the project closes, the new one is only listed', () async {
       final _Rig rig = await launched(mayLeave: true);
-      var refuse = true;
       var asked = 0;
       rig.windows.addCloseGuard(() async {
         asked++;
-        return !refuse;
+        return true;
       });
+      final Completer<void> creation = rig.repos.creationGate = Completer<void>();
+      final Future<ProjectOpenOutcome> made = rig.session.initRepo('/r/new');
+      await rig.until(() => rig.repos.log.contains('init /r/new'));
+      expect(asked, 0);
 
-      rig.repos.detections['/r/plain'] = const RepoDetectResult(kind: RepoKind.neither);
-      expect(await rig.session.open('/r/plain'), isA<ProjectNotARepo>());
-      expect(asked, 0, reason: 'a path that is no workspace asks nothing');
+      rig.close(mainWindowKey);
+      await rig.until(() => asked == 1);
+      // The close waits behind the creation from here on.
+      await pumpEventQueue();
+      creation.complete();
 
-      final Matcher cancelled = isA<ProjectSwitchCancelled>();
-      final Matcher opened = isA<ProjectOpened>();
-      final ProjectSession session = rig.session;
-      final Future<ProjectOpenOutcome> jjWhileRefused = session.open('/r/jj');
-      expect(await jjWhileRefused, cancelled);
+      expect(await made, isA<ProjectAdded>());
+      await rig.until(() => rig.open.length == 1 && rig.open.single == projectsWindowKey);
       expect(asked, 1);
-      final String? openAfterOneRefusal = session.current?.path;
-      expect(openAfterOneRefusal, '/r/zanshin');
-      expect(await session.initRepo('/r/new'), cancelled);
-      expect(await session.convert('/r/git'), cancelled);
-      final clone = '${rig.dir.path}/clone';
-      expect(
-        await session.clone(url: 'https://example.org/r.git', destination: clone),
-        cancelled,
-      );
-      expect(Directory(clone).existsSync(), isFalse, reason: 'refused before the destination is made');
-      final String? openAfterAllRefusals = session.current?.path;
-      expect(openAfterAllRefusals, '/r/zanshin');
-      expect(await session.open('/r/zanshin'), opened, reason: 'the open project asks nothing');
-
-      refuse = false;
-      final Future<ProjectOpenOutcome> jjWhileAllowed = session.open('/r/jj');
-      expect(await jjWhileAllowed, opened);
-      final String? openAfterAllowed = session.current?.path;
-      expect(openAfterAllowed, '/r/jj');
+      expect(rig.session.current, isNull);
+      expect(rig.store.value.projects.projects.last.path, '/r/new');
     });
 
     test('a close guard that refuses keeps the project and the window', () async {

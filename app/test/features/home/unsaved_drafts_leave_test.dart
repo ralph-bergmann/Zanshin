@@ -11,6 +11,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show AsyncValueGetter;
 import 'package:flutter/services.dart';
 import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
@@ -25,7 +26,7 @@ import 'package:zanshin/src/features/projects/projects_work.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/sheet_windows.dart';
-import 'package:zanshin_core/zanshin_core.dart' show RepoHandle, ShowEntry;
+import 'package:zanshin_core/zanshin_core.dart' show RepoDetectResult, RepoHandle, ShowEntry;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/app_fonts.dart';
@@ -330,6 +331,74 @@ void main() {
     await project.close();
   });
 
+  for (final _Work work in _Work.values) {
+    for (final typedFirst in <bool>[true, false]) {
+      testWidgets(
+        'a description typed ${typedFirst ? 'before' : 'while'} a ${work.name} runs is asked about once, at the '
+        'switch: Cancel keeps it and lists the new project, Discard switches',
+        (tester) async {
+          final _Project project = await _Project.open(tester);
+
+          /// Runs the work with the description typed, answers its one question with [answer].
+          Future<(String, ProjectOpenOutcome)> run(String answer) async {
+            final _HeldRepos repos = project.repos..hold = Completer<void>();
+            final (String path, AsyncValueGetter<ProjectOpenOutcome> start) = (await tester.runAsync(
+              () => work.prepare(project.session),
+            ))!;
+            // After a Cancel the text is still there.
+            if (typedFirst && !project.edited) {
+              await project.describe(project.first, 'typed, not saved');
+            }
+            ProjectOpenOutcome? outcome;
+            unawaited(start().then((ended) => outcome = ended));
+            await _settle(tester, () => repos.holding || find.text(_one).evaluate().isNotEmpty);
+            expect(find.text(_one), findsNothing, reason: 'it starts without a question');
+            if (!project.edited) {
+              await project.describe(project.first, 'typed, not saved');
+            }
+            await project.sheetIn();
+            expect(find.text(_one), findsNothing, reason: 'it still runs');
+
+            repos.hold!.complete();
+            await _settle(tester, () => find.text(_one).evaluate().isNotEmpty || outcome != null);
+            expect((find.text(_one).evaluate().length, outcome), (1, null), reason: 'the question at the switch');
+            expect(project.session.current?.path, project.path, reason: 'nothing is switched before the answer');
+            await project.press(answer);
+            await _settle(tester, () => find.text(_one).evaluate().isNotEmpty || outcome != null);
+            expect(find.text(_one), findsNothing, reason: 'asked once');
+            return (path, outcome!);
+          }
+
+          final (String listed, ProjectOpenOutcome cancelled) = await run('Cancel');
+          expect(cancelled, isA<ProjectAdded>().having((o) => o.path, 'path', listed));
+          expect(project.session.registry.entry(listed), isNotNull, reason: 'the new project is in the list');
+          expect(Directory('$listed/.jj').existsSync(), isTrue, reason: 'nothing is undone');
+          expect(project.session.current?.path, project.path);
+          expect((project.summary, project.edited), ('typed, not saved', true));
+
+          final (String opened, ProjectOpenOutcome discarded) = await run('Discard description');
+          expect(discarded, isA<ProjectOpened>());
+          expect(project.session.current?.path, opened);
+          await project.close();
+        },
+      );
+    }
+  }
+
+  testWidgets('a creation that fails asks nothing about a typed description and keeps it', (tester) async {
+    final _Project project = await _Project.open(tester);
+    await project.describe(project.first, 'typed, not saved');
+
+    ProjectOpenOutcome? outcome;
+    // The folder of the open project holds a repository already.
+    unawaited(project.session.initRepo(project.path).then((ended) => outcome = ended));
+    await _settle(tester, () => find.text(_one).evaluate().isNotEmpty || outcome != null);
+    expect(find.text(_one), findsNothing);
+    expect(outcome, isA<ProjectOpenFailed>());
+    expect((project.summary, project.edited), ('typed, not saved', true));
+    await project.close();
+  });
+
   testWidgets('the question shows in a dialog window of its own where the window root provides one, whose close '
       'request is Cancel', (tester) async {
     final _Project project = await _Project.open(tester, sheetWindows: true);
@@ -502,13 +571,89 @@ void main() {
   });
 }
 
-/// The path of a new, empty repository.
-Future<String> _newRepository() async {
+/// The path of a new, empty folder.
+String _newFolder() {
   final Directory dir = Directory.systemTemp.createTempSync('zanshin_unsaved_drafts_');
   addTearDown(() => dir.deleteSync(recursive: true));
-  final String path = dir.resolveSymbolicLinksSync();
+  return dir.resolveSymbolicLinksSync();
+}
+
+/// The path of a new, empty repository.
+Future<String> _newRepository() async {
+  final String path = _newFolder();
   await (await testWorker.initRepo(path, backend: 0)).close();
   return path;
+}
+
+/// The path of a new Git repository with one commit.
+Future<String> _newGitRepository() async {
+  final String path = _newFolder();
+  File('$path/README.md').writeAsStringSync('hello\n');
+  for (final args in const <List<String>>[
+    <String>['init', '-b', 'main'],
+    <String>['add', '.'],
+    <String>['-c', 'user.name=Test', '-c', 'user.email=test@test.invalid', 'commit', '-m', 'init', '--no-gpg-sign'],
+  ]) {
+    final ProcessResult result = await Process.run('git', <String>['-C', path, ...args]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+  }
+  return path;
+}
+
+/// What makes a new project beside the open one.
+enum _Work {
+  creation,
+  conversion,
+  clone;
+
+  /// The new project's path, and what starts the work in [session].
+  Future<(String, AsyncValueGetter<ProjectOpenOutcome>)> prepare(ProjectSession session) async {
+    switch (this) {
+      case creation:
+        final String path = _newFolder();
+        return (path, () => session.initRepo(path));
+      case conversion:
+        final String path = await _newGitRepository();
+        return (path, () => session.convert(path));
+      case clone:
+        final String url = await _newGitRepository();
+        final path = '${_newFolder()}/cloned';
+        return (path, () => session.clone(url: url, destination: path));
+    }
+  }
+}
+
+/// The worker's repositories; a creation or clone waits for [hold] before it goes to the worker.
+class _HeldRepos implements ProjectRepos {
+  final _repos = WorkerProjectRepos(testWorker);
+
+  Completer<void>? hold;
+
+  /// Whether a creation or clone waits for [hold].
+  var holding = false;
+
+  @override
+  Future<RepoDetectResult> detect(String path) => _repos.detect(path);
+
+  @override
+  Future<ProjectRepo> open(String path) => _repos.open(path);
+
+  @override
+  Future<ProjectCreation> convert(String path) => _held(() => _repos.convert(path));
+
+  @override
+  Future<ProjectCreation> init(String path) => _held(() => _repos.init(path));
+
+  @override
+  Future<ProjectCreation> clone({required String url, required String destination, CloneTicket? ticket}) =>
+      _held(() => _repos.clone(url: url, destination: destination, ticket: ticket));
+
+  Future<ProjectCreation> _held(AsyncValueGetter<ProjectCreation> call) async {
+    holding = true;
+    await hold?.future;
+    holding = false;
+    return call();
+  }
 }
 
 /// The text field of the control [identifier].
@@ -539,7 +684,8 @@ class _Project {
     this.tester,
     this._component,
     this._outside,
-    this._path, {
+    this.path, {
+    required this.repos,
     required this.remotes,
     required this.first,
     required this.second,
@@ -566,7 +712,7 @@ class _Project {
         entry.controller.destroy();
       }
     });
-    final repos = WorkerProjectRepos(testWorker);
+    final repos = _HeldRepos();
     final remotes = FakeRemoteSync();
     final TestComponent component = await testComponent(
       tester,
@@ -593,7 +739,7 @@ class _Project {
   static Future<_Project> _create(
     WidgetTester tester,
     TestComponent component,
-    WorkerProjectRepos repos,
+    _HeldRepos repos,
     FakeRemoteSync remotes,
   ) async {
     final String path = await _newRepository();
@@ -605,7 +751,7 @@ class _Project {
     await handle.describe(changeId: second, description: 'second');
     File('$path/a.txt').writeAsStringSync('one\n');
     await handle.status();
-    return _Project._(tester, component, outside, path, remotes: remotes, first: first, second: second);
+    return _Project._(tester, component, outside, path, repos: repos, remotes: remotes, first: first, second: second);
   }
 
   final WidgetTester tester;
@@ -613,7 +759,8 @@ class _Project {
 
   /// The repository through a second handle: another program.
   final ProjectRepo _outside;
-  final String _path;
+  final String path;
+  final _HeldRepos repos;
   final FakeRemoteSync remotes;
   final String first;
   final String second;
@@ -639,7 +786,7 @@ class _Project {
   /// Opens the project and mounts its window, both changes shown.
   Future<void> mount({required bool sheetWindows}) async {
     var opened = false;
-    unawaited(_component.session.open(_path).then((_) => opened = true));
+    unawaited(_component.session.open(path).then((_) => opened = true));
     await _settle(tester, () => opened);
     final Widget window = _component.graphHosts.create(
       builder: (context, slots) {

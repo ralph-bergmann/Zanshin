@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show AsyncCallback, ValueGetter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
@@ -15,6 +16,35 @@ import '../../helpers/fake_projects.dart';
 
 /// Long beyond any disk write: a call still out after it waits on something held.
 const _held = Duration(seconds: 5);
+
+/// Starts a creation or clone of `/r/new` in a session.
+typedef _Start = Future<ProjectOpenOutcome> Function(
+  ProjectSession session, {
+  String? group,
+  int? index,
+  ValueGetter<bool>? opens,
+});
+
+final _starts = <(String, _Start)>[
+  (
+    'a conversion',
+    (session, {group, index, opens}) => session.convert('/r/new', group: group, index: index, opens: opens),
+  ),
+  (
+    'an init',
+    (session, {group, index, opens}) => session.initRepo('/r/new', group: group, index: index, opens: opens),
+  ),
+  (
+    'a clone',
+    (session, {group, index, opens}) => session.clone(
+      url: 'https://example.invalid/x.git',
+      destination: '/r/new',
+      group: group,
+      index: index,
+      opens: opens,
+    ),
+  ),
+];
 
 void main() {
   late Directory dir;
@@ -403,8 +433,8 @@ void main() {
       expect(repos.repoAt('/r/b').closed, isTrue);
     });
 
-    test('leaving fires as a switch, a creation or a close is asked for, before its turn; not for the open project or '
-        'with none open', () async {
+    test('leaving fires as a switch or a close is asked for, before its turn, and when a creation or clone is through; '
+        'not for the open project or with none open', () async {
       var left = 0;
       session.leaving.addListener(() => left++);
       await register(<String>['/r/a', '/r/b']);
@@ -419,23 +449,32 @@ void main() {
       expect(left, 0, reason: 'the open project again leaves nothing');
       final Future<void> switched = session.open('/r/b');
       expect(left, 1);
-      final Future<void> converted = session.convert('/r/c');
-      expect(left, 2);
-      final Future<void> created = session.initRepo('/r/d');
-      expect(left, 3);
       final Future<void> closed = session.closeProject();
-      expect(left, 4);
+      expect(left, 2);
       repos.readGate!.complete();
-      await Future.wait(<Future<void>>[again, switched, converted, created, closed]);
+      await Future.wait(<Future<void>>[again, switched, closed]);
+
+      for (final create in <AsyncCallback>[() => session.convert('/r/c'), () => session.initRepo('/r/d')]) {
+        await session.open('/r/a');
+        left = 0;
+        repos.creationGate = Completer<void>();
+        final Future<void> created = create();
+        await pumpEventQueue();
+        expect(left, 0, reason: 'a running creation leaves nothing yet');
+        repos.creationGate!.complete();
+        await created;
+        expect(left, 1, reason: "a creation's switch");
+      }
 
       await session.open('/r/a');
+      left = 0;
       repos.cloneGate = Completer<void>();
       final Future<void> cloned = session.clone(url: 'https://example.invalid/x.git', destination: '/r/e');
       await pumpEventQueue();
-      expect(left, 4, reason: "a clone's network part runs beside the queue and leaves nothing yet");
+      expect(left, 0, reason: "a clone's network part runs beside the queue and leaves nothing yet");
       repos.cloneGate!.complete();
       await cloned;
-      expect(left, 5, reason: "a clone's switch");
+      expect(left, 1, reason: "a clone's switch");
 
       await session.open('/r/a');
       final ticket = CloneTicket();
@@ -448,7 +487,7 @@ void main() {
       await pumpEventQueue();
       await ticket.cancel();
       expect(await cancelled, isA<ProjectSwitchCancelled>());
-      expect(left, 6, reason: 'only the open of /r/a left; a cancelled clone switches nowhere');
+      expect(left, 2, reason: 'only the open of /r/a left; a cancelled clone switches nowhere');
     });
   });
 
@@ -916,30 +955,151 @@ void main() {
       },
     );
 
-    test('a clone asks again before it leaves the project that stayed open while it ran', () async {
-      await register(<String>['/r/a']);
-      final answers = <bool>[true, false];
-      final guarded = ProjectSession(
-        registry: registry,
-        repos: repos,
-        clock: () => now,
-        mayLeave: () async => answers.removeAt(0),
-      );
-      addTearDown(guarded.dispose);
-      await guarded.open('/r/a');
-      repos.cloneGate = Completer<void>();
-      final Future<ProjectOpenOutcome> cloned = guarded.clone(
-        url: 'https://example.com/repo.git',
-        destination: '${dir.path}/repo',
-      );
-      await pumpEventQueue();
-      expect(answers, <bool>[false], reason: 'asked once as the clone starts');
+    for (final (String name, _Start start) in _starts) {
+      /// A session with `/r/a` open whose questions get [answer], after [meanwhile] ran while they show; `asks` logs
+      /// each, and each leaving signal.
+      Future<(ProjectSession, List<String>)> opened({required bool answer, AsyncCallback? meanwhile}) async {
+        final asks = <String>[];
+        final guarded = ProjectSession(
+          registry: registry,
+          repos: repos,
+          clock: () => now,
+          mayLeave: () async {
+            asks.add('ask');
+            await meanwhile?.call();
+            return answer;
+          },
+        );
+        addTearDown(guarded.dispose);
+        await guarded.open('/r/a');
+        guarded.leaving.addListener(() => asks.add('leaving'));
+        repos.creationGate = repos.cloneGate = Completer<void>();
+        return (guarded, asks);
+      }
 
-      repos.cloneGate!.complete();
-      expect(await cloned, isA<ProjectAdded>(), reason: 'the project may have been edited while the clone ran');
-      expect(answers, isEmpty);
-      expect(guarded.current?.path, '/r/a');
-    });
+      for (final answer in <bool>[false, true]) {
+        test(
+          '$name asks once, when it is through; ${answer ? 'allowed, it opens' : 'refused, it is only listed'}',
+          () async {
+            final String group = await registry.addGroup('G');
+            await registry.add('/r/other', group: group);
+            final (ProjectSession guarded, List<String> asks) = await opened(answer: answer);
+
+            final Future<ProjectOpenOutcome> started = start(guarded, group: group, index: 0);
+            await pumpEventQueue();
+            expect(asks, isEmpty, reason: 'it runs without a question');
+            expect(repos.log.last, endsWith('/r/new'));
+
+            repos.creationGate!.complete();
+            final ProjectOpenOutcome outcome = await started;
+            expect(asks, <String>['leaving', 'ask']);
+            final ProjectEntry entry = registry.entry('/r/new')!;
+            expect((entry.group, entry.order), (group, 0));
+            await pumpEventQueue();
+            if (answer) {
+              expect(outcome, isA<ProjectOpened>());
+              expect(guarded.current?.path, '/r/new');
+            } else {
+              expect(outcome, isA<ProjectAdded>().having((o) => o.path, 'path', '/r/new'));
+              expect(guarded.current?.path, '/r/a');
+            }
+            expect((repos.repoAt('/r/new').closed, repos.repoAt('/r/a').closed), (!answer, answer));
+          },
+        );
+      }
+
+      test(
+        '$name that may not open when it is through is only listed, without a question or a leaving signal',
+        () async {
+          final (ProjectSession guarded, List<String> asks) = await opened(answer: true);
+          var opens = true;
+          final Future<ProjectOpenOutcome> started = start(guarded, opens: () => opens);
+          await pumpEventQueue();
+          opens = false;
+          repos.creationGate!.complete();
+
+          expect(await started, isA<ProjectAdded>());
+          expect(asks, isEmpty);
+          expect(guarded.current?.path, '/r/a');
+          expect(registry.entry('/r/new'), isNotNull);
+        },
+      );
+
+      test('$name that may not open any more when its question is answered is only listed', () async {
+        var opens = true;
+        final (ProjectSession guarded, _) = await opened(answer: true, meanwhile: () async => opens = false);
+        final Future<ProjectOpenOutcome> started = start(guarded, opens: () => opens);
+        repos.creationGate!.complete();
+
+        expect(await started, isA<ProjectAdded>());
+        expect(guarded.current?.path, '/r/a');
+      });
+
+      test(
+        'a close asked for while the question of $name shows closes the project; the new one is only listed',
+        () async {
+          late final ProjectSession guarded;
+          Future<void>? closed;
+          (guarded, _) = await opened(
+            answer: true,
+            meanwhile: () async {
+              closed = guarded.closeProject();
+            },
+          );
+          final Future<ProjectOpenOutcome> started = start(guarded);
+          repos.creationGate!.complete();
+
+          expect(await started, isA<ProjectAdded>());
+          await closed;
+          expect(guarded.current, isNull);
+        },
+      );
+
+      test('$name at a path listed as missing is no longer missing when it is only listed', () async {
+        await registry.add('/r/new');
+        await registry.recordState('/r/new', ProjectStatus.missing, 'old');
+        final (ProjectSession guarded, _) = await opened(answer: false);
+        final Future<ProjectOpenOutcome> started = start(guarded);
+        repos.creationGate!.complete();
+
+        expect(await started, isA<ProjectAdded>());
+        final ProjectEntry entry = registry.entry('/r/new')!;
+        expect((entry.status, entry.bookmark), (null, null));
+      });
+
+      test('$name that fails asks nothing and signals no leaving', () async {
+        repos.creationFailures['/r/new'] = const ZanshinFfiException('jj.io_error', 'Permission denied');
+        final (ProjectSession guarded, List<String> asks) = await opened(answer: true);
+        final Future<ProjectOpenOutcome> started = start(guarded);
+        repos.creationGate!.complete();
+
+        expect(await started, isA<ProjectOpenFailed>());
+        expect(asks, isEmpty);
+        expect(registry.entry('/r/new'), isNull);
+      });
+
+      test('a close that waits while $name ends asks nothing more: the new project is only listed', () async {
+        final (ProjectSession guarded, List<String> asks) = await opened(answer: true);
+        // The clone's end waits behind a held reading as the creation holds its turn, so the close comes after it.
+        repos.readGate = Completer<void>();
+        guarded.refresh();
+        final Future<ProjectOpenOutcome> started = start(guarded);
+        await pumpEventQueue();
+        repos.creationGate!.complete();
+        await pumpEventQueue();
+        final Future<void> closed = guarded.closeProject();
+        repos.readGate!.complete();
+
+        expect(await started, isA<ProjectAdded>());
+        await closed;
+        expect(asks, <String>['leaving'], reason: 'the close');
+        expect(guarded.current, isNull);
+        expect(registry.entry('/r/new'), isNotNull);
+
+        repos.creationGate = repos.cloneGate = null;
+        expect(await start(guarded), isA<ProjectOpened>(), reason: 'no close waits any more');
+      });
+    }
 
     test('a clone into a folder listed under another spelling keeps that one entry', () async {
       final String real = (await Directory('${dir.path}/real').create()).resolveSymbolicLinksSync();
