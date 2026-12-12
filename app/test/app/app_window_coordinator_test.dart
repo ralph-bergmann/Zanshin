@@ -533,6 +533,37 @@ void main() {
       expect(rig.store.value.projects.projects.last.path, '/r/new');
     });
 
+    for (final switchFirst in <bool>[true, false]) {
+      test('its red button and the switch to a created project share one question, '
+          '${switchFirst ? 'the switch' : 'the red button'} asking first: Discard closes the project, the new one is '
+          'only listed', () async {
+        final _Rig rig = await launched(mayLeave: true);
+        // As the question about unsaved descriptions: a second leaving joins the one that shows.
+        final question = Completer<bool>();
+        var asked = 0;
+        rig.windows.addCloseGuard(() async {
+          asked++;
+          return question.future;
+        });
+        final Completer<void> creation = rig.repos.creationGate = Completer<void>();
+        final Future<ProjectOpenOutcome> made = rig.session.initRepo('/r/new');
+        await rig.until(() => rig.repos.log.contains('init /r/new'));
+
+        void press() => rig.close(mainWindowKey);
+        switchFirst ? creation.complete() : press();
+        await rig.until(() => asked == 1);
+        switchFirst ? press() : creation.complete();
+        await rig.until(() => asked == 2);
+        question.complete(true);
+
+        expect(await made, isA<ProjectAdded>());
+        await rig.until(() => rig.open.length == 1 && rig.open.single == projectsWindowKey);
+        expect(rig.session.current, isNull);
+        expect(rig.repos.log, isNot(contains('read /r/new')), reason: 'it never opened');
+        expect(rig.store.value.projects.projects.last.path, '/r/new');
+      });
+    }
+
     test('a close guard that refuses keeps the project and the window', () async {
       final _Rig rig = await launched();
       var asked = 0;

@@ -149,7 +149,8 @@ void main() {
     final watch = Stopwatch()..start();
     while (!done() && watch.elapsed < _settleBudget) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
-      await tester.pump();
+      // With a duration, so the session's wait for a turn of the event loop ends.
+      await tester.pump(Duration.zero);
     }
     expect(
       done(),

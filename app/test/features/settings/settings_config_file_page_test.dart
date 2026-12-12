@@ -63,7 +63,8 @@ extension on SettingsRig {
   Future<void> settleUntil(ValueGetter<bool> done) async {
     while (!done()) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1)));
-      await tester.pump();
+      // With a duration, so the session's wait for a turn of the event loop ends.
+      await tester.pump(Duration.zero);
     }
     await settle();
   }

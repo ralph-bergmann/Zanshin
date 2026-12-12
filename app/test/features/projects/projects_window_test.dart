@@ -1125,6 +1125,28 @@ void main() {
       expect(notice, findsNothing);
     });
 
+    testWidgets('a clone that is only listed keeps the message about another project; saving its file still opens that '
+        'project', (tester) async {
+      final _Rig rig = await failed(tester);
+      await tester.tap(button);
+      await rig.startClone();
+      final other = '${rig.home}/other';
+      rig.repos.detections[other] = const RepoDetectResult(kind: RepoKind.neither);
+      await rig.add(other);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => !rig.leave.working);
+      expect((rig.registry.entry('${rig.home}/repo') != null, rig.session.current), (true, null), reason: 'listed');
+      expect(find.text('Could not open top'), findsOneWidget);
+
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      rig.repos.openFailures.clear();
+      // Not by `save`: its writes would wait in real time for the listing's, which ended in the fake zone.
+      unawaited(rig.session.configFileSaved(file));
+      await rig.settle(() => rig.session.current?.path == rig.top);
+      expect(notice, findsNothing);
+    });
+
     testWidgets('a project that still does not open shows the new reason and its file; saving either tries again', (
       tester,
     ) async {
@@ -3971,7 +3993,7 @@ void main() {
       rig.repos
         ..readGate = Completer<void>()
         ..creationGate!.complete();
-      await tester.pump();
+      await rig.settle(() => rig.repos.log.contains('read ${rig.home}/plain'));
 
       await rig.add(other);
       expect(rig.sheets(), <String>['projects-offer']);
@@ -4127,6 +4149,36 @@ void main() {
         expect(rig.session.current?.path, open);
         expect(rig.registry.entry(rig.made(work)), isNotNull);
         expect(rig.opened, isEmpty);
+      });
+
+      testWidgets('a quit that joins the question of a ${work.name} that is through: after Discard the new project is '
+          'only listed and the quit goes on', (tester) async {
+        final (_Rig rig, String open, _) = await opened(tester);
+        // As the question about unsaved descriptions: a second leaving joins the one that shows.
+        final question = Completer<bool>();
+        var joined = 0;
+        rig.windows.addCloseGuard(
+          () async {
+            joined++;
+            return question.future;
+          },
+          window: mainWindowKey,
+          beforeLeaveGuards: true,
+        );
+        await rig.start(work);
+        rig.through(work);
+        await rig.settle(() => joined == 1);
+        final ValueGetter<AppExitResponse?> answer = rig.quit();
+        await rig.settle(() => joined == 2);
+
+        question.complete(true);
+        await rig.settle(() => rig.repos.repoAt(rig.made(work)).closed || rig.session.current?.path != open);
+        expect(rig.session.current?.path, open);
+        expect(rig.registry.entry(rig.made(work)), isNotNull);
+        expect(rig.opened, isEmpty);
+        await rig.sheetOut();
+        await rig.settle(() => answer() != null);
+        expect(answer(), AppExitResponse.exit);
       });
 
       testWidgets('a ${work.name} that is through while closing the project waits for a push is only listed; the close '
@@ -4582,7 +4634,8 @@ class _Rig {
     final watch = Stopwatch()..start();
     while (!done() && watch.elapsed < _settleBudget) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
-      await tester.pump();
+      // With a duration, so the session's wait for a turn of the event loop ends.
+      await tester.pump(Duration.zero);
     }
     expect(
       done(),

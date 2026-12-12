@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-cloning-creating-and-converting-ask-once-about-unsaved-descr.md
@@ -135,6 +135,11 @@ Changed by the review (its patches were made in the main session: continuing the
 - A new project that is only listed gets a clean entry, so one listed as missing before can be opened.
 - A creation that succeeds on Retry and is only listed takes the notice of its first failure away.
 
+Changed by the follow-up review (2026-12-13):
+
+- After the question `_finish` checks on the next turn of the event loop (`Future<bool>(mayOpen)`), not at once. A close that joined the switch's question hears the answer after the switch does, so its `closeProject` was not counted yet.
+- The wait helpers of three test files pump with `Duration.zero`: a bare `pump()` fires no timer, so the session's turn never came in the fake zone. One test of the Projects window waits for the reading it names instead of one pump.
+
 ## Plan Change Log
 
 ## Review Triage Log
@@ -185,6 +190,54 @@ Changed by the review (its patches were made in the main session: continuing the
   - `[false]` `[reject]` The retried creation in the offer test is queued, not running — it ends behind the offer, which is what the requirement names; the second test has a running one.
   - `[low]` `[patch]` A failure with an unsaved description is not tested — as above.
   - `[low]` `[patch]` The close that waits for a push is not tested — true; its test came with the second row's patch.
+
+### 2026-12-13 — Review pass (follow-up)
+- verdicts: 40 findings — high 0, medium 7, low 29, false 4, maybe-false 0
+- findings (blind-hunter):
+  - `[low]` `[reject]` A close or quit that still asks (Settings, after the descriptions) is not seen, so the switch asks about the descriptions again — true by reading `AppWindows.mayClose`. It needs unsaved descriptions and unsaved Settings or Configurations edits, and a work that ends in the seconds between the two answers. The second question loses nothing, and the fix needs a new state in `AppWindows`.
+  - `[low]` `[reject]` Discard, then a switch that is held back by the second check: the Settings or Configurations edits are gone — true; the user pressed Discard, and the questions must not change. An offer that appears during the question is rare.
+  - `[medium]` `[defer]` A refusal by the Projects window's waiting close sheet counts as the user's Cancel — carried: in `deferred` already.
+  - `[low]` `[reject]` The work counts as running while its switch question shows — carried: a state of its own would be needed.
+  - `[low]` `[reject]` Nothing says that the project was only listed, and its row can lie in a collapsed group — true; the row is selected and in the list. It needs a selected, collapsed group and a refused switch, and the same holds for a clone listed before this change.
+  - `[low]` `[reject]` The warnings and the trackable remote bookmarks of a listed project are dropped — true, and Story 14.97 is about both; the plan excludes them.
+  - `[low]` `[reject]` The listing writes nothing to the log — true; no rule asks for it, and the clone's listing wrote none before.
+  - `[false]` `[reject]` `lastFailure` goes stale after a Retry that is only listed — nothing in `app/lib` reads it, and its doc says "until a project opens", which is what it does.
+  - `[low]` `[reject]` The new handle stays open when the question or the listing throws — carried: only a failed settings write gets there.
+  - `[low]` `[reject]` The rule does not cover the open folder picker, a list question, a typed group name or a batch of dropped folders — true and older than this change, which keeps the clone's rule; each needs one more condition. The batch was rejected in the first pass too.
+  - `[low]` `[reject]` A cancelled offer still holds the switch back during its exit — true for a fraction of a second; the project is in the list. Story 14.81 rejected the same for a clone.
+  - `[low]` `[patch]` The design system's changelog line leaves the close out — true. Patched in `readme.md`.
+  - `[low]` `[reject]` Several questions at one switch, a fetch, and init alone in Settings and Configurations — carried.
+  - `[low]` `[reject]` Two test helpers loop without a limit, and the Git fixture uses the developer's config — the first is true, as in the helper it replaced; the test's own timeout ends it. The second is not: `Makefile.toml` pins `GIT_CONFIG_GLOBAL` for these tests.
+- findings (edge-case-hunter):
+  - `[low]` `[reject]` Warnings and trackable bookmarks of a listed project — as above, Story 14.97.
+  - `[low]` `[reject]` The new project's path is the open project's: it asks to leave the project for itself, and a Cancel clears its status — it needs the half-made clone to be opened while it runs, and the next reading writes the status again.
+  - `[low]` `[reject]` A quit or close in a later question — as the first row.
+  - `[medium]` `[defer]` The Projects window's close sheet with a push — carried.
+  - `[low]` `[reject]` An open from Recent queued behind a creation asks again — carried.
+  - `[low]` `[reject]` Discard edits or Stop and Switch, then held back by the second check — as above.
+  - `[medium]` `[defer]` The claim "each question exactly once" fails under the waiting close sheet, and in a later question of a quit or close — carried for the first; the second as the first row.
+  - `[low]` `[reject]` Discard, then Cancel in a later question: the edits are gone — carried.
+- findings (verification-gap):
+  - `[medium]` `[patch]` The test "a close asked for while the question of … shows" raises the close before the answer, an order the app never has — true: the red button asks first and calls `closeProject` after it. The new coordinator test showed the defect behind it: with the switch asking first, the app opened the new project and then closed it. Patched with the check on the next turn.
+  - `[low]` `[patch]` No test fails when the notice of another project goes too — true, and no witness named it. Test added; the code was right.
+- findings (verification-gap, other findings):
+  - `[medium]` `[patch]` The order in the first gap happens in the code today — the same defect, reproduced. While the question shows, its window is modal and drops a click on the red button, so a press by accessibility, or one already under way, gets there.
+- findings (intent-alignment):
+  - `[medium]` `[defer]` A push question that never appears under the waiting close sheet — carried.
+  - `[low]` `[reject]` With an offer that appears during the question, the checks of the remotes were stopped although the project is only listed — true; the work had ended and the switch was due when they stopped, and the next poll checks again.
+  - `[false]` `[reject]` Add directory stops a running check before the offer shows — carried.
+  - `[low]` `[reject]` An offer for the same folder holds the retried creation's switch back too — true, as offers are told apart by their creation; the project is listed, and nobody adds the folder that is being created in everyday use.
+  - `[low]` `[reject]` Discard, then Cancel or a held back switch: the edits are gone — carried.
+  - `[false]` `[reject]` The cleared status and the cleared notice are not in the intent — the first pass added both for defects this change exposed; each has its test.
+  - `[low]` `[reject]` The description tests start the work in the session — carried.
+  - `[low]` `[reject]` Settings and Configurations with init only — carried.
+  - `[low]` `[reject]` No fetch — carried.
+  - `[low]` `[reject]` Only the push tests look at the row in the list; the others read the registry — true; the list shows the registry, with its own tests.
+  - `[low]` `[reject]` Several questions at one switch are not tested — carried.
+  - `[low]` `[reject]` The failure with a typed description is tested for a creation only — true; the three share the failure path, and the window tests show the note for all three.
+  - `[medium]` `[patch]` The close is tested with a guard that answers at once — the verification gap's first row; patched.
+  - `[low]` `[reject]` No test goes from a window control to a description question and back to the list — carried.
+  - `[false]` `[reject]` An older assertion was turned round: a refused clone, init or conversion is now in the registry — that is requirement 7.
 
 ## Design Notes
 
@@ -268,6 +321,21 @@ For the review's patches, each before its patch
 
 No failure seen: the two "closesProject while …" tests (`leave_sheet_model_test.dart`) test the new getter, which did not exist before; its effect has the quit and close tests above as witnesses.
 
+Follow-up review, 2026-12-13
+
+- "its red button and the switch to a created project share one question, the switch asking first: …" (`app_window_coordinator_test.dart`), before the patch: Expected `ProjectAdded`, Actual `ProjectOpened`.
+- The same test with the red button asking first passed before the patch. Without any check after the question: Expected `ProjectAdded`, Actual `ProjectOpened`.
+- "a quit that joins the question of a clone / creation / conversion that is through: …" (`projects_window_test.dart`) also passed before the patch: the first pass had only read this case. Without any check after the question: Expected `…/code/work/api-server`, Actual `…/repo` (clone) and `…/plain`.
+- "a clone that is only listed keeps the message about another project; …" (`projects_window_test.dart`), with the notice cleared whatever project it is about: Expected exactly one "Could not open top", found 0.
+
+The entries above were read against their tests. One did not show what it was listed for in the app: "a close asked for while the question of … shows" calls the close before the answer. It still pins the count of waiting closes; the coordinator test now shows the app's order. One kept behaviour had no entry: with no project open, a project that is through under a waiting quit still opens. Without that condition, "⌘Q during a clone asks on the Projects window; …" and "⌘Q during a creation asks without Stop" fail (Expected `…/repo`, Actual null).
+
+Checks run, 2026-12-13:
+
+- `cargo make test-app` in parts: `test/features/projects test/app test/features/window test/architecture test/l10n` (+762), `test/features/home test/features/sync` (+543), `test/features/settings test/features/graph/revset_configs test/widgetbook` (+916), `test/features/graph/graph_error_real_worker_test.dart test/conformance` (+85): all passed. Two tests of `home_page_test.dart` failed in the first run until its wait helper pumped with a duration.
+- `cargo make --allow-private test-dart-analyze`: 0 findings. `dart format --set-exit-if-changed lib test widgetbook` in `app/`: 438 files, 0 changed.
+- Not run: the full gate and the coverage (gate rule), and the running app: the patched order can't be reached there by mouse, because the question's window is modal.
+
 ## Auto Run Result
 
 Status: built
@@ -279,19 +347,20 @@ Status: built
 - `app/lib/src/features/projects/project_session.dart` — one end for all three calls; the questions before the work are gone.
 - `app/lib/src/features/projects/projects_window.dart` — one rule for whether the new project may open; a successful Retry clears its old notice.
 - `app/lib/src/features/projects/projects_work.dart`, `app/lib/src/features/sync/leave_sheet_model.dart` — the getter `closesProject`.
-- Seven test files under `app/test/` — session, Projects window, descriptions over a real worker, Settings, jj log Configurations, window coordinator, leave sheet.
+- Eight test files under `app/test/` — session, Projects window, descriptions over a real worker, Settings, jj log Configurations, window coordinator, leave sheet, home page (its wait helper).
 - `_bmad-output/implementation-artifacts/design_system/components/controls/ConfirmDialog.prompt.md`, `readme.md` — when the questions come. Not published.
 
-**Review:** 40 findings from four lenses. The log above has the reason for every rejected one.
+**Review:** two passes of four lenses with 40 findings each. The log above has the reason for every rejected one.
 
-- Patched, by root cause: 2 medium (the rule is checked again after the question; a close that waits for a push asks nothing twice) and 6 low (old failure notice, missing mark, design text, three test or witness gaps).
-- Deferred: 1 medium (the switch question behind the Projects window's waiting close sheet).
+- First pass, patched by root cause: 2 medium (the rule is checked again after the question; a close that waits for a push asks nothing twice) and 6 low (old failure notice, missing mark, design text, three test or witness gaps). Deferred: 1 medium (the switch question behind the Projects window's waiting close sheet).
+- Follow-up pass, patched by root cause: 1 medium (a close that joins the switch's question: the app opened the new project and closed it again) and 2 low (a missing test for the notice of another project, a changelog line). Nothing new deferred: 4 findings are the deferred one again, 31 were rejected.
 
-**Follow-up review:** recommended, because two medium entries were patched. The risk not verified: the red button's or ⌘Q's question and the switch's question can be the same shown question. Then the new project is only listed because the close or the quit's sheet comes first after the answer. A session test shows it for a close; for ⌘Q it is read in the code only.
+**Follow-up review:** not recommended: the follow-up pass patched no high finding. Tests settle the first pass's open risk: when the red button shares the switch's question, in either order, or ⌘Q joins it, the new project is only listed.
 
-**Verification:** the targeted checks above, all green. The full gate and the coverage were not run (gate rule).
+**Verification:** the targeted checks above, all green after the follow-up pass. The full gate and the coverage were not run (gate rule).
 
 **Residual risks**
 
 - After "Wait and Quit" with a project open, the next launch reopens that project, not the new one.
-- In the running app only the clone with a description was seen, before the review's patches. The creation, the conversion, the quit and the leave sheet are covered by tests alone.
+- With unsaved descriptions and unsaved Settings or Configurations edits, a work that ends between the two questions of a quit or close asks about the descriptions a second time. Nothing is lost.
+- In the running app only the clone with a description was seen, before the reviews' patches. The creation, the conversion, the quit and the leave sheet are covered by tests alone.

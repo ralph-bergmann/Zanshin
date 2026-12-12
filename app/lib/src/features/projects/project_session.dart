@@ -485,8 +485,9 @@ class ProjectSession extends ChangeNotifier {
     bool switches = mayOpen();
     if (switches) {
       _leave();
-      // The question can wait for long, for a push say: what holds the switch back may have come meanwhile.
-      switches = await _mayLeaveFor(null) && mayOpen();
+      // The question can wait for long, for a push say: what holds the switch back may have come meanwhile. A close that
+      // shared the question hears its answer after this call, so it gets a turn of the event loop to ask for its own.
+      switches = await _mayLeaveFor(null) && await Future<bool>(mayOpen);
     }
     if (!switches) {
       await _registry.add(path, group: group, index: index);
