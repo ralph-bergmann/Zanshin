@@ -669,6 +669,12 @@ void main() {
     await rig.holdFetch(tester);
     expect(await rig.sheet.askProjectsOpen(), isTrue);
     expect((rig.sheet.shown, rig.sheet.opening), (false, false));
+    expect(rig.sheet.working, isFalse, reason: "a fetch is not the Projects window's work");
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    expect(rig.sheet.working, isTrue);
+    rig.sheet.endWork(clone);
+    expect(rig.sheet.working, isFalse);
     rig.sync.fetchGate!.complete();
     await tester.pump();
   });

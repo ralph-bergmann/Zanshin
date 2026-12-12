@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// One set of expectations for a project repository's calls after its close, run against FakeProjectRepo and against a
-// repository WorkerProjectRepos opens on the REAL worker isolate and cdylib: both must refuse them the same way. The
+// One set of expectations for a project repository's calls after its close, and for the order a detect and an init
+// answer in, run against FakeProjectRepos and against WorkerProjectRepos on the REAL worker isolate and cdylib. The
 // fake-only tests check the fake's own bookkeeping against RepoHandle's rule: it refuses before it sends anything.
 
 import 'dart:async';
@@ -20,6 +20,10 @@ import '../helpers/test_worker.dart';
 final Matcher _closed = throwsA(
   isA<RepoHandleClosedError>().having((e) => e.message, 'message', 'RepoHandle is already closed'),
 );
+
+const _detectCase = 'a detect of another folder asked while an init runs answers after it';
+
+const _detectDuringCloneCase = 'a detect asked while a clone runs answers before it';
 
 void main() {
   final cases = <String, AsyncValueSetter<ProjectRepo>>{
@@ -45,6 +49,16 @@ void main() {
     });
 
     cases.forEach((name, run) => test(name, () => run(repo)));
+    test(_detectCase, () {
+      // A real init takes time: the fake's ends only after everything that answers at once has answered.
+      final gate = Completer<void>();
+      Timer.run(gate.complete);
+      return _detectDuringInit(FakeProjectRepos()..creationGate = gate);
+    });
+    test(_detectDuringCloneCase, () {
+      final repos = FakeProjectRepos()..cloneGate = Completer<void>();
+      return _detectDuringClone(repos, url: 'git://127.0.0.1/repo.git', running: Future<void>.value());
+    });
 
     // Nothing queues behind the handle's running call.
     test('a read after close is refused before it waits, counts or logs', () async {
@@ -102,5 +116,59 @@ void main() {
     });
 
     cases.forEach((name, run) => test(name, () => run(repo)));
+    test(_detectCase, () => _detectDuringInit(WorkerProjectRepos(worker)));
+    test(_detectDuringCloneCase, () async {
+      // It accepts git's connection and never replies, so the clone cannot end by itself.
+      final ServerSocket server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      final connected = Completer<void>();
+      server.listen((socket) {
+        addTearDown(socket.destroy);
+        connected.complete();
+      });
+      await _detectDuringClone(
+        WorkerProjectRepos(worker),
+        url: 'git://127.0.0.1:${server.port}/repo.git',
+        running: connected.future,
+      );
+    });
   });
+}
+
+/// Starts a clone of [url] that cannot end by itself, asks for a detect once it is [running], checks that the detect
+/// answers while the clone still runs, and cancels the clone.
+Future<void> _detectDuringClone(ProjectRepos repos, {required String url, required Future<void> running}) async {
+  final Directory dir = Directory.systemTemp.createTempSync('zanshin_repos_conformance_');
+  addTearDown(() => dir.delete(recursive: true));
+  final String root = dir.resolveSymbolicLinksSync();
+  Directory('$root/other').createSync();
+
+  final ticket = CloneTicket();
+  var ended = false;
+  final Future<ProjectCreation> clone = repos.clone(url: url, destination: '$root/cloned', ticket: ticket);
+  final Future<void> cancelled = expectLater(
+    clone.whenComplete(() => ended = true),
+    throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.cancelled')),
+  );
+  await running.timeout(const Duration(seconds: 20));
+  await repos.detect('$root/other').timeout(const Duration(seconds: 20));
+  expect(ended, isFalse);
+  await ticket.cancel();
+  await cancelled;
+}
+
+/// Inits one folder, asks for a detect of another meanwhile and checks which of the two answers first.
+Future<void> _detectDuringInit(ProjectRepos repos) async {
+  final Directory dir = Directory.systemTemp.createTempSync('zanshin_repos_conformance_');
+  addTearDown(() => dir.delete(recursive: true));
+  final String root = dir.resolveSymbolicLinksSync();
+  for (final name in <String>['created', 'other']) {
+    Directory('$root/$name').createSync();
+  }
+
+  final order = <String>[];
+  final Future<ProjectCreation> init = repos.init('$root/created').whenComplete(() => order.add('init'));
+  await repos.detect('$root/other').whenComplete(() => order.add('detect'));
+  await (await init).repo.close();
+  expect(order, <String>['init', 'detect']);
 }

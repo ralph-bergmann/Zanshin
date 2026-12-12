@@ -86,6 +86,11 @@ final projectsFolder = WidgetbookFolder(
           name: 'Quit prompt',
           builder: (context) => const _Sized(DemoProjectsWindow(busyClone: true, setup: _quitDuringClone)),
         ),
+        // A plain folder added while a clone runs: its offer comes first, and Create asks the leave sheet.
+        WidgetbookUseCase(
+          name: 'Adding during a clone',
+          builder: (context) => const _Sized(DemoProjectsWindow(busyClone: true, setup: _addDuringClone)),
+        ),
         WidgetbookUseCase(
           name: 'Broken config file',
           builder: (context) => const _Sized(DemoProjectsWindow(setup: _failOpen)),
@@ -150,6 +155,12 @@ void _closeDuringClone(ProjectsWindowState state, String _) {
 void _quitDuringClone(ProjectsWindowState state, String _) {
   _openCloneForm(state, busy: true);
   unawaited(state.widget.windows.mayClose(kind: LeaveKind.quit));
+}
+
+/// Starts a clone the demo holds, then adds a plain folder as the folder picker's answer does.
+void _addDuringClone(ProjectsWindowState state, String home) {
+  _openCloneForm(state, busy: true);
+  unawaited(state.controller.addDirectory('$home/code/plain'));
 }
 
 /// Reports that the project of [demoBrokenConfigFile] did not open, in jj's words.

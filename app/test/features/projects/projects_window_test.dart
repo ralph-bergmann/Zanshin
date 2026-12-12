@@ -3380,6 +3380,218 @@ void main() {
       expect(rig.repos.log, isNot(contains('open ${rig.top}')));
     });
 
+    for (final (String name, String folder, String? root, RepoKind kind, String button, String call, bool drop)
+        in <(String, String, String?, RepoKind, String, String, bool)>[
+          ('a plain folder', 'plain', null, RepoKind.neither, 'Create', 'init', false),
+          ('a Git repository dropped from Finder', 'legacy', null, RepoKind.git, 'Convert', 'convert', true),
+          ('a folder inside a jj repository', 'root/src', 'root', RepoKind.jj, 'Add', 'open', false),
+          ('a folder inside a Git repository', 'legacy/src', 'legacy', RepoKind.git, 'Convert', 'convert', false),
+        ]) {
+      testWidgets('$name shows its offer first; confirming it asks, Cancel keeps the offer, Wait and Open waits', (
+        tester,
+      ) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        final path = '${rig.home}/$folder';
+        final target = '${rig.home}/${root ?? folder}';
+        rig.repos.detections[path] = root == null
+            ? RepoDetectResult(kind: kind)
+            : RepoDetectResult(kind: RepoKind.neither, suggestedRoot: target, suggestedKind: kind);
+        await rig.startClone();
+
+        await rig.add(path, drop: drop);
+        expect(rig.sheets(), <String>['projects-offer']);
+
+        await rig.pressOffer(button);
+        await rig.sheetIn();
+        expect(rig.sheets(), <String>['leave-sheet', 'projects-offer']);
+        expect(find.text('Open while the clone runs?'), findsOneWidget);
+        await rig.choose('Cancel');
+        expect(rig.sheets(), <String>['projects-offer'], reason: 'the offer stays');
+        expect(rig.repos.log, isNot(contains('$call $target')));
+
+        await rig.pressOffer(button);
+        await rig.choose('Wait and Open');
+        expect(find.text('Waiting for the clone into ~/repo…'), findsOneWidget);
+        expect(rig.repos.log, isNot(contains('$call $target')));
+        rig.repos.cloneGate!.complete();
+        await rig.settle(() => rig.session.current != null);
+        await rig.sheetOut();
+        expect(rig.repos.log, contains('$call $target'));
+        expect(rig.session.current?.path, target);
+        expect(rig.registry.entry(target)!.group, drop ? 'g2' : null, reason: 'it lands where it was dropped');
+        expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
+        expect(rig.opened, hasLength(1), reason: 'the clone did not open');
+      });
+    }
+
+    for (final (String name, RepoKind kind) in <(String, RepoKind)>[
+      ('a jj repository', RepoKind.jj),
+      ('a plain folder', RepoKind.neither),
+    ]) {
+      testWidgets('the Projects window going while $name is being checked asks and opens nothing', (tester) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        final path = '${rig.home}/added';
+        rig.repos.detections[path] = RepoDetectResult(kind: kind);
+        await rig.startClone();
+        final Completer<void> check = rig.repos.detectGate = Completer<void>();
+        await rig.add(path);
+        await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.leave, child: const SizedBox.expand())));
+        await tester.pump();
+
+        check.complete();
+        await rig.sheetIn();
+        expect(tester.takeException(), isNull);
+        expect(rig.leave.shown, isFalse);
+        expect(rig.session.current, isNull);
+        expect(rig.opened, isEmpty);
+        expect(rig.repos.log, isNot(contains('open $path')));
+
+        rig.repos.cloneGate!.complete();
+        await rig.settle(() => rig.session.current != null);
+      });
+    }
+
+    testWidgets('cancelling the offer asks nothing and opens nothing; the clone runs on and opens its own project', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final plain = '${rig.home}/plain';
+      rig.repos.detections[plain] = const RepoDetectResult(kind: RepoKind.neither);
+      await rig.startClone();
+
+      await rig.add(plain);
+      expect(rig.sheets(), <String>['projects-offer']);
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      expect(rig.sheets(), isEmpty);
+      expect(rig.opened, isEmpty);
+      expect(rig.session.current, isNull);
+      expect(rig.progress(), findsOneWidget, reason: 'the clone runs on');
+
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.opened.isNotEmpty);
+      expect(rig.session.current?.path, '${rig.home}/repo');
+      expect(rig.registry.entry(plain), isNull);
+    });
+
+    testWidgets('a clone that succeeds behind the offer is only listed; the offer stays and can be confirmed', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final plain = '${rig.home}/plain';
+      rig.repos.detections[plain] = const RepoDetectResult(kind: RepoKind.neither);
+      await rig.startClone();
+
+      await rig.add(plain);
+      expect(rig.sheets(), <String>['projects-offer']);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.progress().evaluate().isEmpty);
+      expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
+      expect(rig.session.current, isNull);
+      expect(rig.opened, isEmpty);
+      expect(rig.sheets(), <String>['projects-offer']);
+
+      await rig.pressOffer('Create');
+      expect(rig.sheets(), <String>['projects-offer'], reason: 'nothing runs any more');
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      expect(rig.session.current?.path, plain);
+      expect(rig.opened, hasLength(1));
+    });
+
+    testWidgets('a clone that fails behind the offer shows its notice under it; the offer stays', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final plain = '${rig.home}/plain';
+      rig.repos
+        ..detections[plain] = const RepoDetectResult(kind: RepoKind.neither)
+        ..creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.network_error', 'no route');
+      await rig.startClone();
+
+      await rig.add(plain);
+      expect(rig.sheets(), <String>['projects-offer']);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('Clone failed').evaluate().isNotEmpty);
+      expect(find.text('no route'), findsOneWidget);
+      expect(rig.sheets(), <String>['projects-offer']);
+    });
+
+    testWidgets('a folder that is missing or cannot be read shows its note and asks nothing; the clone runs on', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final missing = '${rig.home}/missing';
+      final locked = '${rig.home}/locked';
+      rig.repos
+        ..detections[missing] = const RepoDetectResult(kind: RepoKind.pathNotFound)
+        ..detectFailures[locked] = const ZanshinFfiException('jj.detect_failed', 'Permission denied');
+      await rig.startClone();
+
+      await rig.add(missing);
+      expect(rig.sheets(), isEmpty);
+      expect(find.text('$missing does not exist.'), findsOneWidget);
+
+      await rig.add(locked);
+      expect(rig.sheets(), isEmpty);
+      expect(find.text('Could not open locked'), findsOneWidget);
+      expect(find.text('Permission denied'), findsOneWidget);
+      expect(rig.progress(), findsOneWidget, reason: 'the clone runs on');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+    });
+
+    testWidgets('a clone that succeeds while the folder is being checked is only listed; then the folder opens', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+
+      final Completer<void> check = rig.repos.detectGate = Completer<void>();
+      await rig.add(rig.top);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.progress().evaluate().isEmpty);
+      expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
+      expect(rig.session.current, isNull);
+      expect(rig.opened, isEmpty);
+      expect(rig.sheets(), isEmpty, reason: 'nothing is known about the folder yet');
+
+      check.complete();
+      await rig.settle(() => rig.opened.isNotEmpty);
+      expect(rig.session.current?.path, rig.top);
+      expect(rig.opened, hasLength(1));
+    });
+
+    testWidgets(
+      "a clone that succeeds while the folder is being checked is only listed; then the folder's offer shows",
+      (
+        tester,
+      ) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        final plain = '${rig.home}/plain';
+        rig.repos.detections[plain] = const RepoDetectResult(kind: RepoKind.neither);
+        await rig.startClone();
+
+        final Completer<void> check = rig.repos.detectGate = Completer<void>();
+        await rig.add(plain);
+        rig.repos.cloneGate!.complete();
+        await rig.settle(() => rig.progress().evaluate().isEmpty);
+        expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
+        expect(rig.session.current, isNull);
+        expect(rig.opened, isEmpty);
+
+        check.complete();
+        await rig.sheetIn();
+        expect(rig.sheets(), <String>['projects-offer']);
+      },
+    );
+
     testWidgets("an offer's Create asks when a clone started while the offer showed; Cancel keeps the offer", (
       tester,
     ) async {
@@ -3415,7 +3627,7 @@ void main() {
       expect(rig.repos.log, isNot(contains('init $plain')));
       expect(rig.id('projects-offer'), findsOneWidget, reason: 'the offer stays');
       rig.repos.cloneGate!.complete();
-      await rig.settle(() => rig.session.current != null);
+      await rig.settle(() => rig.registry.entry('${rig.home}/repo') != null);
     });
 
     testWidgets('with a push of the open project one sheet on the Projects window names both; the clone is listed', (
@@ -3454,23 +3666,7 @@ void main() {
     ) async {
       final rig = _Rig(tester);
       await rig.pump();
-      final plain = '${rig.home}/plain';
-      rig.repos.creationFailures[plain] = const ZanshinFfiException('jj.io_error', 'Permission denied');
-      await rig.startCreation(RepoKind.neither, 'Create');
-      // A Retry from a close sheet runs the creation again without its offer.
-      rig.redButton();
-      await rig.choose('Wait and Close');
-      rig.repos.creationGate!.complete();
-      await rig.sheetOut();
-      await rig.settle(() => find.text('Creating the project failed. Close anyway?').evaluate().isNotEmpty);
-      await rig.sheetIn();
-      rig.repos
-        ..creationFailures.remove(plain)
-        ..creationGate = Completer<void>();
-      await rig.choose('Retry');
-      await rig.choose('Cancel');
-      expect(rig.id('leave-sheet'), findsNothing);
-      expect(rig.windows.closed, isEmpty);
+      await rig.startCreationWithoutOffer();
 
       await rig.doubleClick('top');
       await rig.sheetIn();
@@ -3481,6 +3677,38 @@ void main() {
       expect(find.text('Waiting for ~/plain to be created…'), findsOneWidget);
       rig.repos.creationGate!.complete();
       await rig.settle(() => rig.session.current?.path == rig.top);
+    });
+
+    testWidgets('while a creation runs a plain folder shows its offer first, and a jj repository asks', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final other = '${rig.home}/other';
+      rig.repos.detections[other] = const RepoDetectResult(kind: RepoKind.neither);
+      await rig.startCreationWithoutOffer();
+      // jj has created the repository; its project is still being read.
+      rig.repos
+        ..readGate = Completer<void>()
+        ..creationGate!.complete();
+      await tester.pump();
+
+      await rig.add(other);
+      expect(rig.sheets(), <String>['projects-offer']);
+      await rig.pressOffer('Create');
+      await rig.sheetIn();
+      expect(find.text('Open while the project is created?'), findsOneWidget);
+      await rig.choose('Cancel');
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      expect(rig.sheets(), isEmpty);
+      expect(rig.repos.log, isNot(contains('init $other')));
+
+      await rig.add(rig.top);
+      expect(rig.sheets(), <String>['leave-sheet']);
+      expect(find.text('Open while the project is created?'), findsOneWidget);
+      await rig.choose('Cancel');
+      rig.repos.readGate!.complete();
+      await rig.settle(() => rig.opened.isNotEmpty);
+      expect(rig.session.current?.path, '${rig.home}/plain');
     });
 
     testWidgets('with nothing running opening goes at once; a push of the open project asks to switch as before', (
@@ -3922,6 +4150,53 @@ class _Rig {
     await tester.tap(find.descendant(of: id('projects-offer'), matching: find.text(button)));
     await settle(() => repos.log.contains('${kind == RepoKind.git ? 'convert' : 'init'} $path'));
   }
+
+  /// Leaves the creation of `~/plain` running, until its gate opens, with no offer over the list: the Retry of a close
+  /// sheet runs a failed creation again without its offer.
+  Future<void> startCreationWithoutOffer() async {
+    final plain = '$home/plain';
+    repos.creationFailures[plain] = const ZanshinFfiException('jj.io_error', 'Permission denied');
+    await startCreation(RepoKind.neither, 'Create');
+    redButton();
+    await choose('Wait and Close');
+    repos.creationGate!.complete();
+    await sheetOut();
+    await settle(() => find.text('Creating the project failed. Close anyway?').evaluate().isNotEmpty);
+    await sheetIn();
+    repos
+      ..creationFailures.remove(plain)
+      ..creationGate = Completer<void>();
+    await choose('Retry');
+    await choose('Cancel');
+    expect(sheets(), isEmpty);
+    expect(windows.closed, isEmpty);
+  }
+
+  /// Adds [path] by the Add directory button, or with [drop] by a Finder drop on the list, and lets a sheet come in.
+  Future<void> add(String path, {bool drop = false}) async {
+    if (drop) {
+      (ZanshinShellPlatform.instance as RecordingShell).folderDragHandler!(
+        FolderDropped(viewId: tester.view.viewId, position: tester.getCenter(row('MOBILE')), paths: <String>[path]),
+      );
+    } else {
+      env.pickerAnswers.add(path);
+      await tester.tap(id('projects-add-directory'));
+      await tester.pump();
+    }
+    await sheetIn();
+  }
+
+  /// Presses [label] in the offer sheet.
+  Future<void> pressOffer(String label) async {
+    await tester.tap(find.descendant(of: id('projects-offer'), matching: find.widgetWithText(ZsButton, label)));
+    await tester.pump();
+  }
+
+  /// The sheets that show: the leave sheet, the offer.
+  List<String> sheets() => <String>[
+    for (final sheet in <String>['leave-sheet', 'projects-offer'])
+      if (id(sheet).evaluate().isNotEmpty) sheet,
+  ];
 
   /// Runs the red button's handler; the getter says whether it ended.
   ValueGetter<bool> redButton() {

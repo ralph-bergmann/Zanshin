@@ -305,6 +305,41 @@ void main() {
       expect(repos.log, <String>['detect /r/a/src']);
     });
 
+    test('a check answers how an open would end, opens nothing and does not wait its turn', () async {
+      await register(<String>['/r/a', '/r/gone']);
+      await session.open('/r/a');
+      repos
+        ..detections['/r/git'] = const RepoDetectResult(kind: RepoKind.git)
+        ..detections['/r/gone'] = const RepoDetectResult(kind: RepoKind.pathNotFound)
+        ..openGate = Completer<void>()
+        ..log.clear();
+      final Future<ProjectOpenOutcome> held = session.open('/r/b');
+
+      expect(await session.check('/r/a').timeout(_held), isNull, reason: 'the open project');
+      expect(await session.check('/r/jj').timeout(_held), isNull);
+      expect(
+        await session.check('/r/git').timeout(_held),
+        isA<ProjectNotARepo>().having((o) => o.kind, 'kind', RepoKind.git),
+      );
+      expect(
+        await session.check('/r/gone').timeout(_held),
+        isA<ProjectNotARepo>().having((o) => o.kind, 'kind', RepoKind.pathNotFound),
+      );
+      expect(registry.entry('/r/gone')!.status, ProjectStatus.missing);
+      expect(registry.entry('/r/jj'), isNull, reason: 'a check registers nothing');
+      expect(session.current?.path, '/r/a');
+
+      repos.openGate!.complete();
+      await held;
+      expect(repos.log.where((line) => line.startsWith('detect')), <String>[
+        'detect /r/b',
+        'detect /r/jj',
+        'detect /r/git',
+        'detect /r/gone',
+      ]);
+      expect(repos.log.where((line) => line.startsWith('open')), <String>['open /r/b']);
+    });
+
     test('opens and closes run one at a time, in call order', () async {
       await register(<String>['/r/a', '/r/b', '/r/c']);
       await Future.wait(<Future<Object?>>[

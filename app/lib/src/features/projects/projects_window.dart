@@ -83,7 +83,9 @@ final _log = Logger('zanshin.projects');
 /// group; for a creation the same folder and place), so quitting asks about it too. Its failure shows in the notice as
 /// before, and in the sheet while that waits. **Opening** a project here (a double-click, ••• › Open, Add directory, an
 /// offer's confirm) asks the same sheet first while a clone or creation runs ([ProjectsWork.askProjectsOpen]), with
-/// Open verbs; a clone that ends while it shows is only listed, so the chosen project opens instead.
+/// Open verbs; a clone that ends while it shows is only listed, so the chosen project opens instead. One added folder
+/// is checked before that sheet: one that would not open gets its offer or note instead, and only the offer's confirm
+/// asks. A clone that ends during the check or behind an offer is only listed too.
 ///
 /// Every successful open reaches [onOpened] (11.12's window coordinator closes the `projects` dialog window there; a
 /// creation's warnings show in the project window's toast, Story 10.23). The identity is read again whenever the window
@@ -305,6 +307,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   ProjectRepair? _repair;
   _Offer? _offer;
   _Question? _question;
+
+  /// How many added folders are being checked ([_mayOpenAdded]).
+  var _checking = 0;
 
   /// "Now" for the "last opened" labels; [_tick] reads it again each minute, so an idle window stays current.
   late DateTime _now = _clock();
@@ -813,12 +818,32 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
   }
 
-  /// One folder opens, so it asks the leave sheet first; several are only listed.
+  /// One folder opens, so while a clone or creation runs [_mayOpenAdded] decides first; several are only listed.
   Future<void> _addFolders(List<String> paths, ProjectsPlacement placement) async {
-    if (paths.length == 1 && (!await _work.askProjectsOpen() || _disposed)) {
+    if (paths.length == 1 && _work.working && !await _mayOpenAdded(paths.single, placement)) {
       return;
     }
     await _addEach(paths, placement);
+  }
+
+  /// Whether the folder at [path] opens while a clone or creation runs: the leave sheet asks only about a folder that
+  /// would open; any other one gets its offer or note instead.
+  Future<bool> _mayOpenAdded(String path, ProjectsPlacement placement) async {
+    final ProjectOpenOutcome? notOpened;
+    _checking++;
+    try {
+      notOpened = await _session.check(path);
+    } finally {
+      _checking--;
+    }
+    if (_disposed) {
+      return false;
+    }
+    if (notOpened != null) {
+      await _handle(notOpened, path, placement);
+      return false;
+    }
+    return await _work.askProjectsOpen() && !_disposed;
   }
 
   Future<void> _addEach(List<String> paths, ProjectsPlacement placement) async {
@@ -1235,7 +1260,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       destination: destination,
       group: group,
       ticket: ticket,
-      opens: () => !_work.opening,
+      // Its open would close the window under the folder the user is adding.
+      opens: () => !_work.opening && _offer == null && _checking == 0,
     );
     if (_disposed) {
       _work.endWork(operation, failure: _leaveFailure(outcome));

@@ -98,6 +98,9 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
   @override
   bool get opening => _answer != null && _kind == LeaveKind.open;
 
+  @override
+  bool get working => _running(sync: false, work: true).isNotEmpty;
+
   /// Follows [sync]'s push and fetch from now on, instead of another project's; the returned callback stops it again
   /// and takes them off the sheet, unless another project's came since.
   VoidCallback attach(SyncModel sync) {
@@ -125,7 +128,7 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
   @override
   Future<bool> askProjectsOpen() {
     _projectsGone = false;
-    if (_running(sync: false, work: true).isEmpty) {
+    if (!working) {
       return Future<bool>.value(true);
     }
     return _ask(LeaveKind.open, sync: true, work: true, window: projectsWindowKey);

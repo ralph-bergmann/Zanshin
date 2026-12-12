@@ -11,6 +11,9 @@ abstract interface class ProjectsWork {
   /// the project the user chose opens instead.
   bool get opening;
 
+  /// Whether a clone or creation of the Projects window runs, so [askProjectsOpen] would ask.
+  bool get working;
+
   /// [operation] started.
   void startWork(ProjectsOperation operation);
 

@@ -49,6 +49,12 @@ class FakeProjectRepos implements ProjectRepos {
   /// While set, a conversion or an init waits for it before it answers (a test acts while it runs).
   Completer<void>? creationGate;
 
+  /// While set, a detect waits for it before it answers (a test acts while a folder is being checked).
+  Completer<void>? detectGate;
+
+  /// The last conversion or init, complete once its [creationGate] opened.
+  Future<void>? _creation;
+
   /// While set, a clone's cancel waits for it before the clone ends (a test sees the cancelled form).
   Completer<void>? cancelGate;
 
@@ -77,6 +83,9 @@ class FakeProjectRepos implements ProjectRepos {
   @override
   Future<RepoDetectResult> detect(String path) async {
     log.add('detect $path');
+    // Init and convert run on the worker's own isolate and hold a detect back; a clone runs on a helper and does not.
+    await _creation;
+    await detectGate?.future;
     final ZanshinFfiException? failure = detectFailures[path];
     if (failure != null) {
       throw failure;
@@ -147,11 +156,7 @@ class FakeProjectRepos implements ProjectRepos {
   }
 
   /// Waits for [creationGate] while it is set.
-  Future<void> _creating() async {
-    if (creationGate case final Completer<void> gate) {
-      await gate.future;
-    }
-  }
+  Future<void> _creating() => _creation = creationGate?.future ?? Future<void>.value();
 
   ProjectCreation _created(String path) {
     final ZanshinFfiException? failure = creationFailures[path];

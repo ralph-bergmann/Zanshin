@@ -200,6 +200,15 @@ class ProjectSession extends ChangeNotifier {
     return _serial(() => _open(path, group: group, index: index));
   }
 
+  /// How [open] would end for [path], without opening anything: null when it would open, else the outcome. As [open]
+  /// does, it marks a listed folder that is gone as missing. It does not wait its turn: a creation, or a clone's switch
+  /// that waits for the user's answer, can hold the calls before it. [open] checks again, so a folder that changed
+  /// meanwhile still ends as it is then.
+  Future<ProjectOpenOutcome?> check(String path) async {
+    final String target = projectKey(path);
+    return target == _path && _repo != null ? null : await _detect(target);
+  }
+
   /// Registers the jj workspace at [path] at [index] in [group] without opening it (several folders dropped at once):
   /// [ProjectAdded] for a workspace, or one listed already; any other path ends as [open] reports it.
   Future<ProjectOpenOutcome> add(String path, {String? group, int? index}) =>
