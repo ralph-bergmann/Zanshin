@@ -23,6 +23,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/sync_model.dart:323
     severity: low
+    resolved: >-
+      2026-12-12 — fixed (plan-14-79-closing-run, commit 2382fdfb): Reload offers its stop for every dry run of the Push window that waits behind the check.
 ---
 
 <intent-contract>
