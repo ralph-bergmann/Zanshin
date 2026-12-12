@@ -147,19 +147,19 @@ Stories und in den Notes des Epics.
   vorne. Braucht 14.71 und 14.26.
 - [x] **14.78** Ein Fenster mit ungespeicherten Änderungen zeigt das wie unter macOS üblich: Punkt im Schließen-Knopf,
   Markierung im Window-Menü (Settings-Config-Datei, Configurations-Entwurf).
-- [ ] **14.79** Eine veraltete Prüfung im Push-Fenster lässt Push nicht mehr gesperrt („checking“), wenn der Befehl
+- [x] **14.79** Eine veraltete Prüfung im Push-Fenster lässt Push nicht mehr gesperrt („checking“), wenn der Befehl
   auf den schon geprüften zurückwechselt. Aus dem Closing-Run von 14.73.
 - [x] **14.80** Entfällt (Ralph, 2026-12-12): Nach Cancel im Open-Sheet geht kein Projekt auf, wie heute; das geklonte
   steht in der Liste.
-- [ ] **14.81** Add directory während eines Clones prüft erst den Ordner; das Open-Sheet fragt nur, wenn er als
+- [x] **14.81** Add directory während eines Clones prüft erst den Ordner; das Open-Sheet fragt nur, wenn er als
   Projekt aufgeht, ein Init- oder Convert-Angebot kommt davor. Braucht 14.74.
-- [ ] **14.82** Eine Fehlermeldung im Projects-Fenster („Clone failed“ usw.) sieht wie ein Fehler aus: Alert-Icon,
+- [x] **14.82** Eine Fehlermeldung im Projects-Fenster („Clone failed“ usw.) sieht wie ein Fehler aus: Alert-Icon,
   Fehlerfarbe, blass roter Hintergrund. Bisher graue Schrift, leicht zu übersehen.
-- [ ] **14.83** Das Push-Fenster springt nicht mehr, wenn es nach einer Bestätigung zum ersten Mal aktiv wird: ein
+- [x] **14.83** Das Push-Fenster springt nicht mehr, wenn es nach einer Bestätigung zum ersten Mal aktiv wird: ein
   schon gezeigtes Fenster wird nicht neu zentriert. Braucht 14.77.
-- [ ] **14.84** Schließen, Wechseln und Beenden fragen nach behaltenen Inspector-Entwürfen; Entwürfe verschwundener
+- [x] **14.84** Schließen, Wechseln und Beenden fragen nach behaltenen Inspector-Entwürfen; Entwürfe verschwundener
   Changes fallen beim Reload weg. Wortlaut der Frage beim Verfeinern. Braucht 14.78 und 14.77.
-- [ ] **14.85** Der Commit-/Split-Button im Composer des Inspectors folgt der Default-Button-Regel. Braucht 14.76.
+- [x] **14.85** Der Commit-/Split-Button im Composer des Inspectors folgt der Default-Button-Regel. Braucht 14.76.
 - [x] **14.86** Bug: Bei offener Bestätigung holen Klick, ⌘` und Window-Menü kein anderes Fenster der App nach vorne;
   die Fenstereinträge im Window-Menü sind gesperrt (app-modal wie unter macOS). Braucht 14.77.
 - [x] **14.87** Der Titel des Settings-Fensters nennt sein Projekt: „alpha Settings“ statt „alpha“. Titel der anderen

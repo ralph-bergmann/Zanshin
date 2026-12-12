@@ -3,7 +3,7 @@ title: 'Add directory during a clone checks the folder before the open sheet ask
 type: bugfix
 ticket: 81
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: '7fd5a02bfd78f53c1cf852ab3b02c99f8206c93a'
 route: full
 route_source: auto

@@ -3,7 +3,7 @@ title: "The inspector composer's Commit and Split button follows the default-but
 type: bugfix
 ticket: '85'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: 'fdbed1274cd27f14944e6b5d242fa8bd4da8a1b1'
 route: full
 route_source: auto

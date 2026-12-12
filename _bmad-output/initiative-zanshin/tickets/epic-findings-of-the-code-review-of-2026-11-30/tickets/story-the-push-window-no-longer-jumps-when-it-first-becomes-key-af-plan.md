@@ -3,7 +3,7 @@ title: 'The Push window no longer jumps when it first becomes key after a confir
 type: bugfix
 ticket: '83'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: 'e94053073c9bbe763ebb97f00ad2aca6994a69b0'
 route: oneshot
 route_source: auto

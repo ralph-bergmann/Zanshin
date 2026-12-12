@@ -3,7 +3,7 @@ title: "A stale check no longer leaves the Push window's Push disabled"
 type: bugfix
 ticket: '79'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: 306f4d17b5822c8097108ea2fab01c0f6427c71f
 route: oneshot
 route_source: auto

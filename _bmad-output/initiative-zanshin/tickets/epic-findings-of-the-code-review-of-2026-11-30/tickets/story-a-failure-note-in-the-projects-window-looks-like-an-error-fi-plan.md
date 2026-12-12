@@ -3,7 +3,7 @@ title: 'A failure note in the Projects window looks like an error [fix] [UI]'
 type: bugfix
 ticket: '82'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: 'eafa9e872c7dd4b8a5ba965002637a27d1554681'
 route: oneshot
 route_source: auto

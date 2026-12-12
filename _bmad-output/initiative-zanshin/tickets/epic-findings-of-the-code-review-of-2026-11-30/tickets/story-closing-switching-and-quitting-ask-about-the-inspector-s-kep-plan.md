@@ -3,7 +3,7 @@ title: "Closing, switching and quitting ask about the inspector's kept drafts"
 type: feature
 ticket: '84'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: '26f67c2d338afacd17110150f881d7c1be2a8c5e'
 route: full
 route_source: auto
