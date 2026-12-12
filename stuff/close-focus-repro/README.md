@@ -43,18 +43,48 @@ German layout it is ⌘´.
 **Expected:** A, the frontmost window, is key: the Window menu checks A, and ⌘W closes A.
 
 **Actual:** C is key while it stays hidden behind A: the Window menu checks C, and ⌘W closes the hidden C.
-C's text reads "Dart focus: elsewhere": Dart focuses C's view scope, not C's focus node.
+C's text read "Dart focus: elsewhere" in the reported run. In scripted runs it read "Dart focus: here". A
+window reads "elsewhere" once another app is active, which may explain the difference.
 The console shows AppKit making A key while B closes, then Flutter's view focus request making C key.
 
-## Why (read from the code, not stepped through)
+## Why
 
-1. Closing B destroys its view while B's focus node holds primary focus. Dart never got B's "unfocused" event,
-   because `-[FlutterWindowController destroyWindow:]` clears the window's delegate before it closes the window.
-2. `FocusAttachment.detach` moves focus to the most recently focused node in the root scope's history
-   (`focus_manager.dart`). That history follows focus, not the window order, so it picks C's view.
-3. C's `View` sees its scope gain focus and calls `PlatformDispatcher.requestViewFocusChange` (`view.dart`,
+Flutter's `WindowManager` builds its `Window` widgets without keys (`_WindowManagerState.build` in
+`packages/flutter/lib/src/widgets/_window.dart`). So when a window closes, the next window in the list takes over
+its place in the widget tree:
+
+1. AppKit makes A key while B closes, and Dart moves the focus to A. This is correct.
+2. B leaves the list of windows `[A, B, C]`. C's `Window` widget now updates the element that was B's, and C gets B's
+   `View` state with B's focus scope.
+3. C's content moves to the new place and keeps its state, because the widget inside `View` has a global key. The move
+   makes its `Focus(autofocus: true)` run again (`_FocusState.deactivate` resets `_didAutofocus`, `focus_scope.dart`).
+   Flutter applies an autofocus after the build, and only if the scope has no focused child. B's content is gone by
+   then, so the focus goes from A to C.
+4. The `View` sees its scope gain focus and calls `PlatformDispatcher.requestViewFocusChange` for C (`view.dart`,
    `_scopeFocusChangeListener`).
-4. The engine's `-[FlutterEngine onFocusChangeRequest:]` calls `makeKeyWindow` on C's window, without ordering
+5. The engine's `-[FlutterEngine onFocusChangeRequest:]` calls `makeKeyWindow` on C's window, without ordering
    it front (`FlutterEngine.mm`).
+
+The fix is a widget key in `_WindowManagerState.build`:
+
+```dart
+return Window(
+  key: ObjectKey(entry.controller),
+  controller: entry.controller,
+  child: entry.builder(context),
+);
+```
+
+Zanshin has it in its own `AppWindowManager` (`app/lib/src/features/window/app_window_manager.dart`), which can go once
+Flutter's widget has it.
+
+A scripted copy of this app on the real engine (2026-12-12, framework 5a1b24f9ad) showed the cause. The script brought
+the windows into the order of the steps and closed B with `performClose:`, as its red button does. With Flutter's
+`WindowManager`, C became the key window. With a copy of `WindowManager` that has this widget key, A stayed the key
+window and Flutter sent no focus request. With Flutter's `WindowManager` and `autofocus: false`, A stayed the key window
+too. An app does not need its own `autofocus` to hit the bug, because every `Navigator` has one.
+
+The filed issue names another cause: `FocusAttachment.detach` picks C from the focus history. That is wrong: B no longer
+holds the focus when its content goes. `flutter-issue-draft.md` has a draft of a comment that corrects it.
 
 Related: flutter/flutter#187436 and PR #188016 (Windows, activation), #197224 (same engine call path).

@@ -243,3 +243,58 @@ REPRO key window: C (made key by Flutter's view focus request); frontmost window
 ```
 
 </details>
+
+---
+
+# Draft of a follow-up comment
+
+The text above is the issue as filed (https://github.com/flutter/flutter/issues/198395). Its "My reading of the code" is
+wrong; this comment corrects it. Not posted yet.
+
+Before you post it: Flutter's AI policy (`CONTRIBUTING.ai.md` in the Flutter repo) asks you to verify AI output yourself
+and to edit its text. To verify it, run this app with `flutter run -d macos` and repeat the steps three times:
+
+1. With `debugFocusChanges = true;` in `main()`. The lines quoted in the comment must appear while B closes, among others
+   and without the nodes' names. C becomes the key window.
+2. With `autofocus: false` in `Pane`. A must stay the key window.
+3. With `autofocus: true` again, and the `return Window(...)` line in your Flutter checkout replaced by the fixed one. A must stay the key window, and
+   the log's last line ("made key by Flutter's view focus request") must be missing.
+
+Then take the changes back.
+
+The comment:
+
+I found the cause, and it is not the one in my description: the focus history is not involved.
+
+`_WindowManagerState.build` (`packages/flutter/lib/src/widgets/_window.dart`) builds its `Window` widgets without keys.
+When B closes, C is the next window in the list and takes over B's element, with B's `View` state and focus scope. That
+move schedules the `Focus(autofocus: true)` in C's content again. When it is applied, B's node has left the scope, so C
+gets the focus and the `View` requests focus for C's window.
+
+This is `debugFocusChanges` while B closes, from a scripted copy of the sample on 5a1b24f9ad (shortened, nodes named
+after their windows):
+
+```text
+Updating focus from node B to node A
+Autofocus scheduled for node C: scope View Scope (focusedChildren: [node B])
+Applying autofocus: node C
+Updating focus from node A to node C
+REPRO key window: C (made key by Flutter's view focus request); frontmost window: A
+```
+
+C's text then reads "Dart focus: here", not "elsewhere" as in my description.
+
+A widget key fixes it (the line is unchanged on master at 9c854ec4f0):
+
+```diff
+-            return Window(controller: entry.controller, child: entry.builder(context));
++            return Window(
++              key: ObjectKey(entry.controller),
++              controller: entry.controller,
++              child: entry.builder(context),
++            );
+```
+
+With it, A stays the key window after the same steps, and no focus request follows. Without it but with
+`autofocus: false` in the sample, A stays the key window too. An app does not need its own `autofocus` to hit this:
+every `Navigator` has a `Focus(autofocus: true)`.
