@@ -28,7 +28,8 @@ part 'push_window.factory.dart';
 ///   that sheet leaves (pushed, cancelled), when the binding's sync changes or goes (another project, the project
 ///   closed), and the sync learns the sheet is gone ([SyncModel.pushSheetClosed]) once.
 /// - **Size:** 560 wide; until the user resizes or zooms it, its height follows the list (at most 740, at least 360;
-///   [SettingsHeightFollower]); afterwards it keeps its size and the body fills it.
+///   [SettingsHeightFollower]); on a display too low for that the footer stays in the window and the list scrolls.
+///   Afterwards it keeps its size and the body fills it.
 /// - **Leaving:** the red button and ⌘W ([AppWindows.setCloseHandler]), Esc and Cancel cancel the sheet. While it
 ///   pushes, Esc and Cancel stop the push instead, and the red button and ⌘W do nothing.
 // WHY: Flutter needs a State to own the controller that binds the window and the sync for the content's lifetime.
@@ -86,6 +87,7 @@ class _PushWindowState extends State<PushWindow> {
         container: true,
         child: NaturalHeight(
           measuring: _controller.measuring,
+          limited: _controller.limited,
           maxHeight: pushWindowSpec.constraints.maxHeight,
           onHeight: _controller.contentHeight,
           child: sheet == null ? const SizedBox(height: 1) : PushSheet(model: sheet, fill: !following),

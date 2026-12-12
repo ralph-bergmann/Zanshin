@@ -18,16 +18,21 @@ final double settingsWindowMaxHeight = settingsWindowSpec.constraints.maxHeight;
 /// it did not ask for is the user's resize or zoom: it stops following for good and notifies, so the body fills the
 /// window from then on.
 ///
+/// A size the window takes while the follower's own call runs is its answer to that call, not the user's: the runner
+/// limits the height on a display too low for it. The window is [limited] then, and the follower goes on following.
+///
 /// Pure: [setSize] and [setConstraints] are the window controller's.
 ///
 /// Zoom (Story 11.20): the window's content is drawn [zoom] times larger, so the minimum, the follow cap and the
 /// content height are scaled by it, and while following the width too; the content reports its height in zoomed
 /// units. A window that no longer follows keeps its frame on a zoom change and only grows to a larger minimum.
 class SettingsHeightFollower extends ChangeNotifier {
-  /// A follower driving a window through [setSize] and [setConstraints].
+  /// A follower driving a window through [setSize] and [setConstraints], called inside [run] when given, which may run
+  /// them later.
   SettingsHeightFollower({
     required this.setSize,
     required this.setConstraints,
+    this.run,
     this.minimum = settingsWindowMinimum,
     double? maxHeight,
     this._zoom = 1,
@@ -45,6 +50,9 @@ class SettingsHeightFollower extends ChangeNotifier {
   /// Sets the window's content constraints.
   final ValueChanged<BoxConstraints> setConstraints;
 
+  /// Runs the window calls, now or later, in order; null: at once.
+  final ValueSetter<VoidCallback>? run;
+
   /// The smallest content size at Actual Size.
   final Size minimum;
 
@@ -61,8 +69,9 @@ class SettingsHeightFollower extends ChangeNotifier {
   /// The last size the window took.
   Size? _last;
 
-  /// While a zoom change's two calls run: the size the first causes on the way is not the user's.
+  /// While the window calls run: the sizes they cause are the window's answer, not the user's.
   var _applying = false;
+  var _limited = false;
   double _zoom;
 
   /// Whether the window's first frame is up.
@@ -70,6 +79,9 @@ class SettingsHeightFollower extends ChangeNotifier {
 
   /// Whether the window's height still follows the content (the user has not resized it).
   bool get following => _following;
+
+  /// Whether the window is lower than asked, its display too low for the content, while following.
+  bool get limited => _limited;
 
   /// The zoom factor the window's content is drawn at.
   double get zoom => _zoom;
@@ -109,29 +121,41 @@ class SettingsHeightFollower extends ChangeNotifier {
 
   /// The window took [size] (its content size): its first frame, or a resize.
   void windowSized(Size size) {
-    _last = size;
+    final Size? last = _last;
     if (_applying) {
+      _last = size;
       return;
     }
+    if (last != null && _near(size, last)) {
+      // No resize: the window notified for another reason (it became key), maybe before a call asked for has run. The
+      // last size stays as it is, so a slow resize in steps below a pixel still adds up.
+      return;
+    }
+    _last = size;
     final Size? asked = _asked;
     if (asked == null) {
       // Recorded before the calls: the engine reports the resize they cause synchronously.
       final Size clamped = _clamp(size);
       _asked = clamped;
       _width = clamped.width / _zoom;
-      // Size before minimum: a minimum above the window's size resizes it through a path the engine can commit late,
-      // after the follower's next size, shrinking the window back to the minimum.
-      if (!_near(clamped, size)) {
-        setSize(clamped);
-      }
-      setConstraints(_minimumConstraints);
+      _apply(() {
+        // Size before minimum: a minimum above the window's size resizes it through a path the engine can commit late,
+        // after the follower's next size, shrinking the window back to the minimum.
+        if (!_near(clamped, size)) {
+          setSize(clamped);
+        }
+        setConstraints(_minimumConstraints);
+      });
       _follow();
       return;
     }
     if (_following && !_near(size, asked)) {
       _following = false;
+      _limited = false;
       notifyListeners();
+      return;
     }
+    _checkLimited();
   }
 
   /// The shown content's natural height, in the content's (zoomed) units.
@@ -140,12 +164,33 @@ class SettingsHeightFollower extends ChangeNotifier {
     _follow();
   }
 
+  /// Runs [calls] through [run] and then reads the size the window took.
   void _apply(VoidCallback calls) {
-    _applying = true;
-    try {
-      calls();
-    } finally {
-      _applying = false;
+    void applied() {
+      // A native resize runs frames inside the call, whose own calls may run inside this one.
+      final bool inside = _applying;
+      _applying = true;
+      try {
+        calls();
+      } finally {
+        _applying = inside;
+      }
+      if (!inside) {
+        _checkLimited();
+      }
+    }
+
+    final ValueSetter<VoidCallback>? run = this.run;
+    run == null ? applied() : run(applied);
+  }
+
+  void _checkLimited() {
+    final Size? asked = _asked;
+    final Size? last = _last;
+    final bool limited = _following && asked != null && last != null && asked.height - last.height >= _tolerance;
+    if (limited != _limited) {
+      _limited = limited;
+      notifyListeners();
     }
   }
 
@@ -160,7 +205,7 @@ class SettingsHeightFollower extends ChangeNotifier {
       return;
     }
     _asked = target;
-    setSize(target);
+    _apply(() => setSize(target));
   }
 
   Size _clamp(Size size) {
@@ -179,9 +224,19 @@ class SettingsHeightFollower extends ChangeNotifier {
 /// (the box itself takes the incoming size, cutting an overflow until the window caught up): laid out again to the
 /// window's tight constraints it would become a relayout boundary, and its later changes of height would never
 /// reach the measure. Without [measuring] it is a plain proxy.
+///
+/// While [limited] the window will not catch up: a child higher than it is then laid out a second time, within the
+/// window's height, so its footer shows and its body scrolls. The scroll positions inside stay where they are.
 class NaturalHeight extends SingleChildRenderObjectWidget {
   /// Reports [child]'s natural height to [onHeight].
-  const NaturalHeight({required this.onHeight, this.measuring = true, this._maxHeight, super.child, super.key});
+  const NaturalHeight({
+    required this.onHeight,
+    this.measuring = true,
+    this.limited = false,
+    this._maxHeight,
+    super.child,
+    super.key,
+  });
 
   /// Receives the natural height after the frame it changed in.
   final ValueChanged<double> onHeight;
@@ -189,32 +244,66 @@ class NaturalHeight extends SingleChildRenderObjectWidget {
   /// Whether the child is measured.
   final bool measuring;
 
+  /// Whether the window stays lower than the child's natural height.
+  final bool limited;
+
   final double? _maxHeight;
 
   /// The tallest natural height measured.
   double get _tallest => _maxHeight ?? settingsWindowMaxHeight;
 
   @override
+  SingleChildRenderObjectElement createElement() => _NaturalHeightElement(this);
+
+  @override
   RenderNaturalHeight createRenderObject(BuildContext context) =>
-      RenderNaturalHeight(onHeight: onHeight, measuring: measuring, maxHeight: _tallest);
+      RenderNaturalHeight(onHeight: onHeight, measuring: measuring, limited: limited, maxHeight: _tallest);
 
   @override
   void updateRenderObject(BuildContext context, RenderNaturalHeight renderObject) => renderObject
     ..onHeight = onHeight
     ..measuring = measuring
+    ..limited = limited
     ..maxHeight = _tallest;
+}
+
+/// Tells the render box which scrollables are inside: each one reports its metrics after its first layout.
+class _NaturalHeightElement extends SingleChildRenderObjectElement with NotifiableElementMixin {
+  _NaturalHeightElement(NaturalHeight super.widget);
+
+  @override
+  bool onNotification(Notification notification) {
+    if (notification is ScrollMetricsNotification) {
+      final ScrollableState? scrollable = notification.context.findAncestorStateOfType<ScrollableState>();
+      if (scrollable != null) {
+        (renderObject as RenderNaturalHeight)._scrollables
+          ..removeWhere((known) => !known.mounted)
+          ..add(scrollable);
+      }
+    }
+    return false;
+  }
 }
 
 /// [NaturalHeight]'s render box.
 class RenderNaturalHeight extends RenderProxyBox {
   /// A box reporting its child's natural height to [onHeight].
-  RenderNaturalHeight({required this.onHeight, required this._measuring, required this._maxHeight});
+  RenderNaturalHeight({
+    required this.onHeight,
+    required this._measuring,
+    required this._limited,
+    required this._maxHeight,
+  });
 
   final _clip = LayerHandle<ClipRectLayer>();
+
+  /// The scrollables inside the child.
+  final _scrollables = <ScrollableState>{};
 
   /// Receives the natural height.
   ValueChanged<double> onHeight;
   bool _measuring;
+  bool _limited;
   double _maxHeight;
 
   double? _reported;
@@ -225,6 +314,15 @@ class RenderNaturalHeight extends RenderProxyBox {
     if (value != _measuring) {
       _measuring = value;
       _reported = null;
+      markNeedsLayout();
+    }
+  }
+
+  /// Whether the window stays lower than the child's natural height.
+  bool get limited => _limited;
+  set limited(bool value) {
+    if (value != _limited) {
+      _limited = value;
       markNeedsLayout();
     }
   }
@@ -250,12 +348,8 @@ class RenderNaturalHeight extends RenderProxyBox {
       size = constraints.constrain(child.size);
       return;
     }
-    // One layout, at the natural height: a second one to tight constraints would make the child a relayout
-    // boundary, and a tab's change of height would no longer reach this box.
-    final double width = constraints.maxWidth;
-    child.layout(BoxConstraints(minWidth: width, maxWidth: width, maxHeight: _maxHeight), parentUsesSize: true);
+    final double height = _limited ? _layoutLimited(child) : _layoutUpTo(_maxHeight, child);
     size = constraints.constrain(child.size);
-    final double height = child.size.height;
     if (height != _reported) {
       _reported = height;
       SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -288,5 +382,31 @@ class RenderNaturalHeight extends RenderProxyBox {
   void dispose() {
     _clip.layer = null;
     super.dispose();
+  }
+
+  /// Lays [child] out at most [maxHeight] high and returns its height. Loose: tight constraints would make the child a
+  /// relayout boundary, and a tab's change of height would no longer reach this box.
+  double _layoutUpTo(double maxHeight, RenderBox child) {
+    final double width = constraints.maxWidth;
+    child.layout(BoxConstraints(minWidth: width, maxWidth: width, maxHeight: maxHeight), parentUsesSize: true);
+    return child.size.height;
+  }
+
+  /// Lays [child] out within the window's height and returns its natural height.
+  double _layoutLimited(RenderBox child) {
+    final offsets = <(ScrollPosition, double)>[
+      for (final ScrollableState scrollable in _scrollables)
+        if (scrollable.mounted)
+          if (scrollable.position case final position when position.hasPixels) (position, position.pixels),
+    ];
+    final double height = _layoutUpTo(_maxHeight, child);
+    if (height > constraints.maxHeight) {
+      // The higher layout above has less to scroll and pulled a position near the end back.
+      for (final (ScrollPosition position, double pixels) in offsets) {
+        position.correctPixels(pixels);
+      }
+      _layoutUpTo(constraints.maxHeight, child);
+    }
+    return height;
   }
 }

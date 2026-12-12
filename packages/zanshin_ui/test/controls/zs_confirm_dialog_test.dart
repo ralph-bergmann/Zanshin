@@ -3,11 +3,13 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin_shell/zanshin_shell.dart' show WindowDragArea;
 import 'package:zanshin_ui/src/controls/zs_button.dart';
 import 'package:zanshin_ui/src/controls/zs_confirm_dialog.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/icons/zanshin_icon.dart';
 import 'package:zanshin_ui/src/materials/zs_sheet.dart';
+import 'package:zanshin_ui/src/materials/zs_sheet_window_scope.dart';
 
 import '../helpers/controls.dart';
 import '../helpers/icon_registry.dart';
@@ -152,6 +154,65 @@ void main() {
     expect(_calls, <String>['cancel'], reason: 'Space presses the safe choice');
   });
 
+  testWidgets('in a window too low for it the body and the command scroll between the title and the footer', (
+    tester,
+  ) async {
+    final windows = _Windows();
+    final lines = <Widget>[for (var i = 0; i < 20; i++) Text('Line $i')];
+    await tester.pumpWidget(
+      _windowed(
+        windows,
+        height: 220,
+        body: Column(crossAxisAlignment: CrossAxisAlignment.start, children: lines),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final Rect window = tester.getRect(_windowArea);
+    expect(window.height, 220);
+    expect(tester.getRect(find.text('Clear the operation history?')).top, greaterThan(window.top));
+    final Rect confirm = tester.getRect(find.widgetWithText(ZsButton, 'Clear history'));
+    expect(confirm.bottom, lessThan(window.bottom), reason: 'the footer is in the window');
+    final Finder command = find.text('jj op abandon ..@-');
+    expect(command.hitTestable(), findsNothing, reason: 'below the fold');
+
+    await tester.ensureVisible(command);
+    await tester.pumpAndSettle();
+    expect(command.hitTestable(), findsOneWidget);
+    expect(_buttonFocus(tester, 'Cancel').hasPrimaryFocus, isTrue);
+    await tester.tap(find.text('Clear history'));
+    expect(_calls, <String>['confirm']);
+  });
+
+  testWidgets('in a window high enough the empty space beside the body moves the window, and nothing scrolls', (
+    tester,
+  ) async {
+    final windows = _Windows();
+    await tester.pumpWidget(
+      _windowed(
+        windows,
+        height: 600,
+        body: const Align(alignment: Alignment.centerLeft, child: Text('Short.')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final Iterable<RenderObject> dragAreas = find
+        .descendant(of: find.byType(WindowDragArea), matching: find.byType(GestureDetector))
+        .evaluate()
+        .map((element) => element.renderObject!);
+    bool drags(Offset at) =>
+        tester.hitTestOnBinding(at).path.any((entry) => dragAreas.any((area) => identical(entry.target, area)));
+    final Rect body = tester.getRect(find.text('Short.'));
+    expect(drags(body.centerRight + const Offset(100, 0)), isTrue, reason: 'beside the body');
+    expect(drags(body.center), isFalse);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(_buttonFocus(tester, 'Clear history').hasPrimaryFocus, isTrue, reason: 'Tab stays on the buttons');
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(_buttonFocus(tester, 'Cancel').hasPrimaryFocus, isTrue);
+  });
+
   testWidgets('VoiceOver: the sheet is named by the title', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(_dialog());
@@ -188,6 +249,51 @@ Widget _dialog({
         ),
       ],
     ),
+  ),
+  icons: true,
+);
+
+/// The one sheet window, which shows the panel it gets.
+class _Windows implements ZsSheetWindows, ZsSheetWindow {
+  final panel = ValueNotifier<Widget?>(null);
+
+  @override
+  ZsSheetWindow open({required int ownerView, required String title, required VoidCallback onCloseRequested}) => this;
+
+  @override
+  void show(Widget panel) => this.panel.value = panel;
+
+  @override
+  void close() => panel.value = null;
+}
+
+final Finder _windowArea = find.byKey(const ValueKey<String>('confirm-window'));
+
+/// A destructive question over [body] in a window of its own on a display with room for [height]: the window is as
+/// high as its content asks for, at most that.
+Widget _windowed(_Windows windows, {required double height, required Widget body}) => zsHost(
+  Column(
+    children: <Widget>[
+      ZsSheetWindowScope(
+        windows: windows,
+        child: ZsConfirmDialog(
+          title: 'Clear the operation history?',
+          body: body,
+          cmd: 'jj op abandon ..@-',
+          confirmLabel: 'Clear history',
+          onConfirm: () => _calls.add('confirm'),
+          onCancel: () => _calls.add('cancel'),
+        ),
+      ),
+      ConstrainedBox(
+        key: const ValueKey<String>('confirm-window'),
+        constraints: BoxConstraints(maxWidth: 420, maxHeight: height),
+        child: ValueListenableBuilder<Widget?>(
+          valueListenable: windows.panel,
+          builder: (context, panel, _) => panel ?? const SizedBox.shrink(),
+        ),
+      ),
+    ],
   ),
   icons: true,
 );

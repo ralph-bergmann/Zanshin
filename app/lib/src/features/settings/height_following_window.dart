@@ -18,7 +18,8 @@ import '../window/window_zoom_box.dart' show zoomScaleOf;
 import 'settings_height_follower.dart';
 
 /// Drives a dialog window's [SettingsHeightFollower] for a content controller: binds the window, passes the follower
-/// the window's sizes and the zoom, and keeps the window calls out of a frame. Notifies when the following changes.
+/// the window's sizes and the zoom, and keeps the window calls out of a frame. Notifies when the following or the limit
+/// changes.
 mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
   static double _zoom(SettingsStore settings) => zoomScaleOf(settings.value.appearance.zoom);
 
@@ -43,6 +44,10 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
   /// Whether the content's natural height is measured.
   bool get measuring => _follower != null && following;
 
+  /// Whether the window is lower than its content asks for, its display too low for it: the content then fits itself
+  /// into the window.
+  bool get limited => _follower?.limited ?? false;
+
   /// The content's natural height, for the follower.
   void contentHeight(double height) => _follower?.contentHeight(height);
 
@@ -57,8 +62,9 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
     _boundSize = window.contentSize;
     _settings = settings..addListener(_zoomChanged);
     _follower = SettingsHeightFollower(
-      setSize: (size) => _outsideFrame(window, () => window.setSize(size)),
-      setConstraints: (constraints) => _outsideFrame(window, () => window.setConstraints(constraints)),
+      setSize: window.setSize,
+      setConstraints: window.setConstraints,
+      run: (calls) => _outsideFrame(window, calls),
       minimum: minimum,
       maxHeight: maxHeight,
       zoom: _zoom(settings),

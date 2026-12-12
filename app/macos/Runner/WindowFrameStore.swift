@@ -79,11 +79,17 @@ enum WindowLevelMode: String {
 ///   active) stays where it is when it first becomes key, once it was seen, moved
 ///   or resized on screen.
 /// - **Top edge**: a position-only dialog keeps it on every resize on screen
-///   (re-anchored on `didResize`, the top updated on `didMove`). AppKit's
+///   (re-anchored on `didResize`, the frame updated on `didMove`). AppKit's
 ///   `setContentSize`, which the engine calls for a window sized to its content,
 ///   keeps it too and then posts no move.
-///   Once the user resized (a live resize) or zoomed the window, it keeps the
-///   frame they gave it (the resizable Settings window).
+/// - **Bottom edge**: a position-only dialog that grows on screen past the bottom
+///   of its display's visible frame moves up as far as it needs, so its footer
+///   buttons stay on the screen (`fitted`). Only when the visible frame is too low
+///   for the whole window is its height limited to it; the content then scrolls.
+///   A window that does not grow stays where the user moved it, also beyond the edge.
+/// - **The user's frame**: once the user resized (a live resize) or zoomed a
+///   position-only dialog, it keeps the frame they gave it (Settings, Push), past
+///   the bottom too.
 /// - **Level `floating`**: `.floating` while `NSApp.isActive`, `.normal` once it
 ///   resigns, as the splash does (decisions 16.19, 16.42 b).
 /// - **Level `modal`**: `.modalPanel` while `NSApp.isActive`, `.normal` once it
@@ -124,8 +130,9 @@ final class WindowFrameStore {
         /// The window a dialog opens centred over while it is visible, instead of the project window.
         weak var over: NSWindow?
 
-        /// The top edge a position-only window keeps, once known.
-        var top: CGFloat?
+        /// The frame a position-only window has had since its last move or resize, once known: it keeps the top edge,
+        /// and the display it is on is the one it must fit when it grows.
+        var frame: NSRect?
 
         /// A dialog is centred until it first becomes key, or is seen, moved or resized on screen before that.
         var centring = false
@@ -382,7 +389,7 @@ final class WindowFrameStore {
                 [weak self, weak window] _ in
                 guard let self = self, let window = window else { return }
                 if placement.mode == .position {
-                    placement.top = window.frame.maxY
+                    placement.frame = window.frame
                 }
                 // A shown window that moved (the user dragged it before it ever became key) stays where it is.
                 if window.isVisible {
@@ -393,8 +400,11 @@ final class WindowFrameStore {
             center.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) {
                 [weak self, weak window] _ in
                 guard let self = self, let window = window else { return }
-                // A live resize starts with willStartLiveResize; a zoom ends zoomed.
-                if window.inLiveResize || window.isZoomed {
+                // A live resize starts with willStartLiveResize; a zoom ends zoomed. `isZoomed` is also true without a
+                // zoom by the user: for a window that is not resizable (a confirmation), and for one at its maximum
+                // size, which Settings can have when it is created, still hidden.
+                if window.inLiveResize
+                    || (window.isVisible && window.styleMask.contains(.resizable) && window.isZoomed) {
                     placement.userSized = true
                 }
                 if window.isVisible {
@@ -403,8 +413,14 @@ final class WindowFrameStore {
                 }
                 if placement.centring {
                     self.centre(window, placement)
-                } else if !placement.userSized, let top = placement.top, abs(window.frame.maxY - top) > 0.5 {
-                    window.setFrameOrigin(NSPoint(x: window.frame.minX, y: top - window.frame.height))
+                } else if !placement.userSized, let last = placement.frame {
+                    let fitted = Self.fitted(
+                        window.frame, from: last, displays: NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
+                    // Before the window takes it: AppKit posts that move and resize inside the call.
+                    placement.frame = fitted
+                    if fitted.height != window.frame.height || abs(fitted.minY - window.frame.minY) > 0.5 {
+                        window.setFrame(fitted, display: true)
+                    }
                 }
                 self.save(window, key: placement.key)
             },
@@ -548,8 +564,33 @@ final class WindowFrameStore {
             window.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true)
         }
         if placement.mode == .position {
-            placement.top = window.frame.maxY
+            placement.frame = window.frame
         }
+    }
+
+    /// The frame for a window sized to its content that was resized to `frame` and had `last` before: at the top edge
+    /// of `last`. One that grew in height also stays above the bottom of the visible frame of the display it was on
+    /// (its frame may reach onto another one by now): it moves up as far as it needs, and its height is reduced only
+    /// when it is higher than that visible frame. A window that was on no display keeps only its top edge.
+    static func fitted(
+        _ frame: NSRect, from last: NSRect, displays: [(frame: NSRect, visible: NSRect)]
+    ) -> NSRect {
+        var fitted = frame
+        fitted.origin.y = last.maxY - frame.height
+        func shared(_ display: NSRect) -> CGFloat {
+            let part = display.intersection(last)
+            return part.width * part.height
+        }
+        guard frame.height > last.height + 0.5,
+            let display = displays.max(by: { shared($0.frame) < shared($1.frame) }), shared(display.frame) > 0
+        else { return fitted }
+        if frame.height > display.visible.height {
+            fitted.size.height = display.visible.height
+            fitted.origin.y = display.visible.minY
+        } else {
+            fitted.origin.y = max(fitted.minY, display.visible.minY)
+        }
+        return fitted
     }
 
     private func forget(_ id: ObjectIdentifier) {

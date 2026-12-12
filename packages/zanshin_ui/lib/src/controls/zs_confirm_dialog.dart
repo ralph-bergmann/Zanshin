@@ -14,6 +14,7 @@ import 'zs_button.dart';
 import 'zs_control.dart';
 import 'zs_control_text.dart';
 import 'zs_default_button_scope.dart';
+import 'zs_scroll_area.dart';
 
 /// The confirmation sheet for the few things `jj undo` cannot take back (DS
 /// components/controls/ConfirmDialog.{d.ts,jsx,prompt.md}; controls.css:135-145), the content of 11.2's `ZsSheet`
@@ -23,14 +24,15 @@ import 'zs_default_button_scope.dart';
 /// below: the destructive hint "⌘↩ confirms" (`--fs-sm`, `--text-faint`) on the left, then Cancel, an optional
 /// secondary choice ([secondaryLabel], quiet like Cancel) and the confirm button (md; destructive or the gold primary),
 /// 8 apart. With a secondary choice the hint gives way and the buttons sit right-aligned. Without [confirmLabel] there
-/// is no confirm button and no hint: the choices are Cancel and the secondary one.
+/// is no confirm button and no hint: the choices are Cancel and the secondary one. When the height is not enough, the
+/// body and the command scroll between the title and the footer.
 ///
 /// **Keys.** ↩ runs the default button wherever the focus is (a `ZsDefaultButtonScope`); Space presses the focused
 /// button. Destructive: Cancel is the default and has the focus, ⌘↩ confirms. Warn and standard: the gold primary is
 /// the default and has the focus; without a confirm button Cancel is the default and has the focus. Esc cancels; Tab
 /// stays inside; a click on the scrim does nothing; focus returns to the opener (all `ZsSheet`'s). While [busy] the
 /// confirm button shows a spinner and ⌘↩, ↩ and Esc do nothing. VoiceOver: the sheet named by the title.
-// WHY: Flutter needs a State for the Cancel and confirm buttons' FocusNodes it owns.
+// WHY: Flutter needs a State for the buttons' FocusNodes and the body's ScrollController it owns.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsConfirmDialog extends StatefulWidget implements ZsControl {
   /// A confirmation asking [title].
@@ -115,19 +117,18 @@ enum ZsConfirmTone {
 
 class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
   final _nodes = _ConfirmNodes();
+  final _scroll = ScrollController();
 
   @override
   void dispose() {
     _nodes.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    final metrics = ZsMetrics.of(context);
-    final String? cmd = widget.cmd;
-    final Widget? body = widget.body;
     final ZsConfirmDialog dialog = widget;
     // A destructive dialog confirms only on ⌘↩.
     final destructive = dialog.tone == ZsConfirmTone.destructive;
@@ -159,12 +160,10 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
                 spacing: 10,
                 children: <Widget>[
                   _ConfirmTitle(dialog: dialog, colors: colors),
-                  if (body != null)
-                    DefaultTextStyle.merge(
-                      style: zsSans(ZsType.fsControl, height: ZsType.lhUi).copyWith(color: colors.textMuted),
-                      child: body,
+                  if (dialog.body != null || dialog.cmd != null)
+                    Flexible(
+                      child: _ConfirmBody(dialog: dialog, scroll: _scroll, colors: colors),
                     ),
-                  if (cmd != null) _ConfirmCommand(cmd: cmd, colors: colors, radius: metrics.radiusMd),
                   _ConfirmFooter(dialog: dialog, destructive: destructive, nodes: _nodes, colors: colors),
                 ],
               ),
@@ -199,6 +198,41 @@ class _ConfirmTitle extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// [dialog]'s body and command, scrolling on [scroll] when the height is not enough for them.
+class _ConfirmBody extends StatelessWidget {
+  const _ConfirmBody({required this.dialog, required this.scroll, required this.colors});
+
+  final ZsConfirmDialog dialog;
+  final ScrollController scroll;
+  final ZsColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget? body = dialog.body;
+    final String? cmd = dialog.cmd;
+    return ZsScrollArea(
+      controller: scroll,
+      child: SingleChildScrollView(
+        controller: scroll,
+        // Empty space beside the body goes on moving the dialog's window.
+        hitTestBehavior: HitTestBehavior.deferToChild,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: <Widget>[
+            if (body != null)
+              DefaultTextStyle.merge(
+                style: zsSans(ZsType.fsControl, height: ZsType.lhUi).copyWith(color: colors.textMuted),
+                child: body,
+              ),
+            if (cmd != null) _ConfirmCommand(cmd: cmd, colors: colors, radius: ZsMetrics.of(context).radiusMd),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// The exact jj command [cmd] in its mono well.

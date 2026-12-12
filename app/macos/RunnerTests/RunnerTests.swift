@@ -705,6 +705,10 @@ class RunnerTests: XCTestCase {
       other.orderFront(nil)
       let owner = chrome == "alert" ? other : project
       let dialog = plainWindow()
+      if chrome == "alert" {
+        // The engine's style mask for a window that is not resizable.
+        dialog.styleMask = [.titled, .closable, .fullSizeContentView]
+      }
       XCTAssertNil(
         restore(
           messenger, dialog, key: keys[2], chrome: chrome, frame: frame, level: level,
@@ -744,6 +748,138 @@ class RunnerTests: XCTestCase {
       becameKey(dialog)
 
       XCTAssertEqual(dialog.frame, before, "\(name): neither moved nor resized")
+    }
+  }
+
+  /// Runs `body` for each dialog window sized to its content, on each connected display: on screen, 560 × 279 at
+  /// `bottom` above the bottom edge of `visible`, the display's visible frame.
+  private func forEachContentSizedDialog(
+    bottom: CGFloat, _ body: (_ name: String, _ dialog: NSWindow, _ visible: NSRect) -> Void
+  ) throws {
+    let names = ["Push", "Settings", "confirmation"]
+    for screen in NSScreen.screens {
+      let visible = screen.visibleFrame
+      var ran: [String] = []
+      try forEachDialog { name, dialog, _ in
+        guard names.contains(name) else { return }
+        ran.append(name)
+        dialog.orderFront(nil)
+        dialog.setFrameOrigin(NSPoint(x: visible.midX - 280, y: visible.minY + bottom))
+        body("\(name) on \(screen.localizedName)", dialog, visible)
+      }
+      XCTAssertEqual(ran, names, "each dialog sized to its content ran on \(screen.localizedName)")
+    }
+  }
+
+  func testADialogThatOpensAtItsMaximumSizeStillMovesUpWhenItGrows() throws {
+    let visible = try primaryScreen().visibleFrame
+    try forEachDialog { name, dialog, _ in
+      guard ["Push", "Settings"].contains(name) else { return }
+      // AppKit calls a resizable window at its maximum size zoomed, though no user zoomed it.
+      dialog.contentMaxSize = NSSize(width: 620, height: 740)
+      dialog.setContentSize(NSSize(width: 620, height: 740))
+      XCTAssertTrue(dialog.isZoomed, "\(name): at its maximum, still hidden")
+      dialog.orderFront(nil)
+      dialog.contentMaxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+      dialog.setContentSize(NSSize(width: 620, height: 279))
+      dialog.setFrameOrigin(NSPoint(x: visible.midX - 310, y: visible.minY + 20))
+
+      dialog.setContentSize(NSSize(width: 620, height: 563))
+
+      XCTAssertEqual(dialog.frame.height, 563, "\(name): at the height it asks for")
+      XCTAssertTrue(visible.contains(dialog.frame), "\(name): \(dialog.frame) inside \(visible)")
+    }
+  }
+
+  func testADialogThatGrowsPastTheBottomOfItsDisplayMovesUpAtTheHeightItAsksFor() throws {
+    try forEachContentSizedDialog(bottom: 20) { name, dialog, visible in
+      let before = dialog.frame
+      dialog.setContentSize(NSSize(width: 560, height: 563))
+
+      let grown = dialog.frame
+      let frames = "\(name): \(before) grew to \(grown) in \(visible)"
+      XCTAssertEqual(grown.size, NSSize(width: 560, height: 563), "the size it asks for; \(frames)")
+      XCTAssertEqual(grown.minY, visible.minY, accuracy: 1, "no further up than it needs; \(frames)")
+      XCTAssertTrue(visible.contains(grown), "inside the visible frame; \(frames)")
+
+      dialog.setContentSize(NSSize(width: 560, height: 400))
+      XCTAssertEqual(dialog.frame.maxY, grown.maxY, accuracy: 1, "\(name): shrinks at the top edge it has then")
+      XCTAssertEqual(dialog.frame.height, 400, "\(name): shrinks to its content")
+    }
+  }
+
+  func testADialogThatAsksForMoreThanItsDisplayHasIsAsHighAsTheVisibleFrameAndGoesOnFollowing() throws {
+    try forEachContentSizedDialog(bottom: 20) { name, dialog, visible in
+      let before = dialog.frame
+      for _ in 1...2 {
+        dialog.setContentSize(NSSize(width: 560, height: visible.height + 200))
+        let limited = dialog.frame
+        let frames = "\(name): \(before) grew to \(limited) in \(visible)"
+        XCTAssertEqual(limited.height, visible.height, accuracy: 1, "as high as the visible frame; \(frames)")
+        XCTAssertTrue(visible.contains(limited), "inside it; \(frames)")
+
+        dialog.setContentSize(NSSize(width: 560, height: 400))
+        XCTAssertEqual(dialog.frame.height, 400, "\(name): shrinks to its content again")
+        XCTAssertEqual(dialog.frame.maxY, visible.maxY, accuracy: 1, "\(name): at the top edge it has")
+      }
+    }
+  }
+
+  func testADialogThatGrowsWithRoomBelowKeepsItsTopEdge() throws {
+    try forEachContentSizedDialog(bottom: 350) { name, dialog, _ in
+      let top = dialog.frame.maxY
+      dialog.setContentSize(NSSize(width: 560, height: 563))
+      XCTAssertEqual(dialog.frame.maxY, top, accuracy: 1, "\(name): grows downwards")
+      XCTAssertEqual(dialog.frame.height, 563, "\(name): at the height it asks for")
+    }
+  }
+
+  func testADialogTheUserResizedOrZoomedGrowsPastTheBottomWhereItIs() throws {
+    try forEachContentSizedDialog(bottom: 20) { name, dialog, visible in
+      guard dialog.styleMask.contains(.resizable) else { return }
+      NotificationCenter.default.post(name: NSWindow.willStartLiveResizeNotification, object: dialog)
+      let top = dialog.frame.maxY
+      dialog.setContentSize(NSSize(width: 560, height: 563))
+      XCTAssertEqual(dialog.frame.maxY, top, accuracy: 1, "\(name), resized: its top edge stays")
+      XCTAssertLessThan(dialog.frame.minY, visible.minY, "\(name), resized: past the bottom")
+    }
+    try forEachContentSizedDialog(bottom: 20) { name, dialog, visible in
+      guard dialog.styleMask.contains(.resizable) else { return }
+      dialog.zoom(nil)
+      XCTAssertTrue(dialog.isZoomed, "\(name): zoomed")
+      // As high as the display now; made lower and moved down, it has room to grow past the bottom.
+      dialog.setContentSize(NSSize(width: 560, height: 279))
+      dialog.setFrameOrigin(NSPoint(x: visible.midX - 280, y: visible.minY + 20))
+      let top = dialog.frame.maxY
+      dialog.setContentSize(NSSize(width: 560, height: 563))
+      XCTAssertEqual(dialog.frame.maxY, top, accuracy: 1, "\(name), zoomed: its top edge stays")
+      XCTAssertLessThan(dialog.frame.minY, visible.minY, "\(name), zoomed: past the bottom")
+    }
+  }
+
+  func testTheDisplayAWindowWasOnBeforeItGrewIsTheOneThatCounts() {
+    let upper = (frame: NSRect(x: 0, y: 900, width: 1400, height: 900), visible: NSRect(x: 0, y: 960, width: 1400, height: 810))
+    let lower = (frame: NSRect(x: 0, y: 0, width: 1400, height: 900), visible: NSRect(x: 0, y: 60, width: 1400, height: 810))
+    let before = NSRect(x: 400, y: 980, width: 560, height: 200)
+    // Most of it is on the lower display now.
+    let grown = NSRect(x: 400, y: 440, width: 560, height: 740)
+
+    XCTAssertEqual(
+      WindowFrameStore.fitted(grown, from: before, displays: [lower, upper]),
+      NSRect(x: 400, y: 960, width: 560, height: 740), "inside the upper display")
+    XCTAssertEqual(
+      WindowFrameStore.fitted(grown, from: before.offsetBy(dx: 5000, dy: 0), displays: [lower, upper]), grown,
+      "a window on no display has no visible frame to stay in")
+  }
+
+  func testADialogMovedBeyondTheEdgeStaysThereWhileItDoesNotGrow() throws {
+    try forEachContentSizedDialog(bottom: -60) { name, dialog, _ in
+      let top = dialog.frame.maxY
+      dialog.setContentSize(NSSize(width: 600, height: 279))
+      XCTAssertEqual(dialog.frame.maxY, top, accuracy: 1, "\(name): wider")
+      dialog.setContentSize(NSSize(width: 600, height: 260))
+      XCTAssertEqual(dialog.frame.maxY, top, accuracy: 1, "\(name): lower")
+      XCTAssertEqual(dialog.frame.height, 260, "\(name): at its content's height")
     }
   }
 

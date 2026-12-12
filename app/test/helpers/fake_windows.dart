@@ -10,6 +10,15 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 
+/// Makes [window] answer as on a display whose visible area is [height] high: the runner limits a size it takes, inside
+/// the call. Set it after the content bound the window, so the content hears of the asked size first, as from the engine.
+void limitWindowHeight(DialogWindowController window, double height) => window.addListener(() {
+  final Size size = window.contentSize;
+  if (size.height > height) {
+    window.setSize(Size(size.width, height));
+  }
+});
+
 /// Stands in for the real factory, which needs the engine: the generic controllers `flutter_test`'s windowing owner
 /// provides (a dialog one for a dialog spec) are enough to exercise the registry bookkeeping. Records every request.
 class FakeWindowFactory {

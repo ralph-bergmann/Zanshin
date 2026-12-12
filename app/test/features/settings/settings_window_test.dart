@@ -27,6 +27,7 @@ import 'package:zanshin_ui/zanshin_ui.dart'
     show ZI, ZanshinIcon, ZsAppearance, ZsChangeId, ZsDensity, ZsNamiMark, ZsRoot, ZsSwitch, ZsTooltip;
 
 import '../../helpers/bold_marks.dart';
+import '../../helpers/fake_windows.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart';
 import '../../helpers/settings_rig.dart';
@@ -223,6 +224,45 @@ void main() {
       // The test controller keeps its constraints private; a request below them shows the minimum.
       window.setSize(Size.zero);
       expect(window.contentSize, const Size(775, 525));
+    });
+
+    testWidgets('on a display too low for the tab the window shows its footer and the tab scrolls', (tester) async {
+      final bool windowingWasEnabled = isWindowingEnabled;
+      isWindowingEnabled = true;
+      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
+      final rig = _Rig(tester);
+      final registry = WindowRegistry();
+      addTearDown(registry.dispose);
+      rig.windows.attach(registry);
+      final WindowEntry entry = await rig.windows.create(
+        key: settingsWindowKey,
+        title: 'General',
+        builder: (_) => const SizedBox(),
+        dialog: settingsWindowSpec,
+      );
+      addTearDown(entry.controller.destroy);
+      final window = entry.controller as DialogWindowController;
+      rig.windowController = window;
+      await rig.pump(project: false);
+      limitWindowHeight(window, 500);
+      // The window's first size waits for an event-loop task of its own.
+      await tester.pump(Duration.zero);
+      await rig.settle();
+      expect(window.contentSize, const Size(620, 500), reason: 'the runner limits the height');
+      expect(rig.content.following, isTrue, reason: 'the limit is no resize by the user');
+
+      // The view is as high as the window.
+      tester.view.physicalSize = window.contentSize;
+      await tester.pumpAndSettle();
+      final Finder footer = find.textContaining('How the graph looks', findRichText: true);
+      expect(tester.getRect(footer).bottom, lessThan(500), reason: 'the footer is in the window');
+      final Finder marks = rig.id('settings-diff-marks');
+      expect(tester.getRect(marks).top, greaterThan(500), reason: 'below the fold');
+      await tester.ensureVisible(marks);
+      await tester.pumpAndSettle();
+      await rig.tap('settings-diff-marks');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      expect(rig.store.value.general.diffWordMarks, isFalse, reason: 'the tab scrolls to its lower rows');
     });
 
     testWidgets('the first size waits for an event-loop task: only then does the window get its minimum', (

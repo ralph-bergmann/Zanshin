@@ -6,6 +6,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/src/foundation/_features.dart' show isWindowingEnabled;
@@ -118,14 +119,18 @@ class _Rig {
       await tester.pump();
     }
     active.value = GraphMenuBinding(model: graph, preferences: preferences, sync: model);
+    final DialogWindowController? window = this.window;
+    final pushWindow = PushWindow(graph: active, windows: windows, settings: store);
     await tester.pumpWidget(
       shellHost(
         Center(
-          child: SizedBox(
-            width: PushSheet.width,
-            height: 700,
-            child: PushWindow(graph: active, windows: windows, settings: store),
-          ),
+          child: window == null
+              ? SizedBox(width: PushSheet.width, height: 700, child: pushWindow)
+              : ListenableBuilder(
+                  listenable: window,
+                  builder: (context, child) => SizedBox.fromSize(size: window.contentSize, child: child),
+                  child: pushWindow,
+                ),
         ),
       ),
     );
@@ -291,6 +296,47 @@ void main() {
     await rig.settle(tester);
     window.setSize(Size.zero);
     expect(window.contentSize, pushWindowMinimum * 1.25);
+  }, bound: true);
+
+  _testWindow('on a display too low for the list the window shows its footer, the list scrolls, and the height goes on '
+      'following the list', (tester, rig) async {
+    final DialogWindowController window = rig.window!;
+    final PushSheetModel sheet = rig.model.pushSheet!;
+    Future<void> replan(int refs) async {
+      rig.sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+        'origin': <PushRef>[for (var i = 0; i < refs; i++) pushRef('feature/$i')],
+      });
+      unawaited(sheet.replan());
+      await rig.settle(tester);
+    }
+
+    await rig.settle(tester);
+    limitWindowHeight(window, 480);
+    await replan(30);
+    expect(window.contentSize, const Size(560, 480), reason: 'the runner limits the height');
+    Rect shown() => tester.getRect(find.byType(PushWindow));
+    Rect cancel() => tester.getRect(_id('push-cancel'));
+    expect(cancel().bottom, lessThan(shown().bottom), reason: 'the footer is in the window');
+    await tester.pumpAndSettle();
+
+    final Finder last = _id('push-row-bookmark-feature/29-check');
+    final ScrollPosition list = Scrollable.of(tester.element(last)).position;
+    final double end = list.maxScrollExtent;
+    expect(end, greaterThan(0));
+    list.jumpTo(end);
+    await tester.pump();
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(list.pixels, math.min(end, list.maxScrollExtent), reason: 'the list stays where the user scrolled it');
+
+    await replan(1);
+    expect(window.contentSize.height, lessThan(480), reason: 'shrinks to a short list');
+    await replan(30);
+    expect(window.contentSize, const Size(560, 480), reason: 'grows to the limit again');
+
+    await tester.tap(_id('push-cancel'));
+    await rig.settle(tester);
+    expect(rig.windows.closed, <String>[pushWindowKey]);
   }, bound: true);
 
   _testWindow(

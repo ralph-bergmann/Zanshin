@@ -39,7 +39,8 @@ part 'settings_window.factory.dart';
 ///   Config file page, Story 11.19), the tab's groups — or its page — scrolling, then the footer pointing at View
 ///   options. The Config file page takes the window's height and scrolls inside its editor.
 /// - **Size** (Story 11.19): the window is resizable; until the user resizes or zooms it, its height follows the shown
-///   tab (at most 740, at least 420; [SettingsHeightFollower]); afterwards it keeps its size and the body fills it.
+///   tab (at most 740, at least 420; [SettingsHeightFollower]); on a display too low for that the footer stays in the
+///   window and the body scrolls. Afterwards it keeps its size and the body fills it.
 /// - **Leaving:** the red button and ⌘W run the close handler, which asks first while the Config file page has edits
 ///   (the Discard sheet; also on closing the project or quitting, an [AppWindows] close guard), then writes a pending
 ///   valid text field; Esc does nothing (changes apply at once).
@@ -168,6 +169,7 @@ class _SettingsContent extends StatelessWidget {
           key: const ValueKey<String>('settings-window'),
           child: NaturalHeight(
             measuring: controller.measuring,
+            limited: controller.limited,
             onHeight: controller.contentHeight,
             child: _SettingsStack(
               controller: controller,

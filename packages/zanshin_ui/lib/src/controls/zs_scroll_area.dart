@@ -436,6 +436,8 @@ class _AreaContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final ScrollController? horizontal = area.horizontalController;
     return MouseRegion(
+      // The child decides whether its empty space takes the pointer: a scrollable does by default.
+      hitTestBehavior: HitTestBehavior.deferToChild,
       onHover: (event) => view.pointerHover(event.localPosition, context.size!, metrics.scrollGutter),
       onExit: view.pointerExit,
       // WHY: the content is the one non-positioned child, so the area takes its size — it fills under tight

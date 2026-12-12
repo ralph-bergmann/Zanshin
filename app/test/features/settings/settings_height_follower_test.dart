@@ -14,6 +14,44 @@ class _Window {
   late final follower = SettingsHeightFollower(setSize: sizes.add, setConstraints: constraints.add, zoom: zoom);
 }
 
+/// A follower over a window on a display with room for [limit] only. It answers as the runner and the engine do, inside
+/// the call: first with the asked size, then with the limited one.
+class _LowWindow {
+  _LowWindow({required this.limit, this.run});
+
+  final double limit;
+
+  /// Runs the window calls; null: at once.
+  final ValueSetter<VoidCallback>? run;
+
+  late final follower = SettingsHeightFollower(
+    setSize: _take,
+    setConstraints: (constraints) {
+      final Size least = constraints.constrain(size);
+      if (least != size) {
+        _take(least);
+      }
+    },
+    run: run,
+  );
+  Size size = Size.zero;
+
+  /// The first frame is up at [first].
+  void open(Size first) {
+    size = first;
+    follower.windowSized(first);
+  }
+
+  void _take(Size asked) {
+    size = asked;
+    follower.windowSized(size);
+    if (asked.height > limit) {
+      size = Size(asked.width, limit);
+      follower.windowSized(size);
+    }
+  }
+}
+
 void main() {
   group('SettingsHeightFollower', () {
     test('nothing happens before the first frame; then the minimum is set and the height follows the content', () {
@@ -74,6 +112,96 @@ void main() {
         ..windowSized(const Size(800, 700));
       expect(window.sizes, isEmpty, reason: 'the size is kept');
       expect(notified, 1);
+    });
+
+    test('a display too low for the asked height limits the window; it goes on following', () {
+      final window = _LowWindow(limit: 500)..open(const Size(620, 450));
+      addTearDown(window.follower.dispose);
+      var notified = 0;
+      window.follower.addListener(() => notified++);
+
+      window.follower.contentHeight(700);
+      expect(window.size, const Size(620, 500));
+      expect((window.follower.following, window.follower.limited), (true, true));
+      expect(notified, 1, reason: 'the content learns that it is limited');
+
+      // The window notifies again without a change (it becomes key).
+      window.follower.windowSized(window.size);
+      expect((window.follower.following, window.follower.limited), (true, true));
+
+      window.follower.contentHeight(460);
+      expect(window.size, const Size(620, 460), reason: 'shrinks to the content');
+      expect((window.follower.following, window.follower.limited), (true, false));
+
+      window.follower.contentHeight(740);
+      expect(window.size, const Size(620, 500), reason: 'grows to the limit again');
+      expect((window.follower.following, window.follower.limited), (true, true));
+    });
+
+    test('the limited size is no resize by the user when the calls run later, nor at a zoom change', () {
+      final later = <VoidCallback>[];
+      final window = _LowWindow(limit: 500, run: later.add)..open(const Size(620, 450));
+      addTearDown(window.follower.dispose);
+      void runLater() {
+        for (final call in List<VoidCallback>.of(later)) {
+          later.remove(call);
+          call();
+        }
+      }
+
+      runLater();
+      window.follower.contentHeight(700);
+      // The window becomes key before the call runs.
+      window.follower.windowSized(window.size);
+      runLater();
+      expect(window.size, const Size(620, 500));
+      expect((window.follower.following, window.follower.limited), (true, true));
+
+      window.follower.zoom = 1.25;
+      runLater();
+      expect(window.size, const Size(775, 500));
+      expect((window.follower.following, window.follower.limited), (true, true));
+    });
+
+    test("a height the content reports while a call runs leaves the rest of that call the window's answer", () {
+      late final SettingsHeightFollower follower;
+      follower = SettingsHeightFollower(
+        setSize: (size) {
+          follower.windowSized(size);
+          if (size.height == 700) {
+            // The resize runs a frame, whose content is higher; the limited size comes after it.
+            follower
+              ..contentHeight(720)
+              ..windowSized(const Size(620, 500));
+          }
+        },
+        setConstraints: (_) {},
+      );
+      addTearDown(follower.dispose);
+      follower
+        ..windowSized(const Size(620, 450))
+        ..contentHeight(700);
+      expect((follower.following, follower.limited), (true, true));
+    });
+
+    test('a slow resize by the user in steps below a pixel ends the following', () {
+      final window = _Window();
+      addTearDown(window.follower.dispose);
+      window.follower
+        ..windowSized(const Size(620, 600))
+        ..windowSized(const Size(620, 600.5))
+        ..windowSized(const Size(620, 601))
+        ..windowSized(const Size(620, 601.5));
+      expect(window.follower.following, isFalse);
+    });
+
+    test('the user resizing a limited window ends the following and the limit', () {
+      final window = _LowWindow(limit: 500)..open(const Size(620, 450));
+      addTearDown(window.follower.dispose);
+      window.follower
+        ..contentHeight(700)
+        ..windowSized(const Size(620, 470));
+      expect((window.follower.following, window.follower.limited), (false, false));
     });
 
     test('at zoom 125 the minimum is 775 × 525, the cap 925 and the content height × 1.25 (Story 11.20)', () {
@@ -172,6 +300,63 @@ void main() {
       setContent(() => content = 1200);
       await tester.pump();
       expect(heights, <double>[300, 740], reason: 'reported only when it changed');
+    });
+
+    testWidgets('limited, it reports the natural height and lays a higher child out within the window', (tester) async {
+      final heights = <double>[];
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      var content = 600.0;
+      late StateSetter setContent;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: SizedBox(
+              width: 620,
+              height: 400,
+              child: NaturalHeight(
+                limited: true,
+                onHeight: heights.add,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Flexible(
+                      child: SingleChildScrollView(
+                        controller: scroll,
+                        child: StatefulBuilder(
+                          builder: (context, setState) {
+                            setContent = setState;
+                            return SizedBox(height: content);
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(key: ValueKey<String>('footer'), height: 50),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final Rect window = tester.getRect(find.byType(NaturalHeight));
+      double footer() => tester.getRect(find.byKey(const ValueKey<String>('footer'))).bottom;
+      expect(heights, <double>[650]);
+      expect(footer(), window.bottom, reason: 'the footer shows');
+      expect(scroll.position.maxScrollExtent, 250, reason: 'the body scrolls');
+
+      scroll.jumpTo(250);
+      setContent(() => content = 610);
+      await tester.pump();
+      expect(heights, <double>[650, 660], reason: 'a change of the content still reaches the measure');
+      expect(scroll.offset, 250, reason: 'measuring at the natural height moves no scroll position');
+
+      setContent(() => content = 100);
+      await tester.pump();
+      expect(heights, <double>[650, 660, 150]);
+      expect(footer(), window.top + 150);
+      expect(scroll.offset, 0);
     });
 
     testWidgets('without measuring it reports nothing', (tester) async {
