@@ -2887,6 +2887,28 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets("↩ on the composer's focused Load new runs Commit with the typed text; Space loads the new one", (
+      tester,
+    ) async {
+      final Finder composerSummary = await editComposer(tester);
+      details.descriptions[_at] = 'newer\n';
+      await reload(tester);
+      expect(hint, findsOneWidget);
+      await tabTo(tester, 'inspector-composer-load-new');
+      actions.refuse = const ZanshinFfiException('jj.internal', 'no');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump();
+      expect((actions.ran.single as GraphCommit).message, <String>['mine']);
+      expect(shown(tester, composerSummary), 'mine', reason: 'the text typed was not replaced');
+      expect(focusedIdentifier(), 'inspector-composer-load-new');
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(shown(tester, composerSummary), 'newer');
+      expect(actions.ran, hasLength(1));
+      await unmount(tester);
+    });
+
     /// The composer of @ with one added file, untouched; returns the summary field.
     Future<Finder> untouchedComposer(WidgetTester tester) async {
       details.files[_at] = const <FileChange>[FileChange(path: 'a.txt', kind: FileChangeKind.added)];
@@ -4686,7 +4708,7 @@ void main() {
       },
     );
 
-    testWidgets('Story 10.53: keyboard focus on Discard of another change shows -c and the rename source; ↩ runs it', (
+    testWidgets('keyboard focus on Discard of another change shows -c and the rename source; Space runs it', (
       tester,
     ) async {
       await pump(tester, width: 1000);
@@ -4699,7 +4721,7 @@ void main() {
       expect(shown(tester), command);
       expect(find.descendant(of: composer, matching: find.text('This change keeps')), findsOneWidget);
       expect(find.descendant(of: composer, matching: find.text('Discarded')), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -4709,6 +4731,222 @@ void main() {
       expect(inspector.pickedCount, 0);
       expect(composer, findsNothing, reason: 'another change without a pick shows no composer');
       await unmount(tester);
+    });
+
+    group('↩ runs the default button', () {
+      /// Presses ↩ as macOS delivers it: a key no widget takes goes on to the focused single-line field's submit.
+      Future<void> pressReturn(WidgetTester tester) async {
+        final bool handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        if (!handled && tester.testTextInput.hasAnyClients) {
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+        }
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      /// Tabs from Details to the composer's button [identifier].
+      Future<void> focusButton(WidgetTester tester, String identifier) async {
+        await tester.tap(field('inspector-composer-details'));
+        await tester.pump();
+        await tabTo(tester, identifier);
+      }
+
+      testWidgets('↩ on a focused Cancel runs Split, not Cancel', (tester) async {
+        await pump(tester, width: 1000);
+        await tap(tester, box('src/a.dart'));
+        await focusButton(tester, 'inspector-composer-cancel');
+        await pressReturn(tester);
+        expect(actions.ran, <Matcher>[
+          isA<GraphSplit>().having((split) => split.paths, 'paths', <String>['src/a.dart']),
+        ]);
+        await unmount(tester);
+      });
+
+      testWidgets('↩ on the focused menu arrow runs the Split the button names; the menu stays closed', (tester) async {
+        await pump(tester, select: _at, width: 1000);
+        await tap(tester, box('a.txt'));
+        await focusButton(tester, 'inspector-composer-run-more');
+        await pressReturn(tester);
+        expect(find.text('jj commit'), findsNothing, reason: 'the menu did not open');
+        expect(actions.ran, <Matcher>[
+          isA<GraphSplit>().having((split) => split.paths, 'paths', <String>['a.txt']),
+        ]);
+        await unmount(tester);
+      });
+
+      testWidgets('↩ on a focused Discard runs Split and restores nothing', (tester) async {
+        await pump(tester, width: 1000);
+        await tap(tester, box('src/a.dart'));
+        await focusButton(tester, 'inspector-composer-discard');
+        await pressReturn(tester);
+        expect(actions.ran, <Matcher>[
+          isA<GraphSplit>().having((split) => split.paths, 'paths', <String>['src/a.dart']),
+        ]);
+        await unmount(tester);
+      });
+
+      testWidgets('↩ on a focused Cancel while another verb runs does nothing; the picks stay', (tester) async {
+        await pump(tester, width: 1000);
+        await tap(tester, box('src/a.dart'));
+        actions.hold = Completer<void>();
+        unawaited(graph.run(const GraphEdit(_mutable)));
+        await tester.pump();
+        await focusButton(tester, 'inspector-composer-cancel');
+        await pressReturn(tester);
+        expect(inspector.pickedCount, 1, reason: 'Cancel did not run');
+        expect(actions.ran, <Matcher>[isA<GraphEdit>()]);
+        expect(inspector.composerError, isNull);
+        actions.hold!.complete();
+        await tester.pump();
+        await tester.pump();
+        await unmount(tester);
+      });
+
+      testWidgets('↩ in Summary while the composer settles after a split of @ runs nothing', (tester) async {
+        await pump(tester, select: _at, width: 1000);
+        await tap(tester, box('a.txt'));
+        source.hold = true;
+        await runIt(tester);
+        expect(inspector.composerSettling, isTrue);
+        await tester.tap(field('inspector-composer-summary'));
+        await tester.pump();
+        await pressReturn(tester);
+        expect(actions.ran, <Matcher>[isA<GraphSplit>()], reason: 'the first run only');
+        expect(inspector.composerError, isNull);
+        source.hold = false;
+        for (final Completer<GraphLoad> held in source.held) {
+          held.complete(GraphLoad(_layout('op${details.ops}')));
+        }
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await unmount(tester);
+      });
+
+      testWidgets('↩ in Summary runs the composer once', (tester) async {
+        await pump(tester, width: 1000);
+        await tap(tester, box('src/a.dart'));
+        await type(tester, 'inspector-composer-summary', 'Part');
+        await pressReturn(tester);
+        expect(actions.ran, <Matcher>[
+          isA<GraphSplit>().having((split) => split.message, 'message', <String>['Part']),
+        ]);
+        await unmount(tester);
+      });
+
+      testWidgets('↩ in Details is left to the field (a new line) and runs nothing', (tester) async {
+        await pump(tester, width: 1000);
+        await tap(tester, box('src/a.dart'));
+        await type(tester, 'inspector-composer-details', 'More');
+        expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
+        await tester.pump();
+        expect(actions.ran, isEmpty);
+        await unmount(tester);
+      });
+
+      testWidgets('↩ in the open menu runs the highlighted Commit, not the Split of the button', (tester) async {
+        await pump(tester, select: _at, width: 1000);
+        await tap(tester, box('a.txt'));
+        await focusButton(tester, 'inspector-composer-run-more');
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.sendKeyEvent(LogicalKeyboardKey.end);
+        await tester.pump();
+        expect(shown(tester), startsWith('jj commit'), reason: 'Commit is highlighted');
+        await pressReturn(tester);
+        await tester.pump(const Duration(seconds: 1));
+        expect(actions.ran, <Matcher>[
+          isA<GraphCommit>().having((commit) => commit.paths, 'paths', <String>['a.txt']),
+        ]);
+        await unmount(tester);
+      });
+
+      testWidgets('↩ while Summary holds a composition is left to it; the next ↩ runs the composer', (tester) async {
+        await pump(tester, width: 1000);
+        await tap(tester, box('src/a.dart'));
+        await tester.showKeyboard(field('inspector-composer-summary'));
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'にほn',
+            selection: TextSelection.collapsed(offset: 3),
+            composing: TextRange(start: 0, end: 3),
+          ),
+        );
+        await tester.pump();
+        expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse, reason: 'the input method commits');
+        await tester.pump();
+        expect(actions.ran, isEmpty);
+
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(text: 'にほん', selection: TextSelection.collapsed(offset: 3)),
+        );
+        await tester.pump();
+        await pressReturn(tester);
+        expect(actions.ran, <Matcher>[
+          isA<GraphSplit>().having((split) => split.message, 'message', <String>['にほん']),
+        ]);
+        await unmount(tester);
+      });
+
+      testWidgets('with every file of another change picked there is no run button: ↩ on Cancel clears the picks', (
+        tester,
+      ) async {
+        await pump(tester, width: 1000);
+        await tap(tester, box('src/a.dart'));
+        await focusButton(tester, 'inspector-composer-cancel');
+        inspector.pickAll();
+        await tester.pump();
+        await tester.pump();
+        expect(inspector.splitsEverything, isTrue);
+        expect(focusedIdentifier(), 'inspector-composer-cancel');
+        await pressReturn(tester);
+        expect(inspector.pickedCount, 0);
+        expect(actions.ran, isEmpty);
+        await unmount(tester);
+      });
+
+      testWidgets('with every file of another change picked there is no run button: ↩ on Discard restores', (
+        tester,
+      ) async {
+        await pump(tester, width: 1000);
+        await tap(tester, box('src/a.dart'));
+        await focusButton(tester, 'inspector-composer-discard');
+        inspector.pickAll();
+        await tester.pump();
+        await tester.pump();
+        expect(inspector.splitsEverything, isTrue);
+        expect(focusedIdentifier(), 'inspector-composer-discard');
+        await pressReturn(tester);
+        expect(actions.ran, <Matcher>[isA<GraphRestore>()]);
+        await unmount(tester);
+      });
+
+      testWidgets('Discard keeps its element and the focus when everything gets picked and when one file goes again', (
+        tester,
+      ) async {
+        await pump(tester, width: 1000);
+        await tap(tester, box('src/a.dart'));
+        await focusButton(tester, 'inspector-composer-discard');
+        final Finder discard = _button('inspector-composer-discard');
+        final Element before = tester.element(discard);
+        inspector.pickAll();
+        await tester.pump();
+        await tester.pump();
+        expect(inspector.splitsEverything, isTrue);
+        expect(focusedIdentifier(), 'inspector-composer-discard');
+        expect(tester.element(discard), same(before));
+        inspector.togglePick('src/new.dart');
+        await tester.pump();
+        await tester.pump();
+        expect(inspector.splitsEverything, isFalse);
+        expect(focusedIdentifier(), 'inspector-composer-discard');
+        expect(tester.element(discard), same(before));
+        await pressReturn(tester);
+        expect(actions.ran, <Matcher>[isA<GraphSplit>()], reason: 'the run button is back, and with it its ↩');
+        await unmount(tester);
+      });
     });
 
     testWidgets(

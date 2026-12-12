@@ -33,7 +33,7 @@ The kit picks up the control library through the components: pressed states and 
 - Drag a card onto another, rest a moment → drop menu (Move here · Move only this change · Insert after/before · Squash · New merge · Duplicate). Release → toast with **Undo** (also ⌘Z).
 - Every toast goes by itself; the **bell** bottom left keeps what it said. Hover it: the newest three; click it: the whole list, with Undo while the operation is still the current one, and **Clear**. Its badge counts the two messages the kit starts with.
 - Drag a bookmark chip, a file row or a hunk header from the inspector onto a change.
-- Select hunks on a non-@ change → **Split** composer; on @ → **Commit**.
+- Select hunks on a non-@ change → **Split** composer; on @ → **Commit**. In the app ↩ runs the gold button wherever the focus is in the composer (in Details it makes a new line, in the open menu it runs the highlighted row) and Space presses the focused button; with everything picked on a non-@ change there is no gold button, and ↩ presses the focused one.
 - Click the capsule → Recent / All Projects… / Project Settings… / Settings… (⌘,).
 - Scroll the canvas: the controls step aside (the search capsule stays while you use it), the minimap stays.
 

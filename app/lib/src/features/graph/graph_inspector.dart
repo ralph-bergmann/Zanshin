@@ -6335,14 +6335,16 @@ class _SheenPainter extends CustomPainter {
   bool shouldRepaint(_SheenPainter oldDelegate) => oldDelegate.sheen != sheen;
 }
 
-/// The composer (Story 10.25; DS inspector.jsx:40-79, kit.css:129-144): the island's bottom section, padding 14 16,
-/// gap 10, a top `--fl-border` over `--fl-sheen`. Summary and Details (md; ↩ in Summary or ⌘↩ run), the result preview
+/// The composer (DS inspector.jsx:40-79, kit.css:129-144): the island's bottom section, padding 14 16,
+/// gap 10, a top `--fl-border` over `--fl-sheen`. Summary and Details (md), the result preview
 /// (the rest — on @ the new working copy — above the selected part), the command [InspectorViewModel.composerAction]
 /// runs (cut inside its message when it does not fit), Cancel (split only) and the gold Commit / Split — on @ with a
 /// part picked the split button Split ▾ Commit, whose highlighted menu row the command, the placeholder
-/// and the bookmark chips follow. When Split would take everything only its hint and Cancel show, the
-/// draft kept; a refusal shows in the warn colour. With a pick the danger Discard (Story 10.53) sits left of them; while
-/// the pointer or keyboard focus is on it the preview reads Keeps / Discarded and the line shows its `jj restore`.
+/// and the bookmark chips follow. ↩ runs the gold button wherever the focus is, except in Details (a new line); ⌘↩ runs
+/// it there too. In the open menu both run its highlighted row. When Split would take everything only its hint, Discard
+/// and Cancel show, the draft kept; without a gold button ↩ presses the focused one. A refusal shows in the warn colour.
+/// With a pick the danger Discard sits left of them; while the pointer or keyboard focus is on it the preview reads
+/// Keeps / Discarded and the line shows its `jj restore`, which Space runs.
 // WHY: Flutter needs a State for the Summary and Details text controllers.
 // ignore: extra_lints/avoid_stateful_widget
 class _Composer extends StatefulWidget {
@@ -6370,6 +6372,7 @@ class _Composer extends StatefulWidget {
 
 class _ComposerState extends State<_Composer> {
   late final _composer = _ComposerController(widget.model.composerFields);
+  final GlobalKey _contentKey = GlobalKey(debugLabel: 'inspector-composer-content');
 
   // The body as last built while open: while the composer leaves the model has no picks any more, and a body built from
   // it would flash the empty-pick form during the exit fade.
@@ -6410,6 +6413,7 @@ class _ComposerState extends State<_Composer> {
           ..update(WidgetState.focused, false);
       }
       return _shown = _ComposerBody(
+        contentKey: _contentKey,
         composer: _composer,
         model: widget.model,
         data: widget.data,
@@ -6617,8 +6621,13 @@ typedef _StatPart = int Function(({int added, int removed}) stat);
 typedef _PartStyles = ({TextStyle label, TextStyle node, TextStyle note, TextStyle stat});
 
 /// The composer's content of [data] in [model] for the [composer] controller; [blocked] says why the run is disabled.
+/// The run button is the default: ↩ runs it wherever the focus is in the composer, Cancel, Discard, Load new and the
+/// menu arrow included, and nothing while it is off; ⌘↩ runs it too. While Split would take everything there is no run
+/// button and so no default: ↩ then presses the focused button. [contentKey] keeps the content's elements, and with them
+/// focus and hover, when the default comes or goes.
 class _ComposerBody extends StatelessWidget {
   const _ComposerBody({
+    required this.contentKey,
     required this.composer,
     required this.model,
     required this.data,
@@ -6626,6 +6635,7 @@ class _ComposerBody extends StatelessWidget {
     required this.blocked,
   });
 
+  final GlobalKey contentKey;
   final _ComposerController composer;
   final InspectorViewModel model;
   final GraphCardData data;
@@ -6638,6 +6648,15 @@ class _ComposerBody extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final String run = model.commitsAll ? strings.inspectorCommitAll : _composerVerbName(strings, model.composerVerb);
     void start() => composer.run(model, blocked: blocked);
+    final Widget content = _ComposerContent(
+      key: contentKey,
+      composer: composer,
+      model: model,
+      data: data,
+      shortId: shortId,
+      blocked: blocked,
+      run: run,
+    );
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): start,
@@ -6654,14 +6673,7 @@ class _ComposerBody extends StatelessWidget {
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: colors.flBorder)),
             ),
-            child: _ComposerContent(
-              composer: composer,
-              model: model,
-              data: data,
-              shortId: shortId,
-              blocked: blocked,
-              run: run,
-            ),
+            child: model.splitsEverything ? content : ZsDefaultButtonScope(onDefault: start, child: content),
           ),
         ),
       ),
@@ -6678,6 +6690,7 @@ class _ComposerContent extends StatelessWidget {
     required this.shortId,
     required this.blocked,
     required this.run,
+    super.key,
   });
 
   final _ComposerController composer;
