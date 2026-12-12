@@ -82,6 +82,74 @@ void main() {
     });
   }
 
+  for (final kind in const <LeaveKind>[LeaveKind.close, LeaveKind.switchProject, LeaveKind.quit]) {
+    testWidgets('a combined description typed in the Squash form asks before a ${kind.name}: Cancel keeps the form '
+        'open with it, Discard lets it go on', (tester) async {
+      final _Project project = await _Project.open(tester);
+      await project.squash(project.second, 'typed, not squashed');
+
+      final ValueGetter<bool?> cancelled = project.leave(kind);
+      await project.sheetIn();
+      expect((find.text(_one).evaluate().length, cancelled()), (1, null), reason: 'the question, and nothing left yet');
+      expect(project.edited, isTrue, reason: 'the dot');
+
+      await project.press('Cancel');
+      expect(cancelled(), isFalse);
+      expect(project.scope.inspector.squashFormOf(project.second), isNotNull, reason: 'the form is still open');
+      expect(project.summary, 'typed, not squashed');
+      expect(project.edited, isTrue);
+
+      final ValueGetter<bool?> discarded = project.leave(kind);
+      await project.sheetIn();
+      await project.press('Discard description');
+      expect(discarded(), isTrue);
+      await project.close();
+    });
+  }
+
+  testWidgets("another change's typed description and an edited Squash form are two", (tester) async {
+    final _Project project = await _Project.open(tester);
+    await project.describe(project.first, 'typed, not saved');
+    await project.squash(project.second, 'typed, not squashed');
+
+    final ValueGetter<bool?> left = project.leave(LeaveKind.close);
+    await project.sheetIn();
+    expect(find.text(_two), findsOneWidget);
+    await project.press('Discard descriptions');
+    expect(left(), isTrue);
+    await project.close();
+  });
+
+  testWidgets('a Squash form opened and not edited shows no dot and asks nothing', (tester) async {
+    final _Project project = await _Project.open(tester);
+    await project.squash(project.second, null);
+    expect(project.edited, isFalse);
+
+    final ValueGetter<bool?> left = project.leave(LeaveKind.close);
+    await project.sheetIn();
+    expect(find.byType(ZsConfirmDialog), findsNothing);
+    expect(left(), isTrue);
+    await project.close();
+  });
+
+  testWidgets("the dot goes when the Squash form's prefill is typed back, and when the edited form closes", (
+    tester,
+  ) async {
+    final _Project project = await _Project.open(tester);
+    await project.squash(project.second, null);
+    final String prefill = project.summary;
+    for (final (String text, bool edited) in <(String, bool)>[('mine', true), (prefill, false), ('mine', true)]) {
+      await tester.enterText(_field('inspector-summary'), text);
+      await tester.pump();
+      expect(project.edited, edited, reason: text);
+    }
+
+    await project.press('Cancel');
+    expect(project.scope.inspector.squashFormOf(project.second), isNull);
+    expect(project.edited, isFalse);
+    await project.close();
+  });
+
   testWidgets('a description typed in the form and one in the composer of one change are two', (tester) async {
     final _Project project = await _Project.open(tester);
     await project.describe(project.second, 'in the form');
@@ -614,6 +682,24 @@ class _Project {
     await _settle(tester, () => _field('inspector-summary').evaluate().isNotEmpty);
     await tester.enterText(_field('inspector-summary'), text);
     await tester.pump();
+  }
+
+  /// Selects [key], presses its Squash button, which opens the Squash form, and types [text] into Summary; null leaves
+  /// the form as jj filled it.
+  Future<void> squash(String key, String? text) async {
+    scope.model.select(key);
+    await _settle(tester, () => scope.inspector.entry?.change.id == key && !scope.inspector.loading);
+    await tester.tap(
+      find.byWidgetPredicate((widget) => widget is ZsControlCore && widget.identifier == 'inspector-squash-button'),
+    );
+    await _settle(
+      tester,
+      () => scope.inspector.squashFormOf(key) != null && _field('inspector-summary').evaluate().isNotEmpty,
+    );
+    if (text != null) {
+      await tester.enterText(_field('inspector-summary'), text);
+      await tester.pump();
+    }
   }
 
   /// Types [text] into the composer's Summary.

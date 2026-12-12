@@ -6061,13 +6061,19 @@ void main() {
       expect(actions.ran, isEmpty);
       await graph.drag.combine!(drop, 'jj squash --from wwwwwwww --into mmmmmmmm root-file:a.txt');
       await settle(tester);
+      await tester.enterText(
+        find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText)),
+        'mine',
+      );
+      await settle(tester);
+      expect(find.text('jj squash --from wwwwwwww --into mmmmmmmm root-file:a.txt'), findsOneWidget);
       await tester.tap(_button('inspector-save'));
       await settle(tester);
       final squash = actions.ran.single as GraphSquash;
       expect(squash.from, <String>[_at]);
       expect(squash.into, _mutable);
       expect(squash.paths, <String>['a.txt']);
-      expect(squash.editedDescription, 'A\n\nB\n');
+      expect(squash.editedDescription, 'mine\n\nB\n');
       expect(squash.what, what);
       expect(_id('inspector-summary'), findsNothing);
 
@@ -6861,7 +6867,7 @@ void main() {
       await tester.pump();
       inspector.setViewed('src/a.dart', true);
       await tester.pump();
-      expect(tester.widget<EditableText>(summaryField).controller.text, 'mine', reason: 'a squash form keeps no draft');
+      expect(tester.widget<EditableText>(summaryField).controller.text, 'mine');
       await tester.tap(_button('inspector-save'));
       await tester.pump();
       await tester.pump();
@@ -7015,6 +7021,179 @@ void main() {
       expect(details.plans, <String>[_mutable, _mutable]);
       await tester.pump();
       await unmount(tester);
+    });
+
+    group('its text counts as an unsaved description', () {
+      final Finder summary = find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText));
+      final Finder fieldOfDetails = find.descendant(
+        of: _id('inspector-details'),
+        matching: find.byType(EditableText),
+      );
+
+      (int, bool) unsaved() => (inspector.unsavedDraftCount, inspector.unsavedDrafts.value);
+
+      String shown(WidgetTester tester, Finder field) => tester.widget<EditableText>(field).controller.text;
+
+      Future<void> type(WidgetTester tester, Finder field, String text) async {
+        await tester.enterText(field, text);
+        await tester.pump();
+      }
+
+      /// The form of [_mutable], as jj fills it with `A` and `B`.
+      Future<void> openSquash(WidgetTester tester) async {
+        details.combined = 'A\n\nB\n';
+        await pump(tester);
+        await tester.tap(_part('inspector-squash-button'));
+        for (var i = 0; i < 3; i++) {
+          await tester.pump();
+        }
+        expect(summary, findsOneWidget);
+      }
+
+      testWidgets('from the first edit of Summary or Details until the prefill is typed back', (tester) async {
+        await openSquash(tester);
+        expect(unsaved(), (0, false), reason: 'an open form alone is no edit');
+        for (final (Finder field, String prefill) in <(Finder, String)>[(summary, 'A'), (fieldOfDetails, 'B')]) {
+          await type(tester, field, 'mine');
+          expect(unsaved(), (1, true));
+          await type(tester, field, prefill);
+          expect(unsaved(), (0, false), reason: 'typed back');
+        }
+        await unmount(tester);
+      });
+
+      for (final (String how, Future<void> Function(WidgetTester tester) close)
+          in <(String, Future<void> Function(WidgetTester))>[
+            ('Squash ran', (tester) => tester.tap(_button('inspector-save'))),
+            ('Cancel', (tester) => tester.tap(_button('inspector-cancel'))),
+            ('Esc', esc),
+            ('another change is selected', (_) async => graph.select(_at)),
+            ('a new operation landed', reload),
+          ]) {
+        testWidgets('it goes with the form: $how', (tester) async {
+          await openSquash(tester);
+          await type(tester, summary, 'mine');
+          expect(unsaved(), (1, true));
+          await close(tester);
+          await tester.pump();
+          await tester.pump();
+          expect(summary, findsNothing);
+          expect(unsaved(), (0, false));
+          await unmount(tester);
+        });
+      }
+
+      testWidgets('it goes when the change turns immutable without an operation, and the form does not come back', (
+        tester,
+      ) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        expect(unsaved(), (1, true));
+
+        for (final flags in const <int>[_imm, 0]) {
+          source.respond = (_) => _layout('op${details.ops}', mutableFlags: flags);
+          graph.configChanged();
+          await tester.pump();
+          await tester.pump();
+          expect(graph.layout!.isImmutable(graph.layout!.indexOfKey(_mutable)!), flags == _imm);
+          expect(summary, findsNothing);
+          expect(unsaved(), (0, false));
+        }
+        await unmount(tester);
+      });
+
+      testWidgets('a squash jj refuses leaves the form with its text, which still counts', (tester) async {
+        actions.refuse = immutableError();
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        await tester.tap(_button('inspector-save'));
+        await tester.pump();
+        await tester.pump();
+        expect(actions.ran.single, isA<GraphSquash>());
+        expect(shown(tester, summary), 'mine');
+        expect(unsaved(), (1, true));
+        await unmount(tester);
+      });
+
+      testWidgets('Squash asked again without a new operation keeps the typed text, which still counts', (
+        tester,
+      ) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        await inspector.squash(_mutable);
+        await tester.pump();
+        expect(details.plans, hasLength(2));
+        expect(shown(tester, summary), 'mine');
+        expect(unsaved(), (1, true));
+        await unmount(tester);
+      });
+
+      testWidgets("Squash asked again, the plan's snapshot writing an operation: the form shows the new prefill", (
+        tester,
+      ) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        details
+          ..combined = 'C\n\nD\n'
+          ..dirty = true;
+        // No frame between the form's close and its reopening: its fields stay the same ones.
+        await inspector.squash(_mutable);
+        await tester.pump();
+        expect(details.ops, 1, reason: 'the plan snapshotted the dirty working copy');
+        expect((shown(tester, summary), shown(tester, fieldOfDetails)), ('C', 'D'));
+        expect(unsaved(), (0, false));
+        await unmount(tester);
+      });
+
+      for (final edited in const <bool>[false, true]) {
+        testWidgets(
+          'a drop that asks for another combined description replaces ${edited ? 'an edited' : 'an unedited'} one',
+          (tester) async {
+            await openSquash(tester);
+            if (edited) {
+              await type(tester, summary, 'for the squash into the parent');
+            }
+            details.combined = 'C\n\nD\n';
+            const command = 'jj squash --from wwwwwwww --into mmmmmmmm';
+            await inspector.combineDrop(const GraphSquash(from: <String>[_at], into: _mutable), command);
+            await tester.pump();
+            expect((shown(tester, summary), shown(tester, fieldOfDetails)), ('C', 'D'));
+            expect(find.text(command), findsOneWidget);
+            expect(unsaved(), (0, false));
+            await tester.tap(_button('inspector-save'));
+            await tester.pump();
+            await tester.pump();
+            final squash = actions.ran.single as GraphSquash;
+            expect((squash.from.single, squash.into, squash.editedDescription), (_at, _mutable, 'C\n\nD\n'));
+            await unmount(tester);
+          },
+        );
+      }
+
+      testWidgets('it goes when the working copy gets stale without an operation', (tester) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        source.respond = (_) => throw staleError('stale');
+        graph.configChanged();
+        await tester.pump();
+        await tester.pump();
+        expect(graph.stale, isNotNull);
+        expect(summary, findsNothing);
+        expect(unsaved(), (0, false));
+        await unmount(tester);
+      });
+
+      testWidgets('the typed text stays in the fields while the inspector is resized', (tester) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        // The window gets smaller than the inspector: it is laid out again without a change of its model.
+        tester.view.physicalSize = const Size(440, 700);
+        await tester.pump();
+        expect(tester.getSize(find.byType(GraphInspector)), const Size(440, 700));
+        expect(shown(tester, summary), 'mine');
+        expect(unsaved(), (1, true));
+        await unmount(tester);
+      });
     });
   });
 
@@ -9397,13 +9576,14 @@ class _Actions implements GraphActions {
 /// merge and [_hid] (hidden) on [_div] over an indirect edge (its parent [_elided] is not shown), both keyed by their
 /// commit ids; [changeIds] (one per key of [_keys]) replace those keys' change ids. The [unloaded] keys carry no inline
 /// content. Once a commit or a split of @ started [_newAt], it is @ on top of [_at]. [mutablePrefix] is m's unique
-/// change-id prefix length, [commitPrefix] every commit id's.
+/// change-id prefix length, [mutableFlags] m's flags, [commitPrefix] every commit id's.
 RecordedGraphLayout _layout(
   String op, {
   List<String>? changeIds,
   Set<String> unloaded = const <String>{},
   Map<String, String> descriptions = const <String, String>{},
   int mutablePrefix = 3,
+  int mutableFlags = 0,
   int? commitPrefix,
 }) {
   final keys = <String>[?_newAt, ..._keys, ..._commitKeyed.keys];
@@ -9417,7 +9597,7 @@ RecordedGraphLayout _layout(
     workingCopy: 0,
     root: 5 + s,
     parentCounts: _onTop(1, const <int>[1, 1, 2, 1, 1, 0, 1, 1]),
-    flags: _onTop(0, const <int>[0, 0, 0, _imm, _imm, _imm, RecordedGraphLayout.flagDivergent, _hidden]),
+    flags: _onTop(0, <int>[0, mutableFlags, 0, _imm, _imm, _imm, RecordedGraphLayout.flagDivergent, _hidden]),
     prefixLengths: _onTop(1, <int>[1, mutablePrefix, 2, 2, 2, 1, 1, 1]),
     commitPrefixLengths: commitPrefix == null ? null : <int>[for (final _ in keys) commitPrefix],
     offsets: _onTop(null, const <int?>[null, null, null, null, null, null, 1, 2]),

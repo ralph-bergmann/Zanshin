@@ -136,6 +136,10 @@ enum ComposerPart {
 /// the card's key is a commit id when the change is divergent.
 typedef _KeptDraft = ({InspectorDraft draft, String base, String changeId});
 
+/// The open squash form: the key it was opened for, the combined description jj proposed, the text in its fields, the
+/// squash its Save runs and the command it shows.
+typedef _SquashForm = ({String key, String combined, InspectorDraft text, GraphSquash squash, String command});
+
 /// The picks a whitespace-mode switch cleared: the change's key, the mode they were made in, the files picked whole and
 /// the partial picks.
 typedef _ClearedPicks = ({
@@ -168,9 +172,9 @@ final class InspectorPicksCleared {
 /// - **Drafts** live per change key for the session; the form's open state too while the draft differs from the
 ///   description, so a draft survives a selection change and comes back open — an untouched form closes. [save]
 ///   joins the fields as the CLI's `-m` paragraphs and runs `jj describe` through the graph's runner — nothing when
-///   the text equals the current description. [unsavedDrafts] tells whether any describe or composer draft holds an
-///   edit, [unsavedDraftCount] how many do. A draft goes with its change: [dropDrafts] drops those of changes that
-///   left the repository.
+///   the text equals the current description. [unsavedDrafts] tells whether any describe or composer draft or the open
+///   squash form holds an edit, [unsavedDraftCount] how many do. A draft goes with its change: [dropDrafts] drops those
+///   of changes that left the repository.
 /// - **Diff** (Story 10.24): with `show` it reads the summary diff ([summaryOf]: ± and fingerprints per file); then the
 ///   focused file's diff ([focusedDiff]) — both by the commit id, so a hidden or divergent node reads its own commit.
 ///   The first file starts focused; a reload keeps the focused path while it is
@@ -191,7 +195,8 @@ final class InspectorPicksCleared {
 ///   with [composerAlternative]), and the preview shows where the change's bookmarks land
 ///   ([bookmarksLandOn], `split.legacy-bookmark-behavior` read at start and on [configChanged]). [squash] asks
 ///   `squashPlan` first and opens the
-///   squash form with the combined description when jj would open its editor.
+///   squash form with the combined description when jj would open its editor. The form's text lives here while the
+///   form is open ([updateSquash]) and goes with it.
 /// - **File list** (Story 10.39): flat or tree is `general.diffFileList` in [settings] ([fileList]); the tree's
 ///   collapsed folders live here for the session ([collapsed]); a folder picks and marks Viewed all of its files
 ///   ([togglePicks], [setViewedAll]). [files] does what touches the disk.
@@ -252,6 +257,8 @@ class InspectorViewModel extends ChangeNotifier {
   ];
 
   static bool _edited(_KeptDraft kept) => !_says(kept.draft, kept.base);
+
+  static bool _squashEdited(_SquashForm? form) => form != null && !_says(form.text, form.combined);
 
   /// [draft] joins to [description], or still holds its prefill (a description jj would not have written from `-m`
   /// paragraphs, "S\nD", must not be rewritten by an untouched form).
@@ -357,9 +364,8 @@ class InspectorViewModel extends ChangeNotifier {
   String? _pickedFor;
   ZanshinFfiException? _composerError;
 
-  // The squash form: the key it was opened for, the combined description's fields, the squash its Save runs and the
-  // command it shows.
-  ({String key, InspectorDraft initial, GraphSquash squash, String command})? _squashForm;
+  // Null while closed; only [_setSquashForm] assigns it.
+  _SquashForm? _squashForm;
 
   // The diff drag of this change while it runs (Story 10.27): its rows and hunks show lifted.
   GraphDiffDrag? _lifted;
@@ -416,12 +422,15 @@ class InspectorViewModel extends ChangeNotifier {
   /// nothing, after [undoClearedPicks] and once another change is selected.
   ValueListenable<InspectorPicksCleared?> get picksCleared => _picksCleared;
 
-  /// Whether a kept describe or composer draft, of any change, differs from the description it was first kept over:
-  /// edits that a project close, a switch or a quit would drop.
+  /// Whether a kept describe or composer draft, of any change, differs from the description it was first kept over, or
+  /// the open squash form's text from the combined description: edits that a project close, a switch or a quit would
+  /// drop.
   ValueListenable<bool> get unsavedDrafts => _unsaved;
 
-  /// How many drafts [unsavedDrafts] is about: a change's describe and composer drafts are two.
-  int get unsavedDraftCount => _keptDrafts.where((kept) => _edited(kept.value)).length;
+  /// How many texts [unsavedDrafts] is about: a change's describe and composer drafts are two, the squash form is one
+  /// more.
+  int get unsavedDraftCount =>
+      _keptDrafts.where((kept) => _edited(kept.value)).length + (_squashEdited(_squashForm) ? 1 : 0);
 
   /// The change ids of the kept drafts whose card the graph does not show: their change is gone, or only out of view.
   Set<String> get draftsOutOfView => <String>{
@@ -1247,16 +1256,29 @@ class InspectorViewModel extends ChangeNotifier {
     await _planSquash(into, squash, command);
   }
 
-  /// The squash form's prefill while it is open for [key].
-  InspectorDraft? squashFormOf(String key) => _squashForm?.key == key ? _squashForm!.initial : null;
+  /// The text in the squash form's fields while it is open for [key].
+  InspectorDraft? squashFormOf(String key) => _squashForm?.key == key ? _squashForm!.text : null;
 
   /// The command the squash form shows while it is open for [key].
   String? squashCommandOf(String key) => _squashForm?.key == key ? _squashForm!.command : null;
 
-  /// Closes the squash form; nothing runs.
+  /// Takes [text], typed into the squash form open for [key]; nothing once that form closed.
+  void updateSquash(String key, InspectorDraft text) {
+    if (_squashForm case final form? when form.key == key) {
+      _setSquashForm((
+        key: key,
+        combined: form.combined,
+        text: text,
+        squash: form.squash,
+        command: form.command,
+      ));
+    }
+  }
+
+  /// Closes the squash form, its text with it; nothing runs.
   void closeSquash() {
     if (_squashForm != null) {
-      _squashForm = null;
+      _setSquashForm(null);
       _notify();
     }
   }
@@ -1600,6 +1622,12 @@ class InspectorViewModel extends ChangeNotifier {
     );
   }
 
+  /// Opens, changes or (null) closes the squash form, whose text counts in [unsavedDrafts].
+  void _setSquashForm(_SquashForm? form) {
+    _squashForm = form;
+    _draftsChanged();
+  }
+
   /// Sets [unsavedDrafts]: compared with each draft's base, not the current description, so the drafts of changes no
   /// longer selected count too.
   void _draftsChanged() {
@@ -1916,7 +1944,15 @@ class InspectorViewModel extends ChangeNotifier {
     }
     // The selection may have moved while the plan read: the form belongs to the squash's change.
     graph.select(key);
-    _squashForm = (key: key, initial: draftFrom(combined), squash: squash, command: command);
+    // Asked again while its form is still open, the text stays; another squash's text would describe the wrong one.
+    final _SquashForm? open = _squashForm;
+    _setSquashForm((
+      key: key,
+      combined: combined,
+      text: open != null && open.key == key && open.combined == combined ? open.text : draftFrom(combined),
+      squash: squash,
+      command: command,
+    ));
     _notify();
   }
 
@@ -1930,6 +1966,11 @@ class InspectorViewModel extends ChangeNotifier {
     // jj refused these reads with the graph's load, and a repair writes no operation.
     final bool refusedReads = _graphFailed && !failed && (_error != null || _focusError != null);
     _graphFailed = failed;
+    // A new operation may have rewritten the change or its parent: the combined description is gone with it. A config
+    // write can make the change immutable, or the working copy get stale, without one; the panel then shows no form.
+    if (_squashForm != null && (key != _key || op != _op || _mutableNode == null)) {
+      _setSquashForm(null);
+    }
     if (key == _key && op == _op && stale == _stale && !refusedReads) {
       return;
     }
@@ -1949,10 +1990,6 @@ class InspectorViewModel extends ChangeNotifier {
       // The cleared picks belong to the change left: no Undo restores them into another.
       _cleared = null;
       _picksCleared.value = null;
-    }
-    // A new operation may have rewritten the change or its parent: the combined description is gone with it.
-    if (key != _key || op != _op || stale) {
-      _squashForm = null;
     }
     _key = key;
     _op = op;
@@ -2475,7 +2512,8 @@ class _PanelTop extends StatelessWidget {
             model: model,
             changeKey: data.key,
             shortId: graphShortId(layout, node),
-            initial: squashing,
+            // Read here: a resize builds this part again with the panel's older [squashing].
+            initial: model.squashFormOf(data.key) ?? squashing,
             blocked: blocked,
             squashCommand: model.squashCommandOf(data.key) ?? GraphSquash(revision: graphShortId(layout, node)).command,
             onClosed: inspector.refocus,
@@ -3437,7 +3475,8 @@ class _DescribeForm extends StatefulWidget {
   /// The change's short id, which the shown command names; the sent action keeps [changeKey].
   final String shortId;
 
-  /// The fields' text: the kept draft, else the description. An untouched form follows it.
+  /// The fields' text: the kept draft, else the description; in squash mode the text the model holds. An untouched
+  /// describe form and a squash form follow it.
   final InspectorDraft initial;
 
   /// Why Save is disabled.
@@ -3467,9 +3506,9 @@ class _DescribeFormState extends State<_DescribeForm> {
   void didUpdateWidget(_DescribeForm oldWidget) {
     super.didUpdateWidget(oldWidget);
     // A describe form without a kept draft is untouched: it shows the description as it is now. An edited one keeps
-    // its text under the hint; a squash form keeps its text to itself.
-    if (widget.squashCommand == null &&
-        widget.model.draftOf(widget.changeKey) == null &&
+    // its text under the hint. A squash form shows the model's text, which every edit reaches at once: it differs only
+    // after the squash was asked again.
+    if ((widget.squashCommand != null || widget.model.draftOf(widget.changeKey) == null) &&
         widget.initial != _form.draft) {
       _form.load(widget.initial);
     }
@@ -3530,9 +3569,11 @@ class _DescribeController extends ChangeNotifier {
     }
   }
 
-  /// A field changed: a describe draft goes to [model] under [key]; a [squash] form keeps its draft to itself.
+  /// A field changed: the text goes to [model] under [key], as the [squash] form's or as a describe draft.
   void changed(InspectorViewModel model, String key, {required bool squash}) {
-    if (!squash) {
+    if (squash) {
+      model.updateSquash(key, draft);
+    } else {
       model.updateDraft(key, draft);
     }
     notifyListeners();
