@@ -940,11 +940,15 @@ class PushSheetModel extends ChangeNotifier {
   }
 
   void _recheck() {
-    final PushRequest dry = _dryRun;
-    if (_phase != PushSheetPhase.ready || empty || dry == _checked) {
+    if (_phase != PushSheetPhase.ready || empty) {
       return;
     }
+    // Also for a command already checked: a check still out is then of another one and must not replace its result.
     final int serial = ++_checkSerial;
+    final PushRequest dry = _dryRun;
+    if (dry == _checked) {
+      return;
+    }
     _checkRun = () async {
       GitPushResult? result;
       String? error;

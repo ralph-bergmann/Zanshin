@@ -1991,6 +1991,113 @@ void main() {
       rig.dispose();
     });
 
+    group('a check that answers late', () {
+      const checked = 'Checked with --dry-run';
+      const both = 'jj git push --bookmark main --bookmark fresh';
+      const onlyMain = 'jj git push --bookmark main';
+      const bothError = 'both refused';
+      const mainError = 'main refused';
+
+      bool pushOn(WidgetTester tester) =>
+          tester.getSemantics(_id('push-submit')).getSemanticsData().flagsCollection.isEnabled == Tristate.isTrue;
+      bool checking() => find.text('Checking…').evaluate().isNotEmpty;
+
+      /// The sheet with the check of `main` and `fresh` answered, then `fresh` unticked and the check of `main` alone
+      /// held. The checks listed in [errors] by their command fail with its text.
+      Future<_Rig> mainHeld(WidgetTester tester, {Map<String, String> errors = const <String, String>{}}) async {
+        final PushAnswer plans = answer();
+        final _Rig rig = await open(
+          tester,
+          configure: (sync) => sync.pushAnswer = (request) {
+            final String? error = errors[request.command];
+            return error == null ? plans(request) : throw ZanshinFfiException('jj.invalid_input', error);
+          },
+        );
+        await tester.tap(_id('push-row-bookmark-fresh-check'));
+        await settle(tester);
+        expect((_command(tester), find.text(checked).evaluate().length), (both, 1));
+        rig.sync.dryRunGate = Completer<void>();
+        await tester.tap(_id('push-row-bookmark-fresh-check'));
+        await settle(tester);
+        expect((_command(tester), pushOn(tester), checking()), (onlyMain, false, true));
+        return rig;
+      }
+
+      Future<void> answerHeld(WidgetTester tester, _Rig rig) async {
+        rig.sync.dryRunGate!.complete();
+        rig.sync.dryRunGate = null;
+        await settle(tester);
+      }
+
+      for (final fails in <bool>[false, true]) {
+        testWidgets('the command changed back meanwhile: Push is on and stays on (the late check fails: $fails)', (
+          tester,
+        ) async {
+          final SemanticsHandle semantics = tester.ensureSemantics();
+          final _Rig rig = await mainHeld(
+            tester,
+            errors: <String, String>{if (fails) onlyMain: mainError},
+          );
+          await tester.tap(_id('push-row-bookmark-fresh-check'));
+          await tester.pump();
+          expect(_command(tester), both);
+          expect(
+            (push: pushOn(tester), checking: checking()),
+            (push: true, checking: false),
+            reason: 'this command is checked already',
+          );
+
+          await answerHeld(tester, rig);
+          expect(
+            (push: pushOn(tester), checking: checking()),
+            (push: true, checking: false),
+            reason: 'the late check is of another command',
+          );
+          expect(find.text(mainError), findsNothing);
+          await tester.tap(_id('push-submit'));
+          await settle(tester);
+          expect(rig.sync.pushes, <String>[both]);
+          rig.dispose();
+          semantics.dispose();
+        });
+      }
+
+      testWidgets("the command changed back to a refused one meanwhile: jj's error stays and Push is off", (
+        tester,
+      ) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        final _Rig rig = await mainHeld(tester, errors: <String, String>{both: bothError});
+        expect(find.text(bothError), findsNothing, reason: 'the error is of another command');
+        await tester.tap(_id('push-row-bookmark-fresh-check'));
+        await tester.pump();
+        expect(find.text(bothError), findsOneWidget);
+        expect((push: pushOn(tester), checking: checking()), (push: false, checking: false));
+
+        await answerHeld(tester, rig);
+        expect(find.text(bothError), findsOneWidget);
+        expect((push: pushOn(tester), checking: checking()), (push: false, checking: false));
+        rig.dispose();
+        semantics.dispose();
+      });
+
+      for (final fails in <bool>[false, true]) {
+        testWidgets('the command is still the one it checks: Push follows it (it fails: $fails)', (tester) async {
+          final SemanticsHandle semantics = tester.ensureSemantics();
+          final _Rig rig = await mainHeld(
+            tester,
+            errors: fails ? <String, String>{onlyMain: mainError} : <String, String>{both: bothError},
+          );
+          await answerHeld(tester, rig);
+          expect(pushOn(tester), !fails);
+          expect(find.text(mainError), fails ? findsOneWidget : findsNothing);
+          expect(find.text(bothError), findsNothing);
+          expect(find.text(checked), findsOneWidget);
+          rig.dispose();
+          semantics.dispose();
+        });
+      }
+    });
+
     testWidgets('↩ on a row checkbox reached with Tab pushes and leaves the checkbox as it is', (tester) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
       final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer());
