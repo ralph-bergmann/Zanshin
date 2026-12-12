@@ -239,6 +239,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   /// Whether the open sheet's push runs, as last seen; the enable rules change with it.
   var _sheetPushing = false;
+
+  /// How many dry runs of the Push sheet jj did not answer yet, also those of an earlier command or a closed sheet.
+  var _sheetDryRuns = 0;
   var _pushRequests = 0;
   var _disposed = false;
 
@@ -318,10 +321,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   String? get _layoutOp => _graph.layout?.operationId;
 
-  /// Whether the project's reads wait for the check that runs: the open sheet's dry runs wait their turn behind it, and
-  /// the worker runs no read before a call that waits.
-  bool get _readsWaitForCheck =>
-      _check?.running != null && (_push?.phase == PushSheetPhase.loading || (_push?.checking ?? false));
+  /// Whether the project's reads wait for the check that runs: the sheet's dry runs wait their turn behind it, and the
+  /// worker runs no read before a call that waits.
+  bool get _readsWaitForCheck => _check?.running != null && _sheetDryRuns > 0;
 
   List<String> get _remoteNames => _remotes?.names ?? const <String>[];
 
@@ -474,6 +476,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       syncing: _syncing,
       onPushed: _pushed,
       fetch: fetch,
+      onDryRun: _sheetDryRunSent,
     )..addListener(_sheetChanged);
     _push = model;
     _pushRequests++;
@@ -1177,9 +1180,22 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   void _sheetChanged() {
     final bool followed = _followSheetPush();
     final pushing = _push?.phase == PushSheetPhase.pushing;
-    // While a Reload reads, the sheet's dry runs say whether it waits for the remotes.
-    if (pushing != _sheetPushing || _reloadReading || followed) {
+    if (pushing != _sheetPushing || followed) {
       _sheetPushing = pushing;
+      _notify();
+    }
+  }
+
+  /// Counts a dry run of the sheet until its [answer] comes.
+  void _sheetDryRunSent(Future<GitPushResult> answer) {
+    _addSheetDryRuns(1);
+    answer.whenComplete(() => _addSheetDryRuns(-1)).ignore();
+  }
+
+  void _addSheetDryRuns(int count) {
+    _sheetDryRuns += count;
+    // While a Reload reads, this count says whether it waits for the remotes.
+    if (_reloadReading) {
       _notify();
     }
   }

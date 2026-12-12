@@ -157,6 +157,7 @@ class _Rig {
       toasts: toasts,
       pollSetting: () => poll.value,
       pollChanged: Listenable.merge(<Listenable>[poll, sessionChanged]),
+      changeTarget: () => const (shown: ZsChangeId('@'), rev: '@'),
       refresh: _refresh,
       leaving: leaving,
     );
@@ -688,10 +689,38 @@ void main() {
       expect(rig.model.pushSheet!.phase, PushSheetPhase.ready);
     });
 
-    for (final opened in <bool>[false, true]) {
+    for (final (String what, :bool opened, :ValueChanged<SyncModel> act)
+        in <(String, {bool opened, ValueChanged<SyncModel> act})>[
+          ('the window opened during the check', opened: false, act: (model) => model.openPush()),
+          (
+            'the command changed',
+            opened: true,
+            act: (model) {
+              model.pushSheet!.setMode(PushMode.all);
+              expect(model.pushSheet!.checking, isTrue);
+            },
+          ),
+          (
+            'the command changed and changed back',
+            opened: true,
+            act: (model) {
+              model.pushSheet!
+                ..setMode(PushMode.all)
+                ..setMode(PushMode.bare);
+              expect(model.pushSheet!.checking, isFalse, reason: 'this command is checked already');
+            },
+          ),
+          (
+            'the command changed, then the window closed',
+            opened: true,
+            act: (model) {
+              model.pushSheet!.setMode(PushMode.all);
+              model.pushSheetClosed();
+            },
+          ),
+        ]) {
       _islandTest(
-        'Reload can be stopped too while a dry run of the Push window waits behind the check in the background; '
-        'the window opened before the check: $opened',
+        'Reload can be stopped too while a dry run of the Push window waits behind the check in the background: $what',
         poll: _five,
         (tester, rig) async {
           rig.sync.pushAnswer = (_) => pushResult(<String, List<PushRef>>{
@@ -707,13 +736,9 @@ void main() {
             ..changesGate = Completer<void>();
           unawaited(rig.model.poll());
           await rig.settle();
-          if (opened) {
-            rig.model.pushSheet!.setMode(PushMode.all);
-            expect(rig.model.pushSheet!.checking, isTrue);
-          } else {
-            rig.model.openPush();
-          }
+          act(rig.model);
           await rig.settle();
+          expect(rig.sync.log.last, endsWith('--dry-run'));
           await rig.click('graph.reload');
           expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
           await rig.click('graph.reload');
@@ -723,6 +748,65 @@ void main() {
         },
       );
     }
+
+    _islandTest("Reload can be stopped too while only the dry run of the Push window's change waits behind the check", (
+      tester,
+      rig,
+    ) async {
+      rig.poll.value = _five;
+      rig.sync.dryRunGate = Completer<void>();
+      rig.model.openPush();
+      await rig.settle();
+      rig.sync.changesGate = Completer<void>();
+      unawaited(rig.model.poll());
+      await rig.settle();
+      rig.sync.dryRunGate!.complete();
+      rig.sync.dryRunGate = null;
+      await rig.settle();
+      expect(rig.sync.log.last, 'jj git push --change @ --dry-run');
+      await rig.click('graph.reload');
+      expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
+      await rig.click('graph.reload');
+      expect(rig.button('graph.reload').busy, isFalse);
+    });
+
+    _islandTest('Reload offers no stop while the Push window only reads the remotes: no read waits behind the check', (
+      tester,
+      rig,
+    ) async {
+      rig.poll.value = _five;
+      rig.sync
+        ..changesGate = Completer<void>()
+        ..namesGate = Completer<void>();
+      unawaited(rig.model.poll());
+      rig.model.openPush();
+      await rig.settle();
+      final (String, String) idle = rig.heard('graph.reload');
+      await rig.click('graph.reload');
+      expect(rig.model.pushSheet!.phase, PushSheetPhase.loading);
+      expect((rig.button('graph.reload').busy, rig.heard('graph.reload')), (true, idle));
+
+      rig.sync.namesGate!.complete();
+      await rig.settle();
+      expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
+    });
+
+    _islandTest("after a refused dry run of the Push window a second press during Reload's own reads stops nothing", (
+      tester,
+      rig,
+    ) async {
+      rig.sync.pushAnswer = (_) => throw const ZanshinFfiException('jj.invalid_input', 'refused');
+      rig.model.openPush();
+      await rig.settle();
+      expect(rig.model.pushSheet!.planError, isNotNull);
+      final (String, String) idle = rig.heard('graph.reload');
+      rig.source.hold = true;
+      rig.sync.changesGate = Completer<void>();
+      await rig.click('graph.reload');
+      expect((rig.button('graph.reload').busy, rig.heard('graph.reload')), (true, idle));
+      await rig.click('graph.reload');
+      expect(rig.sync.log, isNot(contains('cancel changes origin')));
+    });
 
     _islandTest("a second press during Reload's own reads stops nothing", (tester, rig) async {
       final (String, String) idle = rig.heard('graph.reload');

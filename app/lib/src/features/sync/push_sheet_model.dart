@@ -47,14 +47,22 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 class PushSheetModel extends ChangeNotifier {
   /// The sheet over [_sync]; [change] is the change row's target (none without one), `syncing` runs the push with the
   /// project's dot on syncing, [onPushed] hears the push's result when the sheet finishes, `fetch` is the project's
-  /// fetch the Fetch fix-it and [fetchStopped] run.
-  PushSheetModel({required this._sync, required this.onPushed, required this._fetch, this.change, this._syncing});
+  /// fetch the Fetch fix-it and [fetchStopped] run, `onDryRun` gets each dry run's future as it is sent.
+  PushSheetModel({
+    required this._sync,
+    required this.onPushed,
+    required this._fetch,
+    this.change,
+    this._syncing,
+    this._onDryRun,
+  });
 
   static const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMode.deleted];
 
   final RemoteSync _sync;
   final SyncRun? _syncing;
   final ProjectFetch _fetch;
+  final ValueChanged<Future<GitPushResult>>? _onDryRun;
 
   /// The push in flight, which [cancelRunning] cancels. The dry runs are not here: a dry run has no cancel checkpoint
   /// and answers its plan anyway.
@@ -746,6 +754,13 @@ class PushSheetModel extends ChangeNotifier {
     return operation;
   }
 
+  /// Sends the dry run [request] and hands its future to `onDryRun`.
+  Future<GitPushResult> _sendDryRun(PushRequest request) {
+    final Future<GitPushResult> answer = _sync.push(request).result;
+    _onDryRun?.call(answer);
+    return answer;
+  }
+
   /// [key]'s tracking: each remote whose untracked same-name ref is equal to or behind the local ref.
   Iterable<PushTrack> _tracksOf(PushRowKey key) sync* {
     for (final MapEntry<String, PushUntracked>(key: remote, value: untracked) in untrackedOf(key).entries) {
@@ -798,7 +813,7 @@ class PushSheetModel extends ChangeNotifier {
     final base = PushRequest(remotes: _remotesArg, dryRun: true);
     try {
       final List<GitPushResult> results = await Future.wait(<Future<GitPushResult>>[
-        for (final PushMode mode in _modes) _sync.push(base.inMode(mode)).result,
+        for (final PushMode mode in _modes) _sendDryRun(base.inMode(mode)),
       ]);
       for (var i = 0; i < _modes.length; i++) {
         plans[_modes[i]] = results[i];
@@ -820,11 +835,9 @@ class PushSheetModel extends ChangeNotifier {
       return (plan: null, error: null);
     }
     try {
-      final GitPushResult plan = await _sync
-          .push(
-            PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true),
-          )
-          .result;
+      final GitPushResult plan = await _sendDryRun(
+        PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true),
+      );
       return (plan: plan, error: null);
     } on ZanshinFfiException catch (error) {
       return (plan: null, error: error);
@@ -953,7 +966,7 @@ class PushSheetModel extends ChangeNotifier {
       GitPushResult? result;
       String? error;
       try {
-        result = await _sync.push(dry).result;
+        result = await _sendDryRun(dry);
         final PushFailure? failure = result.failure;
         if (failure != null) {
           error = <String>[failure.message, ?failure.hint].join('\n');
