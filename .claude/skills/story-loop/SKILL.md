@@ -102,7 +102,12 @@ From here on, never ask Ralph anything; collect questions for the final report.
    - No final report, or the plan is still `draft` / `ready-for-dev` / `in-progress` / `in-review` (rate
      limit, cut-off) → dispatch a fresh `story-builder` whose whole intent is the plan's absolute path;
      build-auto resumes it. At most two resumes, then treat it as blocked.
-   - `blocked` (also an intent-gap halt, which saves a patch beside the plan) → no closing run. Continue
+   - `blocked` with `finalization left repository dirty`, the run's code committed and its plan file the only
+     uncommitted file → a refused plan commit (Ralph, 2026-12-12). Check the plan and the code as for `built`.
+     Both fine → set the plan to `built` in the frontmatter and under `## Auto Run Result`, remove the blocking
+     note there, commit the plan as in step 5, go on as for `built`, and name it in the final report. Anything
+     else a run was refused goes to Ralph: never do it for the run.
+   - any other `blocked` (also an intent-gap halt, which saves a patch beside the plan) → no closing run. Continue
      with the next story unless a later story in the list has this one in its `after`; then stop the loop
      and go to the loop end.
 3. **Follow-up review** — only when the plan's frontmatter has `followup_review_recommended: true`.
