@@ -1107,6 +1107,23 @@ void main() {
       expect(rig.opened, hasLength(1), reason: 'the window closes as after any open');
     });
 
+    testWidgets('a clone keeps the message about a project; saving its file still opens that project', (tester) async {
+      final _Rig rig = await failed(tester);
+      await tester.tap(button);
+      await rig.startClone();
+      expect(rig.progress(), findsOneWidget, reason: 'the clone runs');
+      expect(find.text('Could not open top'), findsOneWidget);
+      await tester.tap(rig.id('projects-clone-cancel'));
+      await rig.settle(() => rig.progress().evaluate().isEmpty);
+      expect(rig.repos.log, contains('cancel clone'));
+      expect(find.text('Could not open top'), findsOneWidget);
+
+      rig.repos.openFailures.clear();
+      await save(rig, file);
+      expect(rig.session.current?.path, rig.top);
+      expect(notice, findsNothing);
+    });
+
     testWidgets('a project that still does not open shows the new reason and its file; saving either tries again', (
       tester,
     ) async {
@@ -1355,6 +1372,29 @@ void main() {
       expect(notice, findsNothing);
       expect(rig.repos.log, isEmpty);
       expect(tester.widget<EditableText>(url).controller.text, 'https://example.com/repo');
+    });
+
+    testWidgets('cloning again before the file is repaired fails on it again; saving it ends that message too', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures['${rig.home}/repo'] = _brokenFile(userFile, scope: ConfigScope.user);
+      await rig.startClone();
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => notice.evaluate().isNotEmpty);
+      await tester.tap(button);
+
+      rig.repos.cloneGate = Completer<void>();
+      await tester.tap(rig.id('projects-clone-submit'));
+      await tester.pump();
+      expect(rig.progress(), findsOneWidget, reason: 'the second clone runs');
+      expect(notice, findsNothing);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => notice.evaluate().isNotEmpty);
+
+      await save(rig, userFile);
+      expect(notice, findsNothing);
     });
 
     testWidgets('without window actions there is no button', (tester) async {
@@ -2687,6 +2727,36 @@ void main() {
       expect(rig.id('projects-clone-url'), findsOneWidget, reason: 'the form stays');
     });
 
+    testWidgets('cloning again after a refused clone takes its note away; cancelling that clone leaves none', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.refusedThenCloning();
+      expect(rig.progress(), findsOneWidget, reason: 'the second clone runs');
+      expect(find.text('Clone failed'), findsNothing);
+
+      await tester.tap(rig.id('projects-clone-cancel'));
+      await rig.settle(() => rig.progress().evaluate().isEmpty);
+      expect(rig.repos.log, contains('cancel clone'));
+      expect(find.text('Clone failed'), findsNothing);
+    });
+
+    testWidgets('a clone that is only listed leaves no note of the refused one before it', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final plain = '${rig.home}/plain';
+      rig.repos.detections[plain] = const RepoDetectResult(kind: RepoKind.neither);
+      await rig.refusedThenCloning();
+
+      await rig.add(plain);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.progress().evaluate().isEmpty);
+      expect(rig.registry.entry('${rig.home}/other'), isNotNull, reason: 'the clone is listed');
+      expect(rig.session.current, isNull);
+      expect(find.text('Clone failed'), findsNothing);
+    });
+
     testWidgets('a URL without a name leaves the destination empty; ~ is the home folder', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
@@ -2945,6 +3015,7 @@ void main() {
       await rig.choose('Retry');
       expect(rig.repos.log, <String>['clone https://example.com/repo.git $destination']);
       expect(find.text('Waiting for the clone into ~/repo…'), findsOneWidget);
+      expect(find.text('Clone failed'), findsNothing, reason: 'the clone runs again');
       expect(rig.windows.closed, isEmpty);
 
       rig.repos.cloneGate!.complete();
@@ -4341,6 +4412,23 @@ class _Rig {
     await tester.enterText(
       find.descendant(of: id('projects-clone-url'), matching: find.byType(EditableText)),
       'https://example.com/repo.git',
+    );
+    await tester.pump();
+    repos.cloneGate = Completer<void>();
+    await tester.tap(id('projects-clone-submit'));
+    await tester.pump();
+  }
+
+  /// Has a clone into `~/repo` refused, then corrects the destination to `~/other` and starts a clone that runs until
+  /// its gate opens.
+  Future<void> refusedThenCloning() async {
+    repos.creationFailures['$home/repo'] = const ZanshinFfiException('jj.destination_not_empty');
+    await startClone();
+    repos.cloneGate!.complete();
+    await settle(() => find.text('Clone failed').evaluate().isNotEmpty);
+    await tester.enterText(
+      find.descendant(of: id('projects-clone-destination'), matching: find.byType(EditableText)),
+      '$home/other',
     );
     await tester.pump();
     repos.cloneGate = Completer<void>();
