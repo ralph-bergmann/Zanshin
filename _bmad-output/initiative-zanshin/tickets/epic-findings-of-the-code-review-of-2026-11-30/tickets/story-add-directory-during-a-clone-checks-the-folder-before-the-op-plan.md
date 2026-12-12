@@ -33,6 +33,8 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_window.dart, _clone
     severity: low
+    resolved: >-
+      2026-12-12 — fixed (plan-14-81-closing-run, commit cc90befd): the clone form closes after every clone that succeeded, also one that was only listed.
 ---
 
 <intent-contract>
