@@ -31,6 +31,8 @@ deferred:
     location: >-
       app/macos/Runner/WindowFrameStore.swift observe (didResizeNotification)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-12 — handed on: Story 14.95
   - summary: >-
       The runner test testClosingTheKeyWindowLeavesAPanelTheStoreDoesNotHoldInFront failed once and passed in every other
       run.

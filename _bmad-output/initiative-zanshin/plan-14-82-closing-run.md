@@ -24,6 +24,8 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_window.dart, _createAgain
     severity: low
+    resolved: >-
+      2026-12-12 — handed on: Story 14.97, item 4
 ---
 
 <intent-contract>

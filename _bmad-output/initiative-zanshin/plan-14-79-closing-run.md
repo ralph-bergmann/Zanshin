@@ -24,6 +24,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/sync_model.dart:326
     severity: low
+    resolved: >-
+      2026-12-12 — handed on: Story 14.97, item 2
 ---
 
 <intent-contract>

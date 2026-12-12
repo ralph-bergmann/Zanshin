@@ -28,6 +28,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart, `_ComposerController.discardHot`, `_ComposerContent.build`
     severity: medium
+    resolved: >-
+      2026-12-12 — handed on: Story 14.96
   - summary: >-
       App check for Ralph: in the running app pick a file, put the cursor in Details, press Tab until Discard has the
       focus, press ↩. Split (on @ with a part picked too) must run and nothing may be discarded.

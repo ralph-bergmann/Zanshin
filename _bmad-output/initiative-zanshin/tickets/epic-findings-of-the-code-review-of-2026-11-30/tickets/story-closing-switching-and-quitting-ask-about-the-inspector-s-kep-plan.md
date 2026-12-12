@@ -30,6 +30,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart _drafts, _composerDrafts
     severity: low
+    resolved: >-
+      2026-12-12 — handed on: Story 14.97, item 1
   - summary: >-
       Starting a clone while a description is unsaved asks "Discard your unsaved description?" although nothing is left
       yet, and asks it again when the clone ends and the app switches to the new project.
@@ -41,6 +43,8 @@ deferred:
     location: >-
       app/lib/src/features/projects/project_session.dart:450 and :476
     severity: low
+    resolved: >-
+      2026-12-12 — handed on: Story 14.94
   - summary: >-
       A kept description of a change that became immutable (after a push, say) is not shown in the inspector any more,
       although the dot stays and leaving asks about it.
@@ -50,6 +54,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart:2222
     severity: low
+    resolved: >-
+      2026-12-12 — handed on: Story 14.97, item 1
   - summary: >-
       The combined description typed in the Squash form is in no draft: neither the dot nor the question on leaving
       knows it, so it is lost without a word when the project is closed, switched or quit.
@@ -59,6 +65,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart:3533
     severity: medium
+    resolved: >-
+      2026-12-12 — handed on: Story 14.93
   - summary: >-
       The question was seen in the running app on a quit only; closing the project window with the red button or ⌘W,
       the look of the question, the plural texts and the leave sheet after it were not seen there.
@@ -77,6 +85,8 @@ deferred:
     location: >-
       app/lib/src/features/projects/project_session.dart:422 and :432
     severity: medium
+    resolved: >-
+      2026-12-12 — handed on: Story 14.94
 ---
 
 <intent-contract>

@@ -24,6 +24,8 @@ deferred:
     location: >-
       app/lib/src/features/projects/project_session.dart, _clone
     severity: low
+    resolved: >-
+      2026-12-12 — handed on: Story 14.97, item 3
 ---
 
 <intent-contract>

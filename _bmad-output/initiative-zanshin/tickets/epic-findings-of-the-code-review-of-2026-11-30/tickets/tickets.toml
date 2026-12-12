@@ -2297,3 +2297,68 @@ hitl = false
 risk = "medium"
 notes = ["Flutter issue filed by Ralph 2026-12-11: https://github.com/flutter/flutter/issues/198395. Check its state before choosing the fix; a workaround in Zanshin should name it in a code comment so it can go once Flutter fixes the bug.", "Diagnostic log (2026-12-11, runner build with a temporary log of every didBecomeKey with its call stack): WILL CLOSE 'alpha Settings' (key) → BECAME KEY 'alpha' from -[NSWindow _close] in -[FlutterWindowController destroyWindow:] → KEY FRONTMOST does nothing → BECAME KEY 'Projects' from -[NSWindow makeKeyWindow] in -[FlutterEngine onFocusChangeRequest:] ← flutter::Shell::RequestViewFocusChange.", "Minimal app: stuff/close-focus-repro (windows A, B, C; Open B, click A, Open C, ⌘´ until B is over A, close B → C is key and hidden; C's text reads 'Dart focus: elsewhere'). Its console log names who made each window key.", "Flutter code: packages/flutter/lib/src/widgets/view.dart (_scopeFocusChangeListener, didChangeViewFocus), focus_manager.dart (FocusAttachment.detach, unfocus previouslyFocusedChild), engine FlutterEngine.mm onFocusChangeRequest:, FlutterWindowController.mm destroyWindow: (delegate cleared before close); SDK of 2026-12-01.", "Decided (Ralph, 2026-12-10): windows behave as a Mac user expects them to."]
 refine = true
+
+[[entry]]
+id = 93
+type = "story"
+title = "Text typed in the Squash form counts as an unsaved description [feature] [UI]"
+description = "\n*(Added 2026-12-12, Ralph — deferred by Story 14.84.)*\n\n**Motivation.** Since Story 14.84, closing the project, switching projects and quitting ask before they drop an unsaved description of the describe form or the composer. The combined description typed in the Squash form is in no draft: neither the project window's edited dot nor the question knows it, so it is lost without a word.\n\n**Scope.**\n1. Reproduce first (epic C1): open the Squash form, change the combined description, close the project.\n2. An edited combined description sets the project window's edited dot and counts in the question of Story 14.84.\n3. An unedited Squash form sets no dot and asks nothing.\n\n**Non-goals.** When the Squash form opens and closes (Story 14.5); the question's wording, beyond its count.\n\n**Witnesses.**\n- A widget test: type in the Squash form, close the project; the question shows, and after Cancel the text is still in the form. Seen failing before the change.\n- A test that the edited dot follows the Squash form's text. Seen failing before the change.\n\n**Related:** 14.84, 14.78, 14.5.\n"
+verify = "Change the combined description in the Squash form and press ⌘W: the app asks, and Cancel keeps the text."
+covers = ["R3"]
+after = [84]
+hitl = false
+risk = "medium"
+notes = ["Open question: does the Squash form's text count like the other descriptions? Claude's proposal: yes, with the same dot and the same question. Ralph approved the ticket on 2026-12-12; settle the proposal when refining.", "What is there: `_DescribeController.changed` in app/lib/src/features/graph/graph_inspector.dart keeps a squash form's text to itself; the question is `unsaved_drafts_question.dart` beside it. Found by reading the code, not reproduced (Story 14.84's plan, deferred)."]
+refine = true
+
+[[entry]]
+id = 94
+type = "story"
+title = "Cloning, creating and converting ask once about unsaved descriptions and lose none [fix] [UI]"
+description = "\n*(Added 2026-12-12, Ralph — two deferrals of Story 14.84.)*\n\n**Motivation.** The question about unsaved descriptions (Story 14.84) comes at the wrong time when the Projects window clones, creates or converts a repository while another project is open.\n- **Create and convert** ask only before the work starts. A description typed in the open project while the work runs is dropped without a question when the app switches to the new project.\n- **Clone** asks before the clone starts, although nothing is left yet, and asks again when the clone ends and the app switches.\n\n**Scope.**\n1. Reproduce both cases first (epic C1): a held creation with a description typed while it runs; a clone started with an unsaved description.\n2. No switch to a cloned, created or converted project drops an unsaved description without a question.\n3. The question about unsaved descriptions comes once per clone, creation or conversion, at the moment Ralph decides (the open question below).\n4. When the user cancels at the switch, the open project stays with every description, and the new project is in the list.\n\n**Non-goals.** The question's wording; opening an existing project; when the questions of Settings, Configurations and the leave sheet come, unless the refine decides otherwise.\n\n**Witnesses.**\n- A test: a held creation, a description typed while it runs, the creation ends; the question shows before the switch. Seen failing before the change.\n- A test: a clone with an unsaved description asks once. Seen failing before the change.\n\n**Related:** 14.84, 14.74, 14.81.\n"
+verify = "Start creating a repository, type a description in the open project while it runs: the app asks before it switches. A clone with an unsaved description asks once."
+covers = ["R3"]
+after = [84]
+hitl = false
+risk = "medium"
+notes = ["Open question: when does the question come? Claude's proposal: only at the switch, for all three. Ralph approved the ticket on 2026-12-12; settle the proposal when refining.", "Open question: do the other questions asked at the same points (Settings, Configurations, the leave sheet) keep their times? `_clone` has always asked every guard twice, and `_create` every guard once.", "What is there: `ProjectSession._create` and `_clone` in app/lib/src/features/projects/project_session.dart; `_create` asks mayLeave once before the creation, `_clone` before the clone and again before the switch. Found by reading the code, not reproduced (Story 14.84's plan, deferred)."]
+refine = true
+
+[[entry]]
+id = 95
+type = "story"
+title = "A Push or Settings window that grows keeps its buttons on the screen [fix] [UI]"
+description = "\n*(Added 2026-12-12, Ralph — deferred by Story 14.83.)*\n\n**Motivation.** A dialog window that grows with its content keeps its top edge and grows downwards, with no lower limit. On a small display, or over a project window near the bottom of the screen, its buttons may end up below the visible part of the screen. By the numbers: the Push window opens centred at a height of 279 points and may grow to 740, while half the visible height of a 14-inch display is about 530.\n\n**Scope.**\n1. Reproduce first (epic C1): open Push with a long list on a laptop-size display, with the project window near the bottom of the screen. If it does not reproduce, say so in the plan and close the story.\n2. After a dialog window has grown, its buttons are inside the screen's visible area.\n3. A window that has room below keeps its place, as Story 14.83 says.\n\n**Non-goals.** Where a window opens the first time; a window the user resized or moved beyond the edge.\n\n**Witnesses.**\n- A runner XCTest: a window near the bottom of the visible frame grows, and its frame stays inside the visible frame. Seen failing before the change.\n- A check on the real screen (Ralph): Push with a long list on the laptop display.\n\n**Related:** 14.83, 14.77.\n"
+verify = "Move the project window to the bottom of a laptop display and open Push with a long list: the Push button is on the screen."
+covers = ["R3"]
+after = [83]
+hitl = false
+risk = "medium"
+notes = ["Open question: does the window move up or does its height stop at the screen's edge? Claude's proposal: move it up, and limit the height only when the screen is too low for the whole window. Ralph approved the ticket on 2026-12-12; settle the proposal when refining.", "Unverified: found by the review of Story 14.83, not seen on a screen. What is there: `observe` (didResizeNotification) in app/macos/Runner/WindowFrameStore.swift re-anchors the top edge only."]
+refine = true
+
+[[entry]]
+id = 96
+type = "story"
+title = "The composer's command line shows what Return runs while Discard has the keyboard focus [fix] [UI]"
+description = "\n*(Added 2026-12-12, Ralph — deferred by Story 14.85.)*\n\n**Motivation.** Since Story 14.85, Return runs the composer's gold button (Commit, Commit all or Split) wherever the focus is. While Discard has the keyboard focus, the preview and the command line still show `jj restore …`, which only Space runs. A keyboard user reads `jj restore` and gets a commit or a split.\n\n**Scope.**\n1. Reproduce first (epic C1): pick a file, Tab to Discard, read the command line.\n2. With the keyboard focus on Discard, the preview and the command line do not name a command that Return does not run, as Ralph decides (the open question below).\n3. With the pointer over Discard they show the restore, as today.\n4. Without a gold button (everything picked on another change), Return still presses Discard, and the command line keeps showing the restore.\n\n**Non-goals.** What Return and Space do (Story 14.85 settled it); the commands' wording.\n\n**Witnesses.**\n- A widget test that tabs to Discard and reads the command line. Seen failing before the change.\n- A widget test that hovers Discard and reads the restore.\n\n**Related:** 14.85.\n"
+verify = "Pick a file and Tab to Discard: the command line shows the command Return runs. Point at Discard with the mouse: it shows jj restore."
+covers = ["R18"]
+after = [85]
+hitl = false
+risk = "low"
+notes = ["Open question: what does the command line show with the keyboard focus on Discard? Claude's proposal: what Return runs; only the pointer switches it to the restore. Ralph approved the ticket on 2026-12-12; settle the proposal when refining.", "What is there: `_ComposerController.discardHot` in app/lib/src/features/graph/graph_inspector.dart is true for hover and for focus, and `_ComposerContent` then shows `discardCommand` (Story 14.85's plan, deferred)."]
+refine = true
+
+[[entry]]
+id = 97
+type = "story"
+title = "Small leftovers of Stories 14.79 to 14.85: hidden drafts, Reload's stop, clone warnings, a stale note, key docs [fix] [UI]"
+description = "\n*(Added 2026-12-12, Ralph — low-severity deferrals of Stories 14.79, 14.81, 14.82, 14.84 and 14.85 in one ticket.)*\n\n**Motivation.** Five small faults, all rated low, that the runs of these stories noticed and left.\n\n**Scope.** Reproduce items 1 to 4 first (epic C1); one that does not reproduce is recorded with its reason.\n1. **A kept description without a card** (14.84). The inspector no longer shows a kept description when its change became immutable, or when the commit id of a divergent change changed or its divergence ended. The dot stays and leaving still asks about text the user cannot find. What happens instead is the open question below.\n2. **Reload's stop** (14.79). Reload offers \"Stop checking the remotes\" also while a real push waits behind the remote check, as it does for the Push window's dry runs.\n3. **jj's warnings about a clone** (14.81). They show also when the cloned project only joins the list, as `jj git clone` prints them.\n4. **A stale failure note** (14.82). The note of a failed conversion or new repository goes when the leave sheet's Retry starts the work again.\n5. **Docs of the keys** (14.85). The doc of `ZsSelect` and `Link.prompt.md` say that ↩ runs the default button inside a sheet, dialog or form that has one. The two comments on ⌘↩ in `zs_default_button_scope.dart` and `zs_control_core.dart` name the inspector's forms beside the sheet.\n\n**Non-goals.** Which notes other actions take away; how long a kept description lives.\n\n**Witnesses.**\n- One widget test per item 1 to 4, seen failing before its change.\n- Item 5 changes no behaviour; the plan says so.\n\n**Related:** 14.79, 14.81, 14.82, 14.84, 14.85.\n"
+verify = "Each of items 1 to 4 has a test that failed before its change; the four places of item 5 name the rule."
+covers = ["R3", "R5", "R15"]
+after = [79, 81, 82, 84, 85]
+hitl = false
+risk = "low"
+notes = ["Open question: what happens to a kept description whose change became immutable or whose divergent commit got a new id: still shown (read-only, or under the new id), or dropped with the dot? Settle when refining.", "Evidence for item 1: Story 14.84's plan, deferred (`_drafts` and `_composerDrafts` in graph_inspector.dart are kept by the card's key). Read in the code, not reproduced.", "Evidence for item 2: plan-14-79-closing-run.md, deferred; reproduced with a temporary widget test. The place is app/lib/src/features/sync/sync_model.dart, which counts the dry runs already.", "Evidence for item 3: plan-14-81-closing-run.md, deferred; `ProjectSession._clone` returns `ProjectAdded`, which carries neither the warnings nor the trackable remote bookmarks. Read in the code, not reproduced.", "Evidence for item 4: plan-14-82-closing-run.md, deferred; `_createAgain` in app/lib/src/features/projects/projects_window.dart. Read in the code, not reproduced.", "Evidence for item 5: plan-14-85-closing-run.md, deferred, with the four places."]
+refine = true

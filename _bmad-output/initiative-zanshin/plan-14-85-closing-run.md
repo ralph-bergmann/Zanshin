@@ -24,6 +24,8 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/zs_select.dart:39; _bmad-output/implementation-artifacts/design_system/components/controls/Link.prompt.md:11
     severity: low
+    resolved: >-
+      2026-12-12 — handed on: Story 14.97, item 5
   - summary: >-
       Two comments say ⌘↩ passes on to the sheet around a control "(the destructive confirm)", although two forms in the inspector take ⌘↩ too.
     evidence: |-
@@ -31,6 +33,8 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/zs_default_button_scope.dart:11; packages/zanshin_ui/lib/src/controls/zs_control_core.dart:247
     severity: low
+    resolved: >-
+      2026-12-12 — handed on: Story 14.97, item 5
 ---
 
 <intent-contract>

@@ -174,6 +174,16 @@ Stories und in den Notes des Epics.
   Zoom-In-Handler hält die Tottaste ´ für ⌘=.
 - [ ] **14.92** Bug: Nach dem Schließen macht Flutters Fokus-Anfrage weiter ein verdecktes Fenster aktiv (der Fix von
   14.90 greift nicht); Miniprojekt in `stuff/close-focus-repro/`.
+- [ ] **14.93** Geänderter Text im Squash-Formular zählt als ungesicherte Beschreibung: Punkt im Schließen-Knopf und
+  Rückfrage beim Verlassen. Braucht 14.84.
+- [ ] **14.94** Klonen, Anlegen und Umwandeln fragen einmal nach ungesicherten Beschreibungen, und keine geht beim
+  Wechsel verloren. Zeitpunkt der Frage beim Verfeinern. Braucht 14.84.
+- [ ] **14.95** Wächst das Push- oder Settings-Fenster, bleiben seine Knöpfe auf dem Bildschirm. Erst nachstellen.
+  Braucht 14.83.
+- [ ] **14.96** Hat „Discard“ im Composer den Tastaturfokus, zeigt die Befehlszeile, was Return ausführt, statt
+  `jj restore`. Braucht 14.85.
+- [ ] **14.97** Fünf kleine Reste aus 14.79 bis 14.85: behaltene Beschreibungen ohne Karte, Stopp bei Reload,
+  Clone-Warnungen, stehen gebliebene Fehlermeldung, Tasten-Doku. Braucht 14.79, 14.81, 14.82, 14.84 und 14.85.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im
