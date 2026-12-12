@@ -683,6 +683,86 @@ class RunnerTests: XCTestCase {
     withExtendedLifetime(store) { dialog.close() }
   }
 
+  /// Runs `body` for each kind of dialog window, with the chrome, frame mode and level Dart asks for: restored and
+  /// resized while hidden, as the engine does on the first frame of a window sized to its content; not shown yet. All
+  /// take one size here, though Projects and Configurations open at a size of their own. `owner` is the window the
+  /// dialog opens centred over: the project window, or for the confirmation another dialog in front of it.
+  private func forEachDialog(_ body: (_ name: String, _ dialog: NSWindow, _ owner: NSWindow) -> Void) throws {
+    let keys = ["xctest-first-key-project", "xctest-first-key-owner", "xctest-first-key-dialog"]
+    let kinds = [
+      ("Push", "secondary", "position", "floating"), ("Settings", "secondary", "position", "normal"),
+      ("Projects", "secondary", "full", "normal"), ("Configurations", "secondary", "full", "floating"),
+      ("confirmation", "alert", "position", "modal"),
+    ]
+    for (name, chrome, frame, level) in kinds {
+      defer { keys.forEach(frames.removeObject(forKey:)) }
+      let messenger = FakeMessenger()
+      let store = WindowFrameStore(messenger: messenger)
+      let project = try visibleProjectWindow(messenger, key: keys[0])
+      let other = plainWindow()
+      XCTAssertNil(restore(messenger, other, key: keys[1], chrome: "secondary", frame: "full"))
+      other.setFrameOrigin(NSPoint(x: project.frame.minX + 20, y: project.frame.minY + 20))
+      other.orderFront(nil)
+      let owner = chrome == "alert" ? other : project
+      let dialog = plainWindow()
+      XCTAssertNil(
+        restore(
+          messenger, dialog, key: keys[2], chrome: chrome, frame: frame, level: level,
+          over: chrome == "alert" ? handle(of: other) : nil))
+      dialog.setContentSize(NSSize(width: 560, height: 279))
+      assertCentred(dialog, over: owner, "\(name): centred before it shows")
+
+      body(name, dialog, owner)
+
+      withExtendedLifetime(store) { [dialog, other, project].forEach { $0.close() } }
+    }
+  }
+
+  func testADialogThatGrewOnScreenStaysWhereItIsWhenItFirstBecomesKey() throws {
+    try forEachDialog { name, dialog, _ in
+      // Shown while another app is active, so not key.
+      dialog.orderFront(nil)
+      let top = dialog.frame.maxY
+      dialog.setContentSize(NSSize(width: 560, height: 563))
+      let before = dialog.frame
+      XCTAssertEqual(before.maxY, top, accuracy: 1, "\(name): grows downwards")
+
+      becameKey(dialog)
+
+      XCTAssertEqual(dialog.frame, before, "\(name): neither moved nor resized")
+    }
+  }
+
+  func testADialogTheUserHasSeenStaysWhereItIsWhenItFirstBecomesKeyAfterItsOwnerMoved() throws {
+    try forEachDialog { name, dialog, owner in
+      dialog.orderFront(nil)
+      // AppKit posts this on a later turn, and not at all while the display sleeps.
+      NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: dialog)
+      let before = dialog.frame
+      owner.setFrameOrigin(NSPoint(x: owner.frame.minX - 40, y: owner.frame.minY - 40))
+
+      becameKey(dialog)
+
+      XCTAssertEqual(dialog.frame, before, "\(name): neither moved nor resized")
+    }
+  }
+
+  func testADialogThatBecomesKeyAsItComesOnScreenIsCentredOverItsOwner() throws {
+    try forEachDialog { name, dialog, owner in
+      // The owner moves between the dialog's first frame and the moment it shows; hidden, the dialog was not seen yet.
+      NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: dialog)
+      owner.setFrameOrigin(NSPoint(x: owner.frame.minX - 40, y: owner.frame.minY - 40))
+
+      // The engine's two calls; AppKit makes the window key inside the second one.
+      dialog.setIsVisible(true)
+      dialog.makeKeyAndOrderFront(nil)
+      becameKey(dialog)
+
+      assertCentred(dialog, over: owner, "\(name): centred over its owner")
+      XCTAssertEqual(dialog.frame.size, NSSize(width: 560, height: 279), "\(name): at its own size")
+    }
+  }
+
   func testFollowMovesADialogOnAnotherDisplayOverTheProjectWindowOnly() throws {
     let projectKey = "xctest-story-11-33-follow-project"
     let key = "xctest-story-11-33-follow"

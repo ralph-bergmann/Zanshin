@@ -74,11 +74,14 @@ enum WindowLevelMode: String {
 /// - **Dialog placement**, always: centred over its visible `over` window, else
 ///   the visible project window, else the screen's visible frame, clamped into it — a sized dialog at once, a
 ///   content-sized one again on each resize before it shows (its frame means
-///   nothing before its first frame), and once more when it first becomes key as
-///   the fallback (Claude's proposal). A position-only dialog then keeps its top
-///   edge on every later resize (re-anchored on `didResize`, the top updated on
-///   `didMove`): `setContentSize`, which the engine calls for a window sized to
-///   its content, keeps the bottom-left origin instead (Claude's proposal; I1).
+///   nothing before its first frame), and once more when it becomes key as it
+///   comes on screen. A dialog that opened without becoming key (another app was
+///   active) stays where it is when it first becomes key, once it was seen, moved
+///   or resized on screen.
+/// - **Top edge**: a position-only dialog keeps it on every resize on screen
+///   (re-anchored on `didResize`, the top updated on `didMove`). AppKit's
+///   `setContentSize`, which the engine calls for a window sized to its content,
+///   keeps it too and then posts no move.
 ///   Once the user resized (a live resize) or zoomed the window, it keeps the
 ///   frame they gave it (the resizable Settings window).
 /// - **Level `floating`**: `.floating` while `NSApp.isActive`, `.normal` once it
@@ -124,7 +127,7 @@ final class WindowFrameStore {
         /// The top edge a position-only window keeps, once known.
         var top: CGFloat?
 
-        /// A dialog is centred until it first becomes key.
+        /// A dialog is centred until it first becomes key, or is seen, moved or resized on screen before that.
         var centring = false
 
         /// The user resized or zoomed the window (Story 11.19): a position-only
@@ -394,7 +397,11 @@ final class WindowFrameStore {
                 if window.inLiveResize || window.isZoomed {
                     placement.userSized = true
                 }
-                if placement.centring && !window.isVisible {
+                if window.isVisible {
+                    // A dialog that grows before it ever became key is on screen already.
+                    placement.centring = false
+                }
+                if placement.centring {
                     self.centre(window, placement)
                 } else if !placement.userSized, let top = placement.top, abs(window.frame.maxY - top) > 0.5 {
                     window.setFrameOrigin(NSPoint(x: window.frame.minX, y: top - window.frame.height))
@@ -404,6 +411,15 @@ final class WindowFrameStore {
             center.addObserver(forName: NSWindow.willStartLiveResizeNotification, object: window, queue: .main) {
                 _ in
                 placement.userSized = true
+            },
+            // The user sees the dialog: it stays put, also when its project window moves before it becomes key. AppKit
+            // was seen to post this on a later turn than the one that shows the window, so a dialog that opens key is
+            // centred by the key change below first.
+            center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) {
+                [weak window] _ in
+                if window?.isVisible == true {
+                    placement.centring = false
+                }
             },
             center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) {
                 [weak self, weak window] _ in
