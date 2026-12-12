@@ -2755,6 +2755,56 @@ void main() {
           await unmount(tester);
         },
       );
+
+      testWidgets(
+        "a change's dropped draft takes the hints of its Save and run and the composer's held text with it",
+        (tester) async {
+          final Finder composerSummary = find.descendant(
+            of: _id('inspector-composer-summary'),
+            matching: find.byType(EditableText),
+          );
+          details.files[_at] = const <FileChange>[FileChange(path: 'a.txt', kind: FileChangeKind.added)];
+          details.fileDiffs[_at] = <FileDiff>[
+            fileDiff('a.txt', kind: FileChangeKind.added, added: 2, fingerprint: 'fa'),
+          ];
+          await pump(tester, select: _at);
+          await tester.pump(const Duration(milliseconds: 300));
+          // Someone described the change twice; each time the graph has not seen that operation yet.
+          details.descriptions[_at] = 'theirs\n';
+          details.ops++;
+          await runComposer(tester);
+          await openForm(tester);
+          await tester.enterText(summary, 'my text');
+          await tester.pump();
+          details.descriptions[_at] = 'theirs, again\n';
+          details.ops++;
+          await save(tester);
+          expect(shown(tester, composerSummary), 'about $_at', reason: 'the untouched composer holds its text');
+          expect((inspector.describedMeanwhile(_at), inspector.composerDescribedMeanwhile(_at)), (true, true));
+
+          inspector.dropDrafts(<String>{_at});
+          expect((inspector.describedMeanwhile(_at), inspector.composerDescribedMeanwhile(_at)), (false, false));
+          await tester.pump();
+          expect(shown(tester, composerSummary), 'theirs, again');
+          await unmount(tester);
+        },
+      );
+
+      testWidgets('a line break typed after the details is no unsaved draft: Save has nothing to write', (
+        tester,
+      ) async {
+        details.descriptions[_mutable] = 'title\n\nbody\n';
+        await pump(tester);
+        await openForm(tester);
+        final Finder field = find.descendant(of: _id('inspector-details'), matching: find.byType(EditableText));
+        await tester.enterText(field, 'body\n');
+        await tester.pump();
+        expect((inspector.unsavedDraftCount, unsaved()), (0, false));
+        await tester.enterText(field, 'body\n\n');
+        await tester.pump();
+        expect((inspector.unsavedDraftCount, unsaved()), (1, true), reason: 'a second one would be written');
+        await unmount(tester);
+      });
     });
 
     testWidgets('a composer run over a description changed unnoticed writes nothing and shows the hint; a second '

@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show BackdropGroup, SizedBox;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:zanshin/src/features/bookmarks/list_model.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_card_menu.dart' show graphCardMenuEntries;
@@ -2190,6 +2191,13 @@ void main() {
     ]) {
       test("an abandoned change's draft stays while the check gives no usable answer, and goes with the next "
           'operation: $name', () async {
+        final warnings = <String>[];
+        final StreamSubscription<LogRecord> logs = Logger.root.onRecord.listen((record) {
+          if (record.level == Level.WARNING && record.message.startsWith('the query for gone changes ')) {
+            warnings.add(record.message);
+          }
+        });
+        addTearDown(logs.cancel);
         final _DraftsCheck check = await draftsCheck(name, answer);
         await check.repo.handle.abandon(<String>[check.second]);
         await check.model.reloaded();
@@ -2197,6 +2205,7 @@ void main() {
         await settle();
         expect(check.asked, hasLength(1), reason: 'the check ran');
         expect(check.inspector.unsavedDraftCount, 1);
+        expect(warnings, hasLength(1));
 
         check.answer = (found) async => found;
         await check.repo.handle.describe(changeId: check.first, description: 'first, again');
@@ -2206,6 +2215,19 @@ void main() {
         expect(check.asked.toSet(), hasLength(2), reason: 'each check asks at its own operation');
       });
     }
+
+    test("a draft known only by its commit's id stays when that commit is hidden, and is not asked about", () async {
+      final _DraftsCheck check = await draftsCheck('drafts-commit', (found) async => found);
+      final String commit = (await check.repo.handle.show(revset: check.first)).single.change.commitId;
+      check.inspector.updateDraft(commit, (summary: 'typed too', details: ''));
+      await check.repo.handle.describe(changeId: check.first, description: 'first, again');
+      final String? before = check.model.layout!.operationId;
+      await check.model.reloaded();
+      await until(() => check.model.layout!.operationId != before);
+      await settle();
+      expect(check.asked, isEmpty);
+      expect(check.inspector.draftOf(commit), (summary: 'typed too', details: ''));
+    });
 
     test('an answer that comes after the next operation landed drops no draft', () async {
       final gate = Completer<void>();

@@ -133,10 +133,10 @@ void main() {
     addTearDown(() => settleSettingsWrites(tester, store));
     final graph = ActiveGraph();
     addTearDown(graph.dispose);
-    // A close guard of the project window added first, as an unsaved description would: only the Configurations
+    // A close guard of the project window added first, as the unsaved descriptions' question is: only the Configurations
     // guard's own window puts it ahead.
     var projectAsked = false;
-    windows.addCloseGuard(() async => projectAsked = true, window: mainWindowKey);
+    windows.addCloseGuard(() async => projectAsked = true, window: mainWindowKey, beforeLeaveGuards: true);
     useShellWindow(tester);
     await tester.pumpWidget(
       shellHost(

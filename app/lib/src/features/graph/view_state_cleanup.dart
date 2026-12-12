@@ -146,7 +146,11 @@ class ViewStateCleanup {
       _log.warning('the query for gone changes failed: ${error.runtimeType}', error, stack);
       return const <String>{};
     }
-    if (_disposed || found.truncated) {
+    if (_disposed) {
+      return const <String>{};
+    }
+    if (found.truncated) {
+      _log.warning('the query for gone changes was truncated');
       return const <String>{};
     }
     return queried.difference(<String>{

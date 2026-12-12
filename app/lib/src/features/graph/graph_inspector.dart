@@ -251,7 +251,12 @@ class InspectorViewModel extends ChangeNotifier {
     if (draft.details.isNotEmpty) draft.details,
   ];
 
-  static bool _edited(_KeptDraft kept) => kept.draft != draftFrom(kept.base);
+  static bool _edited(_KeptDraft kept) => !_says(kept.draft, kept.base);
+
+  /// [draft] joins to [description], or still holds its prefill (a description jj would not have written from `-m`
+  /// paragraphs, "S\nD", must not be rewritten by an untouched form).
+  static bool _says(InspectorDraft draft, String description) =>
+      joinMessageParagraphs(paragraphsOf(draft)) == description || draft == draftFrom(description);
 
   /// A renamed [file]'s source path; null for every other kind.
   static String? _renameSource(FileChange file) => file.kind == FileChangeKind.renamed ? file.fromPath : null;
@@ -1651,12 +1656,8 @@ class InspectorViewModel extends ChangeNotifier {
     return kept != null && _describedMeanwhile(key, kept.base) && !_unchanged(kept.draft);
   }
 
-  /// [draft] joins to the current description, or still holds its prefill (a description jj would not have written
-  /// from `-m` paragraphs, "S\nD", must not be rewritten by an untouched form).
-  bool _unchanged(InspectorDraft draft) {
-    final String current = description ?? '';
-    return joinMessageParagraphs(paragraphsOf(draft)) == current || draft == draftFrom(current);
-  }
+  /// [draft] says what the current description says.
+  bool _unchanged(InspectorDraft draft) => _says(draft, description ?? '');
 
   /// [path]'s pick as a (fresh) partial: whole → every section and the mode, none → nothing.
   ({Set<HunkKey> keys, bool mode}) _partialOf(String path) {

@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-closing-switching-and-quitting-ask-about-the-inspector-s-kep.md
@@ -67,6 +67,16 @@ deferred:
       taken. Widget tests cover the behaviour. Settle: type a description in the inspector, press ⌘W, look at the
       question, Cancel, see the text still in the form.
     severity: medium (unverified)
+  - summary: >-
+      Creating or converting a repository asks about unsaved descriptions only before the work starts: a description
+      typed in the open project while the work runs is dropped without a question at the switch.
+    evidence: |-
+      ProjectSession._create asks mayLeave once, waits for the creation, then switches. That was so for every question
+      before this change; _clone asks a second time for this reason. Found by reading the code, not reproduced.
+      Proposal: decide it together with the clone's double question: ask about the drafts only at the switch.
+    location: >-
+      app/lib/src/features/projects/project_session.dart:422 and :432
+    severity: medium
 ---
 
 <intent-contract>
@@ -220,6 +230,52 @@ deferred:
     - `[low]` `[reject]` A second leaving while the leave sheet waits — see above.
     - `[false]` `[reject]` Edits discarded in Settings are gone after Cancel here — the story's notes name this as Settings' own rule.
 
+### 2026-12-12 — Review pass (follow-up)
+- verdicts: 37 findings — high 0, medium 10, low 23, false 4, maybe-false 0
+- findings:
+  - Blind Hunter
+    - `[medium]` `[patch]` The question can answer itself during a widget build — reproduced: an emptied text whose change another program describes is dropped while the form builds; "setState() or markNeedsBuild() called during build", the question stays and the leaving hangs. The answer now comes in a microtask after the build; test added.
+    - `[low]` `[reject]` The self-closing question does not tell saved from dropped text — the text is gone either way (requirement 10), and the same leaving one moment later would ask nothing (requirement 9). Holding the leaving would need a second kind of question.
+    - `[low]` `[patch]` A line break typed after the details asks although Save writes nothing — the dot and the question now use Save's own rule for "unchanged"; test added.
+    - `[low]` `[reject]` Undo of a new change and then Redo loses its typed text — the change left the repository, so requirement 10 drops the draft; bringing a dropped draft back is a non-goal of the ticket.
+    - `[medium]` `[patch]` The count in the open question goes stale — carried: the question goes with the last draft; until then it keeps its count.
+    - `[low]` `[patch]` "A running Save ended" has no test — test added.
+    - `[low]` `[reject]` The question does not say which change holds the text — the ticket fixes the texts (requirement 3).
+    - `[low]` `[patch]` The design notes promise more than the code does — `ConfirmDialog.prompt.md` now names the describe form and the composer, and says that the Squash form's text does not count.
+    - `[low]` `[patch]` The readme's File menu entry says nothing of the question — it does now.
+    - `[medium]` `[defer]` Creating or converting a repository asks only before the work starts — true for every question before this change. Deferred.
+    - `[low]` `[patch]` The "search hides" test can pass before the check answered — carried: the test with a gone and a hidden draft waits for the answer.
+  - Edge Case Hunter
+    - `[medium]` `[patch]` The inspector's build drops an emptied draft under the question — the Blind Hunter's first; same patch.
+    - `[false]` `[reject]` A second answer flips the first, or comes after `dispose` — carried: a closing `ZsSheet` takes no pointer, no focus and no Esc.
+    - `[low]` `[defer]` The draft loses its card when the card's key changes — carried, in `deferred:`.
+    - `[low]` `[reject]` A change abandoned while the search names it keeps its draft — jj refuses the search, so no layout of the new operation lands and the graph still shows the card; the check runs as soon as one lands. Requirement 10 starts at the reload.
+    - `[low]` `[reject]` Text of a change that left the repository only for a while is lost — the Blind Hunter's fourth.
+    - `[medium]` `[defer]` The Squash form's text is not counted — carried, in `deferred:`.
+    - `[low]` `[reject]` A quit that joined a close is refused at the leave sheet after Discard — carried: the second one is refused and the sheet raised, as before this change.
+    - `[false]` `[reject]` Opening a project during a clone shows the leave sheet before the drafts question — the ticket's notes name this order ("there the drafts question comes after that sheet").
+  - Verification Gap
+    - `[medium]` `[patch]` No test shows that Cancel holds when the last draft goes while the question leaves — test added.
+    - `[medium]` `[patch]` The question can answer itself during a build — the Blind Hunter's first; same patch.
+    - `[low]` `[patch]` The stand-in guard in `quit_order_test.dart` is added without `beforeLeaveGuards` — it has the flag now, as the real one.
+  - Intent Alignment
+    - `[low]` `[reject]` The question can resolve itself, which the ticket does not say — the Blind Hunter's second; `ConfirmDialog.prompt.md` states it.
+    - `[medium]` `[patch]` The count is fixed while the question shows — carried.
+    - `[low]` `[patch]` A truncated check is not logged, though R3-12 asks for it — it logs a warning now.
+    - `[false]` `[reject]` Settings' question can come between the drafts question and the leave sheet — the ticket orders only the drafts question and the leave sheet.
+    - `[false]` `[reject]` Small additions outside the stated scope — the flag on `addCloseGuard` and the readme's line are tasks of the plan; the log text names what both passes do.
+    - `[medium]` `[patch]` The close test asks `mayClose` — carried: the switch runs through the session, the callers have their own tests.
+    - `[medium]` `[patch]` The quit test asks `mayClose` — carried, as above.
+    - `[low]` `[reject]` The raised window is a fake controller's — `raise` is older than this change and has its own tests.
+    - `[low]` `[reject]` The keys are not tested in the own window — carried: `ZsSheet` handles them in both places, and `zanshin_ui` tests it.
+    - `[low]` `[reject]` Push, switch and quit with an operation are not each tested — carried: one guard, and the order has its test.
+    - `[low]` `[patch]` No test asserts the logged warning — the three tests of an unusable answer do now.
+    - `[low]` `[reject]` The joined leaving is tested with Cancel only — both wait for the same future; the answer does not change that.
+    - `[low]` `[reject]` "No draft" is not tested for each way of leaving — the guard does not know the way of leaving.
+  - Witnesses read against their tests
+    - `[low]` `[patch]` "a change's dropped drafts go with their form's open state and their hints" passes without the removal of the hints and of the composer's held text — a new test covers these three; each was seen failing.
+    - `[low]` `[patch]` "a draft known only by a commit id stays" (the class doc of `ViewStateCleanup`) has no entry and no test — test added.
+
 ## Design Notes
 
 - **Question model**, one per project scope: registers the close guard for `mainWindowKey` with the new flag; a guard call with no unsaved draft answers true at once; with a question showing it raises the window again and returns the same future; else it keeps the count, raises the window and shows. The count stays as asked while the sheet shows and leaves. `dispose` removes the guard and completes a pending answer with true (as Settings and the leave sheet do).
@@ -295,6 +351,20 @@ Checks after the review patches: `cargo make test-app` with the ten paths, in tw
 
 - "a change's dropped drafts go with their form's open state and their hints, the other change's stay": without the removal from `_open`, "the form is closed" expected none, found 1 `EditableText`.
 
+Added in the follow-up review:
+
+- `unsaved_drafts_leave_test.dart`, "the question goes and the leaving goes on once an emptied text gives way to a newer description": before the fix "setState() or markNeedsBuild() called during build", and "nothing is left to ask about" Expected true, Actual false.
+- "the question goes and the leaving goes on once a running Save wrote the text": without the question's own answer, "nothing is left to ask about" Expected true, Actual false.
+- "Cancel holds when the last unsaved text goes while the question leaves": without `!_closing`, Expected false, Actual true.
+- `graph_inspector_test.dart`, "a line break typed after the details is no unsaved draft: …": before the fix Expected (0, false), Actual (1, true).
+- "a change's dropped draft takes the hints of its Save and run and the composer's held text with it": without the removal of the hints, Expected (false, false), Actual (true, true); without the removal of the held text, Expected 'theirs, again', Actual 'about wwwwwwwwwwww'.
+- `graph_actions_test.dart`, "an abandoned change's draft stays while the check gives no usable answer, …: drafts-truncated": before the fix no warning of the query was logged. The refused and the closed check logged one already.
+- "a draft known only by its commit's id stays when that commit is hidden, and is not asked about": with every draft out of view queried, Expected empty, Actual one query.
+
+No behaviour changed with the flag of the stand-in guard in `quit_order_test.dart` and the two design texts.
+
+Checks of the follow-up review: `cargo make test-app` with the ten paths: all passed (+3857); after the last edit (a test's name and the format) `test/features/graph/graph_inspector_test.dart` again: 312 passed. `cargo make --allow-private test-dart-analyze`: 0 findings. `dart format --set-exit-if-changed lib test widgetbook`: 437 files, 0 changed. The app check was not repeated. Not run, by the gate rule: `cargo make test`, `cargo make test-full`, `cargo make coverage`.
+
 ## Auto Run Result
 
 Status: built
@@ -311,12 +381,19 @@ Closing the project, opening another one and quitting now ask about descriptions
 - `app/lib/src/features/home/project_scope.dart`, `project_graph_host.dart` — the question per project, mounted in the graph slot
 - `app/lib/l10n/app_en.arb` and the generated localization and inject files
 - `ConfirmDialog.prompt.md`, `readme.md` of the design system — the question
-- Tests: `unsaved_drafts_leave_test.dart` (new), `app_windows_test.dart`, `graph_actions_test.dart`, `graph_inspector_test.dart`
+- Tests: `unsaved_drafts_leave_test.dart` (new), `app_windows_test.dart`, `graph_actions_test.dart`, `graph_inspector_test.dart`, `quit_order_test.dart`
 
-**Review:** 43 findings from four lenses. Patched: 5 medium entries (the question follows the drafts; the guard of a closed project; three missing tests) and 5 low ones (log text, class doc, a type name, a doubled key, the design notes). Deferred: the double question of a clone, drafts without a card, the Squash form's text, the rest of the app check. Every rejected finding and its reason is in the triage log.
+**First review:** 43 findings from four lenses. Patched: 5 medium entries (the question follows the drafts; the guard of a closed project; three missing tests) and 5 low ones (log text, class doc, a type name, a doubled key, the design notes). Deferred: the double question of a clone, drafts without a card, the Squash form's text, the rest of the app check.
 
-**Follow-up review:** recommended. Five medium entries were patched. The specific risk: that the question closes by itself and lets the leaving go on once no unsaved draft is left was written after the review, and no reviewer has read it.
+**Follow-up review:** 37 findings from the four lenses and the reading of the witnesses, 11 of them carried from the first review.
 
-**Verification:** 3851 app tests passed, 0 analyze findings, format unchanged; see the verification notes. The full gate was not run, by the gate rule.
+- Patched, medium: 2 entries. The question could answer itself during a widget build, then stayed on screen and the leaving hung (a debug build; reproduced). That Cancel holds while the question leaves had no test.
+- Patched, low: 8 entries. A line break after the details counted as unsaved; a truncated check logged nothing; three missing tests; a stand-in guard; two design texts.
+- Deferred: creating or converting a repository asks only before the work starts.
+- Rejected: every rejected finding of both passes and its reason is in the triage log.
+
+**Another follow-up review:** not recommended. This pass patched no high entry.
+
+**Verification:** 3857 app tests passed, 0 analyze findings, format unchanged; see the verification notes. The full gate was not run, by the gate rule.
 
 **Residual risks:** closing with ⌘W or the red button and the look of the question were not seen in the running app (see `deferred:`).

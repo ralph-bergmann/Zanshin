@@ -81,11 +81,12 @@ class UnsavedDraftsQuestion extends ChangeNotifier {
     return opened.future;
   }
 
-  void _draftsChanged() {
+  // After the build: the inspector drops a stale draft while its fields build, when the sheet cannot be rebuilt.
+  void _draftsChanged() => scheduleMicrotask(() {
     if (_asking != null && !_closing && !_inspector.unsavedDrafts.value) {
       answer(discard: true);
     }
-  }
+  });
 
   void _complete({required bool discard}) {
     _asking?.complete(discard);

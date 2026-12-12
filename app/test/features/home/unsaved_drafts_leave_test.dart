@@ -25,7 +25,7 @@ import 'package:zanshin/src/features/projects/projects_work.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/sheet_windows.dart';
-import 'package:zanshin_core/zanshin_core.dart' show RepoHandle;
+import 'package:zanshin_core/zanshin_core.dart' show RepoHandle, ShowEntry;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/app_fonts.dart';
@@ -186,6 +186,57 @@ void main() {
     await _settle(tester, () => left() != null, reason: 'nothing is left to ask about');
     expect(left(), isTrue);
     expect(find.text(_one), findsNothing);
+    await project.close();
+  });
+
+  testWidgets('the question goes and the leaving goes on once a running Save wrote the text', (tester) async {
+    final _Project project = await _Project.open(tester);
+    await project.describe(project.second, 'typed, then saved');
+    await tester.tap(find.byWidgetPredicate((widget) => widget is ZsButton && widget.identifier == 'inspector-save'));
+    // The worker answers only in real time, so the Save still runs when the question opens.
+    final ValueGetter<bool?> left = project.leave(LeaveKind.close);
+    await project.sheetIn();
+    expect(find.text(_one), findsOneWidget);
+    expect(left(), isNull);
+
+    await _settle(tester, () => left() != null, reason: 'nothing is left to ask about');
+    expect(left(), isTrue);
+    final ShowEntry saved = (await tester.runAsync(() => project.outside.show(revset: project.second)))!.single;
+    expect(saved.change.description, 'typed, then saved\n');
+    await project.close();
+  });
+
+  testWidgets('the question goes and the leaving goes on once an emptied text gives way to a newer description', (
+    tester,
+  ) async {
+    final _Project project = await _Project.open(tester);
+    await project.describe(project.second, '');
+    expect(project.edited, isTrue);
+    final ValueGetter<bool?> left = project.leave(LeaveKind.close);
+    await project.sheetIn();
+    expect(find.text(_one), findsOneWidget);
+
+    // The inspector drops the emptied text while it builds the form over the newer description.
+    await tester.runAsync(() => project.outside.describe(changeId: project.second, description: 'theirs'));
+    await _settle(tester, () => left() != null, reason: 'nothing is left to ask about');
+    expect(left(), isTrue);
+    expect(find.text(_one), findsNothing);
+    expect(project.summary, 'theirs');
+    await project.close();
+  });
+
+  testWidgets('Cancel holds when the last unsaved text goes while the question leaves', (tester) async {
+    final _Project project = await _Project.open(tester);
+    await project.describe(project.first, 'typed, not saved');
+    final ValueGetter<bool?> left = project.leave(LeaveKind.close);
+    await project.sheetIn();
+    await tester.tap(find.widgetWithText(ZsButton, 'Cancel').hitTestable());
+    await tester.pump();
+    expect(left(), isNull, reason: 'the question still leaves');
+
+    project.scope.inspector.dropDrafts(<String>{project.first});
+    await project.sheetIn();
+    expect(left(), isFalse);
     await project.close();
   });
 
