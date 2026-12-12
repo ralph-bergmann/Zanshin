@@ -42,6 +42,8 @@ deferred:
     location: >-
       app/macos/RunnerTests/RunnerTests.swift testClosingTheKeyWindowLeavesAPanelTheStoreDoesNotHoldInFront
     severity: low
+    resolved: >-
+      2026-12-12 — fixed (plan-14-83-closing-run, commit 3811670d): the test puts the panel in front itself, so it passes on an active and on an inactive test host.
 ---
 
 <intent-contract>
