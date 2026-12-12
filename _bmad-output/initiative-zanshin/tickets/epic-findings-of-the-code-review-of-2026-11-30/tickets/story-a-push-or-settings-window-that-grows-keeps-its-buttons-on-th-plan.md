@@ -30,6 +30,9 @@ deferred:
     location: >-
       app/macos/Runner/WindowFrameStore.swift, handleFollow and centre
     severity: medium
+    resolved: >-
+      2026-12-12 — fixed (plan-14-95-closing-run, commit a499fa9e): a window called onto a lower display is limited to
+      that display's visible area and goes on following its content.
 ---
 
 <intent-contract>
