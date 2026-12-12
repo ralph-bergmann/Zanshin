@@ -30,6 +30,8 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_window.dart (`_startClone`, `_handle`)
     severity: medium
+    resolved: >-
+      2026-12-12 — fixed (plan-14-82-closing-run, commit ad28387b): starting a clone, also by Retry, takes the note of an earlier failed clone away.
 ---
 
 <intent-contract>
