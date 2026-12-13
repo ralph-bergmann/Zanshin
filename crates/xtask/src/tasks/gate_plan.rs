@@ -155,7 +155,7 @@ const RULES: &[(Pattern, &str, Need)] = &[
     ),
     (
         Pattern::Prefix("_bmad-output/implementation-artifacts/design_system/"),
-        "read by zanshin_ui's DS parity test and the app's manifest-parity and app-icon tests",
+        "read by zanshin_ui's DS parity and bundle tests and the app's manifest-parity and app-icon tests",
         Need::Groups(&[UI, APP]),
     ),
     // Docs, planning and agent files.
@@ -1182,6 +1182,16 @@ mod tests {
         assert_eq!(
             steps(classify("_bmad-output/implementation-artifacts/design_system/readme.md").1),
             ui_and_app
+        );
+    }
+
+    #[test]
+    fn a_changed_design_system_component_alone_plans_the_bundle_test() {
+        let jsx = "_bmad-output/implementation-artifacts/design_system/components/menus/Menu.jsx";
+        let plan = plan_for(&[jsx.to_owned()]);
+        assert!(
+            matches!(&plan, Plan::Steps { steps, .. } if steps.contains(&"test-ui")),
+            "{plan:?}"
         );
     }
 

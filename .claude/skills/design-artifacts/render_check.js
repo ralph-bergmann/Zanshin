@@ -1,0 +1,481 @@
+// Paste into the Browser pane's javascript_tool on the design-system-preview page (http://localhost:8767/).
+// Renders Menu, PushDialog, ChangeCard and the desktop UI kit from the files as they are on disk, the components from
+// _ds_bundle.js (so run bundle_check.js first), and checks what they show: change ids with their unique prefix and /n,
+// ChangeCard's spoken label, the kit's operations and the rows of its drop menu, except the two that squash a file into a
+// change and move a bookmark.
+// The checks take two to three minutes and go on in the page. A call returns within 40 s: with the report, or with the line
+// that says to run `await DS_RENDER()` for the rest. Pasting the script again while the checks run starts nothing.
+// The report: one FAIL line per failed check (an exception or a console.error in a checked page is one too), then
+// `render checks: N passed, M failed`.
+await (async () => {
+// Runs first in each checked page: the helpers, as globals, and what that page needs to behave like a fresh, focused window.
+const helpers = () => {
+  const checks = { ok: 0, bad: [] }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
+  const is = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) checks.ok++; else checks.bad.push(name + ": got " + JSON.stringify(got) + ", want " + JSON.stringify(want)); };
+  const step = async (name, f, failed) => { try { await f(); } catch (e) { checks.bad.push(name + ": " + e.message); if (failed) await failed(); } };
+  // an id as drawn, its bold parts between stars
+  const marks = (el) => [...el.childNodes].map((n) => (n.nodeName === "B" ? (n.textContent ? "*" + n.textContent + "*" : "") : n.textContent)).join("");
+  const key = (k, to = window, more) => to.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...more }));
+  const menuOn = async (card) => { card.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 500, clientY: 300 })); await wait(150); };
+  const menuRow = (text) => $$(".zk-menu .zs-menu-item").find((b) => b.textContent.startsWith(text));
+  // a pane in the background draws one frame a second: a scroll is told and a card moves only then, and for a while after
+  // a scroll the kit hides its chrome and opens no peek
+  const settled = async () => {
+    await Promise.race([new Promise((r) => requestAnimationFrame(r)), wait(2000)]); await wait(500);
+    for (let i = 0; i < 40 && $(".zk-win.is-calm"); i++) await wait(50);
+  };
+  Object.assign(window, { checks, wait, $, $$, is, step, marks, key, menuOn, menuRow, settled });
+  const problem = (text) => checks.bad.push("error in the page: " + String(text).slice(0, 400));
+  window.addEventListener("error", (e) => problem(e.message || "cannot load " + (e.target.src || e.target.href)), true);
+  window.addEventListener("unhandledrejection", (e) => problem(e.reason && e.reason.message || e.reason));
+  const error = console.error;
+  console.error = (...a) => { problem(a.join(" ")); error.apply(console, a); };
+  // the widths the kit remembers belong to whoever used it in this browser
+  Storage.prototype.getItem = () => null;
+  // with so few frames a smooth scroll would still run when the next check starts
+  const scrollTo = Element.prototype.scrollTo;
+  Element.prototype.scrollTo = function (to) { scrollTo.call(this, { ...to, behavior: "instant" }); };
+  // focus() and blur() in a page without the system's focus move the focus but send no event
+  for (const name of ["focus", "blur"]) {
+    const real = HTMLElement.prototype[name];
+    HTMLElement.prototype[name] = function (...a) {
+      const from = document.activeElement;
+      let told = false;
+      const hear = () => { told = true; };
+      ["focusin", "focusout"].forEach((t) => window.addEventListener(t, hear, true));
+      real.apply(this, a);
+      ["focusin", "focusout"].forEach((t) => window.removeEventListener(t, hear, true));
+      const to = document.activeElement;
+      if (told || from === to) return;
+      if (from !== document.body) from.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to === document.body ? null : to }));
+      if (to !== document.body) to.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: from === document.body ? null : from }));
+    };
+  }
+};
+
+const components = async () => {
+  const Z = window.ZanshinDesignSystem_a33847, h = React.createElement, host = $("#root");
+  let mounted;
+  const draw = (type, props) => { if (mounted) mounted.unmount(); mounted = ReactDOM.createRoot(host); ReactDOM.flushSync(() => mounted.render(h(type, props))); };
+  const ids = (q) => $$(q + " .zs-cid").map(marks);
+  const label = (p) => { draw(Z.ChangeCard, p); return $(".zs-card").getAttribute("aria-label"); };
+
+  await step("Menu", () => {
+    draw(Z.Menu, { id: "tnrkslqw", prefix: 1, offset: 1, subject: "s", items: [] });
+    is("Menu: prefix and /n", ids(".zs-menu-head"), ["*t*nrkslqw*/1*"]);
+    is("Menu: prefix is no attribute", $(".zs-menu").hasAttribute("prefix"), false);
+    draw(Z.Menu, { id: "tnrkslqw", subject: "s", items: [] });
+    is("Menu: without them", ids(".zs-menu-head"), ["*tn*rkslqw"]);
+  });
+  await step("Push", () => {
+    const A = { id: "tnrkslqw", prefix: 3, offset: 1 }, B = { id: "tnrkslqw", prefix: 3, offset: 0 }, C = { id: "kqwtlmzr", prefix: 1, offset: 2 };
+    const rows = [{ name: "exp", tracked: true, from: A, to: B, kind: "sideways", refused: "empty-description", refusedAt: C }];
+    const change = { id: "ovknlmro", prefix: 1, offset: 4, generated: "push-ovknlmro", refused: "empty-description" };
+    draw(Z.PushDialog, { bookmarks: rows, change });
+    is("Push: from and to", ids(".zs-push-move"), ["*tnr*kslqw*/1*", "*tnr*kslqw*/0*"]);
+    is("Push: the refused commit", ids(".zs-push-what"), ["*k*qwtlmzr*/2*"]);
+    is("Push: the change and its refusal", ids(".zs-push-change"), ["*o*vknlmro*/4*", "*o*vknlmro*/4*"]);
+    draw(Z.PushDialog, { bookmarks: [{ ...rows[0], refusedAt: undefined }], change: { ...change, refusedAt: C } });
+    is("Push: without refusedAt the refused commit is `to`", ids(".zs-push-what"), ["*tnr*kslqw*/0*"]);
+    is("Push: the change's refusedAt", ids(".zs-push-change"), ["*o*vknlmro*/4*", "*k*qwtlmzr*/2*"]);
+    draw(Z.PushDialog, { remotes: ["origin", "upstream"], remote: ["origin", "upstream"], bookmarks: [{ name: "exp", remotes: { origin: { tracked: true, from: A, to: B, kind: "sideways" }, upstream: { from: null, to: B, kind: "new" } } }] });
+    is("Push: per remote", ids(".zs-push-dests"), ["*tnr*kslqw*/1*", "*tnr*kslqw*/0*", "*tnr*kslqw*/0*"]);
+    draw(Z.PushDialog, { bookmarks: [{ name: "exp", tracked: true, from: "xyzrmwpo", to: "plkmnvxo", kind: "forward", refused: "private" }], change: { id: "ovknlmro", generated: "push-ovknlmro" } });
+    is("Push: plain strings", ids(".zs-push"), ["*pl*kmnvxo", "*xy*zrmwpo", "*pl*kmnvxo", "*ov*knlmro"]);
+    is("Push: the command names no id", Z.PushDialog.command({ bookmarks: rows, selected: ["exp"], allow: { emptyDescription: true }, change: { ...change, on: true } }), "jj git push --bookmark exp --change @ --allow-empty-description");
+  });
+  await step("Card label", () => {
+    const says = (name, p, want) => is("Card label: " + name, label(p), want);
+    says("the id with /n", { id: "xsytzwlpkmno", prefix: 3, offset: 1, subject: "fix: a" }, "fix: a, xsytzwlp/1, divergent");
+    says("/0", { id: "xsytzwlp", offset: 0, subject: "fix: a", detailed: false }, "fix: a, xsytz/0, divergent");
+    says("no /n", { id: "xsytzwlp", subject: "fix: a", detailed: false }, "fix: a, xsytz");
+    says("a longer prefix", { id: "xsytzwlpkmno", prefix: 10, subject: "fix: a" }, "fix: a, xsytzwlpkm");
+    says("the working copy without a description", { id: "ovknlmro", workingCopy: true }, "Working copy, no description, ovknl");
+    says("immutable", { id: "vruxwmqv", immutable: true, subject: "Release" }, "Immutable, Release, vruxwmqv");
+    for (const p of [{ id: "xsytzwlpkmno", prefix: 10, offset: 2 }, { id: "xsytzwlpkmno", prefix: 0, offset: 2, detailed: false }]) {
+      const said = label(p).split(", ")[1];
+      is("Card label: the id as shown", said, $(".zs-cid").textContent);
+    }
+    const base = { id: "kxwsnptm", subject: "feat: swipe gestures" }, said = "feat: swipe gestures, kxwsnptm";
+    says("author and date", { ...base, author: "Ralph Stein", date: "40m", immutable: true }, "Immutable, " + said + ", Ralph, 40 minutes ago");
+    says("compact too", { ...base, author: "Ralph Stein", date: "3h", detailed: false }, "feat: swipe gestures, kxwsn, Ralph, 3 hours ago");
+    for (const [date, words] of [["1m", "1 minute ago"], ["1h", "1 hour ago"], ["1d", "1 day ago"], ["3d", "3 days ago"], ["now", "now"], ["Sep 19", "Sep 19"], ["Dec 29, 2025", "Dec 29, 2025"]]) says("date " + date, { ...base, date }, said + ", " + words);
+    says("flags", { id: "kxwsnptm", offset: 1, empty: true, conflict: true, merge: true, date: "40m" }, "no description, kxwsnptm/1, 40 minutes ago, empty, conflict, merge, divergent");
+    says("hidden", { ...base, offset: 2, hidden: true }, said + "/2, hidden");
+    is("Card: a hidden commit's card still shows", [$(".zs-card").hasAttribute("hidden"), $(".zs-card").offsetHeight > 0], [false, true]);
+    says("/0 is divergent too", { ...base, offset: 0 }, said + "/0, divergent");
+    says("root", { id: "zzzzzzzz", root: true, immutable: true }, "root(), zzzzzzzz");
+    says("workspaces", { ...base, workingCopy: true, workspaces: ["default", "docs", "ci"], ownWorkspace: "default" }, "Working copy of default, working copy of ci, docs, feat: swipe gestures, kxwsn");
+    says("the working copy", { ...base, workingCopy: true }, "Working copy, feat: swipe gestures, kxwsn");
+    says("the working copy of a workspace without a name", { ...base, workingCopy: true, workspaces: ["docs"] }, "Working copy, working copy of docs, feat: swipe gestures, kxwsn");
+    says("nothing to add", base, said);
+  });
+};
+
+const kit = async () => {
+  const D = window.ZK_DATA, DIV = "tnrkslqw";
+  let all = D.changes.map((c) => c.id);
+  const pre = (id) => { let n = 1; while (all.some((x) => x !== id && x.startsWith(id.slice(0, n)))) n++; return n; };
+  const want = (id, len = 8) => { const n = pre(id); return "*" + id.slice(0, n) + "*" + id.slice(n, len) + (id === DIV ? "*/1*" : ""); };
+  const idOf = (el) => all.find((a) => a.startsWith((el || { textContent: "?" }).textContent.slice(0, 8)));
+  const hover = (type, el) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: document.body }));
+  const card = (id) => $('[data-change="' + id + '"]');
+  const run = async (text) => { menuRow(text).click(); await wait(500); };
+  const type = async (text) => {
+    const i = $(".zk-search input"); i.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, text);
+    i.dispatchEvent(new Event("input", { bubbles: true })); await wait(150);
+  };
+  const leaveSearch = async () => { await type(""); key("Escape", $(".zk-search input")); $(".zk-search input").blur(); await wait(100); };
+  const undo = async () => { key("z", window, { metaKey: true }); await wait(500); };
+  const openPush = async () => { $('[aria-label="Push…"]').click(); await wait(100); };
+  const pushButton = (text) => $$(".zs-push-btns button").find((b) => b.textContent === text);
+  // the places that name a change only while something is done with it
+  const peek = async (name, id) => { await settled(); hover("mouseover", card(id)); await wait(800); is(name, marks($(".zk-peek .zs-cid")), want(id)); hover("mouseout", card(id)); await wait(50); };
+  const cardMenu = async (name, id) => { await menuOn(card(id)); is(name, marks($(".zk-menu .zs-cid")), want(id)); key("Escape"); await wait(100); };
+  const ghost = async (name, id) => {
+    const c = card(id), r = c.getBoundingClientRect();
+    c.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: r.left + 20, clientY: r.top + 20 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 700, clientY: 500 })); await wait(50);
+    is(name, marks($(".zk-ghost .zs-cid")), want(id)); key("Escape"); await wait(100);
+  };
+
+  await step("data", () => {
+    is("data: every change has its shortest unique prefix", D.changes.filter((c) => c.prefix !== pre(c.id)).map((c) => c.id), []);
+    is("data: one divergent change", D.changes.filter((c) => c.offset != null).map((c) => c.id + "/" + c.offset), [DIV + "/1"]);
+  });
+  await step("cards", () => {
+    const cards = $$(".zk-plane [data-change]");
+    is("cards: there are some", cards.length > 10, true);
+    cards.forEach((c) => is("card " + c.dataset.change, marks($(".zs-cid", c)), want(c.dataset.change, c.dataset.change === D.wc ? 5 : 8)));
+    const said = (name, id, text) => is("card label: " + name, card(id).getAttribute("aria-label"), text);
+    said("/n", DIV, "exp: drop legacy ChangeNotifier wrappers, tnrkslqw/1, Ralph, 40 minutes ago, divergent");
+    said("conflict", "xyzrmwpo", "feat(onboarding): animated page indicator, xyzrmwpo, Ralph, 5 hours ago, conflict");
+    said("@", D.wc, "Working copy, no description, ovknl, Ralph, now, empty");
+    said("merge", "kxwsnptm", "merge: bring iOS keyboard fix into develop, kxwsnptm, Bob, 30 minutes ago, merge");
+  });
+  await step("stack", async () => {
+    const s = $$(".zk-plane .is-stack").find((x) => x.textContent.includes("exp: ")) || $(".zk-plane .is-stack");
+    const ends = $$(".zs-cid .zs-cid", s);
+    is("stack: two ends", ends.length, 2);
+    ends.forEach((x) => is("stack end " + idOf(x), marks(x), want(idOf(x), 5)));
+    await settled(); hover("mouseover", s); await wait(700);
+    const rows = $$(".zk-stackpop .zs-cid");
+    is("stack list: rows", rows.length >= 2, true);
+    rows.forEach((x) => is("stack list " + idOf(x), marks(x), want(idOf(x))));
+    hover("mouseout", s);
+  });
+  await step("peek", () => peek("peek", DIV));
+  await step("bookmarks, tags", async () => {
+    for (const [i, kind] of [[0, "Bookmarks"], [1, "Tags"]]) {
+      const b = $$(".zk-rail .zs-ib")[i];
+      const rows = (what, list, name) => {
+        is(kind + what + ": rows", list.length > 0, true);
+        list.forEach((r) => { const x = $(".zs-cid", r), id = idOf(x); is(kind + what + " " + name(r), x && marks(x), id && want(id)); });
+      };
+      hover("mouseover", b); await wait(300);
+      rows(" preview", $$(".zk-callout .zk-bl-row"), (r) => $(".zk-bl-name", r).textContent);
+      b.click(); await wait(100);
+      rows("", $$(".zk-panel .zk-rt-leaf"), (r) => r.title);
+      b.click(); await wait(100);
+    }
+  });
+  await step("search", async () => {
+    await type("exp/riverpod"); is("search: a bookmark's change", marks($(".zs-gs-pop .zs-cid")), want(DIV));
+    await type("drop legacy"); is("search: a change", marks($(".zs-gs-pop .zs-cid")), want(DIV));
+    await leaveSearch();
+  });
+  await step("card menu", () => cardMenu("card menu", DIV));
+  await step("drag ghost", () => ghost("drag ghost", DIV));
+  await step("push", async () => {
+    await openPush();
+    const row = $$(".zs-push-row").find((r) => r.textContent.includes("exp/riverpod-3"));
+    is("push: a new bookmark's change", marks($(".zs-push-move .zs-cid", row)), want(DIV));
+    const ids = $$(".zs-push .zs-cid");
+    is("push: rows", ids.length > 5, true);
+    is("push: a window of its own, the key one", [!!$('.zk-winlayer .zs-win[aria-label="Push"]:not(.is-inactive)'), !!$(".zs-scrim"), $(".zk-win").dataset.window], [true, false, "inactive"]);
+    is("push: no id is covered", ids.filter((x) => { const r = x.getBoundingClientRect(); return !x.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); }).map((x) => x.textContent), []);
+    ids.forEach((x) => is("push " + idOf(x), marks(x), want(idOf(x))));
+    pushButton("Cancel").click(); await wait(100);
+    is("push: closed, the project window is key", [!!$(".zs-push"), $(".zk-win").dataset.window], [false, undefined]);
+    await openPush(); key("w", window, { metaKey: true }); await wait(100);
+    is("push: ⌘W closes it alone", [!!$(".zs-push"), !!$(".zk-winlayer .zs-win"), $(".zk-win").dataset.window], [false, false, undefined]);
+  });
+  await step("inspector", async () => {
+    let copied;
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { copied = t; } } });
+    key("Enter", card(DIV)); await wait(300);
+    const [cid, git] = $$(".zk-ins-ids .zk-copyid"), c = D.changes.find((x) => x.id === DIV);
+    is("inspector: the id", marks($(".zs-cid", cid)), want(DIV));
+    is("inspector: its tooltip", cid.title, "Click to copy\ntnrkslqw/1");
+    cid.click(); await wait(20); is("inspector: what is copied", copied, "tnrkslqw/1");
+    git.click(); await wait(20); is("inspector: the commit id", copied, c.commit);
+    is("inspector: the parent", marks($(".zk-ins-parents .zs-cid")), want(c.parents[0]));
+    // a child of the divergent change: its parent has /n
+    await menuOn(card(DIV)); await run("New change on top");
+    const id = $(".zs-card.is-wc").dataset.change; all = [...all, id].filter((x) => card(x) || x !== D.wc);
+    is("inspector: a divergent parent", marks($(".zk-ins-parents .zs-cid")), want(DIV));
+    is("inspector: the jump to it", $(".zk-ins-jump").title, "Select parent tnrkslqw/1");
+    await menuOn(card(DIV)); await run("Describe");
+    is("a command keeps the plain id", $(".zk-desc-ft code").textContent.startsWith("jj describe -r tnrkslqw -m"), true);
+    key("Escape"); await wait(50); key("Escape"); await wait(100);
+  });
+  await step("after an operation", async () => {
+    // a new id that shares seven characters with the release's: both need all eight
+    const a = "kmnopqrstuvwxyz", next = [..."vruxwmqw"].map((c) => (a.indexOf(c) + 0.5) / a.length), random = Math.random;
+    Math.random = () => (next.length ? next.shift() : random());
+    await menuOn(card("plkmnvxo")); await run("New change on top"); Math.random = random;
+    const id = $(".zs-card.is-wc").dataset.change; is("the new id", id, "vruxwmqw");
+    all = [...D.changes.map((c) => c.id), id].filter((x) => x !== D.wc);
+    is("a prefix grows with a new id", marks($(".zs-cid", card("vruxwmqv"))), "*vruxwmqv*");
+    is("the new change's own", marks($(".zs-cid", card(id))), "*vruxwmqw*");
+  });
+  await step("a twin of a tag", async () => {
+    const b = $$(".zk-rail .zs-ib")[0]; b.click(); await wait(100);
+    is("the warning names the tag's change", $(".zk-panel .zk-rt-warn").title.endsWith("on the tag's commit, vruxwmqv."), true);
+    b.click(); await wait(100);
+  });
+  await step("toast", async () => {
+    await menuOn(card(DIV)); await run("Abandon");
+    is("toast: a change that is gone keeps its name", marks($(".zk-toast .zs-cid")), want(DIV));
+  });
+  // the same places with a change whose prefix is not ChangeId's default
+  await step("a prefix that is not 2", async () => {
+    key("Escape"); await wait(50); await undo();
+    all = [...new Set($$("[data-change]").map((c) => c.dataset.change).filter((id) => !id.startsWith("s:")).concat(D.changes.map((c) => c.id)))].filter((x) => x !== D.wc);
+    // such changes sit in stacks: picking one in the search unfolds its stack
+    let other;
+    await type("uwqmpnrk"); key("Enter", $(".zk-search input")); await wait(900);
+    for (const c of D.changes.filter((x) => pre(x.id) !== 2 && x.subject && card(x.id))) {
+      await menuOn(card(c.id)); const can = !!menuRow("Abandon"); key("Escape"); await wait(60);
+      if (can) { other = c; break; }
+    }
+    is("there is such a change", !!other && pre(other.id) !== 2, true);
+    const id = other.id, w = want(id);
+    await peek("other: peek", id);
+    await type(other.subject.slice(0, 24)); is("other: search", $$(".zs-gs-pop .zs-cid").some((x) => marks(x) === w), true);
+    await leaveSearch();
+    await cardMenu("other: card menu", id);
+    await ghost("other: drag ghost", id);
+    await menuOn(card(id)); await run("Abandon"); is("other: toast", marks($$(".zk-toast .zs-cid").pop()), w);
+    await undo();
+  });
+  await step("a copied id finds its change", async () => {
+    await type(DIV + "/1"); is("search: an id with /n", marks($(".zs-gs-pop .zs-cid")), want(DIV));
+    await leaveSearch();
+  });
+  await step("a push to its end", async () => {
+    await openPush();
+    const win = $(".zk-win"), down = async (el) => { el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); await wait(50); };
+    await down(win);
+    is("push: the graph stays usable beside it", [win.dataset.window, !!$(".zs-push"), !!$('.zs-win[aria-label="Push"].is-inactive')], [undefined, true, true]);
+    await down($(".zs-push")); is("push: a click makes it key again", win.dataset.window, "inactive");
+    pushButton("Push").click(); await wait(1600);
+    is("push: closed when done, the project window is key", [!!$(".zs-push"), win.dataset.window], [false, undefined]);
+    is("push: the toast", $$(".zk-toast").some((t) => /Pushed \d+ bookmarks? to origin/.test(t.textContent)), true);
+  });
+};
+
+const dropMenu = async () => {
+  // A mouse as the browser reports it: each call moves it to the point, then presses or lets go. The events go to the
+  // element under the point; entering another element sends out and over, and letting go clicks what both ends share.
+  let under = null, pressed = null;
+  const mouse = async (what, x, y) => {
+    const el = document.elementFromPoint(x, y) || document.documentElement, was = under && under.isConnected ? under : null;
+    const send = (E, type, to, button, relatedTarget) => to.dispatchEvent(new E(type, { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, button, buttons: pressed ? 1 : 0, relatedTarget, pointerId: 1, pointerType: "mouse", isPrimary: true }));
+    for (const [E, kind, none] of [[PointerEvent, "pointer", -1], [MouseEvent, "mouse", 0]]) {
+      if (el !== was) { if (was) send(E, kind + "out", was, none, el); send(E, kind + "over", el, none, was); }
+      send(E, kind + "move", el, none);
+    }
+    under = el;
+    if (what !== "move") {
+      const from = pressed;
+      pressed = what === "down" ? el : null;
+      send(PointerEvent, "pointer" + what, el, 0); send(MouseEvent, "mouse" + what, el, 0);
+      if (from && from.isConnected) { let both = from; while (!both.contains(el)) both = both.parentElement; send(PointerEvent, "click", both, 0); }
+    }
+    await wait(10);
+  };
+  const check = (name, f) => step(name, f, () => pressed && mouse("up", 5, 5));
+  const card = (id) => $('.zk-plane [data-change="' + id + '"]');
+  const shown = () => $$(".zk-plane [data-change]");
+  const wc = () => $(".zs-card.is-wc").dataset.change;
+  const mid = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const toast = () => { const t = $$(".zk-toast .zs-toast").pop(); return t ? t.textContent : ""; };
+  const toastSays = (name, said) => is(name, toast().includes(said) ? said : toast(), said);
+  const undo = async () => { key("z", window, { metaKey: true }); await wait(500); $$('.zk-toast [aria-label="Dismiss"], .zk-toast [aria-label="Close"]').forEach((b) => b.click()); await wait(100); };
+  const open = async (el) => { const sc = $(".zk-scroll"), r = el.getBoundingClientRect(); sc.scrollTop += r.top - 420; sc.scrollLeft += r.left - 620; await settled(); };
+  // press el, rest on the target, then go onto the row and let go there, or back on the card; gives the rows that were on
+  const drop = async (el, to, label, back = false) => {
+    await open(card(to));
+    let a = mid(el);
+    // a card that scrolled out of the window cannot take the mouse: press it where it is, then scroll
+    if (a[0] < 80 || a[0] > innerWidth - 10 || a[1] < 70 || a[1] > innerHeight - 10) { await open(el); a = mid(el); }
+    await mouse("down", ...a); await mouse("move", a[0] + 8, a[1] + 8);
+    await open(card(to));
+    const b = mid(card(to));
+    for (const left of [45, 30, 15, 0]) await mouse("move", b[0] - left, b[1]);
+    await wait(800);
+    const row = $$(".zs-drop .zs-drop-item").find((x) => $(".zs-drop-l", x).textContent === label);
+    if (!row) throw new Error("no row " + label + " in " + $$(".zs-drop-l").map((x) => x.textContent).join(", "));
+    const r = mid(row); await mouse("move", ...r);
+    if (!$(".zs-drop")) throw new Error("the menu closed on the way");
+    await mouse("move", r[0] + 3, r[1]); await wait(60);
+    const on = $$(".zs-drop .is-on .zs-drop-l").map((x) => x.textContent), cmd = $(".zs-drop-cmd").textContent;
+    if (back) { await mouse("move", ...b); await wait(60); await mouse("up", ...b); } else await mouse("up", r[0] + 3, r[1]);
+    await wait(700);
+    return { on, cmd };
+  };
+  // the card a duplicate makes, found by its subject
+  const copy = async (from, to, text) => {
+    const before = shown().map((c) => c.dataset.change), { on } = await drop(card(from), to, "Duplicate here");
+    return { on, made: shown().find((c) => !before.includes(c.dataset.change) && c.textContent.includes(text)) };
+  };
+  const inspect = async (id) => { key("Enter", card(id)); await wait(400); };
+  const parents = () => $$(".zk-ins-parents .zs-cid").map((x) => x.textContent);
+  const done = async () => { if ($(".zk-ins")) { $('.zk-ins [aria-label="Close"]').click(); await wait(300); } await undo(); };
+  const pushOpens = async () => { $('[aria-label="Push…"]').click(); await wait(200); const n = $$(".zs-push-row").length; key("w", window, { metaKey: true }); await wait(200); return n > 5; };
+  const mergeFlag = (id) => [!!$('.zs-card-flag[title="merge"]', card(id)), card(id).getAttribute("aria-label").includes(", merge")];
+  const form = () => !!$(".zk-ins textarea, .zk-ins input");
+  const dragFile = async (to, label) => { await open(card("plkmnvxo")); await inspect("plkmnvxo"); await wait(500); return drop($$(".zk-ins .zs-file").find((f) => f.title.includes("haptics.dart")), to, label); };
+
+  await check("merge", async () => {
+    const at = wc(), { on, cmd } = await drop(card(at), "srkvzmop", "New merge change");
+    is("merge: the row under the pointer is on", on, ["New merge change"]);
+    is("merge: its command", cmd, "jj new srkvzmop " + at);
+    toastSays("merge: the toast", "Merged ovknl");
+    is("merge: a closed inspector stays closed", !!$(".zk-ins"), false);
+    const made = wc(); is("merge: @ is the new change", made !== at, true);
+    is("merge: the empty @ it names stays", !!card(at), true);
+    await inspect(made); is("merge: its parents", parents(), ["srkvzmop", "ovknlmro"]);
+    is("merge: Push opens", await pushOpens(), true); await done();
+  });
+  await check("merge of two others", async () => {
+    const at = wc();
+    await inspect(at); await drop(card("mrplxqwv"), "srkvzmop", "New merge change");
+    is("merge of two others: the empty @ goes, as after jj new", !!card(at), false);
+    is("merge of two others: the inspector goes to the new change", parents(), ["srkvzmop", "mrplxqwv"]); await done();
+  });
+  await check("duplicate", async () => {
+    const { on, made } = await copy("tnrkslqw", "srkvzmop", "drop legacy");
+    is("duplicate: the row under the pointer is on", on, ["Duplicate here"]);
+    toastSays("duplicate: the toast", "Duplicated tnrkslqw/1 onto srkvzmop");
+    is("duplicate: a copy without /n", made && [$(".zs-cid", made).textContent === made.dataset.change, !!$(".zs-card-bm, .zs-bm", made)], [true, false]);
+    is("duplicate: a commit of now", made && made.textContent.includes("now"), true);
+    is("duplicate: the source keeps its /n", $(".zs-cid", card("tnrkslqw")).textContent, "tnrkslqw/1"); await done();
+  });
+  await check("duplicate of a tagged, immutable change", async () => {
+    const { made } = await copy("vruxwmqv", "mrplxqwv", "Release v1.0.0");
+    is("duplicate of a tagged change: the copy is mutable", made && made.classList.contains("is-immutable"), false);
+    const b = $$(".zk-rail .zs-ib")[1]; b.click(); await wait(200);
+    is("duplicate of a tagged change: each tag stays at one change", $$(".zk-panel .zk-rt-leaf").map((r) => r.title).filter((t, i, l) => l.indexOf(t) !== i), []);
+    b.click(); await wait(100); await done();
+  });
+  await check("duplicate of a merge", async () => {
+    const { made } = await copy("kxwsnptm", "mrplxqwv", "bring iOS");
+    is("duplicate of a merge: one parent, so no merge flag", made && !!$('.zs-card-flag[title="merge"]', made), false); await done();
+  });
+  for (const [label, said] of [["Move here", "Moved tnrkslqw/1 onto srkvzmop"], ["Insert after", "Inserted tnrkslqw/1 after srkvzmop"], ["Insert before", "Inserted tnrkslqw/1 before srkvzmop"], ["Squash into this change", "Squashed tnrkslqw/1 into srkvzmop"]])
+    await check(label, async () => {
+      is(label + ": the row under the pointer is on", (await drop(card("tnrkslqw"), "srkvzmop", label)).on, [label]);
+      toastSays(label + ": the toast", said);
+      is(label + ": Push opens", await pushOpens(), true); await done();
+    });
+  await check("only this change", async () => {
+    await drop(card("plkmnvxo"), "srkvzmop", "Move only this change");
+    await inspect("ovknlmro"); is("only: its child keeps the old parent", parents(), ["xyzrmwpo"]); await done();
+  });
+  await check("back on the card", async () => {
+    await drop(card("tnrkslqw"), "srkvzmop", "Insert after", true);
+    toastSays("back on the card: the highlighted row runs", "Inserted tnrkslqw/1 after srkvzmop"); await done();
+  });
+  await check("a merge moved", async () => {
+    await drop(card("kxwsnptm"), "mrplxqwv", "Insert after");
+    is("a merge moved: one parent, so no merge flag", mergeFlag("kxwsnptm"), [false, false]); await done();
+    is("a merge moved: undone", mergeFlag("kxwsnptm"), [true, true]);
+  });
+  await check("before a merge", async () => {
+    await drop(card("tnrkslqw"), "kxwsnptm", "Insert before");
+    is("before a merge: the moved change has both parents, the merge has one", [mergeFlag("tnrkslqw"), mergeFlag("kxwsnptm")], [[true, true], [false, false]]); await done();
+  });
+  await check("after, across a gap", async () => {
+    await drop(card("tnrkslqw"), "kxwsnptm", "Insert after");
+    await inspect("srkvzmop"); is("after, across a gap: the child goes on top of it", parents(), ["tnrkslqw/1", "potwkszn"]); await done();
+  });
+  await check("a file after, across a gap", async () => {
+    await dragFile("kxwsnptm", "Into a new change after");
+    await inspect("srkvzmop"); is("a file after, across a gap: the child goes on top of it", [parents().length, parents().includes("kxwsnptm"), parents()[1]], [2, false, "potwkszn"]); await done();
+  });
+  await check("what a copy keeps", async () => {
+    const label = async (from, text) => (await copy(from, "srkvzmop", text)).made.getAttribute("aria-label");
+    const said = await label("xyzrmwpo", "animated page");
+    is("a copy keeps conflict and files", [said.includes("conflict"), said.includes("empty")], [true, false]); await done();
+    is("a copy keeps the author", (await label("vruxwmqv", "Release v1.0.0")).includes(", Alice, now"), true); await done();
+    await inspect((await copy("plkmnvxo", "srkvzmop", "swipe gestures")).made.dataset.change);
+    is("a copy keeps the description and every file", [$(".zk-ins-top").textContent.includes("light haptic"), $(".zk-ch-meta").textContent], [true, "4 files"]); await done();
+  });
+  await check("merge while describing", async () => {
+    await menuOn(card(wc())); menuRow("Describe").click(); await wait(400);
+    is("merge while describing: the form is open", form(), true);
+    await drop(card("mrplxqwv"), "srkvzmop", "New merge change");
+    is("merge while describing: the merge opens without the form", [parents().length, form()], [2, false]); await done();
+  });
+  for (const label of ["Into a new change after", "Into a new change before"])
+    await check(label, async () => {
+      is(label + ": the row under the pointer is on", (await dragFile("srkvzmop", label)).on, [label]);
+      toastSays(label + ": the toast", "into a new change " + label.split(" ").pop() + " srkvzmop"); await done();
+    });
+};
+
+const noPrefixes = async () => {
+  is("the data brings no prefix", window.ZK_DATA.changes.some((c) => c.prefix != null), false);
+  const cards = $$("[data-change]").filter((c) => !c.dataset.change.startsWith("s:")), ids = window.ZK_DATA.changes.map((c) => c.id);
+  is("cards", cards.length > 3, true);
+  const pre = (id) => { let n = 1; while (ids.some((x) => x !== id && x.startsWith(id.slice(0, n)))) n++; return id.slice(0, n); };
+  for (const c of cards.slice(0, 5)) await step(c.dataset.change, async () => {
+    const id = c.dataset.change;
+    is("card " + id, $(".zs-cid b", c).textContent, pre(id));
+    key("Enter", c); await wait(300);
+    is("inspector " + id, $(".zk-ins-ids .zs-cid b").textContent, pre(id));
+  });
+};
+
+const run = async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const read = async (path) => { const r = await fetch(path, { cache: "no-store" }); if (!r.ok) throw new Error(path + ": " + r.status + " — is this the design-system-preview page?"); return r.text(); };
+  // the server sends no cache headers: a query of this run's own makes the browser take each file from disk
+  const now = "?" + Date.now(), first = "<script>(" + helpers + ")()</" + "script>";
+  const css = "<style>" + (await read("/styles.css")).replace(/@import "([^"]+)"/g, '@import "/$1' + now + '"') + "</style>";
+  const page = (await read("/ui_kits/desktop/index.html")).replace("<head>", () => '<head><base href="/ui_kits/desktop/">' + first)
+    .replace('<link rel="stylesheet" href="../../styles.css"/>', () => css).replace(/ (src|href)="((?!https:)[^"]+\.(?:css|jsx?))"/g, ' $1="$2' + now + '"');
+  const blank = '<!doctype html><meta charset="utf-8">' + first + css + '<div id="root"></div>' + page.match(/<script src="https:\/\/unpkg\.com\/react[^>]*><\/script>/g).join("") + '<script src="/_ds_bundle.js' + now + '"></' + "script>";
+  const bare = page.replace(/<script src="data\.js[^>]*><\/script>/, (data) => data + "<script>ZK_DATA.changes.forEach((c) => { delete c.prefix; });</" + "script>");
+  const lines = [];
+  let passed = 0;
+  for (const [name, html, ready, group] of [["components", blank, "#root", components], ["kit", page, ".zk-plane [data-change]", kit], ["drop menu", page, ".zk-plane [data-change]", dropMenu], ["kit without prefixes", bare, ".zk-plane [data-change]", noPrefixes]]) {
+    const frame = document.createElement("iframe");
+    // the real pointer stays out of the checked page
+    frame.style.cssText = "position:fixed;left:0;top:0;width:1600px;height:1000px;border:0;z-index:9;pointer-events:none";
+    frame.srcdoc = html;
+    document.body.append(frame);
+    const w = frame.contentWindow, drawn = () => w.document.readyState === "complete" && w.document.querySelector(ready);
+    for (let i = 0; i < 200 && !drawn(); i++) await wait(100);
+    if (drawn()) {
+      await wait(1000);
+      try { await w.eval("(" + group + ")")(); } catch (e) { lines.push("FAIL " + name + " › stopped: " + e.message); }
+    } else lines.push("FAIL " + name + " › the page did not draw within 20 s");
+    const { ok, bad } = w.checks || { ok: 0, bad: [] };
+    passed += ok; lines.push(...bad.map((b) => "FAIL " + name + " › " + b.replace(/\s*\n\s*/g, " ")));
+    frame.remove();
+  }
+  return [...lines, "render checks: " + passed + " passed, " + lines.length + " failed"].join("\n");
+};
+
+if (!window.DS_RENDERING) {
+  window.DS_RENDERING = true;
+  const report = run().catch((e) => "FAIL " + e.message + "\nrender checks: 0 passed, 1 failed").finally(() => { window.DS_RENDERING = false; });
+  window.DS_RENDER = () => Promise.race([report, new Promise((r) => setTimeout(r, 38000, "render checks: still running. Run `await DS_RENDER()` for the rest."))]);
+}
+return window.DS_RENDER();
+})()

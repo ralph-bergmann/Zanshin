@@ -25,6 +25,8 @@ dependencies:
     path: ../zanshin_shell
 
 dev_dependencies:
+  # The sha256 of the design system's sources, which the DS bundle test compares with the bundle's header.
+  crypto: ^3.0.8
   flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
