@@ -3,7 +3,7 @@ title: "After a window closes, Flutter's focus request still makes a hidden wind
 type: bugfix
 ticket: '92'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: '51f244c78d501d673297973315ed7c04644af458'
 route: full
 route_source: auto

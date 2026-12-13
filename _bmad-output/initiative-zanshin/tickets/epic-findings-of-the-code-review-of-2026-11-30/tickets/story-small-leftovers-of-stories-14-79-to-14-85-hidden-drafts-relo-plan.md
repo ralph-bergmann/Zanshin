@@ -3,7 +3,7 @@ title: "Small leftovers of Stories 14.79 to 14.85: hidden drafts, Reload's stop,
 type: bugfix
 ticket: '97'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: '4b1c7978664f57a98d4ef97aeb8310ab26203a69'
 route: full
 route_source: auto

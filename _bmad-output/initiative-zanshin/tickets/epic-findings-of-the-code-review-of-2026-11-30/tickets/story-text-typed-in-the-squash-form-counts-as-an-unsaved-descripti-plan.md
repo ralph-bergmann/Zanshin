@@ -3,7 +3,7 @@ title: 'Text typed in the Squash form counts as an unsaved description'
 type: feature
 ticket: '93'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: 'e6a6d0e78495ed13310f38c09bfee08244962cf6'
 route: full
 route_source: auto

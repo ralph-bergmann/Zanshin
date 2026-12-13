@@ -3,7 +3,7 @@ title: 'A Push or Settings window that grows keeps its buttons on the screen'
 type: bugfix
 ticket: '95'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: '2af289a99ea5fab211c3dc091823f934107f6c18'
 route: full
 route_source: auto

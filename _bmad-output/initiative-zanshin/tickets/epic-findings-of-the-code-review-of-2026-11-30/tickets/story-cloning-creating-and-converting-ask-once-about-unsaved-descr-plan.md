@@ -3,7 +3,7 @@ title: 'Cloning, creating and converting ask once about unsaved descriptions and
 type: bugfix
 ticket: '94'
 created: '2026-12-12'
-status: built
+status: done
 baseline_revision: 'bc6db408e7cdc58b3d7bd1a78ef6a8598c0d9417'
 route: full
 route_source: auto

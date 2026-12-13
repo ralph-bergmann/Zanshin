@@ -3,7 +3,7 @@ title: "The composer's command line shows what Return runs while Discard has the
 type: bugfix
 ticket: '96'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: 'c90c59efa4069cea57dd673704f50a0b9fa81c95'
 route: oneshot
 route_source: auto
