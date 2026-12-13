@@ -58,7 +58,8 @@ final _log = Logger('zanshin.projects');
 /// plain folder the offer to create one (`jj git init --no-colocate`), a folder inside a repository the offer to add
 /// that repository — sheets (`ZsConfirmDialog`, tone standard) showing the exact command; Cancel changes nothing. A
 /// creation's warnings show verbatim in the notice under the header while the window stays open, so also when the new
-/// project is only listed (the project window shows them as its toast once it opens). New projects land in the selected
+/// project is only listed (the project window shows them as its toast once it opens, and for a project that was only
+/// listed when this window closes over the notice, see **Closing**). New projects land in the selected
 /// group, else at the top level (Claude's proposal); a drop lands where `tree_drop_placement.dart` places it. Several
 /// dropped folders register their jj workspaces without opening them and skip what the list holds; one dropped folder
 /// opens.
@@ -92,7 +93,12 @@ final _log = Logger('zanshin.projects');
 /// cases came up while they showed, the new project is only listed. The clone form closes after every clone that
 /// succeeded, opened or only listed, and stays filled after any other. Starting a clone, also by Retry, takes the notice
 /// of an earlier failed clone away, and a creation the notice about its own folder: its Retry at once, any other when it
-/// succeeds. Any other notice stays until the work ends with a notice of its own or opens its project.
+/// succeeds. Any other notice stays until the work ends with a notice of its own or opens its project. A question about
+/// leaving the open project while a push or fetch runs takes the place of a close sheet that waits, which comes back
+/// after the answer. A project that was only listed with jj's warnings while this window waited to close or to open
+/// another project, or while an added folder was checked or showed its offer, has its notice under the sheet: when the
+/// window then closes, or is gone already, the project window shows the warnings as a toast under the notice's title
+/// ([ProjectSession.reportListed]).
 ///
 /// Every successful open reaches [onOpened] (11.12's window coordinator closes the `projects` dialog window there; a
 /// creation's warnings show in the project window's toast, Story 10.23). The identity is read again whenever the window
@@ -165,12 +171,15 @@ enum _OfferKind { convert, init, enclosing, clone, open }
 /// An offer sheet waiting for the user: create or add [path] at [placement]; [inside] is the folder that was chosen
 /// when [path] is the repository around it.
 class _Offer {
-  _Offer(this.kind, this.path, this.placement, {this.inside});
+  _Offer(this.kind, this.path, this.placement, {required this.noted, this.inside});
 
   final _OfferKind kind;
   final String path;
   final String? inside;
   final ProjectsPlacement placement;
+
+  /// How many listings were noted before the offer, or the check that led to it, could cover their notice.
+  final int noted;
 
   /// Completes once the sheet is gone: with what confirming ran into, or null when it was cancelled.
   final result = Completer<ProjectOpenOutcome?>();
@@ -295,6 +304,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   final _cloneUrl = ZsTextEditingController();
   final _cloneDestination = ZsTextEditingController();
   final _collapsed = <String>{};
+
+  /// The creations this window noted as only listed, with jj's warnings, in order.
+  final _listed = <ProjectOpenReport>[];
 
   ProjectSession _session;
   ProjectRegistry _registry;
@@ -568,8 +580,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _work.projectsWindowGone();
     // A creation through while its offer sheet leaves ends after that exit, which no longer comes; notifying the sheet
     // during this unmount would trip its overlay.
-    if (_offer case _Offer(:final ProjectOpenOutcome outcome?, :final ProjectsOperation creation?)) {
-      scheduleMicrotask(() => _work.endWork(creation, failure: _leaveFailure(outcome)));
+    if (_offer case _Offer(:final ProjectOpenOutcome outcome?, :final ProjectsOperation creation?, :final kind)) {
+      scheduleMicrotask(() => _endWork(creation, outcome, kind));
     }
     _tick?.cancel();
     _opens.dispose();
@@ -812,9 +824,37 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
 
   /// The red button and ⌘W: the window closes at once, unless a clone or a creation runs; then the leave sheet asks.
   Future<void> _closeRequested() async {
+    final int noted = _listed.length;
     if (await _work.askProjectsClose()) {
+      _reportListed(since: noted);
       _windows.close(projectsWindowKey);
     }
+  }
+
+  /// This window closes after a question or an offer: hands the listings noted [since] it came up to the project window.
+  /// Their notice stood under that sheet and goes with this window, so nobody read it.
+  void _reportListed({required int since}) => _listed.skip(since).forEach(_session.reportListed);
+
+  /// [_reportListed] once [outcome] is an opened project, which closes this window; any other outcome keeps it open.
+  void _reportListedIfOpened(ProjectOpenOutcome outcome, {required int since}) {
+    if (outcome is ProjectOpened) {
+      _reportListed(since: since);
+    }
+  }
+
+  /// Ends the clone or creation [operation], which the offer [made] ran into [outcome]. Once this window is gone no
+  /// notice tells of a project that was only listed with warnings, so the project window does.
+  void _endWork(ProjectsOperation operation, ProjectOpenOutcome outcome, _OfferKind made) {
+    if (outcome case final ProjectAdded added when _disposed && added.warnings.isNotEmpty) {
+      _session.reportListed(_listedReport(made, added));
+    }
+    _work.endWork(operation, failure: _leaveFailure(outcome));
+  }
+
+  /// What the project window says about [added], which the offer [made] only listed: the notice's title and warnings.
+  ProjectOpenReport _listedReport(_OfferKind made, ProjectAdded added) {
+    final String name = _registry.entry(added.path)?.name ?? _nameOf(added.path);
+    return ProjectOpenReport(name: name, title: _madeTitle(made, name), warnings: added.warnings);
   }
 
   /// The edit runs once the sheet is gone and focus is back at its opener, so the tree hands focus on from there.
@@ -830,15 +870,16 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
 
   /// One folder opens, so while a clone or creation runs [_mayOpenAdded] decides first; several are only listed.
   Future<void> _addFolders(List<String> paths, ProjectsPlacement placement) async {
-    if (paths.length == 1 && _work.working && !await _mayOpenAdded(paths.single, placement)) {
+    final int noted = _listed.length;
+    if (paths.length == 1 && _work.working && !await _mayOpenAdded(paths.single, placement, noted: noted)) {
       return;
     }
-    await _addEach(paths, placement);
+    await _addEach(paths, placement, noted: noted);
   }
 
   /// Whether the folder at [path] opens while a clone or creation runs: the leave sheet asks only about a folder that
   /// would open; any other one gets its offer or note instead.
-  Future<bool> _mayOpenAdded(String path, ProjectsPlacement placement) async {
+  Future<bool> _mayOpenAdded(String path, ProjectsPlacement placement, {required int noted}) async {
     final ProjectOpenOutcome? notOpened;
     _checking++;
     try {
@@ -850,13 +891,14 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       return false;
     }
     if (notOpened != null) {
-      await _handle(notOpened, path, placement);
+      await _handle(notOpened, path, placement, noted: noted);
       return false;
     }
     return await _work.askProjectsOpen() && !_disposed;
   }
 
-  Future<void> _addEach(List<String> paths, ProjectsPlacement placement) async {
+  /// Opens the one folder of [paths], or lists each; [noted] as in [_reportListed], for the one that opens.
+  Future<void> _addEach(List<String> paths, ProjectsPlacement placement, {required int noted}) async {
     final single = paths.length == 1;
     int? index = placement.index;
     final List<ProjectOpened>? batch = single ? null : <ProjectOpened>[];
@@ -871,6 +913,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         final ProjectOpenOutcome outcome = single
             ? await _session.open(path, group: place.group, index: place.index)
             : await _session.add(path, group: place.group, index: place.index);
+        _reportListedIfOpened(outcome, since: noted);
         if (_disposed) {
           return;
         }
@@ -888,14 +931,17 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
   }
 
-  /// Acts on [outcome] for [path] at [placement]; [made] is the offer that ran it. Answers whether [path] (or the
-  /// repository around it) is now in the registry.
+  /// Acts on [outcome] for [path] at [placement]; [made] is the offer that ran it, [noted] as in [_Offer.noted] for an
+  /// offer it leads to, by default all listings so far. Answers whether [path] (or the repository around it) is now in
+  /// the registry.
   Future<bool> _handle(
     ProjectOpenOutcome outcome,
     String path,
     ProjectsPlacement placement, {
     _OfferKind made = _OfferKind.open,
+    int? noted,
   }) async {
+    final int before = noted ?? _listed.length;
     switch (outcome) {
       case ProjectOpened():
         _opened(outcome, made: made, path: path);
@@ -903,7 +949,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       case ProjectAdded(path: final String added, :final List<ZanshinWarning> warnings):
         _selected = 'project:$added';
         if (warnings.isNotEmpty) {
-          _setNotice(_madeNotice(made, _registry.entry(added)?.name ?? _nameOf(added), warnings));
+          final ProjectOpenReport report = _listedReport(made, outcome);
+          _listed.add(report);
+          _setNotice(_madeNotice(made, report.name, warnings));
         } else if (made != _OfferKind.open && _notice?.project == added) {
           // It exists now: a note about its failed creation or open is no longer true.
           _setNotice(null);
@@ -914,13 +962,13 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         _note(_strings.projectsPathMissing(path));
         return false;
       case ProjectNotARepo(kind: RepoKind.git):
-        return _ask(_Offer(_OfferKind.convert, path, placement));
+        return _ask(_Offer(_OfferKind.convert, path, placement, noted: before));
       case ProjectNotARepo():
-        return _ask(_Offer(_OfferKind.init, path, placement));
+        return _ask(_Offer(_OfferKind.init, path, placement, noted: before));
       case ProjectInsideRepo(:final String root, kind: RepoKind.git):
-        return _ask(_Offer(_OfferKind.convert, root, placement, inside: path));
+        return _ask(_Offer(_OfferKind.convert, root, placement, noted: before, inside: path));
       case ProjectInsideRepo(:final String root):
-        return _ask(_Offer(_OfferKind.enclosing, root, placement, inside: path));
+        return _ask(_Offer(_OfferKind.enclosing, root, placement, noted: before, inside: path));
       case ProjectOpenFailed():
         _noteFailed(outcome, path, placement, made: made);
         return false;
@@ -1000,16 +1048,18 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   /// The notice that the offer [made] brought the project [name], opened or only listed, with jj's [warnings].
   _Notice _madeNotice(_OfferKind made, String name, List<ZanshinWarning> warnings) => (
     failed: false,
-    title: switch (made) {
-      _OfferKind.convert => _strings.projectsConverted(name),
-      _OfferKind.init => _strings.projectsCreated(name),
-      _OfferKind.clone => _strings.projectsCloned(name),
-      _OfferKind.enclosing || _OfferKind.open => _strings.projectsOpened(name),
-    },
+    title: _madeTitle(made, name),
     lines: <String>[for (final ZanshinWarning warning in warnings) warning.message],
     project: null,
     broken: null,
   );
+
+  String _madeTitle(_OfferKind made, String name) => switch (made) {
+    _OfferKind.convert => _strings.projectsConverted(name),
+    _OfferKind.init => _strings.projectsCreated(name),
+    _OfferKind.clone => _strings.projectsCloned(name),
+    _OfferKind.enclosing || _OfferKind.open => _strings.projectsOpened(name),
+  };
 
   /// Shows [offer]'s sheet and acts on what confirming it ran into; false when it was cancelled.
   Future<bool> _ask(_Offer offer) async {
@@ -1021,7 +1071,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
     final bool added = await _handle(outcome, offer.path, offer.placement, made: offer.kind);
     if (offer.creation case final ProjectsOperation creation) {
-      _work.endWork(creation, failure: _leaveFailure(outcome));
+      _endWork(creation, outcome, offer.kind);
     }
     return added;
   }
@@ -1039,9 +1089,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     final ProjectOpenOutcome outcome = offer.creation == null
         ? await _session.open(offer.path, group: place.group, index: place.index)
         : await _create(offer.creation!, offer.kind, offer.path, place);
+    _reportListedIfOpened(outcome, since: offer.noted);
     if (_disposed) {
       if (offer.creation case final ProjectsOperation creation) {
-        _work.endWork(creation, failure: _leaveFailure(outcome));
+        _endWork(creation, outcome, offer.kind);
       }
       return;
     }
@@ -1100,7 +1151,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     if (!_disposed) {
       await _handle(outcome, path, placement, made: kind);
     }
-    _work.endWork(creation, failure: _leaveFailure(outcome));
+    _endWork(creation, outcome, kind);
   }
 
   void _cancel(_Offer offer) {
@@ -1131,10 +1182,12 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   Future<void> _openEntry(ProjectEntry entry) async {
+    final int noted = _listed.length;
     if (!await _work.askProjectsOpen()) {
       return;
     }
     final ProjectOpenOutcome outcome = await _session.open(entry.path);
+    _reportListedIfOpened(outcome, since: noted);
     if (!_disposed) {
       await _handle(outcome, entry.path, (group: entry.group, index: null));
     }
@@ -1306,7 +1359,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       opens: () => _mayOpenMade(operation),
     );
     if (_disposed) {
-      _work.endWork(operation, failure: _leaveFailure(outcome));
+      _endWork(operation, outcome, _OfferKind.clone);
       return;
     }
     _cloneTicket = null;
@@ -1316,7 +1369,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       _closeCloneForm();
     }
     await _handle(outcome, destination, (group: group, index: null), made: _OfferKind.clone);
-    _work.endWork(operation, failure: _leaveFailure(outcome));
+    _endWork(operation, outcome, _OfferKind.clone);
   }
 }
 

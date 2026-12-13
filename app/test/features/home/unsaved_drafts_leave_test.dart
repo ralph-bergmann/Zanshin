@@ -26,6 +26,9 @@ import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/projects/projects_work.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
+import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
+import 'package:zanshin/src/features/sync/remote_sync.dart' show PushRequest;
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/sheet_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart'
@@ -784,6 +787,46 @@ void main() {
     }
   }
 
+  testWidgets("while the Projects window's close waits for a clone, its switch asks about the typed description and, "
+      "after Discard, about the running push in the close sheet's place", (tester) async {
+    final _Project project = await _Project.open(tester, projectsSheet: true);
+    await project.describe(project.first, 'typed, not saved');
+    project.remotes.pushGate = Completer<void>();
+    unawaited(project.scope.sync.pushNow(const PushRequest()));
+    await tester.pump();
+    final (String path, AsyncValueGetter<ProjectOpenOutcome> start) = (await tester.runAsync(
+      () => _Work.clone.prepare(project.session),
+    ))!;
+    final clone = ProjectsOperation(kind: ProjectsOperationKind.clone, folder: path, url: 'file:///repo');
+    final LeaveSheetModel leave = project.scope.leave..startWork(clone);
+    bool? closes;
+    unawaited(leave.askProjectsClose().then((answer) => closes = answer));
+    await project.sheetIn();
+    await project.press('Wait and Close');
+
+    ProjectOpenOutcome? outcome;
+    unawaited(
+      start().then((ended) {
+        outcome = ended;
+        leave.endWork(clone);
+      }),
+    );
+    await _settle(tester, () => find.text(_one).evaluate().isNotEmpty || outcome != null);
+    await project.press('Discard description');
+    await _settle(tester, () => find.text('Switch while the push runs?').evaluate().isNotEmpty || outcome != null);
+    expect(find.text('Switch while the push runs?'), findsOneWidget);
+    expect((leave.window, outcome, closes), (projectsWindowKey, null, null));
+    await project.sheetIn();
+    await project.press('Cancel');
+    await _settle(tester, () => closes != null);
+    expect(outcome, isA<ProjectAdded>());
+    expect(closes, isTrue);
+    expect((project.session.current?.path, project.summary), (project.path, 'typed, not saved'));
+    project.remotes.pushGate!.complete();
+    await project.sheetIn();
+    await project.close();
+  });
+
   testWidgets('a creation that fails asks nothing about a typed description and keeps it', (tester) async {
     final _Project project = await _Project.open(tester);
     await project.describe(project.first, 'typed, not saved');
@@ -1476,11 +1519,13 @@ class _Project {
   });
 
   /// Opens it; a quit finds the app's windows stacked as [front], front first. With [sheetWindows] a confirmation opens
-  /// in a window of its own, as under the app's window root.
+  /// in a window of its own, as under the app's window root; with [projectsSheet] the view also shows the leave sheet
+  /// the Projects window would show.
   static Future<_Project> open(
     WidgetTester tester, {
     List<String> front = const <String>[mainWindowKey],
     bool sheetWindows = false,
+    bool projectsSheet = false,
   }) async {
     useShellWindow(tester);
     // The test font is too wide for the buttons side by side.
@@ -1515,7 +1560,7 @@ class _Project {
     );
 
     final _Project project = (await tester.runAsync(() => _create(tester, component, repos, remotes)))!;
-    await project.mount(sheetWindows: sheetWindows);
+    await project.mount(sheetWindows: sheetWindows, projectsSheet: projectsSheet);
     return project;
   }
 
@@ -1571,11 +1616,11 @@ class _Project {
   String get composed => tester.widget<EditableText>(_field('inspector-composer-summary')).controller.text;
 
   /// Opens the project and mounts its window, both changes shown.
-  Future<void> mount({required bool sheetWindows}) async {
+  Future<void> mount({required bool sheetWindows, required bool projectsSheet}) async {
     var opened = false;
     unawaited(_component.session.open(path).then((_) => opened = true));
     await _settle(tester, () => opened);
-    final Widget window = _component.graphHosts.create(
+    final Widget graph = _component.graphHosts.create(
       builder: (context, slots) {
         _slots = slots;
         return Stack(
@@ -1590,6 +1635,14 @@ class _Project {
         );
       },
     );
+    final Widget window = projectsSheet
+        ? LeaveSheetHost(
+            // The graph's one leave sheet, which the Projects window reports its work to.
+            model: _component.projectsWindowFactory.create().work as LeaveSheetModel,
+            window: projectsWindowKey,
+            child: graph,
+          )
+        : graph;
     await tester.pumpWidget(
       shellHost(
         sheetWindows

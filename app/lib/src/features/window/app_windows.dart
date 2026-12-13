@@ -135,14 +135,10 @@ class AppWindows {
   final _moveHandlers = <String, MoveHandler>{};
   final _guards = <_GuardEntry>[];
   final _leaveGuards = <({LeaveGuard guard, LeaveGuardWindow? window})>[];
-  final _attached = Completer<void>();
 
   /// The registry `AppWindowManager` owns — see [attach].
   WindowRegistry? _registry;
   double _zoom = 1;
-
-  /// Completes once a registry is attached: from then on windows can be registered.
-  Future<void> get attached => _attached.future;
 
   /// The app-wide zoom factor (Story 11.20; 1 is Actual Size): every window's minimum is its spec's × the zoom.
   double get zoom => _zoom;
@@ -184,7 +180,6 @@ class AppWindows {
       return;
     }
     _registry = registry;
-    _attached.complete();
   }
 
   /// Whether the window [key] is open (or being created).

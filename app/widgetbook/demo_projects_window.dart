@@ -166,6 +166,9 @@ class _DemoRepo implements ProjectRepo {
   Future<void> trackBookmarks(List<String> symbols) async {}
 
   @override
+  Future<List<String>> stillUntracked(List<String> symbols) async => symbols;
+
+  @override
   Future<void> close() async {}
 }
 

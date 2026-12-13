@@ -1115,21 +1115,16 @@ void main() {
     final factory = FakeWindowFactory();
     final windows = AppWindows(createController: factory.call, exitProcess: () async {});
     final WindowEntry entry = await windows.create(key: mainWindowKey, title: 'Zanshin', builder: _nothing);
-    var attached = false;
-    windows.attached.then((_) => attached = true).ignore();
-    await tester.pump();
-    expect(attached, isFalse);
-
     final Matcher throwsStateError = throwsA(isA<StateError>());
     expect(() => windows.register(entry), throwsStateError);
     expect(() => windows.unregister(entry), throwsStateError);
 
-    // Tidy up the stand-in controller; its destroy path needs a registry.
     final registry = WindowRegistry();
     addTearDown(registry.dispose);
-    windows.attach(registry);
-    await tester.pump();
-    expect(attached, isTrue, reason: 'attached completes with the first registry');
+    windows
+      ..attach(registry)
+      ..register(entry);
+    expect(registry.windows, <WindowEntry>[entry]);
     entry.controller.destroy();
   });
 

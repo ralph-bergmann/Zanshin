@@ -905,6 +905,179 @@ void main() {
     expect(rig.sheet.kind, LeaveKind.quit);
   });
 
+  /// The Projects window's close waiting for [clone], with a switch asking about a fetch in its place: the answers to
+  /// the close and to the switch.
+  Future<(ValueGetter<bool?>, ValueGetter<bool?>)> switchOverClose(
+    WidgetTester tester,
+    _Rig rig,
+    ProjectsOperation clone,
+  ) async {
+    await rig.holdFetch(tester);
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> close = _answer(rig.sheet.askProjectsClose());
+    rig.sheet.wait();
+    final ValueGetter<bool?> switched = _answer(rig.windows.mayClose(kind: LeaveKind.switchProject));
+    await tester.pump();
+    expect((close(), switched()), (null, null));
+    expect((rig.sheet.kind, rig.sheet.phase), (LeaveKind.switchProject, LeavePhase.asking));
+    expect(rig.sheet.window, projectsWindowKey);
+    expect(rig.sheet.operations, <Matcher>[_kind(SyncOperationKind.fetch)]);
+    return (close, switched);
+  }
+
+  _rigTest("a switch takes the place of the Projects window's waiting close sheet, which comes back after the answer", (
+    tester,
+    rig,
+  ) async {
+    final ProjectsOperation clone = _clone();
+    final (ValueGetter<bool?> close, ValueGetter<bool?> switched) = await switchOverClose(tester, rig, clone);
+
+    expect(await rig.windows.mayClose(kind: LeaveKind.quit), isFalse, reason: 'as over any switch question');
+    rig.sheet.cancel();
+    await tester.pump();
+    expect((switched(), close()), (false, null));
+    expect((rig.sheet.kind, rig.sheet.phase, rig.sheet.closing), (LeaveKind.close, LeavePhase.waiting, false));
+    expect(rig.sheet.operations, <LeaveOperation>[clone]);
+    rig.sheet.endWork(clone);
+    await tester.pump();
+    expect((close(), rig.sheet.closing), (true, true));
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+  });
+
+  for (final phase in const <LeavePhase>[LeavePhase.asking, LeavePhase.failed]) {
+    _rigTest(
+      "a switch takes the place of the Projects window's close sheet that is ${phase.name}, which comes back so",
+      (
+        tester,
+        rig,
+      ) async {
+        await rig.holdFetch(tester);
+        final ProjectsOperation clone = _clone();
+        rig.sheet.startWork(clone);
+        final ValueGetter<bool?> close = _answer(rig.sheet.askProjectsClose());
+        if (phase == LeavePhase.failed) {
+          rig.sheet.endWork(clone, failure: (reason: 'no route', recorded: false));
+        }
+        expect(rig.sheet.phase, phase);
+
+        final ValueGetter<bool?> switched = _answer(rig.windows.mayClose(kind: LeaveKind.switchProject));
+        await tester.pump();
+        expect((rig.sheet.kind, rig.sheet.phase, switched()), (LeaveKind.switchProject, LeavePhase.asking, null));
+        rig.sheet.cancel();
+        await tester.pump();
+        expect((rig.sheet.kind, rig.sheet.phase), (LeaveKind.close, phase));
+        expect(rig.sheet.operations, <LeaveOperation>[clone]);
+        expect((switched(), close()), (false, null));
+        rig.sheet.cancel();
+        rig.sync.fetchGate!.complete();
+        await tester.pump();
+      },
+    );
+  }
+
+  _rigTest('a quit takes over the close sheet that came back after a switch question', (tester, rig) async {
+    final ProjectsOperation clone = _clone();
+    final (ValueGetter<bool?> close, _) = await switchOverClose(tester, rig, clone);
+    rig.sheet.cancel();
+    final ValueGetter<bool?> quit = _answer(rig.windows.mayClose(kind: LeaveKind.quit));
+    await tester.pump();
+    expect((close(), quit()), (false, null));
+    expect((rig.sheet.kind, rig.sheet.phase), (LeaveKind.quit, LeavePhase.asking));
+    expect(rig.sheet.operations, <Matcher>[_kind(SyncOperationKind.fetch), same(clone)]);
+    rig.sheet.cancel();
+    await tester.pump();
+    expect(quit(), isFalse);
+    expect(rig.sheet.closing, isTrue, reason: 'no close waits any more');
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+  });
+
+  _rigTest('the close sheet that comes back keeps its Stop: its stopped clone leaves whatever its end was', (
+    tester,
+    rig,
+  ) async {
+    await rig.holdFetch(tester);
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> close = _answer(rig.sheet.askProjectsClose());
+    rig.sheet.stop();
+    final ValueGetter<bool?> switched = _answer(rig.windows.mayClose(kind: LeaveKind.switchProject));
+    await tester.pump();
+    rig.sheet.endWork(clone, failure: (reason: 'cancelled', recorded: false));
+    expect(await rig.sheet.askProjectsClose(), isFalse, reason: 'that close waits already');
+    expect((switched(), close()), (null, null));
+    rig.sheet.cancel();
+    await tester.pump();
+    expect((switched(), close()), (false, true));
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+  });
+
+  _rigTest('a clone that failed under the switch question shows its failure in the close sheet that comes back', (
+    tester,
+    rig,
+  ) async {
+    final ProjectsOperation clone = _clone();
+    final (ValueGetter<bool?> close, ValueGetter<bool?> switched) = await switchOverClose(tester, rig, clone);
+    rig.sheet.endWork(clone, failure: (reason: 'no route', recorded: false));
+    await tester.pump();
+    expect(rig.sheet.kind, LeaveKind.switchProject);
+
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+    expect((switched(), close()), (true, null));
+    expect((rig.sheet.kind, rig.sheet.phase), (LeaveKind.close, LeavePhase.failed));
+    expect(rig.sheet.operations, <LeaveOperation>[clone]);
+    rig.sheet.leaveAnyway();
+    await tester.pump();
+    expect(close(), isTrue);
+  });
+
+  _rigTest('the Projects window going under the switch question lets its close go; the question moves to the project '
+      'window', (tester, rig) async {
+    final ProjectsOperation clone = _clone();
+    final (ValueGetter<bool?> close, ValueGetter<bool?> switched) = await switchOverClose(tester, rig, clone);
+    rig.sheet.projectsWindowGone();
+    await tester.pump();
+    expect((close(), switched()), (true, null));
+    expect((rig.sheet.kind, rig.sheet.window), (LeaveKind.switchProject, mainWindowKey));
+    rig.sheet.cancel();
+    await tester.pump();
+    expect((switched(), rig.sheet.closing), (false, true));
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+  });
+
+  _rigTest('a project that goes under the switch question lets the switch go; the close sheet comes back', (
+    tester,
+    rig,
+  ) async {
+    final ProjectsOperation clone = _clone();
+    final VoidCallback detach = rig.sheet.attach(rig.model);
+    final (ValueGetter<bool?> close, ValueGetter<bool?> switched) = await switchOverClose(tester, rig, clone);
+    detach();
+    await tester.pump();
+    expect((switched(), close()), (true, null));
+    expect((rig.sheet.kind, rig.sheet.phase), (LeaveKind.close, LeavePhase.waiting));
+    rig.sheet.endWork(clone);
+    await tester.pump();
+    expect(close(), isTrue);
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+  });
+
+  _rigTest('dispose lets a switch and the close under it go', (tester, rig) async {
+    final (ValueGetter<bool?> close, ValueGetter<bool?> switched) = await switchOverClose(tester, rig, _clone());
+    rig
+      ..sheet.dispose()
+      ..sheetDisposed = true;
+    await tester.pump();
+    expect((switched(), close()), (true, true));
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+  });
+
   _rigTest("while the quit sheet waits for a clone, the clone's own switch goes; with a fetch running it does not", (
     tester,
     rig,

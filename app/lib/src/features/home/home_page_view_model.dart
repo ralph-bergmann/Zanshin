@@ -15,8 +15,8 @@ import '../shell/shell_toasts.dart';
 import 'open_report_toast.dart';
 
 /// The project window page's own state: it refreshes [_session] each time the window turns active again, shows the
-/// session's creation reports among the project's toasts and owns the project capsule's menu. It never notifies; the
-/// page only calls into it.
+/// session's reports of opened and listed projects among the project's toasts and owns the project capsule's menu. It
+/// never notifies; the page only calls into it.
 @inject
 class HomePageViewModel extends ChangeNotifier {
   /// The page's state over the open project.
@@ -27,6 +27,9 @@ class HomePageViewModel extends ChangeNotifier {
 
   /// The project capsule's menu, kept across project switches as the capsule is.
   final capsuleMenu = ProjectCapsuleMenu();
+
+  /// What tells of a report to show; the session itself, as reports of listed projects wait until a project is open.
+  late final _reports = Listenable.merge(<Listenable>[_session.openReport, _session.listedReports, _session]);
 
   /// Whether the window was inactive at the last report; null before the first.
   bool? _inactive;
@@ -42,10 +45,10 @@ class HomePageViewModel extends ChangeNotifier {
     _inactive = inactive;
   }
 
-  /// Shows the session's creation report — now and whenever one arrives — and takes it: "Opened ‹name›" with each
-  /// warning as a warn clause, every line in the tooltip, no Undo.
+  /// Shows the session's reports — now and whenever one arrives — and takes them: "Opened ‹name›", or for a project
+  /// that was only listed its notice's title, with each warning as a warn clause, every line in the tooltip, no Undo.
   void showOpenReports() {
-    _session.openReport.addListener(_reported);
+    _reports.addListener(_reported);
     // After this frame: showing notifies the toast slot's builder, which may not build during this one.
     WidgetsBinding.instance.addPostFrameCallback((_) => _report());
   }
@@ -53,7 +56,7 @@ class HomePageViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _session.openReport.removeListener(_reported);
+    _reports.removeListener(_reported);
     capsuleMenu.dispose();
     super.dispose();
   }
@@ -66,11 +69,16 @@ class HomePageViewModel extends ChangeNotifier {
       return;
     }
     final String? root = _session.current?.path;
-    final ProjectOpenReport? report = _session.takeOpenReport();
-    if (root == null || report == null) {
+    final ProjectOpenReport? opened = _session.takeOpenReport();
+    if (root == null) {
       return;
     }
-    final ShellToasts toasts = _projectToasts.of(root);
+    for (final report in <ProjectOpenReport>[?opened, ..._session.takeListedReports()]) {
+      _show(_projectToasts.of(root), report);
+    }
+  }
+
+  void _show(ShellToasts toasts, ProjectOpenReport report) {
     // Track acts in the repository the report is about, once: the list keeps the message, not the offer.
     final ProjectRepo? repo = _session.repo;
     final tracked = ValueNotifier<bool>(false);

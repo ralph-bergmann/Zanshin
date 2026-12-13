@@ -6,7 +6,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show AsyncValueSetter, ValueListenable;
+import 'package:flutter/foundation.dart' show AsyncCallback, AsyncValueSetter, ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
@@ -970,6 +970,41 @@ void main() {
     await tester.pump(const Duration(seconds: 7));
     await tester.pump(const Duration(milliseconds: 300));
   });
+
+  for (final (List<String> left, String message, String label) in const <(List<String>, String, String)>[
+    (<String>['main@origin'], "Opened two · main@origin isn't tracked", 'Track'),
+    (<String>['main@origin', 'dev@origin'], "Opened two · 2 remote bookmarks aren't tracked", 'Track all'),
+  ]) {
+    testWidgets('a conversion that was only listed offers $label on its first opening, and nothing on the second', (
+      tester,
+    ) async {
+      final repos = FakeProjectRepos()
+        ..creationTrackable['/r/two'] = const <String>['main@origin', 'dev@origin', 'old@origin']
+        ..settledBookmarks['/r/two'] = <String>{'old@origin', if (left.length == 1) 'dev@origin'};
+      final ProjectSession session = await pumpHome(tester, repos: repos);
+      final Finder toast = find.byType(ZsToast);
+      Future<void> run(AsyncCallback call) async {
+        await tester.runAsync(call);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      await run(() => session.open('/r/other'));
+      await run(() => session.convert('/r/two', opens: () => false));
+      expect(toast, findsNothing);
+
+      await run(() => session.open('/r/two'));
+      expect(tester.widget<ZsToast>(toast).message.toPlainText(), message);
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(repos.log.where((entry) => entry.startsWith('track')), <String>['track /r/two ${left.join(' ')}']);
+
+      await run(() => session.open('/r/other'));
+      await run(() => session.open('/r/two'));
+      expect(toast, findsNothing);
+    });
+  }
 
   testWidgets('a failed track carries a kind, so a second one replaces the first', (tester) async {
     final repos = FakeProjectRepos()..creationTrackable['/r/bad'] = const <String>['main@origin'];

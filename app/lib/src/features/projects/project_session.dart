@@ -28,7 +28,9 @@ typedef _ProjectCreate = Future<ProjectCreation> Function(String path);
 ///   is added when it opens — at the given group and index, else last at the top level (Claude's proposal).
 /// - **Create** — [convert], [initRepo], [clone] — runs the creation without detecting again (the caller detected)
 ///   and without a question. Once it is through, it asks [mayLeave] and switches to the new repository as an open does;
-///   refused, the new project is only listed ([ProjectAdded]). Either outcome carries the creation's warnings.
+///   refused, the new project is only listed ([ProjectAdded]). Either outcome carries the creation's warnings. The
+///   remote bookmarks a conversion left untracked are for the project window's toast ([openReport]): a project that is
+///   only listed keeps them, in memory, for its first opening, which reports those still untracked.
 /// - **Switch** (Claude's proposal): the new handle opens and is read first, then [current] and [repo] switch to it
 ///   and listeners hear it, then the old handle closes. A failed open or creation changes nothing about the current
 ///   project.
@@ -67,6 +69,8 @@ class ProjectSession extends ChangeNotifier {
 
   final _openReport = ValueNotifier<ProjectOpenReport?>(null);
 
+  final _listedReports = ValueNotifier<List<ProjectOpenReport>>(const <ProjectOpenReport>[]);
+
   final _failedOpen = ValueNotifier<ProjectFailedOpen?>(null);
 
   final _repair = ValueNotifier<ProjectRepair?>(null);
@@ -79,6 +83,9 @@ class ProjectSession extends ChangeNotifier {
 
   /// The running syncs per project path.
   final _syncing = <String, int>{};
+
+  /// The remote bookmarks a conversion left untracked, per project path that was only listed, until it opens.
+  final _untracked = <String, List<String>>{};
 
   ProjectRepo? _repo;
   String? _path;
@@ -115,8 +122,14 @@ class ProjectSession extends ChangeNotifier {
   /// The last failed open, until a project opens.
   ProjectOpenFailed? get lastFailure => _lastFailure;
 
-  /// A creation's warnings, set when it opens with some, until [takeOpenReport] (Story 10.23).
+  /// What the project window reports about an opened project, until [takeOpenReport]: a creation's warnings, and the
+  /// remote bookmarks a conversion left untracked. Set when the project opens with some.
   ValueListenable<ProjectOpenReport?> get openReport => _openReport;
+
+  /// The creations that were only listed and warned, and whose notice in the Projects window went with that window, for
+  /// the window of the open project, until [takeListedReports]. Apart from [openReport], as several can wait and an
+  /// open must not replace them.
+  ValueListenable<List<ProjectOpenReport>> get listedReports => _listedReports;
 
   /// A failed open made outside Projects — reopen-last, the Project menu's Recent — for the Projects window's notice
   /// (Ralph, 2026-11-01), until [takeFailedOpen].
@@ -142,6 +155,20 @@ class ProjectSession extends ChangeNotifier {
     final ProjectOpenReport? report = _openReport.value;
     _openReport.value = null;
     return report;
+  }
+
+  /// Hands [report] of a project that was only listed to the window of the open project.
+  void reportListed(ProjectOpenReport report) {
+    if (!_disposed) {
+      _listedReports.value = <ProjectOpenReport>[..._listedReports.value, report];
+    }
+  }
+
+  /// The pending [listedReports], cleared: each is reported once.
+  List<ProjectOpenReport> takeListedReports() {
+    final List<ProjectOpenReport> reports = _listedReports.value;
+    _listedReports.value = const <ProjectOpenReport>[];
+    return reports;
   }
 
   /// Hands the open of [path] that ended in [outcome] to the Projects window's notice.
@@ -333,6 +360,7 @@ class ProjectSession extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _openReport.dispose();
+    _listedReports.dispose();
     _failedOpen.dispose();
     _repair.dispose();
     _repaired.dispose();
@@ -373,7 +401,26 @@ class ProjectSession extends ChangeNotifier {
     } on ZanshinFfiException catch (error, stack) {
       return _failed('opening', error, stack);
     }
-    return _switchTo(repo, target, group: group, index: index);
+    return _switchTo(repo, target, group: group, index: index, trackable: await _takeUntracked(repo, target));
+  }
+
+  /// The remote bookmarks a conversion that only listed [path] left untracked, now that [path] opens in [repo]: those
+  /// still untracked, answered once. When they cannot be read there are none, and the next opening asks again.
+  Future<List<String>> _takeUntracked(ProjectRepo repo, String path) async {
+    final List<String>? kept = _untracked[path];
+    if (kept == null) {
+      return const <String>[];
+    }
+    try {
+      final List<String> left = await repo.stillUntracked(kept);
+      _untracked.remove(path);
+      return left;
+    } on ZanshinFfiException catch (error, stack) {
+      _log
+        ..warning('reading the untracked bookmarks failed: ${error.code}')
+        ..fine('untracked bookmarks failure', error, stack);
+      return const <String>[];
+    }
   }
 
   Future<ProjectOpenOutcome> _add(String path, {String? group, int? index}) async {
@@ -489,7 +536,12 @@ class ProjectSession extends ChangeNotifier {
       // shared the question hears its answer after this call, so it gets a turn of the event loop to ask for its own.
       switches = await _mayLeaveFor(null) && await Future<bool>(mayOpen);
     }
+    // An earlier repository's at this path.
+    _untracked.remove(path);
     if (!switches) {
+      if (creation.trackableRemoteBookmarks.isNotEmpty) {
+        _untracked[path] = creation.trackableRemoteBookmarks;
+      }
       await _registry.add(path, group: group, index: index);
       // An entry that was listed before tells about the folder as it was: missing, say, which would keep it closed.
       await _registry.recordState(path, null, null);
@@ -678,19 +730,25 @@ final class ProjectOpened extends ProjectOpenOutcome {
   final List<ZanshinWarning> warnings;
 }
 
-/// A creation that opened with warnings, for the project window's toast (Story 10.23, I2): Projects closes after
-/// every open, so the project window reports them.
+/// What the project window's toast says about a project: one that opened ([ProjectSession.openReport]), or a creation
+/// that was only listed ([ProjectSession.listedReports]). Projects closes after every open, so the project window
+/// reports them.
 @immutable
 class ProjectOpenReport {
-  /// The project [name] opened with [warnings] and [trackableRemoteBookmarks].
+  /// The project [name] opened with [warnings] and [trackableRemoteBookmarks]; with a [title] it was only listed.
   const ProjectOpenReport({
     required this.name,
     required this.warnings,
+    this.title,
     this.trackableRemoteBookmarks = const <String>[],
   });
 
   /// The project's name.
   final String name;
+
+  /// The title of the Projects window's notice about a project that was only listed, "Cloned ‹name›" say, in place of
+  /// "Opened ‹name›"; null for an opened one.
+  final String? title;
 
   /// The creation's warnings, in the CLI's print order.
   final List<ZanshinWarning> warnings;

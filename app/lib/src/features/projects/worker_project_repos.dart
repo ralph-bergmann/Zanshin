@@ -157,5 +157,25 @@ class _WorkerProjectRepo implements ProjectRepo {
   Future<void> trackBookmarks(List<String> symbols) async => await handle.bookmarkTrack(symbols);
 
   @override
+  Future<List<String>> stillUntracked(List<String> symbols) async {
+    final WarnedList<Bookmark> bookmarks = await handle.bookmarks(allRemotes: true);
+    _logWarnings('bookmarks', bookmarks.warnings);
+    // A deleted local bookmark still has a row, without a target.
+    final locals = <String>{
+      for (final Bookmark bookmark in bookmarks)
+        if (bookmark.kind is LocalBookmark && bookmark.target != null) bookmark.name,
+    };
+    // jj quotes a name only where it must: either spelling of each side is the bookmark.
+    final untracked = <String>{
+      for (final Bookmark bookmark in bookmarks)
+        if (bookmark.kind case RemoteBookmark(tracked: false, :final String remoteName)
+            when locals.contains(bookmark.name))
+          for (final String name in <String>[bookmark.name, revsetStringLiteral(bookmark.name)])
+            for (final String remote in <String>[remoteName, revsetStringLiteral(remoteName)]) '$name@$remote',
+    };
+    return symbols.where(untracked.contains).toList();
+  }
+
+  @override
   Future<void> close() => handle.close();
 }

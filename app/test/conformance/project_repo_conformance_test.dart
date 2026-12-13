@@ -23,6 +23,8 @@ final Matcher _closed = throwsA(
 
 const _detectCase = 'a detect of another folder asked while an init runs answers after it';
 
+const _untrackedCase = 'a tracked bookmark of a conversion is no longer untracked';
+
 const _detectDuringCloneCase = 'a detect asked while a clone runs answers before it';
 
 void main() {
@@ -34,6 +36,10 @@ void main() {
     'trackBookmarks after close is refused': (repo) async {
       await repo.close();
       await expectLater(() => repo.trackBookmarks(<String>['main@origin']), _closed);
+    },
+    'stillUntracked after close is refused': (repo) async {
+      await repo.close();
+      await expectLater(() => repo.stillUntracked(<String>['main@origin']), _closed);
     },
     'a verb through the handle after close is refused': (repo) async {
       await repo.close();
@@ -58,6 +64,11 @@ void main() {
     test(_detectDuringCloneCase, () {
       final repos = FakeProjectRepos()..cloneGate = Completer<void>();
       return _detectDuringClone(repos, url: 'git://127.0.0.1/repo.git', running: Future<void>.value());
+    });
+
+    test(_untrackedCase, () async {
+      final repos = FakeProjectRepos()..creationTrackable['/repo'] = const <String>['main@origin', 'side@origin'];
+      await _untrackedAfterTrack(await repos.convert('/repo'));
     });
 
     // Nothing queues behind the handle's running call.
@@ -117,6 +128,32 @@ void main() {
 
     cases.forEach((name, run) => test(name, () => run(repo)));
     test(_detectCase, () => _detectDuringInit(WorkerProjectRepos(worker)));
+    test(_untrackedCase, () async {
+      final Directory dir = Directory.systemTemp.createTempSync('zanshin_repo_conformance_');
+      addTearDown(() => dir.delete(recursive: true));
+      final String path = dir.resolveSymbolicLinksSync();
+      for (final args in const <List<String>>[
+        <String>['init', '-b', 'main'],
+        <String>[
+          '-c',
+          'user.name=T',
+          '-c',
+          'user.email=t@t.invalid',
+          'commit',
+          '--allow-empty',
+          '-m',
+          'x',
+          '--no-gpg-sign',
+        ],
+        <String>['branch', 'side'],
+        <String>['update-ref', 'refs/remotes/origin/main', 'HEAD'],
+        <String>['update-ref', 'refs/remotes/origin/side', 'HEAD'],
+      ]) {
+        final ProcessResult result = await Process.run('git', <String>['-C', path, ...args]);
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+      }
+      await _untrackedAfterTrack(await WorkerProjectRepos(worker).convert(path));
+    });
     test(_detectDuringCloneCase, () async {
       // It accepts git's connection and never replies, so the clone cannot end by itself.
       final ServerSocket server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -133,6 +170,17 @@ void main() {
       );
     });
   });
+}
+
+/// Tracks one of the two bookmarks [creation] left untracked; the other is all that stays untracked.
+Future<void> _untrackedAfterTrack(ProjectCreation creation) async {
+  final ProjectRepo repo = creation.repo;
+  addTearDown(repo.close);
+  final List<String> symbols = creation.trackableRemoteBookmarks;
+  expect(symbols, <String>['main@origin', 'side@origin']);
+  expect(await repo.stillUntracked(symbols), symbols);
+  await repo.trackBookmarks(<String>['side@origin']);
+  expect(await repo.stillUntracked(symbols), <String>['main@origin']);
 }
 
 /// Starts a clone of [url] that cannot end by itself, asks for a detect once it is [running], checks that the detect

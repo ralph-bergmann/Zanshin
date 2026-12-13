@@ -4296,6 +4296,154 @@ void main() {
       });
     }
 
+    /// Asks to close the Projects window and waits for the running [work]; then has it through while the push runs, which
+    /// asks about the switch.
+    Future<void> switchOverClose(_Rig rig, _Work work) async {
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      rig.through(work);
+      await rig.settle(() => rig.repos.opened.any((repo) => repo.path == rig.made(work)));
+      await rig.settle(
+        () => find.text('Switch while the push runs?').evaluate().isNotEmpty || rig.repos.repoAt(rig.made(work)).closed,
+      );
+      await rig.sheetIn();
+    }
+
+    for (final _Work work in _Work.values) {
+      testWidgets(
+        "a ${work.name} that is through while the window's close waits for it asks about the push in the close "
+        "sheet's place; Cancel lists the new project and the window closes",
+        (tester) async {
+          final (_Rig rig, String open, _) = await opened(tester);
+          final FakeRemoteSync remotes = await rig.holdPush();
+          await rig.start(work);
+          await switchOverClose(rig, work);
+
+          expect(find.text('Switch while the push runs?'), findsOneWidget);
+          expect(find.text('Pushing to origin. A stopped push may already have reached it.'), findsOneWidget);
+          expect(rig.leaveButtons(), <String>['Cancel', 'Stop and Switch', 'Wait and Switch']);
+          expect((rig.leave.window, rig.id('leave-sheet').evaluate().length), (projectsWindowKey, 1));
+          expect(rig.windows.closed, isEmpty);
+
+          await rig.choose('Cancel');
+          await rig.settle(() => rig.repos.repoAt(rig.made(work)).closed);
+          // A creation ends once its offer sheet is gone.
+          await rig.sheetOut();
+          await rig.settle(() => rig.windows.closed.isNotEmpty);
+          expect(rig.windows.closed, <String>[projectsWindowKey]);
+          expect(rig.session.current?.path, open);
+          expect(rig.registry.entry(rig.made(work)), isNotNull);
+          expect(rig.opened, isEmpty);
+          remotes.pushGate!.complete();
+          await rig.sheetOut();
+        },
+      );
+    }
+
+    for (final answer in const <String>['Wait and Switch', 'Stop and Switch']) {
+      testWidgets(
+        "$answer over the window's waiting close opens the clone, and the window closes without another press",
+        (
+          tester,
+        ) async {
+          final (_Rig rig, String open, _) = await opened(tester);
+          final FakeRemoteSync remotes = await rig.holdPush();
+          await rig.startClone();
+          await switchOverClose(rig, _Work.clone);
+
+          await rig.choose(answer);
+          if (answer == 'Wait and Switch') {
+            expect(find.text('Waiting for the push to origin…'), findsOneWidget);
+            expect(rig.session.current?.path, open);
+            remotes.pushGate!.complete();
+          }
+          await rig.settle(() => rig.windows.closed.isNotEmpty);
+          expect(rig.windows.closed, <String>[projectsWindowKey]);
+          expect(rig.session.current?.path, rig.made(_Work.clone));
+          expect(rig.opened, hasLength(1));
+          await rig.sheetOut();
+          expect(rig.sheets(), isEmpty);
+        },
+      );
+    }
+
+    testWidgets("a push that fails while the switch waits over the window's close shows its failure there; Keep Open "
+        'lists the clone and the window closes', (tester) async {
+      final (_Rig rig, String open, _) = await opened(tester);
+      final FakeRemoteSync remotes = await rig.holdPush();
+      remotes.pushAnswer = (_) => throw const ZanshinFfiException('jj.network_error', 'no route');
+      await rig.startClone();
+      await switchOverClose(rig, _Work.clone);
+
+      await rig.choose('Wait and Switch');
+      remotes.pushGate!.complete();
+      await rig.settle(() => find.text('The push failed. Switch anyway?').evaluate().isNotEmpty);
+      expect(rig.leave.window, projectsWindowKey);
+      await rig.choose('Keep Open');
+      await rig.settle(() => rig.windows.closed.isNotEmpty);
+      expect(rig.session.current?.path, open);
+      expect(rig.registry.entry(rig.made(_Work.clone)), isNotNull);
+      await rig.sheetOut();
+    });
+
+    for (final (String answer, bool switches) in const <(String, bool)>[('Cancel', false), ('Stop and Switch', true)]) {
+      testWidgets("a listed project opened while the window's close waits for a clone asks about the push in the close "
+          "sheet's place; after $answer the close waits again until the clone is through", (tester) async {
+        final (_Rig rig, String open, _) = await opened(tester);
+        final FakeRemoteSync remotes = await rig.holdPush();
+        await rig.startClone();
+        rig.redButton();
+        await rig.choose('Wait and Close');
+
+        // From the project window's menu.
+        ProjectOpenOutcome? outcome;
+        unawaited(rig.session.open(rig.top).then((ended) => outcome = ended));
+        await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty || outcome != null);
+        expect(find.text('Switch while the push runs?'), findsOneWidget);
+        expect((rig.leave.window, rig.id('leave-sheet').evaluate().length), (projectsWindowKey, 1));
+        await rig.choose(answer);
+        await rig.settle(() => outcome != null);
+        expect(rig.session.current?.path, switches ? rig.top : open);
+        expect(find.text('Waiting for the clone into ~/repo…'), findsOneWidget);
+        expect(rig.windows.closed, isEmpty);
+
+        if (!remotes.pushGate!.isCompleted) {
+          remotes.pushGate!.complete();
+          await tester.pump();
+        }
+        rig.through(_Work.clone);
+        await rig.settle(() => rig.windows.closed.isNotEmpty);
+        expect(rig.windows.closed, <String>[projectsWindowKey]);
+        await rig.sheetOut();
+      });
+    }
+
+    testWidgets('a clone that fails while a switch asks over the waiting close shows its failure there after the '
+        'answer', (tester) async {
+      final (_Rig rig, _, _) = await opened(tester);
+      final FakeRemoteSync remotes = await rig.holdPush();
+      rig.repos.creationFailures[rig.made(_Work.clone)] = const ZanshinFfiException('jj.network_error', 'no route');
+      await rig.startClone();
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      ProjectOpenOutcome? outcome;
+      unawaited(rig.session.open(rig.top).then((ended) => outcome = ended));
+      await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty || outcome != null);
+      expect(find.text('Switch while the push runs?'), findsOneWidget);
+
+      rig.through(_Work.clone);
+      await rig.settle(() => !rig.leave.working);
+      expect(find.text('Switch while the push runs?'), findsOneWidget, reason: 'it stays until its answer');
+      await rig.choose('Cancel');
+      expect(find.text('The clone failed. Close anyway?'), findsOneWidget);
+      expect(find.descendant(of: rig.id('leave-sheet'), matching: find.text('no route')), findsOneWidget);
+      expect(rig.windows.closed, isEmpty);
+      await rig.choose('Close Anyway');
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
+      remotes.pushGate!.complete();
+      await rig.sheetOut();
+    });
+
     testWidgets('a clone is only listed when a folder gets its offer while the clone waits to switch; the offer and '
         'the window stay', (tester) async {
       final (_Rig rig, String open, _) = await opened(tester, mainHost: false);

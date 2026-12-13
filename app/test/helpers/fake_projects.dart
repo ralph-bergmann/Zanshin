@@ -34,6 +34,13 @@ class FakeProjectRepos implements ProjectRepos {
   /// The trackable remote bookmarks a successful creation at a path reports (Story 11.22).
   final creationTrackable = <String, List<String>>{};
 
+  /// The remote bookmarks per path that are tracked or gone: [FakeProjectRepo.trackBookmarks] adds its symbols, a test
+  /// those another program tracked or deleted.
+  final settledBookmarks = <String, Set<String>>{};
+
+  /// Paths whose [FakeProjectRepo.stillUntracked] throws.
+  final untrackedFailures = <String, ZanshinFfiException>{};
+
   /// Paths (a clone: destinations) whose creation throws.
   final creationFailures = <String, ZanshinFfiException>{};
 
@@ -248,6 +255,18 @@ class FakeProjectRepo implements ProjectRepo {
     if (error != null) {
       throw error;
     }
+    _repos.settledBookmarks.putIfAbsent(path, () => <String>{}).addAll(symbols);
+  }
+
+  @override
+  Future<List<String>> stillUntracked(List<String> symbols) async {
+    _throwIfClosed();
+    final ZanshinFfiException? failure = _repos.untrackedFailures[path];
+    if (failure != null) {
+      throw failure;
+    }
+    final Set<String> settled = _repos.settledBookmarks[path] ?? const <String>{};
+    return symbols.where((symbol) => !settled.contains(symbol)).toList();
   }
 
   @override

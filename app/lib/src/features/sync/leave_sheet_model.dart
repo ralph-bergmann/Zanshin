@@ -23,8 +23,10 @@ import 'sync_model.dart';
 ///   asks there about them and the push and fetch, and while it shows ([opening]) a clone or creation that ends is only
 ///   listed, as it is while the sheet of a quit or of the project window's close shows ([closesProject]).
 ///   With none of its operations running an ask lets the leave go at once. Else a second ask
-///   while the sheet shows is refused and brings the sheet's [window] to the front; only a quit takes the Projects
-///   window's close sheet over, since quitting closes that window too.
+///   while the sheet shows is refused and brings the sheet's [window] to the front. Only the Projects window's close
+///   sheet gives way: a quit takes it over, since quitting closes that window too, and a switch of the project asks in
+///   its place, on the same window. The close is held meanwhile and comes back after the switch's answer, as it was; it
+///   leaves then when its clone or creation is through.
 /// - **Answers:** [cancel] keeps everything open; [wait] waits for the operations; [stop] stops them as their own Stop
 ///   does ([SyncModel.stopOperation], [ProjectsOperation.stop]), then leaves. Once every operation ended without a
 ///   failure it leaves; a failure turns the sheet to [LeavePhase.failed]: [cancel] keeps everything open, [retry] runs
@@ -33,8 +35,8 @@ import 'sync_model.dart';
 ///   first while it runs.
 /// - **A project that goes** (its scope detaches) takes its push and fetch off the sheet; with none left a pending
 ///   leave goes. **The Projects window going** ([projectsWindowGone]) keeps its clone or creation watched until it
-///   ends, so a later quit still asks; a sheet shown on it moves to the project window. [dispose] lets a pending leave
-///   go.
+///   ends, so a later quit still asks; a sheet shown on it moves to the project window, and a close held under a switch
+///   goes. [dispose] lets every pending leave go.
 class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
   /// Registers the leave guard in [windows] and follows [sync]'s operations at once, when given; the tracker tells the
   /// key window.
@@ -73,6 +75,9 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
   /// Whether the user stopped the operations: their end leaves, whatever it was.
   var _stopping = false;
   var _closing = false;
+
+  /// The Projects window's close ask while a switch asks in its place.
+  _HeldClose? _held;
 
   /// Whether the Projects window went since its last report: a sheet about its work then shows on the project window.
   var _projectsGone = false;
@@ -160,6 +165,8 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
   @override
   void projectsWindowGone() {
     _projectsGone = true;
+    _held?.answer.complete(true);
+    _held = null;
     // The window's widgets are being taken down in this frame: the sheet moves once the frame is through.
     scheduleMicrotask(() {
       if (_answer == null || _window != projectsWindowKey || _operations.isEmpty) {
@@ -243,9 +250,11 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
   void dispose() {
     _removeGuard();
     _sync?.removeListener(_changed);
-    // Nothing is left to ask about: a pending leave is not held.
+    // Nothing is left to ask about: no pending leave waits any longer.
     _answer?.complete(true);
     _answer = null;
+    _held?.answer.complete(true);
+    _held = null;
     super.dispose();
   }
 
@@ -258,7 +267,11 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
         _answer = null;
         _unwatch();
         shown.complete(false);
-      } else if (running.isEmpty &&
+      } else if (kind == LeaveKind.switchProject && !_coversSync && running.isNotEmpty) {
+        // The Projects window's close sheet: refusing would read as the user's Cancel of a question nobody saw.
+        _held = (answer: shown, phase: _phase, operations: _operations, stopping: _stopping);
+      } else if (_held == null &&
+          running.isEmpty &&
           !_operations.any((operation) => operation.failure != null && _covers(operation, sync: sync, work: work))) {
         // Nothing it asks about runs or failed: a clone's own switch after Wait goes, say.
         return Future<bool>.value(true);
@@ -277,7 +290,9 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     _kind = kind;
     _coversSync = sync;
     _coversWork = work;
-    _window = window ?? _windowFor(running);
+    if (_held == null) {
+      _window = window ?? _windowFor(running);
+    }
     _phase = LeavePhase.asking;
     _operations = running;
     _stopping = false;
@@ -404,13 +419,30 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     if (answer == null) {
       return;
     }
-    _answer = null;
-    _closing = true;
     _unwatch();
     answer.complete(leave);
+    if (_held case final _HeldClose close) {
+      // The close sheet is back in the question's place, without an exit and an entrance between them.
+      _held = null;
+      _answer = close.answer;
+      _kind = LeaveKind.close;
+      _coversSync = false;
+      _coversWork = true;
+      _phase = close.phase;
+      _operations = close.operations;
+      _stopping = close.stopping;
+      _changed();
+      return;
+    }
+    _answer = null;
+    _closing = true;
     notifyListeners();
   }
 }
+
+/// A close of the Projects window that waits under a switch's question: its `answer`, and its sheet's state to go on
+/// with. `operations` are followed by their own state, so an end meanwhile counts when the sheet is back.
+typedef _HeldClose = ({Completer<bool> answer, LeavePhase phase, List<LeaveOperation> operations, bool stopping});
 
 /// What the leave sheet shows.
 enum LeavePhase {

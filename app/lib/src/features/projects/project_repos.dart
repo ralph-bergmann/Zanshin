@@ -108,6 +108,11 @@ abstract interface class ProjectRepo {
   /// [ZanshinFfiException] when jj refuses.
   Future<void> trackBookmarks(List<String> symbols);
 
+  /// Those of the `NAME@REMOTE` [symbols] a conversion reported ([ProjectCreation.trackableRemoteBookmarks]) that jj
+  /// would still report now: the local bookmark exists and the remote one is untracked. Throws [ZanshinFfiException]
+  /// when the bookmarks cannot be read.
+  Future<List<String>> stillUntracked(List<String> symbols);
+
   /// Closes the handle.
   Future<void> close();
 }

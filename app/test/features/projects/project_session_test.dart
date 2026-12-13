@@ -1039,6 +1039,69 @@ void main() {
         expect(guarded.openReport.value, isNull);
       });
 
+      test('$name that is only listed keeps its untracked bookmarks for its first opening', () async {
+        repos.creationTrackable['/r/new'] = const <String>['main@origin', 'dev@origin', 'old@origin'];
+        var answer = false;
+        final guarded = ProjectSession(registry: registry, repos: repos, mayLeave: () async => answer);
+        addTearDown(guarded.dispose);
+        await guarded.open('/r/a');
+        expect(await start(guarded), isA<ProjectAdded>());
+        expect(guarded.openReport.value, isNull);
+        answer = true;
+
+        // Another program tracked one meanwhile.
+        repos.settledBookmarks['/r/new'] = <String>{'dev@origin'};
+        // The bookmarks cannot be read: the project opens, the offer waits for the next opening.
+        repos.untrackedFailures['/r/new'] = const ZanshinFfiException('jj.io_error', 'detail');
+        expect(await guarded.open('/r/new'), isA<ProjectOpened>());
+        expect(guarded.openReport.value, isNull);
+        expect(
+          warnings.map((record) => record.message),
+          <String>['reading the untracked bookmarks failed: jj.io_error'],
+        );
+
+        repos.untrackedFailures.clear();
+        await guarded.open('/r/a');
+        await guarded.open('/r/new');
+        final ProjectOpenReport? report = guarded.takeOpenReport();
+        expect(report?.trackableRemoteBookmarks, <String>['main@origin', 'old@origin']);
+        expect(report?.warnings, isEmpty);
+
+        await guarded.open('/r/a');
+        await guarded.open('/r/new');
+        expect(guarded.openReport.value, isNull, reason: 'offered once');
+      });
+
+      test('$name that opens at once drops the offer of an earlier one at its path that was only listed', () async {
+        repos.creationTrackable['/r/new'] = const <String>['main@origin'];
+        var answer = false;
+        final guarded = ProjectSession(registry: registry, repos: repos, mayLeave: () async => answer);
+        addTearDown(guarded.dispose);
+        await guarded.open('/r/a');
+        expect(await start(guarded), isA<ProjectAdded>());
+        answer = true;
+        expect(await start(guarded), isA<ProjectOpened>());
+        expect(guarded.takeOpenReport()?.trackableRemoteBookmarks, <String>['main@origin']);
+
+        await guarded.open('/r/a');
+        await guarded.open('/r/new');
+        expect(guarded.openReport.value, isNull, reason: 'offered once');
+      });
+
+      test('$name that is only listed offers nothing once all its bookmarks are tracked', () async {
+        repos.creationTrackable['/r/new'] = const <String>['main@origin'];
+        final (ProjectSession guarded, _) = await opened(answer: false);
+        final Future<ProjectOpenOutcome> started = start(guarded);
+        repos.creationGate!.complete();
+        expect(await started, isA<ProjectAdded>());
+
+        repos.settledBookmarks['/r/new'] = <String>{'main@origin'};
+        await guarded.closeProject();
+        await guarded.open('/r/new');
+        expect(guarded.current?.path, '/r/new');
+        expect(guarded.openReport.value, isNull);
+      });
+
       test('$name that may not open any more when its question is answered is only listed', () async {
         var opens = true;
         final (ProjectSession guarded, _) = await opened(answer: true, meanwhile: () async => opens = false);

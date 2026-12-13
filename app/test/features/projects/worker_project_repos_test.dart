@@ -439,6 +439,54 @@ void main() {
     });
 
     test(
+      "a conversion's untracked bookmarks, opened later: those tracked or deleted meanwhile are no longer untracked, "
+      'names jj quotes among them',
+      () async {
+        final path = '${temp.resolveSymbolicLinksSync()}/git';
+        await Directory(path).create();
+        await gitWithCommit(path);
+        for (final args in const <List<String>>[
+          <String>['branch', 'fix#1'],
+          <String>['branch', 'gone'],
+          <String>['branch', 'kept#2'],
+          <String>['branch', 'two'],
+          <String>['update-ref', 'refs/remotes/origin/fix#1', 'HEAD'],
+          <String>['update-ref', 'refs/remotes/origin/gone', 'HEAD'],
+          <String>['update-ref', 'refs/remotes/origin/main', 'HEAD'],
+          <String>['update-ref', 'refs/remotes/größe/kept#2', 'HEAD'],
+          <String>['update-ref', 'refs/remotes/origin/two', 'HEAD'],
+          <String>['update-ref', 'refs/remotes/upstream/two', 'HEAD'],
+        ]) {
+          final ProcessResult result = await Process.run('git', <String>['-C', path, ...args]);
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+        }
+        final ProjectCreation creation = await repos.convert(path);
+        final List<String> symbols = creation.trackableRemoteBookmarks;
+        expect(symbols, <String>[
+          '"fix#1"@origin',
+          'gone@origin',
+          '"kept#2"@"größe"',
+          'main@origin',
+          'two@origin',
+          'two@upstream',
+        ]);
+        await creation.repo.close();
+
+        final ProjectRepo opened = await repos.open(path);
+        addTearDown(opened.close);
+        expect(await opened.stillUntracked(symbols), symbols);
+
+        // Deleted while it tracks origin, "two" keeps its local row, without a target.
+        await opened.trackBookmarks(<String>['"fix#1"@origin', 'two@origin']);
+        await opened.handle.bookmarkDelete(<String>['gone', 'two']);
+        expect(await opened.stillUntracked(symbols), <String>['"kept#2"@"größe"', 'main@origin']);
+
+        await opened.trackBookmarks(<String>['"kept#2"@"größe"', 'main@origin']);
+        expect(await opened.stillUntracked(symbols), isEmpty);
+      },
+    );
+
+    test(
       'clone attaches its ticket: a cancel right after the call ends in jj.cancelled, or the clone finished first',
       () async {
         final String root = temp.resolveSymbolicLinksSync();
