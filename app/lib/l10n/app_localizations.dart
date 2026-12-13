@@ -721,7 +721,7 @@ abstract class AppLocalizations {
   /// Notifications list without a message.
   ///
   /// In en, this message translates to:
-  /// **'No messages yet. Everything that shows at the bottom is kept here until you quit Zanshin.'**
+  /// **'No messages yet. Short messages that pop up while you work are kept here until you quit Zanshin.'**
   String get notificationsEmpty;
 
   /// Title of the error card when the commit graph failed to load; also why actions are disabled meanwhile.

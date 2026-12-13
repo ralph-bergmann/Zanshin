@@ -397,7 +397,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationsEmpty =>
-      'No messages yet. Everything that shows at the bottom is kept here until you quit Zanshin.';
+      'No messages yet. Short messages that pop up while you work are kept here until you quit Zanshin.';
 
   @override
   String get graphLoadFailed => 'The graph could not be loaded';

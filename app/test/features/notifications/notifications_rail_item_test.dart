@@ -399,7 +399,7 @@ void main() {
       expect(
         _in(
           _panel,
-          'No messages yet. Everything that shows at the bottom is kept here until you quit Zanshin.',
+          'No messages yet. Short messages that pop up while you work are kept here until you quit Zanshin.',
         ),
         findsOneWidget,
       );

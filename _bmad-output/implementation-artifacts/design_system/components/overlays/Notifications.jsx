@@ -46,7 +46,7 @@ function ZsNotification({ tone = "success", text, names = [], after, when, times
 // Notifications — what the bell bottom left keeps: every message a toast showed, newest first. The body of the pinned panel, and with
 // `limit` of the bell's hover callout (the newest three and "+N more").
 export function Notifications({ messages = [], limit, onMore }) {
-  if (!messages.length) return <p className="zs-notif-empty">No messages yet. Everything that shows at the bottom is kept here until you quit Zanshin.</p>;
+  if (!messages.length) return <p className="zs-notif-empty">No messages yet. Short messages that pop up while you work are kept here until you quit Zanshin.</p>;
   const shown = limit ? messages.slice(0, limit) : messages;
   const more = messages.length - shown.length;
   return (
