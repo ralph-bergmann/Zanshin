@@ -28,6 +28,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/app.jsx, `abandon`
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (plan-14-105-closing-run, commit 61968201): the new @ stands on all parents of the abandoned
+      change, also those behind a gap.
 ---
 
 <intent-contract>
