@@ -27,6 +27,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/readme.md, "MENU BAR & SHORTCUTS"
     severity: low
+    resolved: >-
+      2026-12-13 — fixed (plan-14-25-closing-run, commit 54d9e1c6): one sentence in the menu section names the Change,
+      Go and View items that are grey while the project window is not key.
 ---
 
 <intent-contract>
