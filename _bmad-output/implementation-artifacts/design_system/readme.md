@@ -138,6 +138,7 @@ The app project keeps a numbered change log, `DESIGN-SYSTEM-SYNC.md` (project Za
 - 2026-12-13 (Ralph, a sentence that needed a toast to be understood) — **the empty bell's list says "Short messages that pop up while you work are kept here until you quit Zanshin.":** "Everything that shows at the bottom" meant nothing to a reader who had not seen a toast yet. `Notifications.jsx`; `_ds_bundle.js`: the Notifications block by hand, its source hash updated. No token change.
 - 2026-12-13 (from the app, a strip where nothing scrolled) — **the wheel and the trackpad scroll over a scroll bar's gutter too,** as they do over the content beside it, whether the bar shows or not. `ScrollArea.prompt.md`. No component, card or token change: the web component's bars still take the wheel.
 - 2026-12-13 (from the app, ⌘Z in Settings undid an operation in the graph) — **Undo and Redo act on an operation only while the project window is key:** while another window or none is key, both are grey and read plain *Undo* and *Redo*. A focused text field still comes first, in any window. `readme.md` (Menu bar), `Toast.prompt.md`. No component, card or token change.
+- 2026-12-13 (from the app, a condition the menu section left out) — **Change, Go and View's Free, Compact, Detailed Cards, Group Stacks and Show Minimap are grey while a window other than the project window is key, or none is:** the app already did this. `readme.md` (Menu bar). No component, card or token change.
 
 ## Products / surfaces
 
@@ -312,7 +313,7 @@ All lines ≥ 3:1 on card, canvas and (night) lift; ink on fill ≥ 4.5:1; accen
 
 ## MENU BAR & SHORTCUTS
 
-Every command also lives in the menu bar — where shortcuts are learned and where Help search and VoiceOver find them. Items that open a window or a sheet end in "…"; shortcuts are plain text.
+Every command also lives in the menu bar — where shortcuts are learned and where Help search and VoiceOver find them. Items that open a window or a sheet end in "…"; shortcuts are plain text. While a window other than the project window is key, or none is, all items of **Change** and **Go** and, in **View**, Free, Compact, Detailed Cards, Group Stacks and Show Minimap are **greyed**.
 
 - **Zanshin** — About Zanshin · **Settings… ⌘,** (opens or brings forward Settings with the tab shown last; never switches; "Preferences…" is now "Settings…") · Services · Hide Zanshin ⌘H · Hide Others ⌥⌘H · Show All · Quit Zanshin ⌘Q
 - **File** — **All Projects… ⇧⌘O** · Open Recent ▸ · Project Settings… · **Close Window ⌘W** (the key window: the project window closes the project and shows Projects, asking first while a typed description is not saved · Settings, Projects and Configurations close — Configurations asks first when something is unsaved; **greyed** while a sheet is open on the key window — answer it first)
