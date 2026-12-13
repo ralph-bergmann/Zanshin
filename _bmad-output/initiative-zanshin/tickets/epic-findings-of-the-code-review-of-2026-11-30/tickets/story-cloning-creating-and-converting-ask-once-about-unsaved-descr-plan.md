@@ -32,6 +32,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/leave_sheet_model.dart, LeaveSheetModel._ask
     severity: medium
+    resolved: >-
+      2026-12-13 — handed on: Story 14.99, item 1
 ---
 
 <intent-contract>

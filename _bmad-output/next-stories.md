@@ -184,6 +184,10 @@ Stories und in den Notes des Epics.
   `jj restore`. Braucht 14.85.
 - [x] **14.97** Fünf kleine Reste aus 14.79 bis 14.85: behaltene Beschreibungen ohne Karte, Stopp bei Reload,
   Clone-Warnungen, stehen gebliebene Fehlermeldung, Tasten-Doku. Braucht 14.79, 14.81, 14.82, 14.84 und 14.85.
+- [ ] **14.98** Das Squash-Formular behält geänderten Text, wenn eine Operation ankommt oder jj den Squash ablehnt.
+  Welche Operationen es offen lassen, beim Verfeinern. Braucht 14.93.
+- [ ] **14.99** Ein neues Projekt, das nur in die Liste kommt, behält Wechselfrage, Track-Angebot und jjs Warnungen;
+  dazu `AppWindows.attached` löschen. Braucht 14.92, 14.94 und 14.97.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im

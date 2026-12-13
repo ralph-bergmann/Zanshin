@@ -32,6 +32,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart _graphChanged; unsaved_drafts_question.dart _draftsChanged
     severity: medium
+    resolved: >-
+      2026-12-13 — handed on: Story 14.98
   - summary: >-
       A squash jj refuses because the working copy is stale, or whose snapshot wrote an operation before the refusal,
       closes the Squash form and drops its text, although a refused squash keeps the text otherwise.
@@ -43,6 +45,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart _graphChanged
     severity: medium
+    resolved: >-
+      2026-12-13 — handed on: Story 14.98
 ---
 
 <intent-contract>

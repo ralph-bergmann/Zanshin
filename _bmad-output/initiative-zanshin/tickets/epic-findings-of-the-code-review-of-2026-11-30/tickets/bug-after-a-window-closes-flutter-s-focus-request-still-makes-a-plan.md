@@ -34,6 +34,8 @@ deferred:
     location: >-
       app/lib/src/features/window/app_windows.dart:145
     severity: low
+    resolved: >-
+      2026-12-13 — handed on: Story 14.99, item 4
 ---
 
 <intent-contract>

@@ -21,9 +21,11 @@ deferred:
   - summary: 'A conversion whose project only joins the list loses the offer to track its remote bookmarks: only the toast of an opened project has it.'
     evidence: 'ProjectSession._finish answers ProjectAdded without ProjectCreation.trackableRemoteBookmarks; the Track action is in app/lib/src/features/home/home_page_view_model.dart. The ticket asks for the warnings only.'
     severity: low
+    resolved: '2026-12-13 — handed on: Story 14.99, item 2'
   - summary: 'jj''s warnings about a project that only joins the list go unseen when the Projects window closes right after: "Wait and Close", or "Wait and Open", whose chosen project then opens.'
     evidence: 'The notice is state of the Projects window; a successful open there clears it and closes the window (ProjectsWindowController._opened).'
     severity: low
+    resolved: '2026-12-13 — handed on: Story 14.99, item 3'
 ---
 
 <intent-contract>
