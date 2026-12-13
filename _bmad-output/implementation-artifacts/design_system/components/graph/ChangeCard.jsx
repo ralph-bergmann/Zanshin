@@ -14,8 +14,9 @@ import { BookmarkChip } from "./BookmarkChip.jsx";
 // at most half the card less 34px so the line to the parent stays free; with onTags a click opens the tag popover.
 // workspaces: the workspaces whose working copy is this commit — pass them only when the repo has two or more (jj prints no marker
 // with one). Ours (ownWorkspace) is the saffron name@ badge; the others are quiet name@ tags, two at most, then +N (its title lists them).
+// hidden: the commit with this offset is a hidden one, not one of a divergent change; only the spoken label tells them apart.
 export function ChangeCard({
-  id, prefix, offset, subject, author, date, bookmarks = [], tags = [], workspaces, ownWorkspace, workingCopy, selected, hover, immutable, empty, root, conflict, merge,
+  id, prefix, offset, hidden, subject, author, date, bookmarks = [], tags = [], workspaces, ownWorkspace, workingCopy, selected, hover, immutable, empty, root, conflict, merge,
   detailed = true, width, dim, drop, dragging, flash, menuOpen, onBookmark, onTag, onTags, className = "", style, children, ...rest
 }) {
   const quiet = !subject || root;
@@ -40,8 +41,15 @@ export function ChangeCard({
       {others.length > 2 && <WorkspaceTag more={others.length - 2} title={others.slice(2).map((w) => w + "@").join(" · ")} />}
     </>
   );
+  // the app's order (graphCardLabel); the short date spoken: "3h" → "3 hours ago"
+  const label = [
+    workingCopy && "Working copy" + (named && ownWorkspace ? " of " + ownWorkspace : ""), others.length > 0 && "working copy of " + others.join(", "), immutable && !root && "Immutable",
+    root ? "root()" : subject || "no description", ChangeId.text(cidProps), author && author.split(" ")[0],
+    date && date.replace(/^(\d+)([mhd])$/, (_, n, u) => n + { m: " minute", h: " hour", d: " day" }[u] + (n === "1" ? "" : "s") + " ago"),
+    empty && "empty", conflict && "conflict", merge && "merge", hidden ? "hidden" : offset != null && "divergent",
+  ].filter(Boolean).join(", ");
   return (
-    <div role="button" tabIndex={0} aria-label={(workingCopy ? "Working copy" + (named ? " of " + ownWorkspace : "") + ", " : "") + (others.length ? "working copy of " + others.join(", ") + ", " : "") + (immutable && !root ? "Immutable, " : "") + (subject || "no description") + ", " + ChangeId.text(cidProps)} className={cls} style={{ width, ...style }} data-change={id} {...rest}>
+    <div role="button" tabIndex={0} aria-label={label} className={cls} style={{ width, ...style }} data-change={id} {...rest}>
       {detailed ? (
         <>
           <div className="zs-card-line">{subj}</div>

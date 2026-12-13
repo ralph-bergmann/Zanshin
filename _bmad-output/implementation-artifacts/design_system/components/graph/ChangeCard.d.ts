@@ -8,8 +8,10 @@ export interface ChangeCardProps extends Omit<React.HTMLAttributes<HTMLDivElemen
   id: string;
   /** length of the id's unique prefix, as ChangeId: default 2; 0 when it is unknown */
   prefix?: number;
-  /** the id's `/n` when the change is divergent or hidden, as ChangeId; the spoken label says the id with it ("fix: …, xsytzwlp/1") */
+  /** the id's `/n` when the change is divergent or hidden, as ChangeId; the spoken label says the id with it and ends "divergent" ("fix: …, xsytzwlp/1, divergent"); for a hidden commit pass `hidden` too */
   offset?: number;
+  /** the `/n` is that of a hidden commit, not of a divergent change: the spoken label ends "hidden" instead of "divergent"; nothing else changes (not the HTML attribute) */
+  hidden?: boolean;
   /** first line of the description; omit for "(no description set)" */
   subject?: string;
   author?: string;

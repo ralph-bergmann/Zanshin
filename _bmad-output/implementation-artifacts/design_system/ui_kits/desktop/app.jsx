@@ -49,6 +49,8 @@ const O = {
       return c;
     });
   },
+  // the children of id go on top of `to` instead, the ones behind a gap too (jj's -A)
+  after: (cs, id, to) => cs.map((c) => P(c).includes(id) ? { ...c, parents: c.parents.map((x) => x === id ? to : x), gapParents: c.gapParents.map((x) => x === id ? to : x) } : c),
   set: (cs, id, patch) => cs.map((c) => c.id === id ? { ...c, ...patch } : c),
   takeHunks(files, ids) { const set = new Set(ids); return files.map((f) => ({ ...f, hunks: f.hunks.filter((h) => !set.has(h.id)) })).filter((f) => f.hunks.length); },
   pickHunks(files, ids) { const set = new Set(ids); return files.map((f) => ({ ...f, hunks: f.hunks.filter((h) => set.has(h.id)) })).filter((f) => f.hunks.length); },
@@ -280,7 +282,7 @@ function ZKApp() {
 
   // ---- operations: every one lands in the op log and can be undone ----
   const commitRepo = (cmd, next, extra = {}) => {
-    const changes = window.zkPrefixes(next.changes);
+    const changes = window.zkPrefixes(next.changes).map((c) => ({ ...c, merge: c.parents.length > 1 }));
     setHist((h) => [...h.slice(-40), repo]); setFut([]);
     setRepo({ ...next, changes, ops: [{ cmd, when: "just now" }, ...repo.ops], opCount: repo.opCount + 1 });
     // a toast names a change as its card does; one the operation took away keeps the name it had
@@ -356,10 +358,10 @@ function ZKApp() {
       const moved = (verb, how) => ({ toast: [verb + " ", { id }, how, { id: tid }] });
       if (act.id === "onto") { cs = O.set(cs, id, { parents: [tid], gapParents: [], lane: T.lane }); extra = { ...extra, ...moved("Moved", " onto ") }; }
       if (act.id === "only") { cs = O.set(O.lift(cs, id), id, { parents: [tid], gapParents: [], lane: T.lane }); extra = { ...extra, ...moved("Moved", " onto ") }; }
-      if (act.id === "after") { cs = O.lift(cs, id).map((c) => c.id !== id && c.parents.includes(tid) ? { ...c, parents: c.parents.map((x) => x === tid ? id : x) } : c); cs = O.set(cs, id, { parents: [tid], gapParents: [], lane: T.lane }); extra = { ...extra, ...moved("Inserted", " after ") }; }
+      if (act.id === "after") { cs = O.set(O.after(O.lift(cs, id), tid, id), id, { parents: [tid], gapParents: [], lane: T.lane }); extra = { ...extra, ...moved("Inserted", " after ") }; }
       if (act.id === "before") { cs = O.lift(cs, id); const t2 = cs.find((c) => c.id === tid); cs = O.set(O.set(cs, id, { parents: t2.parents.slice(), gapParents: t2.gapParents.slice(), lane: T.lane }), tid, { parents: [id], gapParents: [] }); extra = { ...extra, ...moved("Inserted", " before ") }; }
-      if (act.id === "merge") { const nid = zkNewId(taken()); cs = [{ ...blank(nid, [tid, id], T.lane), merge: true }, ...dropEmptyWc(cs, repo.wc, nid)]; wc = nid; extra = { born: nid, toast: ["Merged ", { id }, " and ", { id: tid }, " in a new change"] }; }
-      if (act.id === "dup") { const nid = zkNewId(taken()); cs = [{ ...A, id: nid, offset: undefined, commit: hex(), parents: [tid], gapParents: [], bookmarks: [], lane: T.lane, files: A.files.map((f) => ({ ...f, hunks: f.hunks.map((h) => ({ ...h, id: h.id + "d" + nid.slice(0, 3) })) })) }, ...cs]; extra = { born: nid, toast: ["Duplicated ", { id }, " onto ", { id: tid }] }; }
+      if (act.id === "merge") { const nid = zkNewId(taken()); cs = dropEmptyWc([blank(nid, [tid, id], T.lane), ...cs], repo.wc, nid); wc = nid; setEditing(false); extra = { born: nid, select: sel ? nid : undefined, toast: ["Merged ", { id }, " and ", { id: tid }, " in a new change"] }; }
+      if (act.id === "dup") { const nid = zkNewId(taken()); cs = [{ ...blank(nid, [tid], T.lane), author: A.author, subject: A.subject, description: A.description, conflict: A.conflict, files: A.files.map((f) => ({ ...f, hunks: f.hunks.map((h) => ({ ...h, id: h.id + "d" + nid.slice(0, 3) })) })) }, ...cs]; extra = { born: nid, toast: ["Duplicated ", { id }, " onto ", { id: tid }] }; }
       return commitRepo(act.cmd.slice(3), { ...repo, changes: cs, wc }, extra);
     }
     if (p.kind === "bookmark") {
@@ -373,7 +375,7 @@ function ZKApp() {
       let cs = O.set(cs0, A.id, { files: O.takeHunks(A.files, p.hunkIds) });
       if (act.id === "into") { cs = O.set(cs, tid, { files: O.mergeFiles(T.files, part) }); return commitRepo(act.cmd.slice(3), { ...repo, changes: cs }, { flash: [tid], toast: ["Moved " + p.label + " into ", { id: tid }] }); }
       const nid = zkNewId(taken()), n = { ...blank(nid, act.id === "after" ? [tid] : T.parents.slice(), T.lane), files: part };
-      if (act.id === "after") cs = cs.map((c) => c.parents.includes(tid) ? { ...c, parents: c.parents.map((x) => x === tid ? nid : x) } : c);
+      if (act.id === "after") cs = O.after(cs, tid, nid);
       else { n.gapParents = T.gapParents.slice(); cs = O.set(cs, tid, { parents: [nid], gapParents: [] }); }
       return commitRepo(act.cmd.slice(3), { ...repo, changes: [n, ...cs] }, { born: nid, toast: ["Moved " + p.label + " into a new change " + (act.id === "after" ? "after " : "before "), { id: tid }] });
     }
@@ -426,10 +428,12 @@ function ZKApp() {
   };
 
   // ---- direct manipulation ----
+  const dropSel = React.useRef(null); // sets the drop menu's row in the running drag, whose next move and release read it there
   const beginDrag = (e, payload) => {
     if (e.button !== 0) return;
     const x0 = e.clientX, y0 = e.clientY;
     let d = null, restT = 0;
+    dropSel.current = (i) => { if (d) { d = { ...d, sel: i }; setDrag(d); } };
     const find = (x, y) => { const el = document.elementFromPoint(x, y); if (!el) return {}; const menuEl = el.closest(".zs-drop"); const card = el.closest("[data-change]"); return { overMenu: !!menuEl, target: card && !card.dataset.change.startsWith("s:") ? card.dataset.change : null, card }; };
     const move = (ev) => {
       if (!d) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return; d = { payload, src: payload.kind === "change" ? payload.id : null, from: payload.kind !== "change" ? payload.from : null, target: null, actions: [], sel: 0, menu: null }; setPeek(null); setMenu(null); }
@@ -460,7 +464,6 @@ function ZKApp() {
     const key = (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); end(ev, true); } };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("keydown", key, true);
   };
-  const setDropSel = (i) => setDrag((d) => d && { ...d, sel: i });
   const onCanvasDown = (e) => {
     if (e.button !== 0 || e.target.closest("[data-change],.zk-peek,.zk-stackpop")) return;
     const el = scRef.current, x0 = e.clientX, y0 = e.clientY, sl = el.scrollLeft, st = el.scrollTop;
@@ -581,7 +584,7 @@ function ZKApp() {
       )}
       {drag && drag.menu && (
         <div className={"zk-dropwrap is-" + drag.menu.place} style={{ left: drag.menu.x, top: drag.menu.y }}>
-          <DropMenu items={drag.actions} active={drag.sel} place={drag.menu.place} onActive={setDropSel}/>
+          <DropMenu items={drag.actions} active={drag.sel} place={drag.menu.place} onActive={(i) => dropSel.current(i)}/>
         </div>
       )}
       {drag && (
