@@ -510,6 +510,16 @@ const dropMenu = async () => {
     await inspect(wc()); is("squash of @: on the same parent", parents(), ["plkmnvxo"]);
     is("squash of @: the parent gets the bookmark", (await bookmarks("plkmnvxo")).includes("exp/riverpod-3 — local only"), true); await done(4);
   });
+  // the merge's child is behind a gap and gets both parents for the one: a gap more
+  for (const [id, want, flags, more] of [["plkmnvxo", ["xyzrmwpo"], "empty", 0], ["kxwsnptm", ["jqntwrpx", "vtxnbqrs"], "empty, merge", 1], ["srkvzmop", ["kxwsnptm", "potwkszn"], "empty", 0]])
+    await check("abandon @ " + id, async () => {
+      const gaps = () => parseInt($(".zk-gaps-btn").textContent, 10);
+      await run(id, "Edit"); is("abandon @ " + id + ": it is @ first", wc(), id);
+      const before = gaps(); await run(id, "Abandon"); const made = wc();
+      is("abandon @ " + id + ": a new, empty one takes its place", [made !== id, !!card(id), card(made).getAttribute("aria-label").replace(made.slice(0, 5), "id")], [true, false, "Working copy, no description, id, Ralph, now, " + flags]);
+      is("abandon @ " + id + ": a parent behind a gap stays behind it", gaps() - before, more);
+      await inspect(made); is("abandon @ " + id + ": on all its parents", parents(), want); await done(2);
+    });
   await check("every file moved", async () => {
     await inspect("tnrkslqw"); $('.zk-ins [aria-label="Select all"]').click(); await wait(100);
     await drop($(".zk-ins .zs-file"), "mrplxqwv", "Move into this change");

@@ -310,7 +310,7 @@ function ZKApp() {
   const abandon = (id) => {
     const c = byId(id); if (!c || c.immutable) return;
     let cs = O.lift(repo.changes, id).filter((x) => x.id !== id), wc = repo.wc, born;
-    if (id === repo.wc) { wc = born = zkNewId(taken()); cs = [blank(wc, c.parents.slice(0, 1), c.lane), ...cs]; }
+    if (id === repo.wc) { wc = born = zkNewId(taken()); cs = [{ ...blank(wc, c.parents, c.lane), gapParents: c.gapParents }, ...cs]; }
     commitRepo("abandon " + s8(id), { ...repo, changes: cs, wc }, { toast: ["Abandoned ", { id }], select: null, born });
   };
   // jj revert -r <change> -B @ — for a change in @'s history that changes something, immutable ones included (pushed history can't be
