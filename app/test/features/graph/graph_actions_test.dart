@@ -1932,6 +1932,34 @@ void main() {
       },
     );
 
+    test("a draft typed on a hidden commit's card stays there and goes to no visible commit of its change", () async {
+      final (ProjectRepo repo, GraphViewModel model, String key, String hidden) = await divergentAt();
+      model.setRevset('all() | $hidden');
+      await model.reloaded();
+      final String changeId = model.layout!.changeIdOf(model.layout!.indexOfKey(hidden)!);
+      final String visible = (await repo.handle.show(revset: 'change_id($changeId)')).single.change.commitId;
+      await until(() => model.layout!.indexOfCommitId(visible) != null);
+      final SettingsStore settings = await SettingsStore.load(File('${temp.path}/hidden-settings.json'));
+      final InspectorViewModel inspector = inspectorOf(repo, model, settings, 'shapes')
+        ..updateDraft(hidden, (summary: 'typed', details: ''));
+      final cleanup = ViewStateCleanup(
+        graph: model,
+        stacks: ProjectStackStore(settings, pathOf('shapes')),
+        viewed: ProjectViewedStore(settings, pathOf('shapes')),
+        inspector: inspector,
+        find: repo.handle.findChanges,
+      );
+      addTearDown(cleanup.dispose);
+
+      await repo.handle.describe(changeId: key, description: 'again');
+      await model.reloaded();
+      await until(() => model.layout!.indexOfKey(key) == null);
+      await settle();
+      expect(model.layout!.isHidden(model.layout!.indexOfKey(hidden)!), isTrue);
+      expect(inspector.draftOf(hidden), (summary: 'typed', details: ''));
+      expect(inspector.draftOf(model.layout!.keyOf(model.layout!.indexOfCommitId(visible)!)), isNull);
+    });
+
     test('Revert lands before @ and New without a target is a child of @, neither refused', () async {
       final (ProjectRepo repo, GraphViewModel model, _, _) = await divergentAt();
       final String c2 = (await repo.handle.show(

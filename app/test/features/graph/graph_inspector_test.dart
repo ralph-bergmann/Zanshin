@@ -2668,6 +2668,29 @@ void main() {
         await unmount(tester);
       });
 
+      testWidgets(
+        'a draft whose change turns immutable without an operation is not unsaved until the change is mutable '
+        'again',
+        (tester) async {
+          await pump(tester);
+          await openForm(tester);
+          await tester.enterText(summary, 'my text');
+          await tester.pump();
+
+          for (final flags in const <int>[_imm, 0]) {
+            source.respond = (_) => _layout('op${details.ops}', mutableFlags: flags);
+            graph.configChanged();
+            await tester.pump();
+            await tester.pump();
+            expect(graph.layout!.isImmutable(graph.layout!.indexOfKey(_mutable)!), flags == _imm);
+            expect((inspector.unsavedDraftCount, unsaved()), flags == _imm ? (0, false) : (1, true));
+            expect(summary, flags == _imm ? findsNothing : findsOneWidget);
+          }
+          expect(shown(tester, summary), 'my text');
+          await unmount(tester);
+        },
+      );
+
       testWidgets('a refused Save keeps the unsaved draft; Load new drops it', (tester) async {
         actions.refuse = immutableError();
         await pump(tester);

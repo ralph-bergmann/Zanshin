@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '_bmad-output/project-context.md'
   - '_bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-small-leftovers-of-stories-14-79-to-14-85-hidden-drafts-relo.md'
@@ -197,6 +197,60 @@ Gate rule for this run (Ralph, 2026-10-20): do NOT run the full quality gate —
   - `[false]` `[reject]` Older tests changed — they counted queries per operation, which the plan changed, or expected the note that R11 removes.
   - `[false]` `[reject]` Reproduction, deferrals, design files and the gate rule are met — a confirmation, no defect.
 
+### 2026-12-13 — Review pass (follow-up)
+
+- verdicts: 45 findings — high 0, medium 5, low 18, false 22, maybe-false 0 (44 from the lenses, 1 from reading "Witnesses" against the tests)
+- findings, blind-hunter:
+  - `[low]` `[reject]` `save` and `runComposer` use the old card key after their awaits when a draft moves meanwhile, the hint of a newer description too — carried: needs another program that ends or rewrites the same divergence in the short time of a Save; the fix adds guards after every await.
+  - `[false]` `[reject]` After a Save that writes, the waiting second text comes only with the next layout and the queries — the Save's own operation brings that layout, and the text then shows (new test). After a failed query it waits for the next layout, as the matrix says.
+  - `[medium]` `[patch]` No test has two texts and a Save that writes — same gap as the third verification-gap finding. Fixed: one test for a Save, one for a commit from the composer.
+  - `[low]` `[reject]` Of two texts for one card, the other one shows after the change becomes divergent again — real: the waiting text comes first in the map. Both stay kept and count. It needs two texts on one card and a second divergence; the fix adds an order.
+  - `[false]` `[reject]` The describe text and the composer text of one commit can go to different commits — the intent asks for this: they are separate texts and move separately.
+  - `[low]` `[reject]` A text that went to another commit of the change says nothing about it — real when both commits have the same description. The intent asks for the move, not for a message; the fix adds a hint.
+  - `[false]` `[reject]` The text of an immutable change goes without a question on leaving — the acceptance criterion asks for this.
+  - `[false]` `[reject]` A failed query for the mutable commits also stops drafts that could be placed without it — the matrix asks for this: a failed or truncated query changes nothing, and the next layout asks again.
+  - `[low]` `[reject]` The drafts check runs for every layout, and an outdated one finishes its queries — carried: only while a draft is out of view, and "the next layout asks again" needs it; a cache adds state.
+  - `[false]` `[reject]` Reload offers no stop when a Track or a fetch waits behind the check — carried: only network calls and the close wait for the poll (`RepoHandle.remoteChanges`). Track is no network call, and `stopFetch` stops the check too.
+  - `[low]` `[reject]` Retry hides the note but leaves its repair pending — carried: a creation's repair has `opens: false`, so a save only drops it. The pending repair is wanted: it ends the second failure's note (new test).
+  - `[low]` `[reject]` A listed project's warnings take the place of another project's failure note, and drop its repair — carried: the window has one note, the ticket asks for the warnings, and an opened project does the same.
+  - `[low]` `[defer]` jj's warnings are lost when the Projects window is gone before the creation ends — carried: already in `deferred`, second item.
+  - `[low]` `[reject]` A fixed 300 ms wait, and weaker assertions on the number of queries — carried: a slow answer makes the guard weaker, never red, and the number of layouts per operation is not fixed.
+- findings, edge-case-hunter:
+  - `[low]` `[reject]` A draft moves while `save` waits — carried, as the first blind-hunter row.
+  - `[low]` `[reject]` A draft moves while `runComposer` waits — carried, as the first blind-hunter row.
+  - `[low]` `[reject]` A key typed after the draft moved and before the next frame makes a draft that no card shows — needs a keystroke within one frame of another program's change; the fix adds a guard to `_keep`.
+  - `[low]` `[reject]` When a card's emptied draft gives way to a newer description, a text that waits for the card comes only with the next layout — needs two texts on one card, the shown one emptied, and a newer description. The text stays kept and counts. The fix schedules work from a build.
+  - `[false]` `[reject]` A draft out of view stays marked immutable while the query for the mutable commits fails — the matrix says that a failed or truncated query leaves the dot as it was.
+  - `[low]` `[reject]` A draft whose `since` operation is gone is never placed — carried: it stays kept and counts; the fix adds an error branch.
+- findings, verification-gap:
+  - `[medium]` `[patch]` No test has a kept description whose change turns immutable without an operation (a config write in Settings) — filed evidence. Fixed: test added.
+  - `[medium]` `[patch]` No test has a draft and a hidden commit's card in the graph — filed evidence. Fixed: a text follows its commit although the graph still shows the hidden one, and a text typed on a hidden card stays there.
+  - `[medium]` `[patch]` No test has two texts for one card and a Save that writes the first — filed evidence. Fixed: the two tests of the blind-hunter's row.
+  - `[low]` `[patch]` No test has a pending repair while a creation's Retry runs — filed evidence. Fixed: test for creation and conversion.
+- findings, intent-alignment:
+  - `[false]` `[reject]` A text without a card does not count once all commits left are immutable — the acceptance criterion says so; R5-7 speaks of a mutable commit that is not shown.
+  - `[false]` `[reject]` The text goes past a mutable commit that has a text of its own — no text is overwritten and both count, as the intent asks.
+  - `[false]` `[reject]` A draft typed back to its description gives way to another text — it holds no edit and never counted, so nothing typed is lost.
+  - `[false]` `[reject]` The second text of a card comes in once the first is gone — more than the intent says, but a text that counts must be reachable. The first pass decided this.
+  - `[false]` `[reject]` "Outdated" means another layout, not only another operation — the matrix needs this: the next layout asks again.
+  - `[false]` `[reject]` A draft without a known commit follows nothing — the plan's Design Notes say so.
+  - `[false]` `[reject]` The stop shows only while a Reload runs — R3-1 says "then Reload"; without one there is nothing to stop.
+  - `[low]` `[reject]` The warnings take the place of any other note — carried, as the blind-hunter's row.
+  - `[low]` `[reject]` With that note goes its pending repair — carried, the same row: a repair goes with its message.
+  - `[false]` `[reject]` Retry takes any note about the same folder — carried: the window has one note, and the retried creation is about that folder.
+  - `[false]` `[reject]` Three more design texts changed — the plan lists them, and they describe the new behaviour.
+  - `[false]` `[reject]` The composer text is not tested for an immutable change out of view — `_placeLost` is one function for both kinds. Its composer pass has a test (the text of an abandoned commit), its immutability has one for the form.
+  - `[false]` `[reject]` A failed or truncated query is tested on the view model — carried: no control takes part in it; the model decides.
+  - `[false]` `[reject]` Failed, truncated and outdated answers are tested for the form's text only — carried, the same row; the answer is dropped before the kinds differ.
+  - `[false]` `[reject]` The question is read for R5-4 only, and no test has an occupied target for R5-5 and R5-6 — all go through the one check in `_followCard`, which the R5-4 test covers. The question shows `unsavedDraftCount`.
+  - `[medium]` `[patch]` The second text after a Save that really runs `jj describe` has no test — same gap as the third verification-gap finding. Fixed with it.
+  - `[false]` `[reject]` The tests for Reload start the push through the model — the control of this item is Reload, which the tests press and read.
+  - `[false]` `[reject]` The warnings in the tests come from the stand-in — the app passes the creation's list on as it is; what jj warns about did not change.
+  - `[low]` `[reject]` The lost repair of another project has no test — carried: part of the row about the replaced note.
+  - `[false]` `[reject]` Retry with another kind of note about the same folder has no test — carried: the condition reads the folder only, and the tests cover it.
+- findings, "Witnesses" read against the tests: every listed test can fail on the change it is listed for, or is marked as a guard there.
+  - `[low]` `[reject]` `_followCard` also moves or clears the hint of a refused Save (`_hinted`, `_composerHinted`) and the composer's held text, with no witness — the tests see the hint that comes from the changed description, which shows after the move in any case. A difference needs a Save that found a newer text and a move before the next layout.
+
 ## Design Notes
 
 **A, where a draft goes.** Two steps, one rule: the second step only updates what the draft knows, then the first runs again.
@@ -297,6 +351,14 @@ D, `projects_window_test.dart`:
 
 E changes comments and design-system texts only, no behaviour.
 
+Added by the follow-up review, which changed no behaviour: tests only. The code was already right; each test was seen red with the guarded code taken back for one run.
+
+- `graph_inspector_test.dart`, "a draft whose change turns immutable without an operation is not unsaved until the change is mutable again": with drafts placed once per operation instead of per layout, `Expected: (0, false), Actual: (1, true)`.
+- `unsaved_drafts_leave_test.dart`, "a text typed on a divergent change's newer commit follows that commit when another program rewrites it, also while the graph still shows the hidden one": with a hidden commit's card accepted in `_cardOf`, `Expected: true, Actual: <false>` at the wait for the draft to move.
+- `graph_actions_test.dart`, "a draft typed on a hidden commit's card stays there and goes to no visible commit of its change": with the hidden commit recorded in `_keep`, `Expected: (details: , summary: typed), Actual: <null>`.
+- `unsaved_drafts_leave_test.dart`, "of two texts for one card the second shows once a Save wrote the first" and "of two composer texts for one card the second stays once a commit wrote the first": with the drafts dropped by change instead of by card after a Save and a composer run, `Expected: true, Actual: <false>` at the wait for the second text.
+- `projects_window_test.dart`, "the Retry of a failed creation | conversion before the file is repaired fails on it again; saving it ends that message too": with `_setNotice(null)` in `_createAgain`, which drops the repair, the notice is still there after the save: `Expected: no matching candidates, Actual: Found 1 widget`.
+
 ### Checks run
 
 - `cargo make test-app` with every path listed under "Commands": all 3986 passed.
@@ -307,6 +369,7 @@ E changes comments and design-system texts only, no behaviour.
 - The texts of E and the changed design-system texts were read against the code. The app itself was not started.
 - After the fixes from the review, only the tests of the edited files ran: `cargo make test-app` with `unsaved_drafts_leave_test.dart`, `graph_actions_test.dart`, `graph_inspector_test.dart` and `projects_window_test.dart`: all 726 passed; `unsaved_drafts_leave_test.dart` again after a last lint fix: all 57 passed. `flutter test test/controls` in `packages/zanshin_ui`: all 424 passed. Both analyze steps: no finding. `dart format --set-exit-if-changed` on the 16 changed Dart files: no change.
 - After the review fixes, the plan's commands again, in four runs of `cargo make test-app`: `test/features/graph` 1830 passed; `test/features/home test/features/sync` 567 passed; `test/features/projects test/conformance test/app test/features/settings test/architecture` and the two guard tests 945 passed; `test/widgetbook` 655 passed. `flutter test` in `packages/zanshin_ui`: 649 passed. Both analyze steps: 0 findings. `dart format`: 16 files, 0 changed.
+- After the follow-up review (tests only), the plan's commands again, in three runs of `cargo make test-app`: `test/features/graph` 1832 passed; `test/features/home test/features/sync` 570 passed; `test/features/projects test/conformance test/app test/features/settings test/widgetbook test/architecture` and the two guard tests 1602 passed. `flutter test` in `packages/zanshin_ui`: 649 passed. `test-dart-analyze` and `test-ui-analyze`: 0 findings. `dart format --set-exit-if-changed` on the 17 changed Dart files: 0 changed.
 - Not run, by the gate rule: `cargo make test`, `cargo make test-full`, `cargo make coverage`. No Rust code changed.
 
 ## Auto Run Result
@@ -329,9 +392,17 @@ Status: built
 - `app/lib/src/features/projects/project_session.dart`, `projects_window.dart`: `ProjectAdded.warnings`, one success notice, Retry clears the note.
 - `packages/zanshin_ui/lib/src/controls/zs_select.dart`, `zs_default_button_scope.dart`, `zs_control_core.dart`: comments only.
 - `design_system/`: `ConfirmDialog.prompt.md`, `Link.prompt.md`, `Window.prompt.md`, `readme.md`. Not published.
-- Tests: `unsaved_drafts_leave_test.dart`, `graph_actions_test.dart`, `sync_island_test.dart`, `projects_window_test.dart`, `project_session_test.dart`, `remote_sync_conformance_test.dart`.
+- Tests: `unsaved_drafts_leave_test.dart`, `graph_actions_test.dart`, `graph_inspector_test.dart`, `sync_island_test.dart`, `projects_window_test.dart`, `project_session_test.dart`, `remote_sync_conformance_test.dart`.
 
-**Review.** 42 findings of four lenses: 18 patched, 2 deferred (both already in `deferred`), 22 rejected. Each rejected finding has its reason in the "Review Triage Log". The rejected ones that are real but small:
+**Follow-up review.** 45 findings: 44 of the four lenses and 1 from reading "Witnesses" against the tests. 6 patched, in 4 entries (high 0, medium 3, low 1); 1 deferred (already in `deferred`); 38 rejected, each with its reason in the "Review Triage Log". The patches are 7 tests; the app's code did not change. New among the rejected ones that are real but small:
+
+- Of two texts for one card, the other one shows after the change becomes divergent again. Both stay kept.
+- A text that went to another commit of the change does not say so.
+- A key typed in the one frame after another program moved the text can leave a text that counts but shows nowhere.
+- When an emptied text gives way to a newer description, a second text for that card comes in only with the next layout.
+- The moves of a refused Save's hint and of the composer's held text have no witness.
+
+**First review.** 42 findings of four lenses: 18 patched, 2 deferred (both already in `deferred`), 22 rejected. Each rejected finding has its reason in the "Review Triage Log". The rejected ones that are real but small:
 
 - A Save or composer run during which another program ends the same divergence leaves the saved text counted, or in a rarer case drops a text that arrives at that moment.
 - A divergent commit's text is not placed when jj no longer has the operation that showed the commit; it stays kept and counts.
@@ -341,7 +412,7 @@ Status: built
 - Retry leaves the failed creation's pending repair, without a visible effect.
 - Two test guards are weaker than they could be: query counts per operation, one fixed 300 ms wait.
 
-**Follow-up review recommended: yes.** Patched entries: high 0, medium 5, low 7. The unverified risk: the review changed how drafts move (an unedited entry gives way, and "Load new" and an unchanged Save place waiting drafts at once). No lens has read this code since; a fault there hides or drops a typed text.
+**Follow-up review recommended: no.** The follow-up pass patched nothing of verdict `high` (medium 3, low 1), and all four lenses read the code that the first review had changed.
 
 **Verification.** See "Checks run": every command of the plan passed after the last change. The full gate and the coverage were not run, by the gate rule.
 

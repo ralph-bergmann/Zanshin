@@ -1420,6 +1420,33 @@ void main() {
       expect(notice, findsNothing);
     });
 
+    for (final work in const <_Work>[_Work.creation, _Work.conversion]) {
+      testWidgets(
+        'the Retry of a failed ${work.name} before the file is repaired fails on it again; saving it ends that '
+        'message too',
+        (tester) async {
+          final rig = _Rig(tester);
+          await rig.pump(openUnderHome: 'code/work/api-server');
+          final ZanshinFfiException broken = _brokenFile(userFile, scope: ConfigScope.user);
+          rig.repos.creationFailures[rig.made(work)] = broken;
+          await rig.start(work);
+          rig.through(work);
+          await rig.sheetOut();
+          await rig.settle(() => button.evaluate().isNotEmpty);
+          await tester.tap(button);
+
+          await rig.startCreationWithoutOffer(work: work);
+          expect(notice, findsNothing);
+          rig.repos.creationFailures[rig.made(work)] = broken;
+          rig.through(work);
+          await rig.settle(() => notice.evaluate().isNotEmpty);
+
+          await save(rig, userFile);
+          expect(notice, findsNothing);
+        },
+      );
+    }
+
     testWidgets('without window actions there is no button', (tester) async {
       final rig = _Rig(tester);
       await rig.pump(callbacks: false);

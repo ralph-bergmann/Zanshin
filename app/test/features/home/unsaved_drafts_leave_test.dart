@@ -653,19 +653,27 @@ void main() {
     await project.close();
   });
 
-  for (final onNewer in <bool>[true, false]) {
+  for (final (:bool onNewer, :bool hiddenShown) in <({bool onNewer, bool hiddenShown})>[
+    (onNewer: true, hiddenShown: false),
+    (onNewer: false, hiddenShown: false),
+    (onNewer: true, hiddenShown: true),
+  ]) {
     testWidgets(
       "a text typed on a divergent change's ${onNewer ? 'newer' : 'older'} commit follows that commit when another "
-      'program rewrites it',
+      'program rewrites it${hiddenShown ? ', also while the graph still shows the hidden one' : ''}',
       (tester) async {
         final _Project project = await _Project.open(tester);
         final (String newer, String older) = await project.diverge();
         final (String typed, String other) = onNewer ? (newer, older) : (older, newer);
+        if (hiddenShown) {
+          project.scope.model.setRevset('all() | $typed');
+        }
         await project.describe(typed, 'typed, not saved');
 
         await project.elsewhere((repo) => repo.describe(changeId: typed, description: 'theirs'));
         final String rewritten = (await project.commitsOf(project.second)).singleWhere((commit) => commit != other);
         await _settle(tester, () => project.shows(rewritten) && project.scope.inspector.draftOf(typed) == null);
+        expect(project.shows(typed), hiddenShown);
         await project.showsText(rewritten, 'typed, not saved');
         await _settle(tester, () => find.text(_changed).evaluate().isNotEmpty, reason: 'a Save would overwrite theirs');
         expect(project.scope.inspector.draftOf(other), isNull);
@@ -869,6 +877,47 @@ void main() {
       },
     );
   }
+
+  testWidgets('of two texts for one card the second shows once a Save wrote the first', (tester) async {
+    final _Project project = await _Project.open(tester);
+    final (String newer, String older) = await project.diverge();
+    await project.describe(newer, 'on the newer');
+    await project.describe(older, 'on the older');
+    await project.elsewhere((repo) => repo.abandon(<String>[older]));
+    await _settle(tester, () => project.shows(project.second));
+    await project.showsText(project.second, 'on the newer');
+    await _settle(tester, () => project.scope.inspector.draftsOutOfView.isEmpty, reason: 'both belong to the card');
+
+    await tester.tap(_control('inspector-save').first);
+    await _settle(tester, () => project.scope.inspector.draftOf(project.second)?.summary == 'on the older');
+    final ShowEntry saved = (await project.elsewhere((repo) => repo.show(revset: project.second))).single;
+    expect(saved.change.description, 'on the newer\n');
+    await project.showsText(project.second, 'on the older');
+    expect((project.edited, project.scope.inspector.unsavedDraftCount), (true, 1));
+    await project.close();
+  });
+
+  testWidgets('of two composer texts for one card the second stays once a commit wrote the first', (tester) async {
+    final _Project project = await _Project.open(tester);
+    final (String newer, String older) = await project.diverge();
+    await project.edit(older);
+    await project.compose('on the older');
+    await project.edit(newer);
+    await project.compose('on the newer');
+    await project.elsewhere((repo) => repo.abandon(<String>[older]));
+    await _settle(tester, () => project.shows(project.second));
+    project.scope.model.select(project.second);
+    await _settle(tester, () => project.selected(project.second) && !project.scope.inspector.loading);
+    await _settle(tester, () => project.scope.inspector.draftsOutOfView.isEmpty, reason: 'both belong to the card');
+    expect(project.composed, 'on the newer');
+
+    await tester.tap(_control('inspector-composer-run').first);
+    await _settle(tester, () => project.scope.inspector.composerDraftOf(project.second)?.summary == 'on the older');
+    final ShowEntry committed = (await project.elsewhere((repo) => repo.show(revset: project.second))).single;
+    expect(committed.change.description, 'on the newer\n');
+    expect((project.edited, project.scope.inspector.unsavedDraftCount), (true, 1));
+    await project.close();
+  });
 
   testWidgets('of two composer texts for one card the second shows once "Load new" drops the first', (tester) async {
     final _Project project = await _Project.open(tester);
