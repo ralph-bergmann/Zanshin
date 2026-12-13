@@ -8161,6 +8161,27 @@ void main() {
           });
         }
 
+        testWidgets('Save runs nothing when the reload shows its source again but no card of its change', (
+          tester,
+        ) async {
+          await openDrop(tester);
+          source.respond = (_) => _layout('op${details.ops}', replaced: const <String, String>{_at: 'kkkkkkkkkkkk'});
+          await landed(tester);
+          details.ops++;
+          source.respond = (_) => _layout(
+            'op${details.ops}',
+            replaced: const <String, String>{_mutable: 'kkkkkkkkkkkk'},
+          );
+          await tester.tap(_button('inspector-save'));
+          for (var i = 0; i < 4; i++) {
+            await tester.pump();
+          }
+          expect((graph.layout!.operationId, graph.selected), ('op${details.ops}', null));
+          expect(actions.ran, isEmpty);
+          expect(unsaved(), (1, true));
+          await unmount(tester);
+        });
+
         for (final same in const <bool>[true, false]) {
           testWidgets('the ${same ? 'same drop again keeps the typed text' : 'drop of another file starts anew'}', (
             tester,

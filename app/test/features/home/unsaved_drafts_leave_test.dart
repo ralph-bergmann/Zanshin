@@ -260,9 +260,8 @@ void main() {
     await project.close();
   });
 
-  testWidgets('a squash jj refuses after its snapshot wrote an operation leaves the Squash form open with its text', (
-    tester,
-  ) async {
+  testWidgets("a squash jj refuses after its Save's check took in a saved file leaves the Squash form open with its "
+      'text', (tester) async {
     final _Project project = await _Project.open(tester);
     await project.squash(project.second, 'typed, not squashed');
     // Without an operation, so the app learns of it from jj's refusal.
@@ -278,9 +277,13 @@ void main() {
     final String? before = project.scope.model.layout!.operationId;
 
     await project.tapSave();
+    String? shown;
+    void refused() => shown = project.scope.model.layout!.operationId;
+    project.scope.model.outcome.addListener(refused);
     await _settle(tester, () => project.scope.model.outcome.value?.error != null, reason: 'jj refuses');
+    project.scope.model.outcome.removeListener(refused);
     expect(project.scope.model.outcome.value!.error!.code, 'jj.immutable');
-    await _settle(tester, () => project.scope.model.layout!.operationId != before, reason: 'the snapshot lands');
+    expect(shown, isNot(before), reason: 'the graph showed the snapshot before the squash ran');
     final Operation written = (await project.elsewhere((repo) => repo.opLog(limit: 1))).single;
     expect(written.isSnapshot, isTrue);
     project.expectSquashForm('typed, not squashed');
@@ -448,6 +451,36 @@ void main() {
     await project.saveSquash(of: project.first);
     expect(await project.read(project.first), ('typed, not squashed\n\nsecond\n', 'a.txt'));
     expect(await project.commitsOf(project.second), isEmpty, reason: 'jj abandoned the emptied change');
+    await project.close();
+  });
+
+  testWidgets("a drop's edited Squash form follows the commit of a divergent change it goes into when another program "
+      'rewrites it; Save squashes the same source into the rewritten commit', (tester) async {
+    final _Project project = await _Project.open(tester);
+    final (String newer, String older) = await project.diverge();
+    final String third = await project.elsewhere((repo) async => (await repo.status()).workingCopyChangeId!);
+    await project.lands((repo) => repo.describe(changeId: third, description: 'third'));
+    await project.lands((repo) async {
+      File('${project.path}/c.txt').writeAsStringSync('three\n');
+      await repo.status();
+    });
+    await project.dropFile('typed, not squashed', path: 'c.txt', from: third, into: newer);
+
+    await project.elsewhere((repo) => repo.describe(changeId: newer, description: 'theirs'));
+    final String rewritten = (await project.commitsOf(project.second)).singleWhere((commit) => commit != older);
+    await _settle(tester, () => project.scope.inspector.squashFormOf(rewritten) != null, reason: 'the form moves');
+    project.scope.model.select(rewritten);
+    await _settle(tester, () => find.text(_changed).evaluate().isNotEmpty, reason: 'jj combines to another text now');
+    expect(project.summary, 'typed, not squashed');
+    await project.saveSquash(of: rewritten);
+    final List<String> commits = await project.commitsOf(project.second);
+    expect(commits, hasLength(2), reason: 'no hidden commit came back');
+    expect(
+      await project.read(commits.singleWhere((commit) => commit != older)),
+      ('typed, not squashed\n\nthird\n', 'a.txt c.txt'),
+    );
+    expect(await project.read(older), ('second', 'a.txt'), reason: 'the other commit is as before');
+    expect(await project.commitsOf(third), isEmpty, reason: 'jj abandoned the emptied change');
     await project.close();
   });
 
@@ -1698,11 +1731,12 @@ class _Project {
     expectSquashForm(text, of: key);
   }
 
-  /// Drops `second`'s a.txt on `first`, which opens the Squash form there, and types [text] into Summary.
-  Future<void> dropFile(String text) async {
+  /// Drops the file [path] of [from], else of `second`, on [into], else on `first`, which opens the Squash form there,
+  /// and types [text] into Summary.
+  Future<void> dropFile(String text, {String path = 'a.txt', String? from, String? into}) async {
     unawaited(
       scope.inspector.combineDrop(
-        GraphSquash(from: <String>[second], into: first, paths: const <String>['a.txt']),
+        GraphSquash(from: <String>[from ?? second], into: into ?? first, paths: <String>[path]),
         'jj squash',
       ),
     );

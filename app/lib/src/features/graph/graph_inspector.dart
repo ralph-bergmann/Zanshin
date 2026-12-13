@@ -2475,16 +2475,18 @@ class InspectorViewModel extends ChangeNotifier {
   /// Whether the squash form open for [key] names what jj has now, so that its Save may run ([saveSquash]): the graph
   /// shows jj's newest operation, after a reload if need be, and jj combines to a text the form has offered before.
   Future<bool> _squashIsCurrent(String key) async {
-    int outOfView(GraphLayout? layout) =>
-        _endsOf(_squashForm).where((end) => _outOfView(layout, end.key, end.at)).length;
+    // Which changes, not how many: the reload may show one again and lose the other.
+    Set<String> outOfView(GraphLayout? layout) => _endsOf(
+      _squashForm,
+    ).where((end) => _outOfView(layout, end.key, end.at)).map((end) => end.changeId).toSet();
 
     final GraphLayout? before = graph.layout;
     final String? offered = _squashForm?.proposed;
-    final int missing = outOfView(before);
+    final Set<String> missing = outOfView(before);
     if (await graph.behind()) {
       await graph.reloaded();
       final GraphLayout? now = graph.layout;
-      if (_disposed || now?.operationId == before?.operationId || outOfView(now) > missing) {
+      if (_disposed || now?.operationId == before?.operationId || !missing.containsAll(outOfView(now))) {
         return false;
       }
     }
