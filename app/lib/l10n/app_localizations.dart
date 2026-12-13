@@ -2002,31 +2002,31 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{Discard description} other{Discard descriptions}}'**
   String inspectorDraftsDiscardConfirm(int count);
 
-  /// Composer result preview on @ while the pointer or focus is on Discard: the working copy keeps the files that are not discarded.
+  /// Composer result preview on @ while the pointer is on Discard: the working copy keeps the files that are not discarded.
   ///
   /// In en, this message translates to:
   /// **'Keeps'**
   String get inspectorComposerKeepsAt;
 
-  /// Composer result preview on another change while the pointer or focus is on Discard: the change keeps the files that are not discarded.
+  /// Composer result preview on another change while the pointer is on Discard: the change keeps the files that are not discarded.
   ///
   /// In en, this message translates to:
   /// **'This change keeps'**
   String get inspectorComposerThisKeeps;
 
-  /// Composer result preview while the pointer or focus is on Discard: the picked files or parts it throws away.
+  /// Composer result preview while the pointer is on Discard: the picked files or parts it throws away.
   ///
   /// In en, this message translates to:
   /// **'Discarded'**
   String get inspectorComposerDiscarded;
 
-  /// Composer result preview while the pointer or focus is on Discard: the change keeps its description, and its descendants stay.
+  /// Composer result preview while the pointer is on Discard: the change keeps its description, and its descendants stay.
   ///
   /// In en, this message translates to:
   /// **'description and descendants stay'**
   String get inspectorComposerDiscardStays;
 
-  /// Composer result preview while the pointer or focus is on Discard: what jj restore does to the picked files or parts.
+  /// Composer result preview while the pointer is on Discard: what jj restore does to the picked files or parts.
   ///
   /// In en, this message translates to:
   /// **'set back to the parent’s content'**

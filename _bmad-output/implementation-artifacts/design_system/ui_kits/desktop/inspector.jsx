@@ -80,13 +80,15 @@ function ZKComposer({ c, isWC, files, sel, onRun, onClear }) {
   const nf = (n) => n + (n === 1 ? " file" : " files");
   const stat = (x) => <span className="zk-comp-stat">{x.a > 0 && <span className="a">+{x.a}</span>}{x.r > 0 && <span className="r">−{x.r}</span>}</span>;
   const go = () => { if (valid) { onRun([...sel], msg); setSubj(""); setBody(""); } };
-  // Discard (Story 10.53): `jj restore` of the picks; while the pointer or focus is on it the preview and the command say
-  // what it does. The kit only drops the picks; the app restores them to the parent's content, with Undo in the toast.
+  // Discard: `jj restore` of the picks; only the pointer on it makes the preview and the command say what it does, as in
+  // the app ↩ runs the gold button also while Discard has the focus. Without a gold button the app puts the restore in the
+  // hint's place, for the pointer and the focus; the kit keeps the hint. The kit only drops the picks; the app restores
+  // them to the parent's content, with Undo in the toast.
   const [hot, setHot] = React.useState(false);
   const restore = "jj restore" + (isWC ? "" : " -c " + id8) + (partial ? " -i" : " " + selF.map((x) => x.f.path).join(" "));
   const hotNow = hot && sel.size > 0;
   const discard = sel.size > 0 && <Button variant="danger" title={restore} onClick={() => { setHot(false); onClear(); }}
-    onMouseEnter={() => setHot(true)} onMouseLeave={() => setHot(false)} onFocus={() => setHot(true)} onBlur={() => setHot(false)}>Discard</Button>;
+    onMouseEnter={() => setHot(true)} onMouseLeave={() => setHot(false)}>Discard</Button>;
   // Every change picked (Story 10.40): only the hint, Discard and Cancel; the draft stays and shows again once a pick goes.
   if (splitsAll) return (
     <div className="zk-comp" role="group" aria-label="Split">

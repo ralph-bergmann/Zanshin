@@ -4708,19 +4708,103 @@ void main() {
       },
     );
 
-    testWidgets('keyboard focus on Discard of another change shows -c and the rename source; Space runs it', (
+    testWidgets('keyboard focus on Discard keeps the Split ↩ runs shown; only the pointer on it shows the restore', (
       tester,
     ) async {
+      // macOS shows hover highlights always; the test binding starts in touch mode.
+      FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
       await pump(tester, width: 1000);
       await tap(tester, box('src/new.dart'));
       await tester.tap(field('inspector-composer-details'));
       await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      final String split = shown(tester);
+      expect(split, startsWith('jj split -r mmmmmmmm '));
+      Finder text(String text) => find.descendant(of: composer, matching: find.text(text));
+      void expectSplit() {
+        expect(shown(tester), split);
+        expect(text('Rest'), findsOneWidget);
+        expect(text('Selected'), findsOneWidget);
+        expect(text('Discarded'), findsNothing);
+      }
+
+      await tabTo(tester, 'inspector-composer-discard');
+      expectSplit();
+
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(_button('inspector-composer-discard')));
       await tester.pump();
-      const command = 'jj restore -c mmmmmmmm root-file:src/new.dart root-file:src/old.dart';
-      expect(shown(tester), command);
-      expect(find.descendant(of: composer, matching: find.text('This change keeps')), findsOneWidget);
-      expect(find.descendant(of: composer, matching: find.text('Discarded')), findsOneWidget);
+      expect(shown(tester), 'jj restore -c mmmmmmmm root-file:src/new.dart root-file:src/old.dart');
+      expect(text('This change keeps'), findsOneWidget);
+      expect(text('Discarded'), findsOneWidget);
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+      expect(focusedIdentifier(), 'inspector-composer-discard');
+      expectSplit();
+      await unmount(tester);
+    });
+
+    testWidgets('keyboard focus on Discard of @ keeps the Split shown, and the Commit once everything is picked', (
+      tester,
+    ) async {
+      await pump(tester, select: _at, width: 1000);
+      await tap(tester, box('a.txt'));
+      await tester.tap(field('inspector-composer-details'));
+      await tester.pump();
+      final String split = shown(tester);
+      expect(split, startsWith('jj split -r wwwwwwww '));
+      await tabTo(tester, 'inspector-composer-discard');
+      expect(shown(tester), split);
+      expect(find.descendant(of: composer, matching: find.text('New working copy')), findsOneWidget);
+      expect(find.descendant(of: composer, matching: find.text('Discarded')), findsNothing);
+
+      inspector.pickAll();
+      await tester.pump();
+      await tester.pump();
+      expect((inspector.allPicked, inspector.splitsEverything), (true, false));
+      expect(focusedIdentifier(), 'inspector-composer-discard');
+      expect(shown(tester), startsWith('jj commit'));
+      expect(find.descendant(of: composer, matching: find.text('Discarded')), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('without a run button the keyboard focus on Discard shows its restore; Tab away shows the hint', (
+      tester,
+    ) async {
+      await pump(tester, width: 1000);
+      await tap(tester, box('src/a.dart'));
+      await tester.tap(field('inspector-composer-details'));
+      await tester.pump();
+      await tabTo(tester, 'inspector-composer-discard');
+      const restore = 'jj restore -c mmmmmmmm root-file:src/a.dart root-file:src/new.dart root-file:src/old.dart';
+      final Finder hint = find.byKey(const ValueKey<String>('inspector-composer-hint'));
+      inspector.pickAll();
+      await tester.pump();
+      await tester.pump();
+      expect(inspector.splitsEverything, isTrue);
+      expect(shown(tester), restore);
+      await tabTo(tester, 'inspector-composer-cancel');
+      expect(hint, findsOneWidget);
+      await tabTo(tester, 'inspector-composer-discard', back: true);
+      expect(hint, findsNothing);
+      expect(shown(tester), restore);
+
+      // A file goes again: the run button is back, and with it its command.
+      inspector.togglePick('src/new.dart');
+      await tester.pump();
+      await tester.pump();
+      expect(focusedIdentifier(), 'inspector-composer-discard');
+      expect(shown(tester), startsWith('jj split -r mmmmmmmm '));
+      await unmount(tester);
+    });
+
+    testWidgets('Space on the focused Discard of another change runs -c with the rename source', (tester) async {
+      await pump(tester, width: 1000);
+      await tap(tester, box('src/new.dart'));
+      await tester.tap(field('inspector-composer-details'));
+      await tester.pump();
+      await tabTo(tester, 'inspector-composer-discard');
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.pump();

@@ -6384,8 +6384,9 @@ class _SheenPainter extends CustomPainter {
 /// and the bookmark chips follow. ↩ runs the gold button wherever the focus is, except in Details (a new line); ⌘↩ runs
 /// it there too. In the open menu both run its highlighted row. When Split would take everything only its hint, Discard
 /// and Cancel show, the draft kept; without a gold button ↩ presses the focused one. A refusal shows in the warn colour.
-/// With a pick the danger Discard sits left of them; while the pointer or keyboard focus is on it the preview reads
-/// Keeps / Discarded and the line shows its `jj restore`, which Space runs.
+/// With a pick the danger Discard sits left of them; while the pointer is on it the preview reads Keeps / Discarded and
+/// the line shows its `jj restore`. The keyboard focus on it shows the restore only without a gold button; with one the
+/// preview and the line keep showing what ↩ runs.
 // WHY: Flutter needs a State for the Summary and Details text controllers.
 // ignore: extra_lints/avoid_stateful_widget
 class _Composer extends StatefulWidget {
@@ -6484,7 +6485,7 @@ class _ComposerController extends ChangeNotifier {
   /// The split button's menu.
   final menu = ZsMenuController();
 
-  /// The Discard button's states (Story 10.53): hovered or focused makes it [discardHot].
+  /// The Discard button's states, from which [discardHot] comes.
   final discardStates = WidgetStatesController();
 
   /// The Discard button's focus; it goes with the button, where a forced `focused` state would stay.
@@ -6495,17 +6496,20 @@ class _ComposerController extends ChangeNotifier {
 
   var _disposed = false;
 
-  // [discardHot] as the composer was last told.
-  var _hot = false;
-
-  /// Whether the pointer or keyboard focus is on Discard: the preview and the command line then show what it does.
-  bool get discardHot {
-    final Set<WidgetState> states = discardStates.value;
-    return states.contains(WidgetState.hovered) || (states.contains(WidgetState.focused) && discardFocus.hasFocus);
-  }
+  // The Discard button's hover and focus as the composer was last told. Both, as only the composer knows whether the
+  // focus counts: told of "either" alone it would miss a pointer that comes or goes while Discard has the focus.
+  ({bool hovered, bool focused}) _told = (hovered: false, focused: false);
 
   /// The fields' text.
   InspectorDraft get draft => (summary: summary.text, details: details.text);
+
+  ({bool hovered, bool focused}) get _discard {
+    final Set<WidgetState> states = discardStates.value;
+    return (
+      hovered: states.contains(WidgetState.hovered),
+      focused: states.contains(WidgetState.focused) && discardFocus.hasFocus,
+    );
+  }
 
   /// Puts [draft] into the fields.
   void load(InspectorDraft draft) {
@@ -6513,8 +6517,13 @@ class _ComposerController extends ChangeNotifier {
     details.text = draft.details;
   }
 
+  /// Whether Discard is hot, so that the preview, where there is one, and the command line show what it does: the pointer
+  /// is on it or, while there is no run button ([splitAll]), the keyboard focus. With a run button the focus does not
+  /// count, as ↩ runs that one.
+  bool discardHot({required bool splitAll}) => _discard.hovered || (splitAll && _discard.focused);
+
   /// Runs [model]'s Discard unless [blocked] or there is none; once it is done the button stops being hot — it went with
-  /// the picks. A refusal keeps the picks, the button and its preview.
+  /// the picks. A refusal keeps the picks, the button and whether it is hot.
   void discard(InspectorViewModel model, {required String? blocked}) {
     if (blocked != null || !model.graph.hasActions || model.discardAction == null) {
       return;
@@ -6635,11 +6644,11 @@ class _ComposerController extends ChangeNotifier {
   }
 
   void _discardChanged() {
-    final bool hot = discardHot;
-    if (_disposed || hot == _hot) {
+    final ({bool hovered, bool focused}) now = _discard;
+    if (_disposed || now == _told) {
       return;
     }
-    _hot = hot;
+    _told = now;
     // The button's core drops its hover while it rebuilds disabled, inside the composer's own build: tell the composer
     // after that frame.
     final WidgetsBinding binding = WidgetsBinding.instance;
@@ -6745,9 +6754,8 @@ class _ComposerContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final bool isAt = data.isWorkingCopy;
-    // While the pointer or focus is on Discard the preview and the command line show what it does.
-    final bool hot = composer.discardHot && model.discardCommand != null;
     final bool splitAll = model.splitsEverything;
+    final bool hot = composer.discardHot(splitAll: splitAll) && model.discardCommand != null;
     final ZanshinFfiException? error = model.composerError;
     final TextStyle note = ZsType.secondary.copyWith(fontSize: 11.5, height: 1.45, color: colors.textDim);
     return Column(
