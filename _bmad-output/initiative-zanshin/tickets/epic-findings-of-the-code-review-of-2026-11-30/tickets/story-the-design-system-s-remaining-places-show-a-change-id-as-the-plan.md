@@ -26,6 +26,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/app.jsx, beginDrag and applyDrop
     severity: medium
+    resolved: >-
+      2026-12-13 — fixed (plan-14-56-closing-run, commit 71337fdf): the drop menu runs the row the pointer is on; a new
+      merge keeps an empty @ it has as a parent, and a duplicate of the divergent change has no /n.
   - summary: >-
       No test of the gate fails when a source hash in the design system's bundle is stale.
     evidence: |-
@@ -59,6 +62,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/graph/ChangeCard.jsx, aria-label
     severity: low
+    resolved: >-
+      2026-12-13 — fixed (plan-14-56-closing-run, commit 71337fdf): the label goes on with author, date in words, empty,
+      conflict, merge, and divergent or hidden; the root card says root().
 ---
 
 <intent-contract>
