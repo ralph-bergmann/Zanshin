@@ -30,7 +30,7 @@ import '../catalogue_view_model.dart';
 import '../graph/fake_graph_source.dart';
 
 /// The "Sync" folder: the top bar's sync island in its states, the warning of a Reload that one remote refused and of a
-/// push that skipped 30 bookmarks, and the Push sheet (DS components/push/PushDialog) over demo dry-run plans — the
+/// push that skipped 42 bookmarks, and the Push sheet (DS components/push/PushDialog) over demo dry-run plans — the
 /// preselection with a skipped ref and a tag, two remotes, the change row with its inline Allow, a push that failed in
 /// part, a plan refused with jj's hints or with a diagram of jj's, a push that runs (Stop), and one the user stopped
 /// with its note; and the leave sheet asking about a push, about a push and a fetch, waiting, and after a failed push,
@@ -303,12 +303,15 @@ PushRef _main({
   afterChangeId: 'ksxypqwmzzzzzzzzzzzzzzzzzzzzzzzz', // l10n-ignore: demo data
 );
 
-PushCommitRejection _noDescription(String commit, {bool workingCopy = false}) => PushCommitRejection(
+/// jj's rejection of [commit]: of the bookmark [skipped] that a push leaves out, else of the whole push.
+PushCommitRejection _noDescription(String commit, {bool workingCopy = false, String? skipped}) => PushCommitRejection(
   commitId: commit,
   reasons: const <String>['has no description'], // l10n-ignore: jj's text
   reasonKinds: const <PushRejectReason>[PushRejectReason.noDescription],
   workingCopy: workingCopy,
-  message: "Won't push commit ${commit.substring(0, 12)} since it has no description", // l10n-ignore: jj's text
+  message: skipped == null
+      ? "Won't push commit ${commit.substring(0, 12)} since it has no description" // l10n-ignore: jj's text
+      : "Won't push bookmark $skipped: commit ${commit.substring(0, 12)} has no description", // l10n-ignore: jj's text
 );
 
 /// `fresh`'s change id (Story 11.22: the row names it before the commit id).
@@ -380,7 +383,8 @@ GitPushResult _untrackedPlan(PushRequest request) {
   });
 }
 
-/// A push that ran: `main` pushed, 30 bookmarks that are new on origin skipped, each with its warning.
+/// A push that ran: `main` pushed, 30 bookmarks that are new on origin and 12 on a commit without a description
+/// skipped, each with its warning.
 GitPushResult _pushedSkipping() {
   final skipped = <PushRef>[
     for (var i = 1; i <= 30; i++)
@@ -393,6 +397,12 @@ GitPushResult _pushedSkipping() {
           kind: PushRefusalKind.newRemote,
           message: 'Refusing to create new remote bookmark topic-$i@origin', // l10n-ignore: jj's text
         ),
+      ),
+    for (var i = 1; i <= 12; i++)
+      _ref(
+        'wip-$i',
+        path: PushPath.skip,
+        rejection: _noDescription('3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e', skipped: 'wip-$i'),
       ),
   ];
   return GitPushResult(
@@ -416,7 +426,10 @@ GitPushResult _pushedSkipping() {
     description: 'push bookmark main to git remote origin', // l10n-ignore: jj's text
     warnings: <ZanshinWarning>[
       for (final PushRef ref in skipped)
-        ZanshinWarning(code: ZanshinWarningCode.pushRefSkipped, message: ref.refusal!.message),
+        if (ref.refusal case PushRefusal(:final String message))
+          ZanshinWarning(code: ZanshinWarningCode.pushRefSkipped, message: message)
+        else
+          ZanshinWarning(code: ZanshinWarningCode.pushCommitSkipped, message: ref.rejection!.message),
     ],
   );
 }
@@ -439,7 +452,7 @@ class _DemoSync implements RemoteSync {
 
   final List<String> names;
 
-  /// A push skips 30 new bookmarks ([_pushedSkipping]).
+  /// A push skips 42 bookmarks for two reasons ([_pushedSkipping]).
   final bool skips;
 
   /// A real push runs until it is stopped.
@@ -852,7 +865,7 @@ class _ReloadWarning extends StatelessWidget {
   );
 }
 
-/// The toast of a push of `main` that skipped 30 new bookmarks.
+/// The toast of a push of `main` that skipped 42 bookmarks for two reasons.
 class _PushWarning extends StatelessWidget {
   const _PushWarning({required this.viewModelFactory});
 

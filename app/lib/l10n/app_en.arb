@@ -1413,7 +1413,7 @@
   },
   "toastListAnd": "{head} and {last}",
   "@toastListAnd": {
-    "description": "Joins the last item of a list in a toast: a, b and c.",
+    "description": "Joins the last item of a list in a toast: a, b and c. Also joins each reason in toastPushSkippedNotReady to the ones before it: has no description and has conflicts and is private.",
     "placeholders": {"head": {"type": "String", "example": "a, b"}, "last": {"type": "String", "example": "c"}}
   },
   "toastListComma": "{head}, {next}",
@@ -2797,6 +2797,19 @@
     "description": "Toast after a push: sums up at least three refs it skipped because they were deleted locally; kind is tag or bookmark. Follows jj's words for one of them.",
     "placeholders": {"count": {"type": "int"}, "kind": {"type": "String", "example": "bookmark"}}
   },
+  "toastPushSkippedNotReady": "Won't push {count} {kind, select, tag{tags} other{bookmarks}} with a commit that {reasons}",
+  "@toastPushSkippedNotReady": {
+    "description": "Toast after a push: sums up at least three refs it skipped because a commit of each is not ready for the same reasons; kind is tag or bookmark, reasons are the toastPushReason… texts, joined with toastListAnd. Follows jj's words for one of them.",
+    "placeholders": {"count": {"type": "int"}, "kind": {"type": "String", "example": "bookmark"}, "reasons": {"type": "String", "example": "has no description and has conflicts"}}
+  },
+  "toastPushReasonNoDescription": "has no description",
+  "@toastPushReasonNoDescription": {"description": "A reason in toastPushSkippedNotReady, in jj's words: the commit has no description."},
+  "toastPushReasonNoAuthor": "has no author and/or committer set",
+  "@toastPushReasonNoAuthor": {"description": "A reason in toastPushSkippedNotReady, in jj's words: the name or email of the commit's author or committer is missing."},
+  "toastPushReasonConflicts": "has conflicts",
+  "@toastPushReasonConflicts": {"description": "A reason in toastPushSkippedNotReady, in jj's words: the commit has conflicts."},
+  "toastPushReasonPrivate": "is private",
+  "@toastPushReasonPrivate": {"description": "A reason in toastPushSkippedNotReady, in jj's words: git.private-commits names the commit."},
   "pushSheetTitle": "Push",
   "@pushSheetTitle": {"description": "The Push sheet's title and VoiceOver name."},
   "pushSheetTo": "to",

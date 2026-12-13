@@ -4100,6 +4100,30 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String toastPushSkippedNotReady(int count, String kind, String reasons) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'tag': 'tags',
+        'other': 'bookmarks',
+      },
+    );
+    return 'Won\'t push $count $_temp0 with a commit that $reasons';
+  }
+
+  @override
+  String get toastPushReasonNoDescription => 'has no description';
+
+  @override
+  String get toastPushReasonNoAuthor => 'has no author and/or committer set';
+
+  @override
+  String get toastPushReasonConflicts => 'has conflicts';
+
+  @override
+  String get toastPushReasonPrivate => 'is private';
+
+  @override
   String get pushSheetTitle => 'Push';
 
   @override

@@ -27,6 +27,9 @@ import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/test_worker.dart';
 
+/// Brings a repository to the state a test pushes from.
+typedef _PrepareRepo = Future<void> Function(RepoHandle handle, RemoteSync sync);
+
 void main() {
   setUpIconRegistry();
 
@@ -308,8 +311,13 @@ void main() {
     );
   });
 
-  testWidgets("a push to the remote that is not jj's default sums up three new bookmarks; the list names each", (
-    tester,
+  const toFork = <String>['fork'];
+
+  /// Pushes in [mode] to `fork`, which is not jj's default, after [prepare]: what the toast and the list's row say.
+  Future<(String toast, String row)> pushedToFork(
+    WidgetTester tester,
+    PushMode mode,
+    _PrepareRepo prepare,
   ) async {
     final toasts = ShellToasts();
     final now = ValueNotifier<int>(0);
@@ -318,21 +326,14 @@ void main() {
     await tester.runAsync(() async {
       final (_, RepoHandle handle, RemoteSync sync) = await repo(remotes: <String>['fork', 'origin']);
       expect(await sync.pushRemotes(), <String>['origin']);
-      // main is tracked on fork and then one commit ahead of it; the others point there too and are new to fork.
-      const toFork = <String>['fork'];
-      const first = PushRequest(remotes: toFork, mode: PushMode.custom, bookmarks: <String>['main']);
-      expect((await sync.push(first).result).failure, isNull);
-      final String change = (await handle.status()).workingCopyChangeId!;
-      await handle.describe(changeId: change, description: 'work');
-      await handle.bookmarkSet(<String>['main'], revision: change);
-      await handle.bookmarkCreate(<String>['a', 'b', 'c'], revision: change);
+      await prepare(handle, sync);
 
       final graph = GraphViewModel()..init(ScriptedGraphSource(respond: bookmarkLayout));
       addTearDown(graph.dispose);
       final model = SyncModel(sync: sync, graph: graph, toasts: toasts, pollSetting: () => RemotePollSetting.off);
       addTearDown(model.dispose);
       await model.reloadRemotes();
-      expect(await model.pushNow(const PushRequest(remotes: toFork)), isTrue);
+      expect(await model.pushNow(PushRequest(remotes: toFork, mode: mode)), isTrue);
     });
     await tester.pumpWidget(
       shellHost(
@@ -345,14 +346,47 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(
+    return (
       tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText(),
-      'Pushed main to fork · Refusing to create 3 new remote bookmarks on fork',
-    );
-    expect(
       tester.widget<Text>(find.byKey(const ValueKey<String>('notification-text'))).textSpan!.toPlainText(),
+    );
+  }
+
+  testWidgets("a push to the remote that is not jj's default sums up three new bookmarks; the list names each", (
+    tester,
+  ) async {
+    final (String toast, String row) = await pushedToFork(tester, PushMode.bare, (handle, sync) async {
+      // main is tracked on fork and then one commit ahead of it; the others point there too and are new to fork.
+      const first = PushRequest(remotes: toFork, mode: PushMode.custom, bookmarks: <String>['main']);
+      expect((await sync.push(first).result).failure, isNull);
+      final String change = (await handle.status()).workingCopyChangeId!;
+      await handle.describe(changeId: change, description: 'work');
+      await handle.bookmarkSet(<String>['main'], revision: change);
+      await handle.bookmarkCreate(<String>['a', 'b', 'c'], revision: change);
+    });
+    expect(toast, 'Pushed main to fork · Refusing to create 3 new remote bookmarks on fork');
+    expect(
+      row,
       'Pushed main to fork · Refusing to create new remote bookmark a@fork · '
       'Refusing to create new remote bookmark b@fork · Refusing to create new remote bookmark c@fork',
+    );
+  });
+
+  testWidgets('a push of all to fork sums up three bookmarks on an undescribed commit; the list names each', (
+    tester,
+  ) async {
+    final (String toast, String row) = await pushedToFork(tester, PushMode.all, (handle, _) async {
+      // main points to the described commit below @; the others point to @, which has no description.
+      final String change = (await handle.status()).workingCopyChangeId!;
+      await handle.bookmarkCreate(<String>['a', 'b', 'c'], revision: change);
+    });
+    expect(toast, "Pushed main to fork · Won't push 3 bookmarks with a commit that has no description");
+    expect(
+      row,
+      matches(
+        "^Pushed main to fork · Won't push bookmark a: commit ([0-9a-f]{12}) has no description · "
+        r"Won't push bookmark b: commit \1 has no description · Won't push bookmark c: commit \1 has no description$",
+      ),
     );
   });
 

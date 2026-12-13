@@ -3052,7 +3052,7 @@ abstract class AppLocalizations {
   /// **'Opened {name}'**
   String toastOpened(String name);
 
-  /// Joins the last item of a list in a toast: a, b and c.
+  /// Joins the last item of a list in a toast: a, b and c. Also joins each reason in toastPushSkippedNotReady to the ones before it: has no description and has conflicts and is private.
   ///
   /// In en, this message translates to:
   /// **'{head} and {last}'**
@@ -5955,6 +5955,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refusing to push {count} deleted {kind, select, tag{tags} other{bookmarks}}'**
   String toastPushSkippedDeleted(int count, String kind);
+
+  /// Toast after a push: sums up at least three refs it skipped because a commit of each is not ready for the same reasons; kind is tag or bookmark, reasons are the toastPushReason… texts, joined with toastListAnd. Follows jj's words for one of them.
+  ///
+  /// In en, this message translates to:
+  /// **'Won\'t push {count} {kind, select, tag{tags} other{bookmarks}} with a commit that {reasons}'**
+  String toastPushSkippedNotReady(int count, String kind, String reasons);
+
+  /// A reason in toastPushSkippedNotReady, in jj's words: the commit has no description.
+  ///
+  /// In en, this message translates to:
+  /// **'has no description'**
+  String get toastPushReasonNoDescription;
+
+  /// A reason in toastPushSkippedNotReady, in jj's words: the name or email of the commit's author or committer is missing.
+  ///
+  /// In en, this message translates to:
+  /// **'has no author and/or committer set'**
+  String get toastPushReasonNoAuthor;
+
+  /// A reason in toastPushSkippedNotReady, in jj's words: the commit has conflicts.
+  ///
+  /// In en, this message translates to:
+  /// **'has conflicts'**
+  String get toastPushReasonConflicts;
+
+  /// A reason in toastPushSkippedNotReady, in jj's words: git.private-commits names the commit.
+  ///
+  /// In en, this message translates to:
+  /// **'is private'**
+  String get toastPushReasonPrivate;
 
   /// The Push sheet's title and VoiceOver name.
   ///

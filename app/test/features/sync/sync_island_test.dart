@@ -1368,24 +1368,49 @@ void main() {
 
   group('a push that skips refs', () {
     const pushed = 'Pushed main to origin';
-    for (final (PushRefusalKind reason, PushRefKind kind, String clause) in <(PushRefusalKind, PushRefKind, String)>[
-      (PushRefusalKind.newRemote, PushRefKind.bookmark, 'Refusing to create 30 new remote bookmarks on origin'),
-      (PushRefusalKind.newRemote, PushRefKind.tag, 'Refusing to create 30 new remote tags on origin'),
-      (PushRefusalKind.remoteUntracked, PushRefKind.bookmark, '30 non-tracking remote bookmarks exist on origin'),
-      (PushRefusalKind.remoteUntracked, PushRefKind.tag, '30 non-tracking remote tags exist on origin'),
-      (PushRefusalKind.localConflicted, PushRefKind.bookmark, '30 bookmarks are conflicted'),
-      (PushRefusalKind.localConflicted, PushRefKind.tag, '30 tags are conflicted'),
-      (PushRefusalKind.remoteConflicted, PushRefKind.bookmark, '30 bookmarks are conflicted on origin'),
-      (PushRefusalKind.remoteConflicted, PushRefKind.tag, '30 tags are conflicted on origin'),
-      (PushRefusalKind.deleted, PushRefKind.bookmark, 'Refusing to push 30 deleted bookmarks'),
-      (PushRefusalKind.deleted, PushRefKind.tag, 'Refusing to push 30 deleted tags'),
+    for (final (PushRef Function(String name) skipped, String clause) in <(PushRef Function(String), String)>[
+      for (final (PushRefusalKind reason, PushRefKind kind, String clause) in <(PushRefusalKind, PushRefKind, String)>[
+        (PushRefusalKind.newRemote, PushRefKind.bookmark, 'Refusing to create 30 new remote bookmarks on origin'),
+        (PushRefusalKind.newRemote, PushRefKind.tag, 'Refusing to create 30 new remote tags on origin'),
+        (PushRefusalKind.remoteUntracked, PushRefKind.bookmark, '30 non-tracking remote bookmarks exist on origin'),
+        (PushRefusalKind.remoteUntracked, PushRefKind.tag, '30 non-tracking remote tags exist on origin'),
+        (PushRefusalKind.localConflicted, PushRefKind.bookmark, '30 bookmarks are conflicted'),
+        (PushRefusalKind.localConflicted, PushRefKind.tag, '30 tags are conflicted'),
+        (PushRefusalKind.remoteConflicted, PushRefKind.bookmark, '30 bookmarks are conflicted on origin'),
+        (PushRefusalKind.remoteConflicted, PushRefKind.tag, '30 tags are conflicted on origin'),
+        (PushRefusalKind.deleted, PushRefKind.bookmark, 'Refusing to push 30 deleted bookmarks'),
+        (PushRefusalKind.deleted, PushRefKind.tag, 'Refusing to push 30 deleted tags'),
+      ])
+        ((name) => _skipped(name, reason, kind: kind), clause),
+      for (final (PushRefKind kind, String refs) in <(PushRefKind, String)>[
+        (PushRefKind.bookmark, 'bookmarks'),
+        (PushRefKind.tag, 'tags'),
+      ])
+        for (final (List<PushRejectReason> reasons, String commit) in <(List<PushRejectReason>, String)>[
+          (<PushRejectReason>[PushRejectReason.noDescription], 'has no description'),
+          (<PushRejectReason>[PushRejectReason.noAuthor], 'has no author and/or committer set'),
+          (<PushRejectReason>[PushRejectReason.conflicts], 'has conflicts'),
+          (<PushRejectReason>[PushRejectReason.private], 'is private'),
+          (
+            <PushRejectReason>[PushRejectReason.noDescription, PushRejectReason.conflicts],
+            'has no description and has conflicts',
+          ),
+          (
+            PushRejectReason.values,
+            'has no description and has no author and/or committer set and has conflicts and is private',
+          ),
+        ])
+          (
+            (name) => _notReady(name, reasons: reasons, kind: kind),
+            "Won't push 30 $refs with a commit that $commit",
+          ),
     ]) {
       _islandTest(
         '"$clause": the toast and VoiceOver say it once, the list keeps every warning behind "Show more"',
         list: true,
         (tester, rig) async {
           final GitPushResult result = _skippingPush(<String, List<PushRef>>{
-            'origin': <PushRef>[for (var i = 0; i < 30; i++) _skipped('b$i', reason, kind: kind)],
+            'origin': <PushRef>[for (var i = 0; i < 30; i++) skipped('b$i')],
           });
           await rig.push(result);
           final text = '$pushed · $clause';
@@ -1496,12 +1521,108 @@ void main() {
             <String, List<PushRef>>{
               'origin': <PushRef>[
                 for (final name in <String>['a', 'b', 'c']) _skipped(name, PushRefusalKind.newRemote),
-                _undescribed('wip'),
+                _notReady('wip'),
               ],
             },
             <String>[
               'Refusing to create 3 new remote bookmarks on origin',
               "Won't push bookmark wip: commit cccccccccccc has no description",
+            ],
+          ),
+          (
+            "two bookmarks without a description: jj's own texts",
+            <String, List<PushRef>>{
+              'origin': <PushRef>[_notReady('a'), _notReady('b')],
+            },
+            <String>[
+              "Won't push bookmark a: commit cccccccccccc has no description",
+              "Won't push bookmark b: commit cccccccccccc has no description",
+            ],
+          ),
+          (
+            'three without a description, three with conflicts, one with both: each group by itself',
+            <String, List<PushRef>>{
+              'origin': <PushRef>[
+                for (final name in <String>['a', 'b', 'c']) _notReady(name, commit: name),
+                for (final name in <String>['d', 'e', 'f'])
+                  _notReady(name, reasons: <PushRejectReason>[PushRejectReason.conflicts], commit: 'd'),
+                _notReady(
+                  'g',
+                  reasons: <PushRejectReason>[PushRejectReason.noDescription, PushRejectReason.conflicts],
+                  commit: 'e',
+                ),
+              ],
+            },
+            <String>[
+              "Won't push 3 bookmarks with a commit that has no description",
+              "Won't push 3 bookmarks with a commit that has conflicts",
+              "Won't push bookmark g: commit eeeeeeeeeeee has no description and has conflicts",
+            ],
+          ),
+          (
+            "two bookmarks and two tags without a description: jj's own texts",
+            <String, List<PushRef>>{
+              'origin': <PushRef>[
+                for (final name in <String>['a', 'b']) _notReady(name),
+                for (final name in <String>['v1', 'v2']) _notReady(name, kind: PushRefKind.tag),
+              ],
+            },
+            <String>[
+              "Won't push bookmark a: commit cccccccccccc has no description",
+              "Won't push bookmark b: commit cccccccccccc has no description",
+              "Won't push tag v1: commit cccccccccccc has no description",
+              "Won't push tag v2: commit cccccccccccc has no description",
+            ],
+          ),
+          (
+            'three without a description and three new on origin: a clause for each',
+            <String, List<PushRef>>{
+              'origin': <PushRef>[
+                for (final name in <String>['a', 'b', 'c']) _notReady(name),
+                for (final name in <String>['d', 'e', 'f']) _skipped(name, PushRefusalKind.newRemote),
+              ],
+            },
+            <String>[
+              "Won't push 3 bookmarks with a commit that has no description",
+              'Refusing to create 3 new remote bookmarks on origin',
+            ],
+          ),
+          // A remote that already has the first commit names the next one.
+          for (final (String commits, String other) in <(String, String)>[
+            ('the same commit', 'c'),
+            ('another commit', 'd'),
+          ])
+            (
+              'three bookmarks without a description on two remotes, $commits on each: three, not six',
+              <String, List<PushRef>>{
+                for (final (String remote, String commit) in <(String, String)>[('origin', 'c'), ('upstream', other)])
+                  remote: <PushRef>[
+                    for (final name in <String>['a', 'b', 'c']) _notReady(name, commit: commit),
+                  ],
+              },
+              <String>["Won't push 3 bookmarks with a commit that has no description"],
+            ),
+          (
+            'two bookmarks without a description on each of two remotes, one on both: three together',
+            <String, List<PushRef>>{
+              'origin': <PushRef>[_notReady('a'), _notReady('b')],
+              'upstream': <PushRef>[_notReady('b'), _notReady('c')],
+            },
+            <String>["Won't push 3 bookmarks with a commit that has no description"],
+          ),
+          (
+            "two bookmarks on two remotes, another commit without a description on each: jj's own texts",
+            <String, List<PushRef>>{
+              for (final (String remote, String commit) in <(String, String)>[('origin', 'c'), ('upstream', 'd')])
+                remote: <PushRef>[
+                  for (final name in <String>['a', 'b']) _notReady(name, commit: commit),
+                ],
+            },
+            <String>[
+              "Won't push bookmark a: commit cccccccccccc has no description",
+              "Won't push bookmark b: commit cccccccccccc has no description",
+              "Won't push bookmark a: commit dddddddddddd has no description",
+              "Won't push bookmark b: commit dddddddddddd has no description",
             ],
           ),
         ]) {
@@ -1673,17 +1794,27 @@ PushRef _skipped(
   );
 }
 
-/// The row of a bookmark that jj's bare push skips because its commit has no description.
-PushRef _undescribed(String name) => pushRef(
-  name,
-  path: PushPath.skip,
-  rejection: PushCommitRejection(
-    commitId: 'c' * 40,
-    reasons: const <String>['has no description'],
-    reasonKinds: const <PushRejectReason>[PushRejectReason.noDescription],
-    message: "Won't push bookmark $name: commit cccccccccccc has no description",
-  ),
-);
+/// The row of a [kind] that jj's bare push skips for [reasons] of its commit, whose id is the digit [commit] repeated,
+/// in jj's words (`Rejected::skipped`, crates/zanshin-jj/src/push.rs).
+PushRef _notReady(
+  String name, {
+  List<PushRejectReason> reasons = const <PushRejectReason>[PushRejectReason.noDescription],
+  PushRefKind kind = PushRefKind.bookmark,
+  String commit = 'c',
+}) {
+  final List<String> words = rejected(reasons).reasons;
+  return pushRef(
+    name,
+    kind: kind,
+    path: PushPath.skip,
+    rejection: PushCommitRejection(
+      commitId: commit * 40,
+      reasons: words,
+      reasonKinds: reasons,
+      message: "Won't push ${kind.name} $name: commit ${commit * 12} ${words.join(' and ')}",
+    ),
+  );
+}
 
 void _twoRemotes(FakeRemoteSync sync) => sync
   ..fetchRemoteNames = <String>['origin', 'upstream']

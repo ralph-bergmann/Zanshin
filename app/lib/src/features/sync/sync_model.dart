@@ -1501,25 +1501,32 @@ InlineSpan _pushedText(BuildContext context, GitPushResult result) {
   ]);
 }
 
-/// From this many refs of one kind skipped for one reason on one remote, the push toast says their number.
+/// From this many refs of one kind skipped for the same reasons, on one remote where they name it, the push toast says
+/// their number.
 const _summedUpFrom = 3;
+
+/// A group of skipped refs: their kind, why jj refused them (null: a commit of each is not ready), and the remote that
+/// the refusal names or the reasons why the commits are not ready.
+typedef _SkippedGroup = (PushRefKind kind, PushRefusalKind? refusal, String detail);
 
 /// [result]'s warnings as the push toast says them: the warnings about [_summedUpFrom] or more skipped refs of one
 /// group all become the same clause, which [toastWithWarnings] shows once; the others keep jj's text.
 List<ZanshinWarning> _summedUpWarnings(AppLocalizations strings, GitPushResult result) {
-  final groups = <(PushRefKind, PushRefusalKind, String), Set<String>>{};
+  // The names are counted, not the messages: for one ref jj can name another commit on another remote.
+  final groups = <_SkippedGroup, ({Set<String> names, Set<String> messages})>{};
   for (final PushRemote remote in result.remotes) {
     for (final PushRef ref in remote.refs) {
-      if (ref.refusal case PushRefusal(:final PushRefusalKind kind, :final String message)) {
-        groups.putIfAbsent((ref.kind, kind, _remoteIn(kind, remote.name)), () => <String>{}).add(message);
+      if (_skipOf(strings, ref, remote.name) case (final _SkippedGroup group, final String message)) {
+        groups.putIfAbsent(group, () => (names: <String>{}, messages: <String>{}))
+          ..names.add(ref.name)
+          ..messages.add(message);
       }
     }
   }
   final clauses = <String, String>{
-    for (final MapEntry(key: (PushRefKind kind, PushRefusalKind reason, String remote), value: Set<String> messages)
-        in groups.entries)
-      if (messages.length >= _summedUpFrom)
-        for (final String message in messages) message: _skippedText(strings, reason, messages.length, kind, remote),
+    for (final MapEntry(key: _SkippedGroup group, value: (:Set<String> names, :Set<String> messages)) in groups.entries)
+      if (names.length >= _summedUpFrom)
+        for (final String message in messages) message: _skippedText(strings, group, names.length),
   };
   return <ZanshinWarning>[
     for (final ZanshinWarning warning in result.warnings)
@@ -1527,23 +1534,45 @@ List<ZanshinWarning> _summedUpWarnings(AppLocalizations strings, GitPushResult r
   ];
 }
 
+/// The group of [ref] on [remote] and jj's message about it; null for a ref that was not skipped.
+(_SkippedGroup, String message)? _skipOf(AppLocalizations strings, PushRef ref, String remote) => switch (ref) {
+  PushRef(refusal: PushRefusal(:final PushRefusalKind kind, :final String message)) => (
+    (ref.kind, kind, _remoteIn(kind, remote)),
+    message,
+  ),
+  PushRef(rejection: PushCommitRejection(:final List<PushRejectReason> reasonKinds, :final String message)) => (
+    (ref.kind, null, _reasonsText(strings, reasonKinds)),
+    message,
+  ),
+  _ => null,
+};
+
 /// [remote] where [reason] names it, else empty: such a reason is the same on every remote, so its refs count once.
 String _remoteIn(PushRefusalKind reason, String remote) => switch (reason) {
   PushRefusalKind.localConflicted || PushRefusalKind.deleted => '',
   PushRefusalKind.newRemote || PushRefusalKind.remoteUntracked || PushRefusalKind.remoteConflicted => remote,
 };
 
-/// What the push toast says of [count] refs of [kind] skipped for [reason], on [remote] where the reason names one.
-String _skippedText(
-  AppLocalizations strings,
-  PushRefusalKind reason,
-  int count,
-  PushRefKind kind,
-  String remote,
-) => switch (reason) {
-  PushRefusalKind.newRemote => strings.toastPushSkippedNew(count, kind.name, remote),
-  PushRefusalKind.remoteUntracked => strings.toastPushSkippedUntracked(count, kind.name, remote),
-  PushRefusalKind.localConflicted => strings.toastPushSkippedConflicted(count, kind.name),
-  PushRefusalKind.remoteConflicted => strings.toastPushSkippedRemoteConflicted(count, kind.name, remote),
-  PushRefusalKind.deleted => strings.toastPushSkippedDeleted(count, kind.name),
-};
+/// Why a commit is not ready: its [reasons], at least one, joined as jj joins them.
+String _reasonsText(AppLocalizations strings, List<PushRejectReason> reasons) => <String>[
+  for (final PushRejectReason reason in reasons)
+    switch (reason) {
+      PushRejectReason.noDescription => strings.toastPushReasonNoDescription,
+      PushRejectReason.noAuthor => strings.toastPushReasonNoAuthor,
+      PushRejectReason.conflicts => strings.toastPushReasonConflicts,
+      PushRejectReason.private => strings.toastPushReasonPrivate,
+    },
+].reduce(strings.toastListAnd);
+
+/// What the push toast says of the [count] refs of [group].
+String _skippedText(AppLocalizations strings, _SkippedGroup group, int count) {
+  final (PushRefKind kind, PushRefusalKind? refusal, String detail) = group;
+  return switch (refusal) {
+    null => strings.toastPushSkippedNotReady(count, kind.name, detail),
+    PushRefusalKind.newRemote => strings.toastPushSkippedNew(count, kind.name, detail),
+    PushRefusalKind.remoteUntracked => strings.toastPushSkippedUntracked(count, kind.name, detail),
+    PushRefusalKind.localConflicted => strings.toastPushSkippedConflicted(count, kind.name),
+    PushRefusalKind.remoteConflicted => strings.toastPushSkippedRemoteConflicted(count, kind.name, detail),
+    PushRefusalKind.deleted => strings.toastPushSkippedDeleted(count, kind.name),
+  };
+}
