@@ -23,6 +23,9 @@ deferred:
     evidence: '`GraphViewModel._land` clears the selection when the new layout lacks its key. Found by reading the code, not reproduced in the app.'
     location: 'app/lib/src/features/graph/graph_view_model.dart, _land; app/lib/src/features/graph/graph_inspector.dart, _heldSquash'
     severity: medium
+    resolved: >-
+      2026-12-13 — fixed (plan-14-98-closing-run, commit d755d95a): the edited form follows its change by commit; the
+      text is kept while the graph shows no card of it, and shows again when its card is selected.
   - summary: >-
       Three consequences of the same cause (a card missing from the layout counts as a change that is gone):
       a snapshot of a divergent @ closes its edited Squash form, a drop's form closes when its source is not shown,
@@ -35,6 +38,9 @@ deferred:
       Found by three review lenses reading the code, not reproduced.
     location: app/lib/src/features/graph/graph_inspector.dart, _heldSquash
     severity: medium
+    resolved: >-
+      2026-12-13 — fixed (plan-14-98-closing-run, commit d755d95a): only jj's answer that a change is gone or immutable
+      closes the form, so a snapshot of a divergent @ and a hidden source keep it and the question waits.
   - summary: >-
       A Save in the Squash form between another program's operation and the app's reload still runs `jj squash -r`,
       so a change that was just moved is squashed into its new parent.
@@ -44,6 +50,9 @@ deferred:
       before its Save; the Squash form could do the same.
     location: app/lib/src/features/graph/graph_inspector.dart, saveSquash
     severity: low
+    resolved: >-
+      2026-12-13 — fixed (plan-14-98-closing-run, commit d755d95a): Save checks for an operation the graph does not
+      show, reloads first, and squashes into the destination the form was opened for.
 ---
 
 <intent-contract>
