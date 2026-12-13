@@ -32,6 +32,9 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/zs_scroll_area.dart:645 (_Bar)
     severity: medium
+    resolved: >-
+      2026-12-13 — fixed (plan-14-72-closing-run, commit d4165ed1): over a scroll bar's gutter the wheel and the
+      trackpad scroll as over the content beside it, in every ZsScrollArea.
 ---
 
 <intent-contract>
