@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
 warnings: [oversized]
@@ -159,6 +159,49 @@ deferred: []
   - `[false]` `[reject]` (intent-alignment) Files outside the named places — the catalogue's stand-in had to follow the new check; the cleanup changed in its doc only.
   - `[false]` `[reject]` (intent-alignment) The diff does not show that the tests were red — this plan records it under Witnesses.
 
+### 2026-12-13 — Follow-up review pass
+- verdicts: 39 findings (38 of the four lenses, 1 of the check of the Witnesses entries) — high 0, medium 0, low 29, false 10, maybe-false 0
+- findings:
+  - `[low]` `[reject]` (blind-hunter) A Save can run another form's squash when a drop's form replaces it during the check — carried: it takes a drop, its plan and its reload inside that check.
+  - `[low]` `[reject]` (blind-hunter) After the run the form closes by its change id, which another form may share — carried: it takes a second squash of that change, opened and typed in during one run.
+  - `[low]` `[patch]` (blind-hunter) Save's check counts the changes out of view instead of comparing them — confirmed with a test: a reload that shows the drop's source again and loses the form's card let the squash run. The check now compares which changes are out of view.
+  - `[low]` `[reject]` (blind-hunter) Save can stop without telling the user — carried: the text stays and counts; a message would be a new text in the UI.
+  - `[low]` `[reject]` (blind-hunter) Nothing shows that Save is checking — carried: a second press does nothing, as in the describe form.
+  - `[low]` `[reject]` (blind-hunter) While the working copy is stale, another selection closes the form the user does not see — Story 14.98 decided that (Esc and another selection close it), the doc of `squashShows` says so, and this run did not change it.
+  - `[low]` `[reject]` (blind-hunter) The destination of a `-r` squash has no commit — wrong only when the parent is divergent and the change was moved onto the parent's sibling commit; every other such case jj refuses, and the text stays. The fix is a third followed end.
+  - `[false]` `[reject]` (blind-hunter) The destination is missing from the checks of the ends — carried: jj refuses the Save with its reason and the text stays, which two tests want.
+  - `[low]` `[reject]` (blind-hunter) A drop from @ can take the new @, or the literal `@`, as its source — it takes another program that moves @ within the plan's read, with the old @ out of the search at the same moment. The fix needs a case of its own for a rewritten divergent @.
+  - `[false]` `[reject]` (blind-hunter) Opening another Squash form drops a kept one — the intent names it as one of the ways a text goes, and rules out several kept forms.
+  - `[low]` `[reject]` (blind-hunter) The question does not say which change a kept text belongs to — true; the intent rules out a new text in the UI, and kept describe texts out of view have the same.
+  - `[false]` `[reject]` (blind-hunter) Save can run another command than the one shown — row 3a asks for exactly that: the change goes into the destination the form was opened for.
+  - `[low]` `[reject]` (blind-hunter) `answered()` waits a fixed 300 ms — carried: the stand-in tests give jj's answers without a clock.
+  - `[low]` `[patch]` (blind-hunter) The design-system text is one long paragraph, and `Callout.prompt.md` does not say that Squash shows the hint on an untouched form — the second part is added there and in the readme's entry; the paragraph's form is as before.
+  - `[low]` `[patch]` (edge-case-hunter) The reload loses the form's card while a missing source comes back — as the blind hunter's third entry.
+  - `[low]` `[reject]` (edge-case-hunter) A drop from a divergent @ whose new card the search hides keeps `@` as its source — as the blind hunter's ninth entry.
+  - `[low]` `[reject]` (edge-case-hunter) A form that opens with its source out of view is checked by jj only with the next layout — carried: until then jj refuses a Save.
+  - `[low]` `[reject]` (edge-case-hunter) A layout that renames the squash while Save plans stops it without a hint — intended: the plan's answer is about another squash then. The text stays, and pressing Squash again runs it.
+  - `[low]` `[reject]` (edge-case-hunter) When the new operation breaks the search, no layout lands and no Save runs — that is row 3e: the graph shows the search's error and the text stays.
+  - `[low]` `[reject]` (edge-case-hunter) Another verb that starts during the check drops the Save without a message — it takes a second verb within the check; the text stays, and the describe form's Save has the same gap.
+  - `[low]` `[reject]` (edge-case-hunter) Text typed while the squash runs goes with the form — it was so before this run, and it takes typing after pressing Squash within one jj call.
+  - `[low]` `[reject]` (edge-case-hunter) The end of a Save takes the focus back into the inspector while the user types in another change's field — it was so before this run and is the same in the describe form.
+  - `[low]` `[reject]` (edge-case-hunter) An operation between the check and the run can still move the change — carried: two worker calls in a row, as in the describe form.
+  - `[low]` `[patch]` (verification-gap) No test moves a drop's form to another card of the change it goes into — test added on the real worker, seen red with the destination kept as it was opened. The code was right.
+  - `[low]` `[patch]` (verification-gap) The test "a squash jj refuses after its snapshot wrote an operation …" no longer runs that order, as Save's check takes the snapshot now — the test has a new name and asserts that the graph showed the snapshot's operation when jj refused.
+  - `[low]` `[patch]` (verification-gap) The count of changes out of view — as the blind hunter's third entry.
+  - `[false]` `[reject]` (intent-alignment) With the own commit abandoned and one other left, the form moves there — as the drafts do, which acceptance criterion 1 and the Design Notes ask for; row 2e is about several others.
+  - `[false]` `[reject]` (intent-alignment) Another selection while Save checks keeps the form — decided in the first pass: the user pressed Save, and closing would lose the text without a squash.
+  - `[false]` `[reject]` (intent-alignment) A form whose card is back but not selected outlives other selections — the user leaves a form only from its own card.
+  - `[false]` `[reject]` (intent-alignment) Collapsing the stack of the form's card closes the form — carried: the user's own act, as before.
+  - `[low]` `[reject]` (intent-alignment) The window between check and run — carried, as above.
+  - `[low]` `[reject]` (intent-alignment) Every refusal to name the newest operation counts as up to date — carried: the run behind it reports jj's refusal.
+  - `[false]` `[reject]` (intent-alignment) Save on an up-to-date graph asks jj twice before it runs — row 3f asks for no reload, and row 3b needs the current combined text.
+  - `[low]` `[reject]` (intent-alignment) A source already out of view and then abandoned is not caught by the check — jj refuses that squash, nothing is squashed, and the cleanup closes the form.
+  - `[low]` `[reject]` (intent-alignment) Rows 2d, 2e, 2a (hidden), 3b, 3c and 3e are shown against the stand-in only — carried: the real worker shows what jj does with the squash; the rest is the form's own decision.
+  - `[low]` `[reject]` (intent-alignment) No Squash-form test for a failed query, for the question open during 1b, 1c and 2a, and for an untouched form in 1b and 1c — a failed query never reaches the inspector, the question goes by the count alone, and the untouched form closes on the same line in all three cases.
+  - `[false]` `[reject]` (intent-alignment) Files and behaviour outside the three items — carried: each is needed.
+  - `[false]` `[reject]` (intent-alignment) The Witnesses list is not in the diff — carried: it is in this plan.
+  - `[low]` `[patch]` (witness check) "while Save checks, a second one starts nothing, and it takes what was typed meanwhile" had a recorded failure for its first half only — run red for the second half too and recorded under Witnesses.
+
 ## Design Notes
 
 - **Ends.** The form has one or two ends: its card's change and, for a drop, the source. Each needs what a draft has: card key, change id, last seen commit with its operation (`InspectorDraftCommit`). Let `_cardOf` take the key and the commit, so drafts and ends share it.
@@ -188,6 +231,17 @@ deferred: []
 **Checks after the review's patches** (the committed tree, 2026-12-13):
 - `cargo make test-app test/features/graph` — green, 1896 tests; `test/features/home` — green, 156 tests; `test/features/window test/app test/architecture test/l10n test/widgetbook` — green, 978 tests.
 - `cargo make --allow-private test-dart-analyze` — 0 findings. `dart format --output=none --set-exit-if-changed lib test widgetbook` — 438 files, 0 changed.
+
+**Checks after the follow-up review's patches** (final tree, 2026-12-13):
+- `cargo make test-app test/features/graph` — green, 1897 tests; `test/features/home` — green, 157 tests; `test/features/window test/app test/architecture test/l10n test/widgetbook` — green, 978 tests.
+- `cargo make --allow-private test-dart-analyze` — 0 findings. `dart format --output=none --set-exit-if-changed lib test widgetbook` — 438 files, 0 changed.
+- Not run: the full gate and coverage (gate rule), and a look at the running app.
+
+**Witnesses of the follow-up review** (each seen failing without its change):
+- "a drop's form Save runs nothing when the reload shows its source again but no card of its change" (`graph_inspector_test.dart`), before the fix — `Expected: empty  Actual: [Instance of 'GraphSquash']`.
+- "a drop's edited Squash form follows the commit of a divergent change it goes into when another program rewrites it; …" (`unsaved_drafts_leave_test.dart`, real worker), with the drop's destination kept as it was opened — "jj combines to another text now": `Expected: true  Actual: <false>`.
+- "a squash jj refuses after its Save's check took in a saved file leaves the Squash form open with its text" (the same file, renamed), without Save's reload — "the graph showed the snapshot before the squash ran": the operation was still the old one.
+- The Witnesses entries below were read against their tests. Run red again: both "Save of … Squash form squashes into its destination …" (3a), without Save's reload: the untouched one with `Actual: ('first', '')`, the edited one at "the squash ran" with `Expected: true  Actual: <false>`, as Save stops at the new parent's combined text since the first review; "while Save checks, a second one starts nothing, and it takes what was typed meanwhile", with the text read before the check, `Expected: 'mine, longer\n\nB\n'  Actual: 'mine\n\nB\n'`; "a drop's form Save while its source … names the source by its change, and by its commit …", without the new question to jj after its answer, `Expected: 'cnewer'  Actual: 'wwwwwwwwwwww'`. No entry names a test that cannot fail on its change.
 
 **Witnesses of the review's patches** (`graph_inspector_test.dart`, group "its text counts as an unsaved description"; the patch taken back for one run):
 - "another change selected while Save checks does not stop the squash", "another change selected while a Save checks that then stops: …" — `Expected: (1, true)  Actual: (0, false)`.
@@ -263,9 +317,28 @@ Status: built
 - The question is shown for one case, some branches against the stand-in only: the count and the real worker cover the rest.
 - Behaviour and files beyond the items' text, and red runs not visible in the diff: false, each is needed or recorded here.
 
-**Follow-up review recommended:** yes. Two medium entries were patched, and no second reader has seen the patches. The risk to look at: `_savingSquash` now also decides whether a form the user left stays, for as long as the squash runs, and Save asks jj for the combined text before every run.
+**Follow-up review (2026-12-13):** 38 findings of the four lenses and one of the check of the Witnesses entries. Patched entries: high 0, medium 0, low 5; nothing deferred.
+- `graph_inspector.dart`: Save's check compares which changes went out of view, not how many, so no squash runs when the reload shows a drop's source again and loses the form's card.
+- `unsaved_drafts_leave_test.dart`: a new test for a drop whose destination commit is rewritten; the test of a refused squash after a snapshot names and asserts the order that runs now.
+- `Callout.prompt.md`, `readme.md` (design system, not published): Squash can show the hint under an untouched text too.
+- This plan: the missing failure of one Witnesses entry is recorded.
 
-**Verification:** see "Checks after the review's patches". The full gate and coverage did not run (gate rule of this run).
+Rejected, beside the findings the first pass had rejected already (reasons in full in the triage log):
+- Another selection closes the form while the working copy is stale: decided in Story 14.98.
+- The `-r` destination has no commit: wrong only for a move onto the sibling commit of a divergent parent.
+- A drop from @ can take the new @ as its source: needs @ to move and the old one to leave the search within one read.
+- Another Squash form replaces a kept one, and Save can run another command than the one shown: false, the intent asks for both.
+- The question does not name the change: the intent rules out a new text.
+- A Save stops without a message when the squash is renamed meanwhile, when the search breaks, or when another verb starts: the text stays.
+- Text typed while the squash runs, and the focus after it: as before this run and as in the describe form.
+- The form moves to the only commit left, stays while its Save checks, and outlives selections made elsewhere: false, as intended.
+- Two questions to jj before each Save: false, row 3b needs them.
+- A source abandoned while out of view: jj refuses the squash, the cleanup closes the form.
+- More cases of 1d, 2b and 2c for the Squash form: they run through the lines the tests cover.
+
+**Follow-up review recommended:** no. This pass patched nothing of high severity.
+
+**Verification:** see "Checks after the follow-up review's patches". The full gate and coverage did not run (gate rule of this run).
 
 **Residual risks:**
 - Not checked in the running app.
