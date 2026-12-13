@@ -14,3 +14,6 @@ export function ChangeId({ id = "", length = 5, prefix = 2, offset, link = false
     </span>
   );
 }
+
+// the same characters as plain text, where no weight can show: spoken labels, tooltips
+ChangeId.text = ({ id = "", length = 5, prefix = 2, offset }) => id.slice(0, Math.max(prefix, length)) + (offset == null ? "" : "/" + offset);

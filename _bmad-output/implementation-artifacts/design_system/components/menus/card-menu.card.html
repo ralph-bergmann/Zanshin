@@ -54,8 +54,8 @@
           ]}/>
         </div>
         <div className="c">
-          <div className="cap"><b>@ itself</b> · Edit and Revert are off (.4); a disabled row's reason is its tooltip — here “The revert lands below @ — @ itself can’t be reverted”. Off too: changes not below @ and empty ones.</div>
-          <Menu still id="ovknlmro" subject="(no description set)" workingCopy items={[
+          <div className="cap"><b>@ itself</b> · Edit and Revert are off (.4); a disabled row's reason is its tooltip — here “The revert lands below @ — @ itself can’t be reverted”. Off too: changes not below @ and empty ones. This @ is divergent, so its id shows jj’s <b>/1</b>.</div>
+          <Menu still id="ovknlmro" prefix={2} offset={1} subject="(no description set)" workingCopy items={[
             ...NEW, "sep",
             { id: "edit", label: "Edit", icon: "working-copy-at", cmd: "jj edit", disabled: true },
             { id: "describe", label: "Describe…", icon: "describe", cmd: "jj describe" },

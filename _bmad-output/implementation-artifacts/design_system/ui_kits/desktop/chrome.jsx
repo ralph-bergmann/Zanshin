@@ -2,7 +2,7 @@
 // [search field] · gap legend · count · View options (search.jsx) — the project menu, the rail with its hover callouts and pinned panels, the bell bottom left.
 (() => {
 const { Island, IslandSeparator, IconButton, Button, GraphSearch, Popover, PopoverHeader, PopoverSeparator, OptionRow, OptionLink, Segmented, Switch, Slider,
-  Callout, CalloutText, NamiMark, Icon, TrafficLights, ProjectMenu, GraphEdge, Notifications } = window.ZanshinDesignSystem_a33847;
+  Callout, CalloutText, NamiMark, Icon, TrafficLights, ProjectMenu, GraphEdge, Notifications, ChangeId } = window.ZanshinDesignSystem_a33847;
 
 const ZK_RAIL = [
   { id: "bookmarks", label: "Bookmarks", icon: "branch" },
@@ -127,7 +127,7 @@ function ZKBookmarkList({ items, visible, onPick, limit, glyph = "bookmark-fille
       {rows.map(({ name, b, c }) => (
         <button key={name} type="button" className={"zk-bl-row" + (visible.has(c.id) ? "" : " is-hidden")} onClick={() => onPick(c.id)} title={name + (ZK_BM_STATE[b.state] ? " — " + ZK_BM_STATE[b.state] : "")}>
           <Icon name={glyph} size="sm"/>
-          <span className="zk-bl-text"><span className="zk-bl-name">{name}</span><span className="zk-bl-sub"><b>{c.id.slice(0, 2)}</b>{c.id.slice(2, 8)} · {c.subject || "(no description set)"}</span></span>
+          <span className="zk-bl-text"><span className="zk-bl-name">{name}</span><span className="zk-bl-sub"><ChangeId {...window.zkCid(c)} length={8}/> · {c.subject || "(no description set)"}</span></span>
           <span className={"zs-bm-state s-" + b.state}>{zkRefShort(b)}</span>
         </button>
       ))}
@@ -180,7 +180,7 @@ function ZKRefTree({ kind, items, visible, onPick }) {
   // jj reads name@origin as a remote tag on origin first; the kit has no remote tags, so only local rows warn
   const twin = (r) => {
     if (r.remote || !r.tag) return null;
-    const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + r.tag.id + ".";
+    const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + ChangeId.text({ ...r.tag, length: 8 }) + ".";
     return <span className="zk-rt-warn" role="img" title={w} aria-label={w}><Icon name="tag" size="sm"/></span>;
   };
   return (
@@ -198,7 +198,7 @@ function ZKRefTree({ kind, items, visible, onPick }) {
             style={{ paddingLeft: 8 + r.depth * 14 + 20 }} onClick={() => onPick(r.c.id)}>
             <span className="zk-bl-text">
               <span className="zk-bl-name">{zkHl(r.leaf, q)}{r.remote && <span className="zk-rt-remote">@{r.remote}</span>}</span>
-              <span className="zk-bl-sub"><b>{r.c.id.slice(0, 2)}</b>{r.c.id.slice(2, 8)} · {r.c.subject || "(no description set)"}</span>
+              <span className="zk-bl-sub"><ChangeId {...window.zkCid(r.c)} length={8}/> · {r.c.subject || "(no description set)"}</span>
             </span>
             <span className={"zs-bm-state s-" + r.b.state}>{zkRefShort(r.b)}</span>
             {twin(r)}

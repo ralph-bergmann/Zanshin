@@ -1,6 +1,6 @@
 // Graph: stack folding, the plane (cards, the router's lines, gaps, end stubs, the day axis, peek) and the minimap. Layout: layout.js.
 (() => {
-const { ChangeCard, StackCard, GraphEdge, GraphEnd, PeekCard, DayAxis } = window.ZanshinDesignSystem_a33847;
+const { ChangeCard, ChangeId, StackCard, GraphEdge, GraphEnd, PeekCard, DayAxis } = window.ZanshinDesignSystem_a33847;
 const G = window.ZK_G;
 
 const allParents = (n) => [...n.parents, ...n.gapParents];
@@ -55,7 +55,7 @@ function ZKPeek({ n, isWC, style }) {
   const hint = (isWC ? "Working copy (@) · Click for details" : n.immutable ? "Click: details" : "Click: details · Double-click: jj edit") + " · Drag: onto another change · Right-click: actions";
   return (
     <div className="zk-peek" style={style}>
-      <PeekCard id={n.id} commit={n.commit} subject={n.subject || "(no description set)"} description={n.description} author={n.author} date={n.date}
+      <PeekCard {...window.zkCid(n)} commit={n.commit} subject={n.subject || "(no description set)"} description={n.description} author={n.author} date={n.date}
         files={zkFileCounts(n.files || [])} added={st.a} removed={st.r} hint={hint} immutable={!!n.immutable} immutableWhy={n.immWhy}/>
     </div>
   );
@@ -67,7 +67,7 @@ function ZKStackPop({ n, style }) {
       <div className="zk-stackpop-rows">
         {n.members.slice().reverse().map((m) => (
           <div key={m.id} className="zk-stackpop-row">
-            <span className="zs-cid"><b>{m.id.slice(0, 2)}</b>{m.id.slice(2, 6)}</span>
+            <ChangeId {...window.zkCid(m)} length={8}/>
             <span className="zk-stackpop-subj">{m.subject}</span>
             <span className="zk-stackpop-date">{m.date}</span>
           </div>
@@ -107,11 +107,15 @@ function ZKPlane({ nodes, L, W, H, axisLeft = 0, detailed, wcId, selId, hoverId,
       {nodes.map((n) => {
         const p = L.pos.get(n.id), style = { left: p.x, top: p.y };
         const hov = { onMouseEnter: () => onHover(n.id), onMouseLeave: () => onHover(null) };
-        if (n.stack) return <StackCard key={n.id} className="zk-node" style={style} width={W} detailed={detailed} count={n.count} subject={n.subject} from={n.members[0].id} to={n.members[n.members.length - 1].id} immutable={n.immutable}
-          author={n.author} date={n.date} onClick={() => onToggleStack(n.members[0].id)} {...hov}/>;
+        if (n.stack) {
+          const from = n.members[0], to = n.members[n.members.length - 1];
+          return <StackCard key={n.id} className="zk-node" style={style} width={W} detailed={detailed} count={n.count} subject={n.subject} immutable={n.immutable}
+            from={from.id} fromPrefix={from.prefix} fromOffset={from.offset} to={to.id} toPrefix={to.prefix} toOffset={to.offset}
+            author={n.author} date={n.date} onClick={() => onToggleStack(from.id)} {...hov}/>;
+        }
         const isDnd = dnd && (dnd.src === n.id ? "src" : dnd.from === n.id ? "from" : null);
         return <ChangeCard key={n.id} className={"zk-node" + (n.id === bornId ? " zk-born" : "")} style={style} width={W} detailed={detailed}
-          id={n.id} subject={n.subject} author={n.author} date={n.date} bookmarks={n.bookmarks.map((b) => b.name)} workingCopy={n.id === wcId} selected={n.id === selId}
+          {...window.zkCid(n)} subject={n.subject} author={n.author} date={n.date} bookmarks={n.bookmarks.map((b) => b.name)} workingCopy={n.id === wcId} selected={n.id === selId}
           immutable={n.immutable} empty={!n.files.length && !n.merge} conflict={n.conflict} merge={n.merge}
           drop={dnd && dnd.target === n.id} dragging={isDnd || undefined} flash={flashIds.includes(n.id)} menuOpen={menuId === n.id}
           onBookmark={() => onSelect(n.id, true)}

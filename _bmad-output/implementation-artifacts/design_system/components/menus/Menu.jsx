@@ -25,7 +25,7 @@ const zsInTri = (p, a, b, c) => { const s = (u, v, w) => (u.x - w.x) * (v.y - w.
 // (inside the triangle from where it was to the submenu's near corners) other rows don't take the highlight; the submenu closes
 // --delay-submenu-out after the pointer leaves row and triangle. It opens to the right, flips left when the window has no room
 // (8px margin) and shifts up to stay 8px inside the bottom edge.
-export function Menu({ id, subject, workingCopy = false, items = [], onSelect, onClose, autoFocus = false, blink = true, highlight, closing = false, still = false, className = "", style, ...rest }) {
+export function Menu({ id, prefix, offset, subject, workingCopy = false, items = [], onSelect, onClose, autoFocus = false, blink = true, highlight, closing = false, still = false, className = "", style, ...rest }) {
   const ref = React.useRef(null);
   const uid = React.useId();
   // note rows (why something is missing) aren't commands: the keyboard skips them, the menu points at them for VoiceOver
@@ -99,7 +99,7 @@ export function Menu({ id, subject, workingCopy = false, items = [], onSelect, o
       {(id || subject) && (
         <div className="zs-menu-head">
           {workingCopy && <AtBadge size="sm" />}
-          {id && <ChangeId id={id} length={8} />}
+          {id && <ChangeId id={id} length={8} prefix={prefix} offset={offset} />}
           {subject && <span className="zs-menu-subj">{subject}</span>}
         </div>
       )}

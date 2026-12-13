@@ -13,3 +13,7 @@ export interface ChangeIdProps {
   link?: boolean;
 }
 export declare function ChangeId(props: ChangeIdProps): JSX.Element;
+export declare namespace ChangeId {
+  /** the id as shown, as plain text ("xsytz/1"): for a spoken label or a tooltip, which carry no weight */
+  function text(props: Omit<ChangeIdProps, "link">): string;
+}

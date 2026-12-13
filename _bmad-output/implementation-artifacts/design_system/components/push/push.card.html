@@ -22,7 +22,8 @@
     tag: { name: "v1.5.0", type: "tag", tracked: true, from: null, to: "plkmnvxo", kind: "new", inDefault: true },
     tagRc: { name: "v1.6.0-rc1", type: "tag", from: null, to: "mrplxqwv", kind: "new" },
     review: { name: "review/ZAN-412-v2", from: null, to: "plkmnvxo", kind: "new" },
-    exp: { name: "exp/riverpod", tracked: true, from: "uwqmpnrk", to: "tnrkslqw", kind: "sideways" },
+    // a divergent change: the bookmark moves from one of its commits to the other, told apart by /n
+    exp: { name: "exp/riverpod", tracked: true, from: { id: "tnrkslqw", prefix: 2, offset: 1 }, to: { id: "tnrkslqw", prefix: 2, offset: 0 }, kind: "sideways" },
     spike: { name: "old/spike-cache", tracked: true, from: "qrvtmkxl", to: null, kind: "delete" },
     wip: { name: "wip/offline", from: null, to: "mxnztwqp", kind: "new", refused: "empty-description" },
     back: { name: "release/1.5", tracked: true, from: "vkxnrslp", to: "pnwqxrtk", kind: "backward" },
@@ -66,7 +67,7 @@
       <div className="grid">
         <div className="cell"><span className="cap"><b>Ready</b> · the preselection is what jj git push alone sends — tracked bookmarks and tracked tags; the new review/… is not ticked, and has no refusal · @ has no description: refused until allowed</span>
           {P({ bookmarks: [B.swipe, B.docs, B.tag, B.review], change: c1, onChange: setC1, allow: a1, onAllow: setA1 })}</div>
-        <div className="cell"><span className="cap"><b>Hand-picked</b> · a change under its own name · a tag by hand (--tag) · warnings · a refusal with Allow</span>
+        <div className="cell"><span className="cap"><b>Hand-picked</b> · a change under its own name · a tag by hand (--tag) · warnings, one between two commits of a divergent change (/n) · a refusal with Allow</span>
           {P({ bookmarks: [B.swipe, B.exp, B.spike, B.wip, B.tagRc, B.review], selected: s2, onSelect: setS2, change: c2, onChange: setC2, allow: a2, onAllow: setA2 })}</div>
         <div className="cell"><span className="cap"><b>Bulk</b> · Tracked → --tracked (tags included) · a remote other than the default · point at a chip: what it picks, then the command</span>
           {P({ bookmarks: [B.swipe, B.docs, B.back, B.tag, B.review], selected: ["feature/ZAN-412_swipe", "docs/api-reference", "release/1.5", "tag:v1.5.0"], bulk: "tracked", remote: ["upstream"] })}</div>

@@ -31,9 +31,13 @@ export interface MenuItem {
   title?: string;
 }
 /** Command menu. Solid accent highlight with ink text; danger rows a red tint. Blink on activation, then onSelect. States: rest · highlighted row (solid accent) · danger highlight (red tint) · disabled row (its reason on the wrapper) · note row · check · submenu open (flips at the edge) · blink · closing. */
-export interface MenuProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect"> {
+export interface MenuProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect" | "prefix"> {
   /** change id shown in the head */
   id?: string;
+  /** length of the id's unique prefix, as ChangeId: default 2; 0 when it is unknown */
+  prefix?: number;
+  /** the id's `/n` when the change is divergent or hidden, as ChangeId */
+  offset?: number;
   subject?: string;
   workingCopy?: boolean;
   items: Array<MenuItem | "sep">;

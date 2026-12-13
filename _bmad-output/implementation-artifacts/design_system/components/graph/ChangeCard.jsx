@@ -28,7 +28,7 @@ export function ChangeCard({
   );
   const cls = ["zs-card", !detailed && "is-compact", workingCopy && "is-wc", selected && "is-sel", hover && "is-hover", immutable && "is-immutable", root && "is-root",
     dim && "is-dim", drop && "is-drop", dragging && "is-drag-" + dragging, flash && "is-flash", menuOpen && "is-menu", className].filter(Boolean).join(" ");
-  const cid = <ChangeId id={id} length={detailed && !workingCopy ? 8 : 5} prefix={prefix} offset={offset} />;
+  const cidProps = { id, length: detailed && !workingCopy ? 8 : 5, prefix, offset }, cid = <ChangeId {...cidProps} />;
   const stop = (e) => e.stopPropagation();
   const others = (workspaces || []).filter((w) => w !== ownWorkspace).sort();
   const named = workspaces && workspaces.length > 0;
@@ -41,7 +41,7 @@ export function ChangeCard({
     </>
   );
   return (
-    <div role="button" tabIndex={0} aria-label={(workingCopy ? "Working copy" + (named ? " of " + ownWorkspace : "") + ", " : "") + (others.length ? "working copy of " + others.join(", ") + ", " : "") + (immutable && !root ? "Immutable, " : "") + (subject || "no description")} className={cls} style={{ width, ...style }} data-change={id} {...rest}>
+    <div role="button" tabIndex={0} aria-label={(workingCopy ? "Working copy" + (named ? " of " + ownWorkspace : "") + ", " : "") + (others.length ? "working copy of " + others.join(", ") + ", " : "") + (immutable && !root ? "Immutable, " : "") + (subject || "no description") + ", " + ChangeId.text(cidProps)} className={cls} style={{ width, ...style }} data-change={id} {...rest}>
       {detailed ? (
         <>
           <div className="zs-card-line">{subj}</div>

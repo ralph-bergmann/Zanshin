@@ -82,7 +82,8 @@ html,body{height:100%;margin:0;overflow:hidden}
 .zk-bl-text{display:flex;flex-direction:column;min-width:0}
 .zk-bl-name{font:12px var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .zk-bl-sub{font-size:var(--fs-sm);color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.zk-bl-sub b{font-family:var(--font-mono);color:var(--text-muted)}
+.zk-bl-sub .zs-cid{font-size:inherit;color:inherit}
+.zk-bl-sub .zs-cid b{color:var(--text-muted)}
 /* the Bookmarks and Tags views (Story 10.44): a filter on top, a tree — folders 28 high, leaves at least 40, no leading glyph;
    on hover or focus the row's buttons take the state's place, the row's height never changes */
 .zk-rt-filter{margin:2px 10px 6px}
@@ -116,7 +117,7 @@ html,body{height:100%;margin:0;overflow:hidden}
 .zk-ins-ids{display:inline-flex;gap:8px;white-space:nowrap}
 .zk-copyid{position:relative;cursor:pointer;font:12px var(--font-mono);color:var(--text-faint);letter-spacing:.01em}
 .zk-copyid:focus-visible{outline:none;border-radius:3px;box-shadow:0 0 0 2px var(--accent-ring)}
-.zk-copyid b{color:var(--text);font-weight:600}
+.zk-copyid .zs-cid{font:inherit;color:inherit}
 .zk-copyid sub{font-size:var(--fs-2xs);color:var(--text-faint);vertical-align:-3px;margin-left:1px}
 .zk-copyid-tip,.zk-copyid-pop{position:absolute;left:0;top:calc(100% + 8px);z-index:5;padding:5px 8px 6px;border-radius:var(--radius-chip);white-space:nowrap}
 .zk-copyid-tip{background:var(--tooltip-bg);border:1px solid var(--tooltip-border);box-shadow:var(--shadow-tooltip);font:500 var(--fs-id) var(--font-sans);color:var(--text);pointer-events:none}

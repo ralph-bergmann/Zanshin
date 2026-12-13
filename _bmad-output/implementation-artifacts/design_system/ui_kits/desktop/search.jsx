@@ -75,7 +75,7 @@ function suggest(ix, scope, raw, me) {
   if (want("change") || scope === "description") {
     ix.commits.forEach((c) => {
       let r = null, score = 0, how;
-      if (c.id.startsWith(q)) { score = 100; how = "id"; }
+      if (ChangeId.text({ ...c, length: 8 }).startsWith(q)) { score = 100; how = "id"; }
       else if (q.length >= 3 && (c.commit || "").startsWith(q)) { score = 96; how = "hash"; }
       else if ((r = at(c.subject, q))) { score = wordAt(c.subject, r[0]) ? 58 : 46; how = "subject"; }
       else if (at(c.description, q)) { score = 36; how = "body"; }
@@ -231,7 +231,7 @@ function ZKSearch({ D, revset, setRevset, home, configs, changes, visible, size,
   // as the ref tree's bookmark row: jj new <name> starts on the tag's commit
   const tagTwin = (r) => {
     if (!r.tag) return null;
-    const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + r.tag.id + ".";
+    const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + ChangeId.text({ ...r.tag, length: 8 }) + ".";
     return <span className="zk-rt-warn" role="img" title={w} aria-label={w}><Icon name="tag" size="sm"/></span>;
   };
   const row = (r, i) => {
@@ -239,11 +239,11 @@ function ZKSearch({ D, revset, setRevset, home, configs, changes, visible, size,
     if (r.kind === "change") {
       const c = r.c;
       return <SearchRow {...p} icon="change" dim={!c.subject}
-        before={<>{c.id === D.wc && <AtBadge/>}<ChangeId id={c.id} length={8}/>{r.how === "hash" && <span className="zs-cid zs-gs-hash"><b>{c.commit.slice(0, r.q.length)}</b>{c.commit.slice(r.q.length, 8)}</span>}</>}
+        before={<>{c.id === D.wc && <AtBadge/>}<ChangeId {...window.zkCid(c)} length={8}/>{r.how === "hash" && <span className="zs-cid zs-gs-hash"><b>{c.commit.slice(0, r.q.length)}</b>{c.commit.slice(r.q.length, 8)}</span>}</>}
         label={r.how === "subject" ? <SearchMatch text={c.subject} match={r.r}/> : c.subject || "(no description set)"}
         meta={<>{notInView(c)}<span>{(c.author || "").split(" ")[0]}{c.date ? " · " + c.date : ""}</span></>}/>;
     }
-    if (r.kind === "bookmark") return <SearchRow {...p} icon="bookmark" label={<SearchMatch text={r.name} match={r.r}/>} meta={<>{notInView(r.c)}{tagTwin(r)}<ChangeId id={r.c.id} length={8}/></>}/>;
+    if (r.kind === "bookmark") return <SearchRow {...p} icon="bookmark" label={<SearchMatch text={r.name} match={r.r}/>} meta={<>{notInView(r.c)}{tagTwin(r)}<ChangeId {...window.zkCid(r.c)} length={8}/></>}/>;
     if (r.kind === "author") return <SearchRow {...p} icon={<SearchAvatar name={r.name}/>} label={<SearchMatch text={r.name} match={r.r}/>} after={r.me && <SearchTag>you · mine()</SearchTag>} meta={nLabel(r.n)}/>;
     if (r.kind === "contains") return <SearchRow {...p} icon="user" label="Authors containing" quote={r.v} meta={nLabel(r.n)}/>;
     if (r.kind === "dir" || r.kind === "path") return <SearchRow {...p} icon={r.kind === "dir" ? "folder" : "file"} mono label={<SearchMatch text={r.p} match={r.r} split={r.split}/>} meta={nLabel(r.n)}/>;

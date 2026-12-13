@@ -33,7 +33,8 @@
 
     C({ id: "uwqmpnrk", commit: "5e6f7081", parents: ["xyzrmwpo"], subject: "exp: migrate providers to riverpod 3 codegen", date: "1h", t: 60, lane: 1, stat: [["M", "pubspec.yaml", 3, 2], ["M", "lib/state/providers.dart", 40, 62], ["M", "lib/state/auth_state.dart", 22, 30], ["A", "build.yaml", 8, 0]] }),
     C({ id: "kzrmqvnt", commit: "6f708192", parents: ["uwqmpnrk"], subject: "exp: generate providers for settings + auth", date: "50m", t: 50, lane: 1, stat: [["A", "lib/state/settings_provider.g.dart", 30, 0], ["M", "lib/state/auth_state.dart", 9, 14]] }),
-    C({ id: "tnrkslqw", commit: "708192a3", parents: ["kzrmqvnt"], subject: "exp: drop legacy ChangeNotifier wrappers", date: "40m", t: 40, lane: 1, bookmarks: [{ name: "exp/riverpod-3", state: "local" }], stat: [["D", "lib/state/settings_notifier.dart", 0, 64], ["M", "lib/settings/settings_page.dart", 12, 18]] }),
+    // divergent, so it has jj's /n; its other commit is one the kit leaves out, as it finds a change by its id
+    C({ id: "tnrkslqw", offset: 1, commit: "708192a3", parents: ["kzrmqvnt"], subject: "exp: drop legacy ChangeNotifier wrappers", date: "40m", t: 40, lane: 1, bookmarks: [{ name: "exp/riverpod-3", state: "local" }], stat: [["D", "lib/state/settings_notifier.dart", 0, 64], ["M", "lib/settings/settings_page.dart", 12, 18]] }),
 
     C({ id: "lpmxnvqr", commit: "8192a3b4", parents: ["vruxwmqv"], subject: "fix(ios): keyboard avoidance on iPad split view", author: "Lena König", date: "5h", t: 300, lane: 2, bookmarks: [{ name: "v1", state: "local" }], stat: [["M", "lib/widgets/keyboard_inset.dart", 26, 9], ["M", "ios/Runner/Info.plist", 2, 0]] }),
     C({ id: "vtxnbqrs", commit: "92a3b4c5", parents: ["lpmxnvqr"], subject: "fix(ios): account for safe area when keyboard opens", date: "1h", t: 60, lane: 2, bookmarks: [{ name: "fix/ZAN-398_ios-keyboard-safe-area", state: "synced" }], stat: [["M", "lib/widgets/keyboard_inset.dart", 16, 5], ["M", "test/widgets/keyboard_inset_test.dart", 6, 1]] }),
@@ -143,5 +144,14 @@
     delete c.stat;
   });
 
-  window.ZK_DATA = { me: "Ralph Stein", email: "ralph@example.com", now: "2026-09-25T14:00", changes, wc: "ovknlmro", HOME_TREE, activeProjectId: "p_myapp", REVSETS, CONFIGS, OPS, opCount: 142 };
+  // each change with the length of its shortest unique prefix, as jj bolds it; an operation that adds or drops a change runs it again
+  window.zkPrefixes = (cs) => cs.map((c) => {
+    let prefix = 1;
+    while (cs.some((x) => x.id !== c.id && x.id.startsWith(c.id.slice(0, prefix)))) prefix++;
+    return { ...c, prefix };
+  });
+  // what ChangeId needs of a change
+  window.zkCid = ({ id, prefix, offset }) => ({ id, prefix, offset });
+
+  window.ZK_DATA = { me: "Ralph Stein", email: "ralph@example.com", now: "2026-09-25T14:00", changes: window.zkPrefixes(changes), wc: "ovknlmro", HOME_TREE, activeProjectId: "p_myapp", REVSETS, CONFIGS, OPS, opCount: 142 };
 })();

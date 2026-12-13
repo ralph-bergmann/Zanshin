@@ -10,13 +10,16 @@ export type PushRemoteRefusal = "conflicted";
  * behind (the remote is ahead) or diverged → the row can't be ticked; a note and Bring it in (· Rename mine… for a bookmark) */
 export type PushUntracked = "equal" | "ahead" | "behind" | "diverged";
 
+/** A change as the window names it: its id, or the id with its unique prefix's length and, for a divergent or hidden change, its `/n` (as ChangeId). */
+export type PushChange = string | { id: string; prefix?: number; offset?: number };
+
 /** What a ref does on one remote — the --dry-run result there. */
 export interface PushTarget {
   /** tracked on this remote; a ref tracked nowhere is tracked by the push */
   tracked?: boolean;
   /** change the remote has now (null: not there) → the change it will have (null: deleted) */
-  from?: string | null;
-  to?: string | null;
+  from?: PushChange | null;
+  to?: PushChange | null;
   /** new · forward · backward / sideways (rewrite history) · delete · none (up to date) */
   kind: "new" | "forward" | "backward" | "sideways" | "delete" | "none";
   /** part of what `jj git push` alone sends to this remote: a tracked bookmark in remote_bookmarks(remote=<remote>)..@, a tracked tag */
@@ -38,7 +41,7 @@ export interface PushBookmark extends Omit<PushTarget, "refused"> {
    * "conflicted" here = the local bookmark is conflicted (hint jj git fetch) */
   refused?: PushCommitRefusal | "conflicted" | (PushCommitRefusal | "conflicted")[];
   /** the offending change (defaults to `to`) */
-  refusedAt?: string;
+  refusedAt?: PushChange;
 }
 
 /** One ref on one remote after a push that failed in part — jj checks the lease ref by ref, pushes the rest and records the operation. */
@@ -70,8 +73,9 @@ export interface PushDialogProps {
   bulk?: "tracked" | "all" | "deleted" | null;
   onBulk?: (bulk: "tracked" | "all" | "deleted" | null) => void;
   /** push a change as a new bookmark: generated = templates.git_push_bookmark (push-<short id>); an edited name → --named <name>=@.
-   * refused: jj checks its commit like any other (an @ without a description is the normal case) — checkbox disabled until allowed */
-  change?: { id: string; generated: string; name?: string; on?: boolean; refused?: PushCommitRefusal | PushCommitRefusal[]; refusedAt?: string };
+   * refused: jj checks its commit like any other (an @ without a description is the normal case) — checkbox disabled until allowed.
+   * prefix · offset: the id's, as ChangeId */
+  change?: { id: string; prefix?: number; offset?: number; generated: string; name?: string; on?: boolean; refused?: PushCommitRefusal | PushCommitRefusal[]; refusedAt?: PushChange };
   onChange?: (change: NonNullable<PushDialogProps["change"]>) => void;
   /** refusals the user allowed → --allow-empty-description / --allow-private / --allow-conflicts (one flag covers every commit) */
   allow?: { emptyDescription?: boolean; private?: boolean; conflicts?: boolean };

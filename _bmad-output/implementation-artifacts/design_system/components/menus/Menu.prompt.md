@@ -14,6 +14,7 @@ Command menu: right-click / ••• on a change, the text context menu, pull-d
 ]} />
 ~~~
 
+- **The head's id** is drawn by `ChangeId`: pass the change's `prefix` (length of its unique prefix) and, when it is divergent or hidden, its `offset` (`/n`): `<Menu id="tnrkslqw" prefix={2} offset={1} … />`.
 - Highlight = solid `--accent` with `--accent-ink` (command menus: focus moves into the menu). Field-attached lists (search menu, suggestions) use the soft tint instead — focus stays in the field there.
 - Danger rows are red at rest and highlight with `--danger-hover` (a red tint) — never the accent, never a solid red.
 - 28px rows, 16px leading column (icon or check), right column: `cmd` (mono) and/or `shortcut` (plain text), › for submenus. Section headers in caps, aligned with the labels.

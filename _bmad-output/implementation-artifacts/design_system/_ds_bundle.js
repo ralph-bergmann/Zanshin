@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"7a0975b1eb2b","components/actions/SplitButton.jsx":"b8de3bc9c390","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"4cdd6e9d61a8","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"0d6f0e407b85","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"b4ee6e478fd0","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"5acdc779a7e0","components/graph/ChangeId.jsx":"33d9f359227b","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"80ebe0f7ca84","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"130af690b81b","components/overlays/PeekCard.jsx":"26f2d1511591","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"7c2f66e98985","components/search/GraphSearch.jsx":"5c91cd2b202c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"23f6212e9c92","components/settings/ImmutablePage.jsx":"0ff0d82dfe66","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"689f2b243a5b","ui_kits/desktop/chrome.jsx":"d7eb72f8aa42","ui_kits/desktop/data.js":"d5d37a2d4805","ui_kits/desktop/dialogs.jsx":"f27e1277f4fc","ui_kits/desktop/graph.jsx":"71ca2d19ff34","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"4bf412ef7f29","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"9b571dd11bc0"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
+/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"7a0975b1eb2b","components/actions/SplitButton.jsx":"b8de3bc9c390","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"4cdd6e9d61a8","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"0d6f0e407b85","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"b4ee6e478fd0","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"dba55b196361","components/graph/ChangeId.jsx":"a7ee4440b0c9","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"154f46788276","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"130af690b81b","components/overlays/PeekCard.jsx":"26f2d1511591","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"f04094b51833","components/search/GraphSearch.jsx":"5c91cd2b202c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"23f6212e9c92","components/settings/ImmutablePage.jsx":"0ff0d82dfe66","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"9fcca6a02528","ui_kits/desktop/chrome.jsx":"c1b0d038b73f","ui_kits/desktop/data.js":"ecfcc5b3cbdd","ui_kits/desktop/dialogs.jsx":"f27e1277f4fc","ui_kits/desktop/graph.jsx":"c100494bf796","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"745a0d1e1c8e","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"274f326ce888"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
 
 (() => {
 
@@ -2432,6 +2432,14 @@ function ChangeId({
     className: "zs-cid" + (link ? " is-link" : "")
   }, /*#__PURE__*/React.createElement("b", null, id.slice(0, prefix)), id.slice(prefix, length), n && prefix > 0 ? /*#__PURE__*/React.createElement("b", null, n) : n);
 }
+
+// the same characters as plain text, where no weight can show: spoken labels, tooltips
+ChangeId.text = ({
+  id = "",
+  length = 5,
+  prefix = 2,
+  offset
+}) => id.slice(0, Math.max(prefix, length)) + (offset == null ? "" : "/" + offset);
 Object.assign(__ds_scope, { ChangeId });
 })(); } catch (e) { __ds_ns.__errors.push({ path: "components/graph/ChangeId.jsx", error: String((e && e.message) || e) }); }
 
@@ -2500,12 +2508,13 @@ function ChangeCard({
     size: "sm"
   })));
   const cls = ["zs-card", !detailed && "is-compact", workingCopy && "is-wc", selected && "is-sel", hover && "is-hover", immutable && "is-immutable", root && "is-root", dim && "is-dim", drop && "is-drop", dragging && "is-drag-" + dragging, flash && "is-flash", menuOpen && "is-menu", className].filter(Boolean).join(" ");
-  const cid = /*#__PURE__*/React.createElement(__ds_scope.ChangeId, {
-    id: id,
-    length: detailed && !workingCopy ? 8 : 5,
-    prefix: prefix,
-    offset: offset
-  });
+  const cidProps = {
+      id,
+      length: detailed && !workingCopy ? 8 : 5,
+      prefix,
+      offset
+    },
+    cid = /*#__PURE__*/React.createElement(__ds_scope.ChangeId, cidProps);
   const stop = e => e.stopPropagation();
   const others = (workspaces || []).filter(w => w !== ownWorkspace).sort();
   const named = workspaces && workspaces.length > 0;
@@ -2522,7 +2531,7 @@ function ChangeCard({
   return /*#__PURE__*/React.createElement("div", _extends({
     role: "button",
     tabIndex: 0,
-    "aria-label": (workingCopy ? "Working copy" + (named ? " of " + ownWorkspace : "") + ", " : "") + (others.length ? "working copy of " + others.join(", ") + ", " : "") + (immutable && !root ? "Immutable, " : "") + (subject || "no description"),
+    "aria-label": (workingCopy ? "Working copy" + (named ? " of " + ownWorkspace : "") + ", " : "") + (others.length ? "working copy of " + others.join(", ") + ", " : "") + (immutable && !root ? "Immutable, " : "") + (subject || "no description") + ", " + __ds_scope.ChangeId.text(cidProps),
     className: cls,
     style: {
       width,
@@ -3127,6 +3136,8 @@ const zsInTri = (p, a, b, c) => {
 // (8px margin) and shifts up to stay 8px inside the bottom edge.
 function Menu({
   id,
+  prefix,
+  offset,
   subject,
   workingCopy = false,
   items = [],
@@ -3299,7 +3310,9 @@ function Menu({
     size: "sm"
   }), id && /*#__PURE__*/React.createElement(__ds_scope.ChangeId, {
     id: id,
-    length: 8
+    length: 8,
+    prefix: prefix,
+    offset: offset
   }), subject && /*#__PURE__*/React.createElement("span", {
     className: "zs-menu-subj"
   }, subject)), items.map((it, i) => {
@@ -6204,6 +6217,7 @@ Object.assign(__ds_scope, { ConfirmDialog });
 
 // components/push/PushDialog.jsx
 try { (() => {
+function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
 const ZS_KIND = {
   new: ["new", "new"],
   forward: ["forward", ""],
@@ -6240,7 +6254,7 @@ const zsTrack = (b, r) => (b.type === "tag" ? "jj tag track " : "jj bookmark tra
 const ZS_UNTRACKED = {
   behind: {
     kind: ["behind", "none"],
-    note: (n, r) => /*#__PURE__*/React.createElement(React.Fragment, null, r, "’s ", /*#__PURE__*/React.createElement("code", null, n), " is ahead of yours — there is nothing to push."),
+    note: (n, r) => /*#__PURE__*/React.createElement(React.Fragment, null, r, "\u2019s ", /*#__PURE__*/React.createElement("code", null, n), " is ahead of yours \u2014 there is nothing to push."),
     acts: (b, r) => [["Bring it in", "track", zsTrack(b, r), "Moves your " + b.name + " forward to " + r + "’s."]]
   },
   diverged: {
@@ -6260,6 +6274,12 @@ const zsSends = (b, r, byDefault) => {
   const t = zsAt(b, r);
   return t.kind !== "none" && (!byDefault || !!t.inDefault);
 };
+// a change as a ref names it: its id alone, or { id, prefix, offset } — one ref can move between two commits of a divergent change
+const zsCid = c => /*#__PURE__*/React.createElement(__ds_scope.ChangeId, _extends({}, typeof c === "string" ? {
+  id: c
+} : c, {
+  length: 8
+}));
 // why jj would refuse a ref (or the change) on the remotes it goes to: commit reasons (some allowable), the local ref, each remote
 function zsRefusal(b, to, allow, byDefault) {
   const top = zsList(b.refused);
@@ -6433,10 +6453,7 @@ function PushDialog({
     if (rf.commit.length) out.push(/*#__PURE__*/React.createElement("span", {
       key: "c",
       className: "zs-push-sub is-refused"
-    }, rf.blocked && (rf.open.length || rf.hard.some(h => h.commit)) ? "Refused — " : "Allowed — ", /*#__PURE__*/React.createElement(__ds_scope.ChangeId, {
-      id: at,
-      length: 8
-    }), " ", rf.commit.map(x => ZS_ALLOW[x] ? ZS_ALLOW[x][0] : ZS_HARD[x].text()).join(" and ")));
+    }, rf.blocked && (rf.open.length || rf.hard.some(h => h.commit)) ? "Refused — " : "Allowed — ", zsCid(at), " ", rf.commit.map(x => ZS_ALLOW[x] ? ZS_ALLOW[x][0] : ZS_HARD[x].text()).join(" and ")));
     if (rf.allowable.length > (chipInline ? 1 : 0) && !rf.hard.length) out.push(/*#__PURE__*/React.createElement("span", {
       key: "a",
       className: "zs-push-allow"
@@ -6551,17 +6568,11 @@ function PushDialog({
   };
   const move = t => /*#__PURE__*/React.createElement("span", {
     className: "zs-push-move"
-  }, t.from ? /*#__PURE__*/React.createElement(__ds_scope.ChangeId, {
-    id: t.from,
-    length: 8
-  }) : /*#__PURE__*/React.createElement("span", {
+  }, t.from ? zsCid(t.from) : /*#__PURE__*/React.createElement("span", {
     className: "zs-push-none"
   }, "\u2014"), /*#__PURE__*/React.createElement("span", {
     className: "zs-push-arrow"
-  }, "\u2192"), t.to ? /*#__PURE__*/React.createElement(__ds_scope.ChangeId, {
-    id: t.to,
-    length: 8
-  }) : /*#__PURE__*/React.createElement("span", {
+  }, "\u2192"), t.to ? zsCid(t.to) : /*#__PURE__*/React.createElement("span", {
     className: "zs-push-none"
   }, t.kind === "none" ? "—" : "deleted"));
   const err = error && PushDialog.errors[error.kind];
@@ -6703,15 +6714,9 @@ function PushDialog({
     className: "zs-push-change-t"
   }, /*#__PURE__*/React.createElement("span", {
     className: "zs-push-change-l"
-  }, /*#__PURE__*/React.createElement("span", null, "Push ", /*#__PURE__*/React.createElement(__ds_scope.ChangeId, {
-    id: change.id,
-    length: 8
-  }), " as a new bookmark"), chgInline && allowChip(chg.allowable[0], true)), chg.commit.length || chg.hard.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("span", null, "Push ", zsCid(change), " as a new bookmark"), chgInline && allowChip(chg.allowable[0], true)), chg.commit.length || chg.hard.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
     className: "zs-push-sub is-refused"
-  }, chg.blocked ? "Refused — " : "Allowed — ", /*#__PURE__*/React.createElement(__ds_scope.ChangeId, {
-    id: change.refusedAt || change.id,
-    length: 8
-  }), " ", chg.commit.map(x => ZS_ALLOW[x] ? ZS_ALLOW[x][0] : ZS_HARD[x].text()).join(" and "), !chg.blocked && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 pushed with ", /*#__PURE__*/React.createElement("code", null, chg.commit.map(x => ZS_ALLOW[x][1]).join(" ")))), chg.allowable.length > (chgInline ? 1 : 0) && !chg.hard.length && /*#__PURE__*/React.createElement("span", {
+  }, chg.blocked ? "Refused — " : "Allowed — ", zsCid(change.refusedAt || change), " ", chg.commit.map(x => ZS_ALLOW[x] ? ZS_ALLOW[x][0] : ZS_HARD[x].text()).join(" and "), !chg.blocked && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 pushed with ", /*#__PURE__*/React.createElement("code", null, chg.commit.map(x => ZS_ALLOW[x][1]).join(" ")))), chg.allowable.length > (chgInline ? 1 : 0) && !chg.hard.length && /*#__PURE__*/React.createElement("span", {
     className: "zs-push-allow"
   }, chg.allowable.map(id => allowChip(id)))) : null, /*#__PURE__*/React.createElement("input", {
     className: "zs-field zs-field--sm is-mono zs-push-change-in",
@@ -7753,6 +7758,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     ChangeId,
     RevsetDialog,
     PushDialog,
+    Window,
     ResizeEdge,
     HatchSwatch,
     ImmutablePage
@@ -8076,11 +8082,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   }) {
     return /*#__PURE__*/React.createElement(React.Fragment, null, text.map((s, i) => typeof s === "string" ? /*#__PURE__*/React.createElement(React.Fragment, {
       key: i
-    }, s) : s.id ? /*#__PURE__*/React.createElement(ChangeId, {
-      key: i,
-      id: s.id,
+    }, s) : s.id ? /*#__PURE__*/React.createElement(ChangeId, _extends({
+      key: i
+    }, s, {
       length: 8
-    }) : /*#__PURE__*/React.createElement("code", {
+    })) : /*#__PURE__*/React.createElement("code", {
       key: i
     }, s.mono)));
   }
@@ -8143,8 +8149,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     // what is immutable comes from Settings › Project (History › Trunk, Immutable commits) — immutable.js evaluates it, the cards re-hatch at once
     const [imm, setImm] = React.useState(IMM0);
     const [trunk, setTrunk] = React.useState("main");
+    // the prefixes again: other sample data served in place of data.js (the preview film) brings none
     const [repo, setRepo] = React.useState(() => ({
-      changes: window.ZK_IMM.apply(D.changes, IMM0, "main", D.me),
+      changes: window.ZK_IMM.apply(window.zkPrefixes(D.changes), IMM0, "main", D.me),
       wc: D.wc,
       ops: D.OPS,
       opCount: D.opCount
@@ -8248,8 +8255,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         if (!(cfgDlg && (cfgDlg.draft !== configs || cfgDlg.home !== home))) setKey("project");
         return;
       }
+      if (w === "push") {
+        setPush(null);
+        setKey("project");
+        return;
+      }
       if (w === "project") {
         setCfgDlg(null);
+        setPush(null);
         setProjectsOpen(true);
         setKey("projects");
         return;
@@ -8372,7 +8385,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, [repo.changes, revset, configs]);
     const nodes = React.useMemo(() => window.zkFold(visibleChanges, repo.wc, opts.stacks, expanded), [visibleChanges, repo.wc, opts.stacks, expanded]);
     const L = React.useMemo(() => window.zkLayout(nodes, W, H, opts.layout), [nodes, W, H, opts.layout, gx, gy]);
-    const byId = id => repo.changes.find(c => c.id === id);
+    const byId = id => repo.changes.find(c => c.id === id),
+      cidOf = id => window.zkCid(byId(id));
     const selected = sel ? byId(sel) : null;
     const project = window.zkFlatten(tree, 0, true).map(x => x.node).find(n => n.id === activeId) || {
       name: "—",
@@ -8521,18 +8535,21 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 
     // ---- operations: every one lands in the op log and can be undone ----
     const commitRepo = (cmd, next, extra = {}) => {
+      const changes = window.zkPrefixes(next.changes);
       setHist(h => [...h.slice(-40), repo]);
       setFut([]);
       setRepo({
         ...next,
+        changes,
         ops: [{
           cmd,
           when: "just now"
         }, ...repo.ops],
         opCount: repo.opCount + 1
       });
+      // a toast names a change as its card does; one the operation took away keeps the name it had
       if (extra.toast) showToast({
-        text: extra.toast
+        text: extra.toast.map(s => s.id ? window.zkCid(changes.find(c => c.id === s.id) || byId(s.id)) : s)
       });
       if (extra.flash) {
         setFlash(extra.flash);
@@ -8847,6 +8864,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           cs = [{
             ...A,
             id: nid,
+            offset: undefined,
             commit: hex(),
             parents: [tid],
             gapParents: [],
@@ -9015,7 +9033,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }]
       });
     };
-    // Push… — the sheet shows what jj git push would send; the kit maps each bookmark's sync state to the --dry-run kind
+    // Push… — the window shows what jj git push would send; the kit maps each bookmark's sync state to the --dry-run kind
     const pushRows = () => repo.changes.flatMap(c => c.bookmarks.map(b => {
       const kind = {
         ahead: "forward",
@@ -9029,26 +9047,29 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         tracked: b.state !== "local",
         kind,
         inDefault: kind === "forward",
-        from: kind === "new" ? null : c.parents[0] || null,
-        to: kind === "delete" ? null : c.id,
+        from: kind === "new" || !c.parents[0] ? null : cidOf(c.parents[0]),
+        to: kind === "delete" ? null : window.zkCid(c),
         refused: !c.subject && kind !== "delete" ? "empty-description" : undefined,
-        refusedAt: c.id
+        refusedAt: window.zkCid(c)
       };
     }));
-    const openPush = () => setPush({
-      rows: pushRows(),
-      remote: ["origin"],
-      selected: null,
-      bulk: null,
-      change: {
-        id: repo.wc,
-        generated: "push-" + repo.wc.slice(0, 8),
-        refused: (repo.changes.find(c => c.id === repo.wc) || {}).subject ? undefined : "empty-description"
-      },
-      allow: {},
-      state: "ready",
-      error: null
-    });
+    const openPush = () => {
+      setKey("push");
+      setPush({
+        rows: pushRows(),
+        remote: ["origin"],
+        selected: null,
+        bulk: null,
+        change: {
+          ...cidOf(repo.wc),
+          generated: "push-" + repo.wc.slice(0, 8),
+          refused: (repo.changes.find(c => c.id === repo.wc) || {}).subject ? undefined : "empty-description"
+        },
+        allow: {},
+        state: "ready",
+        error: null
+      });
+    };
     const runPush = cmd => {
       setPush(p => ({
         ...p,
@@ -9069,6 +9090,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }, 140);
     };
     const finishPush = cmd => {
+      setKey("project");
       setPush(p => {
         if (!p) return p;
         const names = new Set(p.selected || p.rows.filter(r => r.inDefault).map(r => r.name));
@@ -9233,7 +9255,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           setKey("projects");
           return;
         }
-        if (key !== "project" || push) return;
+        if (key !== "project") return;
         if (cmd && e.key.toLowerCase() === "z" && !/TEXTAREA|INPUT/.test(e.target.tagName)) {
           e.preventDefault();
           if (e.shiftKey) redo();else undo();
@@ -9251,7 +9273,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       };
       window.addEventListener("keydown", k);
       return () => window.removeEventListener("keydown", k);
-    }, [menu, editing, key, projectsOpen, settingsOpen, hist, fut, push, cfgDlg, repo, sel, pinned]);
+    }, [menu, editing, key, projectsOpen, settingsOpen, hist, fut, cfgDlg, repo, sel, pinned]);
     const onSelect = (id, now) => {
       if (justDragged.current) return;
       clearTimeout(clickT.current);
@@ -9531,6 +9553,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onAbandon: () => abandon(selected.id),
       onCommit: (ids, msg) => commitWc(ids, msg),
       onSplit: (ids, msg) => split(selected.id, ids, msg),
+      changeOf: byId,
       parentShown: id => visibleSet.has(id),
       onSelectParent: id => {
         setSel(id);
@@ -9570,13 +9593,12 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       },
       onClick: e => e.stopPropagation(),
       onContextMenu: e => e.preventDefault()
-    }, /*#__PURE__*/React.createElement(Menu, {
-      id: mc.id,
+    }, /*#__PURE__*/React.createElement(Menu, _extends({}, window.zkCid(mc), {
       subject: mc.subject || "(no description set)",
       workingCopy: isWCm,
       onSelect: menuAct,
       items: menuItems
-    })), drag && drag.menu && /*#__PURE__*/React.createElement("div", {
+    }))), drag && drag.menu && /*#__PURE__*/React.createElement("div", {
       className: "zk-dropwrap is-" + drag.menu.place,
       style: {
         left: drag.menu.x,
@@ -9599,7 +9621,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const c = byId(drag.payload.id);
       return {
         kind: "change",
-        id: c.id,
+        ...window.zkCid(c),
         subject: c.subject,
         workingCopy: c.id === repo.wc
       };
@@ -9619,7 +9641,28 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, {
       command: drag.menu ? undefined : dragAct && dragAct.cmd,
       hint: drag.menu ? undefined : drag.payload.kind === "change" ? "Drop on a change" : drag.payload.kind === "bookmark" ? "Drop on the change it should point to" : "Drop on the change it belongs to"
-    }))), push && PushDialog && /*#__PURE__*/React.createElement(PushDialog, {
+    })))), /*#__PURE__*/React.createElement("div", {
+      className: "zk-winlayer"
+    }, push && PushDialog && /*#__PURE__*/React.createElement("div", {
+      onMouseDown: () => setKey("push"),
+      style: {
+        left: "calc(50% - 280px)",
+        top: 40,
+        zIndex: key === "push" ? 3 : 1
+      }
+    }, /*#__PURE__*/React.createElement(Window, {
+      title: "Push",
+      active: key === "push",
+      buttons: {
+        close: true,
+        zoom: true
+      },
+      onClose: () => closeWindow("push"),
+      width: 560,
+      style: {
+        maxHeight: "calc(100vh - 64px)"
+      }
+    }, /*#__PURE__*/React.createElement(PushDialog, {
       remotes: ["origin", "upstream"],
       defaultRemotes: ["origin"],
       bookmarks: push.rows,
@@ -9660,10 +9703,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         error: null
       }),
       onPush: runPush,
-      onCancel: () => setPush(null)
-    })), /*#__PURE__*/React.createElement("div", {
-      className: "zk-winlayer"
-    }, cfgDlg && (() => {
+      onCancel: () => closeWindow("push")
+    }))), cfgDlg && (() => {
       const d = cfgDlg,
         cnt = id => {
           const m = id === "default" || id === "all" ? () => true : window.zkRevsetMatch(id, d.draft, D.me);
@@ -9792,7 +9833,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     TrafficLights,
     ProjectMenu,
     GraphEdge,
-    Notifications
+    Notifications,
+    ChangeId
   } = window.ZanshinDesignSystem_a33847;
   const ZK_RAIL = [{
     id: "bookmarks",
@@ -10172,7 +10214,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "zk-bl-name"
     }, name), /*#__PURE__*/React.createElement("span", {
       className: "zk-bl-sub"
-    }, /*#__PURE__*/React.createElement("b", null, c.id.slice(0, 2)), c.id.slice(2, 8), " \xB7 ", c.subject || "(no description set)")), /*#__PURE__*/React.createElement("span", {
+    }, /*#__PURE__*/React.createElement(ChangeId, _extends({}, window.zkCid(c), {
+      length: 8
+    })), " \xB7 ", c.subject || "(no description set)")), /*#__PURE__*/React.createElement("span", {
       className: "zs-bm-state s-" + b.state
     }, zkRefShort(b)))));
   }
@@ -10279,7 +10323,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     // jj reads name@origin as a remote tag on origin first; the kit has no remote tags, so only local rows warn
     const twin = r => {
       if (r.remote || !r.tag) return null;
-      const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + r.tag.id + ".";
+      const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + ChangeId.text({
+        ...r.tag,
+        length: 8
+      }) + ".";
       return /*#__PURE__*/React.createElement("span", {
         className: "zk-rt-warn",
         role: "img",
@@ -10338,7 +10385,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "zk-rt-remote"
     }, "@", r.remote)), /*#__PURE__*/React.createElement("span", {
       className: "zk-bl-sub"
-    }, /*#__PURE__*/React.createElement("b", null, r.c.id.slice(0, 2)), r.c.id.slice(2, 8), " \xB7 ", r.c.subject || "(no description set)")), /*#__PURE__*/React.createElement("span", {
+    }, /*#__PURE__*/React.createElement(ChangeId, _extends({}, window.zkCid(r.c), {
+      length: 8
+    })), " \xB7 ", r.c.subject || "(no description set)")), /*#__PURE__*/React.createElement("span", {
       className: "zs-bm-state s-" + r.b.state
     }, zkRefShort(r.b)), twin(r), /*#__PURE__*/React.createElement("span", {
       className: "zk-rt-acts"
@@ -10687,8 +10736,11 @@ try { (() => {
     t: 50,
     lane: 1,
     stat: [["A", "lib/state/settings_provider.g.dart", 30, 0], ["M", "lib/state/auth_state.dart", 9, 14]]
-  }), C({
+  }),
+  // divergent, so it has jj's /n; its other commit is one the kit leaves out, as it finds a change by its id
+  C({
     id: "tnrkslqw",
+    offset: 1,
     commit: "708192a3",
     parents: ["kzrmqvnt"],
     subject: "exp: drop legacy ChangeNotifier wrappers",
@@ -11238,11 +11290,31 @@ try { (() => {
     }));
     delete c.stat;
   });
+
+  // each change with the length of its shortest unique prefix, as jj bolds it; an operation that adds or drops a change runs it again
+  window.zkPrefixes = cs => cs.map(c => {
+    let prefix = 1;
+    while (cs.some(x => x.id !== c.id && x.id.startsWith(c.id.slice(0, prefix)))) prefix++;
+    return {
+      ...c,
+      prefix
+    };
+  });
+  // what ChangeId needs of a change
+  window.zkCid = ({
+    id,
+    prefix,
+    offset
+  }) => ({
+    id,
+    prefix,
+    offset
+  });
   window.ZK_DATA = {
     me: "Ralph Stein",
     email: "ralph@example.com",
     now: "2026-09-25T14:00",
-    changes,
+    changes: window.zkPrefixes(changes),
     wc: "ovknlmro",
     HOME_TREE,
     activeProjectId: "p_myapp",
@@ -12221,6 +12293,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 (() => {
   const {
     ChangeCard,
+    ChangeId,
     StackCard,
     GraphEdge,
     GraphEnd,
@@ -12331,8 +12404,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     return /*#__PURE__*/React.createElement("div", {
       className: "zk-peek",
       style: style
-    }, /*#__PURE__*/React.createElement(PeekCard, {
-      id: n.id,
+    }, /*#__PURE__*/React.createElement(PeekCard, _extends({}, window.zkCid(n), {
       commit: n.commit,
       subject: n.subject || "(no description set)",
       description: n.description,
@@ -12344,7 +12416,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       hint: hint,
       immutable: !!n.immutable,
       immutableWhy: n.immWhy
-    }));
+    })));
   }
   function ZKStackPop({
     n,
@@ -12358,9 +12430,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, n.members.slice().reverse().map(m => /*#__PURE__*/React.createElement("div", {
       key: m.id,
       className: "zk-stackpop-row"
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "zs-cid"
-    }, /*#__PURE__*/React.createElement("b", null, m.id.slice(0, 2)), m.id.slice(2, 6)), /*#__PURE__*/React.createElement("span", {
+    }, /*#__PURE__*/React.createElement(ChangeId, _extends({}, window.zkCid(m), {
+      length: 8
+    })), /*#__PURE__*/React.createElement("span", {
       className: "zk-stackpop-subj"
     }, m.subject), /*#__PURE__*/React.createElement("span", {
       className: "zk-stackpop-date"
@@ -12468,29 +12540,37 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         onMouseEnter: () => onHover(n.id),
         onMouseLeave: () => onHover(null)
       };
-      if (n.stack) return /*#__PURE__*/React.createElement(StackCard, _extends({
-        key: n.id,
-        className: "zk-node",
-        style: style,
-        width: W,
-        detailed: detailed,
-        count: n.count,
-        subject: n.subject,
-        from: n.members[0].id,
-        to: n.members[n.members.length - 1].id,
-        immutable: n.immutable,
-        author: n.author,
-        date: n.date,
-        onClick: () => onToggleStack(n.members[0].id)
-      }, hov));
+      if (n.stack) {
+        const from = n.members[0],
+          to = n.members[n.members.length - 1];
+        return /*#__PURE__*/React.createElement(StackCard, _extends({
+          key: n.id,
+          className: "zk-node",
+          style: style,
+          width: W,
+          detailed: detailed,
+          count: n.count,
+          subject: n.subject,
+          immutable: n.immutable,
+          from: from.id,
+          fromPrefix: from.prefix,
+          fromOffset: from.offset,
+          to: to.id,
+          toPrefix: to.prefix,
+          toOffset: to.offset,
+          author: n.author,
+          date: n.date,
+          onClick: () => onToggleStack(from.id)
+        }, hov));
+      }
       const isDnd = dnd && (dnd.src === n.id ? "src" : dnd.from === n.id ? "from" : null);
       return /*#__PURE__*/React.createElement(ChangeCard, _extends({
         key: n.id,
         className: "zk-node" + (n.id === bornId ? " zk-born" : ""),
         style: style,
         width: W,
-        detailed: detailed,
-        id: n.id,
+        detailed: detailed
+      }, window.zkCid(n), {
         subject: n.subject,
         author: n.author,
         date: n.date,
@@ -12881,6 +12961,7 @@ try { (() => {
 
 // ui_kits/desktop/inspector.jsx
 try { (() => {
+function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
 // Inspector — reading and shaping one change. The title is the describe field; checkboxes pick hunks; the composer turns a selection
 // into a commit (@: jj commit) or a split (jj split -r). Files, hunks and bookmarks can be dragged onto another change.
 (() => {
@@ -12901,6 +12982,7 @@ try { (() => {
     Checkbox,
     TextField,
     BookmarkChip,
+    ChangeId,
     HatchSwatch,
     SplitDivider
   } = window.ZanshinDesignSystem_a33847;
@@ -13194,13 +13276,19 @@ try { (() => {
     }, isWC ? "Commit" : "Split")));
   }
 
-  // An inspector id (Story 10.30): max(prefix, 8) chars, the prefix bold, a faint lowered subscript (jj / git). A click copies the FULL id
+  // An inspector id: drawn by ChangeId, a faint lowered subscript (jj / git). A click copies the FULL id, /n included
   // ("Click to copy" over it; "Copied" briefly; a Tab stop, Enter / Space copy too); a failed clipboard write shows the full id as selectable text until a click outside or Esc.
   function ZKCopyId({
     id = "",
     prefix = 0,
+    offset,
     sub
   }) {
+    const full = ChangeId.text({
+      id,
+      length: id.length,
+      offset
+    });
     const [state, setState] = React.useState(null); // null · "copied" · "failed"
     React.useEffect(() => {
       if (state !== "failed") return;
@@ -13220,14 +13308,13 @@ try { (() => {
         window.removeEventListener("mousedown", out, true);
       };
     }, [state]);
-    const copy = () => navigator.clipboard.writeText(id).then(() => {
+    const copy = () => navigator.clipboard.writeText(full).then(() => {
       setState("copied");
       setTimeout(() => setState(s => s === "copied" ? null : s), 1300);
     }, () => setState("failed"));
-    const n = Math.max(prefix, 8);
     return /*#__PURE__*/React.createElement("span", {
       className: "zk-copyid",
-      title: "Click to copy\n" + id,
+      title: "Click to copy\n" + full,
       role: "button",
       tabIndex: 0,
       onClick: copy,
@@ -13237,12 +13324,17 @@ try { (() => {
           copy();
         }
       }
-    }, /*#__PURE__*/React.createElement("b", null, id.slice(0, prefix)), id.slice(prefix, n), sub && /*#__PURE__*/React.createElement("sub", null, sub), state === "copied" && /*#__PURE__*/React.createElement("span", {
+    }, /*#__PURE__*/React.createElement(ChangeId, {
+      id: id,
+      length: 8,
+      prefix: prefix,
+      offset: offset
+    }), sub && /*#__PURE__*/React.createElement("sub", null, sub), state === "copied" && /*#__PURE__*/React.createElement("span", {
       className: "zk-copyid-tip"
     }, "Copied"), state === "failed" && /*#__PURE__*/React.createElement("span", {
       className: "zk-copyid-pop",
       onClick: e => e.stopPropagation()
-    }, id));
+    }, full));
   }
 
   // The description under the subject: 3 lines, then "Show more" while it is cut; open → "Show less". A new selection starts closed
@@ -13297,6 +13389,7 @@ try { (() => {
     onCommit,
     onSplit,
     beginDrag,
+    changeOf,
     parentShown,
     onSelectParent
   }) {
@@ -13559,13 +13652,10 @@ try { (() => {
       className: "zk-ins-hd"
     }, /*#__PURE__*/React.createElement("span", {
       className: "zk-ins-ids"
-    }, /*#__PURE__*/React.createElement(ZKCopyId, {
-      id: c.id,
-      prefix: 2,
+    }, /*#__PURE__*/React.createElement(ZKCopyId, _extends({}, window.zkCid(c), {
       sub: "jj"
-    }), /*#__PURE__*/React.createElement(ZKCopyId, {
+    })), /*#__PURE__*/React.createElement(ZKCopyId, {
       id: c.commit,
-      prefix: 0,
       sub: "git"
     })), /*#__PURE__*/React.createElement("span", {
       className: "zk-ins-flags"
@@ -13624,13 +13714,14 @@ try { (() => {
     }, parents.length > 1 ? "parents" : "parent", "\xA0", parents.map((p, i) => {
       // Each parent: its id with jj's prefix bold, then a jump that selects it — disabled outside the shown graph.
       const shown = !!(onSelectParent && parentShown && parentShown(p)),
-        id8 = p.slice(0, 8);
+        cid = window.zkCid(changeOf(p)),
+        id8 = ChangeId.text({
+          ...cid,
+          length: 8
+        });
       return /*#__PURE__*/React.createElement(React.Fragment, {
         key: p
-      }, i > 0 && " + ", /*#__PURE__*/React.createElement(ZKCopyId, {
-        id: p,
-        prefix: 2
-      }), /*#__PURE__*/React.createElement("button", {
+      }, i > 0 && " + ", /*#__PURE__*/React.createElement(ZKCopyId, cid), /*#__PURE__*/React.createElement("button", {
         type: "button",
         className: "zk-ins-jump",
         disabled: !shown,
@@ -14649,7 +14740,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         let r = null,
           score = 0,
           how;
-        if (c.id.startsWith(q)) {
+        if (ChangeId.text({
+          ...c,
+          length: 8
+        }).startsWith(q)) {
           score = 100;
           how = "id";
         } else if (q.length >= 3 && (c.commit || "").startsWith(q)) {
@@ -15109,7 +15203,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     // as the ref tree's bookmark row: jj new <name> starts on the tag's commit
     const tagTwin = r => {
       if (!r.tag) return null;
-      const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + r.tag.id + ".";
+      const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + ChangeId.text({
+        ...r.tag,
+        length: 8
+      }) + ".";
       return /*#__PURE__*/React.createElement("span", {
         className: "zk-rt-warn",
         role: "img",
@@ -15133,10 +15230,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         return /*#__PURE__*/React.createElement(SearchRow, _extends({}, p, {
           icon: "change",
           dim: !c.subject,
-          before: /*#__PURE__*/React.createElement(React.Fragment, null, c.id === D.wc && /*#__PURE__*/React.createElement(AtBadge, null), /*#__PURE__*/React.createElement(ChangeId, {
-            id: c.id,
+          before: /*#__PURE__*/React.createElement(React.Fragment, null, c.id === D.wc && /*#__PURE__*/React.createElement(AtBadge, null), /*#__PURE__*/React.createElement(ChangeId, _extends({}, window.zkCid(c), {
             length: 8
-          }), r.how === "hash" && /*#__PURE__*/React.createElement("span", {
+          })), r.how === "hash" && /*#__PURE__*/React.createElement("span", {
             className: "zs-cid zs-gs-hash"
           }, /*#__PURE__*/React.createElement("b", null, c.commit.slice(0, r.q.length)), c.commit.slice(r.q.length, 8))),
           label: r.how === "subject" ? /*#__PURE__*/React.createElement(SearchMatch, {
@@ -15152,10 +15248,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           text: r.name,
           match: r.r
         }),
-        meta: /*#__PURE__*/React.createElement(React.Fragment, null, notInView(r.c), tagTwin(r), /*#__PURE__*/React.createElement(ChangeId, {
-          id: r.c.id,
+        meta: /*#__PURE__*/React.createElement(React.Fragment, null, notInView(r.c), tagTwin(r), /*#__PURE__*/React.createElement(ChangeId, _extends({}, window.zkCid(r.c), {
           length: 8
-        }))
+        })))
       }));
       if (r.kind === "author") return /*#__PURE__*/React.createElement(SearchRow, _extends({}, p, {
         icon: /*#__PURE__*/React.createElement(SearchAvatar, {

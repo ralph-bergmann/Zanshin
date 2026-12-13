@@ -1,7 +1,7 @@
 // App — repository state and jj operations (new · edit · describe · squash · revert · abandon · commit · split · rebase by drag · undo),
 // direct manipulation (drag a change, bookmark, file or hunk onto a change), calm scrolling, and the floating composition.
 (() => {
-const { AtPill, Menu, DropMenu, DragGhost, Toast, ChangeId, RevsetDialog, PushDialog, ResizeEdge, HatchSwatch, ImmutablePage } = window.ZanshinDesignSystem_a33847;
+const { AtPill, Menu, DropMenu, DragGhost, Toast, ChangeId, RevsetDialog, PushDialog, Window, ResizeEdge, HatchSwatch, ImmutablePage } = window.ZanshinDesignSystem_a33847;
 const Swatch = HatchSwatch || (() => null);
 // Settings › Project › Immutable commits starts at jj's default: builtin_immutable_heads()
 const IMM0 = { ...((ImmutablePage && ImmutablePage.defaults) || { trunk: true, tags: true, remoteBookmarks: true, remoteTags: true, others: false, bookmarks: [], custom: "" }) };
@@ -103,7 +103,7 @@ function zkDropActions(p, tid, cs) {
 }
 
 function ZKToastText({ text }) {
-  return <>{text.map((s, i) => typeof s === "string" ? <React.Fragment key={i}>{s}</React.Fragment> : s.id ? <ChangeId key={i} id={s.id} length={8}/> : <code key={i}>{s.mono}</code>)}</>;
+  return <>{text.map((s, i) => typeof s === "string" ? <React.Fragment key={i}>{s}</React.Fragment> : s.id ? <ChangeId key={i} {...s} length={8}/> : <code key={i}>{s.mono}</code>)}</>;
 }
 
 // one toast with its own time: it goes after --dur-toast-hold (the kit's toasts have one line); the pointer or focus on it pauses the time
@@ -128,7 +128,8 @@ function ZKApp() {
   // what is immutable comes from Settings › Project (History › Trunk, Immutable commits) — immutable.js evaluates it, the cards re-hatch at once
   const [imm, setImm] = React.useState(IMM0);
   const [trunk, setTrunk] = React.useState("main");
-  const [repo, setRepo] = React.useState(() => ({ changes: window.ZK_IMM.apply(D.changes, IMM0, "main", D.me), wc: D.wc, ops: D.OPS, opCount: D.opCount }));
+  // the prefixes again: other sample data served in place of data.js (the preview film) brings none
+  const [repo, setRepo] = React.useState(() => ({ changes: window.ZK_IMM.apply(window.zkPrefixes(D.changes), IMM0, "main", D.me), wc: D.wc, ops: D.OPS, opCount: D.opCount }));
   const [hist, setHist] = React.useState([]), [fut, setFut] = React.useState([]);
   const [sel, setSel] = React.useState(null);
   const [editing, setEditing] = React.useState(false);
@@ -172,7 +173,8 @@ function ZKApp() {
   // (the start window — the kit keeps the graph behind it); Settings and Projects just close
   const closeWindow = (w) => {
     if (w === "configs") { setCfgDlg((d) => (d && (d.draft !== configs || d.home !== home) ? { ...d, ask: true } : null)); if (!(cfgDlg && (cfgDlg.draft !== configs || cfgDlg.home !== home))) setKey("project"); return; }
-    if (w === "project") { setCfgDlg(null); setProjectsOpen(true); setKey("projects"); return; }
+    if (w === "push") { setPush(null); setKey("project"); return; }
+    if (w === "project") { setCfgDlg(null); setPush(null); setProjectsOpen(true); setKey("projects"); return; }
     if (w === "settings") { setSettingsOpen(false); setSetPage(null); } if (w === "projects") setProjectsOpen(false); setKey(w === "settings" && projectsOpen ? "projects" : "project");
   };
   const [cfgPos, setCfgPos] = React.useState({ x: 150, y: 96 });   // remembered while the kit runs, like the window's frame
@@ -212,7 +214,7 @@ function ZKApp() {
   }, [repo.changes, revset, configs]);
   const nodes = React.useMemo(() => window.zkFold(visibleChanges, repo.wc, opts.stacks, expanded), [visibleChanges, repo.wc, opts.stacks, expanded]);
   const L = React.useMemo(() => window.zkLayout(nodes, W, H, opts.layout), [nodes, W, H, opts.layout, gx, gy]);
-  const byId = (id) => repo.changes.find((c) => c.id === id);
+  const byId = (id) => repo.changes.find((c) => c.id === id), cidOf = (id) => window.zkCid(byId(id));
   const selected = sel ? byId(sel) : null;
   const project = window.zkFlatten(tree, 0, true).map((x) => x.node).find((n) => n.id === activeId) || { name: "—", path: "" };
   const recent = window.zkFlatten(tree, 0, true).map((x) => x.node).filter((n) => n.kind === "project" && n.status !== "missing")
@@ -278,9 +280,11 @@ function ZKApp() {
 
   // ---- operations: every one lands in the op log and can be undone ----
   const commitRepo = (cmd, next, extra = {}) => {
+    const changes = window.zkPrefixes(next.changes);
     setHist((h) => [...h.slice(-40), repo]); setFut([]);
-    setRepo({ ...next, ops: [{ cmd, when: "just now" }, ...repo.ops], opCount: repo.opCount + 1 });
-    if (extra.toast) showToast({ text: extra.toast });
+    setRepo({ ...next, changes, ops: [{ cmd, when: "just now" }, ...repo.ops], opCount: repo.opCount + 1 });
+    // a toast names a change as its card does; one the operation took away keeps the name it had
+    if (extra.toast) showToast({ text: extra.toast.map((s) => (s.id ? window.zkCid(changes.find((c) => c.id === s.id) || byId(s.id)) : s)) });
     if (extra.flash) { setFlash(extra.flash); setTimeout(() => setFlash([]), window.zkMs("--dur-flash", 2400)); }
     if (extra.born) { setBorn(extra.born); setTimeout(() => setBorn(null), 700); }
     if (extra.select !== undefined) setSel(extra.select);
@@ -355,7 +359,7 @@ function ZKApp() {
       if (act.id === "after") { cs = O.lift(cs, id).map((c) => c.id !== id && c.parents.includes(tid) ? { ...c, parents: c.parents.map((x) => x === tid ? id : x) } : c); cs = O.set(cs, id, { parents: [tid], gapParents: [], lane: T.lane }); extra = { ...extra, ...moved("Inserted", " after ") }; }
       if (act.id === "before") { cs = O.lift(cs, id); const t2 = cs.find((c) => c.id === tid); cs = O.set(O.set(cs, id, { parents: t2.parents.slice(), gapParents: t2.gapParents.slice(), lane: T.lane }), tid, { parents: [id], gapParents: [] }); extra = { ...extra, ...moved("Inserted", " before ") }; }
       if (act.id === "merge") { const nid = zkNewId(taken()); cs = [{ ...blank(nid, [tid, id], T.lane), merge: true }, ...dropEmptyWc(cs, repo.wc, nid)]; wc = nid; extra = { born: nid, toast: ["Merged ", { id }, " and ", { id: tid }, " in a new change"] }; }
-      if (act.id === "dup") { const nid = zkNewId(taken()); cs = [{ ...A, id: nid, commit: hex(), parents: [tid], gapParents: [], bookmarks: [], lane: T.lane, files: A.files.map((f) => ({ ...f, hunks: f.hunks.map((h) => ({ ...h, id: h.id + "d" + nid.slice(0, 3) })) })) }, ...cs]; extra = { born: nid, toast: ["Duplicated ", { id }, " onto ", { id: tid }] }; }
+      if (act.id === "dup") { const nid = zkNewId(taken()); cs = [{ ...A, id: nid, offset: undefined, commit: hex(), parents: [tid], gapParents: [], bookmarks: [], lane: T.lane, files: A.files.map((f) => ({ ...f, hunks: f.hunks.map((h) => ({ ...h, id: h.id + "d" + nid.slice(0, 3) })) })) }, ...cs]; extra = { born: nid, toast: ["Duplicated ", { id }, " onto ", { id: tid }] }; }
       return commitRepo(act.cmd.slice(3), { ...repo, changes: cs, wc }, extra);
     }
     if (p.kind === "bookmark") {
@@ -398,18 +402,19 @@ function ZKApp() {
     setRepo({ ...next, ops: [{ cmd: "jj redo", when: "just now" }, ...repo.ops], opCount: repo.opCount + 1 });
     showToast({ text: ["Redid ", { mono: next.ops[0] ? next.ops[0].cmd : "the operation" }] });
   };
-  // Push… — the sheet shows what jj git push would send; the kit maps each bookmark's sync state to the --dry-run kind
+  // Push… — the window shows what jj git push would send; the kit maps each bookmark's sync state to the --dry-run kind
   const pushRows = () => repo.changes.flatMap((c) => c.bookmarks.map((b) => {
     const kind = { ahead: "forward", local: "new", diverged: "sideways", behind: "backward", remote: "delete" }[b.state] || "none";
-    return { name: b.name, tracked: b.state !== "local", kind, inDefault: kind === "forward", from: kind === "new" ? null : c.parents[0] || null, to: kind === "delete" ? null : c.id,
-      refused: !c.subject && kind !== "delete" ? "empty-description" : undefined, refusedAt: c.id };
+    return { name: b.name, tracked: b.state !== "local", kind, inDefault: kind === "forward", from: kind === "new" || !c.parents[0] ? null : cidOf(c.parents[0]), to: kind === "delete" ? null : window.zkCid(c),
+      refused: !c.subject && kind !== "delete" ? "empty-description" : undefined, refusedAt: window.zkCid(c) };
   }));
-  const openPush = () => setPush({ rows: pushRows(), remote: ["origin"], selected: null, bulk: null, change: { id: repo.wc, generated: "push-" + repo.wc.slice(0, 8), refused: (repo.changes.find((c) => c.id === repo.wc) || {}).subject ? undefined : "empty-description" }, allow: {}, state: "ready", error: null });
+  const openPush = () => { setKey("push"); setPush({ rows: pushRows(), remote: ["origin"], selected: null, bulk: null, change: { ...cidOf(repo.wc), generated: "push-" + repo.wc.slice(0, 8), refused: (repo.changes.find((c) => c.id === repo.wc) || {}).subject ? undefined : "empty-description" }, allow: {}, state: "ready", error: null }); };
   const runPush = (cmd) => {
     setPush((p) => ({ ...p, state: "pushing", progress: 0 }));
     let k = 0; const iv = setInterval(() => { k += 1; setPush((p) => p && { ...p, progress: Math.min(1, k / 8) }); if (k >= 8) { clearInterval(iv); finishPush(cmd); } }, 140);
   };
   const finishPush = (cmd) => {
+    setKey("project");
     setPush((p) => {
       if (!p) return p;
       const names = new Set((p.selected || p.rows.filter((r) => r.inDefault).map((r) => r.name)));
@@ -473,14 +478,14 @@ function ZKApp() {
       if (cmd && e.key === ",") { e.preventDefault(); openSettings(); return; }
       if (cmd && e.key.toLowerCase() === "w") { e.preventDefault(); closeWindow(key); return; }
       if (cmd && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); setProjectsOpen(true); setKey("projects"); return; }
-      if (key !== "project" || push) return;
+      if (key !== "project") return;
       if (cmd && e.key.toLowerCase() === "z" && !/TEXTAREA|INPUT/.test(e.target.tagName)) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       // ⌘J scrolls to the selected change (the HIG's "scroll to a selection") · ⇧⌘J to the working copy (Go › Working Copy (@))
       if (cmd && e.key.toLowerCase() === "j") { e.preventDefault(); if (e.shiftKey) scrollTo(repo.wc); else if (sel) scrollTo(sel); return; }
       if (e.key === "Escape") { if (menu) setMenu(null); else if (editing) setEditing(false); else if (sel) setSel(null); else if (pinned === "notifications") setPinned(null); }
     };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
-  }, [menu, editing, key, projectsOpen, settingsOpen, hist, fut, push, cfgDlg, repo, sel, pinned]);
+  }, [menu, editing, key, projectsOpen, settingsOpen, hist, fut, cfgDlg, repo, sel, pinned]);
 
   const onSelect = (id, now) => { if (justDragged.current) return; clearTimeout(clickT.current); const go = () => { setSel(id); setEditing(false); setMenu(null); }; if (now) go(); else clickT.current = setTimeout(go, 200); };
   const onDouble = (id) => { clearTimeout(clickT.current); edit(id); };
@@ -556,7 +561,7 @@ function ZKApp() {
             onClose={() => setSel(null)} onEdit={() => edit(selected.id)} onNew={(id) => newChange(id)} onDescribe={(s, b) => describe(selected.id, s, b)}
             onSquash={() => squashInto(selected.id, selected.parents[0])} onAbandon={() => abandon(selected.id)}
             onCommit={(ids, msg) => commitWc(ids, msg)} onSplit={(ids, msg) => split(selected.id, ids, msg)}
-            parentShown={(id) => visibleSet.has(id)} onSelectParent={(id) => { setSel(id); scrollTo(id); }}/>
+            changeOf={byId} parentShown={(id) => visibleSet.has(id)} onSelectParent={(id) => { setSel(id); scrollTo(id); }}/>
         )}
         <div className={"zk-at" + (wcDir && !toasts.length ? " is-on" : "")} style={{ left: (insets.left + view.w - atR) / 2 }}>
           <AtPill direction={wcDir || "down"} onClick={() => scrollTo(repo.wc)} tabIndex={wcDir ? 0 : -1} aria-hidden={!wcDir}/>
@@ -571,7 +576,7 @@ function ZKApp() {
       </div>
       {menu && mc && (
         <div className="zk-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
-          <Menu id={mc.id} subject={mc.subject || "(no description set)"} workingCopy={isWCm} onSelect={menuAct} items={menuItems}/>
+          <Menu {...window.zkCid(mc)} subject={mc.subject || "(no description set)"} workingCopy={isWCm} onSelect={menuAct} items={menuItems}/>
         </div>
       )}
       {drag && drag.menu && (
@@ -582,23 +587,25 @@ function ZKApp() {
       {drag && (
         <div className="zk-ghost" style={{ left: drag.x, top: drag.y }}>
           <DragGhost className={drag.overMenu ? "is-muted" : ""}
-            {...(drag.payload.kind === "change" ? (() => { const c = byId(drag.payload.id); return { kind: "change", id: c.id, subject: c.subject, workingCopy: c.id === repo.wc }; })()
+            {...(drag.payload.kind === "change" ? (() => { const c = byId(drag.payload.id); return { kind: "change", ...window.zkCid(c), subject: c.subject, workingCopy: c.id === repo.wc }; })()
               : drag.payload.kind === "bookmark" ? (() => { const m = drag.payload.name.match(/[A-Z][A-Z0-9]+-\d+/); return { kind: "bookmark", bookmark: short(drag.payload.name), rest: m ? drag.payload.name.slice(m.index + m[0].length).replace(/^[_\-/.]+/, "") : "" }; })()
               : { kind: "diff", status: drag.payload.files.length === 1 ? drag.payload.files[0].status : null, label: drag.payload.label, added: drag.payload.a, removed: drag.payload.r })}
             command={drag.menu ? undefined : dragAct && dragAct.cmd}
             hint={drag.menu ? undefined : drag.payload.kind === "change" ? "Drop on a change" : drag.payload.kind === "bookmark" ? "Drop on the change it should point to" : "Drop on the change it belongs to"}/>
         </div>
       )}
-      {push && PushDialog && (
-        <PushDialog remotes={["origin", "upstream"]} defaultRemotes={["origin"]} bookmarks={push.rows} remote={push.remote} onRemote={(r) => setPush({ ...push, remote: r })}
-          selected={push.selected} onSelect={(s) => setPush((p) => ({ ...p, selected: s }))} bulk={push.bulk} onBulk={(b) => setPush((p) => ({ ...p, bulk: b }))}
-          change={push.change} onChange={(c) => setPush({ ...push, change: c })} allow={push.allow} onAllow={(a) => setPush({ ...push, allow: a })}
-          state={push.state} progress={push.progress} error={push.error} onFetch={() => setPush({ ...push, error: null })} onRetry={() => setPush({ ...push, error: null })}
-          onPush={runPush} onCancel={() => setPush(null)}/>
-      )}
     </div>
     {/* windows of their own, above the project window — the last one clicked is key */}
     <div className="zk-winlayer">
+      {push && PushDialog && <div onMouseDown={() => setKey("push")} style={{ left: "calc(50% - 280px)", top: 40, zIndex: key === "push" ? 3 : 1 }}>
+        <Window title="Push" active={key === "push"} buttons={{ close: true, zoom: true }} onClose={() => closeWindow("push")} width={560} style={{ maxHeight: "calc(100vh - 64px)" }}>
+          <PushDialog remotes={["origin", "upstream"]} defaultRemotes={["origin"]} bookmarks={push.rows} remote={push.remote} onRemote={(r) => setPush({ ...push, remote: r })}
+            selected={push.selected} onSelect={(s) => setPush((p) => ({ ...p, selected: s }))} bulk={push.bulk} onBulk={(b) => setPush((p) => ({ ...p, bulk: b }))}
+            change={push.change} onChange={(c) => setPush({ ...push, change: c })} allow={push.allow} onAllow={(a) => setPush({ ...push, allow: a })}
+            state={push.state} progress={push.progress} error={push.error} onFetch={() => setPush({ ...push, error: null })} onRetry={() => setPush({ ...push, error: null })}
+            onPush={runPush} onCancel={() => closeWindow("push")}/>
+        </Window>
+      </div>}
       {cfgDlg && (() => {
         const d = cfgDlg, cnt = (id) => { const m = id === "default" || id === "all" ? () => true : window.zkRevsetMatch(id, d.draft, D.me); return repo.changes.filter(m).length; };
         const done = () => { setCfgDlg(null); setKey("project"); };
