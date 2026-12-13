@@ -2420,3 +2420,40 @@ hitl = false
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-13): make a ticket from Claude's proposal (sum up from three with the same reason; the bell's list keeps all lines).", "Open question: the wording of the line for each reason (new on the remote, untracked there, conflicted, deleted) and for tags, and what it says when the skipped refs belong to several remotes. Settle when refining.", "What is there: `SyncModel._pushedEntry` in app/lib/src/features/sync/sync_model.dart joins the warnings with `toastWithWarnings`; `PushRef.refusal` carries the reason as a `PushRefusalKind`, so no text of jj's needs parsing; `ShellToastEntry.listText` gives the bell's list a text of its own."]
 refine = true
+
+[[entry]]
+id = 101
+type = "story"
+title = "A live measurement during a real push names what holds up the Push window when it opens [UI]"
+description = '''
+*(Added 2026-12-13, Ralph — seen in a screen recording of pushing the Zanshin repository with Zanshin.)*
+
+**Motivation.** After a click on Push, the Push window shows up and then stands still for about one second before its rows appear. Ralph saw it with older builds too, and not in projects with small pushes. The number of commits is not the cause: all dry runs together took about 120 ms for 45 commits. Two causes are suspected, and only the running app can tell which one counts.
+- **The window hangs while it grows** (likely, not proven). Flutter on macOS blocks the main thread for up to 1.0 s when no frame of the new size arrives, and then logs "Resize timed out". The gaps in the app's log were 1119 ms and 1062 ms.
+- **The dry runs wait for the remote check in the background** (measured in a test). With a check of 3 s, a dry run took 3079 ms instead of 9 ms.
+
+**When to run it.** Ralph calls this story himself, as the last one of a day, while the day's commits are not pushed yet. After the push that state is gone. It needs Ralph at the Mac, so it does not run in a `/story-loop`.
+
+**Scope.**
+1. **Log and timeline.** Every step from the click on Push to the first frame with rows can be read with its time: the click itself, opening the window, each read, each dry run and its wait for the remote check, each change of the window's size, and the first frame after it. Add log calls or timeline events only where a step is missing.
+2. **The run.** Start Zanshin in profile mode with the Zanshin repository and control it with computer use only. Open the Push window several times and close it with Cancel: right after the start, after a pause of 30 seconds, and right after a switch from another app, which starts the remote check. Record the Dart timeline over the VM service, the output of `flutter run` and samples of the main thread.
+3. **The comparison.** Do the same in a project with a small push.
+4. **The real push.** Push the Zanshin repository last, and record this too, the signing included. Ralph confirms the push and the 1Password dialog.
+5. **The result.** The plan says with numbers where the time goes, which suspected cause is proven or ruled out, and why small projects do not show it. It proposes the fix and what the window shows while it loads.
+
+**Non-goals.** The fix and the loading display themselves; Ralph decides on them after the result. Faster signing. Marionette in profile builds; it stays in debug builds only.
+
+**Witnesses.**
+- At least one recorded opening with the pause and one without it, with the times of all steps.
+- For an opening with the pause: what the main thread did during it.
+- If the pause does not show up, the plan says so, with the number of tries. The day's commits are pushed all the same.
+
+**Related:** 14.67, 14.77, 14.83, 14.95.
+'''
+verify = "The story's plan shows the times of one opening with the pause and names its cause with evidence from the running app, or says after how many tries the pause did not show up."
+covers = ["R18"]
+after = []
+hitl = true
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-13): a story of its own, called last on a day; more log calls where needed, a trace like FlutterDriver.traceAction, profile mode, then push the Zanshin repository and analyse what happens.", "Decided (Ralph, 2026-12-13): computer use only, no Marionette. So app/lib/main.dart stays as it is, and the clicks go through the real macOS window.", "The steps for Ralph (hitl): be at the Mac, quit his own Zanshin first, allow computer use for the app, confirm the real push and the 1Password dialog. The switch between two apps may need full-screen control; else Ralph does it.", "Assumption: the story measures and proposes; the fix becomes a ticket of its own. Confirm when refining.", "Open question: which of the new log calls and timeline events stay in the code after the measurement? Claude's proposal: those that also help with the next report of a slow window; the rest goes. Settle when refining.", "Trace: FlutterDriver.traceAction only starts and reads the timeline of the VM service, which every profile build has. Reading it directly needs no Flutter Driver extension in the app. The timeline does not show what native code does on the main thread; `sample` or `xctrace` (Time Profiler) does.", "Computer use knows the time of a click only roughly, so the app itself must record the click (item 1).","The app copy: use an own bundle id, so that Ralph's saved window frames stay as they are, but his real HOME. With a scratch HOME jj finds neither his config nor his signing key, and the real push would not be signed.", "Start points: PushSheetModel.load in app/lib/src/features/sync/push_sheet_model.dart; `_waits` in packages/zanshin_core/lib/src/worker/zanshin_worker.dart (dry runs wait for the remote check); `_windowChanged` in app/lib/src/features/settings/height_following_window.dart; the didResize observer in app/macos/Runner/WindowFrameStore.swift, which sets the frame again while the window resizes; Flutter's ResizeSynchronizer.swift (timeout 1.0 s).", "Evidence (2026-12-13): the app's log of 02:45:18 UTC has the remotes read at 18.200 and 18.220, the first dry run at 19.339 and the last at 19.459. An opening at 02:45:02 with the same build had no gap. `git ls-remote origin` took 1.7 to 1.9 s. Signing 45 commits took 2.7 s. The log cannot show a pause after the last dry run."]
+refine = true

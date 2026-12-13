@@ -238,6 +238,12 @@ Stories und in den Notes des Epics.
   Design-Runde mit Ralph.
 - [ ] **15.4** Settings ändert die Farben der Graph-Linien (`[colors]`). Braucht 15.3.
 
+## Als Letztes an einem Tag, vor dem Push: Ralph ruft sie selbst auf
+
+- [ ] **14.101** Live messen, was das Push-Fenster beim Öffnen aufhält: Zanshin im Profile-Modus starten, mit
+  Computer Use steuern, Ablauf aufzeichnen, dann das Zanshin-Repo pushen. Braucht die noch nicht gepushten
+  Commits des Tages und Ralph am Mac, also nicht im `/story-loop`.
+
 ## Irgendwann, ohne Termin
 
 - [ ] **14.31** Der volle Mutationslauf von zanshin-jj (etwa 5 Tage). Ralph startet ihn; vorher den
