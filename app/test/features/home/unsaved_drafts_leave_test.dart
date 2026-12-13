@@ -18,6 +18,7 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
+import 'package:zanshin/src/features/graph/graph_change_id.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/home/project_graph_host.dart';
 import 'package:zanshin/src/features/home/project_scope.dart';
@@ -27,7 +28,8 @@ import 'package:zanshin/src/features/projects/projects_work.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/sheet_windows.dart';
-import 'package:zanshin_core/zanshin_core.dart' show Change, RepoDetectResult, RepoHandle, ShowEntry;
+import 'package:zanshin_core/zanshin_core.dart'
+    show Change, ConfigScope, ConfigScopeTarget, Operation, RepoDetectResult, RepoHandle, ShowEntry, WorkspaceAddResult;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/app_fonts.dart';
@@ -153,6 +155,214 @@ void main() {
     await project.press('Cancel');
     expect(project.scope.inspector.squashFormOf(project.second), isNull);
     expect(project.edited, isFalse);
+    await project.close();
+  });
+
+  testWidgets('an edited Squash form stays open with its text when another program starts a new change elsewhere; Save '
+      'then squashes that change into the same parent', (tester) async {
+    final _Project project = await _Project.open(tester);
+    await project.squash(project.second, 'typed, not squashed');
+
+    // @ moves away from `second`, so the Save below squashes a change that is not jj's default.
+    await project.lands((repo) => repo.newChange(<String>[project.first]));
+    project.expectSquashForm('typed, not squashed');
+
+    final String parent = (await project.commitsOf(project.first)).single;
+    await project.saveSquash();
+    expect((await project.elsewhere((repo) => repo.opLog(limit: 1))).single.description, 'squash commits into $parent');
+    expect(await project.read(project.first), ('typed, not squashed\n\nsecond\n', 'a.txt'));
+    expect(await project.commitsOf(project.second), isEmpty, reason: 'jj abandoned the emptied change');
+    await project.close();
+  });
+
+  testWidgets("an edited Squash form stays open with its text when a snapshot takes in the change's own files", (
+    tester,
+  ) async {
+    final _Project project = await _Project.open(tester);
+    await project.squash(project.second, 'typed, not squashed');
+
+    await project.lands((repo) async {
+      File('${project.path}/b.txt').writeAsStringSync('two\n');
+      await repo.status();
+    });
+    expect(
+      project.scope.inspector.entry!.fileChanges.map((file) => file.path),
+      <String>['a.txt', 'b.txt'],
+      reason: 'the snapshot changed the squashed change',
+    );
+    project.expectSquashForm('typed, not squashed');
+    await project.close();
+  });
+
+  testWidgets('an edited Squash form whose change another program moves onto another parent still squashes into the '
+      'first one', (tester) async {
+    final _Project project = await _Project.open(tester);
+    final String other = await project.elsewhere((repo) async {
+      final String made = (await repo.newChange(const <String>[], revsets: <String>['root()'])).newChangeIds.single;
+      await repo.describe(changeId: made, description: 'other');
+      return made;
+    });
+    await _settle(tester, () => project.shows(other));
+    await project.squash(project.second, 'typed, not squashed');
+
+    await project.lands((repo) => repo.rebase(revisions: <String>[project.second], onto: <String>[other]));
+    project.expectSquashForm('typed, not squashed');
+    expect(
+      find.text(
+        'jj squash --from ${project.shortOf(project.second)} --into ${project.shortOf(project.first)}',
+      ),
+      findsOneWidget,
+    );
+
+    await project.saveSquash();
+    expect(await project.read(project.first), ('typed, not squashed\n\nsecond\n', 'a.txt'));
+    expect(await project.read(other), ('other', ''), reason: 'nothing went into the new parent');
+    await project.close();
+  });
+
+  testWidgets(
+    'an edited Squash form says so when another program describes the parent; Load new shows what jj combines '
+    'now',
+    (tester) async {
+      final _Project project = await _Project.open(tester);
+      await project.squash(project.second, 'typed, not squashed');
+
+      await project.lands((repo) => repo.describe(changeId: project.first, description: 'first, again'));
+      await _settle(tester, () => find.text(_changed).evaluate().isNotEmpty, reason: 'the hint');
+      expect((project.summary, project.scope.inspector.unsavedDraftCount), ('typed, not squashed', 1));
+
+      await tester.tap(
+        find.byWidgetPredicate((widget) => widget is ZsButton && widget.identifier == 'inspector-load-new'),
+      );
+      await _settle(tester, () => !project.edited);
+      expect((project.summary, project.scope.inspector.unsavedDraftCount), ('first, again', 0));
+      expect(find.text(_changed), findsNothing);
+      await project.close();
+    },
+  );
+
+  testWidgets("a drop's Squash form keeps its text when its file no longer differs and the squash changes nothing", (
+    tester,
+  ) async {
+    final _Project project = await _Project.open(tester);
+    unawaited(
+      project.scope.inspector.combineDrop(
+        GraphSquash(from: <String>[project.second], into: project.first, paths: const <String>['a.txt']),
+        'jj squash',
+      ),
+    );
+    await _settle(tester, () => _field('inspector-summary').evaluate().isNotEmpty);
+    await tester.enterText(_field('inspector-summary'), 'typed, not squashed');
+    await tester.pump();
+
+    await project.lands((repo) async {
+      File('${project.path}/a.txt').deleteSync();
+      File('${project.path}/b.txt').writeAsStringSync('two\n');
+      await repo.status();
+    });
+    project.expectSquashForm('typed, not squashed', of: project.first);
+    await project.tapSave();
+    await _settle(tester, () => project.scope.model.outcome.value != null);
+    expect(project.scope.model.outcome.value!.result?.committed, isFalse, reason: 'nothing changed');
+    project.expectSquashForm('typed, not squashed', of: project.first);
+    await project.close();
+  });
+
+  testWidgets('a squash jj refuses after its snapshot wrote an operation leaves the Squash form open with its text', (
+    tester,
+  ) async {
+    final _Project project = await _Project.open(tester);
+    await project.squash(project.second, 'typed, not squashed');
+    // Without an operation, so the app learns of it from jj's refusal.
+    await tester.runAsync(
+      () => testWorker.configSet(
+        const ConfigScopeTarget(ConfigScope.repo),
+        'revset-aliases."immutable_heads()"',
+        project.first,
+        workspaceRoot: project.path,
+      ),
+    );
+    File('${project.path}/b.txt').writeAsStringSync('two\n');
+    final String? before = project.scope.model.layout!.operationId;
+
+    await project.tapSave();
+    await _settle(tester, () => project.scope.model.outcome.value?.error != null, reason: 'jj refuses');
+    expect(project.scope.model.outcome.value!.error!.code, 'jj.immutable');
+    await _settle(tester, () => project.scope.model.layout!.operationId != before, reason: 'the snapshot lands');
+    final Operation written = (await project.elsewhere((repo) => repo.opLog(limit: 1))).single;
+    expect(written.isSnapshot, isTrue);
+    project.expectSquashForm('typed, not squashed');
+    await project.close();
+  });
+
+  testWidgets('a squash refused as stale keeps the text: the form shows it again once the working copy is updated, and '
+      'Save then works', (tester) async {
+    final _Project project = await _Project.open(tester);
+    final RepoHandle other = await project.elsewhere((repo) async {
+      final WorkspaceAddResult added = await repo.workspaceAdd(destination: '${_newFolder()}/other');
+      File('${added.workspaceRoot}/b.txt').writeAsStringSync('two\n');
+      final RepoHandle handle = await testWorker.openRepo(added.workspaceRoot);
+      await handle.status();
+      return handle;
+    });
+    await _settle(tester, () => project.scope.model.layout!.nodeCount == 4, reason: "the other workspace's change");
+    await project.squash(project.second, 'typed, not squashed');
+
+    // The other workspace rewrites this one's @: its files are older than its change now.
+    await tester.runAsync(() => other.restore(into: project.second));
+    expect(project.scope.model.stale, isNull, reason: 'the app does not know yet');
+    await project.tapSave();
+    await _settle(tester, () => project.scope.model.stale != null, reason: 'jj refuses');
+    await _settle(tester, () => project.scope.model.outcome.value?.error?.code == 'jj.stale_working_copy');
+    expect(_field('inspector-summary'), findsNothing, reason: 'no form while the working copy is stale');
+    expect((project.edited, project.scope.inspector.unsavedDraftCount), (true, 1));
+
+    unawaited(project.scope.model.updateStale());
+    await _settle(
+      tester,
+      () => project.scope.model.stale == null && _field('inspector-summary').evaluate().isNotEmpty,
+      reason: 'the form is back',
+    );
+    project.expectSquashForm('typed, not squashed');
+    await project.saveSquash();
+    expect(await project.read(project.first), ('typed, not squashed\n\nsecond\n', 'b.txt'));
+    await tester.runAsync(other.close);
+    await project.close();
+  });
+
+  for (final kind in const <LeaveKind>[LeaveKind.close, LeaveKind.switchProject, LeaveKind.quit]) {
+    testWidgets("an operation that lands under the question about the Squash form's text does not answer it "
+        '(${kind.name})', (tester) async {
+      final _Project project = await _Project.open(tester);
+      await project.squash(project.second, 'typed, not squashed');
+      final ValueGetter<bool?> left = project.leave(kind);
+      await project.sheetIn();
+      expect(find.text(_one), findsOneWidget);
+
+      await project.lands((repo) => repo.newChange(<String>[project.first]));
+      await project.sheetIn();
+      expect((find.text(_one).evaluate().length, left()), (1, null), reason: 'it waits for the user');
+
+      await project.press('Cancel');
+      expect(left(), isFalse);
+      project.expectSquashForm('typed, not squashed');
+      await project.close();
+    });
+  }
+
+  testWidgets("the question about the Squash form's text goes and the leaving goes on once the change is abandoned", (
+    tester,
+  ) async {
+    final _Project project = await _Project.open(tester);
+    await project.squash(project.second, 'typed, not squashed');
+    final ValueGetter<bool?> left = project.leave(LeaveKind.close);
+    await project.sheetIn();
+    expect(find.text(_one), findsOneWidget);
+
+    await project.elsewhere((repo) => repo.abandon(<String>[project.second]));
+    await _settle(tester, () => left() != null, reason: 'nothing is left to ask about');
+    expect(left(), isTrue);
+    expect(find.text(_one), findsNothing);
     await project.close();
   });
 
@@ -1313,6 +1523,46 @@ class _Project {
       await tester.enterText(_field('inspector-summary'), text);
       await tester.pump();
     }
+  }
+
+  /// Runs [change] in another program and waits until the inspector has read the operation it wrote.
+  Future<void> lands(_RepoCall<void> change) async {
+    final String? before = scope.model.layout!.operationId;
+    await elsewhere(change);
+    await _settle(tester, () => scope.model.layout!.operationId != before && !scope.inspector.loading);
+  }
+
+  /// The edited Squash form of the change [of], else `second`, is open with [text] in Summary, counts as unsaved and
+  /// does not say that the description changed.
+  void expectSquashForm(String text, {String? of}) {
+    expect(scope.inspector.squashFormOf(of ?? second), isNotNull, reason: 'the form is open');
+    expect((summary, scope.inspector.unsavedDraftCount, edited), (text, 1, true));
+    expect(find.text(_changed), findsNothing);
+  }
+
+  /// Presses the Squash form's Squash button.
+  Future<void> tapSave() => tester.tap(
+    find.byWidgetPredicate((widget) => widget is ZsButton && widget.identifier == 'inspector-save'),
+  );
+
+  /// Presses the Squash form's Squash button and waits until jj squashed.
+  Future<void> saveSquash() async {
+    await tapSave();
+    await _settle(tester, () => scope.inspector.squashFormOf(second) == null, reason: 'the squash ran');
+    expect(scope.model.outcome.value?.error, isNull);
+    await _settle(tester, () => !edited);
+  }
+
+  /// The description of the change [id] and the files it changes, as jj has them.
+  Future<(String, String)> read(String id) async {
+    final ShowEntry entry = (await elsewhere((repo) => repo.show(revset: id))).single;
+    return (entry.change.description, entry.fileChanges.map((file) => file.path).join(' '));
+  }
+
+  /// How a command names the change [id].
+  String shortOf(String id) {
+    final GraphLayout layout = scope.model.layout!;
+    return graphShortId(layout, layout.indexOfKey(id)!);
   }
 
   /// Types [text] into the composer's Summary.

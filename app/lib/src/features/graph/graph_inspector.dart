@@ -88,9 +88,9 @@ final _log = Logger('zanshin.inspector');
 ///   checkbox, and a hunk of several parts a checkbox per part; each pane shows its unpicked boxes only while the
 ///   pointer or keyboard focus is in it (Story 10.42, [InspectorCheckReveal]).
 /// - **Composer** (Story 10.25; DS inspector.jsx:40-79, kit.css:129-144): at the island's bottom while composing.
-/// - **Esc:** the squash form closes; in a composer field with a draft it leaves the field; in a field with a changed
-///   describe draft it leaves the field; else it closes the form, else on another change than @ it clears the picks
-///   (Story 10.26), else the selection.
+/// - **Esc:** the squash form closes while it shows (not while the working copy is stale); in a composer field with a
+///   draft it leaves the field; in a field with a changed describe draft it leaves the field; else it closes the form,
+///   else on another change than @ it clears the picks, else the selection.
 // WHY: Flutter needs a State for the top part's ScrollController and the inspector's and composer's FocusNodes.
 // ignore: extra_lints/avoid_stateful_widget
 class GraphInspector extends StatefulWidget {
@@ -159,9 +159,20 @@ typedef _KeptDraft = ({
   bool immutable,
 });
 
-/// The open squash form: the key it was opened for, the combined description jj proposed, the text in its fields, the
-/// squash its Save runs and the command it shows.
-typedef _SquashForm = ({String key, String combined, InspectorDraft text, GraphSquash squash, String command});
+/// The open squash form: the `key` it was opened for, the combined description its text is compared with, the one jj
+/// `proposed` last, the text in its fields, the squash its Save runs and the command it shows. `source` is the squashed
+/// change's card key and `destination` the change id of the parent it goes into, which an operation may move it away
+/// from; null for a drop, which goes into `key`.
+typedef _SquashForm = ({
+  String key,
+  String source,
+  String? destination,
+  String combined,
+  String proposed,
+  InspectorDraft text,
+  GraphSquash squash,
+  String command,
+});
 
 /// The picks a whitespace-mode switch cleared: the change's key, the mode they were made in, the files picked whole and
 /// the partial picks.
@@ -222,7 +233,10 @@ final class InspectorPicksCleared {
 ///   ([bookmarksLandOn], `split.legacy-bookmark-behavior` read at start and on [configChanged]). [squash] asks
 ///   `squashPlan` first and opens the
 ///   squash form with the combined description when jj would open its editor. The form's text lives here while the
-///   form is open ([updateSquash]) and goes with it.
+///   form is open ([updateSquash]) and goes with it. An edited form stays open over new operations while its change can
+///   be squashed, and keeps its source and its destination; while the working copy is stale it is kept but not shown.
+///   Each new operation asks `squashPlan` again: when jj combines to another text, [combinedMeanwhile] shows the hint
+///   and [loadNewCombined] takes that text.
 /// - **File list** (Story 10.39): flat or tree is `general.diffFileList` in [settings] ([fileList]); the tree's
 ///   collapsed folders live here for the session ([collapsed]); a folder picks and marks Viewed all of its files
 ///   ([togglePicks], [setViewedAll]). [files] does what touches the disk.
@@ -300,6 +314,30 @@ class InspectorViewModel extends ChangeNotifier {
       (draft: kept.draft, base: kept.base, changeId: kept.changeId, at: at, immutable: immutable);
 
   static bool _squashEdited(_SquashForm? form) => form != null && !_says(form.text, form.combined);
+
+  static _SquashForm _squashWith(
+    _SquashForm form, {
+    String? combined,
+    String? proposed,
+    InspectorDraft? text,
+    GraphSquash? squash,
+    String? command,
+  }) => (
+    key: form.key,
+    source: form.source,
+    destination: form.destination,
+    combined: combined ?? form.combined,
+    proposed: proposed ?? form.proposed,
+    text: text ?? form.text,
+    squash: squash ?? form.squash,
+    command: command ?? form.command,
+  );
+
+  /// Whether [layout] shows [key] as a change jj may rewrite: neither the root nor immutable.
+  static bool _rewritable(GraphLayout? layout, String key) {
+    final int? node = layout?.indexOfKey(key);
+    return node != null && node != layout!.rootIndex && !layout.isImmutable(node);
+  }
 
   /// [draft] joins to [description], or still holds its prefill (a description jj would not have written from `-m`
   /// paragraphs, "S\nD", must not be rewritten by an untouched form).
@@ -1328,19 +1366,32 @@ class InspectorViewModel extends ChangeNotifier {
   /// The text in the squash form's fields while it is open for [key].
   InspectorDraft? squashFormOf(String key) => _squashForm?.key == key ? _squashForm!.text : null;
 
+  /// Whether the squash form open for [key] is on screen. While the working copy is stale it is not, and Esc goes on to
+  /// what the user sees: the picks, then the selection, whose end closes the form too.
+  bool squashShows(String key) => graph.stale == null && _squashForm?.key == key;
+
   /// The command the squash form shows while it is open for [key].
   String? squashCommandOf(String key) => _squashForm?.key == key ? _squashForm!.command : null;
 
   /// Takes [text], typed into the squash form open for [key]; nothing once that form closed.
   void updateSquash(String key, InspectorDraft text) {
     if (_squashForm case final form? when form.key == key) {
-      _setSquashForm((
-        key: key,
-        combined: form.combined,
-        text: text,
-        squash: form.squash,
-        command: form.command,
-      ));
+      _setSquashForm(_squashWith(form, text: text));
+    }
+  }
+
+  /// Whether the squash form open for [key] shows the "description changed" hint: jj now proposes another combined
+  /// description than the one the form started from, and the text does not say it already.
+  bool combinedMeanwhile(String key) {
+    final _SquashForm? form = _squashForm;
+    return form != null && form.key == key && form.proposed != form.combined && !_says(form.text, form.proposed);
+  }
+
+  /// "Load new" in the squash form open for [key]: the fields show the combined description jj proposes now.
+  void loadNewCombined(String key) {
+    if (_squashForm case final form? when form.key == key) {
+      _setSquashForm(_squashWith(form, combined: form.proposed, text: draftFrom(form.proposed)));
+      _notify();
     }
   }
 
@@ -1353,7 +1404,7 @@ class InspectorViewModel extends ChangeNotifier {
   }
 
   /// Saves the squash form: its squash (`jj squash -r`, or a drop's) with [draft] as the edited description; the form
-  /// closes once it ran.
+  /// closes once jj wrote that. When nothing was left to squash, jj did not take the description, so the form stays.
   Future<GraphActionResult> saveSquash(String key, InspectorDraft draft) async {
     final GraphSquash squash = _squashForm?.key == key
         ? _squashForm!.squash
@@ -1361,7 +1412,7 @@ class InspectorViewModel extends ChangeNotifier {
     final GraphActionResult result = await graph.run(
       squash.withEditedDescription(joinMessageParagraphs(paragraphsOf(draft))),
     );
-    if (result is GraphActionDone && _squashForm?.key == key) {
+    if (result is GraphActionDone && result.outcome.undoable && _squashForm?.key == key) {
       closeSquash();
     }
     return result;
@@ -2100,41 +2151,185 @@ class InspectorViewModel extends ChangeNotifier {
   }
 
   Future<void> _planSquash(String key, GraphSquash squash, String command) async {
+    // The layout whose ids [squash] and [command] name.
+    final GraphLayout? asked = graph.layout;
     graph.select(key);
-    String? combined;
-    try {
-      combined = (await details.squashPlan(squash)).combinedDescription;
-    } on ZanshinFfiException catch (error) {
-      _log.warning('squashPlan refused: ${error.code}');
-      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
-    } on RepoHandleClosedError {
+    final int serial = _serial;
+    final ({String? combined, bool refused})? plan = await _askPlan(squash);
+    if (plan == null) {
       return;
     }
-    if (_disposed) {
-      return;
-    }
-    if (combined == null) {
+    final String? combined = plan.combined;
+    final bool typed = _squashForm?.key == key && _squashEdited(_squashForm);
+    if (plan.refused || (combined == null && !typed)) {
       await graph.run(squash);
       return;
     }
-    // The plan snapshots the working copy, which may write an operation: once its layout landed, only a later
-    // operation closes the form.
+    // The plan snapshots the working copy, which may write an operation: the form opens on its layout.
     await graph.reloaded();
-    if (_disposed || graph.layout?.indexOfKey(key) == null) {
+    final ({String source, String? destination})? ends = await _squashEnds(key, squash, asked);
+    if (ends == null || _disposed) {
+      return;
+    }
+    final _SquashForm? open = _squashForm;
+    if (open != null && _squashEdited(open) && _sameSquash(open, key, ends, squash.paths)) {
+      // A layout that landed meanwhile asked jj itself, after this plan.
+      _setSquashForm(_squashWith(open, proposed: serial == _serial ? combined ?? open.combined : null));
+      _notify();
+    } else if (combined == null) {
+      await graph.run(squash);
+    } else {
+      _openSquash((
+        key: key,
+        source: ends.source,
+        destination: ends.destination,
+        combined: combined,
+        proposed: combined,
+        text: draftFrom(combined),
+        squash: squash,
+        command: command,
+      ), asked?.operationId);
+    }
+  }
+
+  /// Opens [form], whose squash and command name their changes as the layout of the operation [named] does; nothing when
+  /// its change is gone.
+  void _openSquash(_SquashForm form, String? named) {
+    final GraphLayout? layout = graph.layout;
+    if (layout?.indexOfKey(form.key) == null) {
       return;
     }
     // The selection may have moved while the plan read: the form belongs to the squash's change.
-    graph.select(key);
-    // Asked again while its form is still open, the text stays; another squash's text would describe the wrong one.
+    graph.select(form.key);
     final _SquashForm? open = _squashForm;
-    _setSquashForm((
-      key: key,
-      combined: combined,
-      text: open != null && open.key == key && open.combined == combined ? open.text : draftFrom(combined),
-      squash: squash,
-      command: command,
-    ));
+    // Another squash's text would describe the wrong one, unless jj combines both to the same.
+    final bool kept = open != null && open.key == form.key && open.combined == form.combined;
+    final _SquashForm filled = kept ? _squashWith(form, text: open.text) : form;
+    // An operation that landed while jj planned may have changed how the squash must name its changes.
+    _setSquashForm(layout!.operationId == named ? filled : _squashOn(layout, filled));
     _notify();
+  }
+
+  /// What jj answers to the plan of [squash]: the combined description it would ask for, or a refusal, which is
+  /// logged. Null when nobody needs the answer any more.
+  Future<({String? combined, bool refused})?> _askPlan(GraphSquash squash) async {
+    try {
+      final String? combined = (await details.squashPlan(squash)).combinedDescription;
+      return _disposed ? null : (combined: combined, refused: false);
+    } on ZanshinFfiException catch (error) {
+      _log.warning('squashPlan refused: ${error.code}');
+      return _disposed ? null : (combined: null, refused: true);
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return null;
+    }
+  }
+
+  /// The source and the destination of [squash], asked for [key] in the layout [asked], as [_SquashForm] keeps them;
+  /// null when the change is gone or jj refuses to show it, which is reported.
+  Future<({String source, String? destination})?> _squashEnds(
+    String key,
+    GraphSquash squash,
+    GraphLayout? asked,
+  ) async {
+    final GraphLayout? layout = graph.layout;
+    final int? node = layout?.indexOfKey(key);
+    if (_disposed || node == null) {
+      return null;
+    }
+    if (squash.into != null) {
+      final String from = squash.from.single;
+      if (from != graphWorkingCopySymbol) {
+        return (source: from, destination: null);
+      }
+      String? at(GraphLayout? of) => switch (of?.workingCopyIndex) {
+        final int node => of!.keyOf(node),
+        null => null,
+      };
+      // @ may have moved to another change since. Its card from before is gone when the plan's snapshot rewrote it.
+      final String? before = at(asked);
+      final bool there = before != null && layout!.indexOfKey(before) != null;
+      return (source: (there ? before : at(layout)) ?? from, destination: null);
+    }
+    try {
+      // The graph may hide the parent, so its card cannot name it.
+      return (source: key, destination: (await details.show(layout!.commitIdOf(node))).change.parents.first);
+    } on ZanshinFfiException catch (error) {
+      _log.warning('squash: reading the parent refused: ${error.code}');
+      graph.reportRefusal(squash, error);
+      return null;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return null;
+    }
+  }
+
+  /// Whether [form] is the squash asked for [key] between [ends] with [paths].
+  bool _sameSquash(
+    _SquashForm form,
+    String key,
+    ({String source, String? destination}) ends,
+    List<String> paths,
+  ) =>
+      form.key == key &&
+      form.source == ends.source &&
+      form.destination == ends.destination &&
+      listEquals(form.squash.paths, paths);
+
+  /// What is left of the squash form [form] with [key] selected in [layout]; null closes it. A stale working copy only
+  /// hides it, so its text is there again after the update. A new operation ([landed]) closes an unedited form, and an
+  /// edited one whose squash it made impossible; else the form squashes the same changes as before.
+  _SquashForm? _heldSquash(_SquashForm form, String? key, GraphLayout? layout, {required bool landed}) {
+    if (key != form.key || !_rewritable(layout, form.key)) {
+      return null;
+    }
+    if (!landed) {
+      return form;
+    }
+    final bool possible = <String>[form.key, form.source].every(
+      (id) => _rewritable(layout, id) && !layout!.isHidden(layout.indexOfKey(id)!),
+    );
+    return possible && _squashEdited(form) ? _squashOn(layout!, form) : null;
+  }
+
+  /// [form] with its squash and command as [layout] names their changes. `-r` squashes into the parent the change has
+  /// now, so it stays only while that is the form's destination.
+  _SquashForm _squashOn(GraphLayout layout, _SquashForm form) {
+    final String? destination = form.destination;
+    final int? parent = switch (graph.onlyDirectParent(form.key)) {
+      final String card => layout.indexOfKey(card),
+      null => null,
+    };
+    final bool intoParent = destination != null && parent != null && layout.changeIdOf(parent) == destination;
+    GraphSquash named({required bool short}) {
+      String id(String key) {
+        final String run = graphRunKey(layout, key);
+        final int? node = layout.indexOfKey(key);
+        return !short || run != key ? run : (node == null ? ZsChangeId(key).short() : graphShortId(layout, node));
+      }
+
+      final String source = id(form.source);
+      final GraphSquash(:List<String> paths, :GraphDiffWhat? what) = form.squash;
+      return intoParent
+          ? GraphSquash(revision: source)
+          : GraphSquash(from: <String>[source], into: id(destination ?? form.key), paths: paths, what: what);
+    }
+
+    return _squashWith(form, squash: named(short: false), command: named(short: true).command);
+  }
+
+  /// Asks jj again for the combined description of the open form's [squash] after the read [serial] began: the form
+  /// shows the hint when it differs. A refusal changes nothing, as jj gives its reason on Save.
+  Future<void> _proposeAgain(int serial, GraphSquash squash) async {
+    final ({String? combined, bool refused})? plan = await _askPlan(squash);
+    if (plan == null || plan.refused) {
+      return;
+    }
+    if (_squashForm case final form? when serial == _serial && identical(form.squash, squash)) {
+      // Null: jj would ask nothing now, so there is no newer text to load.
+      _setSquashForm(_squashWith(form, proposed: plan.combined ?? form.combined));
+      _notify();
+    }
   }
 
   void _graphChanged() {
@@ -2155,10 +2350,8 @@ class InspectorViewModel extends ChangeNotifier {
     // jj refused these reads with the graph's load, and a repair writes no operation.
     final bool refusedReads = _graphFailed && !failed && (_error != null || _focusError != null);
     _graphFailed = failed;
-    // A new operation may have rewritten the change or its parent: the combined description is gone with it. A config
-    // write can make the change immutable, or the working copy get stale, without one; the panel then shows no form.
-    if (_squashForm != null && (key != _key || op != _op || _mutableNode == null)) {
-      _setSquashForm(null);
+    if (_squashForm case final form?) {
+      _setSquashForm(_heldSquash(form, key, layout, landed: op != _op));
     }
     if (key == _key && op == _op && stale == _stale && !refusedReads) {
       return;
@@ -2194,6 +2387,9 @@ class InspectorViewModel extends ChangeNotifier {
       return;
     }
     unawaited(_fetch(serial, layout!, node));
+    if (_squashForm case final form?) {
+      unawaited(_proposeAgain(serial, form.squash));
+    }
   }
 
   void _dragChanged() {
@@ -2412,7 +2608,7 @@ class _InspectorController {
     if (key == null) {
       return KeyEventResult.ignored;
     }
-    if (model.squashFormOf(key) != null) {
+    if (model.squashShows(key)) {
       model.closeSquash();
       root.requestFocus();
       return KeyEventResult.handled;
@@ -3696,7 +3892,7 @@ class _DescribeFormState extends State<_DescribeForm> {
     super.didUpdateWidget(oldWidget);
     // Every edit reaches the model at once, so an edited form never differs from it and keeps its text under the hint.
     // An untouched describe form follows the description, or the kept draft that moved to its card; a squash form the
-    // combined description after the squash was asked again.
+    // combined description after the squash was asked again or "Load new".
     if (widget.initial != _form.draft) {
       _form.load(widget.initial);
     }
@@ -3863,10 +4059,10 @@ class _DescribeBody extends StatelessWidget {
             spacing: 8,
             children: <Widget>[
               _DescribeFields(form: form, model: model, changeKey: changeKey, squash: squash, onSave: save),
-              if (!squash && model.describedMeanwhile(changeKey))
+              if (squash ? model.combinedMeanwhile(changeKey) : model.describedMeanwhile(changeKey))
                 _DescriptionChangedHint(
                   identifier: 'inspector-load-new',
-                  onLoad: () => model.loadNewDescription(changeKey),
+                  onLoad: () => squash ? model.loadNewCombined(changeKey) : model.loadNewDescription(changeKey),
                 ),
               _DescribeActions(
                 form: form,
@@ -3886,9 +4082,9 @@ class _DescribeBody extends StatelessWidget {
   }
 }
 
-/// The hint in an edited describe form or composer whose description changed underneath it (DS Callout, inline
-/// without its arrow): its sentence and "Load new" ([identifier]), whose [onLoad] puts the newest description into the
-/// fields.
+/// The hint in an edited describe form, squash form or composer whose description changed underneath it (DS Callout,
+/// inline without its arrow): its sentence and "Load new" ([identifier]), whose [onLoad] puts the newest description
+/// into the fields.
 class _DescriptionChangedHint extends StatelessWidget {
   const _DescriptionChangedHint({required this.identifier, required this.onLoad});
 

@@ -589,6 +589,20 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// follows the new `revsets.log` — and requests under the anchor.
   void configChanged() => _requestLayout();
 
+  /// The card of [id]'s parent when [id] has exactly one parent and it is shown over a direct edge, else null.
+  String? onlyDirectParent(String? id) {
+    final GraphLayout? layout = _layout;
+    final String? key = _cardKey(id);
+    final int? node = key == null ? null : layout?.indexOfKey(key);
+    if (node == null || layout!.parentCountOf(node) > 1) {
+      return null;
+    }
+    final ({int start, int end}) edges = layout.parentEdges(node);
+    return edges.start < edges.end && layout.kindOf(edges.start) == GraphEdgeKind.direct
+        ? layout.keyOf(layout.parentOf(edges.start))
+        : null;
+  }
+
   /// Sets [now] fresh (the window turned active).
   void refreshNow() => _now.value = _nowMs;
 
@@ -906,25 +920,11 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
         final String? at = layout == null ? null : _workingCopyKey(layout);
         // jj's defaults: `--from` without `--into` goes into @, `-r` (default @) into its parent — a card only when it
         // is the one parent over a direct edge; the first shown ancestor of a hidden parent is not it.
-        final String? destination = into ?? (from.isNotEmpty ? at : _onlyDirectParent(revision ?? at));
+        final String? destination = into ?? (from.isNotEmpty ? at : onlyDirectParent(revision ?? at));
         return (anchor: destination, destination: destination);
       default:
         return (anchor: null, destination: null);
     }
-  }
-
-  /// The card of [id]'s parent when [id] has exactly one parent and it is shown over a direct edge, else null.
-  String? _onlyDirectParent(String? id) {
-    final GraphLayout? layout = _layout;
-    final String? key = _cardKey(id);
-    final int? node = key == null ? null : layout?.indexOfKey(key);
-    if (node == null || layout!.parentCountOf(node) > 1) {
-      return null;
-    }
-    final ({int start, int end}) edges = layout.parentEdges(node);
-    return edges.start < edges.end && layout.kindOf(edges.start) == GraphEdgeKind.direct
-        ? layout.keyOf(layout.parentOf(edges.start))
-        : null;
   }
 
   /// The card [id] names: `@` (what a verb on a divergent working copy runs with) is the working-copy card.

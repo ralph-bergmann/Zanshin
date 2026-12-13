@@ -10,7 +10,7 @@ Callout that previews a rail panel on hover (bookmarks, reviews, undo timeline);
 - Empty states are one quiet sentence, often with the real command that fixes them.
 - Keyboard · VoiceOver · Reduce motion: hover-only preview — the keyboard path is the rail button itself (↩ pins the panel) · not announced; the pinned panel is · fades in (its 4px slide × `--motion`).
 
-Inline, without the arrow (`arrow={false}`): a hint inside a form, no title — one quiet sentence and a quiet button that acts on it, e.g. the inspector's describe form when the description changed underneath an edited draft:
+Inline, without the arrow (`arrow={false}`): a hint inside a form, no title — one quiet sentence and a quiet button that acts on it, e.g. the inspector's describe form or Squash form when the description changed underneath an edited text (in the Squash form, the combined description jj proposes):
 
 ~~~jsx
 <Callout arrow={false}>
