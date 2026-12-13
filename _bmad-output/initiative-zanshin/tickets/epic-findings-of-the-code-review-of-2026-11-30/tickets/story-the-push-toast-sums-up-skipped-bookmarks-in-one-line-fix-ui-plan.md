@@ -3,7 +3,7 @@ title: 'The push toast sums up skipped bookmarks in one line [fix] [UI]'
 type: bugfix
 ticket: '100'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: 'd6b936e0fe7a638b9e24b2bb9415bfbbacd663c7'
 route: full
 route_source: auto

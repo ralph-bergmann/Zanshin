@@ -3,7 +3,7 @@ title: 'Undo and Redo act only on a key project window'
 type: bugfix
 ticket: '25'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: '0a04afda03fac9206b9088d8bb9bc122d46434f7'
 route: full
 route_source: auto

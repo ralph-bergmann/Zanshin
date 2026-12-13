@@ -3,7 +3,7 @@ title: 'The design system''s remaining places show a change id as the app does, 
 type: bugfix
 ticket: '56'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: 'eda8f2a1b46b38e86be1fe57ef338673adae53f1'
 route: oneshot
 route_source: auto

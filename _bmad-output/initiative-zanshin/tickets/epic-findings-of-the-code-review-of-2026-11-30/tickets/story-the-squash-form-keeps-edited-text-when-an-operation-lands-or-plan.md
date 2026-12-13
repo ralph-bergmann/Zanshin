@@ -3,7 +3,7 @@ title: 'The Squash form keeps edited text when an operation lands or jj refuses 
 type: bugfix
 ticket: '98'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: 'c11aff63b37dd7eee46bcec8b27441820b9ada44'
 route: full
 route_source: auto

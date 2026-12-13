@@ -3,7 +3,7 @@ title: 'The name lines in the notifications list stay whole and scroll sideways'
 type: bugfix
 ticket: 72
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: '2ad6e34b8da8a091e13bbb7ec07b8a6be75ab949'
 route: full
 route_source: auto

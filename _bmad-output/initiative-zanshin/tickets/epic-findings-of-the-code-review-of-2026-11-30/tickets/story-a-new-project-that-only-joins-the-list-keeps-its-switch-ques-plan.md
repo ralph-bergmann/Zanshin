@@ -3,7 +3,7 @@ title: "A new project that only joins the list keeps its switch question, its tr
 type: bugfix
 ticket: '99'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: '1ae1ed1119acd21bc8b7294400f569362f619898'
 route: full
 route_source: auto
