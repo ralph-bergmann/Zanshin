@@ -2523,7 +2523,7 @@ refine = true
 [[entry]]
 id = 104
 type = "story"
-title = "The gate notices when the design system's bundle or adherence list is out of date, and its render checks live in the repo [DS]"
+title = "The gate notices when the design system's bundle is out of date, its render checks live in the repo, and the unused adherence list goes [DS]"
 description = '''
 *(Added 2026-12-13, Ralph — three deferrals of Story 14.56.)*
 
@@ -2586,7 +2586,7 @@ Each changed source gets its block and its hash in `_ds_bundle.js`; `bundle_chec
 '''
 verify = "Each of items 3 to 8 has a check that failed before its change; the menu section matches the app's menus; bundle_check.js ends with differing 0, stale hashes 0."
 covers = ["R16"]
-after = [25, 56]
+after = [25, 56, 104]
 hitl = false
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-13): one ticket for all eight; not urgent.", "Best after 14.104: its render checks in the repo can then carry the checks for items 3 to 8.", "Evidence for items 1 and 2: _bmad-output/initiative-zanshin/plan-14-25-closing-run.md, deferred; `_changeVerbs`, `_viewTools` and `AppMenuModel._ready` in app/lib/src/app/menu/app_menu_model.dart.", "Evidence for items 3 to 8: _bmad-output/initiative-zanshin/plan-14-56-closing-run.md, deferred; `beginDrag`, `squashInto`, `newChange`, `split` and `dropEmptyWc` in ui_kits/desktop/app.jsx, `ZKPlane` in graph.jsx, the header flags in inspector.jsx, and data.js. Item 3 was seen in headless Chrome.", "For item 3, the design prototype keeps the menu while the pointer is within 10 px of the card and the menu (`nearMenu` in design/graph-view.jsx)."]

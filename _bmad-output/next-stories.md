@@ -200,10 +200,10 @@ Stories und in den Notes des Epics.
   Meldungen zeigt, beim Verfeinern. Braucht 14.99.
 - [ ] **14.103** Der Push-Toast fasst auch Bookmarks zusammen, deren Commits nicht fertig sind (ohne Beschreibung oder
   Autor, mit Konflikt). Der Wortlaut beim Verfeinern. Braucht 14.100.
-- [ ] **14.104** Das Gate merkt, wenn Bundle oder Adherence-Liste des Design-Systems veraltet sind; die Render-Prüfungen
-  liegen im Repo. Braucht 14.56. Am besten vor 14.105.
+- [ ] **14.104** Das Gate merkt, wenn das Bundle des Design-Systems veraltet ist; die Render-Prüfungen liegen im Repo;
+  die ungenutzte Adherence-Liste geht. Braucht 14.56.
 - [ ] **14.105** Acht kleine Fehler im Design-System: zwei Textlücken im Menü-Abschnitt, sechs Fehler im UI-Kit. Nicht
-  eilig. Braucht 14.25 und 14.56.
+  eilig. Braucht 14.25, 14.56 und 14.104.
 
 ### Block 4: Tests nachziehen
 
