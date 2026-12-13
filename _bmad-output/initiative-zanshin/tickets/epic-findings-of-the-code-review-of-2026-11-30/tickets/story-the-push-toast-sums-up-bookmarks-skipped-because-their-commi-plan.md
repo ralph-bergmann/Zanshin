@@ -3,7 +3,7 @@ title: 'The push toast sums up bookmarks skipped because their commits are not r
 type: bugfix
 ticket: '103'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: 'e18f51da6d89099970f8e78fb97334a3aae2d844'
 route: full
 route_source: auto

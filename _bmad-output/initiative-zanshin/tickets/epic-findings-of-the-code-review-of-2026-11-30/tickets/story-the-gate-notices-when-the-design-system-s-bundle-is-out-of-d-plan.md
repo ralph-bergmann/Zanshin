@@ -3,7 +3,7 @@ title: 'The gate notices when the design system''s bundle is out of date, its re
 type: chore
 ticket: '104'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: '9dd071f3030747491d76d38d8a2c09580139274a'
 route: full
 route_source: auto

@@ -3,7 +3,7 @@ title: 'The design system''s menu section says what the app''s menus do, and six
 type: bugfix
 ticket: '105'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: 'fcdebb40c6b28e654b62258235b020dd7af835dc'
 route: oneshot
 route_source: auto

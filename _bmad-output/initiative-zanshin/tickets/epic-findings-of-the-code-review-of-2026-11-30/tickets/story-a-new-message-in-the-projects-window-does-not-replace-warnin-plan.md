@@ -3,7 +3,7 @@ title: "A new message in the Projects window does not replace warnings the user 
 type: bugfix
 ticket: '102'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: 'e3bac57c3f99f98cbadfcd9cc6c3598bba983359'
 route: full
 route_source: auto
