@@ -1458,6 +1458,408 @@ void main() {
     });
   });
 
+  group('several messages', () {
+    const file = '/c/repos/top/config.toml';
+    const userFile = '/c/config.toml';
+    const importFailed = 'Failed to import refs.';
+    final Finder notices = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.identifier == 'projects-notice',
+    );
+    final Finder button = find.descendant(of: notices, matching: find.text('Open config file'));
+    final Finder tree = find.byType(ProjectsTree);
+
+    /// The shown messages' titles, from top to bottom.
+    List<String?> titles(WidgetTester tester) => <String?>[
+      for (var i = 0; i < notices.evaluate().length; i++)
+        tester.widgetList<Text>(find.descendant(of: notices.at(i), matching: find.byType(Text))).first.data,
+    ];
+
+    List<ZanshinWarning> warnings(List<String> texts) => <ZanshinWarning>[
+      for (final text in texts) ZanshinWarning(code: 'jj.git_import_failed', message: text),
+    ];
+
+    /// Clones into `~/repo` with [texts] as jj's warnings while another folder shows its offer, so the clone is only
+    /// listed, and cancels that offer.
+    Future<void> listClone(_Rig rig, {List<String> texts = const <String>[importFailed]}) async {
+      final other = '${rig.home}/other';
+      rig.repos
+        ..detections[other] = const RepoDetectResult(kind: RepoKind.neither)
+        ..creationWarnings['${rig.home}/repo'] = warnings(texts);
+      await rig.startClone();
+      await rig.add(other);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => !rig.leave.working);
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+    }
+
+    /// Opens the project [name], whose open fails.
+    Future<void> failOpen(_Rig rig, String name) async {
+      await rig.doubleClick(name);
+      await rig.settle(() => find.text('Could not open $name').evaluate().isNotEmpty);
+    }
+
+    /// Scrolls with the wheel over the messages.
+    Future<void> wheel(WidgetTester tester, double dy) async {
+      final pointer = TestPointer(7, PointerDeviceKind.mouse, 7)
+        ..hover(tester.getRect(tree).topCenter - const Offset(0, 40));
+      await tester.sendEventToBinding(pointer.scroll(Offset(0, dy)));
+      await tester.pump();
+      // Past the scroll bar's hide delay.
+      await tester.pump(const Duration(seconds: 2));
+    }
+
+    testWidgets("Wait and Open: the failed open of the chosen project shows above the listed clone's warnings", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos
+        ..creationWarnings['${rig.home}/repo'] = warnings(<String>[importFailed])
+        ..openFailures[rig.top] = const ZanshinFfiException('jj.jj_lib_error', 'the store is broken');
+      await rig.startClone();
+      await rig.doubleClick('top');
+      await rig.choose('Wait and Open');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => find.text('Could not open top').evaluate().isNotEmpty);
+      await rig.sheetOut();
+
+      expect(titles(tester), <String>['Could not open top', 'Cloned repo']);
+      expect(find.text('the store is broken'), findsOneWidget);
+      expect(find.text(importFailed), findsOneWidget);
+      expect(
+        tester.getRect(notices.first).bottom,
+        lessThanOrEqualTo(tester.getRect(notices.last).top),
+        reason: 'the newest at the top',
+      );
+    });
+
+    testWidgets('two creations listed around a cancelled close sheet that waited for them: both show their warnings', (
+      tester,
+    ) async {
+      final rig = _Rig(tester)..mayLeave = () async => false;
+      await rig.pump(openUnderHome: 'code/work/api-server');
+      rig.repos
+        ..creationWarnings['${rig.home}/plain'] = warnings(<String>['Name and email not configured.'])
+        ..creationWarnings['${rig.home}/repo'] = warnings(<String>[importFailed]);
+      await rig.startCreationWithoutOffer();
+      await rig.startClone();
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      // The clone's turn comes after the creation's. Both cannot end under the sheet: it closes the window then.
+      rig.through(_Work.creation);
+      await rig.settle(() => notices.evaluate().isNotEmpty);
+      expect(rig.sheets(), <String>['leave-sheet']);
+      await rig.choose('Cancel');
+      rig.through(_Work.clone);
+      await rig.settle(() => !rig.leave.working);
+
+      expect(titles(tester), <String>['Cloned repo', 'Created a repository in plain']);
+      expect(find.text('Name and email not configured.'), findsOneWidget);
+      expect(find.text(importFailed), findsOneWidget);
+      expect(rig.windows.closed, isEmpty);
+    });
+
+    testWidgets("a listed clone's warnings show above a failure, whose file still opens and whose repair still opens "
+        'the project; only the failure goes then', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.openFailures[rig.top] = _brokenFile(file);
+      await failOpen(rig, 'top');
+      await tester.tap(button);
+      await listClone(rig);
+      expect(titles(tester), <String>['Cloned repo', 'Could not open top']);
+
+      await tester.tap(button);
+      final ProjectConfigFile page = (root: rig.top, file: file, name: 'top');
+      expect(
+        rig.actions.configFiles,
+        <ProjectConfigFile>[page, page],
+        reason: 'the same page as without the warnings message',
+      );
+
+      rig.repos.openFailures.clear();
+      // Not in real time: its writes would wait for the listing's, which ended in the fake zone.
+      unawaited(rig.session.configFileSaved(file));
+      await rig.settle(() => rig.session.current?.path == rig.top);
+      expect(titles(tester), <String>['Cloned repo']);
+    });
+
+    testWidgets("a save that does not repair the project shows the new failure above a listed clone's warnings", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.openFailures[rig.top] = _brokenFile(file);
+      await failOpen(rig, 'top');
+      await tester.tap(button);
+      await listClone(rig);
+      rig.repos.openFailures[rig.top] = const ZanshinFfiException('jj.jj_lib_error', 'the store is broken');
+
+      unawaited(rig.session.configFileSaved(file));
+      await rig.settle(() => find.text('the store is broken').evaluate().isNotEmpty);
+      expect(titles(tester), <String>['Could not open top', 'Cloned repo']);
+      expect(button, findsNothing, reason: 'the first failure went');
+    });
+
+    for (final (_Work work, String failed, String made) in <(_Work, String, String)>[
+      (_Work.creation, _en.projectsInitFailed, 'Created a repository in plain'),
+      (_Work.conversion, 'Conversion failed', 'Converted plain'),
+    ]) {
+      testWidgets('a failed ${work.name} goes when the same one is listed with warnings later', (tester) async {
+        final rig = _Rig(tester)..mayLeave = () async => false;
+        await rig.pump(openUnderHome: 'code/work/api-server');
+        rig.repos.creationFailures[rig.made(work)] = const ZanshinFfiException('jj.io_error', 'Permission denied');
+        await rig.start(work);
+        rig.through(work);
+        await rig.sheetOut();
+        await rig.settle(() => notices.evaluate().isNotEmpty);
+        expect(titles(tester), <String>[failed]);
+
+        rig.repos
+          ..creationFailures.clear()
+          ..creationWarnings[rig.made(work)] = warnings(<String>[importFailed]);
+        await rig.start(work);
+        rig.through(work);
+        await rig.settle(() => rig.repos.log.contains('close ${rig.made(work)}'));
+        await rig.sheetOut();
+        await rig.settle(() => !rig.leave.working);
+        expect(titles(tester), <String>[made]);
+      });
+    }
+
+    testWidgets('a failure takes the place of an earlier one, also with a warnings message between them, which stays', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.openFailures
+        ..[rig.top] = const ZanshinFfiException('jj.jj_lib_error', 'the store is broken')
+        ..['${rig.home}/code/work/api-server'] = const ZanshinFfiException('jj.jj_lib_error', 'no operation');
+      await failOpen(rig, 'top');
+      await listClone(rig);
+      await failOpen(rig, 'api-server');
+      expect(titles(tester), <String>['Could not open api-server', 'Cloned repo']);
+
+      await failOpen(rig, 'top');
+      expect(titles(tester), <String>['Could not open top', 'Cloned repo']);
+    });
+
+    testWidgets('a second project that fails on the file the user is repairing for the first shows its failure', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final ZanshinFfiException broken = _brokenFile(userFile, scope: ConfigScope.user);
+      rig.repos.openFailures
+        ..[rig.top] = broken
+        ..['${rig.home}/code/work/api-server'] = broken;
+      await failOpen(rig, 'top');
+      await tester.tap(button);
+
+      await rig.doubleClick('api-server');
+      await tester.pump();
+      expect(titles(tester), <String>['Could not open api-server']);
+    });
+
+    testWidgets("✕ of the warnings message leaves the failure, and saving the failure's file opens its project", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.openFailures[rig.top] = _brokenFile(file);
+      await failOpen(rig, 'top');
+      await tester.tap(button);
+      await listClone(rig);
+
+      await tester.tap(rig.id('projects-notice-dismiss').first);
+      await tester.pump();
+      expect(titles(tester), <String>['Could not open top']);
+
+      rig.repos.openFailures.clear();
+      unawaited(rig.session.configFileSaved(file));
+      await rig.settle(() => rig.session.current?.path == rig.top);
+      expect(notices, findsNothing);
+    });
+
+    testWidgets('✕ of the failure leaves the warnings message, and saving its file opens nothing', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.openFailures[rig.top] = _brokenFile(file);
+      await failOpen(rig, 'top');
+      await tester.tap(button);
+      await listClone(rig);
+
+      await tester.tap(rig.id('projects-notice-dismiss').last);
+      await tester.pump();
+      expect(titles(tester), <String>['Cloned repo']);
+
+      rig.repos
+        ..openFailures.clear()
+        ..log.clear();
+      await tester.runAsync(() => rig.session.configFileSaved(file));
+      await tester.pump();
+      expect(rig.repos.log, isEmpty);
+      expect(rig.session.current, isNull);
+    });
+
+    testWidgets('✕ of one of two warnings messages that say the same closes that one', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await listClone(rig);
+      final Element first = tester.element(notices);
+      await listClone(rig);
+      expect(titles(tester), <String>['Cloned repo', 'Cloned repo']);
+      expect(tester.element(notices.last), same(first));
+
+      await tester.tap(rig.id('projects-notice-dismiss').first);
+      await tester.pump();
+      expect(tester.element(notices), same(first));
+    });
+
+    testWidgets('Remove from list takes the failure about that project away below a warnings message, which stays; '
+        "saving the failure's file opens nothing", (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.openFailures[rig.top] = _brokenFile(file);
+      await failOpen(rig, 'top');
+      await tester.tap(button);
+      await listClone(rig);
+
+      await tester.tap(rig.id('projects-row-5-more'));
+      await tester.pump();
+      await tester.pump(_m.durMenu);
+      await tester.tap(rig.id('projects-menu-remove'));
+      await tester.pump(_m.durBlink * 2);
+      await tester.pump(_m.durExit);
+      await rig.answer('Remove');
+      await rig.settle(() => rig.registry.entry(rig.top) == null);
+      expect(titles(tester), <String>['Cloned repo']);
+
+      rig.repos
+        ..openFailures.clear()
+        ..log.clear();
+      await tester.runAsync(() => rig.session.configFileSaved(file));
+      await tester.pump();
+      expect(rig.repos.log, isEmpty);
+      expect(rig.session.current, isNull);
+    });
+
+    testWidgets("the Retry of a failed creation takes that failure away and leaves another project's warnings", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await listClone(rig);
+      List<String?>? before;
+      await rig.startCreationWithoutOffer(beforeRetry: () async => before = titles(tester));
+      expect(before, <String>[_en.projectsInitFailed, 'Cloned repo']);
+      expect(rig.leave.working, isTrue, reason: 'the retried creation runs');
+      expect(titles(tester), <String>['Cloned repo']);
+
+      rig.through(_Work.creation);
+      await rig.settle(() => !rig.leave.working);
+    });
+
+    testWidgets('with the focus on the ✕ of a long message, Page Down scrolls the messages', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump(size: const Size(680, 440));
+      await listClone(rig, texts: <String>[for (var i = 1; i <= 40; i++) 'Failed to import ref $i.']);
+      final Finder dismiss = rig.id('projects-notice-dismiss');
+      Focus.of(tester.element(find.descendant(of: dismiss, matching: find.byType(CustomPaint)).first)).requestFocus();
+      await tester.pump();
+      final double top = tester.getRect(notices).top;
+
+      await rig.key(LogicalKeyboardKey.pageDown);
+      // The scroll's motion, then past the scroll bar's hide delay.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.getRect(notices).top, lessThan(top));
+      await rig.key(LogicalKeyboardKey.enter);
+      expect(notices, findsNothing, reason: 'the focus was on the ✕');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    for (final size in const <Size>[Size(900, 640), Size(680, 440)]) {
+      testWidgets(
+        'at ${size.width.round()} × ${size.height.round()} long warnings take half of the height under the header and '
+        'scroll to their last line',
+        (tester) async {
+          final rig = _Rig(tester);
+          await rig.pump(size: size);
+          await listClone(rig, texts: <String>[for (var i = 1; i <= 40; i++) 'Failed to import ref $i.']);
+          expect(tester.takeException(), isNull, reason: 'no overflow');
+          final double half = (size.height - 52) / 2;
+          final Rect list = tester.getRect(tree);
+          expect((list.top, list.bottom), (52 + half, size.height), reason: 'the list keeps its half');
+          final Finder last = find.text('Failed to import ref 40.');
+          expect(tester.getRect(last).bottom, greaterThan(list.top));
+
+          await wheel(tester, 5000);
+          expect(tester.getRect(last).bottom, lessThanOrEqualTo(list.top));
+          expect(tester.getRect(last).top, greaterThan(52));
+
+          await tester.tap(rig.id('projects-clone'));
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: 'no overflow');
+          expect(tester.getRect(rig.id('projects-clone-url')).top, greaterThan(52 + half));
+          expect(tester.getRect(tree).bottom, size.height);
+          expect(tester.getSize(tree).height, greaterThan(0), reason: 'the form takes its room from the list');
+        },
+      );
+    }
+
+    testWidgets('a short message takes its own height and does not scroll', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await listClone(rig);
+      final Rect notice = tester.getRect(notices);
+      expect(notice.top, 52);
+      expect(notice.height, lessThan(80));
+      // The hairline between them.
+      expect(tester.getRect(tree).top, closeTo(notice.bottom, 1));
+
+      await wheel(tester, 5000);
+      expect(tester.getRect(notices), notice);
+    });
+
+    testWidgets('a message that comes while the messages are scrolled down is in view', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await listClone(rig, texts: <String>[for (var i = 1; i <= 40; i++) 'Failed to import ref $i.']);
+      await wheel(tester, 5000);
+      expect(tester.getRect(notices).top, lessThan(52));
+
+      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+      await tester.pump();
+      await tester.pump();
+      expect(titles(tester), <String>['Could not open top', 'Cloned repo']);
+      expect(tester.getRect(notices.first).top, 52);
+      // Past the scroll bar's hide delay.
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('for VoiceOver a second message is a new live region; the one already shown stays the same', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await listClone(rig);
+      final SemanticsNode first = tester.getSemantics(notices);
+      final String label = first.label;
+      expect(first, isSemantics(isLiveRegion: true, label: 'Cloned repo\n$importFailed'));
+
+      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+      await tester.pump();
+      await tester.pump();
+      expect(notices, findsNWidgets(2));
+      final SemanticsNode kept = tester.getSemantics(notices.last);
+      expect((kept.id, kept.label), (first.id, label));
+      final SemanticsNode added = tester.getSemantics(notices.first);
+      expect(added.id, isNot(first.id));
+      expect(added, isSemantics(isLiveRegion: true, label: 'Could not open top\nthe store is broken'));
+    });
+  });
+
   group('drops', () {
     testWidgets(
       'folders dropped on a group: the jj one registered inside, the Git one offered, the listed one skipped',
@@ -4132,8 +4534,8 @@ void main() {
 
       for (final warns in <bool>[true, false]) {
         testWidgets(
-          'a ${work.name} that is only listed ${warns ? "shows jj's warnings about it" : 'without a warning leaves a '
-                    "note about another project"}',
+          'a ${work.name} that is only listed ${warns ? "shows jj's warnings about it and" : 'without a warning'} '
+          'leaves a note about another project',
           (tester) async {
             final (_Rig rig, _, _) = await opened(tester);
             if (warns) {
@@ -4163,7 +4565,7 @@ void main() {
             for (final text in <String>[title, 'Failed to import refs.', 'Name and email not configured.']) {
               expect(find.text(text), shown, reason: text);
             }
-            expect(find.text('Could not open top'), warns ? findsNothing : findsOneWidget);
+            expect(find.text('Could not open top'), findsOneWidget);
             remotes.pushGate!.complete();
             await rig.settle(() => find.byType(ZsSpinner).evaluate().isEmpty);
           },

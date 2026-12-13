@@ -89,6 +89,7 @@ void main() {
           'projects/projects-window/narrow',
           'projects/projects-window/convert-offer',
           'projects/projects-window/clone-form',
+          'projects/projects-window/several-messages',
           'projects/projects-window/drop-hint',
           'projects/projects-window/no-identity',
           'projects/projects-window/rename-group',
@@ -475,6 +476,30 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
   }
+
+  testWidgets('projects/projects-window/several-messages shows a failure with Open config file above a warnings '
+      'message, together too high for their half', (tester) async {
+    useCatalogueWindow(tester);
+    await tester.pumpWidget(catalogueAt('/?path=projects/projects-window/several-messages'));
+    final Finder notices = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.identifier == 'projects-notice',
+    );
+    // Real time for the files of the load and the clone, then pumps to show their result, with a duration so the
+    // session's wait for a turn of the event loop ends.
+    for (var i = 0; i < 200 && notices.evaluate().length < 2; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(Duration.zero);
+    }
+    expect(notices, findsNWidgets(2));
+    expect(find.descendant(of: notices.first, matching: find.text('Could not open zanshin')), findsOneWidget);
+    expect(find.descendant(of: notices.first, matching: find.text('Open config file')), findsOneWidget);
+    expect(find.descendant(of: notices.last, matching: find.text('Cloned jj')), findsOneWidget);
+    final ScrollableState scroll = Scrollable.of(tester.element(notices.first));
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 
   for (final (String path, Type loaded) in <(String, Type)>[
     ('graph/inspector/narrow', GraphInspector),

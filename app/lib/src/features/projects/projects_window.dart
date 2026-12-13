@@ -57,16 +57,20 @@ final _log = Logger('zanshin.projects');
 /// registered (canonical path) and opened; a Git repository gets the offer to convert it (`jj git init --colocate`), a
 /// plain folder the offer to create one (`jj git init --no-colocate`), a folder inside a repository the offer to add
 /// that repository — sheets (`ZsConfirmDialog`, tone standard) showing the exact command; Cancel changes nothing. A
-/// creation's warnings show verbatim in the notice under the header while the window stays open, so also when the new
+/// creation's warnings show verbatim in a notice under the header while the window stays open, so also when the new
 /// project is only listed (the project window shows them as its toast once it opens, and for a project that was only
 /// listed when this window closes over the notice, see **Closing**). New projects land in the selected
 /// group, else at the top level (Claude's proposal); a drop lands where `tree_drop_placement.dart` places it. Several
 /// dropped folders register their jj workspaces without opening them and skip what the list holds; one dropped folder
 /// opens.
 ///
-/// **A broken config file** that keeps a project from opening, or a creation from running: the notice names the file and
-/// has "Open config file", which shows it in Settings. Saving it there opens the project when none is open, and the
-/// notice goes; a creation is not repeated ([ProjectSession.configFileSaved]).
+/// **The notices** stand under the header, the newest at the top: every creation's warnings until their ✕, and at most
+/// one failure, whose place the next failure takes. Together they take at most half of the height there and scroll
+/// beyond that; a new one scrolls them back to the top.
+///
+/// **A broken config file** that keeps a project from opening, or a creation from running: the failure's notice names
+/// the file and has "Open config file", which shows it in Settings. Saving it there opens the project when none is open,
+/// and that notice goes; a creation is not repeated ([ProjectSession.configFileSaved]).
 ///
 /// **Clone…** opens an inline form under the header: the URL, the destination (mono; pre-filled
 /// `‹last parent or ~›/‹name›` by the CLI's rule), Choose…, Cancel and Clone (gold, busy while it runs; its tooltip the
@@ -82,7 +86,7 @@ final _log = Logger('zanshin.projects');
 /// a creation (init, convert) runs; then the app's leave sheet asks on this window ([ProjectsWork.askProjectsClose]):
 /// Cancel, Stop and Close (not for a creation) and Wait and Close. The clone or creation is reported to [work] from its
 /// start to its end, with its progress, its Stop (the form's Cancel) and its Retry (the same URL, destination and
-/// group; for a creation the same folder and place), so quitting asks about it too. Its failure shows in the notice as
+/// group; for a creation the same folder and place), so quitting asks about it too. Its failure shows in a notice as
 /// before, and in the sheet while that waits. **Opening** a project here (a double-click, ••• › Open, Add directory, an
 /// offer's confirm) asks the same sheet first while a clone or creation runs ([ProjectsWork.askProjectsOpen]), with
 /// Open verbs; a clone or creation that ends while it shows is only listed, so the chosen project opens instead. One
@@ -92,8 +96,8 @@ final _log = Logger('zanshin.projects');
 /// project, and only then, once, the questions about leaving the open project come; when one is refused, or one of those
 /// cases came up while they showed, the new project is only listed. The clone form closes after every clone that
 /// succeeded, opened or only listed, and stays filled after any other. Starting a clone, also by Retry, takes the notice
-/// of an earlier failed clone away, and a creation the notice about its own folder: its Retry at once, any other when it
-/// succeeds. Any other notice stays until the work ends with a notice of its own or opens its project. A question about
+/// of an earlier failed clone away, and a creation the failure about its own folder: its Retry at once, any other when it
+/// succeeds. Any other failure stays until the work ends with a failure of its own or opens its project. A question about
 /// leaving the open project while a push or fetch runs takes the place of a close sheet that waits, which comes back
 /// after the answer. A project that was only listed with jj's warnings while this window waited to close or to open
 /// another project, or while an added folder was checked or showed its offer, has its notice under the sheet: when the
@@ -203,10 +207,19 @@ class _Question {
   var confirmed = false;
 }
 
-/// The notice under the header: a `title` and `lines`, shown verbatim, about a failure (`failed`) or a success with
-/// warnings. After a failed open or creation it is about `project` (its registry key) and leads to the `broken` config
-/// file that caused it, when Settings can edit that file.
-typedef _Notice = ({bool failed, String title, List<String> lines, String? project, _BrokenFile? broken});
+/// A notice under the header: a [title] and [lines], shown verbatim, about a failure ([failed]) or a success with
+/// warnings. After a failed open or creation it is about [project] (its registry key) and leads to the [broken] config
+/// file that caused it, when Settings can edit that file. No record: two notices can say the same, and each ✕ closes
+/// its own.
+class _Notice {
+  _Notice({required this.failed, required this.title, required this.lines, this.project, this.broken});
+
+  final bool failed;
+  final String title;
+  final List<String> lines;
+  final String? project;
+  final _BrokenFile? broken;
+}
 
 /// A broken config file that Settings can edit: the `repair` its button starts, and whose file it is.
 typedef _BrokenFile = ({ProjectRepair repair, ConfigScope scope});
@@ -305,6 +318,12 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   final _cloneDestination = ZsTextEditingController();
   final _collapsed = <String>{};
 
+  /// The notices under the header, the newest first: every success with warnings until its ✕, and at most one failure.
+  final _notices = <_Notice>[];
+
+  /// The notices' scroll position. No offset is kept for notices that come later: they start at the top.
+  final _noticesScroll = ScrollController(keepScrollOffset: false);
+
   /// The creations this window noted as only listed, with jj's warnings, in order.
   final _listed = <ProjectOpenReport>[];
 
@@ -321,7 +340,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   String? _selected;
   ProjectsNewGroupItem? _newGroup;
   String? _renaming;
-  _Notice? _notice;
 
   /// The session's pending repair as last seen: its message goes when it ends.
   ProjectRepair? _repair;
@@ -362,6 +380,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   var _disposed = false;
 
   bool get _cloneBusy => _cloneTicket != null;
+
+  /// The failure among the notices.
+  _Notice? get _failure => _notices.where((notice) => notice.failed).firstOrNull;
 
   /// The group the selection names, which new projects and groups go into; null for the top level.
   String? get _targetGroup {
@@ -558,8 +579,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
           notifyListeners();
         }
         // The repair goes with the message: saving the config file must not bring the project back.
-        if (_notice?.project == entry.path) {
-          _setNotice(null);
+        if (_failure?.project == entry.path) {
+          _dropFailure();
         }
         unawaited(_registry.remove(entry.path));
       },
@@ -589,6 +610,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _searchFocus.dispose();
     _cloneUrl.dispose();
     _cloneDestination.dispose();
+    _noticesScroll.dispose();
     super.dispose();
   }
 
@@ -607,7 +629,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     });
     unawaited(_readVersions());
     unawaited(_readIdentity(open));
-    // After this frame: the notice is state of this window, set once it is built.
+    // After this frame: the notices are state of this window, set once it is built.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_disposed) {
         _failedOpen();
@@ -674,13 +696,13 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
   }
 
-  /// The pending repair ended (its file was saved, or a project opened): the message about that file goes. A later
-  /// failure of the same project can be about another file; that message stays.
+  /// The pending repair ended (its file was saved, or a project opened): the failure about that file goes. A later
+  /// failure of the same project can be about another file; that one stays, as every success with warnings does.
   void _repairChanged() {
     final ProjectRepair? before = _repair;
     _repair = _session.repair.value;
-    if (before != null && _repair == null && _notice?.broken?.repair.file == before.file) {
-      _notice = null;
+    if (before != null && _repair == null && _failure?.broken?.repair.file == before.file) {
+      _notices.remove(_failure);
       notifyListeners();
     }
   }
@@ -736,21 +758,39 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
 
   /// Notes a failure.
   void _note(String title, [List<String?> lines = const <String?>[], String? project, _BrokenFile? broken]) =>
-      _setNotice((
-        failed: true,
-        title: title,
-        lines: lines.nonNulls.where((line) => line.isNotEmpty).toList(),
-        project: project,
-        broken: broken,
-      ));
+      _showNotice(
+        _Notice(
+          failed: true,
+          title: title,
+          lines: lines.nonNulls.where((line) => line.isNotEmpty).toList(),
+          project: project,
+          broken: broken,
+        ),
+      );
 
-  /// Shows [notice], or none. A pending repair goes with the message it belongs to.
-  void _setNotice(_Notice? notice) {
-    _notice = notice;
-    final ProjectRepair? repair = _session.repair.value;
-    if (repair != null && repair.path != notice?.project) {
-      _session.dropRepair();
+  /// Shows [notice] at the top. A failure takes the place of the failure before it, and a pending repair of another
+  /// project goes with that one; a success with warnings leaves both.
+  void _showNotice(_Notice notice) {
+    if (notice.failed) {
+      // Before the new failure is in: the end of a repair takes the failure about its file away, and the new one can be
+      // about the same file.
+      final ProjectRepair? repair = _session.repair.value;
+      if (repair != null && repair.path != notice.project) {
+        _session.dropRepair();
+      }
+      _notices.removeWhere((shown) => shown.failed);
     }
+    _notices.insert(0, notice);
+    if (_noticesScroll.hasClients) {
+      _noticesScroll.jumpTo(0);
+    }
+    notifyListeners();
+  }
+
+  /// Takes the failure away, and the pending repair with it.
+  void _dropFailure() {
+    _notices.removeWhere((notice) => notice.failed);
+    _session.dropRepair();
     notifyListeners();
   }
 
@@ -805,7 +845,14 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
 
   void _searchChanged(String _) => notifyListeners();
 
-  void _dismissNotice() => _setNotice(null);
+  void _dismissNotice(_Notice notice) {
+    if (notice.failed) {
+      _dropFailure();
+    } else {
+      _notices.remove(notice);
+      notifyListeners();
+    }
+  }
 
   /// Clone… opens the form, or closes it while it is open.
   void _toggleCloneForm() => _cloneOpen ? _closeCloneForm() : openCloneForm();
@@ -948,13 +995,14 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         return true;
       case ProjectAdded(path: final String added, :final List<ZanshinWarning> warnings):
         _selected = 'project:$added';
+        if (made != _OfferKind.open && _failure?.project == added) {
+          // It exists now: a note about its failed creation or open is no longer true.
+          _dropFailure();
+        }
         if (warnings.isNotEmpty) {
           final ProjectOpenReport report = _listedReport(made, outcome);
           _listed.add(report);
-          _setNotice(_madeNotice(made, report.name, warnings));
-        } else if (made != _OfferKind.open && _notice?.project == added) {
-          // It exists now: a note about its failed creation or open is no longer true.
-          _setNotice(null);
+          _showNotice(_madeNotice(made, report.name, warnings));
         }
         notifyListeners();
         return true;
@@ -1026,7 +1074,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     );
   }
 
-  /// A project opened: it is selected, a creation's warnings show in the notice (an earlier notice goes), and
+  /// A project opened: it is selected, the failure goes, a creation's warnings show in a notice, and
   /// [ProjectsWindow.onOpened] hears it — at the end of a batch of dropped folders.
   void _opened(ProjectOpened outcome, {required _OfferKind made, required String path}) {
     final ProjectEntry? current = _session.current;
@@ -1034,9 +1082,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     if (open != null) {
       _selected = 'project:$open';
     }
-    _setNotice(
-      outcome.warnings.isEmpty ? null : _madeNotice(made, current?.name ?? _nameOf(path), outcome.warnings),
-    );
+    _dropFailure();
+    if (outcome.warnings.isNotEmpty) {
+      _showNotice(_madeNotice(made, current?.name ?? _nameOf(path), outcome.warnings));
+    }
     final List<ProjectOpened>? batch = _batchOpened;
     if (batch != null) {
       batch.add(outcome);
@@ -1046,12 +1095,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   /// The notice that the offer [made] brought the project [name], opened or only listed, with jj's [warnings].
-  _Notice _madeNotice(_OfferKind made, String name, List<ZanshinWarning> warnings) => (
+  _Notice _madeNotice(_OfferKind made, String name, List<ZanshinWarning> warnings) => _Notice(
     failed: false,
     title: _madeTitle(made, name),
     lines: <String>[for (final ZanshinWarning warning in warnings) warning.message],
-    project: null,
-    broken: null,
   );
 
   String _madeTitle(_OfferKind made, String name) => switch (made) {
@@ -1137,10 +1184,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   ProjectsOperation _createAgain(_OfferKind kind, String path, ProjectsPlacement placement) {
     final ProjectsOperation creation = _creationOperation(kind, path, placement);
     // Over the running creation, its first failure would read as this try's. A pending repair stays, as for a clone.
-    if (_notice?.project == _session.projectKey(path)) {
-      _notice = null;
-      notifyListeners();
-    }
+    final String project = _session.projectKey(path);
+    _notices.removeWhere((notice) => notice.project == project);
+    notifyListeners();
     _work.startWork(creation);
     unawaited(_createFor(creation, kind, path, placement));
     return creation;
@@ -1332,9 +1378,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _cloneTicket = ticket;
     // Over a running clone, the failure of the one before it would read as this one's. Its pending repair stays: when
     // this clone fails on the same config file, saving that file ends the new notice.
-    if (_notice?.title == _strings.projectsCloneFailed) {
-      _notice = null;
-    }
+    _notices.removeWhere((notice) => notice.failed && notice.title == _strings.projectsCloneFailed);
     ticket.addListener(() {
       operation.progress = ticket.progress;
       _work.workChanged();
@@ -1533,7 +1577,8 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
-/// The body under the header: the notice, the clone form, the tree and the drop hint.
+/// The body under the header: the notices, which leave the rest at least half of the height, the clone form, the tree and
+/// the drop hint.
 class _Main extends StatelessWidget {
   const _Main({required this.controller});
 
@@ -1542,43 +1587,35 @@ class _Main extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    final _Notice? notice = controller._notice;
     final ProjectRegistry registry = controller._registry;
     final ProjectSession session = controller._session;
-    final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
-    final _BrokenFile? broken = notice?.broken;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (notice != null)
-          _NoticeBlock(
-            notice: notice,
-            onOpenConfigFile: windows == null || broken == null
-                ? null
-                : () => controller._openBrokenFile(broken, windows),
-            onDismiss: controller._dismissNotice,
-          ),
-        if (controller._cloneOpen) _CloneForm(controller: controller),
-        Expanded(
-          child: ListenableBuilder(
-            listenable: Listenable.merge(<Listenable>[registry, session]),
-            builder: (context, _) => ProjectsTree(
-              key: controller._tree,
-              projects: registry.value,
-              openPath: session.current?.path,
-              query: controller._search.text,
-              collapsed: controller._collapsed,
-              selected: controller._selected,
-              newGroup: controller._newGroup,
-              renaming: controller._renaming,
-              home: controller._environment.home,
-              now: controller._now,
-              host: controller,
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (controller._notices.isNotEmpty) _Notices(controller: controller, maxHeight: constraints.maxHeight / 2),
+          if (controller._cloneOpen) _CloneForm(controller: controller),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: Listenable.merge(<Listenable>[registry, session]),
+              builder: (context, _) => ProjectsTree(
+                key: controller._tree,
+                projects: registry.value,
+                openPath: session.current?.path,
+                query: controller._search.text,
+                collapsed: controller._collapsed,
+                selected: controller._selected,
+                newGroup: controller._newGroup,
+                renaming: controller._renaming,
+                home: controller._environment.home,
+                now: controller._now,
+                host: controller,
+              ),
             ),
           ),
-        ),
-        if (controller._outerDrop || controller._rowDrop) _DropHint(colors: colors),
-      ],
+          if (controller._outerDrop || controller._rowDrop) _DropHint(colors: colors),
+        ],
+      ),
     );
   }
 }
@@ -2112,12 +2149,53 @@ class _IdentityRow extends StatelessWidget {
   }
 }
 
-/// The notice under the header (Claude's proposal): padding 8 12, `--fs-control`; the title, then each line verbatim in
+/// The notices under the header, the newest at the top, at most [maxHeight] high together; beyond that they scroll.
+class _Notices extends StatelessWidget {
+  const _Notices({required this.controller, required this.maxHeight});
+
+  final ProjectsWindowController controller;
+  final double maxHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      // Also around a single notice: adding it for the second one would build the first one anew, and VoiceOver would
+      // announce that one again.
+      child: ZsScrollArea(
+        controller: controller._noticesScroll,
+        child: SingleChildScrollView(
+          controller: controller._noticesScroll,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (final _Notice notice in controller._notices)
+                _NoticeBlock(
+                  // Keeps each notice's semantics node when another one comes above it, so VoiceOver announces only
+                  // the new one.
+                  key: ObjectKey(notice),
+                  notice: notice,
+                  onOpenConfigFile: switch (notice.broken) {
+                    final _BrokenFile broken when windows != null => () => controller._openBrokenFile(broken, windows),
+                    _ => null,
+                  },
+                  onDismiss: () => controller._dismissNotice(notice),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One notice (Claude's proposal): padding 8 12, `--fs-control`; the title, then each line verbatim in
 /// `--text-muted`, then "Open config file" when a broken config file caused it; a hairline below; dismissed by its ✕.
 /// A failure shows the alert icon before its title, both in `--rem`, on `--rem-bg`; a success with warnings shows its
 /// title in `--text`, without icon or fill.
 class _NoticeBlock extends StatelessWidget {
-  const _NoticeBlock({required this.notice, required this.onOpenConfigFile, required this.onDismiss});
+  const _NoticeBlock({required this.notice, required this.onOpenConfigFile, required this.onDismiss, super.key});
 
   final _Notice notice;
 

@@ -13,7 +13,7 @@ import 'package:zanshin/src/features/projects/projects_environment.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart' show ProjectConfigFile;
 import 'package:zanshin/src/features/window/app_windows.dart' show LeaveKind;
-import 'package:zanshin_core/zanshin_core.dart' show ConfigFault, ConfigScope;
+import 'package:zanshin_core/zanshin_core.dart' show ConfigFault, ConfigScope, ZanshinWarning, ZanshinWarningCode;
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -99,6 +99,12 @@ final projectsFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: 'Broken config file',
           builder: (context) => const _Sized(DemoProjectsWindow(setup: _failOpen)),
+        ),
+        // Both together are higher than half of the height under the header, so they scroll.
+        WidgetbookUseCase(
+          name: 'Several messages',
+          builder: (context) =>
+              const _Sized(DemoProjectsWindow(cloneWarnings: _cloneWarnings, setup: _cloneThenFailOpen)),
         ),
         WidgetbookUseCase(
           name: 'Drop hint',
@@ -187,6 +193,30 @@ void _failOpen(ProjectsWindowState state, String home) {
       configFault: ConfigFault(path: broken.file, scope: ConfigScope.repo),
     ),
   );
+}
+
+/// jj's warnings about the clone of [_cloneThenFailOpen].
+const _cloneWarnings = <ZanshinWarning>[
+  ZanshinWarning(
+    code: ZanshinWarningCode.gitImportFailed,
+    message: 'Failed to import some Git refs:\n  refs/heads/feature/.hidden\n  refs/heads/@',
+  ),
+  ZanshinWarning(
+    code: ZanshinWarningCode.identityMissing,
+    message:
+        'Name and email not configured. Until configured, your commits will be created with the empty identity, and '
+        "can't be pushed to remotes.",
+  ),
+];
+
+/// Clones jj's repository, which warns, then does as [_failOpen]. Nothing closes the window after the clone here, so its
+/// message stays as one about a project that was only listed does in the app.
+Future<void> _cloneThenFailOpen(ProjectsWindowState state, String home) async {
+  state.controller.openCloneForm(url: 'https://github.com/jj-vcs/jj.git');
+  await state.controller.submitClone();
+  if (state.mounted) {
+    _failOpen(state, home);
+  }
 }
 
 /// Presses a mouse on the row "workers…" and moves it to the middle of PERSONAL two frames later, never releasing
