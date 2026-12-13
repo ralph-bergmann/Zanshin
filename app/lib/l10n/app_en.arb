@@ -2770,6 +2770,31 @@
     "description": "Toast after a push; names are the pushed bookmarks and tags, remotes where they went.",
     "placeholders": {"names": {"type": "String", "example": "main"}, "remotes": {"type": "String", "example": "origin"}}
   },
+  "toastPushSkippedNew": "Refusing to create {count} new remote {kind, select, tag{tags} other{bookmarks}} on {remote}",
+  "@toastPushSkippedNew": {
+    "description": "Toast after a push: sums up at least three refs it skipped because remote has none of that name yet; kind is tag or bookmark. Follows jj's words for one of them.",
+    "placeholders": {"count": {"type": "int"}, "kind": {"type": "String", "example": "bookmark"}, "remote": {"type": "String", "example": "origin"}}
+  },
+  "toastPushSkippedUntracked": "{count} non-tracking remote {kind, select, tag{tags} other{bookmarks}} exist on {remote}",
+  "@toastPushSkippedUntracked": {
+    "description": "Toast after a push: sums up at least three refs it skipped because remote has one of that name that is not tracked; kind is tag or bookmark. Follows jj's words for one of them.",
+    "placeholders": {"count": {"type": "int"}, "kind": {"type": "String", "example": "bookmark"}, "remote": {"type": "String", "example": "origin"}}
+  },
+  "toastPushSkippedConflicted": "{count} {kind, select, tag{tags} other{bookmarks}} are conflicted",
+  "@toastPushSkippedConflicted": {
+    "description": "Toast after a push: sums up at least three refs it skipped because the local one is conflicted; kind is tag or bookmark. Follows jj's words for one of them.",
+    "placeholders": {"count": {"type": "int"}, "kind": {"type": "String", "example": "bookmark"}}
+  },
+  "toastPushSkippedRemoteConflicted": "{count} {kind, select, tag{tags} other{bookmarks}} are conflicted on {remote}",
+  "@toastPushSkippedRemoteConflicted": {
+    "description": "Toast after a push: sums up at least three refs it skipped because the one on remote is conflicted; kind is tag or bookmark. Follows jj's words for one of them.",
+    "placeholders": {"count": {"type": "int"}, "kind": {"type": "String", "example": "bookmark"}, "remote": {"type": "String", "example": "origin"}}
+  },
+  "toastPushSkippedDeleted": "Refusing to push {count} deleted {kind, select, tag{tags} other{bookmarks}}",
+  "@toastPushSkippedDeleted": {
+    "description": "Toast after a push: sums up at least three refs it skipped because they were deleted locally; kind is tag or bookmark. Follows jj's words for one of them.",
+    "placeholders": {"count": {"type": "int"}, "kind": {"type": "String", "example": "bookmark"}}
+  },
   "pushSheetTitle": "Push",
   "@pushSheetTitle": {"description": "The Push sheet's title and VoiceOver name."},
   "pushSheetTo": "to",

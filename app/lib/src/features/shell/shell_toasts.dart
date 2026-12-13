@@ -267,8 +267,9 @@ enum ShellToastKind {
 /// Builds a toast; [dismiss] closes it.
 typedef ShellToastBuilder = ZsToast Function(BuildContext context, VoidCallback dismiss);
 
-/// What the list shows of a message that names refs, in place of its toast's text: the `message`, one line per name in
-/// mono, then what comes `after` the names, such as jj's warnings; null for nothing after them.
+/// What the list shows of a message in place of its toast's text: the `message`, one line per name in mono, then what
+/// comes `after` the names, such as jj's warnings; null for nothing after them. Without names the `message` is the whole
+/// text, shown as a toast's is.
 typedef ShellListText = ({InlineSpan message, List<String> names, InlineSpan? after});
 
 /// Builds a message's [ShellListText].
@@ -306,9 +307,9 @@ class ShellToastEntry {
   /// What the toast follows.
   final Listenable? listenable;
 
-  /// The list's text, where it has more to say than the toast: the refs a Fetch or a Reload found changed. Its names
-  /// are fixed when the entry is made, so a later result or a closed project leaves them as they were. Null: the list
-  /// shows the toast's text.
+  /// The list's text, where it has more to say than the toast: the refs a Fetch or a Reload found changed, or every
+  /// warning of a push whose toast sums them up. What it says is fixed when the entry is made, so a later result or a
+  /// closed project leaves it as it was. Null: the list shows the toast's text.
   final ShellListTextBuilder? listText;
 
   /// Whether the bell's badge counts the message while it is unseen: a jj warning or a failure.

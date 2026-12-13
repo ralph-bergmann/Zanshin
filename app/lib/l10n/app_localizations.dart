@@ -5920,6 +5920,36 @@ abstract class AppLocalizations {
   /// **'Pushed {names} to {remotes}'**
   String toastPushed(String names, String remotes);
 
+  /// Toast after a push: sums up at least three refs it skipped because remote has none of that name yet; kind is tag or bookmark. Follows jj's words for one of them.
+  ///
+  /// In en, this message translates to:
+  /// **'Refusing to create {count} new remote {kind, select, tag{tags} other{bookmarks}} on {remote}'**
+  String toastPushSkippedNew(int count, String kind, String remote);
+
+  /// Toast after a push: sums up at least three refs it skipped because remote has one of that name that is not tracked; kind is tag or bookmark. Follows jj's words for one of them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} non-tracking remote {kind, select, tag{tags} other{bookmarks}} exist on {remote}'**
+  String toastPushSkippedUntracked(int count, String kind, String remote);
+
+  /// Toast after a push: sums up at least three refs it skipped because the local one is conflicted; kind is tag or bookmark. Follows jj's words for one of them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} {kind, select, tag{tags} other{bookmarks}} are conflicted'**
+  String toastPushSkippedConflicted(int count, String kind);
+
+  /// Toast after a push: sums up at least three refs it skipped because the one on remote is conflicted; kind is tag or bookmark. Follows jj's words for one of them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} {kind, select, tag{tags} other{bookmarks}} are conflicted on {remote}'**
+  String toastPushSkippedRemoteConflicted(int count, String kind, String remote);
+
+  /// Toast after a push: sums up at least three refs it skipped because they were deleted locally; kind is tag or bookmark. Follows jj's words for one of them.
+  ///
+  /// In en, this message translates to:
+  /// **'Refusing to push {count} deleted {kind, select, tag{tags} other{bookmarks}}'**
+  String toastPushSkippedDeleted(int count, String kind);
+
   /// The Push sheet's title and VoiceOver name.
   ///
   /// In en, this message translates to:

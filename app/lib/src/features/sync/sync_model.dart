@@ -1257,7 +1257,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   }
 
   ShellToastEntry _pushedEntry(GitPushResult result) {
-    final (:List<String> names, :List<String> remotes) = _pushedNamesAndRemotes(result);
     final bool warned = result.warnings.isNotEmpty;
     // Before the graph reloads, its layout still shows the operation it saw when the push came back.
     final String? seen = _layoutOp;
@@ -1265,21 +1264,24 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       tone: warned ? ZsToastTone.warn : ZsToastTone.success,
       warned: warned,
       listenable: _graph,
+      listText: warned
+          ? (context) => (
+              message: toastWithWarnings(ZsColors.of(context), _pushedText(context, result), result.warnings),
+              names: const <String>[],
+              after: null,
+            )
+          : null,
       build: (context, dismiss) {
         final AppLocalizations strings = context.l10n;
-        final ZsColors colors = ZsColors.of(context);
         final String? op = _layoutOp;
         // Undo only while the push is still the current operation (DS components/overlays/Toast.prompt.md:23).
         final bool undo = result.recorded && (op == result.newOpId || op == seen);
-        final InlineSpan text = result.nothingChanged || names.isEmpty
-            ? const TextSpan(text: 'Nothing changed.') // l10n-ignore: jj's text
-            : toastSpan(strings.toastPushed(toastSlot(0), remotes.join(', ')), <InlineSpan>[
-                toastList(strings, <InlineSpan>[for (final String name in names) toastMono(colors, name)]),
-              ]);
-        final (:int maxLines, :InlineSpan? lead) = toastLines(text, result.warnings);
+        final InlineSpan text = _pushedText(context, result);
+        final List<ZanshinWarning> warnings = _summedUpWarnings(strings, result);
+        final (:int maxLines, :InlineSpan? lead) = toastLines(text, warnings);
         return ZsToast(
           tone: warned ? ZsToastTone.warn : ZsToastTone.success,
-          message: toastWithWarnings(colors, text, result.warnings),
+          message: toastWithWarnings(ZsColors.of(context), text, warnings),
           maxLines: maxLines,
           lead: lead,
           actions: <ZsToastAction>[
@@ -1489,3 +1491,63 @@ String _remoteChangedText(AppLocalizations strings, String remote, List<RemoteRe
   }
   return (names: names, remotes: remotes);
 }
+
+/// What the toast and the list's row say of [result] before jj's warnings.
+InlineSpan _pushedText(BuildContext context, GitPushResult result) {
+  final (:List<String> names, :List<String> remotes) = _pushedNamesAndRemotes(result);
+  if (result.nothingChanged || names.isEmpty) {
+    return const TextSpan(text: 'Nothing changed.'); // l10n-ignore: jj's text
+  }
+  final AppLocalizations strings = context.l10n;
+  final ZsColors colors = ZsColors.of(context);
+  return toastSpan(strings.toastPushed(toastSlot(0), remotes.join(', ')), <InlineSpan>[
+    toastList(strings, <InlineSpan>[for (final String name in names) toastMono(colors, name)]),
+  ]);
+}
+
+/// From this many refs of one kind skipped for one reason on one remote, the push toast says their number.
+const _summedUpFrom = 3;
+
+/// [result]'s warnings as the push toast says them: the warnings about [_summedUpFrom] or more skipped refs of one
+/// group all become the same clause, which [toastWithWarnings] shows once; the others keep jj's text.
+List<ZanshinWarning> _summedUpWarnings(AppLocalizations strings, GitPushResult result) {
+  final groups = <(PushRefKind, PushRefusalKind, String), Set<String>>{};
+  for (final PushRemote remote in result.remotes) {
+    for (final PushRef ref in remote.refs) {
+      if (ref.refusal case PushRefusal(:final PushRefusalKind kind, :final String message)) {
+        groups.putIfAbsent((ref.kind, kind, _remoteIn(kind, remote.name)), () => <String>{}).add(message);
+      }
+    }
+  }
+  final clauses = <String, String>{
+    for (final MapEntry(key: (PushRefKind kind, PushRefusalKind reason, String remote), value: Set<String> messages)
+        in groups.entries)
+      if (messages.length >= _summedUpFrom)
+        for (final String message in messages) message: _skippedText(strings, reason, messages.length, kind, remote),
+  };
+  return <ZanshinWarning>[
+    for (final ZanshinWarning warning in result.warnings)
+      ZanshinWarning(code: warning.code, message: clauses[warning.message] ?? warning.message),
+  ];
+}
+
+/// [remote] where [reason] names it, else empty: such a reason is the same on every remote, so its refs count once.
+String _remoteIn(PushRefusalKind reason, String remote) => switch (reason) {
+  PushRefusalKind.localConflicted || PushRefusalKind.deleted => '',
+  PushRefusalKind.newRemote || PushRefusalKind.remoteUntracked || PushRefusalKind.remoteConflicted => remote,
+};
+
+/// What the push toast says of [count] refs of [kind] skipped for [reason], on [remote] where the reason names one.
+String _skippedText(
+  AppLocalizations strings,
+  PushRefusalKind reason,
+  int count,
+  PushRefKind kind,
+  String remote,
+) => switch (reason) {
+  PushRefusalKind.newRemote => strings.toastPushSkippedNew(count, kind.name, remote),
+  PushRefusalKind.remoteUntracked => strings.toastPushSkippedUntracked(count, kind.name, remote),
+  PushRefusalKind.localConflicted => strings.toastPushSkippedConflicted(count, kind.name),
+  PushRefusalKind.remoteConflicted => strings.toastPushSkippedRemoteConflicted(count, kind.name, remote),
+  PushRefusalKind.deleted => strings.toastPushSkippedDeleted(count, kind.name),
+};

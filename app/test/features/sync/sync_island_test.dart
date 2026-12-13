@@ -79,6 +79,9 @@ class _Rig {
   /// The text of each row in the notifications list, top to bottom.
   List<String> get rows => <String>[for (final Text text in _rowTexts) text.textSpan!.toPlainText()];
 
+  /// How many lines the first row's text is cut to; null while it shows all.
+  int? get rowLines => _rowTexts.first.maxLines;
+
   Iterable<Text> get _rowTexts => tester.widgetList<Text>(find.byKey(const ValueKey<String>('notification-text')));
 
   /// The style of the piece of the first row's text that holds [piece].
@@ -115,6 +118,13 @@ class _Rig {
 
   Future<void> click(String id) async {
     await tester.tap(find.bySemanticsIdentifier(id));
+    await settle();
+  }
+
+  /// Pushes without the Push window; jj answers [result].
+  Future<void> push(GitPushResult result) async {
+    sync.pushAnswer = (_) => result;
+    expect(await model.pushNow(const PushRequest()), isTrue);
     await settle();
   }
 
@@ -1355,6 +1365,162 @@ void main() {
     });
   });
 
+  group('a push that skips refs', () {
+    const pushed = 'Pushed main to origin';
+    for (final (PushRefusalKind reason, PushRefKind kind, String clause) in <(PushRefusalKind, PushRefKind, String)>[
+      (PushRefusalKind.newRemote, PushRefKind.bookmark, 'Refusing to create 30 new remote bookmarks on origin'),
+      (PushRefusalKind.newRemote, PushRefKind.tag, 'Refusing to create 30 new remote tags on origin'),
+      (PushRefusalKind.remoteUntracked, PushRefKind.bookmark, '30 non-tracking remote bookmarks exist on origin'),
+      (PushRefusalKind.remoteUntracked, PushRefKind.tag, '30 non-tracking remote tags exist on origin'),
+      (PushRefusalKind.localConflicted, PushRefKind.bookmark, '30 bookmarks are conflicted'),
+      (PushRefusalKind.localConflicted, PushRefKind.tag, '30 tags are conflicted'),
+      (PushRefusalKind.remoteConflicted, PushRefKind.bookmark, '30 bookmarks are conflicted on origin'),
+      (PushRefusalKind.remoteConflicted, PushRefKind.tag, '30 tags are conflicted on origin'),
+      (PushRefusalKind.deleted, PushRefKind.bookmark, 'Refusing to push 30 deleted bookmarks'),
+      (PushRefusalKind.deleted, PushRefKind.tag, 'Refusing to push 30 deleted tags'),
+    ]) {
+      _islandTest(
+        '"$clause": the toast and VoiceOver say it once, the list keeps every warning behind "Show more"',
+        list: true,
+        (tester, rig) async {
+          final GitPushResult result = _skippingPush(<String, List<PushRef>>{
+            'origin': <PushRef>[for (var i = 0; i < 30; i++) _skipped('b$i', reason, kind: kind)],
+          });
+          await rig.push(result);
+          final text = '$pushed · $clause';
+          expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.warn, text)]);
+          expectToastLinesPainted(tester);
+          expect(spokenIn(tester, find.bySemanticsIdentifier('sync-toast')).first, text);
+
+          final String all = <String>[pushed, for (final ZanshinWarning w in result.warnings) w.message].join(' · ');
+          expect(result.warnings, hasLength(30));
+          expect(rig.rows, <String>[all]);
+          expect(rig.rowLines, 2);
+          expect(spokenIn(tester, find.bySemanticsIdentifier('notification-0')).first, all);
+          await rig.click('notification-fold-0');
+          expect(rig.rows, <String>[all]);
+          expect(rig.rowLines, isNull, reason: 'unfolded');
+        },
+      );
+    }
+
+    // Each case: the refs skipped per remote, and what the toast says after the push.
+    for (final (String scenario, Map<String, List<PushRef>> skipped, List<String> clauses)
+        in <(String, Map<String, List<PushRef>>, List<String>)>[
+          (
+            "two refs: jj's own texts",
+            <String, List<PushRef>>{
+              'origin': <PushRef>[
+                for (final name in <String>['a', 'b']) _skipped(name, PushRefusalKind.newRemote),
+              ],
+            },
+            <String>[
+              'Refusing to create new remote bookmark a@origin',
+              'Refusing to create new remote bookmark b@origin',
+            ],
+          ),
+          (
+            'several groups: each by itself',
+            <String, List<PushRef>>{
+              'origin': <PushRef>[
+                for (final name in <String>['a', 'b', 'c']) _skipped(name, PushRefusalKind.newRemote),
+                _skipped('d', PushRefusalKind.localConflicted),
+              ],
+              'upstream': <PushRef>[
+                for (final name in <String>['a', 'b', 'c'])
+                  _skipped(name, PushRefusalKind.newRemote, remote: 'upstream'),
+              ],
+            },
+            <String>[
+              'Refusing to create 3 new remote bookmarks on origin',
+              'Bookmark d is conflicted',
+              'Refusing to create 3 new remote bookmarks on upstream',
+            ],
+          ),
+          (
+            "two bookmarks and two tags: jj's own texts",
+            <String, List<PushRef>>{
+              'origin': <PushRef>[
+                for (final name in <String>['a', 'b']) _skipped(name, PushRefusalKind.newRemote),
+                for (final name in <String>['v1', 'v2'])
+                  _skipped(name, PushRefusalKind.newRemote, kind: PushRefKind.tag),
+              ],
+            },
+            <String>[
+              'Refusing to create new remote bookmark a@origin',
+              'Refusing to create new remote bookmark b@origin',
+              'Refusing to create new remote tag v1@origin',
+              'Refusing to create new remote tag v2@origin',
+            ],
+          ),
+          (
+            "two conflicted bookmarks on three remotes: jj's own texts, each once",
+            <String, List<PushRef>>{
+              for (final remote in <String>['fork', 'origin', 'upstream'])
+                remote: <PushRef>[
+                  for (final name in <String>['a', 'b'])
+                    _skipped(name, PushRefusalKind.localConflicted, remote: remote),
+                ],
+            },
+            <String>['Bookmark a is conflicted', 'Bookmark b is conflicted'],
+          ),
+          (
+            'three deleted bookmarks on two remotes: three, not six',
+            <String, List<PushRef>>{
+              for (final remote in <String>['origin', 'upstream'])
+                remote: <PushRef>[
+                  for (final name in <String>['a', 'b', 'c']) _skipped(name, PushRefusalKind.deleted, remote: remote),
+                ],
+            },
+            <String>['Refusing to push 3 deleted bookmarks'],
+          ),
+          for (final (PushRefusalKind reason, String what, String clause) in <(PushRefusalKind, String, String)>[
+            (PushRefusalKind.deleted, 'deleted', 'Refusing to push 3 deleted bookmarks'),
+            (PushRefusalKind.localConflicted, 'conflicted', '3 bookmarks are conflicted'),
+          ])
+            (
+              'two $what bookmarks on each of two remotes, one on both: three together',
+              <String, List<PushRef>>{
+                'origin': <PushRef>[
+                  for (final name in <String>['a', 'b']) _skipped(name, reason),
+                ],
+                'upstream': <PushRef>[
+                  for (final name in <String>['b', 'c']) _skipped(name, reason, remote: 'upstream'),
+                ],
+              },
+              <String>[clause],
+            ),
+          (
+            "a commit without a description too: jj's text about it stays",
+            <String, List<PushRef>>{
+              'origin': <PushRef>[
+                for (final name in <String>['a', 'b', 'c']) _skipped(name, PushRefusalKind.newRemote),
+                _undescribed('wip'),
+              ],
+            },
+            <String>[
+              'Refusing to create 3 new remote bookmarks on origin',
+              "Won't push bookmark wip: commit cccccccccccc has no description",
+            ],
+          ),
+        ]) {
+      _islandTest(scenario, list: true, (tester, rig) async {
+        final GitPushResult result = _skippingPush(skipped);
+        await rig.push(result);
+        final pushedTo = 'Pushed main to ${skipped.keys.join(', ')}';
+        expect(rig.said, <(ZsToastTone, String)>[
+          (ZsToastTone.warn, <String>[pushedTo, ...clauses].join(' · ')),
+        ]);
+        expect(rig.rows, <String>[
+          <String>[
+            pushedTo,
+            ...<String>{for (final ZanshinWarning w in result.warnings) w.message},
+          ].join(' · '),
+        ]);
+      });
+    }
+  });
+
   _islandTest('a Reload after the project stayed open joins no check that leaving cancelled', poll: _five, (
     tester,
     rig,
@@ -1450,6 +1616,73 @@ List<RemoteRefChange> _changes({int bookmarks = 0, int tags = 0}) => <RemoteRefC
 /// A ref of origin's that a fetch changed.
 GitRefUpdate _update(String name, GitRefUpdateKind kind, {bool tracked = false}) =>
     GitRefUpdate(name: name, remote: 'origin', kind: kind, tracked: tracked);
+
+/// What jj's bare push answers when it pushes `main` to each remote and skips the [skipped] refs there: one warning per
+/// skipped ref, in the words of its row.
+GitPushResult _skippingPush(Map<String, List<PushRef>> skipped) => pushResult(
+  <String, List<PushRef>>{
+    for (final MapEntry<String, List<PushRef>>(key: remote, value: refs) in skipped.entries)
+      remote: <PushRef>[pushRef('main', status: PushRefStatus.pushed), ...refs],
+  },
+  recorded: true,
+  warnings: <ZanshinWarning>[
+    for (final PushRef ref in skipped.values.expand((refs) => refs))
+      if (ref.refusal case final PushRefusal refusal)
+        ZanshinWarning(code: ZanshinWarningCode.pushRefSkipped, message: refusal.message)
+      else
+        ZanshinWarning(code: ZanshinWarningCode.pushCommitSkipped, message: ref.rejection!.message),
+  ],
+);
+
+/// The row of a [kind] that jj's bare push skips on [remote] for [reason], in jj's words (`classify`,
+/// crates/zanshin-jj/src/push.rs).
+PushRef _skipped(
+  String name,
+  PushRefusalKind reason, {
+  PushRefKind kind = PushRefKind.bookmark,
+  String remote = 'origin',
+}) {
+  final String word = kind.name;
+  final String title = switch (kind) {
+    PushRefKind.bookmark => 'Bookmark',
+    PushRefKind.tag => 'Tag',
+  };
+  final (String message, String? action, PushActionKind? actionKind) = switch (reason) {
+    PushRefusalKind.localConflicted => ('$title $name is conflicted', null, null),
+    PushRefusalKind.remoteConflicted => ('$title $name@$remote is conflicted', null, null),
+    PushRefusalKind.remoteUntracked => ('Non-tracking remote $word $name@$remote exists', null, null),
+    PushRefusalKind.newRemote => (
+      'Refusing to create new remote $word $name@$remote',
+      'add to bbbbbbbbbbbb',
+      PushActionKind.add,
+    ),
+    PushRefusalKind.deleted => (
+      'Refusing to push deleted $word $name',
+      'delete from aaaaaaaaaaaa',
+      PushActionKind.delete,
+    ),
+  };
+  return pushRef(
+    name,
+    kind: kind,
+    path: PushPath.skip,
+    action: action,
+    actionKind: actionKind,
+    refusal: PushRefusal(kind: reason, message: message),
+  );
+}
+
+/// The row of a bookmark that jj's bare push skips because its commit has no description.
+PushRef _undescribed(String name) => pushRef(
+  name,
+  path: PushPath.skip,
+  rejection: PushCommitRejection(
+    commitId: 'c' * 40,
+    reasons: const <String>['has no description'],
+    reasonKinds: const <PushRejectReason>[PushRejectReason.noDescription],
+    message: "Won't push bookmark $name: commit cccccccccccc has no description",
+  ),
+);
 
 void _twoRemotes(FakeRemoteSync sync) => sync
   ..fetchRemoteNames = <String>['origin', 'upstream']

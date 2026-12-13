@@ -29,12 +29,13 @@ import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 import '../catalogue_view_model.dart';
 import '../graph/fake_graph_source.dart';
 
-/// The "Sync" folder: the top bar's sync island in its states, the warning of a Reload that one remote refused, and the
-/// Push sheet (DS components/push/PushDialog) over demo dry-run plans — the preselection with a skipped ref and a tag,
-/// two remotes, the change row with its inline Allow, a push that failed in part, a plan refused with jj's hints or
-/// with a diagram of jj's, a push that runs (Stop), and one the user stopped with its note; and the leave sheet asking
-/// about a push, about a push and a fetch, waiting, and after a failed push, and closing Projects or quitting during
-/// a clone or a creation, with a push too, waiting for them and after they failed.
+/// The "Sync" folder: the top bar's sync island in its states, the warning of a Reload that one remote refused and of a
+/// push that skipped 30 bookmarks, and the Push sheet (DS components/push/PushDialog) over demo dry-run plans — the
+/// preselection with a skipped ref and a tag, two remotes, the change row with its inline Allow, a push that failed in
+/// part, a plan refused with jj's hints or with a diagram of jj's, a push that runs (Stop), and one the user stopped
+/// with its note; and the leave sheet asking about a push, about a push and a fetch, waiting, and after a failed push,
+/// and closing Projects or quitting during a clone or a creation, with a push too, waiting for them and after they
+/// failed.
 final syncFolder = WidgetbookFolder(
   name: 'Sync',
   children: <WidgetbookNode>[
@@ -48,6 +49,10 @@ final syncFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: 'Reload warning',
           builder: (context) => _ReloadWarning(viewModelFactory: catalogueViewModelFactory(_IslandStatesModel.new)),
+        ),
+        WidgetbookUseCase(
+          name: 'Push warning',
+          builder: (context) => _PushWarning(viewModelFactory: catalogueViewModelFactory(_IslandStatesModel.new)),
         ),
       ],
     ),
@@ -375,6 +380,47 @@ GitPushResult _untrackedPlan(PushRequest request) {
   });
 }
 
+/// A push that ran: `main` pushed, 30 bookmarks that are new on origin skipped, each with its warning.
+GitPushResult _pushedSkipping() {
+  final skipped = <PushRef>[
+    for (var i = 1; i <= 30; i++)
+      _ref(
+        'topic-$i',
+        action: 'add to 2d0dbb65bad8', // l10n-ignore: demo data
+        actionKind: PushActionKind.add,
+        path: PushPath.skip,
+        refusal: PushRefusal(
+          kind: PushRefusalKind.newRemote,
+          message: 'Refusing to create new remote bookmark topic-$i@origin', // l10n-ignore: jj's text
+        ),
+      ),
+  ];
+  return GitPushResult(
+    remotes: <PushRemote>[
+      PushRemote(
+        name: 'origin',
+        refs: <PushRef>[
+          _main(status: PushRefStatus.pushed),
+          ...skipped,
+        ],
+        alreadyMatches: const <PushRefName>[],
+        finished: true,
+      ),
+    ],
+    createdBookmarks: const <PushCreatedBookmark>[],
+    hints: const <String>[],
+    nothingChanged: false,
+    dryRun: false,
+    recorded: true,
+    newOpId: 'op', // l10n-ignore: demo data
+    description: 'push bookmark main to git remote origin', // l10n-ignore: jj's text
+    warnings: <ZanshinWarning>[
+      for (final PushRef ref in skipped)
+        ZanshinWarning(code: ZanshinWarningCode.pushRefSkipped, message: ref.refusal!.message),
+    ],
+  );
+}
+
 /// Demo plans: `main` forward, `wip` skipped for its empty description, the tag `v1.5.0` new, `feature/ZAN-412`
 /// sideways and new on upstream.
 class _DemoSync implements RemoteSync {
@@ -388,9 +434,13 @@ class _DemoSync implements RemoteSync {
     this.signSkips = false,
     this.untracked = false,
     this.stops = false,
+    this.skips = false,
   });
 
   final List<String> names;
+
+  /// A push skips 30 new bookmarks ([_pushedSkipping]).
+  final bool skips;
 
   /// A real push runs until it is stopped.
   final bool stops;
@@ -495,6 +545,9 @@ class _DemoSync implements RemoteSync {
     }
     if (done && !request.dryRun) {
       return _now(_pushedWithRejection());
+    }
+    if (skips) {
+      return _now(_pushedSkipping());
     }
     if (stops && !request.dryRun) {
       return _untilStoppedPush(_plan(request, remotes));
@@ -799,6 +852,24 @@ class _ReloadWarning extends StatelessWidget {
   );
 }
 
+/// The toast of a push of `main` that skipped 30 new bookmarks.
+class _PushWarning extends StatelessWidget {
+  const _PushWarning({required this.viewModelFactory});
+
+  final ViewModelFactory<_IslandStatesModel> viewModelFactory;
+
+  @override
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => unawaited(
+      model.skipping.reloadRemotes().then((_) => model.skipping.pushNow(const PushRequest())),
+    ),
+    builder: (context, model, _) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: ShellToastView(toasts: model.toasts),
+    ),
+  );
+}
+
 /// The island demo's sync models, each over its own graph, sharing their toasts.
 class _IslandStatesModel extends ChangeNotifier {
   final toasts = ShellToasts();
@@ -811,6 +882,7 @@ class _IslandStatesModel extends ChangeNotifier {
   late final SyncModel refused = _model(names: const <String>['origin', 'upstream']);
   late final SyncModel fetching = _model();
   late final SyncModel pushing = _model(stops: true);
+  late final SyncModel skipping = _model(skips: true);
   late final SyncModel none = _model(names: const <String>[]);
   late final SyncModel noDefault = _model(names: const <String>['fork', 'mirror']);
   late final SyncModel unreadable = _model(unreadable: true);
@@ -848,13 +920,14 @@ class _IslandStatesModel extends ChangeNotifier {
     bool unreadable = false,
     bool waits = false,
     bool stops = false,
+    bool skips = false,
     List<String> names = const <String>['origin'],
     RemotePollSetting poll = RemotePollSetting.off,
   }) {
     final graph = GraphViewModel()..init(FakeGraphSource((_) => _emptyLayout(), staleCause: stale ? 'stale' : null));
     _graphs.add(graph);
     final model = SyncModel(
-      sync: _DemoSync(names: names, unreadable: unreadable, waits: waits, stops: stops),
+      sync: _DemoSync(names: names, unreadable: unreadable, waits: waits, stops: stops, skips: skips),
       graph: graph,
       toasts: toasts,
       pollSetting: () => poll,

@@ -295,8 +295,9 @@ class _Row extends StatelessWidget {
   );
 }
 
-/// The text of [toast], folded to two lines while it has more, and its footer. A message with names
-/// ([ShellToastEntry.listText]) shows its own text instead, folded to the message and the first name.
+/// The text of [toast], folded to two lines while it has more, and its footer. A message with a text of its own for the
+/// list ([ShellToastEntry.listText]) shows that instead: with names folded to the message and the first name, without
+/// names to two lines.
 class _RowBody extends StatelessWidget {
   const _RowBody({required this.row, required this.toast, required this.width});
 
@@ -315,7 +316,8 @@ class _RowBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final _RowText shows = switch (row.message.entry.listText?.call(context)) {
-      null => _toastText(context, toast, row, width),
+      null => _toastText(context, toast, toast.message, row, width),
+      (:final InlineSpan message, names: [], after: _) => _toastText(context, toast, message, row, width),
       final ShellListText list => _namesText(context, list, row),
     };
     const key = ValueKey<String>('notification-text');
@@ -363,9 +365,8 @@ typedef _RowText = ({
   String? tooltip,
 });
 
-/// The text of [toast] in [row], folded to two lines while it has more at [width].
-_RowText _toastText(BuildContext context, ZsToast toast, _Row row, double width) {
-  final InlineSpan message = toast.message;
+/// The [message] of [row], [toast]'s or the list's own, folded to two lines while it has more at [width].
+_RowText _toastText(BuildContext context, ZsToast toast, InlineSpan message, _Row row, double width) {
   // The row shows every line, so it needs no tooltip that repeats them, but jj's columns still need its mono.
   final repeated = toast.tooltip == message.toPlainText();
   final TextStyle style = _rowStyle(context, row, mono: repeated && toast.tooltipMono);

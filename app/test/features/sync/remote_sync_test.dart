@@ -7,8 +7,11 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show AsyncValueGetter;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/l10n/app_localizations_en.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/notifications/notifications_rail_item.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart' show effectiveConfigEntry;
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
@@ -302,6 +305,54 @@ void main() {
     expect(
       tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText(),
       '2 bookmarks and 1 tag changed on fork',
+    );
+  });
+
+  testWidgets("a push to the remote that is not jj's default sums up three new bookmarks; the list names each", (
+    tester,
+  ) async {
+    final toasts = ShellToasts();
+    final now = ValueNotifier<int>(0);
+    addTearDown(toasts.dispose);
+    addTearDown(now.dispose);
+    await tester.runAsync(() async {
+      final (_, RepoHandle handle, RemoteSync sync) = await repo(remotes: <String>['fork', 'origin']);
+      expect(await sync.pushRemotes(), <String>['origin']);
+      // main is tracked on fork and then one commit ahead of it; the others point there too and are new to fork.
+      const toFork = <String>['fork'];
+      const first = PushRequest(remotes: toFork, mode: PushMode.custom, bookmarks: <String>['main']);
+      expect((await sync.push(first).result).failure, isNull);
+      final String change = (await handle.status()).workingCopyChangeId!;
+      await handle.describe(changeId: change, description: 'work');
+      await handle.bookmarkSet(<String>['main'], revision: change);
+      await handle.bookmarkCreate(<String>['a', 'b', 'c'], revision: change);
+
+      final graph = GraphViewModel()..init(ScriptedGraphSource(respond: bookmarkLayout));
+      addTearDown(graph.dispose);
+      final model = SyncModel(sync: sync, graph: graph, toasts: toasts, pollSetting: () => RemotePollSetting.off);
+      addTearDown(model.dispose);
+      await model.reloadRemotes();
+      expect(await model.pushNow(const PushRequest(remotes: toFork)), isTrue);
+    });
+    await tester.pumpWidget(
+      shellHost(
+        Row(
+          children: <Widget>[
+            Expanded(child: ShellToastView(toasts: toasts)),
+            SizedBox(width: 320, child: NotificationsRailItem(AppLocalizationsEn(), toasts, now: now).panel),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText(),
+      'Pushed main to fork · Refusing to create 3 new remote bookmarks on fork',
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey<String>('notification-text'))).textSpan!.toPlainText(),
+      'Pushed main to fork · Refusing to create new remote bookmark a@fork · '
+      'Refusing to create new remote bookmark b@fork · Refusing to create new remote bookmark c@fork',
     );
   });
 

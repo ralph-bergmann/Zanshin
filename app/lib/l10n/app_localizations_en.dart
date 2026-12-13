@@ -4037,6 +4037,66 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String toastPushSkippedNew(int count, String kind, String remote) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'tag': 'tags',
+        'other': 'bookmarks',
+      },
+    );
+    return 'Refusing to create $count new remote $_temp0 on $remote';
+  }
+
+  @override
+  String toastPushSkippedUntracked(int count, String kind, String remote) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'tag': 'tags',
+        'other': 'bookmarks',
+      },
+    );
+    return '$count non-tracking remote $_temp0 exist on $remote';
+  }
+
+  @override
+  String toastPushSkippedConflicted(int count, String kind) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'tag': 'tags',
+        'other': 'bookmarks',
+      },
+    );
+    return '$count $_temp0 are conflicted';
+  }
+
+  @override
+  String toastPushSkippedRemoteConflicted(int count, String kind, String remote) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'tag': 'tags',
+        'other': 'bookmarks',
+      },
+    );
+    return '$count $_temp0 are conflicted on $remote';
+  }
+
+  @override
+  String toastPushSkippedDeleted(int count, String kind) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'tag': 'tags',
+        'other': 'bookmarks',
+      },
+    );
+    return 'Refusing to push $count deleted $_temp0';
+  }
+
+  @override
   String get pushSheetTitle => 'Push';
 
   @override
