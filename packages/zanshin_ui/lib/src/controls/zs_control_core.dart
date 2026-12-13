@@ -244,7 +244,8 @@ class _CoreController extends ChangeNotifier {
   static bool _isReturn(LogicalKeyboardKey key) =>
       key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
 
-  /// ⌘, ⌃ or ⌥ is held: ⌘↩ belongs to the sheet around a control (the destructive confirm), not to the control.
+  /// ⌘, ⌃ or ⌥ is held: ⌘↩ belongs to the sheet or form around a control (the destructive confirm, the inspector's
+  /// describe form, Squash form and composer), not to the control.
   static bool get _modified {
     final HardwareKeyboard keyboard = HardwareKeyboard.instance;
     return keyboard.isMetaPressed || keyboard.isControlPressed || keyboard.isAltPressed;

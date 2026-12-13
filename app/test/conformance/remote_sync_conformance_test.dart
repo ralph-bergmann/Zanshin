@@ -213,6 +213,24 @@ void main() {
       await Future.wait(<Future<void>>[checked, ...calls]);
       expect(answered, <String>['dry run', 'read']);
     },
+    'a read waits once a push waits behind a check, also once that push is cancelled': (s) async {
+      await s.holdGit();
+      final NetworkOperation<Object?> check = s.sync.remoteChanges('origin');
+      await s.gitRuns();
+      final answered = <String>[];
+      final NetworkOperation<GitPushResult> push = s.sync.push(const PushRequest(mode: PushMode.all));
+      final calls = <Future<void>>[
+        push.result.then((_) => answered.add('push')),
+        s.sync.fetchRemotes().then((_) => answered.add('read')),
+      ];
+      await push.cancel();
+      await s.wait();
+      expect(answered, isEmpty, reason: 'the check still runs');
+      final Future<void> checked = expectLater(check.result, _refuses('jj.cancelled'));
+      await check.cancel();
+      await Future.wait(<Future<void>>[checked, ...calls]);
+      expect(answered, <String>['push', 'read']);
+    },
     for (final (String what, AsyncValueSetter<RemoteSync> call) in <(String, AsyncValueSetter<RemoteSync>)>[
       ('a dry run', (sync) => sync.push(const PushRequest(dryRun: true)).result),
       ('a track', (sync) => sync.track(<String>['main@origin'])),

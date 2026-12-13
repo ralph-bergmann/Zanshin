@@ -47,7 +47,8 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 class PushSheetModel extends ChangeNotifier {
   /// The sheet over [_sync]; [change] is the change row's target (none without one), `syncing` runs the push with the
   /// project's dot on syncing, [onPushed] hears the push's result when the sheet finishes, `fetch` is the project's
-  /// fetch the Fetch fix-it and [fetchStopped] run, `onDryRun` gets each dry run's future as it is sent.
+  /// fetch the Fetch fix-it and [fetchStopped] run, `onDryRun` gets each dry run's future as it is sent, `onPush` each
+  /// push's.
   PushSheetModel({
     required this._sync,
     required this.onPushed,
@@ -55,6 +56,7 @@ class PushSheetModel extends ChangeNotifier {
     this.change,
     this._syncing,
     this._onDryRun,
+    this._onPush,
   });
 
   static const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMode.deleted];
@@ -63,6 +65,7 @@ class PushSheetModel extends ChangeNotifier {
   final SyncRun? _syncing;
   final ProjectFetch _fetch;
   final ValueChanged<Future<GitPushResult>>? _onDryRun;
+  final ValueChanged<Future<GitPushResult>>? _onPush;
 
   /// The push in flight, which [cancelRunning] cancels. The dry runs are not here: a dry run has no cancel checkpoint
   /// and answers its plan anyway.
@@ -746,11 +749,13 @@ class PushSheetModel extends ChangeNotifier {
     await (_reloadDue ? load() : _replan());
   }
 
-  /// Starts [request], kept in [_running] until it ends.
+  /// Starts [request], kept in [_running] until it ends, and hands its future to `onPush`.
   NetworkOperation<GitPushResult> _push(PushRequest request) {
     final NetworkOperation<GitPushResult> operation = _sync.push(request);
     _running.add(operation);
-    operation.result.whenComplete(() => _running.remove(operation)).ignore();
+    final Future<GitPushResult> result = operation.result;
+    result.whenComplete(() => _running.remove(operation)).ignore();
+    _onPush?.call(result);
     return operation;
   }
 

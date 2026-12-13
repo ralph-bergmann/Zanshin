@@ -770,6 +770,105 @@ void main() {
       expect(rig.button('graph.reload').busy, isFalse);
     });
 
+    for (final (String what, :bool opened, :ValueChanged<SyncModel> push)
+        in <(String, {bool opened, ValueChanged<SyncModel> push})>[
+          (
+            'a push without the window',
+            opened: false,
+            push: (model) => unawaited(
+              model.pushNow(
+                const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['main']),
+              ),
+            ),
+          ),
+          (
+            "the Push window's push",
+            opened: true,
+            push: (model) => unawaited(model.pushSheet!.push()),
+          ),
+        ]) {
+      _islandTest(
+        'Reload can be stopped too while $what waits behind the check in the background; the push then runs',
+        (
+          tester,
+          rig,
+        ) async {
+          rig.poll.value = _five;
+          rig.sync.pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+          });
+          if (opened) {
+            rig.model.openPush();
+            await rig.settle();
+            expect(rig.model.pushSheet!.canPush, isTrue);
+          }
+          rig.sync
+            ..log.clear()
+            ..changesGate = Completer<void>();
+          unawaited(rig.model.poll());
+          await rig.settle();
+          push(rig.model);
+          await rig.settle();
+          expect(rig.sync.pushes, hasLength(1));
+          await rig.click('graph.reload');
+          expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
+
+          await rig.click('graph.reload');
+          expect(rig.sync.log, contains('cancel changes origin'));
+          expect(rig.button('graph.reload').busy, isFalse);
+          expect(
+            rig.said.map((toast) => toast.$2),
+            unorderedEquals(<String>['Stopped checking the remotes', 'Pushed main to origin']),
+          );
+        },
+      );
+    }
+
+    _islandTest('Reload offers no stop while it waits for a push that runs before the check', poll: _five, (
+      tester,
+      rig,
+    ) async {
+      rig.sync.pushGate = Completer<void>();
+      unawaited(rig.model.pushNow(const PushRequest()));
+      rig.sync.changesGate = Completer<void>();
+      unawaited(rig.model.poll());
+      await rig.settle();
+      expect(rig.sync.log.skip(1), <String>['jj git push', 'changes origin']);
+      final (String, String) idle = rig.heard('graph.reload');
+      await rig.click('graph.reload');
+      expect((rig.button('graph.reload').busy, rig.heard('graph.reload')), (true, idle));
+
+      rig.sync.pushGate!.complete();
+      await rig.settle();
+      expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
+    });
+
+    _islandTest(
+      "Reload offers no stop while it waits for a push that runs between the check's two remotes",
+      poll: _five,
+      configure: _twoRemotes,
+      (tester, rig) async {
+        rig.sync
+          ..log.clear()
+          ..pushGate = Completer<void>()
+          ..changesGates['origin'] = Completer<void>()
+          ..changesGates['upstream'] = Completer<void>();
+        unawaited(rig.model.poll());
+        await rig.settle();
+        unawaited(rig.model.pushNow(const PushRequest()));
+        rig.sync.changesGates['origin']!.complete();
+        await rig.settle();
+        expect(rig.sync.log, <String>['changes origin', 'jj git push', 'changes upstream']);
+        final (String, String) idle = rig.heard('graph.reload');
+        await rig.click('graph.reload');
+        expect((rig.button('graph.reload').busy, rig.heard('graph.reload')), (true, idle));
+
+        rig.sync.pushGate!.complete();
+        await rig.settle();
+        expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
+      },
+    );
+
     _islandTest('Reload offers no stop while the Push window only reads the remotes: no read waits behind the check', (
       tester,
       rig,

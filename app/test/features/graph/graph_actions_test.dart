@@ -94,6 +94,13 @@ Future<void> until(ValueGetter<bool> done) async {
 /// What a draft check answers for what jj found.
 typedef FoundAnswer = Future<FoundChanges> Function(FoundChanges found);
 
+/// The answers of jj's that a draft check must not use.
+final _unusable = <(String, FoundAnswer)>[
+  ('refused', (_) async => throw const ZanshinFfiException('jj.revset_parse_error')),
+  ('closed', (_) async => throw RepoHandleClosedError()),
+  ('truncated', (found) async => FoundChanges(entries: found.entries, truncated: true, warnings: const [])),
+];
+
 /// A repository whose change [second] has a typed draft, and the checks whether that change still exists: jj is asked,
 /// then [answer] answers.
 class _DraftsCheck {
@@ -112,20 +119,32 @@ class _DraftsCheck {
   final String first;
   final String second;
 
-  /// The operation of each check.
+  /// The operation of each question [answer] answered; every layout asks again, a second one of an operation too.
   final asked = <String>[];
   FoundAnswer answer;
+
+  /// Which questions [answer] answers: those whose expression contains this. jj's own answer goes to the others.
+  var about = '';
 
   Future<FoundChanges> find(
     String operationId,
     String expression, {
     required int limit,
     required String shortPrefixes,
+    String? since,
   }) async {
-    asked.add(operationId);
-    return answer(
-      await repo.handle.findChanges(operationId, expression, limit: limit, shortPrefixes: shortPrefixes),
+    final Future<FoundChanges> found = repo.handle.findChanges(
+      operationId,
+      expression,
+      limit: limit,
+      shortPrefixes: shortPrefixes,
+      since: since,
     );
+    if (!expression.contains(about)) {
+      return found;
+    }
+    asked.add(operationId);
+    return answer(await found);
   }
 }
 
@@ -1878,12 +1897,13 @@ void main() {
           stacks: ProjectStackStore(settings, pathOf('shapes')),
           viewed: ProjectViewedStore(settings, pathOf('shapes')),
           inspector: inspector,
-          find: (op, expression, {required limit, required shortPrefixes}) async {
+          find: (op, expression, {required limit, required shortPrefixes, since}) async {
             final FoundChanges found = await repo.handle.findChanges(
               op,
               expression,
               limit: limit,
               shortPrefixes: shortPrefixes,
+              since: since,
             );
             asked.add(expression);
             return found;
@@ -1896,7 +1916,11 @@ void main() {
         await until(() => asked.isNotEmpty);
         await settle();
         expect(model.layout!.indexOfKey(key), isNull);
-        expect(asked.toSet(), <String>{'(change_id($changeId)) & ::visible_heads()'});
+        expect(asked.toSet(), <String>{
+          '(change_id($changeId)) & ::visible_heads()',
+          '(change_id($changeId)) & ::visible_heads() ~ ::(immutable_heads() | root())',
+          'commit_id($key)',
+        });
         expect(inspector.unsavedDraftCount, 1, reason: "the change's other commit is still there");
 
         await repo.handle.abandon(<String>[
@@ -2017,8 +2041,7 @@ void main() {
           stacks: stacks,
           viewed: viewed,
           inspector: inspector,
-          find: (op, expression, {required limit, required shortPrefixes}) =>
-              repo.handle.findChanges(op, expression, limit: limit, shortPrefixes: shortPrefixes),
+          find: repo.handle.findChanges,
         );
         addTearDown(cleanup.dispose);
         await until(() => viewed.load().length == 2);
@@ -2045,8 +2068,7 @@ void main() {
         stacks: stacks,
         viewed: viewed,
         inspector: inspector,
-        find: (op, expression, {required limit, required shortPrefixes}) =>
-            repo.handle.findChanges(op, expression, limit: limit, shortPrefixes: shortPrefixes),
+        find: repo.handle.findChanges,
       );
       addTearDown(cleanup.dispose);
       await until(() => viewed.load().length == 2);
@@ -2088,7 +2110,7 @@ void main() {
           stacks: stacks,
           viewed: viewed,
           inspector: inspector,
-          find: (op, expression, {required limit, required shortPrefixes}) async {
+          find: (op, expression, {required limit, required shortPrefixes, since}) async {
             asked = true;
             throw error;
           },
@@ -2121,7 +2143,7 @@ void main() {
         stacks: stacks,
         viewed: viewed,
         inspector: inspector,
-        find: (op, expression, {required limit, required shortPrefixes}) async {
+        find: (op, expression, {required limit, required shortPrefixes, since}) async {
           final FoundChanges found = await repo.handle.findChanges(
             op,
             expression,
@@ -2158,7 +2180,7 @@ void main() {
         stacks: stacks,
         viewed: viewed,
         inspector: inspector,
-        find: (op, expression, {required limit, required shortPrefixes}) async {
+        find: (op, expression, {required limit, required shortPrefixes, since}) async {
           viewed.save(<String>{...viewed.load(), newMark});
           final GraphStackToggles toggles = stacks.load();
           stacks.save(
@@ -2181,14 +2203,7 @@ void main() {
     });
 
     // A check without a usable answer: refused, a closed handle, truncated.
-    for (final (String name, FoundAnswer answer) in <(String, FoundAnswer)>[
-      ('drafts-refused', (_) async => throw const ZanshinFfiException('jj.revset_parse_error')),
-      ('drafts-closed', (_) async => throw RepoHandleClosedError()),
-      (
-        'drafts-truncated',
-        (found) async => FoundChanges(entries: found.entries, truncated: true, warnings: const []),
-      ),
-    ]) {
+    for (final (String name, FoundAnswer answer) in _unusable) {
       test("an abandoned change's draft stays while the check gives no usable answer, and goes with the next "
           'operation: $name', () async {
         final warnings = <String>[];
@@ -2198,20 +2213,19 @@ void main() {
           }
         });
         addTearDown(logs.cancel);
-        final _DraftsCheck check = await draftsCheck(name, answer);
+        final _DraftsCheck check = await draftsCheck('drafts-$name', answer);
         await check.repo.handle.abandon(<String>[check.second]);
         await check.model.reloaded();
         await until(() => check.model.layout!.indexOfKey(check.second) == null);
         await settle();
-        expect(check.asked, hasLength(1), reason: 'the check ran');
+        expect(check.asked.toSet(), hasLength(1), reason: 'the check ran');
         expect(check.inspector.unsavedDraftCount, 1);
-        expect(warnings, hasLength(1));
+        expect(warnings, hasLength(check.asked.length));
 
         check.answer = (found) async => found;
         await check.repo.handle.describe(changeId: check.first, description: 'first, again');
         await check.model.reloaded();
         await until(() => !check.inspector.unsavedDrafts.value);
-        expect(check.asked, hasLength(2));
         expect(check.asked.toSet(), hasLength(2), reason: 'each check asks at its own operation');
       });
     }
@@ -2237,7 +2251,7 @@ void main() {
       });
       await check.repo.handle.abandon(<String>[check.second]);
       await check.model.reloaded();
-      await until(() => check.asked.length == 1);
+      await until(() => check.asked.isNotEmpty);
       await check.repo.handle.undo();
       await check.model.reloaded();
       await until(() => check.model.layout!.indexOfKey(check.second) != null);
@@ -2246,6 +2260,101 @@ void main() {
       await settle();
       expect(check.inspector.draftOf(check.second), (summary: 'typed', details: ''));
     });
+
+    for (final (String name, FoundAnswer answer) in _unusable) {
+      test('a draft out of view counts on while jj gives no usable answer whether its change is immutable, and stops '
+          'with the next layout: $name', () async {
+        final _DraftsCheck check = await draftsCheck('immutable-$name', (found) async => found);
+        check.model.setRevset(check.first);
+        await check.model.reloaded();
+        await until(() => check.model.layout!.indexOfKey(check.second) == null);
+        await settle();
+        // Its change is there; which are mutable jj does not say.
+        check
+          ..asked.clear()
+          ..about = 'immutable_heads()'
+          ..answer = answer;
+        await check.repo.handle.tagSet(<String>['v1'], revision: check.second);
+        await check.model.reloaded();
+        await until(() => check.asked.isNotEmpty);
+        await settle();
+        expect(check.inspector.unsavedDraftCount, 1);
+
+        // A new layout of the same operation asks again.
+        check.answer = (found) async => found;
+        check.model.setRevset('${check.first} | root()');
+        await check.model.reloaded();
+        await until(() => check.inspector.unsavedDraftCount == 0);
+        expect(check.asked.toSet(), hasLength(1), reason: 'one operation');
+        expect(check.inspector.draftOf(check.second), (summary: 'typed', details: ''));
+      });
+    }
+
+    for (final (String name, FoundAnswer answer) in <(String, FoundAnswer)>[
+      ..._unusable,
+      ('outdated', (found) async => found),
+    ]) {
+      test(
+        'a draft on a rewritten divergent commit goes to no other commit while jj gives no usable answer, and to the '
+        'rewritten one with the next layout: $name',
+        () async {
+          final _DraftsCheck check = await draftsCheck('rewritten-$name', (found) async => found);
+          final RepoHandle repo = check.repo.handle;
+          check.inspector.loadNewDescription(check.second);
+          Future<List<String>> commits() async => <String>[
+            for (final ShowEntry entry in await repo.show(revset: 'change_id(${check.second})')) entry.change.commitId,
+          ];
+          final String older = (await commits()).single;
+          await repo.describe(changeId: check.second, description: 'second, again');
+          final String newer = (await commits()).single;
+          await repo.newChange(<String>[older]);
+          await check.model.reloaded();
+          await until(
+            () => check.model.layout!.indexOfKey(older) != null && check.model.layout!.indexOfKey(newer) != null,
+          );
+          check.inspector.updateDraft(older, (summary: 'typed', details: ''));
+
+          final gate = Completer<void>();
+          check
+            ..asked.clear()
+            ..about = 'commit_id('
+            ..answer = (found) async {
+              if (name == 'outdated') {
+                await gate.future;
+              }
+              return answer(found);
+            };
+          await repo.describe(changeId: older, description: 'theirs');
+          final String rewritten = (await commits()).singleWhere((commit) => commit != newer);
+          await check.model.reloaded();
+          await until(() => check.asked.isNotEmpty);
+          await settle();
+          expect(check.inspector.draftOf(older), (summary: 'typed', details: ''));
+          if (name == 'outdated') {
+            check.model.setRevset(check.first);
+            await check.model.reloaded();
+            await until(() => check.model.layout!.indexOfKey(rewritten) == null);
+            check.answer = (_) async => throw const ZanshinFfiException('jj.revset_parse_error');
+            check.model.setRevset('all()');
+            await check.model.reloaded();
+            await until(() => check.model.layout!.indexOfKey(rewritten) != null);
+            gate.complete();
+            await settle();
+            expect(check.inspector.draftOf(older), (
+              summary: 'typed',
+              details: '',
+            ), reason: 'asked for an older layout');
+          }
+
+          check.answer = (found) async => found;
+          check.model.setRevset('all() ~ root()');
+          await check.model.reloaded();
+          await until(() => check.inspector.draftOf(rewritten) != null);
+          expect(check.inspector.draftOf(newer), isNull);
+          expect(check.inspector.unsavedDraftCount, 1);
+        },
+      );
+    }
   });
 
   group('Story 10.9: each action is one jj v0.46.0 command, its ids POSIX shell-quoted', () {

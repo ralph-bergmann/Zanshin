@@ -18,6 +18,7 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
+import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/home/project_graph_host.dart';
 import 'package:zanshin/src/features/home/project_scope.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
@@ -26,7 +27,7 @@ import 'package:zanshin/src/features/projects/projects_work.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/sheet_windows.dart';
-import 'package:zanshin_core/zanshin_core.dart' show RepoDetectResult, RepoHandle, ShowEntry;
+import 'package:zanshin_core/zanshin_core.dart' show Change, RepoDetectResult, RepoHandle, ShowEntry;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/app_fonts.dart';
@@ -38,6 +39,10 @@ import '../../helpers/test_component.dart';
 
 const _one = 'Discard your unsaved description?';
 const _two = 'Discard 2 unsaved descriptions?';
+const _changed = 'The description changed since you opened this.';
+
+/// What another program does in the repository.
+typedef _RepoCall<T> = Future<T> Function(RepoHandle repo);
 
 void main() {
   setUpIconRegistry();
@@ -569,6 +574,342 @@ void main() {
     expect(project.summary, 'typed, not saved');
     await project.close();
   });
+
+  for (final shown in <bool>[true, false]) {
+    testWidgets(
+      'a typed text of a change that another program makes immutable ${shown ? 'in' : 'out of'} view shows no dot and '
+      'is not asked about; once the change is mutable again its form shows the text and the dot is back',
+      (tester) async {
+        final _Project project = await _Project.open(tester);
+        await project.describe(project.first, 'typed, not saved');
+        if (shown) {
+          project.scope.model.select(project.second);
+          await project.compose('typed, not committed');
+        } else {
+          project.scope.model.setRevset(project.second);
+          await _settle(tester, () => !project.shows(project.first));
+        }
+
+        // A tag on `second` makes `first` immutable too.
+        await project.elsewhere(
+          (repo) => repo.tagSet(<String>['v1'], revision: shown ? project.second : project.first),
+        );
+        await _settle(tester, () => !project.edited, reason: 'the dot goes');
+        expect(project.shows(project.first), shown);
+        final ValueGetter<bool?> left = project.leave(LeaveKind.close);
+        await project.sheetIn();
+        expect(find.byType(ZsConfirmDialog), findsNothing);
+        expect(left(), isTrue);
+
+        await project.elsewhere((repo) => repo.tagDelete(<String>['v1']));
+        await _settle(tester, () => project.edited, reason: 'the dot is back');
+        project.scope.model.setRevset('all()');
+        await _settle(tester, () => project.shows(project.first));
+        await project.showsText(project.first, 'typed, not saved');
+        expect(project.scope.inspector.unsavedDraftCount, shown ? 2 : 1);
+        if (shown) {
+          await project.edit(project.second);
+          expect(project.composed, 'typed, not committed');
+        }
+        await project.close();
+      },
+    );
+  }
+
+  for (final typedGoes in <bool>[false, true]) {
+    testWidgets(
+      'a text typed on one commit of a divergent change shows under the change once the ${typedGoes ? 'typed' : 'other'} '
+      'commit is abandoned',
+      (tester) async {
+        final _Project project = await _Project.open(tester);
+        final (String newer, String older) = await project.diverge();
+        await project.describe(newer, 'typed, not saved');
+
+        await project.elsewhere((repo) => repo.abandon(<String>[if (typedGoes) newer else older]));
+        await _settle(tester, () => project.shows(project.second));
+        await project.showsText(project.second, 'typed, not saved');
+        expect((project.edited, project.scope.inspector.unsavedDraftCount), (true, 1));
+        await project.close();
+      },
+    );
+  }
+
+  testWidgets("the form's text and the composer's show under their commit once their change becomes divergent", (
+    tester,
+  ) async {
+    final _Project project = await _Project.open(tester);
+    final (String newer, String older) = await project.rewrite();
+    await project.describe(project.second, 'in the form');
+    await project.compose('in the composer');
+
+    await project.elsewhere((repo) => repo.newChange(<String>[older]));
+    await _settle(tester, () => project.shows(newer) && project.shows(older));
+    await project.showsText(newer, 'in the form');
+    await project.edit(newer);
+    expect(project.composed, 'in the composer');
+    expect(project.scope.inspector.unsavedDraftCount, 2);
+    expect(project.scope.inspector.draftOf(older), isNull);
+    expect(project.scope.inspector.composerDraftOf(older), isNull);
+    await project.close();
+  });
+
+  for (final onNewer in <bool>[true, false]) {
+    testWidgets(
+      "a text typed on a divergent change's ${onNewer ? 'newer' : 'older'} commit follows that commit when another "
+      'program rewrites it',
+      (tester) async {
+        final _Project project = await _Project.open(tester);
+        final (String newer, String older) = await project.diverge();
+        final (String typed, String other) = onNewer ? (newer, older) : (older, newer);
+        await project.describe(typed, 'typed, not saved');
+
+        await project.elsewhere((repo) => repo.describe(changeId: typed, description: 'theirs'));
+        final String rewritten = (await project.commitsOf(project.second)).singleWhere((commit) => commit != other);
+        await _settle(tester, () => project.shows(rewritten) && project.scope.inspector.draftOf(typed) == null);
+        await project.showsText(rewritten, 'typed, not saved');
+        await _settle(tester, () => find.text(_changed).evaluate().isNotEmpty, reason: 'a Save would overwrite theirs');
+        expect(project.scope.inspector.draftOf(other), isNull);
+        expect(project.edited, isTrue);
+        await project.close();
+      },
+    );
+  }
+
+  for (final shown in <bool>[true, false]) {
+    testWidgets(
+      'a text typed on an abandoned commit of a divergent change that keeps two goes to the one the user may describe, '
+      '${shown ? 'into its open form' : 'once the graph shows it'}',
+      (tester) async {
+        final _Project project = await _Project.open(tester);
+        final (String newer, String older) = await project.diverge();
+        final String oldest = await project.revive(older);
+        // The newer one left comes first in jj's order, but is immutable.
+        await project.elsewhere((repo) => repo.tagSet(<String>['v1'], revision: older));
+        await project.describe(newer, 'typed, not saved');
+        if (shown) {
+          project.scope.model.select(oldest);
+          await _settle(tester, () => project.scope.inspector.entry?.change.commitId == oldest);
+          await tester.tap(_control('inspector-title').first);
+          await _settle(tester, () => _field('inspector-summary').evaluate().isNotEmpty);
+        } else {
+          project.scope.model.setRevset(project.first);
+          await _settle(tester, () => !project.shows(newer));
+        }
+
+        final String? before = project.scope.model.layout!.operationId;
+        await project.elsewhere((repo) => repo.abandon(<String>[newer]));
+        if (shown) {
+          await _settle(tester, () => project.summary == 'typed, not saved', reason: 'the open form shows the text');
+        } else {
+          await _settle(tester, () => project.scope.model.layout!.operationId != before);
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+          await tester.pump();
+          expect(project.edited, isTrue, reason: 'it stays kept and counts');
+          project.scope.model.setRevset('all()');
+          await _settle(tester, () => project.shows(oldest) && project.scope.inspector.draftOf(oldest) != null);
+          await project.showsText(oldest, 'typed, not saved');
+        }
+        expect(project.scope.inspector.draftOf(older), isNull);
+        expect((project.edited, project.scope.inspector.unsavedDraftCount), (true, 1));
+        await project.close();
+      },
+    );
+  }
+
+  testWidgets("the composer's text of an abandoned commit goes into the open composer of the commit that gets it", (
+    tester,
+  ) async {
+    final _Project project = await _Project.open(tester);
+    final (String older, String oldest) = await project.rewrite();
+    final (String newer, _) = await project.rewrite();
+    await project.elsewhere((repo) => repo.newChange(<String>[oldest]));
+    await project.elsewhere((repo) => repo.newChange(<String>[older]));
+    await project.elsewhere((repo) => repo.tagSet(<String>['v1'], revision: oldest));
+
+    await project.edit(newer);
+    await project.compose('typed, not committed');
+    await project.edit(older);
+    expect(project.composed, isNot('typed, not committed'));
+
+    await project.elsewhere((repo) => repo.abandon(<String>[newer]));
+    await _settle(tester, () => project.scope.inspector.composerDraftOf(older) != null);
+    expect(project.composed, 'typed, not committed');
+    await project.close();
+  });
+
+  testWidgets("a composer's text on a divergent change's commit follows it when another program rewrites it, and says "
+      'the description changed', (tester) async {
+    final _Project project = await _Project.open(tester);
+    final (String newer, String older) = await project.diverge();
+    await project.edit(newer);
+    await project.compose('typed, not committed');
+
+    await project.elsewhere((repo) => repo.describe(changeId: newer, description: 'theirs'));
+    final String rewritten = (await project.commitsOf(project.second)).singleWhere((commit) => commit != older);
+    await _settle(tester, () => project.scope.inspector.composerDraftOf(rewritten) != null);
+    project.scope.model.select(rewritten);
+    await _settle(tester, () => find.text(_changed).evaluate().isNotEmpty, reason: 'the hint');
+    expect(project.composed, 'typed, not committed');
+    expect(project.scope.inspector.composerDraftOf(older), isNull);
+    await project.close();
+  });
+
+  testWidgets('a text typed on an abandoned commit counts again once one of the immutable commits left is mutable', (
+    tester,
+  ) async {
+    final _Project project = await _Project.open(tester);
+    final (String newer, String older) = await project.diverge();
+    final String oldest = await project.revive(older);
+    await project.elsewhere((repo) => repo.tagSet(<String>['v1'], revision: older));
+    await project.elsewhere((repo) => repo.tagSet(<String>['v2'], revision: oldest));
+    await project.describe(newer, 'typed, not saved');
+
+    await project.elsewhere((repo) => repo.abandon(<String>[newer]));
+    await _settle(tester, () => !project.edited, reason: 'the dot goes');
+    final ValueGetter<bool?> left = project.leave(LeaveKind.close);
+    await project.sheetIn();
+    expect(find.byType(ZsConfirmDialog), findsNothing);
+    expect(left(), isTrue);
+
+    await project.elsewhere((repo) => repo.tagDelete(<String>['v2']));
+    await _settle(tester, () => project.edited, reason: 'the dot is back');
+    await _settle(tester, () => project.scope.inspector.draftOf(oldest) != null);
+    await project.showsText(oldest, 'typed, not saved');
+    await project.close();
+  });
+
+  for (final edited in <bool>[true, false]) {
+    testWidgets(
+      'a text typed on an abandoned commit goes ${edited ? 'past the first commit left, which has a text of its own' : 'to '
+                'the first commit left, whose text was typed back to its description'}',
+      (tester) async {
+        final _Project project = await _Project.open(tester);
+        final (String newer, String older) = await project.diverge();
+        final String oldest = await project.revive(older);
+        await project.describe(older, 'on the older');
+        if (!edited) {
+          await project.typeBack();
+        }
+        await project.describe(newer, 'on the newer');
+
+        await project.elsewhere((repo) => repo.abandon(<String>[newer]));
+        await _settle(tester, () => !project.shows(newer) && project.scope.inspector.draftOf(newer) == null);
+        await project.showsText(edited ? oldest : older, 'on the newer');
+        if (edited) {
+          await project.showsText(older, 'on the older');
+        }
+        expect(project.scope.inspector.unsavedDraftCount, edited ? 2 : 1);
+        await project.close();
+      },
+    );
+  }
+
+  testWidgets('a text typed on an abandoned commit of a change that keeps five shows on one of them', (tester) async {
+    final _Project project = await _Project.open(tester);
+    for (var i = 0; i < 3; i++) {
+      await project.rewrite();
+    }
+    final (String newer, String older) = await project.diverge();
+    var oldest = older;
+    for (var i = 0; i < 4; i++) {
+      oldest = await project.revive(oldest);
+    }
+    await project.describe(newer, 'typed, not saved');
+
+    await project.elsewhere((repo) => repo.abandon(<String>[newer]));
+    await _settle(tester, () => !project.shows(newer) && project.scope.inspector.draftOf(newer) == null);
+    expect(await project.commitsOf(project.second), hasLength(5));
+    await project.showsText(older, 'typed, not saved');
+    await project.close();
+  });
+
+  testWidgets("a commit's text typed back to its description gives way to the other commit's once divergence ends", (
+    tester,
+  ) async {
+    final _Project project = await _Project.open(tester);
+    final (String newer, String older) = await project.diverge();
+    await project.describe(newer, 'on the newer');
+    await project.typeBack();
+    await project.describe(older, 'on the older');
+    expect(project.scope.inspector.unsavedDraftCount, 1);
+
+    await project.elsewhere((repo) => repo.abandon(<String>[older]));
+    await _settle(tester, () => project.shows(project.second));
+    await _settle(tester, () => project.scope.inspector.draftOf(project.second)?.summary == 'on the older');
+    await project.showsText(project.second, 'on the older');
+    expect(project.scope.inspector.unsavedDraftCount, 1);
+    await project.close();
+  });
+
+  for (final saved in <bool>[true, false]) {
+    testWidgets(
+      'of two texts for one card the second shows once ${saved ? 'the first is saved unchanged' : '"Load new" drops the '
+                'first'}',
+      (tester) async {
+        final _Project project = await _Project.open(tester);
+        final (String newer, String older) = await project.diverge();
+        await project.describe(newer, 'on the newer');
+        await project.describe(older, 'on the older');
+        await project.elsewhere((repo) => repo.abandon(<String>[older]));
+        await _settle(tester, () => project.shows(project.second));
+        await project.elsewhere((repo) => repo.describe(changeId: project.second, description: 'theirs'));
+        await project.showsText(project.second, 'on the newer');
+        await _settle(tester, () => find.text(_changed).evaluate().isNotEmpty, reason: 'the hint');
+        await _settle(tester, () => project.scope.inspector.draftsOutOfView.isEmpty, reason: 'both belong to the card');
+
+        if (saved) {
+          await tester.enterText(_field('inspector-summary'), 'theirs');
+          await tester.pump();
+        }
+        await tester.tap(_control(saved ? 'inspector-save' : 'inspector-load-new').first);
+        await _settle(tester, () => _field('inspector-summary').evaluate().isNotEmpty);
+        expect(project.summary, 'on the older');
+        expect((project.edited, project.scope.inspector.unsavedDraftCount), (true, 1));
+        await project.close();
+      },
+    );
+  }
+
+  testWidgets('of two composer texts for one card the second shows once "Load new" drops the first', (tester) async {
+    final _Project project = await _Project.open(tester);
+    final (String newer, String older) = await project.diverge();
+    await project.edit(older);
+    await project.compose('on the older');
+    await project.edit(newer);
+    await project.compose('on the newer');
+    await project.elsewhere((repo) => repo.abandon(<String>[older]));
+    await _settle(tester, () => project.shows(project.second));
+    await project.elsewhere((repo) => repo.describe(changeId: project.second, description: 'theirs'));
+    project.scope.model.select(project.second);
+    await _settle(tester, () => find.text(_changed).evaluate().isNotEmpty, reason: 'the hint');
+    await _settle(tester, () => project.scope.inspector.draftsOutOfView.isEmpty, reason: 'both belong to the card');
+    expect(project.composed, 'on the newer');
+
+    await tester.tap(_control('inspector-composer-load-new').first);
+    await tester.pump();
+    expect(project.composed, 'on the older');
+    expect(project.scope.inspector.unsavedDraftCount, 1);
+    await project.close();
+  });
+
+  testWidgets('texts typed on both commits of a divergent change stay two once one commit is abandoned', (
+    tester,
+  ) async {
+    final _Project project = await _Project.open(tester);
+    final (String newer, String older) = await project.diverge();
+    await project.describe(newer, 'on the newer');
+    await project.describe(older, 'on the older');
+
+    await project.elsewhere((repo) => repo.abandon(<String>[older]));
+    await _settle(tester, () => project.shows(project.second));
+    await project.showsText(project.second, 'on the newer');
+    final ValueGetter<bool?> left = project.leave(LeaveKind.close);
+    await project.sheetIn();
+    expect(find.text(_two), findsOneWidget);
+    await project.press('Discard descriptions');
+    expect(left(), isTrue);
+    await project.close();
+  });
 }
 
 /// The path of a new, empty folder.
@@ -783,6 +1124,9 @@ class _Project {
   /// What the describe form's Summary holds.
   String get summary => tester.widget<EditableText>(_field('inspector-summary')).controller.text;
 
+  /// What the composer's Summary holds.
+  String get composed => tester.widget<EditableText>(_field('inspector-composer-summary')).controller.text;
+
   /// Opens the project and mounts its window, both changes shown.
   Future<void> mount({required bool sheetWindows}) async {
     var opened = false;
@@ -821,14 +1165,87 @@ class _Project {
   /// Whether the graph shows [key].
   bool shows(String key) => scope.model.layout?.indexOfKey(key) != null;
 
+  /// Whether the inspector holds the change or commit [key].
+  bool selected(String key) => switch (scope.inspector.entry?.change) {
+    final Change change => change.id == key || change.commitId == key,
+    null => false,
+  };
+
+  /// Runs [change] in another program.
+  Future<T> elsewhere<T>(_RepoCall<T> change) async => (await tester.runAsync(() => change(outside))) as T;
+
+  /// The visible commits of the change [id].
+  Future<List<String>> commitsOf(String id) => elsewhere(
+    (repo) async => <String>[
+      for (final ShowEntry entry in await repo.show(revset: 'change_id($id)')) entry.change.commitId,
+    ],
+  );
+
+  /// Rewrites `second` in another program; its commit now, and the one before, which is hidden.
+  Future<(String newer, String older)> rewrite() async {
+    final String older = (await commitsOf(second)).single;
+    await elsewhere((repo) => repo.describe(changeId: second, description: 'after $older'));
+    final String newer = (await commitsOf(second)).single;
+    await _settle(tester, () => scope.model.layout!.indexOfCommitId(newer) != null);
+    return (newer, older);
+  }
+
+  /// Makes `second` divergent: [rewrite], and a new change on the older commit, which makes that one visible again.
+  Future<(String newer, String older)> diverge() async {
+    final (String newer, String older) = await rewrite();
+    await elsewhere((repo) => repo.newChange(<String>[older]));
+    await _settle(tester, () => shows(newer) && shows(older));
+    return (newer, older);
+  }
+
+  /// Makes the commit [commit] was rewritten from visible again, by a new change on it; its id.
+  Future<String> revive(String commit) async {
+    final String before = await elsewhere(
+      (repo) async => (await repo.evolog(revset: commit)).first.predecessorCommitIds.single,
+    );
+    await elsewhere((repo) => repo.newChange(<String>[before]));
+    await _settle(tester, () => shows(before));
+    return before;
+  }
+
+  /// Selects [key] and reads [text] in its describe form, which comes back open.
+  Future<void> showsText(String key, String text) async {
+    scope.model.select(key);
+    // The form of the change selected before may still show.
+    await _settle(
+      tester,
+      () => selected(key) && _field('inspector-summary').evaluate().length == 1,
+      reason: 'the form of $key',
+    );
+    expect(summary, text);
+  }
+
   /// Selects [key], opens its describe form and types [text] into Summary.
   Future<void> describe(String key, String text) async {
     scope.model.select(key);
-    await _settle(tester, () => scope.inspector.entry?.change.id == key && !scope.inspector.loading);
+    await _settle(tester, () => selected(key) && !scope.inspector.loading);
     await tester.tap(_control('inspector-title').first);
     await _settle(tester, () => _field('inspector-summary').evaluate().isNotEmpty);
     await tester.enterText(_field('inspector-summary'), text);
     await tester.pump();
+  }
+
+  /// Types the selected change's description into the open describe form: its draft stays kept, without an edit.
+  Future<void> typeBack() async {
+    await tester.enterText(_field('inspector-summary'), scope.inspector.entry!.change.description.trim());
+    await tester.pump();
+  }
+
+  /// Makes [key] the working copy in another program, as the composer of @ needs no pick, and selects it.
+  Future<void> edit(String key) async {
+    await elsewhere((repo) => repo.edit(key));
+    await _settle(tester, () {
+      final GraphLayout? layout = scope.model.layout;
+      final int? at = layout?.workingCopyIndex;
+      return at != null && layout!.keyOf(at) == key;
+    });
+    scope.model.select(key);
+    await _settle(tester, () => selected(key) && _field('inspector-composer-summary').evaluate().length == 1);
   }
 
   /// Selects [key], presses its Squash button, which opens the Squash form, and types [text] into Summary; null leaves

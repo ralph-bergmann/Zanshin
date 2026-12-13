@@ -132,9 +132,32 @@ enum ComposerPart {
   selected,
 }
 
+/// The commit a kept draft belongs to, and the operation that last showed it visible.
+typedef InspectorDraftCommit = ({String commitId, String? operationId});
+
+/// A kept draft whose card the graph does not show: the id of its change, and its commit unless it was never known.
+typedef InspectorLostDraft = ({String changeId, InspectorDraftCommit? at});
+
+/// What jj says about the changes of kept drafts whose card the graph does not show: the visible commits that are
+/// `left` of each change, by change id in jj's order, which of them are `mutable`, and the `successors`, by the commit
+/// asked about: the visible commit of the same change it was rewritten into, or null for none. A commit jj gave no
+/// answer about is not in `successors`.
+typedef InspectorLostChanges = ({
+  Map<String, List<String>> left,
+  Set<String> mutable,
+  Map<String, String?> successors,
+});
+
 /// A kept draft with its base, the description shown when it was first kept, and the id of the change it belongs to:
-/// the card's key is a commit id when the change is divergent.
-typedef _KeptDraft = ({InspectorDraft draft, String base, String changeId});
+/// the card's key is a commit id when the change is divergent. The card's commit, known once a visible card showed the
+/// draft, finds the draft's card again after its key changed. An immutable change's draft does not count as unsaved.
+typedef _KeptDraft = ({
+  InspectorDraft draft,
+  String base,
+  String changeId,
+  InspectorDraftCommit? at,
+  bool immutable,
+});
 
 /// The open squash form: the key it was opened for, the combined description jj proposed, the text in its fields, the
 /// squash its Save runs and the command it shows.
@@ -169,12 +192,15 @@ final class InspectorPicksCleared {
 ///   for a mutable change, `changeActions`; a reply for an older key or operation is dropped. A refusal is kept as
 ///   [error]; it and a refused file diff are read again once when the graph loads after a failed load. While the
 ///   working copy is stale nothing is read (jj refuses).
-/// - **Drafts** live per change key for the session; the form's open state too while the draft differs from the
+/// - **Drafts** live per card key for the session; the form's open state too while the draft differs from the
 ///   description, so a draft survives a selection change and comes back open — an untouched form closes. [save]
 ///   joins the fields as the CLI's `-m` paragraphs and runs `jj describe` through the graph's runner — nothing when
 ///   the text equals the current description. [unsavedDrafts] tells whether any describe or composer draft or the open
-///   squash form holds an edit, [unsavedDraftCount] how many do. A draft goes with its change: [dropDrafts] drops those
-///   of changes that left the repository.
+///   squash form holds an edit, [unsavedDraftCount] how many do; a draft does not count while its change is immutable,
+///   as no field shows it then. A card's key changes when its change gets or stops being divergent and when a divergent
+///   commit is rewritten: each new layout moves a draft to the card that shows its commit, and [placeDrafts] finds the
+///   commit of one the graph lost. A card with an edited draft of its own keeps it, and both count; the other moves in
+///   once the first went. A draft goes with its change: [dropDrafts] drops those of changes that left the repository.
 /// - **Diff** (Story 10.24): with `show` it reads the summary diff ([summaryOf]: ± and fingerprints per file); then the
 ///   focused file's diff ([focusedDiff]) — both by the commit id, so a hidden or divergent node reads its own commit.
 ///   The first file starts focused; a reload keeps the focused path while it is
@@ -257,6 +283,21 @@ class InspectorViewModel extends ChangeNotifier {
   ];
 
   static bool _edited(_KeptDraft kept) => !_says(kept.draft, kept.base);
+
+  /// The node of [layout] that shows the draft [kept] under [key]: the key's, else its commit's; null without one. A
+  /// hidden commit's card does not count: the change has moved on.
+  static int? _cardOf(GraphLayout layout, String key, _KeptDraft kept) {
+    final int? node = layout.indexOfKey(key);
+    if (node != null && !layout.isHidden(node)) {
+      return node;
+    }
+    final String? commitId = kept.at?.commitId;
+    final int? moved = commitId == null ? null : layout.indexOfCommitId(commitId);
+    return moved == null || layout.isHidden(moved) ? null : moved;
+  }
+
+  static _KeptDraft _placed(_KeptDraft kept, InspectorDraftCommit? at, {required bool immutable}) =>
+      (draft: kept.draft, base: kept.base, changeId: kept.changeId, at: at, immutable: immutable);
 
   static bool _squashEdited(_SquashForm? form) => form != null && !_says(form.text, form.combined);
 
@@ -351,6 +392,9 @@ class InspectorViewModel extends ChangeNotifier {
 
   String? _key;
   String? _op;
+
+  // The layout the drafts were last placed in.
+  GraphLayout? _placedIn;
   var _stale = false;
   var _graphFailed = false;
   var _serial = 0;
@@ -422,21 +466,27 @@ class InspectorViewModel extends ChangeNotifier {
   /// nothing, after [undoClearedPicks] and once another change is selected.
   ValueListenable<InspectorPicksCleared?> get picksCleared => _picksCleared;
 
-  /// Whether a kept describe or composer draft, of any change, differs from the description it was first kept over, or
-  /// the open squash form's text from the combined description: edits that a project close, a switch or a quit would
-  /// drop.
+  /// Whether a kept describe or composer draft, of any mutable change, differs from the description it was first kept
+  /// over, or the open squash form's text from the combined description: edits that a project close, a switch or a quit
+  /// would drop.
   ValueListenable<bool> get unsavedDrafts => _unsaved;
 
   /// How many texts [unsavedDrafts] is about: a change's describe and composer drafts are two, the squash form is one
   /// more.
   int get unsavedDraftCount =>
-      _keptDrafts.where((kept) => _edited(kept.value)).length + (_squashEdited(_squashForm) ? 1 : 0);
+      _keptDrafts.where((kept) => _edited(kept.value) && !kept.value.immutable).length +
+      (_squashEdited(_squashForm) ? 1 : 0);
 
-  /// The change ids of the kept drafts whose card the graph does not show: their change is gone, or only out of view.
-  Set<String> get draftsOutOfView => <String>{
-    for (final MapEntry<String, _KeptDraft>(:String key, :_KeptDraft value) in _keptDrafts)
-      if (graph.layout?.indexOfKey(key) == null) value.changeId,
-  };
+  /// The kept drafts the graph shows no card of: their change is gone, or only out of view, or another commit took the
+  /// place of theirs. One whose commit was never known is shown by any card of its key, a hidden commit's too.
+  Set<InspectorLostDraft> get draftsOutOfView {
+    final GraphLayout? layout = graph.layout;
+    return <InspectorLostDraft>{
+      for (final MapEntry<String, _KeptDraft>(:String key, :_KeptDraft value) in _keptDrafts)
+        if (layout == null || (value.at == null ? layout.indexOfKey(key) : _cardOf(layout, key, value)) == null)
+          (changeId: value.changeId, at: value.at),
+    };
+  }
 
   /// `diff.color-words.context` as `jj diff` in the workspace reads it; null when jj cannot read it.
   int? get contextLines => _context.lines;
@@ -837,7 +887,7 @@ class InspectorViewModel extends ChangeNotifier {
   void loadNewDescription(String key) {
     _drafts.remove(key);
     _hinted.remove(key);
-    _draftsChanged();
+    _followCards();
     _notify();
   }
 
@@ -846,7 +896,7 @@ class InspectorViewModel extends ChangeNotifier {
     _composerDrafts.remove(key);
     _composerHeld.remove(key);
     _composerHinted.remove(key);
-    _draftsChanged();
+    _followCards();
     _notify();
   }
 
@@ -892,6 +942,24 @@ class InspectorViewModel extends ChangeNotifier {
     _notify();
   }
 
+  /// Places the drafts of [draftsOutOfView] by what jj [found] about their changes at the shown layout's operation. A
+  /// draft belongs to its own commit while that is visible, else to the only one its change has left, else to the one
+  /// its commit was rewritten into, else to the first mutable one the graph shows without a text of the same kind. With
+  /// none of these it stays as it is.
+  void placeDrafts(InspectorLostChanges found) {
+    final GraphLayout? layout = graph.layout;
+    if (layout == null) {
+      return;
+    }
+    for (final drafts in <Map<String, _KeptDraft>>[_drafts, _composerDrafts]) {
+      for (final String key in drafts.keys.toList()) {
+        _placeLost(drafts, key, layout, found);
+      }
+    }
+    _draftsChanged();
+    _notify();
+  }
+
   /// The card menu's "Describe…" (10.15 calls it): selects [key] and opens its form.
   void describe(String key) {
     graph.select(key);
@@ -913,8 +981,9 @@ class InspectorViewModel extends ChangeNotifier {
     if (key == _key ? _unchanged(draft) : joinMessageParagraphs(paragraphs).isEmpty) {
       _drafts.remove(key);
       _hinted.remove(key);
-      _draftsChanged();
       closeForm(key);
+      // After the close: a text that waited for the card opens the form again.
+      _followCards();
       return null;
     }
     final describe = GraphDescribe.fromParagraphs(_runKey(graph, key), paragraphs);
@@ -1610,16 +1679,128 @@ class InspectorViewModel extends ChangeNotifier {
     return draft;
   }
 
-  /// Keeps [draft] in [drafts] as [key]'s; the first one records the description shown and the change it belongs to.
+  /// Keeps [draft] in [drafts] as [key]'s; the first one records the description shown, the change it belongs to and the
+  /// commit. A hidden commit is not recorded: the draft stays with it and follows no other.
   void _keep(Map<String, _KeptDraft> drafts, String key, InspectorDraft draft) {
     final _KeptDraft? kept = drafts[key];
+    if (kept != null) {
+      drafts[key] = (
+        draft: draft,
+        base: kept.base,
+        changeId: kept.changeId,
+        at: kept.at,
+        immutable: kept.immutable,
+      );
+      return;
+    }
     final GraphLayout? layout = graph.layout;
     final int? node = layout?.indexOfKey(key);
     drafts[key] = (
       draft: draft,
-      base: kept?.base ?? (key == _key ? description ?? '' : ''),
-      changeId: kept?.changeId ?? (node == null ? key : layout!.changeIdOf(node)),
+      base: key == _key ? description ?? '' : '',
+      changeId: node == null ? key : layout!.changeIdOf(node),
+      at: node == null || layout!.isHidden(node)
+          ? null
+          : (commitId: layout.commitIdOf(node), operationId: layout.operationId),
+      immutable: node != null && layout!.isImmutable(node),
     );
+  }
+
+  /// Places every draft in the graph's layout ([_followCard]): a new one, or the same one once a card's own draft went,
+  /// which another may have waited for.
+  void _followCards() {
+    final GraphLayout? layout = _placedIn = graph.layout;
+    var moved = false;
+    if (layout != null) {
+      for (final drafts in <Map<String, _KeptDraft>>[_drafts, _composerDrafts]) {
+        for (final String key in drafts.keys.toList()) {
+          moved = _followCard(drafts, key, layout) || moved;
+        }
+      }
+    }
+    _draftsChanged();
+    if (moved) {
+      _notify();
+    }
+  }
+
+  /// Takes over the commit of the card that shows [key]'s draft of [drafts] in [layout], and whether it is immutable.
+  /// When that card has another key, the draft moves there with its form's open state and hint, unless the card has an
+  /// edited draft of its own: no text is lost. Answers whether it moved.
+  bool _followCard(Map<String, _KeptDraft> drafts, String key, GraphLayout layout) {
+    final _KeptDraft kept = drafts[key]!;
+    final int? node = _cardOf(layout, key, kept);
+    if (node == null) {
+      return false;
+    }
+    drafts[key] = _placed(
+      kept,
+      (commitId: layout.commitIdOf(node), operationId: layout.operationId),
+      immutable: layout.isImmutable(node),
+    );
+    final String target = layout.keyOf(node);
+    if (target == key || _holdsEdit(drafts, target)) {
+      return false;
+    }
+    drafts[target] = drafts.remove(key)!;
+    final Set<String> hinted;
+    if (identical(drafts, _drafts)) {
+      hinted = _hinted;
+      // A form open at the target stays open.
+      if (_open.remove(key)) {
+        _open.add(target);
+      }
+    } else {
+      hinted = _composerHinted;
+      _composerHeld.remove(target);
+    }
+    if (hinted.remove(key)) {
+      hinted.add(target);
+    } else {
+      hinted.remove(target);
+    }
+    return true;
+  }
+
+  /// [placeDrafts] for [key]'s draft of [drafts], unless [layout] shows it.
+  void _placeLost(Map<String, _KeptDraft> drafts, String key, GraphLayout layout, InspectorLostChanges found) {
+    final _KeptDraft kept = drafts[key]!;
+    final InspectorDraftCommit? at = kept.at;
+    final List<String>? left = found.left[kept.changeId];
+    if (at == null || left == null || _cardOf(layout, key, kept) != null) {
+      return;
+    }
+    final (:Set<String> mutable, :Map<String, String?> successors, left: _) = found;
+    final String own = at.commitId;
+    final String? only = left.contains(own) ? own : (left.length == 1 ? left.single : null);
+    if (only == null && !successors.containsKey(own)) {
+      return;
+    }
+    final String? commitId = only ?? successors[own] ?? _freeCommit(drafts, layout, left.where(mutable.contains));
+    drafts[key] = _placed(
+      kept,
+      commitId == null ? at : (commitId: commitId, operationId: layout.operationId),
+      // Without a commit of its own it could go to any that is left.
+      immutable: !(commitId == null ? left : <String>[commitId]).any(mutable.contains),
+    );
+    _followCard(drafts, key, layout);
+  }
+
+  /// Whether [key] has an edited draft in [drafts]: one typed back to its description gives way to another's text.
+  bool _holdsEdit(Map<String, _KeptDraft> drafts, String key) {
+    final _KeptDraft? kept = drafts[key];
+    return kept != null && _edited(kept);
+  }
+
+  /// The first of [commits] that [layout] shows on a card without an edited draft in [drafts].
+  String? _freeCommit(Map<String, _KeptDraft> drafts, GraphLayout layout, Iterable<String> commits) {
+    for (final commitId in commits) {
+      final int? node = layout.indexOfCommitId(commitId);
+      if (node != null && !_holdsEdit(drafts, layout.keyOf(node))) {
+        return commitId;
+      }
+    }
+    return null;
   }
 
   /// Opens, changes or (null) closes the squash form, whose text counts in [unsavedDrafts].
@@ -1957,6 +2138,14 @@ class InspectorViewModel extends ChangeNotifier {
   }
 
   void _graphChanged() {
+    _selectionChanged();
+    // After the selection: leaving a card decides by the draft under its key whether its form stays open.
+    if (!identical(graph.layout, _placedIn)) {
+      _followCards();
+    }
+  }
+
+  void _selectionChanged() {
     final String? key = graph.selected;
     final GraphLayout? layout = graph.layout;
     final int? node = key == null ? null : layout?.indexOfKey(key);
@@ -3505,11 +3694,10 @@ class _DescribeFormState extends State<_DescribeForm> {
   @override
   void didUpdateWidget(_DescribeForm oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // A describe form without a kept draft is untouched: it shows the description as it is now. An edited one keeps
-    // its text under the hint. A squash form shows the model's text, which every edit reaches at once: it differs only
-    // after the squash was asked again.
-    if ((widget.squashCommand != null || widget.model.draftOf(widget.changeKey) == null) &&
-        widget.initial != _form.draft) {
+    // Every edit reaches the model at once, so an edited form never differs from it and keeps its text under the hint.
+    // An untouched describe form follows the description, or the kept draft that moved to its card; a squash form the
+    // combined description after the squash was asked again.
+    if (widget.initial != _form.draft) {
       _form.load(widget.initial);
     }
   }
@@ -6423,14 +6611,11 @@ class _ComposerState extends State<_Composer> {
   @override
   void didUpdateWidget(_Composer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // A composer without a kept draft is untouched: it shows the description as it is now, or the text it held when its
-    // run found a newer one. An edited one keeps its text under the hint. While a run settles the entry is still the
-    // one from before the run.
+    // Every edit reaches the model at once, so an edited composer never differs from it and keeps its text under the
+    // hint. An untouched one follows the description, the text it held when its run found a newer one, or the kept draft
+    // that moved to its card. While a run settles the entry is still the one from before the run.
     final InspectorDraft fields = widget.model.composerFields;
-    if (!widget.closing &&
-        !widget.model.composerSettling &&
-        widget.model.composerDraftOf(widget.data.key) == null &&
-        fields != _composer.draft) {
+    if (!widget.closing && !widget.model.composerSettling && fields != _composer.draft) {
       _composer.load(fields);
     }
   }

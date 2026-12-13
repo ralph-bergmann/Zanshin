@@ -1025,6 +1025,20 @@ void main() {
         },
       );
 
+      test("$name that is only listed comes with jj's warnings, and reports no open", () async {
+        const warning = ZanshinWarning(code: 'jj.git_import_failed', message: 'Failed to import refs.');
+        repos.creationWarnings['/r/new'] = const <ZanshinWarning>[warning];
+        final (ProjectSession guarded, _) = await opened(answer: false);
+        final Future<ProjectOpenOutcome> started = start(guarded);
+        repos.creationGate!.complete();
+
+        expect(
+          await started,
+          isA<ProjectAdded>().having((added) => added.warnings, 'warnings', const <ZanshinWarning>[warning]),
+        );
+        expect(guarded.openReport.value, isNull);
+      });
+
       test('$name that may not open any more when its question is answered is only listed', () async {
         var opens = true;
         final (ProjectSession guarded, _) = await opened(answer: true, meanwhile: () async => opens = false);

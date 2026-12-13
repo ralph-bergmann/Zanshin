@@ -36,12 +36,12 @@ import 'zs_overlay_tap_region.dart';
 /// list shifts to stay 8 px inside the window on both axes. Below: 4 under the trigger, its width. It grows out of
 /// the chosen row (`--dur-menu`, glide; only fades under reduce motion) and fades out on `--dur-exit`.
 ///
-/// **Input:** a press opens it with the keyboard highlight on the chosen row (Space, ↩, ↑, ↓ too); press – drag –
-/// release picks the row under the pointer in one gesture (after more than 4 px or 300 ms); a click on the open
-/// trigger closes it (Claude's proposal, Story 11.11); then the menu's keys, typeahead on `text`; picking blinks the
-/// row, refocuses the trigger and calls [onChanged]; Esc closes and refocuses the trigger; a click outside closes it
-/// without refocusing. VoiceOver: a button named "‹label›: ‹value›", expanded while open; the list a menu of radio
-/// rows.
+/// **Input:** a press opens it with the keyboard highlight on the chosen row (Space, ↩, ↑, ↓ too; inside a sheet,
+/// dialog or form with a default button ↩ runs that default); press – drag – release picks the row under the pointer in
+/// one gesture (after more than 4 px or 300 ms); a click on the open trigger closes it (Claude's proposal); then the
+/// menu's keys, typeahead on `text`; picking blinks the row, refocuses the trigger and calls [onChanged]; Esc closes and
+/// refocuses the trigger; a click outside closes it without refocusing. VoiceOver: a button named "‹label›: ‹value›",
+/// expanded while open; the list a menu of radio rows.
 // WHY: Flutter needs a State for the trigger's FocusNode and the list's ScrollController it owns.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsSelect<T> extends StatefulWidget implements ZsControl {

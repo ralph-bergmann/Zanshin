@@ -3728,31 +3728,39 @@ void main() {
       expect(rig.registry.entry(plain), isNull);
     });
 
-    testWidgets('a clone that succeeds behind the offer is only listed; the offer stays and can be confirmed', (
-      tester,
-    ) async {
-      final rig = _Rig(tester);
-      await rig.pump();
-      final plain = '${rig.home}/plain';
-      rig.repos.detections[plain] = const RepoDetectResult(kind: RepoKind.neither);
-      await rig.startClone();
+    testWidgets(
+      "a clone that succeeds behind the offer is only listed, with jj's warnings under the offer, which stays "
+      'and can be confirmed',
+      (tester) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        final plain = '${rig.home}/plain';
+        rig.repos
+          ..detections[plain] = const RepoDetectResult(kind: RepoKind.neither)
+          ..creationWarnings['${rig.home}/repo'] = const <ZanshinWarning>[
+            ZanshinWarning(code: 'jj.git_import_failed', message: 'Failed to import refs.'),
+          ];
+        await rig.startClone();
 
-      await rig.add(plain);
-      expect(rig.sheets(), <String>['projects-offer']);
-      rig.repos.cloneGate!.complete();
-      await rig.settle(() => rig.progress().evaluate().isEmpty);
-      expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
-      expect(rig.session.current, isNull);
-      expect(rig.opened, isEmpty);
-      expect(rig.sheets(), <String>['projects-offer']);
+        await rig.add(plain);
+        expect(rig.sheets(), <String>['projects-offer']);
+        rig.repos.cloneGate!.complete();
+        await rig.settle(() => rig.progress().evaluate().isEmpty);
+        expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
+        expect(find.text('Cloned repo'), findsOneWidget);
+        expect(find.text('Failed to import refs.'), findsOneWidget);
+        expect(rig.session.current, isNull);
+        expect(rig.opened, isEmpty);
+        expect(rig.sheets(), <String>['projects-offer']);
 
-      await rig.pressOffer('Create');
-      expect(rig.sheets(), <String>['projects-offer'], reason: 'nothing runs any more');
-      await rig.settle(() => rig.session.current != null);
-      await rig.sheetOut();
-      expect(rig.session.current?.path, plain);
-      expect(rig.opened, hasLength(1));
-    });
+        await rig.pressOffer('Create');
+        expect(rig.sheets(), <String>['projects-offer'], reason: 'nothing runs any more');
+        await rig.settle(() => rig.session.current != null);
+        await rig.sheetOut();
+        expect(rig.session.current?.path, plain);
+        expect(rig.opened, hasLength(1));
+      },
+    );
 
     testWidgets('cancelling the offer once the clone behind it is listed shows no clone form; Clone… opens it empty', (
       tester,
@@ -4095,6 +4103,46 @@ void main() {
         await rig.settle(() => find.byType(ZsSpinner).evaluate().isEmpty);
       });
 
+      for (final warns in <bool>[true, false]) {
+        testWidgets(
+          'a ${work.name} that is only listed ${warns ? "shows jj's warnings about it" : 'without a warning leaves a '
+                    "note about another project"}',
+          (tester) async {
+            final (_Rig rig, _, _) = await opened(tester);
+            if (warns) {
+              rig.repos.creationWarnings[rig.made(work)] = const <ZanshinWarning>[
+                ZanshinWarning(code: 'jj.git_import_failed', message: 'Failed to import refs.'),
+                ZanshinWarning(code: 'jj.identity', message: 'Name and email not configured.'),
+              ];
+            }
+            final FakeRemoteSync remotes = await rig.holdPush();
+            await rig.start(work);
+            rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+            await tester.pump();
+            expect(find.text('Could not open top'), findsOneWidget);
+
+            rig.through(work);
+            await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty);
+            await rig.choose('Cancel');
+            await rig.settle(() => rig.repos.repoAt(rig.made(work)).closed);
+            await rig.sheetOut();
+            expect(rig.row(work.folder), findsOneWidget, reason: 'the list shows it');
+            final String title = switch (work) {
+              _Work.clone => 'Cloned repo',
+              _Work.creation => 'Created a repository in plain',
+              _Work.conversion => 'Converted plain',
+            };
+            final Matcher shown = warns ? findsOneWidget : findsNothing;
+            for (final text in <String>[title, 'Failed to import refs.', 'Name and email not configured.']) {
+              expect(find.text(text), shown, reason: text);
+            }
+            expect(find.text('Could not open top'), warns ? findsNothing : findsOneWidget);
+            remotes.pushGate!.complete();
+            await rig.settle(() => find.byType(ZsSpinner).evaluate().isEmpty);
+          },
+        );
+      }
+
       testWidgets('a ${work.name} that is through after Wait and Switch opens', (tester) async {
         final (_Rig rig, _, List<LeaveKind> asked) = await opened(tester);
         final FakeRemoteSync remotes = await rig.holdPush();
@@ -4246,6 +4294,66 @@ void main() {
     });
 
     for (final work in const <_Work>[_Work.creation, _Work.conversion]) {
+      testWidgets("the Retry of a failed ${work.name} takes that failure's note away while it runs; a second failure "
+          'shows its own', (tester) async {
+        final (_Rig rig, _, _) = await opened(tester);
+        var before = 0;
+        await rig.startCreationWithoutOffer(
+          work: work,
+          beforeRetry: () async => before = find.text('Permission denied').evaluate().length,
+        );
+        expect(before, greaterThan(0), reason: 'the first failure');
+        final title = work == _Work.creation ? 'Creating a repository failed' : 'Conversion failed';
+        expect(find.text('Permission denied'), findsNothing);
+        expect(find.text(title), findsNothing);
+
+        rig.repos.creationFailures[rig.made(work)] = const ZanshinFfiException('jj.io_error', 'No space left');
+        rig.through(work);
+        await rig.settle(() => !rig.leave.working);
+        expect(find.text(title), findsOneWidget);
+        expect(find.text('No space left'), findsOneWidget);
+      });
+
+      testWidgets("a ${work.name} by the same folder's new offer that is only listed takes the failure's note away", (
+        tester,
+      ) async {
+        final (_Rig rig, String open, _) = await opened(tester);
+        rig.repos.creationFailures[rig.made(work)] = const ZanshinFfiException('jj.io_error', 'Permission denied');
+        await rig.start(work);
+        rig.through(work);
+        await rig.sheetOut();
+        await rig.settle(() => find.text('Permission denied').evaluate().isNotEmpty);
+
+        rig.repos.creationFailures.clear();
+        final FakeRemoteSync remotes = await rig.holdPush();
+        await rig.start(work);
+        expect(find.text('Permission denied'), findsOneWidget, reason: 'no Retry');
+        rig.through(work);
+        await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty);
+        await rig.choose('Cancel');
+        await rig.settle(() => rig.repos.repoAt(rig.made(work)).closed);
+        await rig.sheetOut();
+        expect(rig.session.current?.path, open);
+        expect(rig.row(work.folder), findsOneWidget, reason: 'the list shows it');
+        expect(find.text('Permission denied'), findsNothing);
+        remotes.pushGate!.complete();
+        await rig.settle(() => find.byType(ZsSpinner).evaluate().isEmpty);
+      });
+
+      testWidgets('the Retry of a failed ${work.name} leaves a note about another project', (tester) async {
+        final (_Rig rig, _, _) = await opened(tester);
+        await rig.startCreationWithoutOffer(
+          work: work,
+          beforeRetry: () async => rig.session.reportFailedOpen(
+            rig.top,
+            const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'),
+          ),
+        );
+        expect(find.text('the store is broken'), findsOneWidget);
+        rig.through(work);
+        await rig.settle(() => !rig.leave.working);
+      });
+
       testWidgets("a retried ${work.name} that is through behind another folder's offer is only listed; the offer and "
           'the window stay, and the offer can be confirmed', (tester) async {
         final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
@@ -4256,12 +4364,10 @@ void main() {
         rig.repos.detections[other] = const RepoDetectResult(kind: RepoKind.neither);
         await rig.add(other);
         expect(rig.sheets(), <String>['projects-offer']);
-        expect(find.text('Permission denied'), findsOneWidget, reason: 'the first try');
 
         rig.repos.readGate!.complete();
         rig.through(work);
         await rig.settle(() => !rig.leave.working);
-        expect(find.text('Permission denied'), findsNothing, reason: 'the Retry made it');
         expect(rig.registry.entry(rig.made(work)), isNotNull);
         expect(rig.sheets(), <String>['projects-offer']);
         expect(rig.session.current?.path, open);
@@ -4773,8 +4879,13 @@ class _Rig {
 
   /// Leaves the creation or conversion [work] of `~/plain` running, until its gate opens, with no offer over the list:
   /// the Retry of a close sheet runs a failed creation again without its offer. [behindReading] it waits its turn until
-  /// the reading of the open project ends, which [FakeProjectRepos.readGate] holds.
-  Future<void> startCreationWithoutOffer({_Work work = _Work.creation, bool behindReading = false}) async {
+  /// the reading of the open project ends, which [FakeProjectRepos.readGate] holds. [beforeRetry] runs while the close
+  /// sheet offers the Retry.
+  Future<void> startCreationWithoutOffer({
+    _Work work = _Work.creation,
+    bool behindReading = false,
+    AsyncCallback? beforeRetry,
+  }) async {
     final plain = '$home/plain';
     repos.creationFailures[plain] = const ZanshinFfiException('jj.io_error', 'Permission denied');
     await start(work);
@@ -4791,6 +4902,7 @@ class _Rig {
       repos.readGate = Completer<void>();
       session.refresh();
     }
+    await beforeRetry?.call();
     await choose('Retry');
     await choose('Cancel');
     expect(sheets(), isEmpty);

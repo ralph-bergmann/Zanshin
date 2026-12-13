@@ -57,10 +57,11 @@ final _log = Logger('zanshin.projects');
 /// registered (canonical path) and opened; a Git repository gets the offer to convert it (`jj git init --colocate`), a
 /// plain folder the offer to create one (`jj git init --no-colocate`), a folder inside a repository the offer to add
 /// that repository — sheets (`ZsConfirmDialog`, tone standard) showing the exact command; Cancel changes nothing. A
-/// creation's warnings show verbatim in the notice under the header while the window stays open (the project window
-/// shows them as its toast once it opens). New projects land in the selected group, else at the top level (Claude's
-/// proposal); a drop lands where `tree_drop_placement.dart` places it. Several dropped folders register their jj
-/// workspaces without opening them and skip what the list holds; one dropped folder opens.
+/// creation's warnings show verbatim in the notice under the header while the window stays open, so also when the new
+/// project is only listed (the project window shows them as its toast once it opens). New projects land in the selected
+/// group, else at the top level (Claude's proposal); a drop lands where `tree_drop_placement.dart` places it. Several
+/// dropped folders register their jj workspaces without opening them and skip what the list holds; one dropped folder
+/// opens.
 ///
 /// **A broken config file** that keeps a project from opening, or a creation from running: the notice names the file and
 /// has "Open config file", which shows it in Settings. Saving it there opens the project when none is open, and the
@@ -90,7 +91,8 @@ final _log = Logger('zanshin.projects');
 /// project, and only then, once, the questions about leaving the open project come; when one is refused, or one of those
 /// cases came up while they showed, the new project is only listed. The clone form closes after every clone that
 /// succeeded, opened or only listed, and stays filled after any other. Starting a clone, also by Retry, takes the notice
-/// of an earlier failed clone away, and a creation that succeeds its own earlier failure's; any other notice stays.
+/// of an earlier failed clone away, and a creation the notice about its own folder: its Retry at once, any other when it
+/// succeeds. Any other notice stays until the work ends with a notice of its own or opens its project.
 ///
 /// Every successful open reaches [onOpened] (11.12's window coordinator closes the `projects` dialog window there; a
 /// creation's warnings show in the project window's toast, Story 10.23). The identity is read again whenever the window
@@ -898,10 +900,12 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       case ProjectOpened():
         _opened(outcome, made: made, path: path);
         return true;
-      case ProjectAdded(path: final String added):
+      case ProjectAdded(path: final String added, :final List<ZanshinWarning> warnings):
         _selected = 'project:$added';
-        // A creation's Retry made it: the first try's failure is no longer true.
-        if (made != _OfferKind.open && _notice?.project == added) {
+        if (warnings.isNotEmpty) {
+          _setNotice(_madeNotice(made, _registry.entry(added)?.name ?? _nameOf(added), warnings));
+        } else if (made != _OfferKind.open && _notice?.project == added) {
+          // It exists now: a note about its failed creation or open is no longer true.
           _setNotice(null);
         }
         notifyListeners();
@@ -979,26 +983,11 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   void _opened(ProjectOpened outcome, {required _OfferKind made, required String path}) {
     final ProjectEntry? current = _session.current;
     final String? open = current?.path;
-    final String name = current?.name ?? _nameOf(path);
-    final AppLocalizations strings = _strings;
     if (open != null) {
       _selected = 'project:$open';
     }
     _setNotice(
-      outcome.warnings.isEmpty
-          ? null
-          : (
-              failed: false,
-              title: switch (made) {
-                _OfferKind.convert => strings.projectsConverted(name),
-                _OfferKind.init => strings.projectsCreated(name),
-                _OfferKind.clone => strings.projectsCloned(name),
-                _OfferKind.enclosing || _OfferKind.open => strings.projectsOpened(name),
-              },
-              lines: <String>[for (final ZanshinWarning warning in outcome.warnings) warning.message],
-              project: null,
-              broken: null,
-            ),
+      outcome.warnings.isEmpty ? null : _madeNotice(made, current?.name ?? _nameOf(path), outcome.warnings),
     );
     final List<ProjectOpened>? batch = _batchOpened;
     if (batch != null) {
@@ -1007,6 +996,20 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       _opens.report(outcome);
     }
   }
+
+  /// The notice that the offer [made] brought the project [name], opened or only listed, with jj's [warnings].
+  _Notice _madeNotice(_OfferKind made, String name, List<ZanshinWarning> warnings) => (
+    failed: false,
+    title: switch (made) {
+      _OfferKind.convert => _strings.projectsConverted(name),
+      _OfferKind.init => _strings.projectsCreated(name),
+      _OfferKind.clone => _strings.projectsCloned(name),
+      _OfferKind.enclosing || _OfferKind.open => _strings.projectsOpened(name),
+    },
+    lines: <String>[for (final ZanshinWarning warning in warnings) warning.message],
+    project: null,
+    broken: null,
+  );
 
   /// Shows [offer]'s sheet and acts on what confirming it ran into; false when it was cancelled.
   Future<bool> _ask(_Offer offer) async {
@@ -1082,6 +1085,11 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   /// The leave sheet's Retry of a failed creation: the same creation again, without its offer sheet.
   ProjectsOperation _createAgain(_OfferKind kind, String path, ProjectsPlacement placement) {
     final ProjectsOperation creation = _creationOperation(kind, path, placement);
+    // Over the running creation, its first failure would read as this try's. A pending repair stays, as for a clone.
+    if (_notice?.project == _session.projectKey(path)) {
+      _notice = null;
+      notifyListeners();
+    }
     _work.startWork(creation);
     unawaited(_createFor(creation, kind, path, placement));
     return creation;

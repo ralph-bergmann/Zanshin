@@ -28,7 +28,7 @@ typedef _ProjectCreate = Future<ProjectCreation> Function(String path);
 ///   is added when it opens — at the given group and index, else last at the top level (Claude's proposal).
 /// - **Create** — [convert], [initRepo], [clone] — runs the creation without detecting again (the caller detected)
 ///   and without a question. Once it is through, it asks [mayLeave] and switches to the new repository as an open does;
-///   the creation's warnings come with the outcome. Refused, the new project is only listed ([ProjectAdded]).
+///   refused, the new project is only listed ([ProjectAdded]). Either outcome carries the creation's warnings.
 /// - **Switch** (Claude's proposal): the new handle opens and is read first, then [current] and [repo] switch to it
 ///   and listeners hear it, then the old handle closes. A failed open or creation changes nothing about the current
 ///   project.
@@ -494,7 +494,7 @@ class ProjectSession extends ChangeNotifier {
       // An entry that was listed before tells about the folder as it was: missing, say, which would keep it closed.
       await _registry.recordState(path, null, null);
       unawaited(_closeRepo(creation.repo));
-      return ProjectAdded(path);
+      return ProjectAdded(path, warnings: creation.warnings);
     }
     return _switchTo(
       creation.repo,
@@ -704,13 +704,16 @@ class ProjectOpenReport {
 typedef ProjectFailedOpen = ({String path, ProjectOpenOutcome outcome});
 
 /// The jj workspace is in the registry at [path] without being opened: by [ProjectSession.add], or a creation or clone
-/// that did not switch to it.
+/// that did not switch to it; the creation's [warnings] came with it.
 final class ProjectAdded extends ProjectOpenOutcome {
-  /// The workspace is registered at [path].
-  const ProjectAdded(this.path);
+  /// The workspace is registered at [path]; [warnings] as in [ProjectOpened].
+  const ProjectAdded(this.path, {this.warnings = const <ZanshinWarning>[]});
 
   /// The registry's key for it: the canonical path, or the spelling an existing entry already has.
   final String path;
+
+  /// What the creating call warned about, the messages verbatim; empty when there was nothing to report.
+  final List<ZanshinWarning> warnings;
 }
 
 /// The path holds no jj workspace: [kind] is `pathNotFound` (the project is missing), `git` (Projects offers the

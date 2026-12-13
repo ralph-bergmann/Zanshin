@@ -318,7 +318,8 @@ class ProjectModule {
   UnsavedDraftsQuestion unsavedDraftsQuestion(InspectorViewModel inspector, AppWindows windows) =>
       UnsavedDraftsQuestion(inspector, windows);
 
-  /// Provides the passes that drop the view state and the inspector's drafts of changes gone from the repository.
+  /// Provides the passes that drop the view state and the inspector's drafts of changes gone from the repository, and
+  /// find the commits of the drafts the graph lost.
   @provides
   @singleton
   ViewStateCleanup viewStateCleanup(
@@ -332,8 +333,8 @@ class ProjectModule {
     stacks: stacks,
     viewed: viewed,
     inspector: inspector,
-    find: (operationId, expression, {required limit, required shortPrefixes}) =>
-        repo.handle.findChanges(operationId, expression, limit: limit, shortPrefixes: shortPrefixes),
+    find: (operationId, expression, {required limit, required shortPrefixes, since}) =>
+        repo.handle.findChanges(operationId, expression, limit: limit, shortPrefixes: shortPrefixes, since: since),
   );
 
   /// Provides why a change is immutable, for the peek and the inspector.

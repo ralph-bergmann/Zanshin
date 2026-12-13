@@ -196,6 +196,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The fetch, checks and pushes in flight, which [dispose] cancels; leaving cancels only the checks.
   final _running = <NetworkOperation<Object?>>{};
 
+  /// The check's call that each unanswered push was sent behind, the window's push included. A push sent while none ran
+  /// is not here, and the check's next remote waits behind such a push itself.
+  final _pushesBehind = <NetworkOperation<Object?>>[];
+
   var _reloading = false;
 
   /// Whether the running [reload] still reads the project, the graph or the remotes' settings.
@@ -321,9 +325,12 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   String? get _layoutOp => _graph.layout?.operationId;
 
-  /// Whether the project's reads wait for the check that runs: the sheet's dry runs wait their turn behind it, and the
-  /// worker runs no read before a call that waits.
-  bool get _readsWaitForCheck => _check?.running != null && _sheetDryRuns > 0;
+  /// Whether the project's reads wait for the check that runs: a push or the sheet's dry runs wait their turn behind it,
+  /// and the worker runs no read before a call that waits.
+  bool get _readsWaitForCheck => switch (_check?.running) {
+    final NetworkOperation<Object?> running => _sheetDryRuns > 0 || _pushesBehind.contains(running),
+    null => false,
+  };
 
   List<String> get _remoteNames => _remotes?.names ?? const <String>[];
 
@@ -477,6 +484,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       onPushed: _pushed,
       fetch: fetch,
       onDryRun: _sheetDryRunSent,
+      onPush: _pushSent,
     )..addListener(_sheetChanged);
     _push = model;
     _pushRequests++;
@@ -504,6 +512,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     StreamSubscription<ProgressEvent>? progress;
     try {
       final NetworkOperation<GitPushResult> operation = _windowlessPush = _inFlight(_sync.push(request.asPush));
+      _pushSent(operation.result);
       progress = operation.progress.listen((event) {
         running._progress = event.progress;
         _notify();
@@ -1194,7 +1203,24 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   void _addSheetDryRuns(int count) {
     _sheetDryRuns += count;
-    // While a Reload reads, this count says whether it waits for the remotes.
+    _waitingChanged();
+  }
+
+  /// Notes the check's call that a push waits behind, until the push's [answer] comes: one stopped while it waits keeps
+  /// its turn.
+  void _pushSent(Future<GitPushResult> answer) {
+    if (_check?.running case final NetworkOperation<Object?> running) {
+      _pushesBehind.add(running);
+      _waitingChanged();
+      answer.whenComplete(() {
+        _pushesBehind.remove(running);
+        _waitingChanged();
+      }).ignore();
+    }
+  }
+
+  /// While a Reload reads, the calls behind the check say whether it waits for the remotes.
+  void _waitingChanged() {
     if (_reloadReading) {
       _notify();
     }

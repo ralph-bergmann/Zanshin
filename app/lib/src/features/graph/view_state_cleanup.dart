@@ -5,34 +5,42 @@ import 'dart:async';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
-import 'graph_inspector.dart' show InspectorViewModel;
+import 'graph_inspector.dart' show InspectorDraftCommit, InspectorLostDraft, InspectorViewModel;
+import 'graph_layout.dart' show GraphLayout;
 import 'graph_source.dart';
 import 'graph_view_model.dart';
 import 'inspector_viewed_store.dart';
 
 final _log = Logger('zanshin.graph');
 
-/// `RepoHandle.findChanges`: at most `limit` commits `expression` denotes at `operationId`.
+/// `RepoHandle.findChanges`: at most `limit` commits `expression` denotes at `operationId`; with `since` the ones it
+/// denotes at that earlier operation, each as `operationId` has it.
 typedef ViewStateFind = Future<FoundChanges> Function(
   String operationId,
   String expression, {
   required int limit,
   required String shortPrefixes,
+  String? since,
 });
 
 // jj's change ids are reverse hex, its commit ids hex: disjoint alphabets.
 final _changeId = RegExp(r'^[k-z]+$');
 final _commitId = RegExp(r'^[0-9a-f]+$');
 
-/// Drops what was kept for changes that are gone. Both passes ask [find] for `(change_id(a) | commit_id(b) | …) &
-/// ::visible_heads()` at the layout's operation and drop the queried ids it does not find. They go by existence in the
-/// repository, never by what the graph shows. An id that is neither a change nor a commit id stays, and a truncated
-/// result or a failed query drops nothing.
+// Far above the visible commits a divergent change has: a truncated answer changes nothing, every time it is asked.
+const _commitsPerId = 100;
+
+/// Drops what was kept for changes that are gone, and finds the commits of the drafts the graph lost. Both passes ask
+/// [find] for `(change_id(a) | commit_id(b) | …) & ::visible_heads()` at the layout's operation and drop the queried ids
+/// it does not find. They go by existence in the repository, never by what the graph shows. An id that is neither a
+/// change nor a commit id stays, and a truncated result or a failed query changes nothing.
 ///
 /// - **View state**, once, when [graph]'s first layout lands: the ids of [viewed]'s keys and [stacks]' toggles.
-/// - **Drafts**, whenever a layout of another operation lands: the change ids of [inspector]'s drafts that the graph does
-///   not show; a draft known only by a commit id stays. An answer counts only while the graph still shows the operation
-///   it was asked at; the next one is checked again.
+/// - **Drafts**, whenever a layout lands: the change ids of [inspector]'s drafts that the graph does not show; a draft
+///   known only by a commit id stays. For the changes that are left it also asks which of their commits are mutable and,
+///   where a draft's commit is gone and several are left, which one followed it; the inspector then places the drafts
+///   ([InspectorViewModel.placeDrafts]). An answer counts only while the graph still shows the layout it was asked for;
+///   the next one is checked again.
 class ViewStateCleanup {
   /// The cleanup of [stacks], [viewed] and [inspector]'s drafts against [graph]'s repository.
   ViewStateCleanup({
@@ -68,11 +76,11 @@ class ViewStateCleanup {
   /// The inspector, which keeps the drafts.
   final InspectorViewModel inspector;
 
-  /// The existence query.
+  /// The queries.
   final ViewStateFind find;
 
-  // The operation of the last layout that started a pass.
-  String? _checked;
+  // The last layout that started a pass.
+  GraphLayout? _checked;
   var _disposed = false;
 
   /// Stops the passes: a reply after this writes nothing.
@@ -82,15 +90,16 @@ class ViewStateCleanup {
   }
 
   void _graphChanged() {
-    final String? operationId = graph.layout?.operationId;
-    if (operationId == null || operationId == _checked) {
+    final GraphLayout? layout = graph.layout;
+    final String? operationId = layout?.operationId;
+    if (operationId == null || identical(layout, _checked)) {
       return;
     }
     if (_checked == null) {
       unawaited(_cleanViewState(operationId));
     }
-    _checked = operationId;
-    unawaited(_cleanDrafts(operationId));
+    _checked = layout;
+    unawaited(_cleanDrafts(layout!, operationId));
   }
 
   Future<void> _cleanViewState(String operationId) async {
@@ -105,57 +114,128 @@ class ViewStateCleanup {
     }
   }
 
-  Future<void> _cleanDrafts(String operationId) async {
+  Future<void> _cleanDrafts(GraphLayout layout, String operationId) async {
     // A draft whose change id was never known is under its commit's id: that commit may be gone while its change is not.
-    final Set<String> changes = inspector.draftsOutOfView.where(_changeId.hasMatch).toSet();
-    final Set<String> gone = await _goneOf(operationId, changes);
-    if (gone.isNotEmpty && graph.layout?.operationId == operationId) {
+    final Set<InspectorLostDraft> lost = inspector.draftsOutOfView
+        .where((draft) => _changeId.hasMatch(draft.changeId))
+        .toSet();
+    final Set<String> changes = lost.map((draft) => draft.changeId).toSet();
+    final List<FoundChange>? visible = await _visible('gone changes', operationId, changes);
+    if (visible == null || !identical(graph.layout, layout)) {
+      return;
+    }
+    final left = <String, List<String>>{};
+    for (final FoundChange change in visible) {
+      (left[change.changeId] ??= <String>[]).add(change.commitId);
+    }
+    final Set<String> gone = changes.difference(left.keys.toSet());
+    if (gone.isNotEmpty) {
       inspector.dropDrafts(gone);
+    }
+    // A draft without a known commit belongs to none of those left.
+    await _placeDrafts(
+      layout,
+      operationId,
+      lost.where((draft) => draft.at != null && left.containsKey(draft.changeId)).toSet(),
+      left,
+    );
+  }
+
+  /// Asks jj about the drafts [lost], whose changes have the commits [left], and has the inspector place them.
+  Future<void> _placeDrafts(
+    GraphLayout layout,
+    String operationId,
+    Set<InspectorLostDraft> lost,
+    Map<String, List<String>> left,
+  ) async {
+    final List<FoundChange>? mutable = await _visible(
+      'mutable changes',
+      operationId,
+      lost.map((draft) => draft.changeId).toSet(),
+      // `immutable()` is a user-overridable alias too; its builtin definition reads the user's `immutable_heads()`.
+      but: '::(immutable_heads() | root())',
+    );
+    if (mutable == null) {
+      return;
+    }
+    final successors = <String, String?>{};
+    for (final (:String changeId, :InspectorDraftCommit? at) in lost) {
+      final List<String> commits = left[changeId]!;
+      // The operation that showed the commit: the rewrites since then are the ones the draft may have missed.
+      if (at case (:final String commitId, operationId: final String since)
+          when commits.length > 1 && !commits.contains(commitId)) {
+        final List<FoundChange>? found = await _ask(
+          'rewritten commits',
+          operationId,
+          'commit_id($commitId)',
+          limit: 1,
+          since: since,
+        );
+        if (found != null) {
+          successors[commitId] = found.map((change) => change.commitId).where(commits.contains).firstOrNull;
+        }
+      }
+    }
+    if (!_disposed && identical(graph.layout, layout)) {
+      inspector.placeDrafts((
+        left: left,
+        mutable: mutable.map((change) => change.commitId).toSet(),
+        successors: successors,
+      ));
     }
   }
 
   /// Those of [ids] that name no visible commit at [operationId]; none when the query gives no usable answer or the
   /// project closed.
   Future<Set<String>> _goneOf(String operationId, Set<String> ids) async {
-    final queried = <String>{};
-    final terms = <String>[];
-    for (final id in ids) {
-      final String? term = _termOf(id);
-      if (term != null) {
-        queried.add(id);
-        terms.add(term);
-      }
+    final Set<String> queried = ids.where((id) => _termOf(id) != null).toSet();
+    final List<FoundChange>? found = await _visible('gone changes', operationId, queried);
+    return found == null
+        ? const <String>{}
+        : queried.difference(<String>{
+            for (final change in found) ...<String>[change.changeId, change.commitId],
+          });
+  }
+
+  /// The visible commits [ids] name at [operationId], without those of the revset [but]; null as in [_ask], and for no
+  /// [ids].
+  Future<List<FoundChange>?> _visible(String what, String operationId, Set<String> ids, {String? but}) async {
+    if (ids.isEmpty) {
+      return null;
     }
-    if (terms.isEmpty) {
-      return const <String>{};
-    }
+    // `visible()` is a user-overridable alias; its builtin definition is not.
+    final expression = '(${ids.map(_termOf).join(' | ')}) & ::visible_heads()';
+    return _ask(what, operationId, but == null ? expression : '$expression ~ $but', limit: _commitsPerId * ids.length);
+  }
+
+  /// The commits [expression] denotes ([find]), [what] in the log; null when the query failed or was truncated, or the
+  /// project closed.
+  Future<List<FoundChange>?> _ask(
+    String what,
+    String operationId,
+    String expression, {
+    required int limit,
+    String? since,
+  }) async {
     final FoundChanges found;
     try {
-      found = await find(
-        operationId,
-        // `visible()` is a user-overridable alias; its builtin definition is not.
-        '(${terms.join(' | ')}) & ::visible_heads()',
-        limit: 4 * terms.length,
-        shortPrefixes: '',
-      );
+      found = await find(operationId, expression, limit: limit, shortPrefixes: '', since: since);
     } on ZanshinFfiException catch (error) {
-      _log.warning('the query for gone changes failed: ${error.code}');
-      return const <String>{};
+      _log.warning('the query for $what failed: ${error.code}');
+      return null;
     } on Object catch (error, stack) {
-      // A closed handle (the project closed mid-query) throws a StateError: nothing is dropped either way.
-      _log.warning('the query for gone changes failed: ${error.runtimeType}', error, stack);
-      return const <String>{};
+      // A closed handle (the project closed mid-query) throws a StateError: nothing changes either way.
+      _log.warning('the query for $what failed: ${error.runtimeType}', error, stack);
+      return null;
     }
     if (_disposed) {
-      return const <String>{};
+      return null;
     }
     if (found.truncated) {
-      _log.warning('the query for gone changes was truncated');
-      return const <String>{};
+      _log.warning('the query for $what was truncated');
+      return null;
     }
-    return queried.difference(<String>{
-      for (final FoundChange change in found.entries) ...<String>[change.changeId, change.commitId],
-    });
+    return found.entries;
   }
 
   /// Drops [gone]'s ids from the Viewed marks and the stack toggles, each read again: a toggle or a mark may have
