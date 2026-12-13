@@ -839,6 +839,14 @@ void main() {
         await scroll(tester, tester.getCenter(block), const Offset(0, 60));
         expect(list.pixels, greaterThan(0));
         expect(names.pixels, moved);
+
+        // The strip below the names, where their hidden scroll bar lies.
+        list.jumpTo(0);
+        await tester.pump();
+        final Offset strip = tester.getRect(block).bottomCenter - const Offset(0, 7);
+        await scroll(tester, strip, const Offset(80, 0));
+        expect(names.pixels, greaterThan(moved), reason: 'sideways over the strip');
+        expect(list.pixels, 0);
       });
     }
 

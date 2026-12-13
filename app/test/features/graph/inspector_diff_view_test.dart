@@ -5475,6 +5475,24 @@ void main() {
         },
       );
 
+      testWidgets('a wheel, Shift + wheel or trackpad pan over one half\'s scroll bar moves only that side', (
+        tester,
+      ) async {
+        for (final how in const ['wheel', 'shift', 'trackpad']) {
+          for (final overRight in const [false, true]) {
+            await tester.pumpWidget(
+              _ZoomedDiff(diff: long, layout: DiffLayoutSetting.sideBySide, scrollTogether: false),
+            );
+            final Rect body = tester.getRect(find.byType(ZsScrollArea));
+            await scrollAt(tester, Offset(body.left + body.width * (overRight ? .75 : .25), body.bottom - 7), how);
+            final double left = horizontalOf(tester).offset;
+            final double right = rightOf(tester).offset;
+            expect((left > 0, right > 0), (!overRight, overRight), reason: '$how, over the right half: $overRight');
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        }
+      });
+
       testWidgets('each side scrolls as far as its own widest line: its end meets its clip edge; a side with no '
           'overflow does not scroll', (tester) async {
         final shortLeft = 'old ${'a' * 50}';

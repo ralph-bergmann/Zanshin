@@ -3,8 +3,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show kPrimaryButton;
-import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox;
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox, RenderStack, StackParentData;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -28,7 +28,8 @@ import 'zs_lerp_builder.dart';
 /// the gutter and out on `--dur-exit-lg` `--delay-scroll-hide` after the last scroll — unless the shell reports the
 /// legacy scroller style ("Show scroll bars: Always") or [alwaysShowScrollBars] is set. With
 /// [trailingHorizontalController] the bottom bar is one bar in two parts, split at the middle: the left part scrolls
-/// [horizontalController], the right part the trailing one; the pointer in the gutter or a drag widens both.
+/// [horizontalController], the right part the trailing one; the pointer in the gutter or a drag widens both. The wheel
+/// and the trackpad scroll over the gutter as they do over the content beside it.
 ///
 /// **Track press.** One page (the viewport less 40 — the DS's Page Down) toward the press, or with "Jump to the spot
 /// that's clicked" the thumb centred on the press (story 11.11 item 2, r4out a11y KVS-14); ⌥ does the other; the
@@ -442,8 +443,7 @@ class _AreaContent extends StatelessWidget {
       onExit: view.pointerExit,
       // WHY: the content is the one non-positioned child, so the area takes its size — it fills under tight
       // constraints and hugs a short scrollable under loose ones (a popover below its max height).
-      child: Stack(
-        fit: StackFit.passthrough,
+      child: _AreaStack(
         children: <Widget>[
           // WHY: on macOS the default scroll behaviour wraps every scrollable in a `RawScrollbar` of its
           // own, a second bar beside this one while scrolling; the area draws the only bar.
@@ -484,6 +484,71 @@ class _AreaContent extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// The content, its first child, under the bars. A bar takes the pointer from the content, but not the wheel and the
+/// trackpad's gestures: those go on to the content below the bar.
+class _AreaStack extends Stack {
+  const _AreaStack({required super.children}) : super(fit: StackFit.passthrough);
+
+  @override
+  RenderStack createRenderObject(BuildContext context) =>
+      _RenderAreaStack(textDirection: Directionality.maybeOf(context), fit: fit);
+}
+
+class _RenderAreaStack extends RenderStack {
+  _RenderAreaStack({super.textDirection, super.fit});
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final RenderBox? content = firstChild;
+    if (content == null) {
+      return false;
+    }
+    for (RenderBox? bar = lastChild; bar != null && bar != content; bar = childBefore(bar)) {
+      if (_hitTestChild(bar, result, position)) {
+        // A result of its own, because every entry must be wrapped before it joins the path.
+        final below = BoxHitTestResult();
+        _hitTestChild(content, below, position);
+        for (final HitTestEntry entry in below.path) {
+          result.addWithRawTransform(
+            transform: entry.transform,
+            position: position,
+            hitTest: (result, _) {
+              result.add(HitTestEntry(_ScrollTarget(entry)));
+              return true;
+            },
+          );
+        }
+        return true;
+      }
+    }
+    return _hitTestChild(content, result, position);
+  }
+
+  bool _hitTestChild(RenderBox child, BoxHitTestResult result, Offset position) => result.addWithPaintOffset(
+    offset: (child.parentData! as StackParentData).offset,
+    position: position,
+    hitTest: (result, transformed) => child.hitTest(result, position: transformed),
+  );
+}
+
+/// What lies below a bar at the pointer: it gets the wheel and the trackpad's gestures (the stop of a rolling
+/// scroll too), and no press or hover.
+class _ScrollTarget implements HitTestTarget {
+  const _ScrollTarget(this._entry);
+
+  final HitTestEntry _entry;
+
+  @override
+  void handleEvent(PointerEvent event, HitTestEntry entry) {
+    if (event is PointerSignalEvent ||
+        event is PointerPanZoomStartEvent ||
+        event is PointerPanZoomUpdateEvent ||
+        event is PointerPanZoomEndEvent) {
+      _entry.target.handleEvent(event, _entry);
+    }
   }
 }
 
@@ -607,8 +672,8 @@ _BarLook _lerpBar(_BarLook a, _BarLook b, double t) => (
   thumb: Color.lerp(a.thumb, b.thumb, t)!,
 );
 
-/// One overlay bar: its gutter takes the pointer; a press on the thumb drags it, a press on the track pages or
-/// jumps and then drags.
+/// One overlay bar: its gutter takes the pointer, but for the wheel and the trackpad's gestures ([_AreaStack]); a press on
+/// the thumb drags it, a press on the track pages or jumps and then drags.
 class _Bar extends StatelessWidget {
   const _Bar({
     required this.axis,

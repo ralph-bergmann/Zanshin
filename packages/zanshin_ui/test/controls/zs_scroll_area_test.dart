@@ -2,6 +2,7 @@
 
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerScrollInertiaCancelEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -471,6 +472,18 @@ void main() {
         await tester.pump(ZsMotion.full.delayScrollHide);
       });
 
+      testWidgets('the wheel over a half\'s gutter scrolls that half', (tester) async {
+        final ScrollController horizontal = _controller();
+        final ScrollController trailing = _controller();
+        await tester.pumpWidget(split(horizontal, trailing));
+        await tester.pump();
+        final Rect area = tester.getRect(find.byType(ZsScrollArea));
+        await _scrollAt(tester, Offset(area.right - 40, area.bottom - 7), const Offset(60, 0), 'wheel');
+        expect((horizontal.offset, trailing.offset), (0, 60));
+        await _scrollAt(tester, Offset(area.left + 40, area.bottom - 7), const Offset(30, 0), 'wheel');
+        expect((horizontal.offset, trailing.offset), (30, 60));
+      });
+
       testWidgets('with only the trailing half scrolling, the gutter over it widens its thumb', (tester) async {
         await tester.pumpWidget(
           split(_controller(), _controller(), shell: _shell(style: ScrollerStyle.legacy), leftWidth: 100),
@@ -581,6 +594,135 @@ void main() {
       final Rect area = tester.getRect(find.byType(ZsScrollArea));
       await tester.tapAt(Offset(area.right - 5, area.top + 50));
       expect(taps, 1);
+    });
+  });
+
+  group('over a bar\'s gutter, also while the bar is hidden,', () {
+    /// Both axes over 1000 × 1000 of content in 300 × 200, inside [outer]'s own area of 300 × 300.
+    Widget nested(
+      ScrollController outer,
+      ScrollController vertical,
+      ScrollController horizontal, {
+      VoidCallback? onTap,
+      PointerHoverEventListener? onHover,
+    }) => zsHost(
+      SizedBox(
+        width: 300,
+        height: 300,
+        child: ZsScrollArea(
+          controller: outer,
+          child: SingleChildScrollView(
+            controller: outer,
+            child: Column(
+              children: <Widget>[
+                SizedBox(
+                  width: 300,
+                  height: 200,
+                  child: ZsScrollArea(
+                    controller: vertical,
+                    horizontalController: horizontal,
+                    identifier: 'inner',
+                    child: SingleChildScrollView(
+                      controller: vertical,
+                      child: SingleChildScrollView(
+                        controller: horizontal,
+                        scrollDirection: Axis.horizontal,
+                        child: MouseRegion(
+                          onHover: onHover,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onTap,
+                            child: const SizedBox(width: 1000, height: 1000),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 1000),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    /// In the inner area's bottom gutter.
+    Offset bottomGutter(WidgetTester tester) {
+      final Rect inner = tester.getRect(find.byType(ZsScrollArea).last);
+      return Offset(inner.center.dx, inner.bottom - 7);
+    }
+
+    /// In the right gutter of the area alone, or of both nested areas, where the outer bar is on top.
+    Offset rightGutter(WidgetTester tester) {
+      final Rect area = tester.getRect(find.byType(ZsScrollArea).first);
+      return Offset(area.right - 7, area.top + 100);
+    }
+
+    for (final how in <String>['wheel', 'trackpad']) {
+      testWidgets('the $how scrolls the area along the gutter', (tester) async {
+        final ScrollController controller = _controller();
+        await tester.pumpWidget(_area(controller));
+        await tester.pump();
+        await _scrollAt(tester, rightGutter(tester), const Offset(0, 60), how);
+        expect(controller.offset, 60);
+      });
+
+      testWidgets('the $how scrolls either axis, as over the content', (tester) async {
+        final ScrollController outer = _controller();
+        final ScrollController vertical = _controller();
+        final ScrollController horizontal = _controller();
+        await tester.pumpWidget(nested(outer, vertical, horizontal));
+        await tester.pump();
+        Future<(double, double, double)> offsetsAfter(Offset at, Offset delta) async {
+          for (final controller in <ScrollController>[outer, vertical, horizontal]) {
+            controller.jumpTo(0);
+          }
+          await _scrollAt(tester, at, delta, how);
+          return (horizontal.offset, vertical.offset, outer.offset);
+        }
+
+        final Offset content = tester.getCenter(find.byType(ZsScrollArea).last);
+        for (final delta in <Offset>[const Offset(60, 0), const Offset(0, 60)]) {
+          final (double, double, double) expected = await offsetsAfter(content, delta);
+          final (double x, double y, double around) = expected;
+          expect((x > 0, y > 0, around), (delta.dx > 0, delta.dy > 0, 0), reason: 'the content, $delta');
+          expect(await offsetsAfter(bottomGutter(tester), delta), expected, reason: 'the bottom gutter, $delta');
+          expect(await offsetsAfter(rightGutter(tester), delta), expected, reason: 'the right gutter, $delta');
+        }
+      });
+    }
+
+    testWidgets('a flick on the trackpad rolls on, until fingers rest on it', (tester) async {
+      final ScrollController controller = _controller();
+      await tester.pumpWidget(_area(controller));
+      await tester.pump();
+      final Offset at = rightGutter(tester);
+      await tester.trackpadFlingFrom(at, const Offset(0, -60), 1000);
+      final double lifted = controller.offset;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final double rolled = controller.offset;
+      expect(rolled, greaterThan(lifted));
+      await tester.sendEventToBinding(PointerScrollInertiaCancelEvent(position: at));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(controller.offset, rolled);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a press and the hover stay the bar\'s', (tester) async {
+      final ScrollController horizontal = _controller();
+      var taps = 0;
+      var hovers = 0;
+      await tester.pumpWidget(
+        nested(_controller(), _controller(), horizontal, onTap: () => taps++, onHover: (_) => hovers++),
+      );
+      await tester.pump();
+      await hover(tester, find.byType(ZsScrollArea).last, at: bottomGutter(tester));
+      await tester.tapAt(bottomGutter(tester));
+      await tester.pump();
+      expect((taps, hovers), (0, 0));
+      expect(horizontal.offset, greaterThan(0), reason: 'the track press paged');
     });
   });
 
@@ -713,6 +855,28 @@ FocusNode _node() {
   final node = FocusNode();
   addTearDown(node.dispose);
   return node;
+}
+
+/// Scrolls by [delta] at [at] with [how]: one turn of the wheel, or two fingers on the trackpad, which rest at the end
+/// so nothing rolls on.
+Future<void> _scrollAt(WidgetTester tester, Offset at, Offset delta, String how) async {
+  if (how == 'wheel') {
+    await tester.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: delta));
+  } else {
+    final pointer = TestPointer(9, ui.PointerDeviceKind.trackpad);
+    await tester.sendEventToBinding(pointer.panZoomStart(at));
+    for (var i = 1; i <= 4; i++) {
+      await tester.sendEventToBinding(
+        pointer.panZoomUpdate(
+          at,
+          pan: -delta * (i / 4),
+          timeStamp: Duration(milliseconds: 100 * i),
+        ),
+      );
+    }
+    await tester.sendEventToBinding(pointer.panZoomEnd(timeStamp: const Duration(seconds: 2)));
+  }
+  await tester.pumpAndSettle();
 }
 
 /// A press in the vertical track at [y] (from the area's top), 7 px in from the right edge.
