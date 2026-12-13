@@ -17,13 +17,14 @@ import 'package:zanshin/src/app/menu/app_menu_model.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
-import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLayoutReply;
+import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLayoutReply, RepoGraphSource;
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/projects/projects_search_focus.dart';
+import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
@@ -45,10 +46,14 @@ import '../../helpers/fake_windows.dart';
 import '../../helpers/recording_shell.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/settle_settings.dart';
+import '../../helpers/test_worker.dart';
 
 const _wc = 'wwwwwwwwyyyyyyyy';
 const _mid = 'kmnvxoqpzzzzzzzz';
 const _base = 'pppppppprrrrrrrr';
+
+const _undoKeys = SingleActivator(LogicalKeyboardKey.keyZ, meta: true);
+const _redoKeys = SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true);
 
 /// A session that counts its refreshes and records its opens instead of opening.
 class _Session extends ProjectSession {
@@ -1005,6 +1010,223 @@ void main() {
     rig.unbindGraph();
   });
 
+  testWidgets('Undo and Redo act only while the project window is key; with another window or none key they are grey '
+      'and plain', (tester) async {
+    final rig = _Rig();
+    await rig.setUp(tester, menuBar: true);
+    const others = <String, DialogWindowSpec>{
+      projectsWindowKey: projectsWindowSpec,
+      settingsWindowKey: settingsWindowSpec,
+      pushWindowKey: pushWindowSpec,
+      revsetConfigsWindowKey: revsetConfigsWindowSpec,
+      'confirm-1': confirmWindowSpec,
+    };
+    for (final MapEntry<String, DialogWindowSpec>(:key, value: spec) in others.entries) {
+      // Projects is open already.
+      if (!rig.windows.isOpen(key)) {
+        await rig.windows.openOrActivate(key: key, title: key, builder: (_) => const SizedBox(), dialog: spec);
+        addTearDown(() => rig.windows.controllerOf(key)?.destroy());
+      }
+    }
+    // The model tells its listeners after a microtask, so the menu bar rebuilds on the next frame.
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Future<void> expectOff(String reason) async {
+      await settle();
+      final int ran = rig.graphActions!.ran.length;
+      rig
+        ..press(_undoKeys)
+        ..press(_redoKeys);
+      await settle();
+      expect(rig.graphActions!.ran, hasLength(ran), reason: 'no operation: $reason');
+      expect(rig.undoRedo, _plainAndGrey, reason: reason);
+    }
+
+    Future<void> expectOffOutsideTheProject(_UndoRedo inProject) async {
+      for (final String key in others.keys) {
+        rig.focus(key);
+        await expectOff('$key is key');
+        rig.focus(mainWindowKey);
+        await settle();
+        expect(rig.undoRedo, inProject, reason: 'the project window is key again after $key');
+      }
+      rig.resignKey();
+      await expectOff('no window is key');
+      rig.focus(mainWindowKey);
+      await settle();
+      expect(rig.undoRedo, inProject, reason: 'the project window is key again');
+    }
+
+    await rig.bindGraph(tester, focusMain: false);
+    await rig.model!.run(const GraphAbandon(<String>[_mid]));
+    expect(rig.model!.undoable, isNotNull);
+    await expectOff('no focus event yet');
+
+    rig.focus(mainWindowKey);
+    await settle();
+    const _UndoRedo undoable = (undo: 'Undo Abandon kmnvxoqp', undoOn: true, redo: 'Redo', redoOn: false);
+    expect(rig.undoRedo, undoable);
+    await expectOffOutsideTheProject(undoable);
+
+    rig.press(_undoKeys);
+    await settle();
+    expect(rig.graphActions!.ran.last, isA<GraphUndo>());
+    const _UndoRedo redoable = (undo: 'Undo', undoOn: false, redo: 'Redo Abandon kmnvxoqp', redoOn: true);
+    expect(rig.undoRedo, redoable);
+    await expectOffOutsideTheProject(redoable);
+
+    rig.press(_redoKeys);
+    await settle();
+    expect(rig.graphActions!.ran.last, isA<GraphRedo>());
+    rig.unbindGraph();
+  });
+
+  testWidgets('a real repository: ⌘Z and ⇧⌘Z with Projects key leave the op log as it is; with the project window key '
+      'they undo and redo', (tester) async {
+    final rig = _Rig();
+    await rig.setUp(tester);
+    final (ZanshinWorker worker, Directory dir, ProjectRepo repo) = (await tester.runAsync(() async {
+      final ZanshinWorker worker = await startTestWorker();
+      final Directory dir = Directory.systemTemp.createTempSync('zanshin_menu_undo_');
+      final String path = dir.resolveSymbolicLinksSync();
+      await (await worker.initRepo(path, backend: 0)).close();
+      return (worker, dir, await WorkerProjectRepos(worker).open(path));
+    }))!;
+    final RepoHandle handle = repo.handle;
+    // first ← @: the operation to take back is on first, not on jj's default, @.
+    final String first = (await tester.runAsync(() async {
+      final String first = (await handle.status()).workingCopyChangeId!;
+      await handle.describe(changeId: first, description: 'first');
+      await handle.newChange(<String>[first]);
+      return first;
+    }))!;
+    final GraphViewModel model = rig.model = GraphViewModel();
+    final GraphPreferences preferences = rig.preferences = GraphPreferences(rig.store);
+    await tester.runAsync(
+      () async => preferences.init(model, RepoGraphSource(repo), actions: RepoGraphActions(repo)),
+    );
+    rig.menu.graph.value = GraphMenuBinding(model: model, preferences: preferences);
+    await _settle(tester, () => model.layout != null);
+
+    Future<List<String>> opLog() async =>
+        (await tester.runAsync(() async => <String>[for (final operation in await handle.opLog()) operation.id]))!;
+    Future<String> description() async =>
+        (await tester.runAsync(() => handle.show(revset: first)))!.single.change.description.trim();
+    // Presses [shortcut] with the window [key] key and waits for the action it may have started.
+    Future<void> press(SingleActivator shortcut, {required String key}) async {
+      rig
+        ..focus(key)
+        ..press(shortcut);
+      await _settle(tester, () => model.actionsEnabled);
+    }
+
+    await tester.runAsync(() => model.run(GraphDescribe(first, 'described again')));
+    await _settle(tester, () => model.undoable != null && model.actionsEnabled);
+    final List<String> described = await opLog();
+    await press(_undoKeys, key: projectsWindowKey);
+    await press(_redoKeys, key: projectsWindowKey);
+    final List<String> afterKeysInProjects = await opLog();
+    expect(afterKeysInProjects, described, reason: 'nothing to undo from Projects');
+
+    await press(_undoKeys, key: mainWindowKey);
+    final List<String> undone = await opLog();
+    final String undoneDescription = await description();
+    expect(undone.skip(1), described, reason: '⌘Z wrote one operation');
+    expect(undoneDescription, 'first');
+
+    await press(_undoKeys, key: projectsWindowKey);
+    await press(_redoKeys, key: projectsWindowKey);
+    final List<String> afterKeysOnUndone = await opLog();
+    expect(afterKeysOnUndone, undone, reason: 'nothing to redo from Projects');
+
+    await press(_redoKeys, key: mainWindowKey);
+    final List<String> redone = await opLog();
+    final String redoneDescription = await description();
+    expect(redone.skip(1), undone, reason: '⇧⌘Z wrote one operation');
+    expect(redoneDescription, 'described again');
+
+    rig.unbindGraph();
+    await tester.runAsync(() async {
+      await repo.close();
+      await worker.close();
+      dir.deleteSync(recursive: true);
+    });
+  });
+
+  testWidgets('a text field in Projects, Projects key: ⌘Z and ⇧⌘Z undo and redo the typed text, not the operation', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    await rig.setUp(tester);
+    await rig.bindGraph(tester);
+    rig.select('Abandon @');
+    await tester.pump();
+    expect(rig.enabled('Undo Abandon @'), isTrue);
+    final int ran = rig.graphActions!.ran.length;
+
+    rig.focus(projectsWindowKey);
+    rig.projectsField.requestFocus();
+    // The field takes a text into its undo history after half a second.
+    const history = Duration(milliseconds: 500);
+    await tester.pump();
+    await tester.pump(history);
+    tester.testTextInput.enterText('abc typed');
+    await tester.pump(history);
+    expect(rig.projectsText.text, 'abc typed');
+
+    rig.press(_undoKeys);
+    await tester.pump();
+    final String undone = rig.projectsText.text;
+    expect(undone, 'abc');
+    rig.press(_redoKeys);
+    await tester.pump();
+    final String redone = rig.projectsText.text;
+    expect(redone, 'abc typed');
+    expect(rig.graphActions!.ran, hasLength(ran), reason: 'no operation');
+
+    await rig.windows.openOrActivate(
+      key: settingsWindowKey,
+      title: settingsWindowKey,
+      builder: (_) => const SizedBox(),
+      dialog: settingsWindowSpec,
+    );
+    addTearDown(() => rig.windows.controllerOf(settingsWindowKey)?.destroy());
+    await tester.pump();
+    for (final (String reason, VoidCallback leave) in <(String, VoidCallback)>[
+      ('Settings is key', () => rig.focus(settingsWindowKey)),
+      ('no window is key', rig.resignKey),
+    ]) {
+      leave();
+      await tester.pump();
+      expect(rig.undoRedo, _plainAndGrey, reason: reason);
+      // The text is read after each shortcut: ⇧⌘Z would hide what ⌘Z did.
+      for (final shortcut in <SingleActivator>[_undoKeys, _redoKeys]) {
+        rig.press(shortcut);
+        await tester.pump();
+        expect(rig.projectsText.text, 'abc typed', reason: reason);
+      }
+      expect(rig.graphActions!.ran, hasLength(ran), reason: 'no operation: $reason');
+
+      rig.focus(projectsWindowKey);
+      await tester.pump();
+      expect(rig.projectsField.hasPrimaryFocus, isTrue, reason: 'Projects is key again after: $reason');
+      rig.press(_undoKeys);
+      await tester.pump();
+      expect(rig.projectsText.text, 'abc', reason: 'Projects is key again after: $reason');
+      rig.press(_redoKeys);
+      await tester.pump();
+      expect(rig.projectsText.text, 'abc typed', reason: 'Projects is key again after: $reason');
+    }
+    expect(rig.graphActions!.ran, hasLength(ran), reason: 'no operation');
+
+    rig.projectsField.unfocus();
+    await tester.pump(history);
+    rig.unbindGraph();
+  });
+
   testWidgets("AppMenuBar hands the platform the model's menus and rebuilds when the key window changes", (
     tester,
   ) async {
@@ -1319,6 +1541,22 @@ Iterable<PlatformMenuItem> _all(List<PlatformMenuItem> items) sync* {
   }
 }
 
+/// Lets real worker replies and pumps alternate until [done].
+Future<void> _settle(WidgetTester tester, ValueGetter<bool> done) async {
+  final watch = Stopwatch()..start();
+  while (!done() && watch.elapsed < const Duration(seconds: 15)) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+  }
+  expect(done(), isTrue);
+  await tester.pump();
+}
+
+/// The titles of Edit › Undo and Redo, and whether each is on.
+typedef _UndoRedo = ({String undo, bool undoOn, String redo, bool redoOn});
+
+const _UndoRedo _plainAndGrey = (undo: 'Undo', undoOn: false, redo: 'Redo', redoOn: false);
+
 /// Builds the sync model over [graph].
 typedef _SyncOf = SyncModel Function(GraphViewModel graph);
 
@@ -1342,6 +1580,10 @@ class _Rig {
   final field = FocusNode(debugLabel: 'field');
   final text = TextEditingController(text: 'abc');
 
+  /// The text field in the Projects window.
+  final projectsField = FocusNode(debugLabel: 'projectsField');
+  final projectsText = TextEditingController(text: 'abc');
+
   /// `setMenus` and `apply` in the order they reach the platform.
   final events = <String>[];
   GraphViewModel? model;
@@ -1354,6 +1596,15 @@ class _Rig {
   _MenuDelegate? delegate;
 
   List<PlatformMenuItem> get menus => menu.menus(platformStrings());
+
+  /// Edit › Undo and Redo as the platform has them.
+  _UndoRedo get undoRedo {
+    final PlatformMenuItem undo = shown(_undoKeys);
+    final PlatformMenuItem redo = shown(_redoKeys);
+    return (undo: undo.label, undoOn: undo.onSelected != null, redo: redo.label, redoOn: redo.onSelected != null);
+  }
+
+  TestPlatformDispatcher get _dispatcher => TestWidgetsFlutterBinding.instance.platformDispatcher;
 
   /// The browser opener: records the URLs.
   Future<void> openUrl(Uri url) async => urls.add(url);
@@ -1397,7 +1648,7 @@ class _Rig {
     await windows.openOrActivate(
       key: projectsWindowKey,
       title: projectsWindowTitle,
-      builder: (_) => _content(projectsSheet),
+      builder: (_) => _content(projectsSheet, field: projectsField, text: projectsText),
       dialog: projectsWindowSpec,
     );
     await tester.pump();
@@ -1408,21 +1659,28 @@ class _Rig {
   void fullScreen(String key, {required bool on}) =>
       shell.chromeChanges.add((viewId: windows.viewIdOf(key)!, chrome: WindowChrome(fullScreen: on)));
 
-  /// Makes the window [key] the key window.
-  void focus(String key) => tracker.didChangeViewFocus(
-    ViewFocusEvent(
-      viewId: windows.viewIdOf(key)!,
-      state: ViewFocusState.focused,
-      direction: ViewFocusDirection.undefined,
-    ),
-  );
+  /// Makes the window [key] the key window, as the engine reports it: the old key window's view loses the focus first.
+  void focus(String key) {
+    final int view = windows.viewIdOf(key)!;
+    if (_dispatcher.currentlyFocusedViewIdTestValue == view) {
+      return;
+    }
+    resignKey();
+    _dispatcher.notifyViewFocusChanged(
+      ViewFocusEvent(viewId: view, state: ViewFocusState.focused, direction: ViewFocusDirection.undefined),
+    );
+  }
 
-  /// Binds a graph of `_wc` (@) over `_mid` over `_base`.
+  /// The key window, if any, stops being key and no other window of Zanshin takes over.
+  void resignKey() => _dispatcher.resetFocusedViewTestValues();
+
+  /// Binds a graph of `_wc` (@) over `_mid` over `_base`; without [focusMain] no window becomes key.
   Future<void> bindGraph(
     WidgetTester tester, {
     ValueChanged<String>? squash,
     _SyncOf? sync,
     GraphLayoutReply? respond,
+    bool focusMain = true,
   }) async {
     final ScriptedGraphSource source = this.source = ScriptedGraphSource(
       respond: respond ?? (_) => keysLayout(<String>[_wc, _mid, _base], at: _wc),
@@ -1438,7 +1696,9 @@ class _Rig {
       sync: sync?.call(model),
     );
     // The graph's items act only while the project window is key, as when the user works in it.
-    focus(mainWindowKey);
+    if (focusMain) {
+      focus(mainWindowKey);
+    }
     await tester.pump();
   }
 
@@ -1458,13 +1718,23 @@ class _Rig {
 
   void select(String label) => item(label).onSelected!();
 
+  /// The item with [shortcut] as the platform has it: in the menus [AppMenuBar] handed over last, else the model's.
+  PlatformMenuItem shown(SingleActivator shortcut) =>
+      _all(delegate?.sets.last ?? menus).firstWhere((item) => item.shortcut == shortcut);
+
+  /// Presses [shortcut] as AppKit does: a grey item takes it and does nothing.
+  void press(SingleActivator shortcut) => shown(shortcut).onSelected?.call();
+
   /// Disposes what [setUp] made and destroys the windows it opened.
   void _disposeAll() {
+    resignKey();
     menu.dispose();
     graph.dispose();
     tracker.dispose();
     field.dispose();
     text.dispose();
+    projectsField.dispose();
+    projectsText.dispose();
     for (final key in <String>[mainWindowKey, projectsWindowKey]) {
       windows.controllerOf(key)?.destroy();
     }

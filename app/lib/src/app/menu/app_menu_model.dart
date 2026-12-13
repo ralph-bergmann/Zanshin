@@ -48,11 +48,12 @@ const _fullScreen = 'toggleFullScreen:'; // l10n-ignore: an AppKit selector
 /// - **Project window items** (Close Window there, Open Recent, Reload, Find there, Undo/Redo, View-graph, Change, Go)
 ///   are grey while a sheet shows in the project window (I3). The graph items are also grey while no graph is bound,
 ///   while the runner is busy, while the working copy is stale and while a failed load stands
-///   ([GraphViewModel.actionsEnabled]).
+///   ([GraphViewModel.actionsEnabled]). Undo, Redo, Change, Go and the View-graph items are grey too while another
+///   window or none is key, Undo and Redo with their plain titles and only without a focused text field.
 /// - **Change items** act on [GraphViewModel.actionTarget] (the selection, else @), pass its id in full and name it:
 ///   "@", else max(prefix, 8) characters of the change id. Edit and Revert are grey while the target is @.
-/// - **Text first:** Undo and Redo act on a focused text field before the graph; Cut, Copy, Paste and Select All send
-///   their text intents to the focused text field and are grey without one.
+/// - **Text first:** Undo and Redo act on a focused text field, in any window, before the graph; Cut, Copy, Paste and
+///   Select All send their text intents to the focused text field and are grey without one.
 /// - Items whose handler story has not landed stay grey: Describe… and the app's Help. Edit Configurations… opens the
 ///   jj log Configurations window (Story 10.22). Change › Fetch and Push… run the bound graph's sync (Story 11.8) while
 ///   it allows them.
@@ -610,19 +611,21 @@ class AppMenuModel extends ChangeNotifier {
         ? (parent: null, child: null)
         : _goTargets(layout!, selectedNode);
     final String? key = _keyWindow;
+    final projectKey = key == mainWindowKey;
+    final bool canUndoRedo = projectKey && model != null && model.hasActions;
     return _MenuState(
       key: key,
       projectSheet: projectSheet,
-      projectKey: key == mainWindowKey,
+      projectKey: projectKey,
       ready: ready,
       model: model,
       target: target,
       atNode: atNode,
       targetIsAt: target != null && atNode != null && layout!.keyOf(atNode) == target,
       named: target == null ? null : targetName(model!, target).short(),
-      // Undo and Redo: Zanshin's own operation, unless a text field has focus.
-      undoable: model != null && model.hasActions ? model.undoable : null,
-      redoable: model != null && model.hasActions ? model.redoable : null,
+      // Undo and Redo: Zanshin's own operation while the project window is key, unless a text field has focus.
+      undoable: canUndoRedo ? model.undoable : null,
+      redoable: canUndoRedo ? model.redoable : null,
       selected: selected,
       parent: go.parent,
       child: go.child,
@@ -868,8 +871,8 @@ class _MenuState {
   /// Whether a sheet shows in the project window.
   final bool projectSheet;
 
-  /// Whether the project window is key: the graph's Change, Go and View items act only then, so a shortcut pressed in
-  /// another window never changes the graph.
+  /// Whether the project window is key: Undo and Redo of an operation and the graph's Change, Go and View items act only
+  /// then, so their shortcuts change neither the repository nor the graph from another window.
   final bool projectKey;
 
   /// The bound graph while its items may act.
@@ -890,10 +893,10 @@ class _MenuState {
   /// [target]'s name in the item titles.
   final String? named;
 
-  /// Zanshin's own operation Undo acts on.
+  /// Zanshin's own operation Undo acts on; null without [projectKey].
   final GraphOutcome? undoable;
 
-  /// Zanshin's own operation Redo acts on.
+  /// Zanshin's own operation Redo acts on; null without [projectKey].
   final GraphOutcome? redoable;
 
   /// The selected change, or null.
