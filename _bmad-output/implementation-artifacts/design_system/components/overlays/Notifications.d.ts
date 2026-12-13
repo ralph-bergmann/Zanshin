@@ -15,7 +15,7 @@ export interface NotificationMessage {
   tone?: "success" | "warn" | "error";
   /** the toast's text, line breaks kept; the drawn lines of a jj diagram in a `.zs-notif-dia` span, which scrolls sideways once unfolded */
   text: React.ReactNode;
-  /** the refs a Fetch or a Reload changed, as jj prints them, one line each, in mono below the text: `bookmark: main@origin [updated] tracked` (Reload's lines end after the bracket). Folded: the text and the first name; unfolded: at most 20, then "… and n more" */
+  /** the refs a Fetch or a Reload changed, as jj prints them, one line each, in mono below the text: `bookmark: main@origin [updated] tracked` (Reload's lines end after the bracket), with one space after each name. They never wrap. Folded: the text and the first name, cut at the right edge; unfolded: at most 20, scrolling sideways together, then "… and n more" */
   names?: string[];
   /** what follows the names once unfolded: jj's warnings in --warn, the reasons why a remote could not be checked; shows only with `names` */
   after?: React.ReactNode;

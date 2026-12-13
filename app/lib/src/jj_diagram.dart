@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-import 'dart:math' as math;
-import 'dart:ui' show BoxHeightStyle;
-
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import 'jj_lines.dart';
 import 'l10n/strings.dart';
 
 /// The drawn lines of a diagram in a message of jj's, in mono: they never wrap, so jj's [marker] stays under the part it
@@ -26,75 +24,10 @@ class JjDiagram extends StatelessWidget {
   final TextStyle style;
 
   @override
-  Widget build(BuildContext context) {
-    final TextStyle mono = DefaultTextStyle.of(context).style
-        .merge(style)
-        .copyWith(fontFamily: ZsType.id.fontFamily, fontFamilyFallback: ZsType.id.fontFamilyFallback);
-    return LayoutBuilder(
-      builder: (context, box) {
-        final painter = TextPainter(
-          text: TextSpan(style: mono, children: <InlineSpan>[text]),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout();
-        final TextBox at = painter
-            .getBoxesForSelection(
-              TextSelection(baseOffset: marker.start, extentOffset: marker.end),
-              boxHeightStyle: BoxHeightStyle.max,
-            )
-            .first;
-        final double hidden = math.max(0, painter.width - box.maxWidth);
-        final double offset = jjMarkerOffset(left: at.left, right: at.right, width: painter.width, view: box.maxWidth);
-        final double below = painter.height - at.bottom;
-        painter.dispose();
-        return ExcludeSemantics(
-          // Only a diagram that scrolls is a Tab stop, which VoiceOver must be able to name.
-          excluding: hidden == 0,
-          child: _Sideways(
-            key: ValueKey<String>(text.toPlainText()),
-            offset: offset,
-            // The scroll bar lies over the lowest lines.
-            bottom: hidden > 0 ? math.max(0, ZsMetrics.of(context).scrollGutter - below) : 0,
-            child: ExcludeSemantics(child: Text.rich(text, style: mono, softWrap: false)),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// [child] in a box that scrolls sideways and opens at [offset], with [bottom] free below it.
-// WHY: Flutter needs a State for the ScrollController.
-// ignore: extra_lints/avoid_stateful_widget
-class _Sideways extends StatefulWidget {
-  const _Sideways({required this.offset, required this.bottom, required this.child, super.key});
-
-  final double offset;
-  final double bottom;
-  final Widget child;
-
-  @override
-  State<_Sideways> createState() => _SidewaysState();
-}
-
-class _SidewaysState extends State<_Sideways> {
-  late final _scroll = ScrollController(initialScrollOffset: widget.offset, keepScrollOffset: false);
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ZsScrollArea(
-    horizontalController: _scroll,
+  Widget build(BuildContext context) => JjLines(
+    text: text,
+    marker: marker,
+    style: style.copyWith(fontFamily: ZsType.id.fontFamily, fontFamilyFallback: ZsType.id.fontFamilyFallback),
     label: context.l10n.jjDiagram,
-    child: SingleChildScrollView(
-      controller: _scroll,
-      scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.only(bottom: widget.bottom),
-      child: widget.child,
-    ),
   );
 }

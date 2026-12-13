@@ -7,15 +7,20 @@ const ZS_NOTIF_NAMES = 20;
 
 // One message: the glyph of its tone, its text, folded to two lines while it has more, then its time and its buttons.
 // A message with names (the refs a Fetch or a Reload changed) shows them below its text in jj's lines, then `after`;
-// folded, it shows its text and the first name (in the app VoiceOver reads every line, folded too).
+// folded, it shows its text and the first name (in the app VoiceOver reads every line, folded too). The names never wrap:
+// unfolded they scroll sideways together, folded the one shown is cut at the right edge.
 function ZsNotification({ tone = "success", text, names = [], after, when, times = 1, isNew = false, actions = [] }) {
   const ref = React.useRef(null);
+  const namesRef = React.useRef(null);
   const [cut, setCut] = React.useState(false);
   const [open, setOpen] = React.useState(false);
+  const [wide, setWide] = React.useState(false);
   const listed = names.length > 0;
+  const long = listed ? names.length > 1 || after != null : cut;
+  const scrolls = open || !long;
   // Only the folded text can tell: unfolded, nothing is cut off.
   React.useLayoutEffect(() => { if (!open && !listed) setCut(ref.current.scrollHeight > ref.current.clientHeight + 1); });
-  const long = listed ? names.length > 1 || after != null : cut;
+  React.useLayoutEffect(() => { if (listed) setWide(scrolls && namesRef.current.scrollWidth > namesRef.current.clientWidth); });
   const shown = open ? names.slice(0, ZS_NOTIF_NAMES) : names.slice(0, 1);
   const more = names.length - shown.length;
   return (
@@ -24,7 +29,7 @@ function ZsNotification({ tone = "success", text, names = [], after, when, times
       <div className="zs-notif-b">
         <div ref={ref} className={"zs-notif-t" + (open || listed ? "" : " is-folded")}>
           {text}
-          {listed && <span className="zs-notif-names">{shown.join("\n")}</span>}
+          {listed && <span ref={namesRef} className={["zs-notif-names", scrolls && "is-scroll", wide && "is-wide"].filter(Boolean).join(" ")}>{shown.join("\n")}</span>}
           {listed && open && more > 0 && <span className="zs-notif-after">… and {more} more</span>}
           {listed && open && after != null && <span className="zs-notif-after">{after}</span>}
         </div>

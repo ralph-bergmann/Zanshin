@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart' show SemanticsProperties;
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_lines.dart';
 import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../projects/relative_time.dart';
@@ -304,9 +305,6 @@ class _RowBody extends StatelessWidget {
   /// How many lines a folded message shows.
   static const _foldedLines = 2;
 
-  /// How many names an unfolded message shows; about 320 px, under half the panel on a laptop.
-  static const _mostNames = 20;
-
   final _Row row;
   final ZsToast toast;
 
@@ -315,28 +313,19 @@ class _RowBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final _RowText shows = switch (row.message.entry.listText?.call(context)) {
-      null => _toastText(context, toast, toast.message, row, width),
-      (:final InlineSpan message, names: [], after: _) => _toastText(context, toast, message, row, width),
-      final ShellListText list => _namesText(context, list, row),
-    };
     const key = ValueKey<String>('notification-text');
-    final String plain = shows.whole.toPlainText();
-    final jj = JjMessage(plain);
-    final int? maxLines = shows.maxLines;
-    Widget text = shows.open != false && jj.hasDiagram
-        // A toast's message, and the list's text around it, hold only TextSpans.
-        ? JjMessageText(plain, key: key, span: shows.whole as TextSpan, style: shows.style)
-        : Text.rich(
-            shows.shown,
-            key: key,
-            style: shows.style,
-            semanticsLabel: jj.hasDiagram ? jj.spoken : shows.spoken,
-            maxLines: maxLines,
-            overflow: maxLines == null ? null : TextOverflow.ellipsis,
-          );
-    if (shows.tooltip case final String tooltip) {
-      text = ZsTooltip(message: tooltip, mono: toast.tooltipMono, child: text);
+    final ShellListText? list = row.message.entry.listText?.call(context);
+    final int named = list?.names.length ?? 0;
+    final bool? open;
+    final Widget text;
+    if (list != null && named > 0) {
+      open = named > 1 || list.after != null ? row.unfolded.has(row.message) : null;
+      // Unfolded it shows everything, so it keeps no tooltip.
+      text = _NamesText(key: key, list: list, style: _rowStyle(context, row, mono: false), folded: open == false);
+    } else {
+      final _RowText shows = _toastText(context, toast, list?.message ?? toast.message, row, width);
+      open = shows.open;
+      text = _MessageText(textKey: key, shows: shows, tooltipMono: toast.tooltipMono);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -346,24 +335,106 @@ class _RowBody extends StatelessWidget {
           padding: EdgeInsets.only(right: _ButtonLook.row.padding),
           child: text,
         ),
-        _RowFooter(row: row, toast: toast, open: shows.open),
+        _RowFooter(row: row, toast: toast, open: open),
       ],
     );
   }
 }
 
-/// What a row's text shows: `shown` in `style`, `whole` once unfolded, read as `spoken` where that differs from
-/// `shown`, cut to `maxLines`; `open` says whether it shows all (null: nothing to fold), and `tooltip` is the one it
-/// keeps.
-typedef _RowText = ({
-  InlineSpan whole,
-  InlineSpan shown,
-  TextStyle style,
-  String? spoken,
-  int? maxLines,
-  bool? open,
-  String? tooltip,
-});
+/// The text of a message without names, as [shows] says; [textKey] is the text's own key.
+class _MessageText extends StatelessWidget {
+  const _MessageText({required this.textKey, required this.shows, required this.tooltipMono});
+
+  final Key textKey;
+  final _RowText shows;
+  final bool tooltipMono;
+
+  @override
+  Widget build(BuildContext context) {
+    final _RowText(:InlineSpan message, :TextStyle style, :int? maxLines, :bool? open, :String? tooltip) = shows;
+    final String plain = message.toPlainText();
+    final jj = JjMessage(plain);
+    final Widget text = open != false && jj.hasDiagram
+        // A toast's message, and the list's text in its place, hold only TextSpans.
+        ? JjMessageText(plain, key: textKey, span: message as TextSpan, style: style)
+        : Text.rich(
+            message,
+            key: textKey,
+            style: style,
+            semanticsLabel: jj.hasDiagram ? jj.spoken : null,
+            maxLines: maxLines,
+            overflow: maxLines == null ? null : TextOverflow.ellipsis,
+          );
+    return tooltip == null ? text : ZsTooltip(message: tooltip, mono: tooltipMono, child: text);
+  }
+}
+
+/// The text of a message with names, in [style]: its message, then the first [_mostNames] names in mono, each whole on
+/// one line and scrolling sideways together, "… and n more" and what comes after them. [folded]: the message and the
+/// first name, cut at the right edge.
+///
+/// VoiceOver reads all of it, folded too, and each name whole wherever the names are scrolled.
+class _NamesText extends StatelessWidget {
+  const _NamesText({required this.list, required this.style, required this.folded, super.key});
+
+  /// How many names an unfolded message shows; about 320 px, under half the panel on a laptop.
+  static const _mostNames = 20;
+
+  final ShellListText list;
+  final TextStyle style;
+  final bool folded;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ShellListText(:InlineSpan message, names: List<String> all, :InlineSpan? after) = list;
+    final String names = all.take(_mostNames).join('\n');
+    final int left = all.length - _mostNames;
+    final String? more = left > 0 ? strings.notificationsMoreNames(left) : null;
+    final String? afterText = after?.toPlainText();
+    final TextStyle mono = style.merge(ZsType.id);
+    if (folded) {
+      return Semantics(
+        label: <String>[
+          message.toPlainText(),
+          names,
+          ?more,
+          if (afterText != null) JjMessage(afterText).spoken,
+        ].join('\n'),
+        child: ExcludeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text.rich(message, style: style),
+              Text(all.first, style: mono, softWrap: false),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text.rich(message, style: style),
+        Semantics(
+          label: names,
+          child: JjLines(
+            text: TextSpan(text: names),
+            style: mono,
+            label: strings.notificationsNames,
+          ),
+        ),
+        if (more != null) Text(more, style: style),
+        // What follows the names holds only TextSpans.
+        if (afterText != null) JjMessageText(afterText, span: after! as TextSpan, style: style),
+      ],
+    );
+  }
+}
+
+/// What the row of a message without names shows: `message` in `style`, cut to `maxLines`; `open` says whether it shows
+/// all (null: nothing to fold), and `tooltip` is the one it keeps.
+typedef _RowText = ({InlineSpan message, TextStyle style, int? maxLines, bool? open, String? tooltip});
 
 /// The [message] of [row], [toast]'s or the list's own, folded to two lines while it has more at [width].
 _RowText _toastText(BuildContext context, ZsToast toast, InlineSpan message, _Row row, double width) {
@@ -372,31 +443,11 @@ _RowText _toastText(BuildContext context, ZsToast toast, InlineSpan message, _Ro
   final TextStyle style = _rowStyle(context, row, mono: repeated && toast.tooltipMono);
   final bool? open = _exceeds(context, message, style: style, width: width) ? row.unfolded.has(row.message) : null;
   return (
-    whole: message,
-    shown: message,
+    message: message,
     style: style,
-    spoken: null,
     maxLines: open == false ? _RowBody._foldedLines : null,
     open: open,
     tooltip: repeated ? null : toast.tooltip,
-  );
-}
-
-/// The text of a message with names in [row], folded to the message and the first name while it has more. It shows
-/// everything, so it keeps no tooltip.
-_RowText _namesText(BuildContext context, ShellListText list, _Row row) {
-  final TextSpan whole = _listSpan(context, list, folded: false);
-  final bool? open = list.names.length > 1 || list.after != null ? row.unfolded.has(row.message) : null;
-  final folded = open == false;
-  return (
-    whole: whole,
-    shown: folded ? _listSpan(context, list, folded: true) : whole,
-    style: _rowStyle(context, row, mono: false),
-    // Folded, it still says every name.
-    spoken: folded ? whole.toPlainText() : null,
-    maxLines: null,
-    open: open,
-    tooltip: null,
   );
 }
 
@@ -482,27 +533,6 @@ bool _exceeds(BuildContext context, InlineSpan message, {required TextStyle styl
   final bool exceeds = painter.didExceedMaxLines;
   painter.dispose();
   return exceeds;
-}
-
-/// The row's text of a message with names: its message, then the first [_RowBody._mostNames] names in mono and
-/// "… and n more", then what comes after them. [folded]: the message and the first name.
-TextSpan _listSpan(BuildContext context, ShellListText list, {required bool folded}) {
-  final List<String> all = list.names;
-  final List<String> names = all.take(folded ? 1 : _RowBody._mostNames).toList();
-  final int more = all.length - names.length;
-  const newline = TextSpan(text: '\n'); // l10n-ignore: line break
-  return TextSpan(
-    children: <InlineSpan>[
-      list.message,
-      newline,
-      // jj's columns, as toastWithWarnings paints jj's lines.
-      TextSpan(text: names.join('\n'), style: ZsType.id),
-      if (!folded) ...<InlineSpan>[
-        if (more > 0) ...<InlineSpan>[newline, TextSpan(text: context.l10n.notificationsMoreNames(more))],
-        if (list.after case final InlineSpan after) ...<InlineSpan>[newline, after],
-      ],
-    ],
-  );
 }
 
 /// The two text buttons of the list.

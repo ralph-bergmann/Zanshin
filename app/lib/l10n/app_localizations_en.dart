@@ -393,6 +393,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get notificationsNames => 'Changed bookmarks and tags';
+
+  @override
   String get notificationsEmpty =>
       'No messages yet. Everything that shows at the bottom is kept here until you quit Zanshin.';
 

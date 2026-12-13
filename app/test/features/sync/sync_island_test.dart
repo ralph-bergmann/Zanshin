@@ -25,6 +25,7 @@ import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout;
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart' show spokenIn;
+import '../../helpers/notification_rows.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/toast_lines.dart';
@@ -77,23 +78,23 @@ class _Rig {
   ];
 
   /// The text of each row in the notifications list, top to bottom.
-  List<String> get rows => <String>[for (final Text text in _rowTexts) text.textSpan!.toPlainText()];
+  List<String> get rows => notificationTexts(tester).map(drawnText).toList();
 
-  /// How many lines the first row's text is cut to; null while it shows all.
-  int? get rowLines => _rowTexts.first.maxLines;
-
-  Iterable<Text> get _rowTexts => tester.widgetList<Text>(find.byKey(const ValueKey<String>('notification-text')));
+  /// How many lines the first row's text, one without names, is cut to; null while it shows all.
+  int? get rowLines => notificationTexts(tester).first.single.maxLines;
 
   /// The style of the piece of the first row's text that holds [piece].
   TextStyle? styleOf(String piece) {
     TextStyle? found;
-    _rowTexts.first.textSpan!.visitChildren((span) {
-      if (span is TextSpan && (span.text ?? '').contains(piece)) {
-        found = span.style;
-        return false;
-      }
-      return true;
-    });
+    for (final Text text in notificationTexts(tester).first) {
+      text.textSpan?.visitChildren((span) {
+        if (span is TextSpan && (span.text ?? '').contains(piece)) {
+          found = text.style?.merge(span.style) ?? span.style;
+          return false;
+        }
+        return true;
+      });
+    }
     return found;
   }
 
@@ -1217,8 +1218,8 @@ void main() {
         await rig.click('notification-fold-0');
         expect(rig.rows.single.split('\n'), <String>[
           'Fetched from origin · 3 bookmarks changed',
-          'bookmark: feat@origin      [new] untracked',
-          'bookmark: main@origin      [updated] tracked',
+          'bookmark: feat@origin [new] untracked',
+          'bookmark: main@origin [updated] tracked',
           'bookmark: old-topic@origin [deleted] untracked',
           'tag: v1@origin [new] untracked',
         ]);
@@ -1248,7 +1249,7 @@ void main() {
         await rig.click('notification-fold-0');
         expect(rig.rows.single.split('\n'), <String>[
           text,
-          'bookmark: b0@origin   [updated]',
+          'bookmark: b0@origin [updated]',
           'bookmark: gone@origin [deleted]',
           'tag: v0@upstream [new]',
           reason,

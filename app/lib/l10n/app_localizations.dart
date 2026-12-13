@@ -712,6 +712,12 @@ abstract class AppLocalizations {
   /// **'… and {count} more'**
   String notificationsMoreNames(int count);
 
+  /// Notifications list, row of a Fetch or a Reload:VoiceOver's name for the lines that name the changed bookmarks and tags, when they scroll sideways.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed bookmarks and tags'**
+  String get notificationsNames;
+
   /// Notifications list without a message.
   ///
   /// In en, this message translates to:

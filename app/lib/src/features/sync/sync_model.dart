@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
-import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart' show AsyncValueGetter, listEquals;
 import 'package:flutter/widgets.dart';
@@ -1427,13 +1426,10 @@ SyncFailure? _failureOf(ZanshinFfiException error) => error.code == 'jj.cancelle
 String _pushFailureText(PushFailure failure) => <String>[failure.message, ?failure.hint].join('\n');
 
 /// jj's line per ref of [kind] (`print_imported_changes` and `RefStatus::output`, cli/src/git_util.rs @ v0.48.0):
-/// `<kind>: <symbol> <status>`, each symbol padded to the widest of [refs].
-List<String> _refLines(String kind, List<(String symbol, String status)> refs) {
-  // shortcut: pads by String.length where jj pads by display width; fine for ASCII names, count display width once
-  // names with wide characters matter.
-  final int width = refs.fold(0, (widest, ref) => max(widest, ref.$1.length));
-  return <String>[for (final (String symbol, String status) in refs) '$kind: ${symbol.padRight(width)} $status'];
-}
+/// `<kind>: <symbol> <status>`, with one space where jj pads the symbols to one width: the list is too narrow for columns.
+List<String> _refLines(String kind, List<(String symbol, String status)> refs) => <String>[
+  for (final (String symbol, String status) in refs) '$kind: $symbol $status',
+];
 
 /// [ref]'s symbol and status in jj's line of a fetch: `[new] untracked`.
 (String, String) _fetchedRef(GitRefUpdate ref) => (

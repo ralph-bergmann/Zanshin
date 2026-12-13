@@ -294,6 +294,8 @@
     "description": "Notifications list, unfolded row of a Fetch or a Reload: after the first 20 lines that name a changed bookmark or tag, how many it leaves out.",
     "placeholders": {"count": {"type": "int", "example": "5"}}
   },
+  "notificationsNames": "Changed bookmarks and tags",
+  "@notificationsNames": {"description": "Notifications list, row of a Fetch or a Reload:VoiceOver's name for the lines that name the changed bookmarks and tags, when they scroll sideways."},
   "notificationsEmpty": "No messages yet. Everything that shows at the bottom is kept here until you quit Zanshin.",
   "@notificationsEmpty": {"description": "Notifications list without a message."},
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:ui' show BoxHeightStyle;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -17,6 +19,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/app_fonts.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart';
+import '../../helpers/notification_rows.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/tab_walk.dart';
 
@@ -101,6 +104,9 @@ void main() {
       expect(_texts(tester, of: callout), <String>[
         '$message\nbookmark: feat@origin [new] untracked\nbookmark: main@origin [updated] tracked',
       ]);
+      final Finder block = _blocks(callout);
+      await _wheel(tester, tester.getCenter(block), const Offset(40, 0));
+      expect(_scrollIn(tester, block).pixels, 40);
     });
 
     testWidgets('a message of many lines unfolds inside the window and scrolls there', (tester) async {
@@ -686,6 +692,223 @@ void main() {
     );
   });
 
+  group('a row with names', () {
+    const message = 'Fetched';
+    const wide = <String>[
+      'bookmark: feat/onboarding-and-more@origin [new] untracked',
+      'bookmark: main@origin [updated] tracked',
+      'tag: v1@origin [new] untracked',
+    ];
+    const warning = TextSpan(text: 'Failed to import some Git refs');
+
+    /// Opens the list, 320 wide, with a row of [said], [names] and [after] on top, above [older] other messages.
+    Future<_Rig> open(
+      WidgetTester tester,
+      List<String> names, {
+      String said = message,
+      InlineSpan? after,
+      int older = 0,
+    }) async {
+      final _Rig rig = await _pump(tester);
+      rig.shell.panelWidth = 320;
+      for (var i = 0; i < older; i++) {
+        rig.report('Message $i');
+      }
+      rig.report(
+        said,
+        listText: (context) => (
+          message: TextSpan(text: said),
+          names: names,
+          after: after,
+        ),
+      );
+      await rig.toastsGone(tester);
+      await rig.toggleBell(tester);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(_panel).width, 320);
+      return rig;
+    }
+
+    Future<void> unfold(WidgetTester tester) async {
+      await tester.tap(_in(_panel, 'Show more'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('unfolded, each name stands whole on one line; they scroll sideways together, with the bar below the '
+        'last one', (tester) async {
+      await open(tester, wide, after: warning);
+      await unfold(tester);
+      expect(_lines(tester, _panel, wide.join('\n')), 3);
+      final RenderParagraph names = _drawn(tester, _panel, wide.join('\n'));
+      final Finder block = _blocks(_panel);
+      final Rect box = tester.getRect(block);
+      expect(names.size.width, greaterThan(box.width));
+      final double gutter = ZsMetrics.of(tester.element(_panel)).scrollGutter;
+      expect(box.bottom - names.localToGlobal(names.size.bottomLeft(Offset.zero)).dy, gutter);
+      expect(tester.getRect(_in(_panel, 'Failed to import some Git refs')).top, greaterThanOrEqualTo(box.bottom));
+
+      final ScrollPosition sideways = _scrollIn(tester, block);
+      expect(sideways.pixels, 0, reason: 'opens at the start');
+      sideways.jumpTo(sideways.maxScrollExtent);
+      await tester.pump();
+      expect(names.localToGlobal(names.size.bottomRight(Offset.zero)).dx, moreOrLessEquals(box.right, epsilon: .01));
+    });
+
+    testWidgets('folded, it is the message and the first name on one cut line, which does not scroll and is no Tab '
+        'stop', (tester) async {
+      await open(tester, wide);
+      expect(_texts(tester, of: _panel), <String>['$message\n${wide.first}']);
+      expect(_lines(tester, _panel, wide.first), 1);
+      final RenderParagraph first = _drawn(tester, _panel, wide.first);
+      expect(first.getMaxIntrinsicWidth(double.infinity), greaterThan(first.size.width));
+      expect(first.overflow, TextOverflow.clip);
+      expect(first.text.style?.fontFamily, ZsType.id.fontFamily);
+      expect(_weight(tester, message), FontWeight.w600, reason: 'the row is new');
+      expect(_weight(tester, wide.first), FontWeight.w400);
+      expect(_blocks(_panel), findsNothing);
+      await expectTabWalk(tester, 'notifications-clear', <String>['panel-close', 'notification-fold-0', 'panel-edge']);
+    });
+
+    testWidgets('the message above the names and the warning after them wrap', (tester) async {
+      const said = 'Fetched from origin · 2 bookmarks changed';
+      await open(tester, wide, said: said, after: warning);
+      expect(_lines(tester, _panel, said), greaterThan(1));
+      await unfold(tester);
+      expect(_lines(tester, _panel, said), greaterThan(1));
+      expect(_lines(tester, _panel, 'Failed to import some Git refs'), greaterThan(1));
+    });
+
+    testWidgets('one wide name with nothing after it: nothing to unfold, and it scrolls', (tester) async {
+      await open(tester, wide.take(1).toList());
+      expect(_in(_panel, 'Show more'), findsNothing);
+      expect(_lines(tester, _panel, wide.first), 1);
+      final Finder block = _blocks(_panel);
+      await _wheel(tester, tester.getCenter(block), const Offset(40, 0));
+      expect(_scrollIn(tester, block).pixels, 40);
+    });
+
+    testWidgets('only names that scroll are a Tab stop, which VoiceOver calls "Changed bookmarks and tags"', (
+      tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      const fitting = 'tag: v1@o [new]';
+      final _Rig rig = await open(tester, const <String>[fitting]);
+      final Finder row = find.bySemanticsIdentifier('notification-0');
+      await expectTabWalk(tester, 'notifications-clear', <String>['panel-close', 'panel-edge']);
+      expect(spokenIn(tester, row), <String>[message, fitting, 'now']);
+      expect(tester.getSize(_blocks(_panel)).height, _drawn(tester, _panel, fitting).size.height, reason: 'no gutter');
+
+      rig.toasts.clear();
+      rig.report(
+        message,
+        listText: (context) => (message: const TextSpan(text: message), names: wide, after: null),
+      );
+      await rig.toastsGone(tester);
+      await unfold(tester);
+      await expectTabWalk(tester, 'notifications-clear', <String>[
+        'panel-close',
+        'notification-0',
+        'notification-fold-0',
+        'panel-edge',
+      ]);
+      await tabTo(tester, 'notification-0');
+      expect(
+        tester.getSemantics(_blocks(_panel)),
+        isSemantics(label: 'Changed bookmarks and tags', isFocusable: true, isFocused: true),
+      );
+      handle.dispose();
+    });
+
+    for (final (String how, Future<void> Function(WidgetTester, Offset, Offset) scroll)
+        in <(String, Future<void> Function(WidgetTester, Offset, Offset))>[
+          ('two fingers on the trackpad', (tester, at, by) => _swipe(tester, at, -by)),
+          ('the wheel', _wheel),
+        ]) {
+      testWidgets('$how: sideways over the names moves only them, up and down only the list', (tester) async {
+        await open(tester, wide, older: 40);
+        await unfold(tester);
+        final Finder block = _blocks(_panel);
+        final ScrollPosition names = _scrollIn(tester, block);
+        final ScrollPosition list = _scrollIn(tester, _panel);
+
+        await scroll(tester, tester.getCenter(block), const Offset(80, 0));
+        final double moved = names.pixels;
+        expect(moved, greaterThan(0));
+        expect(list.pixels, 0);
+
+        await scroll(tester, tester.getCenter(block), const Offset(0, 60));
+        expect(list.pixels, greaterThan(0));
+        expect(names.pixels, moved);
+      });
+    }
+
+    testWidgets('VoiceOver reads every name whole: folded, unfolded and scrolled out of view', (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await open(tester, wide, after: warning);
+      final Finder row = find.bySemanticsIdentifier('notification-0');
+      final String names = wide.join('\n');
+      const after = 'Failed to import some Git refs';
+      expect(spokenIn(tester, row), <String>['$message\n$names\n$after', 'now', 'Show more']);
+      await unfold(tester);
+      final spoken = <String>[message, names, 'Changed bookmarks and tags', after, 'now', 'Show less'];
+      expect(spokenIn(tester, row), spoken);
+      final ScrollPosition sideways = _scrollIn(tester, _blocks(_panel));
+      sideways.jumpTo(sideways.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(spokenIn(tester, row), spoken);
+      handle.dispose();
+    });
+
+    testWidgets('25 names: 20 lines, one each, then "… and 5 more"', (tester) async {
+      final names = <String>[for (var i = 10; i < 35; i++) 'bookmark: feat/onboarding-$i@origin [new] untracked'];
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await open(tester, names);
+      final Finder row = find.bySemanticsIdentifier('notification-0');
+      final String shown = names.take(20).join('\n');
+      expect(spokenIn(tester, row).first, '$message\n$shown\n… and 5 more');
+      await unfold(tester);
+      expect(_texts(tester, of: _panel), <String>['$message\n$shown\n… and 5 more']);
+      expect(_lines(tester, _panel, shown), 20);
+      // Below the names, not in their block: it stays in view while they scroll.
+      expect(
+        tester.getRect(_in(_panel, '… and 5 more')).top,
+        greaterThanOrEqualTo(tester.getRect(_blocks(_panel)).bottom),
+      );
+      handle.dispose();
+    });
+
+    testWidgets("a diagram of jj's in the warning after the names scrolls by itself and is read once, in words", (
+      tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await open(
+        tester,
+        wide,
+        after: TextSpan(children: <InlineSpan>[TextSpan(text: wideJjError)]),
+      );
+      final Finder row = find.bySemanticsIdentifier('notification-0');
+      final String names = wide.join('\n');
+      expect(spokenIn(tester, row), <String>['$message\n$names\n$wideJjErrorSpoken', 'now', 'Show more']);
+      await unfold(tester);
+      expectWideJjError(tester, _panel);
+      expect(spokenIn(tester, row), <String>[
+        message,
+        names,
+        'Changed bookmarks and tags',
+        wideJjErrorSpoken,
+        'Diagram',
+        'now',
+        'Show less',
+      ]);
+      final ScrollPosition diagram = _scrollIn(tester, _blocks(_panel).last);
+      final double opened = diagram.pixels;
+      await _wheel(tester, tester.getCenter(_blocks(_panel).first), const Offset(40, 0));
+      expect(_scrollIn(tester, _blocks(_panel).first).pixels, 40);
+      expect(diagram.pixels, opened);
+      handle.dispose();
+    });
+  });
+
   // Last in the file: the fonts stay loaded, and the tests above lay out in the test font.
   testWidgets(
     'in the real fonts, at the narrowest panel, time and count stand whole on one line beside "Show more" and '
@@ -876,12 +1099,56 @@ Finder _richIn(Finder text) => find.descendant(of: text, matching: find.byType(R
 Finder _scrollableIn(Finder of) => find.descendant(of: of, matching: find.byType(Scrollable)).first;
 
 /// The messages of the rows in [of], top to bottom.
-List<String> _texts(WidgetTester tester, {required Finder of}) => <String>[
-  for (final Text text in tester.widgetList<Text>(
-    find.descendant(of: of, matching: find.byKey(const ValueKey<String>('notification-text'))),
-  ))
-    text.textSpan!.toPlainText(),
-];
+List<String> _texts(WidgetTester tester, {required Finder of}) =>
+    notificationTexts(tester, of: of).map(drawnText).toList();
+
+/// The boxes in [of] that only scroll sideways, such as a row's names.
+Finder _blocks(Finder of) => find.descendant(
+  of: of,
+  matching: find.byWidgetPredicate((widget) => widget is ZsScrollArea && widget.controller == null),
+);
+
+ScrollPosition _scrollIn(WidgetTester tester, Finder area) =>
+    tester.state<ScrollableState>(_scrollableIn(area)).position;
+
+/// The one drawn text in [of] that holds [text].
+RenderParagraph _drawn(WidgetTester tester, Finder of, String text) => tester.renderObject(
+  find.descendant(
+    of: of,
+    matching: find.byWidgetPredicate((widget) => widget is RichText && widget.text.toPlainText().contains(text)),
+  ),
+);
+
+/// How many lines [text] takes in [of].
+int _lines(WidgetTester tester, Finder of, String text) {
+  final RenderParagraph paragraph = _drawn(tester, of, text);
+  final int start = paragraph.text.toPlainText().indexOf(text);
+  return paragraph
+      .getBoxesForSelection(
+        TextSelection(baseOffset: start, extentOffset: start + text.length),
+        boxHeightStyle: BoxHeightStyle.max,
+      )
+      .map((box) => box.top.round())
+      .toSet()
+      .length;
+}
+
+/// Moves two fingers on the trackpad over [at] by [pan].
+Future<void> _swipe(WidgetTester tester, Offset at, Offset pan) async {
+  final trackpad = TestPointer(7, PointerDeviceKind.trackpad);
+  await tester.sendEventToBinding(trackpad.panZoomStart(at));
+  for (var i = 1; i <= 4; i++) {
+    await tester.sendEventToBinding(trackpad.panZoomUpdate(at, pan: pan * (i / 4)));
+  }
+  await tester.sendEventToBinding(trackpad.panZoomEnd());
+  await tester.pumpAndSettle();
+}
+
+/// Turns the wheel over [at] by [delta].
+Future<void> _wheel(WidgetTester tester, Offset at, Offset delta) async {
+  await tester.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: delta));
+  await tester.pumpAndSettle();
+}
 
 /// The weight [text] is drawn with in the list. The variable font follows its axis, so both must say the same.
 FontWeight? _weight(WidgetTester tester, String text) {

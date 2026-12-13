@@ -106,7 +106,7 @@ enum _Sample {
       message: const TextSpan(text: _fetched),
       names: const <String>[
         'bookmark: feat/onboarding@origin [new] untracked',
-        'bookmark: main@origin            [updated] tracked',
+        'bookmark: main@origin [updated] tracked',
         'tag: v1.4.0@origin [new] untracked',
       ],
       after: toastWithWarnings(ZsColors.of(context), null, _importFailed, warn: true),
