@@ -188,6 +188,8 @@ Stories und in den Notes des Epics.
   Welche Operationen es offen lassen, beim Verfeinern. Braucht 14.93.
 - [ ] **14.99** Ein neues Projekt, das nur in die Liste kommt, behält Wechselfrage, Track-Angebot und jjs Warnungen;
   dazu `AppWindows.attached` löschen. Braucht 14.92, 14.94 und 14.97.
+- [ ] **14.100** Die Meldung nach einem Push fasst ab drei übersprungenen Bookmarks mit demselben Grund in einer Zeile
+  zusammen; die Glockenliste behält alle Zeilen von jj. Der Wortlaut beim Verfeinern.
 - [ ] **14.72** Die Namenszeilen der Glockenliste brechen nicht um und scrollen seitwärts, mit einem Leerzeichen statt
   jjs Auffüllung (Variante D der Studie). Braucht 14.70.
 - [ ] **14.25** Undo und Redo wirken nur, wenn ein Projektfenster vorne ist. Heute macht ⌘Z im

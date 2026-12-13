@@ -2388,3 +2388,35 @@ hitl = false
 risk = "low"
 notes = ["Open question for item 1: what happens to the waiting close sheet when the new project is ready? Claude's proposal: the switch question takes its place, as a quit does today. That also changes opening a project from Recent while the sheet waits. Settle when refining.", "Open question for item 2: where does the offer show? Claude's proposal: as an action in the Projects window's note about the listed project. Settle when refining.", "Open question for item 3: where do the warnings show once the Projects window is closed? Claude's proposal: as a toast in the project window that is open then. Settle when refining.", "Evidence for item 1: Story 14.94's plan, deferred; `LeaveSheetModel._ask` in app/lib/src/features/sync/leave_sheet_model.dart finds the close sheet, raises it and answers false, and `ProjectSession._finish` takes that as the user's refusal. Read in the code, not reproduced.", "Evidence for items 2 and 3: Story 14.97's plan, deferred; `ProjectSession._finish` returns `ProjectAdded` without `trackableRemoteBookmarks`, and the notice is state of the Projects window, which `_opened` in projects_window.dart clears. Read in the code, not reproduced.", "Evidence for item 4: Story 14.92's plan, deferred; app/lib/src/features/window/app_windows.dart, only reader app/test/features/window/app_windows_test.dart (checked 2026-12-13)."]
 refine = true
+
+[[entry]]
+id = 100
+type = "story"
+title = "The push toast sums up skipped bookmarks in one line [fix] [UI]"
+description = '''
+*(Added 2026-12-13, Ralph — seen in the app check after Stories 14.92 to 14.97.)*
+
+**Motivation.** A push warns once for every bookmark it skips, as jj does. The toast joins all these warnings, up to 12 lines. In a test project with 30 bookmarks that are not on the remote yet, pushing `main` gave a toast that covered the lower part of the graph. It comes back with every push while such bookmarks are in the pushed range. The Push window has already shown them unticked.
+
+**Scope.**
+1. From three refs skipped for the same reason, the toast says it in one line with their number, for example "Pushed main to origin · 30 bookmarks not pushed: not on origin yet".
+2. One or two refs skipped for the same reason keep jj's own text, as today.
+3. The bell's list keeps every line of jj's.
+4. The design system's `Toast.prompt.md` says when a toast sums warnings up.
+
+**Non-goals.** Other warnings of a push, for example a commit jj does not push because it has no description; what the Push window shows; the toasts of other verbs; the 12-line limit.
+
+**Witnesses.**
+- A widget test with three refs skipped for the same reason reads the toast's one line, and jj's three lines in the bell's list. Seen failing before the change.
+- A widget test with two skipped refs reads jj's own text in the toast.
+- A test over a real worker: a push that skips three new bookmarks gives the summed-up toast. Seen failing before the change.
+
+**Related:** 14.51, 14.54, 14.70.
+'''
+verify = "In a project with three or more bookmarks that are not on the remote yet, push main: the toast says in one line how many were not pushed, and the bell's list names each."
+covers = ["R19"]
+after = []
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-13): make a ticket from Claude's proposal (sum up from three with the same reason; the bell's list keeps all lines).", "Open question: the wording of the line for each reason (new on the remote, untracked there, conflicted, deleted) and for tags, and what it says when the skipped refs belong to several remotes. Settle when refining.", "What is there: `SyncModel._pushedEntry` in app/lib/src/features/sync/sync_model.dart joins the warnings with `toastWithWarnings`; `PushRef.refusal` carries the reason as a `PushRefusalKind`, so no text of jj's needs parsing; `ShellToastEntry.listText` gives the bell's list a text of its own."]
+refine = true
