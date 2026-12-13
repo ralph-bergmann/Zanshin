@@ -1007,7 +1007,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         notifyListeners();
         return true;
       case ProjectNotARepo(kind: RepoKind.pathNotFound):
-        _note(_strings.projectsPathMissing(path));
+        _note(_strings.projectsPathMissing(path), const <String?>[], _session.projectKey(path));
         return false;
       case ProjectNotARepo(kind: RepoKind.git):
         return _ask(_Offer(_OfferKind.convert, path, placement, noted: before));

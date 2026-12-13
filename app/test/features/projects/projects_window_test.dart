@@ -1034,6 +1034,18 @@ void main() {
       await rig.tester.pump();
     }
 
+    /// Removes the project at [path] from the list by the menu of its [row].
+    Future<void> remove(_Rig rig, int row, String path) async {
+      await rig.tester.tap(rig.id('projects-row-$row-more'));
+      await rig.tester.pump();
+      await rig.tester.pump(_m.durMenu);
+      await rig.tester.tap(rig.id('projects-menu-remove'));
+      await rig.tester.pump(_m.durBlink * 2);
+      await rig.tester.pump(_m.durExit);
+      await rig.answer('Remove');
+      await rig.settle(() => rig.registry.entry(path) == null);
+    }
+
     for (final (String way, Future<void> Function(_Rig rig) open) in <(String, Future<void> Function(_Rig rig))>[
       ('from Projects', (rig) => doubleClick(rig.tester, 'top')),
       (
@@ -1288,17 +1300,15 @@ void main() {
           expect(find.text('Could not open api-server'), findsOneWidget);
         },
       ),
+      ('gone with its project, which was removed from the list', (rig) => remove(rig, 5, rig.top)),
       (
-        'gone with its project, which was removed from the list',
+        'replaced by one about its missing folder, which went with the project',
         (rig) async {
-          await rig.tester.tap(rig.id('projects-row-5-more'));
-          await rig.tester.pump();
-          await rig.tester.pump(_m.durMenu);
-          await rig.tester.tap(rig.id('projects-menu-remove'));
-          await rig.tester.pump(_m.durBlink * 2);
-          await rig.tester.pump(_m.durExit);
-          await rig.answer('Remove');
-          await rig.settle(() => rig.registry.entry(rig.top) == null);
+          rig.repos.detections[rig.top] = const RepoDetectResult(kind: RepoKind.pathNotFound);
+          await save(rig, file);
+          expect(find.text('${rig.top} does not exist.'), findsOneWidget);
+          await remove(rig, 5, rig.top);
+          rig.repos.detections.clear();
         },
       ),
     ]) {
@@ -1326,18 +1336,81 @@ void main() {
     ]) {
       testWidgets('removing a project takes its message away, whether about $cause', (tester) async {
         final _Rig rig = await failed(tester, broken: failure);
-        await tester.tap(rig.id('projects-row-5-more'));
-        await tester.pump();
-        await tester.pump(_m.durMenu);
-        await tester.tap(rig.id('projects-menu-remove'));
-        await tester.pump(_m.durBlink * 2);
-        await tester.pump(_m.durExit);
-        await rig.answer('Remove');
-        await rig.settle(() => rig.registry.entry(rig.top) == null);
+        await remove(rig, 5, rig.top);
 
         expect(notice, findsNothing);
       });
     }
+
+    for (final (String way, String suffix, Future<void> Function(_Rig rig) open)
+        in <(String, String, Future<void> Function(_Rig rig))>[
+          ('opened from the list', '', (rig) => rig.doubleClick('top')),
+          ('added again with another spelling', '/', (rig) => rig.add('${rig.top}/')),
+        ]) {
+      testWidgets('removing a project whose folder is gone takes its message away, $way', (tester) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        rig.repos.detections[rig.top] = const RepoDetectResult(kind: RepoKind.pathNotFound);
+        await open(rig);
+        final Finder message = find.text('${rig.top}$suffix does not exist.');
+        await rig.settle(() => message.evaluate().isNotEmpty);
+
+        await remove(rig, 5, rig.top);
+
+        expect(notice, findsNothing);
+      });
+    }
+
+    testWidgets('removing another project leaves the message about a folder that is gone', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.detections[rig.top] = const RepoDetectResult(kind: RepoKind.pathNotFound);
+      await rig.doubleClick('top');
+      final Finder message = find.text('${rig.top} does not exist.');
+      await rig.settle(() => message.evaluate().isNotEmpty);
+
+      await remove(rig, 6, '${rig.home}/code/gone');
+
+      expect(message, findsOneWidget);
+    });
+
+    testWidgets('a clone that is only listed takes the message that its folder does not exist away', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final path = '${rig.home}/repo';
+      rig.repos.detections[path] = const RepoDetectResult(kind: RepoKind.pathNotFound);
+      await rig.add(path);
+      await rig.settle(() => find.text('$path does not exist.').evaluate().isNotEmpty);
+
+      await rig.startClone();
+      final other = '${rig.home}/other';
+      rig.repos.detections[other] = const RepoDetectResult(kind: RepoKind.neither);
+      await rig.add(other);
+      expect(find.text('$path does not exist.'), findsOneWidget, reason: 'the clone still runs');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => !rig.leave.working);
+
+      expect((rig.registry.entry(path) != null, rig.session.current), (true, null), reason: 'listed');
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('a project whose folder is gone at the save opens at a later save, once the folder is back', (
+      tester,
+    ) async {
+      final _Rig rig = await failed(tester);
+      await tester.tap(button);
+      rig.repos.detections[rig.top] = const RepoDetectResult(kind: RepoKind.pathNotFound);
+      await save(rig, file);
+      expect(find.text('${rig.top} does not exist.'), findsOneWidget);
+
+      rig.repos
+        ..detections.clear()
+        ..openFailures.clear();
+      await save(rig, file);
+
+      expect(rig.session.current?.path, rig.top);
+      expect(notice, findsNothing);
+    });
 
     for (final (String what, RepoKind kind, String confirm, String title) in <(String, RepoKind, String, String)>[
       ('conversion', RepoKind.git, 'Convert', 'Conversion failed'),
