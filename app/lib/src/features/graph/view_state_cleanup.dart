@@ -36,11 +36,11 @@ const _commitsPerId = 100;
 /// change nor a commit id stays, and a truncated result or a failed query changes nothing.
 ///
 /// - **View state**, once, when [graph]'s first layout lands: the ids of [viewed]'s keys and [stacks]' toggles.
-/// - **Drafts**, whenever a layout lands: the change ids of [inspector]'s drafts that the graph does not show; a draft
-///   known only by a commit id stays. For the changes that are left it also asks which of their commits are mutable and,
-///   where a draft's commit is gone and several are left, which one followed it; the inspector then places the drafts
-///   ([InspectorViewModel.placeDrafts]). An answer counts only while the graph still shows the layout it was asked for;
-///   the next one is checked again.
+/// - **Drafts**, whenever a layout lands: the change ids of [inspector]'s drafts that the graph does not show, and of the
+///   changes of its squash form likewise, which count as drafts here; a draft known only by a commit id stays. For the
+///   changes that are left it also asks which of their commits are mutable and, where a draft's commit is gone and
+///   several are left, which one followed it; the inspector then places the drafts ([InspectorViewModel.placeDrafts]).
+///   An answer counts only while the graph still shows the layout it was asked for; the next one is checked again.
 class ViewStateCleanup {
   /// The cleanup of [stacks], [viewed] and [inspector]'s drafts against [graph]'s repository.
   ViewStateCleanup({
@@ -73,7 +73,7 @@ class ViewStateCleanup {
   /// The Viewed marks.
   final InspectorViewedStore viewed;
 
-  /// The inspector, which keeps the drafts.
+  /// The inspector, which keeps the drafts and the squash form.
   final InspectorViewModel inspector;
 
   /// The queries.

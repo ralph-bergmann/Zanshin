@@ -578,6 +578,14 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     return settled.future;
   }
 
+  /// Whether jj has another operation than the one [layout] showed when this was asked: another program wrote it, or
+  /// the snapshot the read takes first. False when jj refuses to name its newest one, and after the project closed.
+  Future<bool> behind() async {
+    final String? shown = _layout?.operationId;
+    final String? head = await _readHead();
+    return head != null && head != shown;
+  }
+
   /// Requests again after an [error].
   void retry() => _requestLayout();
 
@@ -1052,22 +1060,28 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     }
   }
 
-  /// Drops [undoable] and [redoable] once the op-log head is no longer their operation.
-  Future<void> _checkHead() async {
-    final GraphActions? actions = _actions;
-    final GraphOutcome? undo = _undoable;
-    final GraphOutcome? redo = _redoable;
-    if (actions == null || _running != null || (undo == null && redo == null)) {
-      return;
-    }
-    final String head;
+  /// The op-log head; null when jj refuses to name it, after the project closed, and without [GraphActions].
+  Future<String?> _readHead() async {
     try {
-      head = await actions.headOpId();
+      return await _actions?.headOpId();
     } on ZanshinFfiException catch (error) {
       _log.warning('reading the op-log head failed: ${error.code}');
-      return;
+      return null;
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
+      return null;
+    }
+  }
+
+  /// Drops [undoable] and [redoable] once the op-log head is no longer their operation.
+  Future<void> _checkHead() async {
+    final GraphOutcome? undo = _undoable;
+    final GraphOutcome? redo = _redoable;
+    if (_running != null || (undo == null && redo == null)) {
+      return;
+    }
+    final String? head = await _readHead();
+    if (head == null) {
       return;
     }
     var dropped = false;

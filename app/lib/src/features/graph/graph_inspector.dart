@@ -159,13 +159,19 @@ typedef _KeptDraft = ({
   bool immutable,
 });
 
-/// The open squash form: the `key` it was opened for, the combined description its text is compared with, the one jj
-/// `proposed` last, the text in its fields, the squash its Save runs and the command it shows. `source` is the squashed
-/// change's card key and `destination` the change id of the parent it goes into, which an operation may move it away
-/// from; null for a drop, which goes into `key`.
+/// A change a squash form's squash takes from or goes into: its card's key, the id of its change and its commit, as in
+/// [_KeptDraft]. `oneOfSeveral` while the graph shows no card of it and jj said that its change has more commits than
+/// this one: only the commit id names it then.
+typedef _SquashEnd = ({String key, String changeId, InspectorDraftCommit? at, bool oneOfSeveral});
+
+/// The squash form: the change whose `card` it was opened for, the combined description its text is compared with, the
+/// one jj `proposed` last, the text in its fields, the squash its Save runs and the command it shows. A drop goes from
+/// its `source` into the card's change; else the source is null, and the card's change goes into its parent at the
+/// time, whose change id is the `destination`: an operation may move the change away from it. While the graph shows no
+/// card of the form's change, or another one is selected, an edited form is kept but not on screen.
 typedef _SquashForm = ({
-  String key,
-  String source,
+  _SquashEnd card,
+  _SquashEnd? source,
   String? destination,
   String combined,
   String proposed,
@@ -206,7 +212,7 @@ final class InspectorPicksCleared {
 /// - **Drafts** live per card key for the session; the form's open state too while the draft differs from the
 ///   description, so a draft survives a selection change and comes back open — an untouched form closes. [save]
 ///   joins the fields as the CLI's `-m` paragraphs and runs `jj describe` through the graph's runner — nothing when
-///   the text equals the current description. [unsavedDrafts] tells whether any describe or composer draft or the open
+///   the text equals the current description. [unsavedDrafts] tells whether any describe or composer draft or the
 ///   squash form holds an edit, [unsavedDraftCount] how many do; a draft does not count while its change is immutable,
 ///   as no field shows it then. A card's key changes when its change gets or stops being divergent and when a divergent
 ///   commit is rewritten: each new layout moves a draft to the card that shows its commit, and [placeDrafts] finds the
@@ -232,11 +238,13 @@ final class InspectorPicksCleared {
 ///   with [composerAlternative]), and the preview shows where the change's bookmarks land
 ///   ([bookmarksLandOn], `split.legacy-bookmark-behavior` read at start and on [configChanged]). [squash] asks
 ///   `squashPlan` first and opens the
-///   squash form with the combined description when jj would open its editor. The form's text lives here while the
-///   form is open ([updateSquash]) and goes with it. An edited form stays open over new operations while its change can
-///   be squashed, and keeps its source and its destination; while the working copy is stale it is kept but not shown.
-///   Each new operation asks `squashPlan` again: when jj combines to another text, [combinedMeanwhile] shows the hint
-///   and [loadNewCombined] takes that text.
+///   squash form with the combined description when jj would open its editor. The form's text lives here while there is
+///   a form ([updateSquash]) and goes with it: when the user leaves the form, when another squash form opens, or when
+///   the change or a drop's source is gone or immutable. Else an edited form outlives new operations and keeps its
+///   source and its destination. It follows its commit to another card as a draft does; while the graph shows no card
+///   of it, or the working copy is stale, it is kept but not shown. On screen, each new operation asks `squashPlan`
+///   again: when jj combines to another text, [combinedMeanwhile] shows the hint and [loadNewCombined] takes that text.
+///   [saveSquash] first makes sure that the graph shows jj's newest operation.
 /// - **File list** (Story 10.39): flat or tree is `general.diffFileList` in [settings] ([fileList]); the tree's
 ///   collapsed folders live here for the session ([collapsed]); a folder picks and marks Viewed all of its files
 ///   ([togglePicks], [setViewedAll]). [files] does what touches the disk.
@@ -298,16 +306,45 @@ class InspectorViewModel extends ChangeNotifier {
 
   static bool _edited(_KeptDraft kept) => !_says(kept.draft, kept.base);
 
-  /// The node of [layout] that shows the draft [kept] under [key]: the key's, else its commit's; null without one. A
-  /// hidden commit's card does not count: the change has moved on.
-  static int? _cardOf(GraphLayout layout, String key, _KeptDraft kept) {
+  /// The node of [layout] that shows what is kept under [key] for the commit [at]: the key's, else the commit's; null
+  /// without one. A hidden commit's card does not count: the change has moved on.
+  static int? _cardOf(GraphLayout layout, String key, InspectorDraftCommit? at) {
     final int? node = layout.indexOfKey(key);
     if (node != null && !layout.isHidden(node)) {
       return node;
     }
-    final String? commitId = kept.at?.commitId;
-    final int? moved = commitId == null ? null : layout.indexOfCommitId(commitId);
+    final int? moved = at == null ? null : layout.indexOfCommitId(at.commitId);
     return moved == null || layout.isHidden(moved) ? null : moved;
+  }
+
+  /// Whether [layout] shows no card of what is kept under [key] for the commit [at]. Without a known commit any card of
+  /// the key shows it, a hidden commit's too.
+  static bool _outOfView(GraphLayout? layout, String key, InspectorDraftCommit? at) =>
+      layout == null || (at == null ? layout.indexOfKey(key) : _cardOf(layout, key, at)) == null;
+
+  /// The change [layout] shows on the card [key], for a squash form; a hidden commit is not recorded, as for a draft.
+  static _SquashEnd _endOf(GraphLayout? layout, String key) {
+    final int? node = layout?.indexOfKey(key);
+    final _SquashEnd end = (
+      key: key,
+      changeId: node == null ? key : layout!.changeIdOf(node),
+      at: null,
+      oneOfSeveral: false,
+    );
+    return layout == null ? end : _endIn(layout, end);
+  }
+
+  /// [end] with the key and the commit of the card [layout] shows it on; as it is without one.
+  static _SquashEnd _endIn(GraphLayout layout, _SquashEnd end) {
+    final int? node = _cardOf(layout, end.key, end.at);
+    return node == null
+        ? end
+        : (
+            key: layout.keyOf(node),
+            changeId: layout.changeIdOf(node),
+            at: (commitId: layout.commitIdOf(node), operationId: layout.operationId),
+            oneOfSeveral: false,
+          );
   }
 
   static _KeptDraft _placed(_KeptDraft kept, InspectorDraftCommit? at, {required bool immutable}) =>
@@ -317,14 +354,16 @@ class InspectorViewModel extends ChangeNotifier {
 
   static _SquashForm _squashWith(
     _SquashForm form, {
+    _SquashEnd? card,
+    _SquashEnd? source,
     String? combined,
     String? proposed,
     InspectorDraft? text,
     GraphSquash? squash,
     String? command,
   }) => (
-    key: form.key,
-    source: form.source,
+    card: card ?? form.card,
+    source: source ?? form.source,
     destination: form.destination,
     combined: combined ?? form.combined,
     proposed: proposed ?? form.proposed,
@@ -333,10 +372,13 @@ class InspectorViewModel extends ChangeNotifier {
     command: command ?? form.command,
   );
 
-  /// Whether [layout] shows [key] as a change jj may rewrite: neither the root nor immutable.
-  static bool _rewritable(GraphLayout? layout, String key) {
-    final int? node = layout?.indexOfKey(key);
-    return node != null && node != layout!.rootIndex && !layout.isImmutable(node);
+  /// The changes of [form]'s squash that decide whether it can run: its card's and, for a drop, its source.
+  static List<_SquashEnd> _endsOf(_SquashForm? form) => <_SquashEnd>[?form?.card, ?form?.source];
+
+  /// Whether [layout] shows [end] as a change jj may not rewrite: the root or an immutable one.
+  static bool _fixed(GraphLayout layout, _SquashEnd end) {
+    final int? node = _cardOf(layout, end.key, end.at);
+    return node != null && (node == layout.rootIndex || layout.isImmutable(node));
   }
 
   /// [draft] joins to [description], or still holds its prefill (a description jj would not have written from `-m`
@@ -449,6 +491,10 @@ class InspectorViewModel extends ChangeNotifier {
   // Null while closed; only [_setSquashForm] assigns it.
   _SquashForm? _squashForm;
 
+  // Whether [saveSquash] runs: the form then outlives another selection, and an untouched one the operation its check
+  // finds.
+  var _savingSquash = false;
+
   // The diff drag of this change while it runs (Story 10.27): its rows and hunks show lifted.
   GraphDiffDrag? _lifted;
 
@@ -505,8 +551,8 @@ class InspectorViewModel extends ChangeNotifier {
   ValueListenable<InspectorPicksCleared?> get picksCleared => _picksCleared;
 
   /// Whether a kept describe or composer draft, of any mutable change, differs from the description it was first kept
-  /// over, or the open squash form's text from the combined description: edits that a project close, a switch or a quit
-  /// would drop.
+  /// over, or the squash form's text, on screen or not, from the combined description: edits that a project close, a
+  /// switch or a quit would drop.
   ValueListenable<bool> get unsavedDrafts => _unsaved;
 
   /// How many texts [unsavedDrafts] is about: a change's describe and composer drafts are two, the squash form is one
@@ -515,14 +561,16 @@ class InspectorViewModel extends ChangeNotifier {
       _keptDrafts.where((kept) => _edited(kept.value) && !kept.value.immutable).length +
       (_squashEdited(_squashForm) ? 1 : 0);
 
-  /// The kept drafts the graph shows no card of: their change is gone, or only out of view, or another commit took the
-  /// place of theirs. One whose commit was never known is shown by any card of its key, a hidden commit's too.
+  /// The kept drafts the graph shows no card of, and the changes of the squash form's squash likewise: the change is
+  /// gone, or only out of view, or another commit took the place of theirs. One whose commit was never known is shown by
+  /// any card of its key, a hidden commit's too.
   Set<InspectorLostDraft> get draftsOutOfView {
     final GraphLayout? layout = graph.layout;
     return <InspectorLostDraft>{
       for (final MapEntry<String, _KeptDraft>(:String key, :_KeptDraft value) in _keptDrafts)
-        if (layout == null || (value.at == null ? layout.indexOfKey(key) : _cardOf(layout, key, value)) == null)
-          (changeId: value.changeId, at: value.at),
+        if (_outOfView(layout, key, value.at)) (changeId: value.changeId, at: value.at),
+      for (final (:String key, :String changeId, :InspectorDraftCommit? at, oneOfSeveral: _) in _endsOf(_squashForm))
+        if (_outOfView(layout, key, at)) (changeId: changeId, at: at),
     };
   }
 
@@ -959,14 +1007,18 @@ class InspectorViewModel extends ChangeNotifier {
   }
 
   /// Drops the describe and composer drafts of [changeIds], whose changes left the repository, with their forms' open
-  /// state, hints and held text.
+  /// state, hints and held text, and closes the squash form when its squash takes from or goes into one of them.
   void dropDrafts(Set<String> changeIds) {
     final keys = <String>{
       for (final MapEntry<String, _KeptDraft>(:String key, :_KeptDraft value) in _keptDrafts)
         if (changeIds.contains(value.changeId)) key,
     };
-    if (keys.isEmpty) {
+    final bool squashGone = _endsOf(_squashForm).any((end) => changeIds.contains(end.changeId));
+    if (keys.isEmpty && !squashGone) {
       return;
+    }
+    if (squashGone) {
+      _setSquashForm(null);
     }
     for (final key in keys) {
       _drafts.remove(key);
@@ -983,7 +1035,9 @@ class InspectorViewModel extends ChangeNotifier {
   /// Places the drafts of [draftsOutOfView] by what jj [found] about their changes at the shown layout's operation. A
   /// draft belongs to its own commit while that is visible, else to the only one its change has left, else to the one
   /// its commit was rewritten into, else to the first mutable one the graph shows without a text of the same kind. With
-  /// none of these it stays as it is.
+  /// none of these it stays as it is. The changes of the squash form's squash are placed likewise, but to no other
+  /// commit of their change when their own was abandoned and several are left: the squash is gone then, and the form
+  /// closes, as it does when jj may not rewrite the commit.
   void placeDrafts(InspectorLostChanges found) {
     final GraphLayout? layout = graph.layout;
     if (layout == null) {
@@ -994,8 +1048,13 @@ class InspectorViewModel extends ChangeNotifier {
         _placeLost(drafts, key, layout, found);
       }
     }
+    final _SquashForm? form = _squashForm;
+    if (form != null) {
+      _setSquashForm(_placeSquash(form, layout, found));
+    }
     _draftsChanged();
     _notify();
+    _askCombined(form, _serial);
   }
 
   /// The card menu's "Describe…" (10.15 calls it): selects [key] and opens its form.
@@ -1364,18 +1423,18 @@ class InspectorViewModel extends ChangeNotifier {
   }
 
   /// The text in the squash form's fields while it is open for [key].
-  InspectorDraft? squashFormOf(String key) => _squashForm?.key == key ? _squashForm!.text : null;
+  InspectorDraft? squashFormOf(String key) => _squashForm?.card.key == key ? _squashForm!.text : null;
 
   /// Whether the squash form open for [key] is on screen. While the working copy is stale it is not, and Esc goes on to
   /// what the user sees: the picks, then the selection, whose end closes the form too.
-  bool squashShows(String key) => graph.stale == null && _squashForm?.key == key;
+  bool squashShows(String key) => graph.stale == null && _squashForm?.card.key == key;
 
   /// The command the squash form shows while it is open for [key].
-  String? squashCommandOf(String key) => _squashForm?.key == key ? _squashForm!.command : null;
+  String? squashCommandOf(String key) => _squashForm?.card.key == key ? _squashForm!.command : null;
 
   /// Takes [text], typed into the squash form open for [key]; nothing once that form closed.
   void updateSquash(String key, InspectorDraft text) {
-    if (_squashForm case final form? when form.key == key) {
+    if (_squashForm case final form? when form.card.key == key) {
       _setSquashForm(_squashWith(form, text: text));
     }
   }
@@ -1384,12 +1443,12 @@ class InspectorViewModel extends ChangeNotifier {
   /// description than the one the form started from, and the text does not say it already.
   bool combinedMeanwhile(String key) {
     final _SquashForm? form = _squashForm;
-    return form != null && form.key == key && form.proposed != form.combined && !_says(form.text, form.proposed);
+    return form != null && form.card.key == key && form.proposed != form.combined && !_says(form.text, form.proposed);
   }
 
   /// "Load new" in the squash form open for [key]: the fields show the combined description jj proposes now.
   void loadNewCombined(String key) {
-    if (_squashForm case final form? when form.key == key) {
+    if (_squashForm case final form? when form.card.key == key) {
       _setSquashForm(_squashWith(form, combined: form.proposed, text: draftFrom(form.proposed)));
       _notify();
     }
@@ -1403,19 +1462,37 @@ class InspectorViewModel extends ChangeNotifier {
     }
   }
 
-  /// Saves the squash form: its squash (`jj squash -r`, or a drop's) with [draft] as the edited description; the form
-  /// closes once jj wrote that. When nothing was left to squash, jj did not take the description, so the form stays.
-  Future<GraphActionResult> saveSquash(String key, InspectorDraft draft) async {
-    final GraphSquash squash = _squashForm?.key == key
-        ? _squashForm!.squash
-        : GraphSquash(revision: _runKey(graph, key));
-    final GraphActionResult result = await graph.run(
-      squash.withEditedDescription(joinMessageParagraphs(paragraphsOf(draft))),
-    );
-    if (result is GraphActionDone && result.outcome.undoable && _squashForm?.key == key) {
-      closeSquash();
+  /// Saves the squash form open for [key]: its squash (`jj squash -r`, or a drop's) with the text in its fields as the
+  /// edited description; the form closes once jj wrote that. When nothing was left to squash, jj did not take the
+  /// description, so the form stays.
+  ///
+  /// When jj has a newer operation than the graph shows, the graph reloads first, so that the squash still goes where
+  /// the form was opened for. Null, and nothing runs, when that reload failed or took the form's change or a
+  /// drop's source out of the graph, when jj now combines to a text the form has not offered yet, when the form closed
+  /// meanwhile, and while another Save runs. Selecting another change meanwhile does not stop it: the user pressed Save.
+  Future<GraphActionResult?> saveSquash(String key) async {
+    if (_savingSquash) {
+      return null;
     }
-    return result;
+    _savingSquash = true;
+    try {
+      final bool current = await _squashIsCurrent(key);
+      final _SquashForm? form = _squashForm;
+      if (!current || _disposed || form == null || form.card.key != key) {
+        return null;
+      }
+      final _SquashEnd card = form.card;
+      final GraphActionResult result = await graph.run(
+        form.squash.withEditedDescription(joinMessageParagraphs(paragraphsOf(form.text))),
+      );
+      // By the change: an operation may have moved the form to another card while the squash ran.
+      if (result is GraphActionDone && result.outcome.undoable && _squashForm?.card.changeId == card.changeId) {
+        closeSquash();
+      }
+      return result;
+    } finally {
+      _savingSquash = false;
+    }
   }
 
   /// The menu of the ref chip [key] (its kind and name).
@@ -1780,7 +1857,7 @@ class InspectorViewModel extends ChangeNotifier {
   /// edited draft of its own: no text is lost. Answers whether it moved.
   bool _followCard(Map<String, _KeptDraft> drafts, String key, GraphLayout layout) {
     final _KeptDraft kept = drafts[key]!;
-    final int? node = _cardOf(layout, key, kept);
+    final int? node = _cardOf(layout, key, kept.at);
     if (node == null) {
       return false;
     }
@@ -1818,7 +1895,7 @@ class InspectorViewModel extends ChangeNotifier {
     final _KeptDraft kept = drafts[key]!;
     final InspectorDraftCommit? at = kept.at;
     final List<String>? left = found.left[kept.changeId];
-    if (at == null || left == null || _cardOf(layout, key, kept) != null) {
+    if (at == null || left == null || _cardOf(layout, key, at) != null) {
       return;
     }
     final (:Set<String> mutable, :Map<String, String?> successors, left: _) = found;
@@ -2160,19 +2237,19 @@ class InspectorViewModel extends ChangeNotifier {
       return;
     }
     final String? combined = plan.combined;
-    final bool typed = _squashForm?.key == key && _squashEdited(_squashForm);
+    final bool typed = _squashForm?.card.key == key && _squashEdited(_squashForm);
     if (plan.refused || (combined == null && !typed)) {
       await graph.run(squash);
       return;
     }
     // The plan snapshots the working copy, which may write an operation: the form opens on its layout.
     await graph.reloaded();
-    final ({String source, String? destination})? ends = await _squashEnds(key, squash, asked);
+    final ({_SquashEnd card, _SquashEnd? source, String? destination})? ends = await _squashEnds(key, squash, asked);
     if (ends == null || _disposed) {
       return;
     }
     final _SquashForm? open = _squashForm;
-    if (open != null && _squashEdited(open) && _sameSquash(open, key, ends, squash.paths)) {
+    if (open != null && _squashEdited(open) && _sameSquash(open, ends, squash.paths)) {
       // A layout that landed meanwhile asked jj itself, after this plan.
       _setSquashForm(_squashWith(open, proposed: serial == _serial ? combined ?? open.combined : null));
       _notify();
@@ -2180,7 +2257,7 @@ class InspectorViewModel extends ChangeNotifier {
       await graph.run(squash);
     } else {
       _openSquash((
-        key: key,
+        card: ends.card,
         source: ends.source,
         destination: ends.destination,
         combined: combined,
@@ -2192,18 +2269,19 @@ class InspectorViewModel extends ChangeNotifier {
     }
   }
 
-  /// Opens [form], whose squash and command name their changes as the layout of the operation [named] does; nothing when
-  /// its change is gone.
+  /// Opens [form], whose squash and command name their changes as the layout of the operation [named] does, in place of
+  /// the one there is; nothing when its change is gone.
   void _openSquash(_SquashForm form, String? named) {
     final GraphLayout? layout = graph.layout;
-    if (layout?.indexOfKey(form.key) == null) {
+    final String key = form.card.key;
+    if (layout?.indexOfKey(key) == null) {
       return;
     }
     // The selection may have moved while the plan read: the form belongs to the squash's change.
-    graph.select(form.key);
+    graph.select(key);
     final _SquashForm? open = _squashForm;
     // Another squash's text would describe the wrong one, unless jj combines both to the same.
-    final bool kept = open != null && open.key == form.key && open.combined == form.combined;
+    final bool kept = open != null && open.card.key == key && open.combined == form.combined;
     final _SquashForm filled = kept ? _squashWith(form, text: open.text) : form;
     // An operation that landed while jj planned may have changed how the squash must name its changes.
     _setSquashForm(layout!.operationId == named ? filled : _squashOn(layout, filled));
@@ -2225,9 +2303,9 @@ class InspectorViewModel extends ChangeNotifier {
     }
   }
 
-  /// The source and the destination of [squash], asked for [key] in the layout [asked], as [_SquashForm] keeps them;
-  /// null when the change is gone or jj refuses to show it, which is reported.
-  Future<({String source, String? destination})?> _squashEnds(
+  /// The changes of [squash], asked for [key] in the layout [asked], as [_SquashForm] keeps them; null when the change
+  /// is gone or jj refuses to show it, which is reported.
+  Future<({_SquashEnd card, _SquashEnd? source, String? destination})?> _squashEnds(
     String key,
     GraphSquash squash,
     GraphLayout? asked,
@@ -2237,10 +2315,12 @@ class InspectorViewModel extends ChangeNotifier {
     if (_disposed || node == null) {
       return null;
     }
+    final _SquashEnd card = _endOf(layout, key);
     if (squash.into != null) {
       final String from = squash.from.single;
       if (from != graphWorkingCopySymbol) {
-        return (source: from, destination: null);
+        // The plan's snapshot may have given its card another key, or taken it out of view.
+        return (card: card, source: _endIn(layout!, _endOf(asked, from)), destination: null);
       }
       String? at(GraphLayout? of) => switch (of?.workingCopyIndex) {
         final int node => of!.keyOf(node),
@@ -2249,11 +2329,12 @@ class InspectorViewModel extends ChangeNotifier {
       // @ may have moved to another change since. Its card from before is gone when the plan's snapshot rewrote it.
       final String? before = at(asked);
       final bool there = before != null && layout!.indexOfKey(before) != null;
-      return (source: (there ? before : at(layout)) ?? from, destination: null);
+      return (card: card, source: _endOf(layout, (there ? before : at(layout)) ?? from), destination: null);
     }
     try {
       // The graph may hide the parent, so its card cannot name it.
-      return (source: key, destination: (await details.show(layout!.commitIdOf(node))).change.parents.first);
+      final ShowEntry shown = await details.show(layout!.commitIdOf(node));
+      return (card: card, source: null, destination: shown.change.parents.first);
     } on ZanshinFfiException catch (error) {
       _log.warning('squash: reading the parent refused: ${error.code}');
       graph.reportRefusal(squash, error);
@@ -2264,58 +2345,170 @@ class InspectorViewModel extends ChangeNotifier {
     }
   }
 
-  /// Whether [form] is the squash asked for [key] between [ends] with [paths].
+  /// Whether [form] is the squash between [ends] with [paths].
   bool _sameSquash(
     _SquashForm form,
-    String key,
-    ({String source, String? destination}) ends,
+    ({_SquashEnd card, _SquashEnd? source, String? destination}) ends,
     List<String> paths,
   ) =>
-      form.key == key &&
-      form.source == ends.source &&
+      form.card.key == ends.card.key &&
+      form.source?.key == ends.source?.key &&
       form.destination == ends.destination &&
       listEquals(form.squash.paths, paths);
 
-  /// What is left of the squash form [form] with [key] selected in [layout]; null closes it. A stale working copy only
-  /// hides it, so its text is there again after the update. A new operation ([landed]) closes an unedited form, and an
-  /// edited one whose squash it made impossible; else the form squashes the same changes as before.
-  _SquashForm? _heldSquash(_SquashForm form, String? key, GraphLayout? layout, {required bool landed}) {
-    if (key != form.key || !_rewritable(layout, form.key)) {
+  /// What is left of the squash form [form] with [key] selected in [layout]; null closes it. It closes when the user
+  /// left it: its card was selected, is still there, and another one is selected now; while its Save runs it waits for
+  /// that instead. When the graph lost the card, or another one was selected before, an edited form is kept. A new
+  /// operation closes an unedited form, unless its Save asked for the reload. In a new layout
+  /// the form squashes the same changes as before, unless one of them shows as one jj may not rewrite; for a change
+  /// without a card jj decides ([dropDrafts], [placeDrafts]). A stale working copy brings no layout, so it only hides
+  /// the form.
+  _SquashForm? _heldSquash(_SquashForm form, String? key, GraphLayout? layout) {
+    final bool edited = _squashEdited(form);
+    final _SquashEnd card = form.card;
+    // Before the form moves with its change: the selection before was the key of the old layout's card.
+    final there = layout?.indexOfKey(card.key) != null;
+    if (_key == card.key && key != _key && (there ? !_savingSquash : !edited)) {
       return null;
     }
-    if (!landed) {
+    if (layout == null || identical(layout, _placedIn)) {
       return form;
     }
-    final bool possible = <String>[form.key, form.source].every(
-      (id) => _rewritable(layout, id) && !layout!.isHidden(layout.indexOfKey(id)!),
+    if (!edited && !_savingSquash && layout.operationId != _op) {
+      return null;
+    }
+    // Without a card an older answer of jj no longer counts: the operation may have rewritten that commit.
+    _SquashEnd moved(_SquashEnd end) =>
+        _endIn(layout, (key: end.key, changeId: end.changeId, at: end.at, oneOfSeveral: false));
+    final _SquashForm held = _squashWith(
+      form,
+      card: moved(card),
+      source: switch (form.source) {
+        final _SquashEnd source => moved(source),
+        null => null,
+      },
     );
-    return possible && _squashEdited(form) ? _squashOn(layout!, form) : null;
+    return _endsOf(held).any((end) => _fixed(layout, end)) ? null : _squashOn(layout, held);
+  }
+
+  /// [placeDrafts] for the squash form [form]; null closes it.
+  _SquashForm? _placeSquash(_SquashForm form, GraphLayout layout, InspectorLostChanges found) {
+    final _SquashEnd? card = _placeEnd(form.card, layout, found);
+    final _SquashEnd? source = switch (form.source) {
+      final _SquashEnd source => _placeEnd(source, layout, found),
+      null => null,
+    };
+    final bool gone = card == null || (form.source != null && source == null);
+    return gone ? null : _squashOn(layout, _squashWith(form, card: card, source: source));
+  }
+
+  /// [end] at the commit jj [found] for it, unless [layout] shows it; null when it has none or jj may not rewrite it.
+  _SquashEnd? _placeEnd(_SquashEnd end, GraphLayout layout, InspectorLostChanges found) {
+    final InspectorDraftCommit? at = end.at;
+    final List<String>? left = found.left[end.changeId];
+    if (at == null || left == null || _cardOf(layout, end.key, at) != null) {
+      return end;
+    }
+    final String own = at.commitId;
+    final String? only = left.contains(own) ? own : (left.length == 1 ? left.single : null);
+    if (only == null && !found.successors.containsKey(own)) {
+      return end;
+    }
+    final String? commitId = only ?? found.successors[own];
+    return commitId == null || !found.mutable.contains(commitId)
+        ? null
+        : _endIn(layout, (
+            key: end.key,
+            changeId: end.changeId,
+            at: (commitId: commitId, operationId: layout.operationId),
+            oneOfSeveral: left.length > 1,
+          ));
   }
 
   /// [form] with its squash and command as [layout] names their changes. `-r` squashes into the parent the change has
   /// now, so it stays only while that is the form's destination.
   _SquashForm _squashOn(GraphLayout layout, _SquashForm form) {
+    final _SquashEnd card = form.card;
     final String? destination = form.destination;
-    final int? parent = switch (graph.onlyDirectParent(form.key)) {
-      final String card => layout.indexOfKey(card),
+    final GraphSquash before = form.squash;
+    final int? node = _cardOf(layout, card.key, card.at);
+    final int? parent = switch (node == null ? null : graph.onlyDirectParent(layout.keyOf(node))) {
+      final String key => layout.indexOfKey(key),
       null => null,
     };
     final bool intoParent = destination != null && parent != null && layout.changeIdOf(parent) == destination;
+    final _SquashEnd into = destination == null ? card : _endOf(layout, destination);
     GraphSquash named({required bool short}) {
-      String id(String key) {
-        final String run = graphRunKey(layout, key);
-        final int? node = layout.indexOfKey(key);
-        return !short || run != key ? run : (node == null ? ZsChangeId(key).short() : graphShortId(layout, node));
-      }
-
-      final String source = id(form.source);
-      final GraphSquash(:List<String> paths, :GraphDiffWhat? what) = form.squash;
+      String id(_SquashEnd end) => _nameIn(layout, end, short: short);
       return intoParent
-          ? GraphSquash(revision: source)
-          : GraphSquash(from: <String>[source], into: id(destination ?? form.key), paths: paths, what: what);
+          ? GraphSquash(revision: id(card))
+          : GraphSquash(
+              from: <String>[id(form.source ?? card)],
+              into: id(into),
+              paths: before.paths,
+              what: before.what,
+            );
     }
 
-    return _squashWith(form, squash: named(short: false), command: named(short: true).command);
+    final GraphSquash squash = named(short: false);
+    return _squashWith(
+      form,
+      // The same squash stays the same object: an answer to its plan may be on the way.
+      squash: squash.command == before.command ? before : squash,
+      command: named(short: true).command,
+    );
+  }
+
+  /// How a verb names [end] in [layout], or with [short] a shown command. Without a card it goes by its change id: a
+  /// commit jj did not confirm may be hidden by now, and rewriting it would bring it back.
+  String _nameIn(GraphLayout layout, _SquashEnd end, {required bool short}) {
+    final (:String key, :String changeId, :InspectorDraftCommit? at, :bool oneOfSeveral) = end;
+    if (at == null ? layout.indexOfKey(key) : _cardOf(layout, key, at) case final int node) {
+      final String card = layout.keyOf(node);
+      final String run = graphRunKey(layout, card);
+      return short && run == card ? graphShortId(layout, node) : run;
+    }
+    final String id = at == null ? key : (oneOfSeveral ? at.commitId : changeId);
+    return short ? ZsChangeId(id).short() : id;
+  }
+
+  /// Whether the squash form open for [key] names what jj has now, so that its Save may run ([saveSquash]): the graph
+  /// shows jj's newest operation, after a reload if need be, and jj combines to a text the form has offered before.
+  Future<bool> _squashIsCurrent(String key) async {
+    int outOfView(GraphLayout? layout) =>
+        _endsOf(_squashForm).where((end) => _outOfView(layout, end.key, end.at)).length;
+
+    final GraphLayout? before = graph.layout;
+    final String? offered = _squashForm?.proposed;
+    final int missing = outOfView(before);
+    if (await graph.behind()) {
+      await graph.reloaded();
+      final GraphLayout? now = graph.layout;
+      if (_disposed || now?.operationId == before?.operationId || outOfView(now) > missing) {
+        return false;
+      }
+    }
+    final GraphSquash? squash = _squashForm?.squash;
+    if (_disposed || squash == null) {
+      return false;
+    }
+    // Also without a newer operation: the answer the last layout asked for may still be on its way.
+    final ({String? combined, bool refused})? plan = await _askPlan(squash);
+    final _SquashForm? form = _squashForm;
+    if (plan == null || form == null || !identical(form.squash, squash)) {
+      return false;
+    }
+    if (plan.refused) {
+      // jj gives its reason on the run.
+      return true;
+    }
+    final String proposed = plan.combined ?? form.combined;
+    _setSquashForm(_squashWith(form, proposed: proposed));
+    if (proposed == offered || !combinedMeanwhile(key)) {
+      return true;
+    }
+    _notify();
+    return false;
   }
 
   /// Asks jj again for the combined description of the open form's [squash] after the read [serial] began: the form
@@ -2332,12 +2525,28 @@ class InspectorViewModel extends ChangeNotifier {
     }
   }
 
+  /// Asks jj again for the combined description of the squash form on screen ([_proposeAgain]) when its card or its
+  /// squash is another than that of [before], or the shown change was read again since the read [serial].
+  void _askCombined(_SquashForm? before, int serial) {
+    final _SquashForm? form = _squashForm;
+    if (form == null || form.card.key != _key || _stale) {
+      return;
+    }
+    final GraphSquash squash = form.squash;
+    if (serial != _serial || _key != before?.card.key || !identical(squash, before?.squash)) {
+      unawaited(_proposeAgain(_serial, squash));
+    }
+  }
+
   void _graphChanged() {
+    final _SquashForm? form = _squashForm;
+    final int serial = _serial;
     _selectionChanged();
     // After the selection: leaving a card decides by the draft under its key whether its form stays open.
     if (!identical(graph.layout, _placedIn)) {
       _followCards();
     }
+    _askCombined(form, serial);
   }
 
   void _selectionChanged() {
@@ -2351,7 +2560,7 @@ class InspectorViewModel extends ChangeNotifier {
     final bool refusedReads = _graphFailed && !failed && (_error != null || _focusError != null);
     _graphFailed = failed;
     if (_squashForm case final form?) {
-      _setSquashForm(_heldSquash(form, key, layout, landed: op != _op));
+      _setSquashForm(_heldSquash(form, key, layout));
     }
     if (key == _key && op == _op && stale == _stale && !refusedReads) {
       return;
@@ -2387,9 +2596,6 @@ class InspectorViewModel extends ChangeNotifier {
       return;
     }
     unawaited(_fetch(serial, layout!, node));
-    if (_squashForm case final form?) {
-      unawaited(_proposeAgain(serial, form.squash));
-    }
   }
 
   void _dragChanged() {
@@ -3977,7 +4183,7 @@ class _DescribeController extends ChangeNotifier {
     }
     if (squash) {
       unawaited(
-        model.saveSquash(key, draft).then((_) {
+        model.saveSquash(key).then((_) {
           if (model.squashFormOf(key) == null) {
             onClosed();
           }

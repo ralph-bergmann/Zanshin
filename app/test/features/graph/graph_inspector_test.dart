@@ -422,12 +422,7 @@ class _Details implements GraphDetails {
   Future<SquashPlan> squashPlan(GraphSquash squash) async {
     plans.add(squash.revision ?? squash.into!);
     plannedSquashes.add(squash);
-    // jj snapshots the working copy before it plans: a dirty one writes an operation.
-    if (dirty) {
-      dirty = false;
-      ops++;
-      onOperation?.call();
-    }
+    snapshot();
     if (holdPlan case final hold?) {
       await hold.future;
     }
@@ -435,6 +430,16 @@ class _Details implements GraphDetails {
       throw error;
     }
     return SquashPlan(combinedDescription: combined);
+  }
+
+  /// jj snapshots the working copy before it plans and before it reads its operation log: a dirty one writes an
+  /// operation.
+  void snapshot() {
+    if (dirty) {
+      dirty = false;
+      ops++;
+      onOperation?.call();
+    }
   }
 
   /// What [diff] answers for [changeId].
@@ -7184,6 +7189,13 @@ void main() {
             ('Esc', esc),
             ('another change is selected', (_) async => graph.select(_at)),
             (
+              "the app's own New moved the selection",
+              (_) async {
+                actions.born = const <String>[_at];
+                unawaited(graph.run(const GraphNew(parents: <String>[_mutable])));
+              },
+            ),
+            (
               'an operation made the change immutable',
               (tester) {
                 source.respond = (_) => _layout('op${details.ops}', mutableFlags: _imm);
@@ -7490,14 +7502,497 @@ void main() {
         });
       }
 
-      testWidgets('it goes when the change left the repository', (tester) async {
+      /// An operation lands whose layout shows no card of [key].
+      Future<void> lose(WidgetTester tester, String key) async {
+        source.respond = (_) => _layout('op${details.ops}', replaced: <String, String>{key: 'kkkkkkkkkkkk'});
+        await landed(tester);
+      }
+
+      /// The graph shows every card again, without a new operation, and [key] is selected.
+      Future<void> showAgain(WidgetTester tester, String key) async {
+        source.respond = (_) => _layout('op${details.ops}');
+        graph.configChanged();
+        await tester.pump();
+        await tester.pump();
+        graph.select(key);
+        await tester.pump();
+        await tester.pump();
+      }
+
+      testWidgets('it stays while the graph shows no card of the change, until jj says that the change is gone', (
+        tester,
+      ) async {
         await openSquash(tester);
         await type(tester, summary, 'mine');
-        source.respond = (_) => _layout('op${details.ops}', replaced: const <String, String>{_mutable: 'kkkkkkkkkkkk'});
-        await reload(tester);
+        await lose(tester, _mutable);
         expect(graph.selected, isNull);
+        expect(unsaved(), (1, true));
+        expect(inspector.draftsOutOfView, <InspectorLostDraft>{
+          (changeId: _mutable, at: (commitId: 'c$_mutable', operationId: 'op0')),
+        });
+
+        inspector.dropDrafts(const <String>{_at});
+        expect(unsaved(), (1, true), reason: 'another change is gone');
+        inspector.dropDrafts(const <String>{_mutable});
         expect(inspector.squashFormOf(_mutable), isNull);
         expect(unsaved(), (0, false));
+        await unmount(tester);
+      });
+
+      testWidgets('an untouched form goes when the graph shows no card of its change', (tester) async {
+        await openSquash(tester);
+        await lose(tester, _mutable);
+        expect(inspector.draftsOutOfView, isEmpty);
+        await showAgain(tester, _mutable);
+        expect(summary, findsNothing);
+        await unmount(tester);
+      });
+
+      testWidgets('out of view it outlives other selections; selected again the form shows it, and the hint when jj '
+          'would combine to another text by now', (tester) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        await lose(tester, _mutable);
+        for (final key in const <String?>[_at, _left, null]) {
+          graph.select(key);
+          await tester.pump();
+          await tester.pump();
+          expect(summary, findsNothing);
+          expect(unsaved(), (1, true));
+        }
+
+        details.combined = 'C\n\nD\n';
+        await showAgain(tester, _mutable);
+        expect((shown(tester, summary), shown(tester, fieldOfDetails)), ('mine', 'B'));
+        expect(changed, findsOneWidget);
+        expect(find.text('jj squash -r mmmmmmmm'), findsOneWidget);
+
+        graph.select(_at);
+        await tester.pump();
+        expect(unsaved(), (0, false), reason: 'the user left the form');
+        await unmount(tester);
+      });
+
+      testWidgets('out of view it gives way to another Squash form', (tester) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        await lose(tester, _mutable);
+        graph.select(_at);
+        details.combined = 'C\n\nD\n';
+        await inspector.squash(_at);
+        await tester.pump();
+        expect((shown(tester, summary), unsaved()), ('C', (0, false)));
+        await showAgain(tester, _mutable);
+        expect(summary, findsNothing);
+        await unmount(tester);
+      });
+
+      testWidgets('an answer for the squash on screen counts when the graph was laid out again meanwhile', (
+        tester,
+      ) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        details
+          ..combined = 'C\n\nD\n'
+          ..holdPlan = Completer<void>();
+        await landed(tester);
+        graph.configChanged();
+        await tester.pump();
+        await tester.pump();
+        details.holdPlan!.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(changed, findsOneWidget);
+        await unmount(tester);
+      });
+
+      // What jj says about a change out of view; the commit its Squash form belongs to then, null once it closed.
+      const own = 'c$_mutable';
+      const other = 'ceeeeeeeeeeee';
+      const third = 'cffffffffffff';
+      for (final (String what, InspectorLostChanges found, String? commit)
+          in const <(String, InspectorLostChanges, String?)>[
+            (
+              'its commit is still there',
+              (
+                left: <String, List<String>>{
+                  _mutable: <String>[other, own],
+                },
+                mutable: <String>{own},
+                successors: <String, String?>{},
+              ),
+              own,
+            ),
+            (
+              'its commit is immutable now, or the root',
+              (
+                left: <String, List<String>>{
+                  _mutable: <String>[own],
+                },
+                mutable: <String>{},
+                successors: <String, String?>{},
+              ),
+              null,
+            ),
+            (
+              'another commit of the change is the only one left',
+              (
+                left: <String, List<String>>{
+                  _mutable: <String>[other],
+                },
+                mutable: <String>{other},
+                successors: <String, String?>{},
+              ),
+              other,
+            ),
+            (
+              'its commit was rewritten into one of those left',
+              (
+                left: <String, List<String>>{
+                  _mutable: <String>[third, other],
+                },
+                mutable: <String>{third, other},
+                successors: <String, String?>{own: other},
+              ),
+              other,
+            ),
+            (
+              'its commit was abandoned and several others are left',
+              (
+                left: <String, List<String>>{
+                  _mutable: <String>[third, other],
+                },
+                mutable: <String>{third, other},
+                successors: <String, String?>{own: null},
+              ),
+              null,
+            ),
+            (
+              'several others are left, without an answer about its commit',
+              (
+                left: <String, List<String>>{
+                  _mutable: <String>[third, other],
+                },
+                mutable: <String>{third, other},
+                successors: <String, String?>{},
+              ),
+              own,
+            ),
+          ]) {
+        testWidgets('out of view it ${commit == null ? 'goes' : 'stays'} when $what', (tester) async {
+          await openSquash(tester);
+          await type(tester, summary, 'mine');
+          await lose(tester, _mutable);
+          expect(unsaved(), (1, true));
+          inspector.placeDrafts(found);
+          expect(unsaved(), commit == null ? (0, false) : (1, true));
+          expect(inspector.draftsOutOfView.map((draft) => draft.at?.commitId), <String>[?commit]);
+          await unmount(tester);
+        });
+      }
+
+      group('Save while jj has an operation the graph does not show', () {
+        Future<void> save(WidgetTester tester) async {
+          await tester.tap(_button('inspector-save'));
+          for (var i = 0; i < 4; i++) {
+            await tester.pump();
+          }
+        }
+
+        testWidgets('runs nothing and shows the hint when jj combines to another text by now; a second Save runs', (
+          tester,
+        ) async {
+          await openSquash(tester);
+          await type(tester, summary, 'mine');
+          details
+            ..ops += 1
+            ..combined = 'C\n\nD\n';
+          await save(tester);
+          expect(graph.layout!.operationId, 'op1', reason: 'the graph was read again');
+          expect(actions.ran, isEmpty);
+          expect(changed, findsOneWidget);
+          expect((shown(tester, summary), unsaved()), ('mine', (1, true)));
+
+          await save(tester);
+          expect((actions.ran.single as GraphSquash).editedDescription, 'mine\n\nB\n');
+          expect(unsaved(), (0, false));
+          await unmount(tester);
+        });
+
+        testWidgets('runs at once for the text the hint showed already, and stops once more for yet another one', (
+          tester,
+        ) async {
+          await openSquash(tester);
+          await type(tester, summary, 'mine');
+          details.combined = 'C\n\nD\n';
+          await landed(tester);
+          expect(changed, findsOneWidget);
+
+          details
+            ..ops += 1
+            ..combined = 'E\n\nF\n';
+          await save(tester);
+          expect(actions.ran, isEmpty, reason: 'the hint was about another text');
+          expect((changed.evaluate().length, unsaved()), (1, (1, true)));
+
+          details.ops++;
+          await save(tester);
+          expect((actions.ran.single as GraphSquash).editedDescription, 'mine\n\nB\n');
+          expect(unsaved(), (0, false));
+          await unmount(tester);
+        });
+
+        testWidgets('keeps an untouched form with the hint when jj combines to another text by now', (tester) async {
+          await openSquash(tester);
+          details
+            ..ops += 1
+            ..combined = 'C\n\nD\n';
+          await save(tester);
+          expect(actions.ran, isEmpty);
+          expect((shown(tester, summary), changed.evaluate().length), ('A', 1));
+          await unmount(tester);
+        });
+
+        testWidgets('runs nothing and shows the hint when a further operation lands while jj combines', (tester) async {
+          await openSquash(tester);
+          await type(tester, summary, 'mine');
+          details
+            ..ops += 1
+            ..holdPlan = Completer<void>();
+          await save(tester);
+          details.combined = 'C\n\nD\n';
+          await landed(tester);
+          details.holdPlan!.complete();
+          await tester.pump();
+          await tester.pump();
+          expect(actions.ran, isEmpty);
+          expect((changed.evaluate().length, unsaved()), (1, (1, true)));
+          await unmount(tester);
+        });
+
+        testWidgets('runs an untouched form too: files saved meanwhile are in the snapshot', (tester) async {
+          await openSquash(tester);
+          details.dirty = true;
+          await save(tester);
+          expect(details.ops, 2, reason: 'the snapshot and the squash');
+          expect((actions.ran.single as GraphSquash).editedDescription, 'A\n\nB\n');
+          expect(summary, findsNothing);
+          await unmount(tester);
+        });
+
+        testWidgets('runs nothing when the graph shows only the hidden commit of the change any more', (tester) async {
+          await openSquash(tester, of: _div);
+          await type(tester, summary, 'mine');
+          details.ops++;
+          source.respond = (_) => _layout('op${details.ops}', flags: const <String, int>{_div: _hidden});
+          await save(tester);
+          expect((graph.selected, graph.layout!.operationId), (_div, 'op1'));
+          expect(actions.ran, isEmpty);
+          expect((shown(tester, summary), unsaved()), ('mine', (1, true)));
+          await unmount(tester);
+        });
+
+        for (final edited in const <bool>[true, false]) {
+          testWidgets('runs nothing when the graph shows no card of the change any more'
+              '${edited ? '' : ', also for an untouched form, which goes'}', (tester) async {
+            await openSquash(tester);
+            if (edited) {
+              await type(tester, summary, 'mine');
+            }
+            details.ops++;
+            source.respond = (_) => _layout(
+              'op${details.ops}',
+              replaced: const <String, String>{_mutable: 'kkkkkkkkkkkk'},
+            );
+            await save(tester);
+            expect(graph.selected, isNull);
+            expect(actions.ran, isEmpty);
+            expect(unsaved(), edited ? (1, true) : (0, false));
+            expect(inspector.draftsOutOfView, edited ? hasLength(1) : isEmpty);
+            await unmount(tester);
+          });
+        }
+
+        testWidgets("runs the squash when jj refuses to name its newest operation, and reports jj's refusal", (
+          tester,
+        ) async {
+          await openSquash(tester);
+          await type(tester, summary, 'mine');
+          details.ops++;
+          actions
+            ..refuseHead = staleError('stale')
+            ..refuse = staleError('stale');
+          await save(tester);
+          expect(actions.ran.single, isA<GraphSquash>());
+          expect(graph.outcome.value!.error!.code, 'jj.stale_working_copy');
+          expect(unsaved(), (1, true));
+          await unmount(tester);
+        });
+
+        testWidgets('runs nothing when the graph cannot be read again, which shows; the text stays', (tester) async {
+          await openSquash(tester);
+          await type(tester, summary, 'mine');
+          details.ops++;
+          source.respond = (_) => throw const ZanshinFfiException('jj.backend', 'no such object');
+          await save(tester);
+          expect(graph.error, isNotNull);
+          expect(actions.ran, isEmpty);
+          expect((shown(tester, summary), unsaved()), ('mine', (1, true)));
+          await unmount(tester);
+        });
+
+        testWidgets('a refused plan does not hold it up: jj gives its reason on the run', (tester) async {
+          await openSquash(tester);
+          await type(tester, summary, 'mine');
+          details
+            ..ops += 1
+            ..refusePlan = immutableError();
+          actions.refuse = immutableError();
+          await save(tester);
+          expect(actions.ran.single, isA<GraphSquash>());
+          expect(graph.outcome.value!.error, isNotNull);
+          expect(unsaved(), (1, true));
+          await unmount(tester);
+        });
+      });
+
+      testWidgets('Save runs at once, without a reload, while the graph shows the newest operation', (tester) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        final int reads = source.requests.length;
+        actions.hold = Completer<void>();
+        await tester.tap(_button('inspector-save'));
+        await tester.pump();
+        expect(actions.ran.single, isA<GraphSquash>());
+        expect(source.requests, hasLength(reads));
+        actions.hold!.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(unsaved(), (0, false));
+        await unmount(tester);
+      });
+
+      testWidgets('while Save checks, a second one starts nothing, and it takes what was typed meanwhile', (
+        tester,
+      ) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        actions.holdHead = Completer<void>();
+        await tester.tap(_button('inspector-save'));
+        await type(tester, summary, 'mine, longer');
+        await tester.tap(_button('inspector-save'));
+        expect(actions.headReads, 1);
+        actions.holdHead!.complete();
+        await tester.pump();
+        await tester.pump();
+        expect((actions.ran.single as GraphSquash).editedDescription, 'mine, longer\n\nB\n');
+        await unmount(tester);
+      });
+
+      testWidgets('Save waits for the text jj combines to since the last operation: a new one shows the hint', (
+        tester,
+      ) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        details
+          ..combined = 'C\n\nD\n'
+          ..holdPlan = Completer<void>();
+        await landed(tester);
+        await tester.tap(_button('inspector-save'));
+        await tester.pump();
+        details.holdPlan!.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(actions.ran, isEmpty);
+        expect((changed.evaluate().length, unsaved()), (1, (1, true)));
+        await unmount(tester);
+      });
+
+      testWidgets('another change selected while Save checks does not stop the squash', (tester) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        actions.holdHead = Completer<void>();
+        await tester.tap(_button('inspector-save'));
+        graph.select(_at);
+        await tester.pump();
+        expect(unsaved(), (1, true));
+        actions.holdHead!.complete();
+        await tester.pump();
+        await tester.pump();
+        expect((actions.ran.single as GraphSquash).editedDescription, 'mine\n\nB\n');
+        expect((graph.selected, unsaved()), (_at, (0, false)));
+        await unmount(tester);
+      });
+
+      testWidgets('another change selected while a Save checks that then stops: the text stays, under the hint', (
+        tester,
+      ) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        details
+          ..ops += 1
+          ..combined = 'C\n\nD\n';
+        actions.holdHead = Completer<void>();
+        await tester.tap(_button('inspector-save'));
+        graph.select(_at);
+        actions.holdHead!.complete();
+        for (var i = 0; i < 4; i++) {
+          await tester.pump();
+        }
+        expect(actions.ran, isEmpty);
+        expect(unsaved(), (1, true));
+        graph.select(_mutable);
+        await tester.pump();
+        await tester.pump();
+        expect((shown(tester, summary), changed.evaluate().length), ('mine', 1));
+        await unmount(tester);
+      });
+
+      testWidgets('it goes after its squash ran, also when the change got another card meanwhile', (tester) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        actions.hold = Completer<void>();
+        await tester.tap(_button('inspector-save'));
+        await tester.pump();
+        expect(actions.ran.single, isA<GraphSquash>());
+
+        // A divergent change's card has its commit's id for a key.
+        const moved = 'kkkkkkkkkkkk';
+        source.respond = (_) => _layout(
+          'op${details.ops}',
+          replaced: const <String, String>{_mutable: moved},
+          changeIds: const <String>[_at, _mutable, _merge, _left, _right, _root],
+        );
+        await landed(tester);
+        inspector.placeDrafts((
+          left: const <String, List<String>>{
+            _mutable: <String>['c$moved', other],
+          },
+          mutable: const <String>{'c$moved', other},
+          successors: const <String, String?>{own: 'c$moved'},
+        ));
+        expect((inspector.squashFormOf(moved)?.summary, unsaved()), ('mine', (1, true)));
+
+        actions.hold!.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(inspector.squashFormOf(moved), isNull);
+        expect(unsaved(), (0, false));
+        await unmount(tester);
+      });
+
+      testWidgets('a form closed while Save checks runs nothing', (tester) async {
+        await openSquash(tester);
+        await type(tester, summary, 'mine');
+        actions.holdHead = Completer<void>();
+        await tester.tap(_button('inspector-save'));
+        await tester.pump();
+        await tester.tap(_button('inspector-cancel'));
+        actions.holdHead!.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(actions.ran, isEmpty);
+        expect((summary.evaluate().length, unsaved()), (0, (0, false)));
         await unmount(tester);
       });
 
@@ -7550,20 +8045,118 @@ void main() {
           );
         }
 
+        testWidgets('it goes when its source became immutable', (tester) async {
+          await openDrop(tester);
+          expect(unsaved(), (1, true));
+          source.respond = (_) => _layout('op${details.ops}', flags: const <String, int>{_at: _imm});
+          await landed(tester);
+          expect(summary, findsNothing);
+          expect(unsaved(), (0, false));
+          await unmount(tester);
+        });
+
         // Only a card keyed by its commit id, a divergent one's, is still there once its commit is hidden.
-        for (final (String how, String from, Map<String, int> flags, Map<String, String> replaced)
-            in const <(String, String, Map<String, int>, Map<String, String>)>[
-              ('left the repository', _at, <String, int>{}, <String, String>{_at: 'kkkkkkkkkkkk'}),
-              ('became immutable', _at, <String, int>{_at: _imm}, <String, String>{}),
-              ('is hidden', _div, <String, int>{_div: _hidden}, <String, String>{}),
+        for (final (String how, String from, String changeId, Map<String, int> flags, Map<String, String> replaced)
+            in const <(String, String, String, Map<String, int>, Map<String, String>)>[
+              ('has no card', _at, _at, <String, int>{}, <String, String>{_at: 'kkkkkkkkkkkk'}),
+              ('has only its hidden commit', _div, 'vvvvvvvvvvvv', <String, int>{_div: _hidden}, <String, String>{}),
             ]) {
-          testWidgets('it goes when its source $how', (tester) async {
+          final String commit = from == _div ? _div : 'c$from';
+
+          /// The edited form of the drop from [from], whose source then $how.
+          Future<void> openLost(WidgetTester tester) async {
             await openDrop(tester, from: from);
-            expect(unsaved(), (1, true));
             source.respond = (_) => _layout('op${details.ops}', flags: flags, replaced: replaced);
             await landed(tester);
+            expect((shown(tester, summary), unsaved()), ('mine', (1, true)));
+          }
+
+          testWidgets('it stays while its source $how, and goes once jj says that the source is gone', (tester) async {
+            await openLost(tester);
+            expect(inspector.draftsOutOfView.single.changeId, changeId);
+            inspector.dropDrafts(<String>{changeId});
+            await tester.pump();
             expect(summary, findsNothing);
             expect(unsaved(), (0, false));
+            await unmount(tester);
+          });
+
+          testWidgets('Save while its source $how names the source by its change, and by its commit once jj says which '
+              'of several it is', (tester) async {
+            actions.refuse = immutableError();
+            await openLost(tester);
+            for (final named in <String>[changeId, 'cnewer', changeId]) {
+              if (named == 'cnewer') {
+                inspector.placeDrafts((
+                  left: <String, List<String>>{
+                    changeId: const <String>['cother', 'cnewer'],
+                  },
+                  mutable: const <String>{'cother', 'cnewer'},
+                  successors: <String, String?>{commit: 'cnewer'},
+                ));
+                await tester.pump();
+              } else if (actions.ran.isNotEmpty) {
+                // A newer operation may have rewritten that commit: jj has not said yet.
+                await landed(tester);
+              }
+              expect(details.plannedSquashes.last.from.single, named, reason: 'jj is asked about this squash');
+              await tester.tap(_button('inspector-save'));
+              await tester.pump();
+              await tester.pump();
+              final squash = actions.ran.last as GraphSquash;
+              expect((squash.from.single, squash.into, squash.paths.single), (named, _mutable, 'a.txt'));
+            }
+            await unmount(tester);
+          });
+
+          testWidgets('while its source $how the form names the source by its change, and Save runs after an operation '
+              'the graph does not show', (tester) async {
+            await openLost(tester);
+            expect(
+              find.text('jj squash --from ${changeId.substring(0, 8)} --into mmmmmmmm root-file:a.txt'),
+              findsOneWidget,
+            );
+            details.ops++;
+            await tester.tap(_button('inspector-save'));
+            for (var i = 0; i < 4; i++) {
+              await tester.pump();
+            }
+            final squash = actions.ran.single as GraphSquash;
+            expect((squash.from.single, squash.into, squash.paths.single), (changeId, _mutable, 'a.txt'));
+            await unmount(tester);
+          });
+
+          testWidgets('it goes when its source $how and is immutable or abandoned with several others left', (
+            tester,
+          ) async {
+            for (final abandoned in const <bool>[false, true]) {
+              await openLost(tester);
+              inspector.placeDrafts((
+                left: <String, List<String>>{
+                  changeId: <String>[if (!abandoned) commit, 'cother', 'cthird'],
+                },
+                mutable: const <String>{'cother', 'cthird'},
+                successors: <String, String?>{if (abandoned) commit: null},
+              ));
+              await tester.pump();
+              expect(summary, findsNothing);
+              expect(unsaved(), (0, false));
+              await unmount(tester);
+              source.respond = (_) => _layout('op${details.ops}');
+            }
+          });
+
+          testWidgets('Save runs nothing when its source $how only since the reload', (tester) async {
+            await openDrop(tester, from: from);
+            details.ops++;
+            source.respond = (_) => _layout('op${details.ops}', flags: flags, replaced: replaced);
+            await tester.tap(_button('inspector-save'));
+            for (var i = 0; i < 4; i++) {
+              await tester.pump();
+            }
+            expect(graph.layout!.operationId, 'op${details.ops}');
+            expect(actions.ran, isEmpty);
+            expect((shown(tester, summary), unsaved()), ('mine', (1, true)));
             await unmount(tester);
           });
         }
@@ -7605,6 +8198,25 @@ void main() {
           await tester.pump();
           final squash = actions.ran.single as GraphSquash;
           expect((squash.revision, squash.editedDescription), (_mutable, null));
+          await unmount(tester);
+        });
+
+        testWidgets("a drop whose source the plan's snapshot hid names it by its change, not by the hidden commit", (
+          tester,
+        ) async {
+          details.combined = 'A\n\nB\n';
+          await pump(tester);
+          source.respond = (_) => _layout('op${details.ops}', flags: const <String, int>{_div: _hidden});
+          details.dirty = true;
+          await drop(tester, from: _div);
+          expect(inspector.draftsOutOfView.single, (
+            changeId: 'vvvvvvvvvvvv',
+            at: (commitId: _div, operationId: 'op0'),
+          ));
+          await tester.tap(_button('inspector-save'));
+          await tester.pump();
+          await tester.pump();
+          expect((actions.ran.single as GraphSquash).from.single, 'vvvvvvvvvvvv');
           await unmount(tester);
         });
 
@@ -10011,8 +10623,27 @@ class _Actions implements GraphActions {
   /// The changes each run reports as new.
   var born = const <String>[];
 
+  /// While set, reading the newest operation refuses with it, as jj does for a stale working copy.
+  ZanshinFfiException? refuseHead;
+
+  /// While set, each read of the newest operation waits for it before it answers.
+  Completer<void>? holdHead;
+
+  /// How often the newest operation was read.
+  var headReads = 0;
+
   @override
-  Future<String> headOpId() async => 'op${details.ops}';
+  Future<String> headOpId() async {
+    headReads++;
+    if (holdHead case final hold?) {
+      await hold.future;
+    }
+    if (refuseHead case final error?) {
+      throw error;
+    }
+    details.snapshot();
+    return 'op${details.ops}';
+  }
 
   @override
   Future<MutationResult> run(GraphAction action) async {

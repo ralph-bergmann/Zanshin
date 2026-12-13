@@ -1250,18 +1250,19 @@ class _ShellControlsDemoModel extends ChangeNotifier {
   }
 }
 
-/// The demo's verbs: each writes one operation; `jj new` and `jj revert` give birth to a change the recording does
-/// not show; `jj describe` keeps its text in [descriptions] for [_DemoDetails].
+/// The demo's verbs: `jj new` and `jj revert` give birth to a change the recording does not show; `jj describe` keeps
+/// its text in [descriptions] for [_DemoDetails]. Each reports the operation the recordings are pinned to, as no layout
+/// shows another one: a newer one would make the graph look outdated for good.
 class _DemoActions implements GraphActions {
   _DemoActions(this.descriptions);
 
   /// The described changes' descriptions, by key.
   final Map<String, String> descriptions;
 
-  var _ops = 0;
+  var _born = 0;
 
   @override
-  Future<String> headOpId() async => 'op$_ops';
+  Future<String> headOpId() async => catalogueOperationId;
 
   @override
   Future<MutationResult> run(GraphAction action) async {
@@ -1269,9 +1270,9 @@ class _DemoActions implements GraphActions {
       descriptions[action.id] = action.description;
     }
     return MutationResult(
-      newOpId: 'op${++_ops}',
+      newOpId: catalogueOperationId,
       committed: true,
-      newChangeIds: <String>[if (action is GraphNew || action is GraphRevert) 'born$_ops'],
+      newChangeIds: <String>[if (action is GraphNew || action is GraphRevert) 'born${++_born}'],
       abandonedChangeIds: const <String>[],
       workingCopyChangeId: null,
       finish: null,
@@ -1280,19 +1281,19 @@ class _DemoActions implements GraphActions {
 
   /// An absorb that moves nothing: the demo has no line history (jj's "Nothing changed.").
   @override
-  Future<AbsorbResult> absorb(String from) async => AbsorbResult(
+  Future<AbsorbResult> absorb(String from) async => const AbsorbResult(
     mutation: MutationResult(
-      newOpId: 'op$_ops',
+      newOpId: catalogueOperationId,
       committed: false,
-      newChangeIds: const <String>[],
-      abandonedChangeIds: const <String>[],
+      newChangeIds: <String>[],
+      abandonedChangeIds: <String>[],
       workingCopyChangeId: null,
       finish: null,
     ),
-    rewrittenChangeIds: const <String>[],
+    rewrittenChangeIds: <String>[],
     sourceChangeId: null,
     numRebased: 0,
-    skippedPaths: const <SkippedPath>[],
+    skippedPaths: <SkippedPath>[],
   );
 }
 

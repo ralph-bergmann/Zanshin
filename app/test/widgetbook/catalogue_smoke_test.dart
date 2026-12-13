@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/graph/at_pill.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
 import 'package:zanshin/src/features/graph/graph_count.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
@@ -328,6 +331,27 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('graph/floating-shell/controls: Save in the squash form runs the squash and closes the form', (
+    tester,
+  ) async {
+    useCatalogueWindow(tester);
+    await tester.pumpWidget(catalogueAt('/?path=graph/floating-shell/controls&appearance={theme:night}'));
+    await tester.pumpAndSettle();
+    final GraphInspector inspector = tester.widget(find.byType(GraphInspector));
+    final String key = inspector.model.graph.selected!;
+    unawaited(inspector.model.squash(key));
+    await tester.pumpAndSettle();
+    expect(inspector.model.squashShows(key), isTrue);
+
+    await tester.tap(find.byWidgetPredicate((w) => w is ZsButton && w.identifier == 'inspector-save'));
+    await tester.pumpAndSettle();
+    expect(inspector.model.squashShows(key), isFalse);
+    expect(inspector.model.graph.undoable?.action, isA<GraphSquash>());
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets("graph/floating-shell/controls: the inspector's meta line shows a Missing parent as not in the shown "
       'graph, as jj show names it', (tester) async {
