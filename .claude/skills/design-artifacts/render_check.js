@@ -1,9 +1,8 @@
 // Paste into the Browser pane's javascript_tool on the design-system-preview page (http://localhost:8767/).
 // Renders Menu, PushDialog, ChangeCard and the desktop UI kit from the files as they are on disk, the components from
 // _ds_bundle.js (so run bundle_check.js first), and checks what they show: change ids with their unique prefix and /n,
-// ChangeCard's spoken label, the kit's operations and the rows of its drop menu, except the two that squash a file into a
-// change and move a bookmark.
-// The checks take two to three minutes and go on in the page. A call returns within 40 s: with the report, or with the line
+// ChangeCard's spoken label, the kit's operations, and the rows of its drop menu and the way there.
+// The checks take three to five minutes and go on in the page. A call returns within 40 s: with the report, or with the line
 // that says to run `await DS_RENDER()` for the rest. Pasting the script again while the checks run starts nothing.
 // The report: one FAIL line per failed check (an exception or a console.error in a checked page is one too), then
 // `render checks: N passed, M failed`.
@@ -153,7 +152,8 @@ const kit = async () => {
     said("/n", DIV, "exp: drop legacy ChangeNotifier wrappers, tnrkslqw/1, Ralph, 40 minutes ago, divergent");
     said("conflict", "xyzrmwpo", "feat(onboarding): animated page indicator, xyzrmwpo, Ralph, 5 hours ago, conflict");
     said("@", D.wc, "Working copy, no description, ovknl, Ralph, now, empty");
-    said("merge", "kxwsnptm", "merge: bring iOS keyboard fix into develop, kxwsnptm, Bob, 30 minutes ago, merge");
+    said("merge", "kxwsnptm", "merge: bring iOS keyboard fix into develop, kxwsnptm, Bob, 30 minutes ago, empty, merge");
+    is("card: a merge without files says empty", ($(".zs-card-meta-t.em", card("kxwsnptm")) || {}).textContent, "empty");
   });
   await step("stack", async () => {
     const s = $$(".zk-plane .is-stack").find((x) => x.textContent.includes("exp: ")) || $(".zk-plane .is-stack");
@@ -220,6 +220,9 @@ const kit = async () => {
     await menuOn(card(DIV)); await run("Describe");
     is("a command keeps the plain id", $(".zk-desc-ft code").textContent.startsWith("jj describe -r tnrkslqw -m"), true);
     key("Escape"); await wait(50); key("Escape"); await wait(100);
+    key("Enter", card("kxwsnptm")); await wait(300);
+    is("inspector: a merge without files is empty", $$(".zk-ins-flags > *").map((f) => f.textContent), ["Empty", "Merge"]);
+    key("Escape"); await wait(100);
   });
   await step("after an operation", async () => {
     // a new id that shares seven characters with the release's: both need all eight
@@ -275,6 +278,11 @@ const kit = async () => {
     is("push: closed when done, the project window is key", [!!$(".zs-push"), win.dataset.window], [false, undefined]);
     is("push: the toast", $$(".zk-toast").some((t) => /Pushed \d+ bookmarks? to origin/.test(t.textContent)), true);
   });
+  // the sample's clock is 14:00: 20 hours ago is yesterday, and the app counts everything before today in days
+  for (const id of ["rsyntlvq", "sxmtvqno", "tqwmlnxz"]) await step("date " + id, async () => {
+    await type(id); key("Enter", $(".zk-search input")); await wait(900);
+    is("date: " + id, $(".zs-card-meta-t:not(.au)", card(id)).textContent, "1d"); await leaveSearch();
+  });
 };
 
 const dropMenu = async () => {
@@ -305,18 +313,23 @@ const dropMenu = async () => {
   const toast = () => { const t = $$(".zk-toast .zs-toast").pop(); return t ? t.textContent : ""; };
   const toastSays = (name, said) => is(name, toast().includes(said) ? said : toast(), said);
   const undo = async () => { key("z", window, { metaKey: true }); await wait(500); $$('.zk-toast [aria-label="Dismiss"], .zk-toast [aria-label="Close"]').forEach((b) => b.click()); await wait(100); };
-  const open = async (el) => { const sc = $(".zk-scroll"), r = el.getBoundingClientRect(); sc.scrollTop += r.top - 420; sc.scrollLeft += r.left - 620; await settled(); };
-  // press el, rest on the target, then go onto the row and let go there, or back on the card; gives the rows that were on
-  const drop = async (el, to, label, back = false) => {
-    await open(card(to));
+  const open = async (el, y = 420) => { const sc = $(".zk-scroll"), r = el.getBoundingClientRect(); sc.scrollTop += r.top - y; sc.scrollLeft += r.left - 620; await settled(); };
+  // press el and rest on the target, y from the top, until its menu shows; gives the point there
+  const rest = async (el, to, y) => {
+    await open(card(to), y);
     let a = mid(el);
     // a card that scrolled out of the window cannot take the mouse: press it where it is, then scroll
     if (a[0] < 80 || a[0] > innerWidth - 10 || a[1] < 70 || a[1] > innerHeight - 10) { await open(el); a = mid(el); }
     await mouse("down", ...a); await mouse("move", a[0] + 8, a[1] + 8);
-    await open(card(to));
+    await open(card(to), y);
     const b = mid(card(to));
     for (const left of [45, 30, 15, 0]) await mouse("move", b[0] - left, b[1]);
     await wait(800);
+    return b;
+  };
+  // then go onto the row and let go there, or back on the card; gives the rows that were on
+  const drop = async (el, to, label, back = false) => {
+    const b = await rest(el, to);
     const row = $$(".zs-drop .zs-drop-item").find((x) => $(".zs-drop-l", x).textContent === label);
     if (!row) throw new Error("no row " + label + " in " + $$(".zs-drop-l").map((x) => x.textContent).join(", "));
     const r = mid(row); await mouse("move", ...r);
@@ -334,11 +347,19 @@ const dropMenu = async () => {
   };
   const inspect = async (id) => { key("Enter", card(id)); await wait(400); };
   const parents = () => $$(".zk-ins-parents .zs-cid").map((x) => x.textContent);
-  const done = async () => { if ($(".zk-ins")) { $('.zk-ins [aria-label="Close"]').click(); await wait(300); } await undo(); };
+  const done = async (ops = 1) => { if ($(".zk-ins")) { $('.zk-ins [aria-label="Close"]').click(); await wait(300); } while (ops--) await undo(); };
   const pushOpens = async () => { $('[aria-label="Push…"]').click(); await wait(200); const n = $$(".zs-push-row").length; key("w", window, { metaKey: true }); await wait(200); return n > 5; };
   const mergeFlag = (id) => [!!$('.zs-card-flag[title="merge"]', card(id)), card(id).getAttribute("aria-label").includes(", merge")];
   const form = () => !!$(".zk-ins textarea, .zk-ins input");
-  const dragFile = async (to, label) => { await open(card("plkmnvxo")); await inspect("plkmnvxo"); await wait(500); return drop($$(".zk-ins .zs-file").find((f) => f.title.includes("haptics.dart")), to, label); };
+  const dragFile = async (to, label, file = "haptics.dart") => { await open(card("plkmnvxo")); await inspect("plkmnvxo"); await wait(500); return drop($$(".zk-ins .zs-file").find((f) => f.title.includes(file)), to, label); };
+  const run = async (id, text) => { await menuOn(card(id)); menuRow(text).click(); await wait(500); };
+  const inspected = () => shown().map((c) => c.dataset.change).find((id) => $(".zk-ins") && $(".zk-ins .zs-cid").textContent.startsWith(id));
+  const fileCount = () => ($(".zk-ins .zk-ch-meta") || {}).textContent;
+  // the bookmarks the inspector shows, each with what it says of the remote
+  const bookmarks = async (id) => { if (!card(id)) return "no card of its own"; await inspect(id); return $$(".zk-ins-bms .zs-bm").map((b) => b.title.split(" · ")[0]); };
+  // a slow hand: steps of 2 px until `there` says so
+  const slowly = async ([x, y], dx, dy, there) => { for (let i = 0; i < 300 && !there(x, y); i++) await mouse("move", x += dx, y += dy); return [x, y]; };
+  const rowAt = (x, y) => { const row = (document.elementFromPoint(x, y) || document.body).closest(".zs-drop-item"); return row && $(".zs-drop-l", row).textContent; };
 
   await check("merge", async () => {
     const at = wc(), { on, cmd } = await drop(card(at), "srkvzmop", "New merge change");
@@ -426,6 +447,99 @@ const dropMenu = async () => {
       is(label + ": the row under the pointer is on", (await dragFile("srkvzmop", label)).on, [label]);
       toastSays(label + ": the toast", "into a new change " + label.split(" ").pop() + " srkvzmop"); await done();
     });
+  // a card low in the window has its menu above, and the first row is the nearest there too
+  for (const [to, y, place] of [["srkvzmop", 420, "below"], ["lpmxnvqr", 850, "above"]])
+    await check("slowly to the menu " + place, async () => {
+      const b = await rest(card("tnrkslqw"), to, y);
+      is("slowly to the menu " + place + ": it is there", $(".zk-dropwrap").className, "zk-dropwrap is-" + place);
+      const end = await slowly(b, 0, place === "below" ? 2 : -2, (x, y) => !$(".zs-drop") || rowAt(x, y));
+      is("slowly to the menu " + place + ": it is open at its first row", rowAt(...end), "Move here");
+      await mouse("up", ...end); await wait(700); await done();
+    });
+  await check("let go before the menu", async () => {
+    await rest(card("tnrkslqw"), "srkvzmop");
+    const m = $(".zk-dropwrap").getBoundingClientRect(), p = [m.left + m.width / 2, m.top - 4];
+    await mouse("move", ...p); await mouse("up", ...p); await wait(700);
+    toastSays("let go before the menu: the highlighted row runs, as on the card", "Moved tnrkslqw/1 onto srkvzmop"); await done();
+  });
+  for (const from of ["card", "gap"])
+    await check("off to the side, from the " + from, async () => {
+      let p = await rest(card("tnrkslqw"), "srkvzmop");
+      const m = $(".zk-dropwrap").getBoundingClientRect(), out = (from === "card" ? card("srkvzmop").getBoundingClientRect() : m).right + 20;
+      is("off to the side, from the " + from + ": the menu was open", !!$(".zs-drop"), true);
+      if (from === "gap") { p = [p[0], m.top - 4]; await mouse("move", ...p); }
+      p = await slowly(p, 2, 0, (x) => x > out);
+      is("off to the side, from the " + from + ": it closes", !!$(".zs-drop"), false);
+      await mouse("up", ...p); await wait(300);
+      is("off to the side, from the " + from + ": nothing runs", toast(), "");
+    });
+  await check("a squash and its bookmarks", async () => {
+    await drop(card("tnrkslqw"), "srkvzmop", "Squash into this change");
+    is("squash: the parent gets the bookmark", await bookmarks("kzrmqvnt"), ["exp/riverpod-3 — local only"]); await done();
+    await drop(card("vtxnbqrs"), "mrplxqwv", "Squash into this change");
+    is("squash elsewhere: a pushed bookmark is now behind", await bookmarks("lpmxnvqr"), ["v1 — local only", "fix/ZAN-398_ios-keyboard-safe-area — behind origin"]); await done();
+    await run("vtxnbqrs", "Squash into parent");
+    is("squash into the parent: a pushed bookmark has diverged", await bookmarks("lpmxnvqr"), ["v1 — local only", "fix/ZAN-398_ios-keyboard-safe-area — diverged from origin"]); await done();
+    await drop(card("plkmnvxo"), wc(), "Squash into this change");
+    is("squash elsewhere: a bookmark one ahead is now in sync", await bookmarks("xyzrmwpo"), ["feature/ZAN-412_onboarding-swipe-gestures — in sync with origin", "review/ZAN-412-v2 — local only"]); await done();
+    await run("plkmnvxo", "Squash into parent");
+    is("squash into the parent: a bookmark one ahead has diverged", await bookmarks("xyzrmwpo"), ["feature/ZAN-412_onboarding-swipe-gestures — diverged from origin", "review/ZAN-412-v2 — local only"]); await done();
+    await drop(card("kxwsnptm"), "srkvzmop", "Squash into this change");
+    is("squash of a merge: the first parent gets the bookmark, one less ahead", [await bookmarks("jqntwrpx"), ($(".zk-ins-bms .zs-bm-state") || {}).textContent], [["develop — ahead of origin"], "↑1"]); await done();
+    await drop(card("srkvzmop"), "mrplxqwv", "Squash into this change");
+    is("squash, the parent behind a gap: it gets the bookmark", (await bookmarks("kxwsnptm")).includes("release/1.1.0-rc1 — local only"), true); await done();
+  });
+  await check("a squash and its description", async () => {
+    const at = wc();
+    await drop(card("plkmnvxo"), at, "Squash into this change"); await inspect(at);
+    is("squash: the only description stays", [$(".zk-ins-subj").textContent, $(".zk-ins-top").textContent.includes("light haptic")], ["feat(onboarding): swipe gestures + haptic feedback", true]);
+    is("squash: the files arrive", fileCount(), "4 files"); await done();
+    await drop(card("tnrkslqw"), "srkvzmop", "Squash into this change"); await inspect("srkvzmop");
+    is("squash: of two descriptions the target's stays", $(".zk-ins-subj").textContent, "release: bump to 1.1.0-rc1"); await done();
+  });
+  await check("a squash of @", async () => {
+    const at = wc();
+    await dragFile(at, "Move into this change"); await inspect("tnrkslqw"); await drop($(".zk-ins-bms .zs-bm"), at, "Move riverpod-3 here");
+    await run(at, "Describe"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call($(".zk-desc-fields input"), "wip");
+    $(".zk-desc-fields input").dispatchEvent(new Event("input", { bubbles: true })); await wait(50);
+    $$(".zk-desc-ft button").find((b) => b.textContent === "Save").click(); await wait(300);
+    is("squash of @: it has a file and a description first", card(at).getAttribute("aria-label"), "Working copy, wip, ovknl, Ralph, now");
+    await run(at, "Describe"); const open = form(); await run(at, "Squash into parent");
+    is("squash of @: the inspector follows, its describe form closes", [open, form(), inspected() === wc()], [true, false, true]);
+    is("squash of @: a new, empty one takes its place", [wc() !== at, !!card(at), card(wc()).getAttribute("aria-label").replace(wc().slice(0, 5), "id")], [true, false, "Working copy, no description, id, Ralph, now, empty"]);
+    await inspect(wc()); is("squash of @: on the same parent", parents(), ["plkmnvxo"]);
+    is("squash of @: the parent gets the bookmark", (await bookmarks("plkmnvxo")).includes("exp/riverpod-3 — local only"), true); await done(4);
+  });
+  await check("every file moved", async () => {
+    await inspect("tnrkslqw"); $('.zk-ins [aria-label="Select all"]').click(); await wait(100);
+    await drop($(".zk-ins .zs-file"), "mrplxqwv", "Move into this change");
+    toastSays("every file moved: the toast names the move", "Moved 2 files into mrplxqwv");
+    is("every file moved: the inspector shows the target with the files", [inspected(), fileCount()], ["mrplxqwv", "4 files"]);
+    is("every file moved: the empty source goes, its parent gets the bookmark", [!!card("tnrkslqw"), await bookmarks("kzrmqvnt")], [false, ["exp/riverpod-3 — local only"]]); await done();
+  });
+  await check("the card menu's insert after, across a gap", async () => {
+    await run("kxwsnptm", "Insert after"); const made = wc();
+    await inspect("srkvzmop"); is("insert after, across a gap: the child goes on top of it", parents(), [made, "potwkszn"]); await done();
+  });
+  await check("the card menu's insert after, a direct child", async () => {
+    await run("xyzrmwpo", "Insert after"); const made = wc();
+    await inspect("plkmnvxo"); is("insert after: the direct child goes on top of it", parents(), [made]); await done();
+  });
+  await check("a split, across a gap", async () => {
+    await dragFile("kxwsnptm", "Move into this change", "swipe_controller.dart");
+    const before = shown().map((c) => c.dataset.change);
+    await inspect("kxwsnptm"); $(".zs-diff-gut .zs-check").click(); await wait(100);
+    $$(".zk-comp-ft button").find((b) => b.textContent === "Split").click(); await wait(500);
+    const id = shown().map((c) => c.dataset.change).find((c) => !before.includes(c));
+    await inspect(id); is("a split: the rest is on top of it", parents(), ["kxwsnptm"]);
+    await inspect("srkvzmop"); is("a split, across a gap: the child goes on top of the rest", parents(), [id, "potwkszn"]); await done(2);
+  });
+  await check("an empty @ with a bookmark", async () => {
+    const at = wc();
+    await inspect("tnrkslqw"); await drop($(".zk-ins-bms .zs-bm"), at, "Move riverpod-3 here");
+    await run("mrplxqwv", "New change on top");
+    is("an empty @ with a bookmark stays when @ moves on", [wc() !== at, await bookmarks(at)], [true, ["exp/riverpod-3 — local only"]]); await done(2);
+  });
 };
 
 const noPrefixes = async () => {

@@ -116,7 +116,7 @@ function ZKPlane({ nodes, L, W, H, axisLeft = 0, detailed, wcId, selId, hoverId,
         const isDnd = dnd && (dnd.src === n.id ? "src" : dnd.from === n.id ? "from" : null);
         return <ChangeCard key={n.id} className={"zk-node" + (n.id === bornId ? " zk-born" : "")} style={style} width={W} detailed={detailed}
           {...window.zkCid(n)} subject={n.subject} author={n.author} date={n.date} bookmarks={n.bookmarks.map((b) => b.name)} workingCopy={n.id === wcId} selected={n.id === selId}
-          immutable={n.immutable} empty={!n.files.length && !n.merge} conflict={n.conflict} merge={n.merge}
+          immutable={n.immutable} empty={!n.files.length} conflict={n.conflict} merge={n.merge}
           drop={dnd && dnd.target === n.id} dragging={isDnd || undefined} flash={flashIds.includes(n.id)} menuOpen={menuId === n.id}
           onBookmark={() => onSelect(n.id, true)}
           onClick={() => onSelect(n.id)} onDoubleClick={() => onDouble(n.id)} onContextMenu={(e) => { e.preventDefault(); onMenu(n.id, e); }}

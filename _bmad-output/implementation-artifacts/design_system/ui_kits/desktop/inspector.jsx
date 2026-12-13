@@ -286,7 +286,7 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
         <span className="zk-ins-flags">
           {isWC && <Flag kind="wc">@ Working copy</Flag>}
           {c.immutable && <Flag icon={<Swatch/>} title={c.immWhy ? "Immutable · " + c.immWhy : "Part of trunk history"}>Immutable</Flag>}
-          {!files.length && !c.merge && <Flag>Empty</Flag>}
+          {!files.length && <Flag>Empty</Flag>}
           {c.merge && <Flag>Merge</Flag>}
           {c.conflict && <Flag kind="warn" icon="conflict">Conflict</Flag>}
         </span>

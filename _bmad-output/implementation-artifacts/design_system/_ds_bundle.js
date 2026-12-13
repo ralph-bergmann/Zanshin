@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"7a0975b1eb2b","components/actions/SplitButton.jsx":"b8de3bc9c390","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"4cdd6e9d61a8","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"0d6f0e407b85","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"b4ee6e478fd0","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"f72f2f4c6b70","components/graph/ChangeId.jsx":"a7ee4440b0c9","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"154f46788276","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"130af690b81b","components/overlays/PeekCard.jsx":"26f2d1511591","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"f04094b51833","components/search/GraphSearch.jsx":"5c91cd2b202c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"23f6212e9c92","components/settings/ImmutablePage.jsx":"0ff0d82dfe66","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"e555e26b7898","ui_kits/desktop/chrome.jsx":"c1b0d038b73f","ui_kits/desktop/data.js":"ecfcc5b3cbdd","ui_kits/desktop/dialogs.jsx":"f27e1277f4fc","ui_kits/desktop/graph.jsx":"c100494bf796","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"745a0d1e1c8e","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"274f326ce888"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
+/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"7a0975b1eb2b","components/actions/SplitButton.jsx":"b8de3bc9c390","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"4cdd6e9d61a8","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"0d6f0e407b85","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"b4ee6e478fd0","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"f72f2f4c6b70","components/graph/ChangeId.jsx":"a7ee4440b0c9","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"154f46788276","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"130af690b81b","components/overlays/PeekCard.jsx":"26f2d1511591","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"f04094b51833","components/search/GraphSearch.jsx":"5c91cd2b202c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"23f6212e9c92","components/settings/ImmutablePage.jsx":"0ff0d82dfe66","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"39f05781a5df","ui_kits/desktop/chrome.jsx":"c1b0d038b73f","ui_kits/desktop/data.js":"54431d4f6bd8","ui_kits/desktop/dialogs.jsx":"f27e1277f4fc","ui_kits/desktop/graph.jsx":"5065dd78d4d0","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"03ac9e12cf7b","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"274f326ce888"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
 
 (() => {
 
@@ -7790,7 +7790,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     RAIL_R = 76,
     PANEL_W = 300,
     DETAIL_W = 460,
-    MINI = 146;
+    MINI = 146,
+    DROP_GAP = 8;
   const s8 = id => id.slice(0, 8);
   const short = name => {
     const m = name.match(/[A-Z][A-Z0-9]+-\d+/);
@@ -8593,10 +8594,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       lane,
       files: []
     });
-    // moving @ away from an empty, undescribed change abandons it — as jj does
+    // moving @ away from an empty, undescribed change that no bookmark points to abandons it — as jj does
     const dropEmptyWc = (cs, wc, nextWc) => {
       const w = cs.find(c => c.id === wc);
-      if (!w || w.id === nextWc || w.files.length || w.subject || w.description || cs.some(c => P(c).includes(w.id))) return cs;
+      if (!w || w.id === nextWc || w.files.length || w.subject || w.description || w.bookmarks.length || cs.some(c => P(c).includes(w.id))) return cs;
       return O.lift(cs, w.id).filter(c => c.id !== w.id);
     };
     const newChange = (on = repo.wc, mode = "new") => {
@@ -8605,10 +8606,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const id = zkNewId(taken()),
         n = blank(id, mode === "before" ? p.parents.slice() : [on], p.lane);
       let cs = repo.changes;
-      if (mode === "after") cs = cs.map(c => c.parents.includes(on) ? {
-        ...c,
-        parents: c.parents.map(x => x === on ? id : x)
-      } : c);
+      if (mode === "after") cs = O.after(cs, on, id);
       if (mode === "before") {
         n.gapParents = p.gapParents.slice();
         cs = O.set(cs, on, {
@@ -8704,27 +8702,63 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         select: sel ? nid : undefined
       });
     };
-    const squashInto = (id, tid, cmd) => {
+    // the source goes, as in jj: the target takes a description only the source has, the source's bookmarks move to its parent, and a squashed
+    // @ starts anew on the same parents; `what` names dragged files, for the toast
+    // shortcut: where both have a description the target's stays, until the kit has the editor jj opens for the two
+    // shortcut: a merge's bookmarks move to its first parent only, until the kit can show the conflicted bookmark jj makes of two
+    const squashInto = (id, tid, cmd, what) => {
       const c = byId(id),
         t = byId(tid);
       if (!c || !t || c.immutable || t.immutable) return;
-      let cs = O.set(repo.changes, tid, {
-        files: O.mergeFiles(t.files, c.files)
+      const up = byId(P(c)[0]),
+        said = t.subject || t.description ? t : c,
+        rewritten = O.anc(repo.changes, id).has(tid);
+      // one change further back a pushed bookmark is one less ahead of its remote; none ahead, it diverges where the squash rewrites the parent
+      const back = b => {
+        if (b.state !== "synced" && b.state !== "ahead") return b;
+        const n = b.state === "ahead" ? (b.ahead || 1) - 1 : -1;
+        return n > 0 ? {
+          ...b,
+          ahead: n
+        } : {
+          ...b,
+          state: rewritten ? "diverged" : n ? "behind" : "synced"
+        };
+      };
+      let cs = O.lift(repo.changes, id).filter(x => x.id !== id),
+        wc = repo.wc,
+        born;
+      cs = O.set(cs, tid, {
+        files: O.mergeFiles(t.files, c.files),
+        subject: said.subject,
+        description: said.description
       });
-      if (id === repo.wc) cs = O.set(cs, id, {
-        files: []
-      });else cs = O.lift(cs, id).filter(x => x.id !== id);
+      if (c.bookmarks.length) cs = O.set(cs, up.id, {
+        bookmarks: [...up.bookmarks, ...c.bookmarks.map(back)]
+      });
+      if (id === wc) {
+        wc = born = zkNewId(taken());
+        cs = [{
+          ...blank(wc, c.parents, c.lane),
+          gapParents: c.gapParents
+        }, ...cs];
+      }
+      if (sel === id) setEditing(false);
       commitRepo(cmd || "squash -r " + s8(id), {
         ...repo,
-        changes: cs
+        changes: cs,
+        wc
       }, {
-        toast: ["Squashed ", {
+        toast: what ? ["Moved " + what + " into ", {
+          id: tid
+        }] : ["Squashed ", {
           id
         }, " into ", {
           id: tid
         }],
         flash: [tid],
-        select: sel === id && id !== repo.wc ? tid : sel
+        born,
+        select: sel === id ? born || tid : sel
       });
     };
     const commitWc = (ids, msg) => {
@@ -8757,11 +8791,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const c = byId(id),
         nid = zkNewId(taken());
       const [subject, ...rest] = (msg || "").split("\n");
-      let cs = repo.changes.map(x => x.parents.includes(id) ? {
-        ...x,
-        parents: x.parents.map(p => p === id ? nid : p)
-      } : x);
-      cs = O.set(cs, id, {
+      let cs = O.set(O.after(repo.changes, id, nid), id, {
         files: O.pickHunks(c.files, ids),
         subject: msg ? subject.trim() : c.subject,
         description: msg ? rest.join("\n").trim() : c.description
@@ -8927,9 +8957,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }
       if (p.kind === "diff") {
         const A = byId(p.from),
-          part = O.pickHunks(A.files, p.hunkIds);
+          part = O.pickHunks(A.files, p.hunkIds),
+          left = O.takeHunks(A.files, p.hunkIds);
+        if (act.id === "into" && !left.length) return squashInto(A.id, tid, act.cmd.slice(3), p.label);
         let cs = O.set(cs0, A.id, {
-          files: O.takeHunks(A.files, p.hunkIds)
+          files: left
         });
         if (act.id === "into") {
           cs = O.set(cs, tid, {
@@ -9135,6 +9167,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           setDrag(d);
         }
       };
+      // between the card and its open menu the target stays, so the pointer can cross; as in the app, the menu's box grown by the gap
+      const inGap = (x, y) => {
+        const m = d.menu && document.querySelector(".zk-dropwrap");
+        if (!m) return false;
+        const r = m.getBoundingClientRect();
+        return x >= r.left - DROP_GAP && x <= r.right + DROP_GAP && y >= r.top - DROP_GAP && y <= r.bottom + DROP_GAP;
+      };
       const find = (x, y) => {
         const el = document.elementFromPoint(x, y);
         if (!el) return {};
@@ -9168,7 +9207,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           y: ev.clientY,
           overMenu: f.overMenu
         };
-        if (!f.overMenu && f.target !== d.target) {
+        if (!f.overMenu && f.target !== d.target && !inGap(next.x, next.y)) {
           clearTimeout(restT);
           const actions = f.target ? zkDropActions(payload, f.target, repo.changes) : [];
           next = {
@@ -9186,7 +9225,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
                 ...d,
                 menu: {
                   x: r.left + r.width / 2,
-                  y: below ? r.bottom + 8 : r.top - 8,
+                  y: below ? r.bottom + DROP_GAP : r.top - DROP_GAP,
                   place: below ? "below" : "above"
                 }
               };
@@ -9208,7 +9247,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             justDragged.current = false;
           }, 60);
           const act = d.actions[d.sel];
-          if (!cancel && d.target && act && (!d.menu || d.overMenu || ev.target.closest("[data-change]"))) applyDrop(payload, d.target, act);
+          if (!cancel && d.target && act) applyDrop(payload, d.target, act);
         }
         d = null;
         setDrag(null);
@@ -10807,7 +10846,7 @@ try { (() => {
     parents: ["mwoqxlpn"],
     subject: "refactor(api): extract response middleware",
     author: "Bob",
-    date: "20h",
+    date: "1d",
     t: 1200,
     lane: 3,
     stat: [["A", "lib/api/middleware.dart", 34, 0], ["M", "lib/api/events_client.dart", 12, 30]]
@@ -10896,7 +10935,7 @@ try { (() => {
     parents: ["ynkplrtv"],
     subject: "test(settings): golden tests for all sections",
     author: "Lena König",
-    date: "20h",
+    date: "1d",
     t: 1200,
     lane: 4,
     stat: [["A", "test/settings/golden_test.dart", 60, 0]]
@@ -10993,7 +11032,7 @@ try { (() => {
     commit: "becfd0e2",
     parents: ["vkxnrslp"],
     subject: "feat(cache): conflict banner in list views",
-    date: "20h",
+    date: "1d",
     t: 1200,
     lane: 6,
     stat: [["A", "lib/cache/conflict_banner.dart", 40, 0], ["M", "lib/features/list/list_page.dart", 8, 7]]
@@ -12590,7 +12629,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         workingCopy: n.id === wcId,
         selected: n.id === selId,
         immutable: n.immutable,
-        empty: !n.files.length && !n.merge,
+        empty: !n.files.length,
         conflict: n.conflict,
         merge: n.merge,
         drop: dnd && dnd.target === n.id,
@@ -13676,7 +13715,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, "@ Working copy"), c.immutable && /*#__PURE__*/React.createElement(Flag, {
       icon: /*#__PURE__*/React.createElement(Swatch, null),
       title: c.immWhy ? "Immutable · " + c.immWhy : "Part of trunk history"
-    }, "Immutable"), !files.length && !c.merge && /*#__PURE__*/React.createElement(Flag, null, "Empty"), c.merge && /*#__PURE__*/React.createElement(Flag, null, "Merge"), c.conflict && /*#__PURE__*/React.createElement(Flag, {
+    }, "Immutable"), !files.length && /*#__PURE__*/React.createElement(Flag, null, "Empty"), c.merge && /*#__PURE__*/React.createElement(Flag, null, "Merge"), c.conflict && /*#__PURE__*/React.createElement(Flag, {
       kind: "warn",
       icon: "conflict"
     }, "Conflict")), /*#__PURE__*/React.createElement(IconButton, {

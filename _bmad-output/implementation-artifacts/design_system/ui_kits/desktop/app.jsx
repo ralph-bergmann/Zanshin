@@ -6,7 +6,7 @@ const Swatch = HatchSwatch || (() => null);
 // Settings › Project › Immutable commits starts at jj's default: builtin_immutable_heads()
 const IMM0 = { ...((ImmutablePage && ImmutablePage.defaults) || { trunk: true, tags: true, remoteBookmarks: true, remoteTags: true, others: false, bookmarks: [], custom: "" }) };
 // TOP = --chrome-top: the bar 12 from the top, centred on the traffic lights moved to y 34 (34 + 22 + 12)
-const EDGE = 12, TOP = 68, RAIL_R = 76, PANEL_W = 300, DETAIL_W = 460, MINI = 146;
+const EDGE = 12, TOP = 68, RAIL_R = 76, PANEL_W = 300, DETAIL_W = 460, MINI = 146, DROP_GAP = 8;
 const s8 = (id) => id.slice(0, 8);
 const short = (name) => { const m = name.match(/[A-Z][A-Z0-9]+-\d+/); return m ? m[0] : name.split("/").pop(); };
 
@@ -293,14 +293,14 @@ function ZKApp() {
   };
   const taken = () => new Set(repo.changes.map((c) => c.id));
   const blank = (id, parents, lane) => ({ id, commit: hex(), parents, gapParents: [], bookmarks: [], author: D.me, description: "", subject: "", date: "now", t: 0, lane, files: [] });
-  // moving @ away from an empty, undescribed change abandons it — as jj does
-  const dropEmptyWc = (cs, wc, nextWc) => { const w = cs.find((c) => c.id === wc); if (!w || w.id === nextWc || w.files.length || w.subject || w.description || cs.some((c) => P(c).includes(w.id))) return cs; return O.lift(cs, w.id).filter((c) => c.id !== w.id); };
+  // moving @ away from an empty, undescribed change that no bookmark points to abandons it — as jj does
+  const dropEmptyWc = (cs, wc, nextWc) => { const w = cs.find((c) => c.id === wc); if (!w || w.id === nextWc || w.files.length || w.subject || w.description || w.bookmarks.length || cs.some((c) => P(c).includes(w.id))) return cs; return O.lift(cs, w.id).filter((c) => c.id !== w.id); };
 
   const newChange = (on = repo.wc, mode = "new") => {
     const p = byId(on); if (!p || (mode !== "new" && mode !== "after" && p.immutable)) return;
     const id = zkNewId(taken()), n = blank(id, mode === "before" ? p.parents.slice() : [on], p.lane);
     let cs = repo.changes;
-    if (mode === "after") cs = cs.map((c) => c.parents.includes(on) ? { ...c, parents: c.parents.map((x) => x === on ? id : x) } : c);
+    if (mode === "after") cs = O.after(cs, on, id);
     if (mode === "before") { n.gapParents = p.gapParents.slice(); cs = O.set(cs, on, { parents: [id], gapParents: [] }); }
     cs = dropEmptyWc([n, ...cs], repo.wc, id);
     commitRepo("new " + (mode === "new" ? "" : mode === "after" ? "-A " : "-B ") + s8(on), { ...repo, changes: cs, wc: id }, { born: id, select: sel ? id : undefined });
@@ -328,11 +328,25 @@ function ZKApp() {
     const cs = O.set([n, ...repo.changes], repo.wc, { parents: [nid], gapParents: [] });
     commitRepo("revert -r " + s8(id) + " -B @", { ...repo, changes: cs }, { born: nid, toast: ["Reverted ", { id }, " — ", { id: nid }, " undoes it"], select: sel ? nid : undefined });
   };
-  const squashInto = (id, tid, cmd) => {
+  // the source goes, as in jj: the target takes a description only the source has, the source's bookmarks move to its parent, and a squashed
+  // @ starts anew on the same parents; `what` names dragged files, for the toast
+  // shortcut: where both have a description the target's stays, until the kit has the editor jj opens for the two
+  // shortcut: a merge's bookmarks move to its first parent only, until the kit can show the conflicted bookmark jj makes of two
+  const squashInto = (id, tid, cmd, what) => {
     const c = byId(id), t = byId(tid); if (!c || !t || c.immutable || t.immutable) return;
-    let cs = O.set(repo.changes, tid, { files: O.mergeFiles(t.files, c.files) });
-    if (id === repo.wc) cs = O.set(cs, id, { files: [] }); else cs = O.lift(cs, id).filter((x) => x.id !== id);
-    commitRepo(cmd || "squash -r " + s8(id), { ...repo, changes: cs }, { toast: ["Squashed ", { id }, " into ", { id: tid }], flash: [tid], select: sel === id && id !== repo.wc ? tid : sel });
+    const up = byId(P(c)[0]), said = t.subject || t.description ? t : c, rewritten = O.anc(repo.changes, id).has(tid);
+    // one change further back a pushed bookmark is one less ahead of its remote; none ahead, it diverges where the squash rewrites the parent
+    const back = (b) => {
+      if (b.state !== "synced" && b.state !== "ahead") return b;
+      const n = b.state === "ahead" ? (b.ahead || 1) - 1 : -1;
+      return n > 0 ? { ...b, ahead: n } : { ...b, state: rewritten ? "diverged" : n ? "behind" : "synced" };
+    };
+    let cs = O.lift(repo.changes, id).filter((x) => x.id !== id), wc = repo.wc, born;
+    cs = O.set(cs, tid, { files: O.mergeFiles(t.files, c.files), subject: said.subject, description: said.description });
+    if (c.bookmarks.length) cs = O.set(cs, up.id, { bookmarks: [...up.bookmarks, ...c.bookmarks.map(back)] });
+    if (id === wc) { wc = born = zkNewId(taken()); cs = [{ ...blank(wc, c.parents, c.lane), gapParents: c.gapParents }, ...cs]; }
+    if (sel === id) setEditing(false);
+    commitRepo(cmd || "squash -r " + s8(id), { ...repo, changes: cs, wc }, { toast: what ? ["Moved " + what + " into ", { id: tid }] : ["Squashed ", { id }, " into ", { id: tid }], flash: [tid], born, select: sel === id ? born || tid : sel });
   };
   const commitWc = (ids, msg) => {
     const c = byId(repo.wc), nid = zkNewId(taken());
@@ -344,8 +358,7 @@ function ZKApp() {
   const split = (id, ids, msg) => {
     const c = byId(id), nid = zkNewId(taken());
     const [subject, ...rest] = (msg || "").split("\n");
-    let cs = repo.changes.map((x) => x.parents.includes(id) ? { ...x, parents: x.parents.map((p) => p === id ? nid : p) } : x);
-    cs = O.set(cs, id, { files: O.pickHunks(c.files, ids), subject: msg ? subject.trim() : c.subject, description: msg ? rest.join("\n").trim() : c.description });
+    let cs = O.set(O.after(repo.changes, id, nid), id, { files: O.pickHunks(c.files, ids), subject: msg ? subject.trim() : c.subject, description: msg ? rest.join("\n").trim() : c.description });
     cs = [{ ...blank(nid, [id], c.lane), author: c.author, subject: c.subject, description: c.description, date: c.date, t: c.t, files: O.takeHunks(c.files, ids) }, ...cs];
     commitRepo("split -r " + s8(id), { ...repo, changes: cs }, { born: nid, select: id, toast: ["Split ", { id }, " — the rest is now ", { id: nid }] });
   };
@@ -371,8 +384,9 @@ function ZKApp() {
       return commitRepo(act.cmd.slice(3), { ...repo, changes: cs }, { flash: [tid], toast: ["Moved ", { mono: short(p.name) }, " to ", { id: tid }] });
     }
     if (p.kind === "diff") {
-      const A = byId(p.from), part = O.pickHunks(A.files, p.hunkIds);
-      let cs = O.set(cs0, A.id, { files: O.takeHunks(A.files, p.hunkIds) });
+      const A = byId(p.from), part = O.pickHunks(A.files, p.hunkIds), left = O.takeHunks(A.files, p.hunkIds);
+      if (act.id === "into" && !left.length) return squashInto(A.id, tid, act.cmd.slice(3), p.label);
+      let cs = O.set(cs0, A.id, { files: left });
       if (act.id === "into") { cs = O.set(cs, tid, { files: O.mergeFiles(T.files, part) }); return commitRepo(act.cmd.slice(3), { ...repo, changes: cs }, { flash: [tid], toast: ["Moved " + p.label + " into ", { id: tid }] }); }
       const nid = zkNewId(taken()), n = { ...blank(nid, act.id === "after" ? [tid] : T.parents.slice(), T.lane), files: part };
       if (act.id === "after") cs = O.after(cs, tid, nid);
@@ -434,18 +448,20 @@ function ZKApp() {
     const x0 = e.clientX, y0 = e.clientY;
     let d = null, restT = 0;
     dropSel.current = (i) => { if (d) { d = { ...d, sel: i }; setDrag(d); } };
+    // between the card and its open menu the target stays, so the pointer can cross; as in the app, the menu's box grown by the gap
+    const inGap = (x, y) => { const m = d.menu && document.querySelector(".zk-dropwrap"); if (!m) return false; const r = m.getBoundingClientRect(); return x >= r.left - DROP_GAP && x <= r.right + DROP_GAP && y >= r.top - DROP_GAP && y <= r.bottom + DROP_GAP; };
     const find = (x, y) => { const el = document.elementFromPoint(x, y); if (!el) return {}; const menuEl = el.closest(".zs-drop"); const card = el.closest("[data-change]"); return { overMenu: !!menuEl, target: card && !card.dataset.change.startsWith("s:") ? card.dataset.change : null, card }; };
     const move = (ev) => {
       if (!d) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return; d = { payload, src: payload.kind === "change" ? payload.id : null, from: payload.kind !== "change" ? payload.from : null, target: null, actions: [], sel: 0, menu: null }; setPeek(null); setMenu(null); }
       const f = find(ev.clientX, ev.clientY);
       let next = { ...d, x: ev.clientX, y: ev.clientY, overMenu: f.overMenu };
-      if (!f.overMenu && f.target !== d.target) {
+      if (!f.overMenu && f.target !== d.target && !inGap(next.x, next.y)) {
         clearTimeout(restT);
         const actions = f.target ? zkDropActions(payload, f.target, repo.changes) : [];
         next = { ...next, target: actions.length ? f.target : null, actions, sel: 0, menu: null };
         if (actions.length) {
           const r = f.card.getBoundingClientRect(), below = window.innerHeight - r.bottom > 60 + actions.length * 31;
-          restT = setTimeout(() => { d = { ...d, menu: { x: r.left + r.width / 2, y: below ? r.bottom + 8 : r.top - 8, place: below ? "below" : "above" } }; setDrag(d); }, window.zkMs("--delay-drop-menu", 520));
+          restT = setTimeout(() => { d = { ...d, menu: { x: r.left + r.width / 2, y: below ? r.bottom + DROP_GAP : r.top - DROP_GAP, place: below ? "below" : "above" } }; setDrag(d); }, window.zkMs("--delay-drop-menu", 520));
         }
       }
       d = next; setDrag(d);
@@ -456,7 +472,7 @@ function ZKApp() {
       if (d) {
         justDragged.current = true; setTimeout(() => { justDragged.current = false; }, 60);
         const act = d.actions[d.sel];
-        if (!cancel && d.target && act && (!d.menu || d.overMenu || ev.target.closest("[data-change]"))) applyDrop(payload, d.target, act);
+        if (!cancel && d.target && act) applyDrop(payload, d.target, act);
       }
       d = null; setDrag(null);
     };
