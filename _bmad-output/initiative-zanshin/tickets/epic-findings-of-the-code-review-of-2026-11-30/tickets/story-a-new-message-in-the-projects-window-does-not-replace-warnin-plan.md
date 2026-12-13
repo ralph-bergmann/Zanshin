@@ -30,6 +30,9 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_window.dart:1010
     severity: low
+    resolved: >-
+      2026-12-13 — fixed (plan-14-102-closing-run, commit f7dc6df6): the message names its project, so "Remove from
+      list" takes it away.
 ---
 
 <intent-contract>
