@@ -90,3 +90,4 @@ bundle_check.js ends with differing 0, stale hashes 0.
   flags in inspector.jsx, and data.js. The drop menu's fault was seen in headless Chrome.
 - For requirement 4, the design prototype keeps the menu while the pointer is within 10 px of the card and the menu
   (`nearMenu` in design/graph-view.jsx).
+- render_check.js in the design-artifacts skill's folder (14.104) goes from the card to the drop menu in one step, so it does not see requirement 4; add the slow-pointer check there, and the new number of checks in section E of the skill.
