@@ -2457,3 +2457,137 @@ hitl = true
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-13): a story of its own, called last on a day; more log calls where needed, a trace like FlutterDriver.traceAction, profile mode, then push the Zanshin repository and analyse what happens.", "Decided (Ralph, 2026-12-13): computer use only, no Marionette. So app/lib/main.dart stays as it is, and the clicks go through the real macOS window.", "The steps for Ralph (hitl): be at the Mac, quit his own Zanshin first, allow computer use for the app, confirm the real push and the 1Password dialog. The switch between two apps may need full-screen control; else Ralph does it.", "Assumption: the story measures and proposes; the fix becomes a ticket of its own. Confirm when refining.", "Open question: which of the new log calls and timeline events stay in the code after the measurement? Claude's proposal: those that also help with the next report of a slow window; the rest goes. Settle when refining.", "Trace: FlutterDriver.traceAction only starts and reads the timeline of the VM service, which every profile build has. Reading it directly needs no Flutter Driver extension in the app. The timeline does not show what native code does on the main thread; `sample` or `xctrace` (Time Profiler) does.", "Computer use knows the time of a click only roughly, so the app itself must record the click (item 1).","The app copy: use an own bundle id, so that Ralph's saved window frames stay as they are, but his real HOME. With a scratch HOME jj finds neither his config nor his signing key, and the real push would not be signed.", "Start points: PushSheetModel.load in app/lib/src/features/sync/push_sheet_model.dart; `_waits` in packages/zanshin_core/lib/src/worker/zanshin_worker.dart (dry runs wait for the remote check); `_windowChanged` in app/lib/src/features/settings/height_following_window.dart; the didResize observer in app/macos/Runner/WindowFrameStore.swift, which sets the frame again while the window resizes; Flutter's ResizeSynchronizer.swift (timeout 1.0 s).", "Evidence (2026-12-13): the app's log of 02:45:18 UTC has the remotes read at 18.200 and 18.220, the first dry run at 19.339 and the last at 19.459. An opening at 02:45:02 with the same build had no gap. `git ls-remote origin` took 1.7 to 1.9 s. Signing 45 commits took 2.7 s. The log cannot show a pause after the last dry run."]
 refine = true
+
+[[entry]]
+id = 102
+type = "story"
+title = "A new message in the Projects window does not replace warnings the user has not read [fix] [UI]"
+description = '''
+*(Added 2026-12-13, Ralph — deferred by Story 14.99.)*
+
+**Motivation.** The Projects window shows one message at a time. When the next message comes, jj's warnings about a project that only joined the list are gone before the user could read them. Story 14.99 shows such warnings as a toast only when the Projects window closes over them, not while it stays open.
+
+**Scope.** Reproduce both cases first (epic C1).
+1. After "Wait and Open", the open of the chosen project fails. Its failure replaces the message about the clone listed meanwhile, with its warnings.
+2. Two creations are listed while a close sheet waits, and the user cancels the sheet. Only the second message is left.
+3. In both cases the user can read every message. How the window shows more than one is open (Notes).
+4. The design system's `Window.prompt.md` says how.
+
+**Non-goals.** The toast of Story 14.99; the wording of jj's warnings; keeping messages after the Projects window closes.
+
+**Witnesses.**
+- One widget test per case 1 and 2, which reads both messages. Seen failing before the change.
+
+**Related:** 14.99, 14.97, 14.82.
+'''
+verify = "With two messages after another in the Projects window, the first one with warnings of jj's, the user can read both."
+covers = ["R3"]
+after = [99]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-13): make a ticket from this deferral.", "Open question: how does the Projects window show several messages, and when does each go? A design decision of Ralph's; settle when refining.", "Evidence: Story 14.99's plan, deferred. `ProjectsWindowController` in app/lib/src/features/projects/projects_window.dart has one notice slot (`_setNotice`, `_noteFailed`). Read in the code, not reproduced."]
+refine = true
+
+[[entry]]
+id = 103
+type = "story"
+title = "The push toast sums up bookmarks skipped because their commits are not ready [fix] [UI]"
+description = '''
+*(Added 2026-12-13, Ralph — deferred by Story 14.100.)*
+
+**Motivation.** Since Story 14.100 the push toast sums up bookmarks that are skipped for the same reason on the same remote. Bookmarks skipped because their commits are not ready (no description, no author, conflicts) are left out of that. A push that skips many of them still fills the toast with up to 12 lines.
+
+**Scope.**
+1. From three such bookmarks on, the toast sums them up. One or two keep jj's own text, as in Story 14.100.
+2. One commit can have several reasons. What the toast says then is open (Notes).
+3. The bell's list keeps every warning of jj's.
+4. The design system's `Toast.prompt.md` says when the toast sums them up.
+
+**Non-goals.** The lines of Story 14.100; what the Push window shows; the toasts of other verbs; the 12-line limit.
+
+**Witnesses.**
+- A widget test with three such bookmarks reads the summed-up toast, and jj's warnings in the bell's list. Seen failing before the change.
+- A widget test with bookmarks whose commits have different reasons, and one commit with several.
+- A test over a real worker: a push that skips three bookmarks on commits without a description. Seen failing before the change.
+
+**Related:** 14.100, 14.51.
+'''
+verify = "Push main in a project where three or more other bookmarks in the pushed range have commits without a description: the toast sums them up, and the bell's list names each."
+covers = ["R19"]
+after = [100]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-13): make a ticket from this deferral.", "Open question: the wording, per reason (no description, no author, conflicts) and for a commit with several reasons. Settle when refining. For Story 14.100 Ralph chose wording close to jj's words.", "What is there: `_summedUpWarnings` in app/lib/src/features/sync/sync_model.dart groups by `PushRef.refusal`. These refs have a `rejection` (`PushCommitRejection.reasonKinds`) and no `refusal`, and the bridge gives one `jj.push_commit_skipped` warning per bookmark. So no text of jj's needs parsing.", "Evidence: Story 14.100's plan, deferred."]
+refine = true
+
+[[entry]]
+id = 104
+type = "story"
+title = "The gate notices when the design system's bundle or adherence list is out of date, and its render checks live in the repo [DS]"
+description = '''
+*(Added 2026-12-13, Ralph — three deferrals of Story 14.56.)*
+
+**Motivation.** Nothing in the gate compares the design system's generated and listed parts with their sources. 13 bundle hashes went stale that way, and the adherence list refused four props that the typings had. The checks that render the components exist only as scratch files of Story 14.56, so a later edit that drops a prefix or `/n` again passes everything.
+
+**Scope.**
+1. A test of the gate fails when a source hash in the header of `_ds_bundle.js` does not match its source.
+2. A test of the gate fails when a prop of a component's typings is missing in `_adherence.oxlintrc.json`, or the list has one the typings do not have.
+3. The checks that render the components and the UI kit live in the repo, and the `design-artifacts` skill says how to run them.
+
+**Consequence.** An edit of the design system that skips the bundle fails the gate from then on. The `design-artifacts` skill says so.
+
+**Non-goals.** Compiling the bundle in the gate; a JavaScript toolchain in the gate; publishing to claude.ai.
+
+**Witnesses.**
+- Items 1 and 2: each test seen failing on a changed source and on a changed list, then passing.
+- Item 3: the checks run from the repo and pass; one is seen failing when a component loses its prefix.
+
+**Related:** 14.56, 14.89, 14.8.
+'''
+verify = "Change one design-system source without its bundle: the gate fails and names the file. The render checks run with the command the design-artifacts skill names."
+covers = ["R8"]
+after = [56]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-13): make one ticket from the three deferrals, with the consequence that the gate fails when the bundle is out of date.", "Open question: do the render checks stay a command run by hand, or run in the gate? They need Chrome. Claude's proposal: by hand, named in the design-artifacts skill. Settle when refining.", "What is there: packages/zanshin_ui/test/design/ds_parity_test.dart opens `_ds_bundle.js` only for icon markup; a hash is the first 12 hex digits of the source's sha256. `.claude/skills/design-artifacts/bundle_check.js` compares hashes and code, but only when someone runs it in a browser page.", "A test that reads a file outside its package needs that path in crates/xtask/src/tasks/gate_plan.rs; the design system's folder has a rule there already.", "The scratch files of Story 14.56 and its closing run lay in /private/tmp/claude-502/s/104048767320/scratchpad on 2026-12-13 (components, kit, film, label and drop .witness.js, adherence.mjs, look.js). They can be gone by the time this is built; both plans describe what they check.", "Item 3 changes files of a skill (.claude/skills/design-artifacts/).", "Evidence: Story 14.56's plan, deferred."]
+refine = true
+
+[[entry]]
+id = 105
+type = "story"
+title = "Eight small faults in the design system's menu section and UI kit [fix] [DS]"
+description = '''
+*(Added 2026-12-13, Ralph — deferrals of the closing runs of Stories 14.25 and 14.56 in one ticket.)*
+
+**Motivation.** The two closing runs noticed eight faults in the design system's repo files and left them, as each run was limited to its own items. All are older than these runs. The app is not affected.
+
+**Scope.**
+Menu section ("MENU BAR & SHORTCUTS" in `readme.md`):
+1. It names Change › Absorb into Ancestors and View › Reload ⌘R, which the app's menus have.
+2. It says that the Change and Go items and View's graph items are also grey while a sheet shows in the project window, an action runs, the working copy is stale or the graph did not load.
+
+UI kit (`ui_kits/desktop/`):
+3. The drop menu stays open while the pointer slowly crosses the 8 px between the card and the menu.
+4. A squash moves the source's bookmarks to its parent, as jj does, and keeps the only description when the target has none.
+5. "Insert after" in the card menu, and a split, also move the children that hang on the old parent behind a gap.
+6. An empty @ that a bookmark points to stays when @ moves away, as in jj.
+7. A merge without changes is marked as empty, on the card and in the inspector.
+8. The three sample changes rsyntlvq, sxmtvqno and tqwmlnxz show "1d" instead of "20h", as the app does.
+
+Each changed source gets its block and its hash in `_ds_bundle.js`; `bundle_check.js` ends with `differing 0, stale hashes 0`.
+
+**Non-goals.** A change of the app; other behaviour of jj the kit does not imitate; publishing to claude.ai (Ralph's).
+
+**Witnesses.**
+- Items 3 to 8: a check in the browser per item, seen failing before the change.
+- Items 1 and 2 are text: the plan compares them with the app's menu model.
+
+**Related:** 14.25, 14.56.
+'''
+verify = "Each of items 3 to 8 has a check that failed before its change; the menu section matches the app's menus; bundle_check.js ends with differing 0, stale hashes 0."
+covers = ["R16"]
+after = [25, 56]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-13): one ticket for all eight; not urgent.", "Best after 14.104: its render checks in the repo can then carry the checks for items 3 to 8.", "Evidence for items 1 and 2: _bmad-output/initiative-zanshin/plan-14-25-closing-run.md, deferred; `_changeVerbs`, `_viewTools` and `AppMenuModel._ready` in app/lib/src/app/menu/app_menu_model.dart.", "Evidence for items 3 to 8: _bmad-output/initiative-zanshin/plan-14-56-closing-run.md, deferred; `beginDrag`, `squashInto`, `newChange`, `split` and `dropEmptyWc` in ui_kits/desktop/app.jsx, `ZKPlane` in graph.jsx, the header flags in inspector.jsx, and data.js. Item 3 was seen in headless Chrome.", "For item 3, the design prototype keeps the menu while the pointer is within 10 px of the card and the menu (`nearMenu` in design/graph-view.jsx)."]
+refine = true
