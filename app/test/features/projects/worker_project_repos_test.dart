@@ -447,10 +447,12 @@ void main() {
         await gitWithCommit(path);
         for (final args in const <List<String>>[
           <String>['branch', 'fix#1'],
+          <String>['branch', 'foo--bar'],
           <String>['branch', 'gone'],
           <String>['branch', 'kept#2'],
           <String>['branch', 'two'],
           <String>['update-ref', 'refs/remotes/origin/fix#1', 'HEAD'],
+          <String>['update-ref', 'refs/remotes/up--stream/foo--bar', 'HEAD'],
           <String>['update-ref', 'refs/remotes/origin/gone', 'HEAD'],
           <String>['update-ref', 'refs/remotes/origin/main', 'HEAD'],
           <String>['update-ref', 'refs/remotes/größe/kept#2', 'HEAD'],
@@ -464,6 +466,7 @@ void main() {
         final List<String> symbols = creation.trackableRemoteBookmarks;
         expect(symbols, <String>[
           '"fix#1"@origin',
+          '"foo--bar"@"up--stream"',
           'gone@origin',
           '"kept#2"@"größe"',
           'main@origin',
@@ -477,7 +480,7 @@ void main() {
         expect(await opened.stillUntracked(symbols), symbols);
 
         // Deleted while it tracks origin, "two" keeps its local row, without a target.
-        await opened.trackBookmarks(<String>['"fix#1"@origin', 'two@origin']);
+        await opened.trackBookmarks(<String>['"fix#1"@origin', '"foo--bar"@"up--stream"', 'two@origin']);
         await opened.handle.bookmarkDelete(<String>['gone', 'two']);
         expect(await opened.stillUntracked(symbols), <String>['"kept#2"@"größe"', 'main@origin']);
 

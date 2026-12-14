@@ -326,6 +326,11 @@ void main() {
       expect(jjRefSymbol('my ws'), '"my ws"');
     });
 
+    test("jjRemoteRefSymbol: ref_name.rs's own cases", () {
+      expect(jjRemoteRefSymbol('foo', 'bar'), 'foo@bar');
+      expect(jjRemoteRefSymbol('.', '-'), '"."@"-"');
+    });
+
     test('GraphCardController: openMenu toggles, select closes the menu', () {
       final controller = GraphCardController(now: _now);
       addTearDown(controller.dispose);

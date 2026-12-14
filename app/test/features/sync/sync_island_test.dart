@@ -1294,6 +1294,38 @@ void main() {
     );
 
     _islandTest(
+      'a Fetch and a Reload quote the name and the remote that jj quotes, and the quoted name is still a link',
+      list: true,
+      configure: (sync) => sync
+        ..fetchRemoteNames = <String>['up--stream']
+        ..names = <String>['up--stream'],
+      configureRig: (rig) {
+        rig.bookmarks.list = <Bookmark>[remoteRow('foo--bar', 'up--stream', 'k1')];
+        rig.tags.list = <Bookmark>[remoteRow('v1--rc', 'up--stream', 'k2')];
+      },
+      (tester, rig) async {
+        rig.sync
+          ..fetchAnswer = (() => fetchResult(
+            updates: const <GitRefUpdate>[
+              GitRefUpdate(name: 'foo--bar', remote: 'up--stream', kind: GitRefUpdateKind.updated, tracked: true),
+            ],
+          ))
+          ..changes['up--stream'] = <RemoteRefChange>[_change('foo--bar'), _change('v1--rc', RemoteRefKind.tag)];
+        await rig.click('sync-fetch');
+        expect(rig.rows.single.split('\n').last, 'bookmark: "foo--bar"@"up--stream" [updated] tracked');
+        expect(rig.links, <String>['"foo--bar"@"up--stream"']);
+        expect(await rig.follow('"foo--bar"@"up--stream"'), 'k1');
+        await rig.click('graph.reload');
+        await rig.click('notification-fold-0');
+        expect(rig.rows.first.split('\n').skip(1), <String>[
+          'bookmark: "foo--bar"@"up--stream" [updated]',
+          'tag: "v1--rc"@"up--stream" [updated]',
+        ]);
+        expect(await rig.follow('"v1--rc"@"up--stream"'), 'k2');
+      },
+    );
+
+    _islandTest(
       'a later warned Reload keeps the row of an earlier one: each with its name, folded behind "Show more", the reason '
       'after it',
       list: true,

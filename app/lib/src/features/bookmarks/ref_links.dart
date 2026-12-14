@@ -2,7 +2,7 @@
 
 import 'package:flutter/foundation.dart';
 
-import '../graph/graph_layout.dart' show jjRefSymbol;
+import '../graph/graph_layout.dart' show jjRemoteRefSymbol;
 import '../shell/shell_ref.dart';
 import 'list_model.dart';
 
@@ -37,6 +37,6 @@ bool _names(ShellRef ref, BookmarkRow row) {
   final String? remote = row.remote;
   return switch (ref.symbol) {
     null => name == ref.name && remote == ref.remote,
-    final String symbol => remote != null && '${jjRefSymbol(name)}@${jjRefSymbol(remote)}' == symbol,
+    final String symbol => remote != null && jjRemoteRefSymbol(name, remote) == symbol,
   };
 }

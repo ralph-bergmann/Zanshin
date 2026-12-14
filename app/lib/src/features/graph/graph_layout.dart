@@ -261,6 +261,11 @@ final _safeRefPart = RegExp(r'^[A-Za-z0-9_/]+$');
 String jjRefSymbol(String name) =>
     name.split(RegExp('[.+-]')).every(_safeRefPart.hasMatch) ? name : revsetStringLiteral(name);
 
+/// The bookmark or tag [name] on [remote] as jj prints it (`RemoteRefSymbol`'s Display, core/src/ref_name.rs @ v0.48.0):
+/// each part quoted on its own, as [jjRefSymbol] does. For jj's output only: a command takes `remoteBookmarkSymbol`, a
+/// revset, which leaves more names plain.
+String jjRemoteRefSymbol(String name, String remote) => '${jjRefSymbol(name)}@${jjRefSymbol(remote)}';
+
 /// A bookmark ref on a commit, a view fact (Story 10.3): jj's `CommitRef` (commit_templater.rs @ v0.46.0).
 @immutable
 class GraphRef {

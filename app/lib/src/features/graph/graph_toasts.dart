@@ -530,7 +530,7 @@ class _OutcomeText {
   /// The local ref [name], or the one on [remote].
   InlineSpan name(RefKind kind, String name, {String? remote}) => toastMono(
     colors,
-    remote == null ? name : '$name@$remote', // l10n-ignore: jj's symbol
+    remote == null ? name : jjRemoteRefSymbol(name, remote),
     ref: ShellRef(kind, name, remote: remote),
   );
 
