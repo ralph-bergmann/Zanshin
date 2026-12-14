@@ -1,4 +1,4 @@
-<!-- @dsCard group="Controls" viewport="1100x1320" name="Ignore dialog — one rule, its file, what jj stops tracking" subtitle="Ignore… in the menu of a file or folder in @'s file list: what the rule names, the ignore file with what it means, the exact line, and the tracked files it matches with a checkbox each. With a committed file checked the warn tone and its box; jj's refusal in the same dialog" -->
+<!-- @dsCard group="Controls" viewport="1100x1320" name="Ignore dialog — one rule, its file, what jj stops tracking" subtitle="Ignore… in the menu of a file or folder in @'s file list: what the rule names, the ignore file with what it means, the exact line, and the tracked files it matches with a checkbox each, in two groups that fold. With a committed file checked the warn tone and its box; jj's refusal in the same dialog; several hundred files" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -21,8 +21,8 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
 .rule{display:block;padding:7px 10px;border:1px solid var(--fl-border);border-radius:var(--radius-md);background:var(--code-bg);white-space:pre-wrap;word-break:break-all}
 .files{max-height:150px;overflow:auto}
 .row{display:flex;gap:8px;align-items:center;min-height:24px}
-.row b{font-weight:500;color:var(--text)}
-.row em{font-style:normal;font-size:11.5px;color:var(--text-dim)}
+/* with the disclosure's own 8 the count stays clear of the scroll bar (--scroll-gutter) */
+.row .zs-disc{flex:1;min-width:0;margin-right:6px}
 .file{padding-left:22px}
 .box{margin-top:14px;padding:10px 12px;border-radius:var(--radius-md);background:var(--warn-bg);color:var(--text)}
 .box.is-error{background:var(--rem-bg);white-space:pre-line}
@@ -36,16 +36,26 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
 <script src="../../_ds_bundle.js"></script>
 <script type="text/babel">
 (() => {
-  const { ConfirmDialog, RadioGroup, Select, Checkbox } = window.ZanshinDesignSystem_a33847;
+  const { ConfirmDialog, RadioGroup, Select, Checkbox, Disclosure } = window.ZanshinDesignSystem_a33847;
   const NEW = ["build/out.log", "build/server.log"], COMMITTED = ["logs/audit.log", "test/fixtures/expected.log"];
+  // the clicked file first, the others in the order jj gives them
+  const MANY_NEW = [NEW[0], ...Array.from({ length: 310 }, (_, i) => `build/jobs/job_${i + 1}.log`), NEW[1]];
+  const MANY_COMMITTED = [COMMITTED[0], ...Array.from({ length: 38 }, (_, i) => `logs/day_${i + 1}.log`), COMMITTED[1]];
   const RULES = { file: "/build/out.log", name: "out.log", ext: "*.log", extHere: "/build/*.log", folder: "/build/", pattern: "*.log" };
   // jj's own words: the refusal, then its hint
   const REFUSAL = "'build/out.log' is not ignored.\nFiles that are not ignored will be added back by the next command.\nMake sure they're ignored, then try again.";
-  function Ignore({ start, checked = [], error }) {
+  // `unfolded`: the groups the user unfolded or folded, by title
+  function Ignore({ start, checked = [], error, fresh = NEW, committed = COMMITTED, unfolded = {} }) {
     const [what, setWhat] = React.useState(start);
     const [where, setWhere] = React.useState("project");
-    const [on, setOn] = React.useState([...NEW, ...checked]);
-    const groups = [["New in @", what === "ext" || what === "pattern" || what === "folder" || what === "extHere" ? NEW : NEW.slice(0, 1)], ["Committed", what === "ext" || what === "pattern" ? COMMITTED : []]];
+    const [on, setOn] = React.useState([...fresh, ...checked]);
+    const [fold, setFold] = React.useState(unfolded);
+    const groupsOf = (rule) => [["New in @", rule === "ext" || rule === "pattern" || rule === "folder" ? fresh : rule === "extHere" ? NEW : NEW.slice(0, 1)], ["Committed", rule === "ext" || rule === "pattern" ? committed : []]];
+    const groups = groupsOf(what);
+    // another rule with the same files keeps the folding
+    const choose = (rule) => { if (String(groupsOf(rule)) !== String(groups)) setFold({}); setWhat(rule); };
+    // a heading is 30 high, a file 24, the list at most 150
+    const fits = groups.reduce((sum, [, files]) => sum + (files.length && 30 + 24 * files.length), 0) <= 150;
     const taken = groups[1][1].filter((f) => on.includes(f));
     const set = (files, v) => setOn(v ? [...new Set([...on, ...files])] : on.filter((f) => !files.includes(f)));
     const all = groups.flatMap(([, files]) => files);
@@ -54,7 +64,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
         confirmLabel={taken.length ? "Ignore and stop tracking" : "Ignore"} onConfirm={() => {}} onCancel={() => {}}>
         <div className="form">
           <span>Ignore</span>
-          <RadioGroup label="What to ignore" value={what} onChange={setWhat} options={[
+          <RadioGroup label="What to ignore" value={what} onChange={choose} options={[
             { value: "file", label: "Only this file" },
             { value: "name", label: <>Files named <code>out.log</code> anywhere</> },
             { value: "ext", label: <>All <code>*.log</code> files anywhere</> },
@@ -77,11 +87,12 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
             <div className="files">
               {groups.filter(([, files]) => files.length).map(([title, files]) => {
                 const n = files.filter((f) => on.includes(f)).length;
+                const open = fold[title] ?? fits;
                 return (
                   <div key={title} role="group" aria-label={title}>
                     <div className="row"><Checkbox checked={n === files.length} mixed={n > 0 && n < files.length} onChange={() => set(files, n < files.length)}
-                      label={"Stop tracking all: " + title}/><b>{title}</b><em>{n} of {files.length}</em></div>
-                    {files.map((f) => <div key={f} className="row file"><Checkbox checked={on.includes(f)} onChange={(v) => set([f], v)} label={"Stop tracking " + f}/><code>{f}</code></div>)}
+                      label={"Stop tracking all: " + title}/><Disclosure label={title} meta={`${n} of ${files.length}`} open={open} onToggle={(v) => setFold({ ...fold, [title]: v })}/></div>
+                    {open && files.map((f) => <div key={f} className="row file"><Checkbox checked={on.includes(f)} onChange={(v) => set([f], v)} label={"Stop tracking " + f}/><code>{f}</code></div>)}
                   </div>
                 );
               })}
@@ -106,12 +117,16 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
         <Ignore start="file"/>
       </div>
       <div className="c">
-        <div className="cap"><b>A committed file checked</b> · the warn tone, the button says both, the box says what it does to others and to this disk.</div>
+        <div className="cap"><b>A committed file checked</b> · the warn tone, the button says both, the box says what it does to others and to this disk. The groups don’t fit, so they start folded; the count and the box show all the same.</div>
         <Ignore start="ext" checked={["logs/audit.log"]}/>
       </div>
       <div className="c">
         <div className="cap"><b>Refused</b> · jj’s words stay in the dialog and no toast repeats them. The ignore file is as it was.</div>
         <Ignore start="file" error={REFUSAL}/>
+      </div>
+      <div className="c">
+        <div className="cap"><b>Several hundred files</b> · both groups start folded; here the user unfolded the new files. The file the menu was opened on comes first.</div>
+        <Ignore start="ext" fresh={MANY_NEW} committed={MANY_COMMITTED} unfolded={{ "New in @": true }}/>
       </div>
     </div>
   );

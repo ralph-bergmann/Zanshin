@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsTextEditingController;
@@ -177,6 +178,14 @@ class IgnoreDialogModel extends ChangeNotifier {
       .where((place) => options.rules.containsKey((choice, place)))
       .firstOrNull;
 
+  /// Whether [a] and [b] show the same files in the same groups.
+  static bool _same(List<IgnoreMatch> a, List<IgnoreMatch> b) {
+    List<(String, bool)> shown(List<IgnoreMatch> files) => <(String, bool)>[
+      for (final IgnoreMatch file in files) (file.path, file.committed),
+    ];
+    return listEquals(shown(a), shown(b));
+  }
+
   /// The clicked file or folder.
   final String path;
 
@@ -197,6 +206,10 @@ class IgnoreDialogModel extends ChangeNotifier {
 
   // The checks the user set; every other file has the start's.
   final _checks = <String, bool>{};
+
+  // The groups the user unfolded (true) or folded, by whether their files are committed.
+  final _unfolded = <bool, bool>{};
+  ({int groups, int files}) _startSize = (groups: 0, files: 0);
 
   IgnoreChoice? _choice;
   late IgnorePlace _place;
@@ -238,6 +251,10 @@ class IgnoreDialogModel extends ChangeNotifier {
   /// The matched files a parent of `@` has.
   Iterable<IgnoreMatch> get committed => _files.where((file) => file.committed);
 
+  /// The size of the first list of the rule's files: whether that one fits decides how the groups start. Reading the
+  /// same rule's files again leaves it, so no group folds or unfolds by itself.
+  ({int groups, int files}) get startSize => _startSize;
+
   /// The checked files, which jj stops tracking.
   List<String> get untrack => <String>[
     for (final IgnoreMatch file in _files)
@@ -270,6 +287,15 @@ class IgnoreDialogModel extends ChangeNotifier {
     for (final file in files) {
       _checks[file.path] = on;
     }
+    notifyListeners();
+  }
+
+  /// Whether the user unfolded the group of the [committed] or the new files; null while it is as it started.
+  bool? unfolded({required bool committed}) => _unfolded[committed];
+
+  /// Unfolds the group of the [committed] or the new files, or folds it.
+  void unfold({required bool committed, required bool on}) {
+    _unfolded[committed] = on;
     notifyListeners();
   }
 
@@ -332,13 +358,28 @@ class IgnoreDialogModel extends ChangeNotifier {
         }
       }
       if (!_disposed) {
-        _files = files;
+        _show(files, wanted);
         _readError = error;
-        _shown = wanted;
         notifyListeners();
       }
     }
     _reading = false;
+  }
+
+  /// Shows [read], the files of the place and rule [wanted]: the clicked file first, the others in their order. Other
+  /// files for another place or rule start with the groups as they fit. A read of the same rule that finds none or
+  /// fails does not: its next files keep the folding.
+  void _show(List<IgnoreMatch> read, (IgnorePlace, String) wanted) {
+    final files = <IgnoreMatch>[
+      ...read.where((file) => file.path == path),
+      ...read.where((file) => file.path != path),
+    ];
+    if (_startSize.files == 0 || (_shown != wanted && (_files.isEmpty || !_same(_files, files)))) {
+      _unfolded.clear();
+      _startSize = (groups: files.map((file) => file.committed).toSet().length, files: files.length);
+    }
+    _files = files;
+    _shown = wanted;
   }
 
   void _start() {

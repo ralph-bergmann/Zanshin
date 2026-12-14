@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show AsyncCallback;
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -83,6 +84,38 @@ void main() {
       );
       expect(r.read('.gitignore'), '*.log\n');
       expect(await r.tracked(), <String>['.gitignore', 'build/out.log', 'keep.txt', 'logs/app.log']);
+      await r.close();
+    });
+
+    testWidgets('the keyboard alone opens the dialog for the current row', (tester) async {
+      final r = _Repo(tester);
+      await r.open(newFiles: <String>['build/out.log', 'keep.txt']);
+      await r.settle(() => _fileRow('keep.txt').evaluate().isNotEmpty && r.model.actionsEnabled);
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      // Tab moves on from a focused node: start at the first Tab stop.
+      FocusManager.instance.rootScope.traversalDescendants.first.requestFocus();
+      await tester.pump();
+      for (var i = 0; i < 100 && FocusManager.instance.primaryFocus?.debugLabel != 'inspector files'; i++) {
+        await press(LogicalKeyboardKey.tab);
+      }
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'inspector files');
+      await press(LogicalKeyboardKey.arrowDown);
+      await press(LogicalKeyboardKey.contextMenu);
+      expect(find.text('Ignore…'), findsOneWidget);
+      // Nothing follows "Ignore…" in the menu of @.
+      await press(LogicalKeyboardKey.end);
+      await press(LogicalKeyboardKey.enter);
+      await r.settle(() => r.flow.dialog != null);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Ignore keep.txt'), findsOneWidget);
+      expect(_rule(tester), '/keep.txt');
+      await _tap(tester, find.text('Cancel'));
+      await tester.pump(const Duration(milliseconds: 500));
       await r.close();
     });
 
@@ -284,7 +317,12 @@ void main() {
     late int confirmed;
     late int cancelled;
 
-    Future<void> show(WidgetTester tester, {String path = 'build/out.log', bool folder = false}) async {
+    Future<void> show(
+      WidgetTester tester, {
+      String path = 'build/out.log',
+      bool folder = false,
+      ZsDensity density = ZsDensity.compact,
+    }) async {
       confirmed = 0;
       cancelled = 0;
       useShellWindow(tester);
@@ -294,6 +332,7 @@ void main() {
       await tester.pumpWidget(
         shellHost(
           IgnoreDialog(model: model, onConfirm: () => confirmed++, onCancel: () => cancelled++),
+          appearance: ZsAppearance(density: density),
         ),
       );
       await tester.pump(const Duration(milliseconds: 500));
@@ -322,6 +361,17 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       flow.dispose();
       graph.dispose();
+    }
+
+    /// Whether each group is unfolded, read at both ends of the list: a finder skips a heading out of view.
+    Future<Map<String, bool>> folding(WidgetTester tester) async {
+      final open = <String, bool>{};
+      for (final end in <bool>[true, false]) {
+        model.scroll.jumpTo(end ? model.scroll.position.maxScrollExtent : 0);
+        await tester.pump();
+        open.addAll(_groups(tester).map((title, group) => MapEntry(title, group.$1)));
+      }
+      return open;
     }
 
     testWidgets('a stale working copy switches Ignore off and the dialog says why', (tester) async {
@@ -598,11 +648,293 @@ void main() {
         IgnoreMatch(path: 'build/out.log', committed: true),
       ];
       await show(tester);
+      // As a list: a map's equality does not see the order, and the clicked file comes first.
+      expect(_checks(tester).entries.map((check) => (check.key, check.value)), <(String, bool?)>[
+        ('Stop tracking all: Committed', null),
+        ('Stop tracking build/out.log', true),
+        ('Stop tracking a.log', false),
+      ]);
+    });
+
+    testWidgets('the groups start unfolded up to the height of the list, and folded from the next size on', (
+      tester,
+    ) async {
+      for (final (int fresh, int committed, ZsDensity density, bool open) in const <(int, int, ZsDensity, bool)>[
+        (5, 0, ZsDensity.compact, true),
+        (6, 0, ZsDensity.compact, false),
+        (2, 1, ZsDensity.compact, true),
+        (2, 2, ZsDensity.compact, false),
+        (4, 0, ZsDensity.comfy, true),
+        (5, 0, ZsDensity.comfy, false),
+      ]) {
+        reads.files = _many(fresh, committed);
+        await show(tester, density: density);
+        final reason = '$fresh new, $committed committed, $density';
+        expect(_groups(tester).values.map((group) => group.$1).toSet(), <bool>{open}, reason: reason);
+        expect(model.scroll.position.maxScrollExtent, 0, reason: reason);
+      }
+    });
+
+    testWidgets('groups that fit start unfolded and nothing scrolls; the clicked file is the first of its group', (
+      tester,
+    ) async {
+      reads.files = const <IgnoreMatch>[
+        IgnoreMatch(path: 'a.log', committed: true),
+        IgnoreMatch(path: 'b.log', committed: false),
+        IgnoreMatch(path: 'build/out.log', committed: false),
+      ];
+      await show(tester);
+      expect(_groups(tester), <String, (bool, String)>{_new: (true, '2 of 2'), _committed: (true, '0 of 1')});
+      expect(_checks(tester).keys, <String>[
+        'Stop tracking all: New in @',
+        'Stop tracking build/out.log',
+        'Stop tracking b.log',
+        'Stop tracking all: Committed',
+        'Stop tracking a.log',
+      ]);
+      expect(model.scroll.position.maxScrollExtent, 0);
+    });
+
+    testWidgets('groups that do not fit start folded, both headings in view; unfolded, the clicked file comes first', (
+      tester,
+    ) async {
+      reads.files = _many(312, 40);
+      await show(tester);
+      expect(_groups(tester), <String, (bool, String)>{_new: (false, '312 of 312'), _committed: (false, '0 of 40')});
       expect(_checks(tester), <String, bool?>{
-        'Stop tracking all: Committed': null,
-        'Stop tracking a.log': false,
-        'Stop tracking build/out.log': true,
+        'Stop tracking all: New in @': true,
+        'Stop tracking all: Committed': false,
       });
+      expect(model.scroll.position.maxScrollExtent, 0);
+
+      await _tap(tester, _fold(_new));
+      expect(_checks(tester).keys.take(4), <String>[
+        'Stop tracking all: New in @',
+        'Stop tracking build/out.log',
+        'Stop tracking a/0.log',
+        'Stop tracking a/1.log',
+      ]);
+      expect(
+        tester.getRect(_id('ignore-files')).right - tester.getRect(find.text('312 of 312')).right,
+        greaterThanOrEqualTo(ZsMetrics.standard.scrollGutter),
+        reason: 'the scroll bar does not cover the count',
+      );
+      // Every file is still in the list: the last row is the other group's heading.
+      model.scroll.jumpTo(model.scroll.position.maxScrollExtent);
+      await tester.pump();
+      expect(_checks(tester).keys.toList().reversed.take(2), <String>[
+        'Stop tracking all: Committed',
+        'Stop tracking z/154.log',
+      ]);
+    });
+
+    testWidgets('the warning, its tone, the count and the note show while the groups are folded', (tester) async {
+      const note = 'jj keeps tracking the files without a check, despite the rule.';
+      reads.files = _many(312, 40);
+      await show(tester);
+      expect(find.text(note), findsOneWidget, reason: 'the committed files have no check');
+      await _tap(tester, _box('Stop tracking all: Committed'));
+      expect(_groups(tester)[_committed], (false, '40 of 40'), reason: 'the check does not unfold');
+      expect(_boxText(tester, 'ignore-warning'), startsWith('40 files are already committed.'));
+      expect(find.text(note), findsNothing);
+
+      await _tap(tester, _fold(_committed));
+      await _tap(tester, _box('Stop tracking c/0.log'));
+      await _tap(tester, _fold(_committed));
+      expect(_groups(tester)[_committed], (false, '39 of 40'));
+      expect(_checks(tester), <String, bool?>{
+        'Stop tracking all: New in @': true,
+        'Stop tracking all: Committed': null,
+      });
+      expect(_boxText(tester, 'ignore-warning'), startsWith('39 files are already committed.'));
+      expect(tester.widget<ZsConfirmDialog>(find.byType(ZsConfirmDialog)).tone, ZsConfirmTone.warn);
+      expect(find.text(note), findsOneWidget);
+    });
+
+    /// The graph reloads, and the same rule now matches [files].
+    Future<void> readAgain(WidgetTester tester, GraphViewModel graph, List<IgnoreMatch> files) async {
+      reads.files = files;
+      final int asked = reads.asked.length;
+      graph.reload();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(reads.asked.length, asked + 1);
+    }
+
+    testWidgets('the first files of a rule start its groups; a read that failed or found none keeps the folding', (
+      tester,
+    ) async {
+      reads.files = const <IgnoreMatch>[];
+      await overGraph(tester, (_, graph, _) async {
+        await readAgain(tester, graph, _many(312, 40));
+        expect(await folding(tester), <String, bool>{_new: false, _committed: false});
+
+        await _tap(tester, _fold(_new));
+        reads.refuse = const ZanshinFfiException('jj.internal', 'Failed to read the tree');
+        await readAgain(tester, graph, _many(312, 40));
+        expect(find.byType(ZsDisclosure), findsNothing);
+        reads.refuse = null;
+        await readAgain(tester, graph, _many(312, 40));
+        expect(await folding(tester), <String, bool>{_new: true, _committed: false});
+
+        await readAgain(tester, graph, const <IgnoreMatch>[]);
+        await readAgain(tester, graph, _many(312, 40));
+        expect(await folding(tester), <String, bool>{_new: true, _committed: false});
+
+        // Another rule after the failed read starts afresh, also with the same files.
+        reads.refuse = const ZanshinFfiException('jj.internal', 'Failed to read the tree');
+        await readAgain(tester, graph, _many(312, 40));
+        reads.refuse = null;
+        await _tap(tester, _id('ignore-what-extension'));
+        await tester.pump();
+        expect(await folding(tester), <String, bool>{_new: false, _committed: false});
+      });
+    });
+
+    testWidgets('a fold control keeps the keyboard when the group before it goes', (tester) async {
+      reads.files = _many(312, 40);
+      await overGraph(tester, (_, graph, _) async {
+        Focus.of(tester.element(find.text(_committed))).requestFocus();
+        await tester.pump();
+        await readAgain(tester, graph, _many(0, 40));
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(await folding(tester), <String, bool>{_committed: true});
+      });
+    });
+
+    testWidgets('the same rule read again keeps the folding, of a group the user did not touch too', (tester) async {
+      reads.files = _many(312, 40);
+      await overGraph(tester, (_, graph, _) async {
+        await _tap(tester, _fold(_new));
+        await readAgain(tester, graph, _many(1, 1));
+        expect(await folding(tester), <String, bool>{_new: true, _committed: false});
+        expect(_groups(tester)[_committed]!.$2, '0 of 1');
+      });
+
+      reads.files = _many(1, 1);
+      await overGraph(tester, (_, graph, _) async {
+        await _tap(tester, _fold(_committed));
+        await readAgain(tester, graph, _many(312, 40));
+        expect(await folding(tester), <String, bool>{_new: true, _committed: false});
+      });
+    });
+
+    testWidgets('another rule with other files starts afresh; another place with the same files keeps the folding', (
+      tester,
+    ) async {
+      reads.files = _many(312, 40);
+      await show(tester);
+      await _tap(tester, _fold(_new));
+      await _pick(tester, _options(tester).last.label);
+      expect(reads.asked.last, (IgnorePlace.global, '/build/out.log'));
+      expect(await folding(tester), <String, bool>{_new: true, _committed: false}, reason: 'the files are the same');
+
+      reads.files = _many(300, 40);
+      await _tap(tester, _id('ignore-what-extension'));
+      await tester.pump();
+      expect(await folding(tester), <String, bool>{_new: false, _committed: false});
+
+      reads.files = _many(1, 1);
+      await _tap(tester, _id('ignore-what-name'));
+      await tester.pump();
+      expect(await folding(tester), <String, bool>{_new: true, _committed: true});
+    });
+
+    testWidgets('after a blank rule or a read that failed the next list starts afresh, with the same files too', (
+      tester,
+    ) async {
+      reads.files = _many(312, 40);
+      await show(tester);
+      await _tap(tester, _id('ignore-what-pattern'));
+      await tester.pump();
+      for (final gone in <AsyncCallback>[
+        () => tester.enterText(find.byType(EditableText), ' '),
+        () async {
+          reads.refuse = const ZanshinFfiException('jj.internal', 'Failed to read the tree');
+          await tester.enterText(find.byType(EditableText), 'x');
+        },
+      ]) {
+        await _tap(tester, _fold(_new));
+        expect(_groups(tester)[_new]!.$1, isTrue);
+        await gone();
+        await tester.pump();
+        await tester.pump();
+        reads.refuse = null;
+        await tester.enterText(find.byType(EditableText), '*.log');
+        await tester.pump();
+        await tester.pump();
+        expect(_groups(tester)[_new]!.$1, isFalse);
+      }
+    });
+
+    testWidgets('the fold control folds by click, Space, → and ← without a change of the checks; its checkbox never', (
+      tester,
+    ) async {
+      reads.files = _many(312, 40);
+      await show(tester);
+      final List<String> untrack = model.untrack;
+      bool open() => _groups(tester)[_new]!.$1;
+
+      await _tap(tester, _fold(_new));
+      expect(open(), isTrue);
+      await _tap(tester, _fold(_new));
+      expect(open(), isFalse);
+
+      // The place's button is the Tab stop before the list.
+      await _tap(tester, find.byType(ZsSelect<IgnorePlace>));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      for (var i = 0; i < 2; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      for (final (LogicalKeyboardKey key, bool shown) in <(LogicalKeyboardKey, bool)>[
+        (LogicalKeyboardKey.space, true),
+        (LogicalKeyboardKey.space, false),
+        (LogicalKeyboardKey.arrowRight, true),
+        (LogicalKeyboardKey.arrowRight, true),
+        (LogicalKeyboardKey.arrowLeft, false),
+      ]) {
+        await tester.sendKeyEvent(key);
+        await tester.pump();
+        expect(open(), shown, reason: '$key');
+      }
+      expect(model.untrack, untrack);
+      expect((confirmed, cancelled), (0, 0));
+
+      await _tap(tester, _box('Stop tracking all: New in @'));
+      expect(open(), isFalse);
+      expect(model.untrack, isEmpty);
+    });
+
+    testWidgets('VoiceOver reads the heading as a checkbox and a button, expanded or collapsed, with the count', (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      reads.files = _many(312, 40);
+      await show(tester);
+      await _tap(tester, _fold(_new));
+      await _tap(tester, _box('Stop tracking a/0.log'));
+      for (final (String title, String count, bool open) in const <(String, String, bool)>[
+        (_new, '311 of 312', true),
+        (_committed, '0 of 40', false),
+      ]) {
+        model.scroll.jumpTo(open ? 0 : model.scroll.position.maxScrollExtent);
+        await tester.pump();
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(title)),
+          isSemantics(label: title, value: count, isButton: true, hasExpandedState: true, isExpanded: open),
+        );
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Stop tracking all: $title')),
+          isSemantics(hasCheckedState: true, isCheckStateMixed: open),
+        );
+      }
+      semantics.dispose();
     });
 
     testWidgets('only the rows in view are built, and a long path is cut in the middle', (tester) async {
@@ -611,7 +943,8 @@ void main() {
         for (var i = 0; i < 20000; i++) IgnoreMatch(path: 'f$i', committed: false),
       ];
       await show(tester);
-      expect(find.byType(ZsCheckbox).evaluate().length, lessThan(30));
+      await _tap(tester, _fold(_new));
+      expect(find.byType(ZsCheckbox).evaluate().length, inInclusiveRange(5, 30));
       final Finder row = find.descendant(of: _id('ignore-files'), matching: find.textContaining('…'));
       expect(tester.widget<Text>(row).data, matches(RegExp(r'^packages/.*….*last_part\.dart$')));
     });
@@ -737,6 +1070,26 @@ void main() {
 
 const _longPath = '~/a/folder/with/a/very/long/name/that/no/list/of/places/can/show/on/one/line/git/ignore';
 const _longFile = 'packages/with_a_long_name/lib/src/features/with_a_long_name_too/and_more/last_part.dart';
+
+const _new = 'New in @';
+const _committed = 'Committed';
+
+/// [fresh] new files with `build/out.log` in their middle, and [committed] committed ones.
+List<IgnoreMatch> _many(int fresh, int committed) => <IgnoreMatch>[
+  for (var i = 0; i < fresh ~/ 2; i++) IgnoreMatch(path: 'a/$i.log', committed: false),
+  if (fresh > 0) const IgnoreMatch(path: 'build/out.log', committed: false),
+  for (var i = 0; i < (fresh - 1) ~/ 2; i++) IgnoreMatch(path: 'z/$i.log', committed: false),
+  for (var i = 0; i < committed; i++) IgnoreMatch(path: 'c/$i.log', committed: true),
+];
+
+/// The fold control of the group [title].
+Finder _fold(String title) => find.byWidgetPredicate((widget) => widget is ZsDisclosure && widget.label == title);
+
+/// Each group's title with whether it is unfolded, and its count, in order.
+Map<String, (bool, String)> _groups(WidgetTester tester) => <String, (bool, String)>{
+  for (final ZsDisclosure group in tester.widgetList<ZsDisclosure>(find.byType(ZsDisclosure)))
+    group.label: (group.open, group.meta!),
+};
 
 Finder _fileRow(String path) => find.byKey(ValueKey<String>('inspector-file $path'));
 

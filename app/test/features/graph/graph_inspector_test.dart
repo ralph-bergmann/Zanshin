@@ -9513,6 +9513,182 @@ void main() {
       await unmount(tester);
     });
 
+    /// The open menu of the list.
+    final Finder menu = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.identifier == 'inspector-files-menu',
+    );
+
+    /// What the open menu shows, top to bottom.
+    List<String?> menuTexts(WidgetTester tester) => <String?>[
+      for (final Text text in tester.widgetList<Text>(find.descendant(of: menu, matching: find.byType(Text))))
+        text.data,
+    ];
+
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey key, {LogicalKeyboardKey? holding}) async {
+      if (holding != null) {
+        await tester.sendKeyDownEvent(holding);
+      }
+      await tester.sendKeyEvent(key);
+      if (holding != null) {
+        await tester.sendKeyUpEvent(holding);
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    /// Closes the menu with Esc; the list has the keyboard again.
+    Future<void> escape(WidgetTester tester) async {
+      await press(tester, LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(menu, findsNothing);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'inspector files');
+    }
+
+    /// The list of `src/a.dart` to `src/l.dart`, more than it can show at once.
+    void manyFiles() => details.files[_mutable] = <FileChange>[
+      for (final String name in 'abcdefghijkl'.split(''))
+        FileChange(path: 'src/$name.dart', kind: FileChangeKind.modified),
+    ];
+
+    testWidgets("the context-menu key and ⇧F10 open the current row's menu below it, with a right-click's rows", (
+      tester,
+    ) async {
+      await pump(tester, files: files());
+      await settle(tester);
+      final Finder row = _fileRow('src/new.dart');
+      await rightClick(tester, row);
+      final List<String?> rows = menuTexts(tester);
+      expect(rows, contains('Copy relative path'));
+      await escape(tester);
+
+      for (final (LogicalKeyboardKey key, LogicalKeyboardKey? holding) in <(LogicalKeyboardKey, LogicalKeyboardKey?)>[
+        (LogicalKeyboardKey.contextMenu, null),
+        (LogicalKeyboardKey.f10, LogicalKeyboardKey.shiftLeft),
+      ]) {
+        await press(tester, key, holding: holding);
+        expect(menu, findsOneWidget, reason: '$key');
+        expect(menuTexts(tester), rows);
+        expect(tester.getTopLeft(menu), tester.getRect(row).bottomLeft);
+        // Pressed again it changes nothing: the keyboard is in the menu.
+        await press(tester, key, holding: holding);
+        expect(menu, findsOneWidget);
+        await escape(tester);
+      }
+      expect(inspector.focusedPath, 'src/new.dart');
+
+      // A held key opens the menu once: Esc must not bring it back.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.contextMenu);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(menu, findsOneWidget);
+      await escape(tester);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.contextMenu);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(menu, findsNothing);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.contextMenu);
+
+      for (final (LogicalKeyboardKey key, List<LogicalKeyboardKey> holding)
+          in <(LogicalKeyboardKey, List<LogicalKeyboardKey>)>[
+            (LogicalKeyboardKey.f10, <LogicalKeyboardKey>[]),
+            for (final other in <LogicalKeyboardKey>[
+              LogicalKeyboardKey.metaLeft,
+              LogicalKeyboardKey.altLeft,
+              LogicalKeyboardKey.controlLeft,
+            ])
+              (LogicalKeyboardKey.f10, <LogicalKeyboardKey>[LogicalKeyboardKey.shiftLeft, other]),
+          ]) {
+        for (final held in holding) {
+          await tester.sendKeyDownEvent(held);
+        }
+        await press(tester, key);
+        for (final held in holding) {
+          await tester.sendKeyUpEvent(held);
+        }
+        expect(menu, findsNothing, reason: '$holding');
+      }
+      await unmount(tester);
+    });
+
+    testWidgets("the context-menu key opens the current row's menu while a row's checkbox has the keyboard", (
+      tester,
+    ) async {
+      await pump(tester, files: files());
+      await settle(tester);
+      final Finder row = _fileRow('src/new.dart');
+      await tester.tap(row);
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final FocusNode box = FocusManager.instance.primaryFocus!;
+      expect(box.ancestors.map((node) => node.debugLabel), contains('inspector files'));
+      await press(tester, LogicalKeyboardKey.contextMenu);
+      expect(menu, findsOneWidget);
+      expect(tester.getTopLeft(menu), tester.getRect(row).bottomLeft);
+      await press(tester, LogicalKeyboardKey.contextMenu);
+      expect(menu, findsOneWidget, reason: 'pressed in the open menu it changes nothing');
+      await press(tester, LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(menu, findsNothing);
+      expect(box.hasPrimaryFocus, isTrue, reason: 'Esc gives the keyboard back to the checkbox');
+      await unmount(tester);
+    });
+
+    testWidgets("the context-menu key on a folder opens the folder's menu, and the folder stays current", (
+      tester,
+    ) async {
+      unawaited(settings.update((s) => s.copyWith.general(diffFileList: DiffFileListSetting.tree)));
+      await pump(tester, files: files());
+      await settle(tester);
+      final Finder folder = find.byKey(const ValueKey<String>('inspector-folder src'));
+      await tester.tap(_fileRow('src/a.dart'));
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await settle(tester);
+      await press(tester, LogicalKeyboardKey.contextMenu);
+      expect(tester.getTopLeft(menu), tester.getRect(folder).bottomLeft);
+      expect(menuTexts(tester).first, 'Reveal in Finder', reason: 'a folder has no Open');
+      await escape(tester);
+      expect(tester.widget<InspectorFolderRow>(folder).current, isTrue);
+      await unmount(tester);
+    });
+
+    testWidgets('the context-menu key brings a row that was scrolled away back and opens its menu there', (
+      tester,
+    ) async {
+      manyFiles();
+      await pump(tester, files: files());
+      await settle(tester);
+      final Rect list = tester.getRect(
+        find.byWidgetPredicate((widget) => widget is ZsScrollArea && widget.identifier == 'inspector-files-list'),
+      );
+      final ScrollController scroll = tester
+          .widget<SingleChildScrollView>(
+            find.ancestor(
+              of: find.byKey(const ValueKey<String>('inspector-files')),
+              matching: find.byType(SingleChildScrollView),
+            ),
+          )
+          .controller!;
+      for (final (String path, ValueGetter<double> away) in <(String, ValueGetter<double>)>[
+        ('src/a.dart', () => scroll.position.maxScrollExtent),
+        ('src/l.dart', () => 0),
+      ]) {
+        final Finder row = _fileRow(path);
+        await tester.ensureVisible(row);
+        await tester.pump();
+        await tester.tap(row);
+        await settle(tester);
+        scroll.jumpTo(away());
+        await tester.pump();
+        expect(list.overlaps(tester.getRect(row)), isFalse, reason: '$path is away');
+        await press(tester, LogicalKeyboardKey.contextMenu);
+        final Rect shown = tester.getRect(row);
+        expect((shown.top >= list.top, shown.bottom <= list.bottom), (true, true), reason: '$path is back');
+        expect(tester.getTopLeft(menu), shown.bottomLeft);
+        await escape(tester);
+      }
+      await unmount(tester);
+    });
+
     testWidgets('a diff line opens at its new line; a removed line copies the next new line', (tester) async {
       recordClipboard(tester);
       unawaited(settings.update((s) => s.copyWith.general(editor: 'idea')));

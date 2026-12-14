@@ -22,8 +22,9 @@ export function SplitButton({ label, items = [], onRun, onSelect, variant = "def
   React.useEffect(() => {
     if (!open) return;
     const down = (e) => { if (wrap.current && !wrap.current.contains(e.target)) close(false); };
-    document.addEventListener("mousedown", down);
-    return () => document.removeEventListener("mousedown", down);
+    // capture: a dialog or a sheet around the button stops the press on its way up
+    document.addEventListener("mousedown", down, true);
+    return () => document.removeEventListener("mousedown", down, true);
   }, [open]);
   const more = "More " + label + " actions";
   return (

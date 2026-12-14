@@ -542,6 +542,7 @@ void main() {
   for (final (String state, String text) in const <(String, String)>[
     ('new-files', 'New in @'),
     ('committed-file-checked', 'Ignore and stop tracking'),
+    ('several-hundred-files', '312 of 312'),
     ('refused', "'build/out.log' is not ignored."),
   ]) {
     testWidgets('graph/ignore-dialog/$state shows "$text"', (tester) async {

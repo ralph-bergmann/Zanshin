@@ -31,8 +31,9 @@ export function MenuButton({ items = [], onSelect, variant = "default", size = "
   React.useEffect(() => {
     if (!open) return;
     const down = (e) => { if (wrap.current && !wrap.current.contains(e.target)) close(false); };
-    document.addEventListener("mousedown", down);
-    return () => document.removeEventListener("mousedown", down);
+    // capture: a dialog or a sheet around the button stops the press on its way up
+    document.addEventListener("mousedown", down, true);
+    return () => document.removeEventListener("mousedown", down, true);
   }, [open]);
   return (
     <span ref={wrap} className="zs-menubtn-wrap" style={style} title={disabled ? title : undefined}>

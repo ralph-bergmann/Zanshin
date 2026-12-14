@@ -507,6 +507,14 @@ final graphFolder = WidgetbookFolder(
           ),
         ),
         WidgetbookUseCase(
+          name: 'Several hundred files',
+          builder: (context) => _Ignore(
+            viewModelFactory: catalogueViewModelFactory(
+              () => _IgnoreModel(choice: IgnoreChoice.extension, moreFresh: 310, moreCommitted: 38),
+            ),
+          ),
+        ),
+        WidgetbookUseCase(
           name: 'Refused',
           builder: (context) => _Ignore(
             viewModelFactory: catalogueViewModelFactory(() => _IgnoreModel(refused: true)),
@@ -3387,14 +3395,17 @@ class _Ignore extends StatelessWidget {
 }
 
 /// The dialog's flow over a scripted repository whose jj refuses every untrack. With [choice] that choice is made and
-/// the committed files are checked; [refused] presses the confirm button.
+/// the committed files are checked; [refused] presses the confirm button. `*.log` matches [moreFresh] new and
+/// [moreCommitted] committed files beside the named ones.
 class _IgnoreModel extends ChangeNotifier {
-  _IgnoreModel({this.choice, this.refused = false}) {
+  _IgnoreModel({this.choice, this.refused = false, this.moreFresh = 0, this.moreCommitted = 0}) {
     flow.addListener(notifyListeners);
   }
 
   final IgnoreChoice? choice;
   final bool refused;
+  final int moreFresh;
+  final int moreCommitted;
   final _graph = GraphViewModel();
   late final flow = IgnoreFlow(
     graph: _graph,
@@ -3416,11 +3427,14 @@ class _IgnoreModel extends ChangeNotifier {
       },
     ),
     matches: (path, place, rule) async => <IgnoreMatch>[
+      if (rule == '*.log' || rule == '/build/')
+        for (var i = 1; i <= moreFresh; i++) IgnoreMatch(path: 'build/jobs/job_$i.log', committed: false),
       const IgnoreMatch(path: 'build/out.log', committed: false),
-      if (rule == '*.log') ...const <IgnoreMatch>[
-        IgnoreMatch(path: 'build/server.log', committed: false),
-        IgnoreMatch(path: 'logs/audit.log', committed: true),
-        IgnoreMatch(path: 'test/fixtures/expected.log', committed: true),
+      if (rule == '*.log' || rule == '/build/') const IgnoreMatch(path: 'build/server.log', committed: false),
+      if (rule == '*.log') ...<IgnoreMatch>[
+        const IgnoreMatch(path: 'logs/audit.log', committed: true),
+        for (var i = 1; i <= moreCommitted; i++) IgnoreMatch(path: 'logs/day_$i.log', committed: true),
+        const IgnoreMatch(path: 'test/fixtures/expected.log', committed: true),
       ],
     ],
   );

@@ -5452,9 +5452,14 @@ class _Chip extends StatelessWidget {
   );
 }
 
-/// [child] as a Tab stop whose [menu] opens from the keyboard's right-click (the context-menu key or ⇧F10) and from
-/// VoiceOver's "Show menu", as a card's does; the ring sits outside at [ringRadius]. The child's own semantics stay
-/// what VoiceOver reads.
+/// The keyboard's right-click: the context-menu key, or ⇧F10 with no other modifier.
+const _menuKeys = <SingleActivator>[
+  SingleActivator(LogicalKeyboardKey.contextMenu),
+  SingleActivator(LogicalKeyboardKey.f10, shift: true),
+];
+
+/// [child] as a Tab stop whose [menu] opens from the keyboard's right-click ([_menuKeys]) and from VoiceOver's "Show
+/// menu", as a card's does; the ring sits outside at [ringRadius]. The child's own semantics stay what VoiceOver reads.
 class _MenuTabStop extends StatelessWidget {
   const _MenuTabStop({required this.menu, required this.ringRadius, required this.child});
 
@@ -5471,8 +5476,7 @@ class _MenuTabStop extends StatelessWidget {
       ring: ZsRingPlacement.outside,
       ringRadius: ringRadius,
       shortcuts: <ShortcutActivator, Intent>{
-        const SingleActivator(LogicalKeyboardKey.contextMenu): intent,
-        const SingleActivator(LogicalKeyboardKey.f10, shift: true): intent,
+        for (final SingleActivator key in _menuKeys) key: intent,
       },
       actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
       semantics: const SemanticsProperties(),
@@ -5798,10 +5802,11 @@ class InspectorSplit {
 /// components/content/FileRow, content.css:2-14). The list is one Tab stop with Finder's keys: ↑ ↓ move the current
 /// row and show its diff at once — while a key repeats the row moves at once and the diff loads after an 80 ms pause
 /// without further repeats; Space toggles the current file's pick on a mutable change; V toggles its Viewed mark; ↩
-/// shows its diff. The current row is the focused file's (`--fl-on`), with a 1.5 px `--accent` ring while the list has
-/// focus, and is scrolled into view. Or the text that takes the split's place: the stale state, a refusal, an empty
-/// change. The rows are the model's shown files; the funnel before the flat / tree switch opens the file
-/// masks popover, and while ticked masks hide files a [FileMasksHint] sits below the list.
+/// shows its diff; the context-menu key and ⇧F10 open its menu below it. The current row is the focused file's
+/// (`--fl-on`), with a 1.5 px `--accent` ring while the list has focus, and is scrolled into view. Or the text that
+/// takes the split's place: the stale state, a refusal, an empty change. The rows are the model's shown files; the
+/// funnel before the flat / tree switch opens the file masks popover, and while ticked masks hide files a
+/// [FileMasksHint] sits below the list.
 // WHY: Flutter needs a State for the list's FocusNode and ScrollController.
 // ignore: extra_lints/avoid_stateful_widget
 class _Changes extends StatefulWidget {
@@ -5940,8 +5945,8 @@ class _ChangesController extends ChangeNotifier {
     }
   }
 
-  /// A right-click on [row]: it becomes current, then the menu opens at [local] (the pointer in the list, null while
-  /// the list has no box) with its disk state read now.
+  /// A right-click on [row], or the keyboard's: it becomes current, then the menu opens at [local] (a point in the
+  /// list, null while the list has no box) with its disk state read now.
   void openMenu(InspectorListRow row, Offset? local, InspectorViewModel model) {
     final ProjectFiles? files = model.files;
     focus.requestFocus();
@@ -5974,6 +5979,7 @@ class _ChangesController extends ChangeNotifier {
     final bool treeKeys = model.fileList == DiffFileListSetting.tree && !modified;
     // The key groups are tried in this order; null means the key is not that group's.
     return _copyKey(key, row, model, metaAlone: keyboard.isMetaPressed && !others, down: down, copy: copy) ??
+        _menuKey(event, row, model) ??
         _openKey(key, row, model, modified: modified, down: down) ??
         _pickKey(key, row, model, modified: modified, down: down) ??
         _viewedKey(key, row, model, modified: modified, down: down) ??
@@ -6023,6 +6029,33 @@ class _ChangesController extends ChangeNotifier {
     }
     if (down) {
       copy(files.absolute(row.path));
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// The keyboard's right-click ([_menuKeys]) scrolls [row] into view and opens its menu below it; null for another
+  /// key. While the menu is open its keys come here too, and a held key must not open it again after Esc.
+  KeyEventResult? _menuKey(KeyEvent event, InspectorListRow row, InspectorViewModel model) {
+    if (!_menuKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) {
+      return null;
+    }
+    if (model.files == null) {
+      return KeyEventResult.ignored;
+    }
+    final BuildContext? shown = _rows[keyOf(row)]?.currentContext;
+    if (event is KeyDownEvent && !menu.isOpen && shown != null) {
+      for (final policy in <ScrollPositionAlignmentPolicy>[
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        Scrollable.ensureVisible(shown, alignmentPolicy: policy);
+      }
+      final box = shown.findRenderObject()! as RenderBox;
+      openMenu(
+        row,
+        box.localToGlobal(Offset(0, box.size.height), ancestor: list.currentContext?.findRenderObject()),
+        model,
+      );
     }
     return KeyEventResult.handled;
   }
