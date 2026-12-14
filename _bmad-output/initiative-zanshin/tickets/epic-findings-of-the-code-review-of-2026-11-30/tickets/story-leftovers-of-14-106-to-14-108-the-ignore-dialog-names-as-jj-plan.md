@@ -3,7 +3,7 @@ title: 'Leftovers of 14.106 to 14.108: the ignore dialog, names as jj quotes the
 type: bugfix # feature | bugfix | refactor | chore
 ticket: '111' # the entry id from the ticket tree, or the story file's stem when the entry has no id; empty outside it
 created: '2026-12-14'
-status: built # draft | ready-for-dev | in-progress | in-review | built | done | blocked | dropped
+status: done
 baseline_revision: 'd1cfb121a8d5e362b9d85cfa144840ca1441e1e5' # the commit the work starts from, set before any code change
 route: 'full' # oneshot | full — set by step-02
 route_source: 'auto' # pinned | auto — set with route by step-02

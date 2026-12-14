@@ -3,7 +3,7 @@ title: 'Zanshin checks the remotes by itself only while it is in front'
 type: bugfix
 ticket: '110'
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: 'c3a97fc088979d001d0ad3556a52ff40f7ed6b2e'
 route: full
 route_source: auto
