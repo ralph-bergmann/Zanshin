@@ -31,6 +31,9 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_window.dart, _setNotice
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (Story 14.102, commit b0dd20e4): the window keeps several messages, and one with jj's warnings
+      stays until its ✕. Story 14.106 will show these warnings as a toast instead.
 ---
 
 <intent-contract>

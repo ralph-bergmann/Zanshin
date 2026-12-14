@@ -38,6 +38,9 @@ deferred:
     location: >-
       packages/zanshin_ui/test/design/ds_parity_test.dart
     severity: medium
+    resolved: >-
+      2026-12-14 — fixed (Story 14.104, commit 5be655bc): ds_bundle_test.dart compares the bundle's hashes and blocks with
+      the sources.
   - summary: >-
       No test of the gate compares the design system's adherence list with the typings.
     evidence: |-
@@ -45,6 +48,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/_adherence.oxlintrc.json
     severity: low
+    resolved: >-
+      2026-12-14 — no test needed any more (Story 14.104, commit 5be655bc): nothing used the adherence list, so it was
+      deleted.
   - summary: >-
       The checks that render the design system's components and UI kit are not kept in the repo.
     evidence: |-
@@ -54,6 +60,8 @@ deferred:
     location: >-
       .claude/skills/design-artifacts/
     severity: medium
+    resolved: >-
+      2026-12-14 — fixed (Story 14.104, commit 5be655bc): the checks are render_check.js in that folder, run by hand.
   - summary: >-
       The design system's ChangeCard label says less than the app's card: no author, date or flags, and "no description" on the root card.
     evidence: |-

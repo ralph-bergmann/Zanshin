@@ -24,6 +24,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/app.jsx, beginDrag, move
     severity: medium
+    resolved: >-
+      2026-12-14 — fixed (Story 14.105, commit 947525d3): the drop menu stays open while the pointer crosses the gap.
   - summary: >-
       A squash in the UI kit loses the source's bookmarks, and its description when the target has none.
     evidence: |-
@@ -32,6 +34,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/app.jsx, squashInto
     severity: medium
+    resolved: >-
+      2026-12-14 — fixed (Story 14.105, commit 947525d3): a squash moves the bookmarks to the source's parent and keeps
+      the only description.
   - summary: >-
       Insert after in the UI kit's card menu, and a split, leave the children behind a gap on the old parent.
     evidence: |-
@@ -39,6 +44,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/app.jsx, newChange and split
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (Story 14.105, commit 947525d3): "Insert after" and a split take the children behind a gap along.
   - summary: >-
       The UI kit drops an empty @ that a bookmark points to.
     evidence: |-
@@ -46,6 +53,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/app.jsx, dropEmptyWc
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (Story 14.105, commit 947525d3): an empty @ with a bookmark stays.
   - summary: >-
       The UI kit never marks a merge as empty, where jj and the app do.
     evidence: |-
@@ -53,6 +62,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/graph.jsx, ZKPlane; inspector.jsx, header flags
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (Story 14.105, commit 947525d3): a merge without changes is marked empty on the card and in the
+      inspector.
   - summary: >-
       Three sample changes of the UI kit show "20h" where the app would show "1d".
     evidence: |-
@@ -60,6 +72,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/data.js
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (Story 14.105, commit 947525d3): the three sample changes show "1d".
 ---
 
 <intent-contract>

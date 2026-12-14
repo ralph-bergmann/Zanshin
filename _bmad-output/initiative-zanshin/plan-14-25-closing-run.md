@@ -23,6 +23,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/readme.md, "MENU BAR & SHORTCUTS"
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (Story 14.105, commit 947525d3): the menu section names Absorb into Ancestors and Reload ⌘R.
   - summary: >-
       The design system's menu section does not say that the Change and Go items and View's graph items are also grey while a sheet shows in the project window, an action runs, the working copy is stale or the graph did not load.
     evidence: |-
@@ -30,6 +32,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/readme.md, "MENU BAR & SHORTCUTS"
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (Story 14.105, commit 947525d3): the menu section says when these items are grey, as the app's
+      menu model has it.
 ---
 
 <intent-contract>

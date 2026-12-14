@@ -25,6 +25,9 @@ deferred:
     location: >-
       app/lib/src/features/sync/sync_model.dart, _summedUpWarnings
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (Story 14.103, commit daafbd9a): from three such bookmarks on, the toast says the reasons once
+      with their number.
 ---
 
 <intent-contract>
