@@ -31,6 +31,8 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_window.dart, _ask
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (plan-14-106-closing-run, commit 0e497994): offers wait in a queue, and each one shows.
   - summary: >-
       Two failed opens that come before the Projects window exists share one slot, so the first one is lost.
     evidence: |-
@@ -40,6 +42,9 @@ deferred:
     location: >-
       app/lib/src/features/projects/project_session.dart, reportFailedOpen
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (plan-14-106-closing-run, commit 0e497994): failed opens are kept in a list, and each one
+      gets its dialog.
   - summary: >-
       A clone or creation that fails after the Projects window is gone shows its failure nowhere.
     evidence: |-
@@ -49,6 +54,9 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_window.dart, _endWork
     severity: medium
+    resolved: >-
+      2026-12-14 — fixed (plan-14-106-closing-run, commit 0e497994): the window stays open while another clone or
+      creation runs, so the failure has its dialog.
   - summary: >-
       A clone that succeeds while the folder picker is open can open its project and close the window under it.
     evidence: |-
@@ -58,6 +66,9 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_window.dart, _mayOpenMade
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (plan-14-106-closing-run, commit 0e497994): a clone that succeeds behind the folder picker
+      only joins the list.
 ---
 
 <intent-contract>
