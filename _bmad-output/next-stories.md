@@ -218,6 +218,8 @@ Stories und in den Notes des Epics.
 - [x] **14.111** Reste aus 14.106 bis 14.108: drei Punkte am Ignore-Dialog (auch `*.g.dart` als Vorschlag), Namen in
   Anführungszeichen wie bei jj, Menüs per ⌃↩ und VoiceOver, Settings vorne nach dem letzten Fehlerdialog, ein
   zufällig scheiternder Test. Nicht eilig. Braucht 14.106, 14.107 und 14.108.
+- [ ] **14.113** Reste aus 14.111: Settings kommt nach dem letzten Fehlerdialog wirklich nach vorn (der Test war grün,
+  die App nicht), und eine verlinkte `.gitignore` wird abgelehnt, egal was angehakt ist. Als Nächstes. Braucht 14.111.
 
 ### Block 4: Tests nachziehen
 
