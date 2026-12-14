@@ -213,6 +213,8 @@ Stories und in den Notes des Epics.
   Warnung bei schon committeten Dateien. Der Dialog ist Variante A der Ignore Study.
 - [x] **14.109** Ausprobieren (Spike): Kann der Dart-MCP Marionette ersetzen, was muss dafür in die App, und geht das
   Verbinden ohne Blick ins Log? Ergebnis: Marionette bleibt, das Verbinden geht ohne Log.
+- [ ] **14.110** Reload fragt die Remotes selbst neu, statt auf einen Hintergrund-Check zu warten, dessen
+  1Password-Dialog nie kam. Vor dem Bauen mit Ralph ausprobieren, ob der neue Dialog dann sofort kommt.
 
 ### Block 4: Tests nachziehen
 
