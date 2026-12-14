@@ -1514,7 +1514,7 @@ void main() {
         await tester.pump();
 
         expect(session.current?.path, '/r/jj');
-        final ProjectFailedOpen? failed = session.failedOpen.value;
+        final ProjectFailedOpen? failed = session.failedOpens.value.singleOrNull;
         expect(failed?.path, '/r/zanshin');
         expect(failed?.outcome, reported);
         handle.dispose();
@@ -1562,7 +1562,7 @@ void main() {
     await tester.pump();
 
     expect(actions.projects, 0);
-    expect(session.failedOpen.value, isNull);
+    expect(session.failedOpens.value, isEmpty);
     handle.dispose();
   });
 

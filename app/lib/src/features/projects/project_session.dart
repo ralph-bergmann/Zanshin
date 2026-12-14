@@ -71,7 +71,7 @@ class ProjectSession extends ChangeNotifier {
 
   final _listedReports = ValueNotifier<List<ProjectOpenReport>>(const <ProjectOpenReport>[]);
 
-  final _failedOpen = ValueNotifier<ProjectFailedOpen?>(null);
+  final _failedOpens = ValueNotifier<List<ProjectFailedOpen>>(const <ProjectFailedOpen>[]);
 
   final _repair = ValueNotifier<ProjectRepair?>(null);
 
@@ -130,9 +130,10 @@ class ProjectSession extends ChangeNotifier {
   /// Apart from [openReport], as several can wait and an open must not replace them.
   ValueListenable<List<ProjectOpenReport>> get listedReports => _listedReports;
 
-  /// A failed open made outside Projects — reopen-last, the Project menu's Recent — for a dialog over the Projects
-  /// window (Ralph, 2026-11-01), until [takeFailedOpen].
-  ValueListenable<ProjectFailedOpen?> get failedOpen => _failedOpen;
+  /// The failed opens made outside Projects — reopen-last, the Project menu's Recent — in the order they ended, each for
+  /// a dialog over the Projects window (Ralph, 2026-11-01), until [takeFailedOpens]. Several can wait for that window to
+  /// come up.
+  ValueListenable<List<ProjectFailedOpen>> get failedOpens => _failedOpens;
 
   /// The config file the user repairs because of a failed project, from "Open config file" in the failure's dialog
   /// ([startRepair]) until a save settles it ([configFileSaved]; one after which the project still does not open keeps
@@ -173,14 +174,14 @@ class ProjectSession extends ChangeNotifier {
   /// Hands the open of [path] that ended in [outcome] to the Projects window, which shows its dialog or offer.
   void reportFailedOpen(String path, ProjectOpenOutcome outcome) {
     if (!_disposed) {
-      _failedOpen.value = (path: path, outcome: outcome);
+      _failedOpens.value = <ProjectFailedOpen>[..._failedOpens.value, (path: path, outcome: outcome)];
     }
   }
 
-  /// The pending [failedOpen], cleared: it is shown once.
-  ProjectFailedOpen? takeFailedOpen() {
-    final ProjectFailedOpen? failed = _failedOpen.value;
-    _failedOpen.value = null;
+  /// The pending [failedOpens], cleared: each is shown once.
+  List<ProjectFailedOpen> takeFailedOpens() {
+    final List<ProjectFailedOpen> failed = _failedOpens.value;
+    _failedOpens.value = const <ProjectFailedOpen>[];
     return failed;
   }
 
@@ -200,7 +201,7 @@ class ProjectSession extends ChangeNotifier {
 
   /// Settings saved the config file at [file]. When it is the pending [repair]'s, its project opens if its open failed
   /// and no project is open; a creation is never repeated, and an open project is never left. When the project still
-  /// does not open, the reason goes to [failedOpen] and the repair stays, so the next save of the file tries again.
+  /// does not open, the reason goes to [failedOpens] and the repair stays, so the next save of the file tries again.
   Future<void> configFileSaved(String file) => _serial(() async {
     final ProjectRepair? repair = _repair.value;
     if (repair == null || repair.file != file) {
@@ -288,7 +289,7 @@ class ProjectSession extends ChangeNotifier {
 
   /// Reopens the project the registry says was open (the launch, item 2); nothing stored opens nothing. A stored
   /// path that holds no jj workspace (gone, Git, a folder, inside a repository) is no longer the open project, and one
-  /// that is gone goes to [failedOpen]; one whose open failed goes there too, but stays stored, so the next launch
+  /// that is gone goes to [failedOpens]; one whose open failed goes there too, but stays stored, so the next launch
   /// tries again.
   Future<void> reopenLast() => _serial(() async {
     final String? stored = _registry.value.openProject;
@@ -364,7 +365,7 @@ class ProjectSession extends ChangeNotifier {
     _disposed = true;
     _openReport.dispose();
     _listedReports.dispose();
-    _failedOpen.dispose();
+    _failedOpens.dispose();
     _repair.dispose();
     _repaired.dispose();
     _leaving.dispose();
@@ -761,7 +762,7 @@ class ProjectOpenReport {
 }
 
 /// An open of `path` made outside Projects that ended in `outcome` — a [ProjectOpenFailed], or a missing path — for
-/// a dialog over the Projects window ([ProjectSession.failedOpen]).
+/// a dialog over the Projects window ([ProjectSession.failedOpens]).
 typedef ProjectFailedOpen = ({String path, ProjectOpenOutcome outcome});
 
 /// The jj workspace is in the registry at [path] without being opened: by [ProjectSession.add], or a creation or clone

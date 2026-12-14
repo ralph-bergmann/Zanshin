@@ -22,6 +22,9 @@ abstract interface class ProjectsWork implements Listenable {
   /// Whether the sheet stands on the Projects window, until its exit ended: no other dialog shows there then.
   bool get onProjectsWindow;
 
+  /// Whether a clone or creation of the Projects window runs besides [operation]; as [working] when null.
+  bool workingBesides(ProjectsOperation? operation);
+
   /// Whether the sheet, on any window, still asks or waits about [operation] or shows its failure, so that failure has
   /// no dialog of its own yet.
   bool covers(ProjectsOperation operation);

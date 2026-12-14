@@ -56,10 +56,11 @@ final _log = Logger('zanshin.projects');
 /// **Adding** (CLI parity, FR-JJ-17): Add directory, a Finder drop and the tree's Open detect first. A jj workspace is
 /// registered (canonical path) and opened; a Git repository gets the offer to convert it (`jj git init --colocate`), a
 /// plain folder the offer to create one (`jj git init --no-colocate`), a folder inside a repository the offer to add
-/// that repository — sheets (`ZsConfirmDialog`, tone standard) showing the exact command; Cancel changes nothing. jj's
-/// warnings about a new project show in the project window's toast, also when the project is only listed
-/// ([ProjectSession.reportListed]). New projects land in the selected group, else at the top level (Claude's proposal);
-/// a drop lands where `tree_drop_placement.dart` places it. Several dropped folders register their jj workspaces without
+/// that repository — sheets (`ZsConfirmDialog`, tone standard) showing the exact command; Cancel changes nothing. Offers
+/// show one after another, in the order they came; while one waits or shows, the same offer about its folder is not added
+/// again. jj's warnings about a new project show in the project window's toast, also when the project is only listed
+/// ([ProjectSession.reportListed]). New projects land in the selected group, else at the top level (Claude's proposal); a
+/// drop lands where `tree_drop_placement.dart` places it. Several dropped folders register their jj workspaces without
 /// opening them and skip what the list holds; one dropped folder opens.
 ///
 /// **A failure** — a project that does not open, also one opened outside this window, a missing folder, a failed clone
@@ -90,22 +91,25 @@ final _log = Logger('zanshin.projects');
 /// start to its end, with its progress, its Stop (the form's Cancel) and its Retry (the same URL, destination and
 /// group; for a creation the same folder and place), so quitting asks about it too. While that sheet waits it shows the
 /// work's failure, which then has no dialog of its own here, except for the config file it leads to when the user keeps
-/// the window open ([ProjectsOperation.seen], [ProjectsOperation.answered]). A failure nobody has seen yet keeps the
-/// window, so its dialog shows first. **Opening** a project here (a double-click, ••• › Open, Add directory, an
+/// the window open ([ProjectsOperation.seen], [ProjectsOperation.answered]). A failure or an offer nobody has seen yet
+/// keeps the window, so its dialog shows first. **Opening** a project here (a double-click, ••• › Open, Add directory, an
 /// offer's confirm) asks the same sheet first while a clone or creation runs ([ProjectsWork.askProjectsOpen]), with
 /// Open verbs; a clone or creation that ends while it shows is only listed, so the chosen project opens instead. One
 /// added folder is checked before that sheet: one that would not open gets its offer or failure instead, and only the
-/// offer's confirm asks. A clone or creation that ends during the check, behind another folder's offer or behind a
-/// failure is only listed too, as is one that ends while a quit or the close of the open project waits. Any other that
-/// succeeds switches to its project, and only then, once, the questions about leaving the open project come; when one is
-/// refused, or one of those cases came up while they showed, the new project is only listed. The clone form closes after
-/// every clone that succeeded, opened or only listed, and stays filled after any other. A question about leaving the
-/// open project while a push or fetch runs takes the place of a close sheet that waits, which comes back after the
-/// answer.
+/// offer's confirm asks. A clone or creation that ends during the check, behind another folder's offer, the folder
+/// picker or a failure is only listed too, as is one that ends while a quit or the close of the open project waits. Any
+/// other that succeeds switches to its project, and only then, once, the questions about leaving the open project come;
+/// when one is refused, or one of those cases came up while they showed, the new project is only listed. The clone form
+/// closes after every clone that succeeded, opened or only listed, and stays filled after any other. A question about
+/// leaving the open project while a push or fetch runs takes the place of a close sheet that waits, which comes back
+/// after the answer.
 ///
-/// Every successful open reaches [onOpened], after the last failure's dialog (the app's window coordinator closes the
-/// `projects` dialog window there). The identity is read again whenever the window becomes key, the "last opened" labels
-/// each minute ([clock]), and while mounted the content registers its search with [searchFocus] (Edit › Find).
+/// An open reaches [onOpened] after the last failure's dialog and the last offer, unless its project is closed again by
+/// then (the app's window coordinator closes the `projects` dialog window there). An open does not reach it when another
+/// clone or creation runs as the project opens, or at the end of that last dialog: the window stays, as a failure of that
+/// one needs it, until that one opens its own project or the user closes the window. The identity is read again whenever
+/// the window becomes key, the "last opened" labels each minute ([clock]), and while mounted the content registers its
+/// search with [searchFocus] (Edit › Find).
 /// Identifiers: `projects-window` (also the root's key), `projects-search`, `projects-add-directory`,
 /// `projects-clone`, `projects-new-group`, `projects-settings`, `projects-identity-settings`, `projects-failure`,
 /// `projects-offer`, `projects-clone-url`, `projects-clone-destination`, `projects-clone-choose`,
@@ -157,7 +161,9 @@ class ProjectsWindow extends StatefulWidget {
   /// Where the running clone or creation is reported, and closing asks.
   final ProjectsWork work;
 
-  /// Runs after every successful open or creation, with its outcome.
+  /// Runs with the outcome of the last open or creation that opened its project, once the window may close: no failure
+  /// and no offer is left. It does not run for a project that is closed again by then, nor for one that opened while
+  /// another clone or creation ran.
   final ValueChanged<ProjectOpened>? onOpened;
 
   /// "Now" for the "last opened" labels, read again each minute; `DateTime.now` when null.
@@ -340,6 +346,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   /// The failures in the order they came, the shown one ([_shownFailure]) included until its dialog is gone.
   final _failures = <_Failure>[];
 
+  /// The offers in the order they came, the open one ([_offer]) included until its sheet is gone.
+  final _offers = <_Offer>[];
+
   ProjectSession _session;
   ProjectRegistry _registry;
   ProjectsEnvironment _environment;
@@ -353,15 +362,15 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   String? _selected;
   ProjectsNewGroupItem? _newGroup;
   String? _renaming;
-  _Offer? _offer;
   _Question? _question;
 
   /// The failure whose dialog is open.
   _Failure? _shownFailure;
 
-  /// The last open, which [ProjectsWindow.onOpened] hears once no failure is left: the window closes there, and the
-  /// failures with it.
-  ProjectOpened? _waitingOpen;
+  /// The last open, which [ProjectsWindow.onOpened] hears once no failure and no offer is left: the window closes there,
+  /// and they with it. Null again when the project closes meanwhile. `operation` is the clone or creation that made the
+  /// project; it may not have ended yet when the open is reported.
+  ({ProjectOpened opened, ProjectsOperation? operation})? _waitingOpen;
 
   /// How many added folders are being checked ([_mayOpenAdded]).
   var _checking = 0;
@@ -400,6 +409,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   var _disposed = false;
 
   bool get _cloneBusy => _cloneTicket != null;
+
+  /// The offer whose sheet is open, or shows once the open failure's dialog is gone; the others wait behind it.
+  _Offer? get _offer => _offers.firstOrNull;
 
   /// The group the selection names, which new projects and groups go into; null for the top level.
   String? get _targetGroup {
@@ -631,7 +643,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   /// Follows the session, the leave sheet, failed opens and config writes, registers the search and the window's close
-  /// handler, starts the minute tick and the reads, and shows a failed open made before the content existed.
+  /// handler, starts the minute tick and the reads, and shows the failed opens made before the content existed.
   void _attach() {
     final String? open = _session.current?.path;
     _selected = open == null ? null : 'project:$open';
@@ -650,7 +662,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     // After this frame: the failures are state of this window, set once it is built.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_disposed) {
-        _failedOpen();
+        _takeFailedOpens();
       }
     });
   }
@@ -689,18 +701,18 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
 
   void _listen(ProjectSession session) => session
     ..addListener(_sessionChanged)
-    ..failedOpen.addListener(_failedOpen)
+    ..failedOpens.addListener(_takeFailedOpens)
     ..repaired.addListener(_repairOpened);
 
   void _unlisten(ProjectSession session) => session
     ..removeListener(_sessionChanged)
-    ..failedOpen.removeListener(_failedOpen)
+    ..failedOpens.removeListener(_takeFailedOpens)
     ..repaired.removeListener(_repairOpened);
 
-  /// A failed open made outside Projects (reopen-last, the Project menu's Recent, a save in Settings) shows the dialog
-  /// an open from here shows. An open after a save keeps the placement of the one it repeats.
-  void _failedOpen() {
-    if (_session.takeFailedOpen() case (:final String path, :final ProjectOpenOutcome outcome)) {
+  /// Each failed open made outside Projects (reopen-last, the Project menu's Recent, a save in Settings) shows the
+  /// dialog an open from here shows. An open after a save keeps the placement of the one it repeats.
+  void _takeFailedOpens() {
+    for (final (:String path, :ProjectOpenOutcome outcome) in _session.takeFailedOpens()) {
       final ProjectRepair? repair = _session.repair.value;
       final ProjectsPlacement placement = repair?.path == path
           ? (group: repair?.group, index: repair?.index)
@@ -746,8 +758,12 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   /// The open project changed: the identity is read for it, and it is selected while nothing is (the initial selection
-  /// is the open project, also when it opens after the content showed; Claude's proposal).
+  /// is the open project, also when it opens after the content showed; Claude's proposal). With none open any more, an
+  /// open that waits is not reported: the app would bring up a project window without a project.
   void _sessionChanged() {
+    if (_session.repo == null) {
+      _waitingOpen = null;
+    }
     final String? root = _session.current?.path;
     if (root != _identityRoot) {
       unawaited(_readIdentity(root));
@@ -789,19 +805,24 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
 
   /// Shows the next failure's dialog, unless another dialog stands on this window or the leave sheet still answers for
   /// that failure. A failure the user knows from the leave sheet has no dialog, except for the config file it leads to,
-  /// and that only while they have not answered it there. With no failure left, a waiting open ends the window.
+  /// and that only while they have not answered it there; it counts as left while that sheet asks about it. With no
+  /// failure and no offer left, a waiting open ends the window, unless another clone or creation runs by then.
   void _showNextFailure() {
     _dropWaiting(
       (failure) => switch (failure.operation) {
-        final ProjectsOperation operation => operation.answered || (operation.seen && failure.broken == null),
+        final ProjectsOperation operation =>
+          operation.answered || (operation.seen && failure.broken == null && !_work.covers(operation)),
         null => false,
       },
     );
     if (_failures.isEmpty) {
-      if (_waitingOpen case final ProjectOpened opened) {
+      if (_waitingOpen case (:final ProjectOpened opened, :final ProjectsOperation? operation) when _offer == null) {
         _waitingOpen = null;
-        // Last: the window may close here.
-        _opens.report(opened);
+        // The leave sheet's Retry may have started one since [_endWith] looked.
+        if (!_work.workingBesides(operation)) {
+          // Last: the window may close here.
+          _opens.report(opened);
+        }
       }
       return;
     }
@@ -936,9 +957,12 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   /// The red button and ⌘W: the window closes at once, unless a clone or a creation runs; then the leave sheet asks. A
-  /// failure nobody has seen yet keeps the window, so its dialog shows.
+  /// failure or an offer nobody has seen yet keeps the window, so its dialog shows.
   Future<void> _closeRequested() async {
-    if (await _work.askProjectsClose() && _failures.every((failure) => identical(failure, _shownFailure))) {
+    if (await _work.askProjectsClose() &&
+        _failures.every((failure) => identical(failure, _shownFailure)) &&
+        // An offer waits behind a failure's dialog too.
+        _offers.every((offer) => _shownFailure == null && identical(offer, _offer))) {
       _windows.close(projectsWindowKey);
     }
   }
@@ -1036,8 +1060,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       }
     }
     if (batch != null && batch.isNotEmpty && !_disposed) {
-      _waitingOpen = batch.last;
-      _showNextFailure();
+      _endWith(batch.last);
     }
   }
 
@@ -1052,7 +1075,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }) async {
     switch (outcome) {
       case ProjectOpened():
-        _opened(outcome, made: made);
+        _opened(outcome, made: made, operation: operation);
         return true;
       case ProjectAdded(path: final String added):
         _selected = 'project:$added';
@@ -1151,9 +1174,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     );
   }
 
-  /// A project opened: it is selected, the failures it disproves and a pending repair go, and [ProjectsWindow.onOpened]
-  /// hears it — at the end of a batch of dropped folders, and after the last failure's dialog.
-  void _opened(ProjectOpened outcome, {required _OfferKind made}) {
+  /// A project opened: it is selected, the failures it disproves and a pending repair go, and the window ends with it
+  /// ([_endWith]) — at the end of a batch of dropped folders. [operation] is the clone or creation that made it.
+  void _opened(ProjectOpened outcome, {required _OfferKind made, ProjectsOperation? operation}) {
     if (_session.current?.path case final String open) {
       _selected = 'project:$open';
       _dropFailedOpens(open);
@@ -1167,14 +1190,28 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     if (batch != null) {
       batch.add(outcome);
     } else {
-      _waitingOpen = outcome;
-      _showNextFailure();
+      _endWith(outcome, operation: operation);
     }
   }
 
-  /// Shows [offer]'s sheet and acts on what confirming it ran into; false when it was cancelled.
+  /// Has [ProjectsWindow.onOpened] hear the open [outcome], which ends the window, once the last failure and offer are
+  /// gone. The window stays when the project is closed again, or while a clone or creation other than [operation], which
+  /// made the project, runs: should it fail, its dialog and its form need the window, and should it open its project,
+  /// that open ends the window.
+  void _endWith(ProjectOpened outcome, {ProjectsOperation? operation}) {
+    _waitingOpen = _session.repo == null || _work.workingBesides(operation)
+        ? null
+        : (opened: outcome, operation: operation);
+    _showNextFailure();
+  }
+
+  /// Shows [offer]'s sheet once the offers before it are gone, and acts on what confirming it ran into; false when it
+  /// was cancelled, or when one of them offers the same already and answers for both.
   Future<bool> _ask(_Offer offer) async {
-    _offer = offer;
+    if (_offers.any((earlier) => earlier.kind == offer.kind && earlier.path == offer.path)) {
+      return false;
+    }
+    _offers.add(offer);
     notifyListeners();
     final ProjectOpenOutcome? outcome = await offer.result.future;
     if (outcome == null || _disposed) {
@@ -1189,6 +1226,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     );
     if (offer.creation case final ProjectsOperation creation) {
       _endWork(creation, outcome, offer.kind);
+    }
+    if (!_disposed) {
+      _showNextFailure();
     }
     return added;
   }
@@ -1235,8 +1275,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   /// Whether the project that [operation], a clone or creation, made may open now; else it is only listed.
   bool _mayOpenMade(ProjectsOperation operation) {
     final _Offer? offer = _offer;
-    // Its open would close the window under the folder the user is adding.
-    final bool adding = _checking > 0 || (offer != null && !identical(offer.creation, operation));
+    // Its open would close the window under the folder the user is adding or picking.
+    final bool adding = _picking || _checking > 0 || (offer != null && !identical(offer.creation, operation));
     // The close or quit asked the open project's questions already; a switch would ask them again.
     final bool closing = _work.closesProject && _session.current != null;
     // Behind a failure the user has not answered yet, the project would switch unnoticed.
@@ -1272,15 +1312,18 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   void _closed(_Offer offer) {
-    if (identical(_offer, offer)) {
-      _offer = null;
-      notifyListeners();
-    }
+    _offers.remove(offer);
+    notifyListeners();
     offer.result.complete(offer.outcome);
-    _showNextFailure();
+    // After a confirm [_ask] goes on first: what it ran into may be a failure, and the open of an offer before this one
+    // would close the window here without it, or be dropped for the creation, which has not ended yet.
+    if (offer.outcome == null) {
+      _showNextFailure();
+    }
   }
 
-  /// The folder picker over the window's view [viewId]; a failure that comes meanwhile waits until it is gone.
+  /// The folder picker over the window's view [viewId]; a failure that comes meanwhile waits until it is gone, and a
+  /// clone or creation that succeeds meanwhile is only listed.
   Future<String?> _pickFolder(int viewId, {required String? initialDirectory, required String prompt}) async {
     _picking = true;
     try {
@@ -1563,6 +1606,9 @@ class _Content extends StatelessWidget {
                 else ...<Widget>[
                   if (offer != null)
                     Positioned.fill(
+                      // Each offer has a sheet of its own: the next one must not take over the scroll position and
+                      // the focus of the one that left.
+                      key: ObjectKey(offer),
                       child: _OfferSheet(controller: controller, offer: offer),
                     ),
                   if (controller._question case final _Question question)

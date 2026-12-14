@@ -248,7 +248,11 @@ void main() {
         expect(rig.open, <String>[projectsWindowKey]);
         expect(rig.projectContents, 0, reason: 'no project window');
         expect(rig.store.value.projects.openProject, isNull, reason: 'the reopen clears what it could not open');
-        expect(rig.session.failedOpen.value?.path, stored, reason: 'the Projects content tells of the folder');
+        expect(
+          rig.session.failedOpens.value.singleOrNull?.path,
+          stored,
+          reason: 'the Projects content tells of the folder',
+        );
       });
     }
 
@@ -265,8 +269,8 @@ void main() {
       expect(rig.open, <String>[projectsWindowKey]);
       expect(rig.exits, isEmpty);
       // The Projects content shows its dialog as it mounts (projects_window_test.dart).
-      expect(rig.session.failedOpen.value?.path, '/r/broken');
-      expect(rig.session.failedOpen.value?.outcome, same(rig.session.lastFailure));
+      expect(rig.session.failedOpens.value.single.path, '/r/broken');
+      expect(rig.session.failedOpens.value.single.outcome, same(rig.session.lastFailure));
     });
   });
 
@@ -820,6 +824,20 @@ void main() {
       );
       await rig.until(() => !rig.windows.isOpen(projectsWindowKey));
 
+      expect(rig.open, <String>[mainWindowKey]);
+    });
+
+    test('a project that opens without a report from there keeps Projects open until the report', () async {
+      final _Rig rig = await launched();
+
+      await rig.session.open('/r/zanshin');
+      await rig.until(() => rig.windows.isOpen(mainWindowKey));
+      // Runs behind everything the open queued.
+      await rig.coordinator.reopen();
+      expect(rig.open, <String>[mainWindowKey, projectsWindowKey]);
+
+      rig.onProjectsOpened(const ProjectOpened());
+      await rig.until(() => !rig.windows.isOpen(projectsWindowKey));
       expect(rig.open, <String>[mainWindowKey]);
     });
 

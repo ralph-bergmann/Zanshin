@@ -673,6 +673,12 @@ void main() {
     final ProjectsOperation clone = _clone();
     rig.sheet.startWork(clone);
     expect(rig.sheet.working, isTrue);
+    expect((rig.sheet.workingBesides(null), rig.sheet.workingBesides(clone)), (true, false));
+    final creation = ProjectsOperation(kind: ProjectsOperationKind.creation, folder: '~/plain');
+    rig.sheet.startWork(creation);
+    expect((rig.sheet.workingBesides(clone), rig.sheet.workingBesides(creation)), (true, true));
+    rig.sheet.endWork(creation);
+    expect(rig.sheet.workingBesides(clone), isFalse);
     rig.sheet.endWork(clone);
     expect(rig.sheet.working, isFalse);
     rig.sync.fetchGate!.complete();

@@ -115,10 +115,14 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
       _answer != null && _coversSync && (_kind == LeaveKind.close || _kind == LeaveKind.quit);
 
   @override
-  bool get working => _running(sync: false, work: true).isNotEmpty;
+  bool get working => workingBesides(null);
 
   @override
   bool get onProjectsWindow => shown && _window == projectsWindowKey;
+
+  @override
+  bool workingBesides(ProjectsOperation? operation) =>
+      _running(sync: false, work: true).any((running) => !identical(running, operation));
 
   @override
   bool covers(ProjectsOperation operation) =>

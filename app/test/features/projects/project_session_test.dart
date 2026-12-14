@@ -133,11 +133,25 @@ void main() {
       expect(session.current, isNull);
       expect(session.lastFailure?.code, 'jj.jj_lib_error');
       expect(registry.value.openProject, '/r/a');
-      final ProjectFailedOpen? failed = session.failedOpen.value;
-      expect(failed?.path, '/r/a');
-      expect(failed?.outcome, same(session.lastFailure), reason: 'the Projects window gets the failure');
-      expect(session.takeFailedOpen(), failed);
-      expect(session.failedOpen.value, isNull, reason: 'it is shown once');
+      final ProjectFailedOpen failed = session.failedOpens.value.single;
+      expect(failed.path, '/r/a');
+      expect(failed.outcome, same(session.lastFailure), reason: 'the Projects window gets the failure');
+      expect(session.takeFailedOpens(), <ProjectFailedOpen>[failed]);
+      expect(session.failedOpens.value, isEmpty, reason: 'it is shown once');
+    });
+
+    test('two failed opens reported before anyone takes them are both taken, in order, once', () {
+      const gone = ProjectNotARepo(RepoKind.pathNotFound);
+      const broken = ProjectOpenFailed('jj.jj_lib_error', null);
+      session
+        ..reportFailedOpen('/r/gone', gone)
+        ..reportFailedOpen('/r/a', broken);
+
+      expect(session.takeFailedOpens(), const <ProjectFailedOpen>[
+        (path: '/r/gone', outcome: gone),
+        (path: '/r/a', outcome: broken),
+      ]);
+      expect(session.takeFailedOpens(), isEmpty);
     });
 
     test('a stored project that is gone reports that its folder does not exist', () async {
@@ -147,9 +161,9 @@ void main() {
 
       await session.reopenLast();
 
-      expect(session.failedOpen.value?.path, '/r/gone');
+      expect(session.failedOpens.value.single.path, '/r/gone');
       expect(
-        session.failedOpen.value?.outcome,
+        session.failedOpens.value.single.outcome,
         isA<ProjectNotARepo>().having((outcome) => outcome.kind, 'kind', RepoKind.pathNotFound),
       );
     });
@@ -170,7 +184,7 @@ void main() {
         await session.reopenLast();
 
         expect(registry.value.openProject, isNull);
-        expect(session.failedOpen.value, isNull);
+        expect(session.failedOpens.value, isEmpty);
       });
     }
 
@@ -1372,7 +1386,7 @@ void main() {
       expect((registry.entry('/r/a')!.group, registry.entry('/r/a')!.order), (group, 0));
       expect(registry.entry('/r/b')!.order, 1);
       expect((session.repair.value, repaired), (null, 1));
-      expect(session.failedOpen.value, isNull);
+      expect(session.failedOpens.value, isEmpty);
     });
 
     test('a save that does not repair it reports the new reason, and the next save of the file tries again', () async {
@@ -1381,9 +1395,9 @@ void main() {
 
       await session.configFileSaved(file);
 
-      final ProjectFailedOpen? failed = session.takeFailedOpen();
-      expect(failed?.path, '/r/a');
-      expect((failed?.outcome as ProjectOpenFailed?)?.configFault?.path, other);
+      final ProjectFailedOpen failed = session.takeFailedOpens().single;
+      expect(failed.path, '/r/a');
+      expect((failed.outcome as ProjectOpenFailed).configFault?.path, other);
       expect((session.current, session.repair.value, repaired), (null, repair, 0));
 
       repos.openFailures.clear();
@@ -1403,7 +1417,7 @@ void main() {
       repos.openGate!.complete();
       await saved;
 
-      expect(session.failedOpen.value, isNull);
+      expect(session.failedOpens.value, isEmpty);
     });
 
     test('a save of another file, and one without a repair, open nothing', () async {

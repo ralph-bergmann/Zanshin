@@ -811,7 +811,7 @@ void main() {
         'Failed to import refs.',
       ]);
       expect(rig.failureButtons(), <String>['OK']);
-      expect(rig.session.failedOpen.value, isNull, reason: 'taken: shown once');
+      expect(rig.session.failedOpens.value, isEmpty, reason: 'taken: shown once');
     });
 
     testWidgets('without a context, the code stands above the hints; without hints, it stays out', (tester) async {
@@ -838,7 +838,23 @@ void main() {
       await rig.showIn(const ZsAppearance());
       expect(rig.failureText(), <String>['${rig.home}/code/gone does not exist.']);
       expect(rig.failureButtons(), <String>['OK']);
-      expect(rig.session.failedOpen.value, isNull);
+      expect(rig.session.failedOpens.value, isEmpty);
+    });
+
+    testWidgets('two from before the window mounts both show, in the order of the opens', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await tester.pumpWidget(const SizedBox());
+      rig.session
+        ..reportFailedOpen('${rig.home}/code/gone', const ProjectNotARepo(RepoKind.pathNotFound))
+        ..reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+      await rig.showIn(const ZsAppearance());
+
+      expect(rig.failureText(), <String>['${rig.home}/code/gone does not exist.']);
+      await rig.pressFailure('OK');
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+      await rig.pressFailure('OK');
+      expect(rig.failure, findsNothing);
     });
   });
 
@@ -2127,6 +2143,396 @@ void main() {
       await tester.pump();
       expect(rig.failureText().first, 'Could not open api-server');
     });
+  });
+
+  group('two offers one after another', () {
+    /// The rig whose window offers to create a repository in `~/one` while File › Open Recent picked `~/two`, a plain
+    /// folder too.
+    Future<_Rig> offered(WidgetTester tester, {CloseGuard? mayLeave}) async {
+      final rig = _Rig(tester)..mayLeave = mayLeave;
+      await rig.pump();
+      for (final name in <String>['one', 'two']) {
+        rig.repos.detections['${rig.home}/$name'] = const RepoDetectResult(kind: RepoKind.neither);
+      }
+      await rig.add('${rig.home}/one');
+      unawaited(openRecentProject(rig.session, rig.actions, '${rig.home}/two'));
+      await rig.settle(() => rig.repos.log.contains('detect ${rig.home}/two'));
+      await rig.sheetIn();
+      expect(find.text(_en.initTitle('one')), findsOneWidget, reason: 'the open offer stays');
+      expect(find.text(_en.initTitle('two')), findsNothing);
+      return rig;
+    }
+
+    /// Creates the repository in `~/one`; the offer about `~/two` then shows.
+    Future<void> createFirst(_Rig rig) async {
+      await rig.pressOffer('Create');
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      await rig.sheetIn();
+      expect(rig.session.current?.path, '${rig.home}/one');
+      expect(find.text(_en.initTitle('two')), findsOneWidget);
+      expect(rig.opened, isEmpty, reason: 'the open would close the window under the offer');
+    }
+
+    testWidgets('the second waits until the first is cancelled; its Create creates in the second folder', (
+      tester,
+    ) async {
+      final _Rig rig = await offered(tester);
+      final State first = tester.state(find.byType(ZsConfirmDialog));
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      await rig.sheetIn();
+      expect(find.text(_en.initTitle('one')), findsNothing);
+      expect(find.text(_en.initTitle('two')), findsOneWidget);
+      expect(tester.state(find.byType(ZsConfirmDialog)), isNot(same(first)), reason: 'a sheet of its own');
+
+      await rig.pressOffer('Create');
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      expect(rig.repos.log, contains('init ${rig.home}/two'));
+      expect(rig.repos.log, isNot(contains('init ${rig.home}/one')));
+      expect(rig.session.current?.path, '${rig.home}/two');
+      expect(rig.opened, hasLength(1));
+    });
+
+    testWidgets('once the first opened its project the window stays for the second; its Cancel ends the window', (
+      tester,
+    ) async {
+      final _Rig rig = await offered(tester);
+      await createFirst(rig);
+
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      expect(rig.sheets(), isEmpty);
+      expect((rig.opened.length, rig.session.current?.path), (1, '${rig.home}/one'));
+    });
+
+    testWidgets('a creation from the second that fails shows its dialog before the window ends', (tester) async {
+      final _Rig rig = await offered(tester);
+      rig.repos.creationFailures['${rig.home}/two'] = const ZanshinFfiException('jj.io_error', 'Permission denied');
+      await createFirst(rig);
+
+      await rig.pressOffer('Create');
+      await rig.sheetOut();
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+      expect(rig.failureText(), <String>[_en.projectsInitFailed, 'Permission denied']);
+      expect(rig.opened, isEmpty);
+      await rig.pressFailure('OK');
+      expect((rig.opened.length, rig.session.current?.path), (1, '${rig.home}/one'));
+    });
+
+    testWidgets('a creation from the second that is only listed ends the window with the open of the first', (
+      tester,
+    ) async {
+      final _Rig rig = await offered(tester, mayLeave: () async => false);
+      await createFirst(rig);
+
+      await rig.pressOffer('Create');
+      // The last step of a creation that is only listed: the sheet leaves after it.
+      await rig.settle(() => rig.repos.log.contains('close ${rig.home}/two'));
+      await rig.sheetOut();
+      expect(rig.registry.entry('${rig.home}/two'), isNotNull, reason: 'listed');
+      expect((rig.opened.length, rig.session.current?.path), (1, '${rig.home}/one'));
+    });
+
+    testWidgets('a project closed before the second is cancelled is not reported; the window stays', (tester) async {
+      final _Rig rig = await offered(tester);
+      await createFirst(rig);
+      unawaited(rig.session.closeProject());
+      await rig.settle(() => rig.session.current == null);
+
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      expect(rig.sheets(), isEmpty);
+      expect(rig.opened, isEmpty);
+    });
+
+    testWidgets('Create in both: the second project is the open one, and one open ends the window', (tester) async {
+      final _Rig rig = await offered(tester);
+      await createFirst(rig);
+
+      await rig.pressOffer('Create');
+      await rig.settle(() => rig.session.current?.path == '${rig.home}/two');
+      await rig.sheetOut();
+      expect(rig.sheets(), isEmpty);
+      expect(rig.repos.log, containsAll(<String>['init ${rig.home}/one', 'init ${rig.home}/two']));
+      expect((rig.opened.length, rig.session.current?.path), (1, '${rig.home}/two'));
+    });
+
+    testWidgets('a folder picked twice has one offer', (tester) async {
+      final _Rig rig = await offered(tester);
+      final detected = 'detect ${rig.home}/two';
+      unawaited(openRecentProject(rig.session, rig.actions, '${rig.home}/two'));
+      await rig.settle(() => rig.repos.log.where((entry) => entry == detected).length == 2);
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      await rig.sheetIn();
+
+      await rig.pressOffer('Create');
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      await rig.sheetIn();
+      expect(rig.sheets(), isEmpty, reason: 'the folder holds a repository now');
+      expect((rig.opened.length, rig.session.current?.path), (1, '${rig.home}/two'));
+    });
+
+    testWidgets('the red button keeps the window for an offer the user has not seen', (tester) async {
+      final _Rig rig = await offered(tester);
+      rig.redButton();
+      await tester.pump();
+      expect(rig.windows.closed, isEmpty);
+
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      await rig.sheetIn();
+      expect(find.text(_en.initTitle('two')), findsOneWidget);
+      rig.redButton();
+      await tester.pump();
+      expect(rig.windows.closed, <String>[projectsWindowKey], reason: 'the last offer is on screen');
+    });
+
+    testWidgets("the red button keeps the window for an offer behind a failure's dialog", (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.detections['${rig.home}/two'] = const RepoDetectResult(kind: RepoKind.neither);
+      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+      await rig.sheetIn();
+      unawaited(openRecentProject(rig.session, rig.actions, '${rig.home}/two'));
+      await rig.settle(() => rig.repos.log.contains('detect ${rig.home}/two'));
+      expect(rig.failure, findsOneWidget);
+      expect(rig.sheets(), isEmpty);
+
+      rig.redButton();
+      await tester.pump();
+      expect(rig.windows.closed, isEmpty);
+      await rig.pressFailure('OK');
+      await rig.sheetIn();
+      expect(find.text(_en.initTitle('two')), findsOneWidget);
+    });
+
+    group('a creation from the second fails under the close sheet', () {
+      final Finder leaveFailed = find.text('Creating the project failed. Close anyway?');
+
+      /// The first offer opened its project; the creation from the second failed while the close sheet waited for it.
+      Future<_Rig> failedUnderClose(WidgetTester tester) async {
+        final _Rig rig = await offered(tester);
+        rig.repos.creationFailures['${rig.home}/two'] = const ZanshinFfiException('jj.io_error', 'Permission denied');
+        await createFirst(rig);
+        rig.repos.creationGate = Completer<void>();
+        await rig.pressOffer('Create');
+        await rig.settle(() => rig.repos.log.contains('init ${rig.home}/two'));
+        rig.redButton();
+        await rig.choose('Wait and Close');
+        rig.repos.creationGate!.complete();
+        await rig.sheetOut();
+        await rig.settle(() => leaveFailed.evaluate().isNotEmpty);
+        await rig.sheetIn();
+        return rig;
+      }
+
+      testWidgets('the window stays while the sheet asks', (tester) async {
+        final _Rig rig = await failedUnderClose(tester);
+        expect(rig.opened, isEmpty, reason: 'the open would close the window under the sheet');
+        expect(rig.sheets(), <String>['leave-sheet']);
+        expect(rig.leave.window, projectsWindowKey);
+        expect(rig.windows.closed, isEmpty);
+      });
+
+      testWidgets('Retry: the window stays for the creation, and the sheet shows that it failed again', (tester) async {
+        final _Rig rig = await failedUnderClose(tester);
+        rig.repos.creationGate = Completer<void>();
+        await rig.choose('Retry');
+        expect((leaveFailed.evaluate().length, rig.leave.working), (0, true));
+        expect(rig.opened, isEmpty, reason: 'the open would close the window under the creation');
+
+        rig.repos.creationGate!.complete();
+        await rig.settle(() => leaveFailed.evaluate().isNotEmpty);
+        expect(rig.leave.window, projectsWindowKey);
+        expect(rig.opened, isEmpty);
+        expect(rig.windows.closed, isEmpty);
+      });
+    });
+  });
+
+  group('the project closes before its open is reported', () {
+    testWidgets("behind a failure's dialog: its end reports no open", (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos
+        ..detections['${rig.home}/plain'] = const RepoDetectResult(kind: RepoKind.neither)
+        ..detectFailures['${rig.home}/three'] = const ZanshinFfiException('jj.detect_failed', 'second');
+      shell.folderDragHandler!(
+        FolderDropped(
+          viewId: tester.view.viewId,
+          position: tester.getCenter(rig.row('MOBILE')),
+          paths: <String>['${rig.home}/plain', '${rig.home}/three'],
+        ),
+      );
+      await rig.sheetIn();
+      await rig.pressOffer('Create');
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+      unawaited(rig.session.closeProject());
+      await rig.settle(() => rig.session.current == null);
+
+      await rig.pressFailure('OK');
+      expect(rig.failure, findsNothing);
+      expect(rig.opened, isEmpty);
+    });
+
+    testWidgets("while its offer's sheet leaves: no open is reported", (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startCreation(RepoKind.neither, 'Create');
+      rig.repos.creationGate!.complete();
+      // Without a frame's time: the sheet's exit must not end before the project is closed.
+      await rig.settle(() => rig.session.current != null);
+      unawaited(rig.session.closeProject());
+      await rig.settle(() => rig.session.current == null);
+      expect(rig.sheets(), <String>['projects-offer'], reason: 'it plays its exit');
+
+      await rig.sheetOut();
+      expect(rig.sheets(), isEmpty);
+      expect(rig.opened, isEmpty);
+    });
+  });
+
+  group('an open while a clone runs keeps the window for it', () {
+    const noRoute = ZanshinFfiException('jj.network_error', 'no route');
+
+    /// Ends the clone, which fails, and checks its dialog and the form.
+    Future<void> cloneFails(_Rig rig) async {
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+      expect(rig.failureText(), <String>['Clone failed', 'no route']);
+      await rig.pressFailure('OK');
+      expect(rig.opened, isEmpty, reason: 'the form stays to clone again');
+      for (final (String field, String text) in <(String, String)>[
+        ('url', 'https://example.com/repo.git'),
+        ('destination', '${rig.home}/repo'),
+      ]) {
+        final Finder input = find.descendant(
+          of: rig.id('projects-clone-$field'),
+          matching: find.byType(EditableText),
+        );
+        expect(rig.tester.widget<EditableText>(input).controller.text, text);
+      }
+    }
+
+    /// The rig with a clone running, after a save in Settings opened the repaired project `top`.
+    Future<_Rig> repairedWhileCloning(WidgetTester tester) async {
+      const file = '/c/repos/top/config.toml';
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.openFailures[rig.top] = _brokenFile(file);
+      await rig.doubleClick('top');
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+      await rig.pressFailure('Open config file');
+      await rig.startClone();
+      rig.repos.openFailures.clear();
+      unawaited(rig.session.configFileSaved(file));
+      await rig.settle(() => rig.session.current != null);
+      expect(rig.session.current?.path, rig.top);
+      expect(rig.opened, isEmpty, reason: 'the open would close the window under the clone');
+      expect(rig.progress(), findsOneWidget, reason: 'the clone runs on');
+      return rig;
+    }
+
+    testWidgets('a save opened the repaired project; the clone that fails shows its dialog and keeps the form', (
+      tester,
+    ) async {
+      final _Rig rig = await repairedWhileCloning(tester);
+      rig.repos.creationFailures['${rig.home}/repo'] = noRoute;
+      await cloneFails(rig);
+      expect(rig.session.current?.path, rig.top);
+    });
+
+    testWidgets('a save opened the repaired project; the clone that succeeds opens its own, which ends the window', (
+      tester,
+    ) async {
+      final _Rig rig = await repairedWhileCloning(tester);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.opened.isNotEmpty);
+      expect((rig.opened.length, rig.session.current?.path), (1, '${rig.home}/repo'));
+    });
+
+    testWidgets('a creation without its offer opened its project; the clone that fails shows its dialog', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startCreationWithoutOffer();
+      rig.repos.creationFailures['${rig.home}/repo'] = noRoute;
+      await rig.startClone();
+      rig.through(_Work.creation);
+      await rig.settle(() => rig.session.current != null);
+      expect(rig.session.current?.path, '${rig.home}/plain');
+      expect(rig.opened, isEmpty, reason: 'the open would close the window under the clone');
+      await cloneFails(rig);
+    });
+
+    testWidgets('a dropped folder opened its project; the batch that ends during the clone keeps the window', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures['${rig.home}/repo'] = noRoute;
+      for (final name in <String>['one', 'two']) {
+        rig.repos.detections['${rig.home}/$name'] = const RepoDetectResult(kind: RepoKind.neither);
+      }
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      await tester.enterText(
+        find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText)),
+        'https://example.com/repo.git',
+      );
+      await tester.pump();
+      shell.folderDragHandler!(
+        FolderDropped(
+          viewId: tester.view.viewId,
+          position: tester.getCenter(rig.row('MOBILE')),
+          paths: <String>['${rig.home}/one', '${rig.home}/two'],
+        ),
+      );
+      await rig.sheetIn();
+      await rig.pressOffer('Create');
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      await rig.settle(() => find.text(_en.initTitle('two')).evaluate().isNotEmpty);
+      await rig.sheetIn();
+      // The offer covers the form: its Clone runs as a clone started elsewhere would.
+      rig.repos.cloneGate = Completer<void>();
+      tester
+          .widget<ZsButton>(find.byWidgetPredicate((w) => w is ZsButton && w.identifier == 'projects-clone-submit'))
+          .onPressed!();
+      await tester.pump();
+
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      expect(rig.sheets(), isEmpty);
+      expect(rig.opened, isEmpty, reason: 'the open would close the window under the clone');
+      await cloneFails(rig);
+    });
+  });
+
+  testWidgets('a clone that succeeds while the folder picker is open is only listed; the picked folder then opens', (
+    tester,
+  ) async {
+    final rig = _Rig(tester);
+    await rig.pump();
+    await rig.startClone();
+    final Completer<void> picker = rig.env.pickerGate = Completer<void>();
+    rig.env.pickerAnswers.add(rig.top);
+    await tester.tap(rig.id('projects-add-directory'));
+    rig.repos.cloneGate!.complete();
+    await rig.settle(() => !rig.leave.working);
+    expect((rig.registry.entry('${rig.home}/repo') != null, rig.session.current), (true, null), reason: 'listed');
+    expect(rig.opened, isEmpty, reason: 'the open would close the window under the picker');
+
+    picker.complete();
+    await rig.settle(() => rig.opened.isNotEmpty);
+    expect((rig.opened.length, rig.session.current?.path), (1, rig.top));
   });
 
   group('drops', () {
