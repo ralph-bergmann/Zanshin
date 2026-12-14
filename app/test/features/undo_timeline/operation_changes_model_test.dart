@@ -1240,6 +1240,44 @@ void main() {
     });
   });
 
+  testWidgets('a name jj would not read back as one symbol is quoted in the headings, as jj prints it', (tester) async {
+    final target = OpRefTarget(adds: <String>[_x], removes: const <String>[], conflicted: false);
+    const none = OpRefTarget(adds: <String>[], removes: <String>[], conflicted: false);
+    OpRefChange local(String name) => OpRefChange(name: name, from: none, to: target);
+    OpRemoteRefChange remote(String name) => OpRemoteRefChange(
+      name: name,
+      remote: 'origin',
+      from: none,
+      fromTracked: false,
+      to: target,
+      toTracked: true,
+    );
+    final changes = FakeOperationChangesSource(
+      OpShow(
+        operation: testOperation(1, now: _now),
+        diff: OpDiff(
+          commits: null,
+          workingCopies: <OpWorkingCopyChange>[OpWorkingCopyChange(workspace: 'my ws', from: _p, to: _x)],
+          localBookmarks: <OpRefChange>[local('foo--bar'), local('main')],
+          localTags: const <OpRefChange>[],
+          remoteBookmarks: <OpRemoteRefChange>[remote('foo--bar'), remote('main')],
+          remoteTags: const <OpRemoteRefChange>[],
+        ),
+      ),
+    );
+    await withView(tester, changes, () async {
+      for (final heading in <String>[
+        'Changed working copy "my ws"@:',
+        '"foo--bar":',
+        'main:',
+        '"foo--bar"@origin:',
+        'main@origin:',
+      ]) {
+        expect(find.text(heading, skipOffstage: false), findsOneWidget, reason: heading);
+      }
+    });
+  });
+
   test('disposing the model while the summary read is pending starts no further diff read', () async {
     final FakeOperationChangesSource changes = rewriteSource()..diffGate = Completer<void>();
     final model = OperationChangesModel(changes, operation: opId(1), settings: settings);

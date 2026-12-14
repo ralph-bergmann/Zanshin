@@ -1,4 +1,4 @@
-<!-- @dsCard group="Controls" viewport="1100x1320" name="Ignore dialog — one rule, its file, what jj stops tracking" subtitle="Ignore… in the menu of a file or folder in @'s file list: what the rule names, the ignore file with what it means, the exact line, and the tracked files it matches with a checkbox each, in two groups that fold. With a committed file checked the warn tone and its box; jj's refusal in the same dialog; several hundred files" -->
+<!-- @dsCard group="Controls" viewport="1100x1400" name="Ignore dialog — one rule, its file, what jj stops tracking" subtitle="Ignore… in the menu of a file or folder in @'s file list: what the rule names, the ignore file with what it means, the exact line, and the tracked files it matches with a checkbox each, in two groups that fold. With a committed file checked the warn tone and its box; jj's refusal in the same dialog; several hundred files" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -19,7 +19,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
 .form .zs-select-wrap,.form .zs-select{width:100%}
 .note{margin-top:4px;font-size:11.5px;color:var(--text-dim)}
 .rule{display:block;padding:7px 10px;border:1px solid var(--fl-border);border-radius:var(--radius-md);background:var(--code-bg);white-space:pre-wrap;word-break:break-all}
-.files{max-height:150px;overflow:auto}
+.files{max-height:160px;overflow:auto}
 .row{display:flex;gap:8px;align-items:center;min-height:24px}
 /* with the disclosure's own 8 the count stays clear of the scroll bar (--scroll-gutter) */
 .row .zs-disc{flex:1;min-width:0;margin-right:6px}
@@ -41,33 +41,37 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
   // the clicked file first, the others in the order jj gives them
   const MANY_NEW = [NEW[0], ...Array.from({ length: 310 }, (_, i) => `build/jobs/job_${i + 1}.log`), NEW[1]];
   const MANY_COMMITTED = [COMMITTED[0], ...Array.from({ length: 38 }, (_, i) => `logs/day_${i + 1}.log`), COMMITTED[1]];
-  const RULES = { file: "/build/out.log", name: "out.log", ext: "*.log", extHere: "/build/*.log", folder: "/build/", pattern: "*.log" };
+  const RULES = { ext: "*.log", extHere: "/build/*.log", folder: "/build/", pattern: "*.log" };
   // jj's own words: the refusal, then its hint
   const REFUSAL = "'build/out.log' is not ignored.\nFiles that are not ignored will be added back by the next command.\nMake sure they're ignored, then try again.";
+  // `file`: what was clicked, in build/; a name with two extensions has a choice for both
   // `unfolded`: the groups the user unfolded or folded, by title
-  function Ignore({ start, checked = [], error, fresh = NEW, committed = COMMITTED, unfolded = {} }) {
+  function Ignore({ start, checked = [], error, file = NEW[0], fresh = [file, NEW[1]], committed = COMMITTED, unfolded = {} }) {
+    const name = file.split("/").pop(), kind = name.replace(/^[^.]+/, "*");
+    const rules = { ...RULES, file: "/" + file, name, ext2: kind };
     const [what, setWhat] = React.useState(start);
     const [where, setWhere] = React.useState("project");
     const [on, setOn] = React.useState([...fresh, ...checked]);
     const [fold, setFold] = React.useState(unfolded);
-    const groupsOf = (rule) => [["New in @", rule === "ext" || rule === "pattern" || rule === "folder" ? fresh : rule === "extHere" ? NEW : NEW.slice(0, 1)], ["Committed", rule === "ext" || rule === "pattern" ? committed : []]];
+    const groupsOf = (rule) => [["New in @", rule === "ext" || rule === "pattern" || rule === "folder" ? fresh : rule === "extHere" ? [file, NEW[1]] : [file]], ["Committed", rule === "ext" || rule === "pattern" ? committed : []]];
     const groups = groupsOf(what);
     // another rule with the same files keeps the folding
     const choose = (rule) => { if (String(groupsOf(rule)) !== String(groups)) setFold({}); setWhat(rule); };
-    // a heading is 30 high, a file 24, the list at most 150
-    const fits = groups.reduce((sum, [, files]) => sum + (files.length && 30 + 24 * files.length), 0) <= 150;
+    // a heading is 30 high, a file 24, the list at most 160
+    const fits = groups.reduce((sum, [, files]) => sum + (files.length && 30 + 24 * files.length), 0) <= 160;
     const taken = groups[1][1].filter((f) => on.includes(f));
     const set = (files, v) => setOn(v ? [...new Set([...on, ...files])] : on.filter((f) => !files.includes(f)));
     const all = groups.flatMap(([, files]) => files);
     return (
-      <ConfirmDialog scrim={false} width={480} title="Ignore out.log" tone={taken.length ? "warn" : "default"}
+      <ConfirmDialog scrim={false} width={480} title={"Ignore " + name} tone={taken.length ? "warn" : "default"}
         confirmLabel={taken.length ? "Ignore and stop tracking" : "Ignore"} onConfirm={() => {}} onCancel={() => {}}>
         <div className="form">
           <span>Ignore</span>
           <RadioGroup label="What to ignore" value={what} onChange={choose} options={[
             { value: "file", label: "Only this file" },
-            { value: "name", label: <>Files named <code>out.log</code> anywhere</> },
+            { value: "name", label: <>Files named <code>{name}</code> anywhere</> },
             { value: "ext", label: <>All <code>*.log</code> files anywhere</> },
+            ...(kind === "*.log" ? [] : [{ value: "ext2", label: <>All <code>{kind}</code> files anywhere</> }]),
             { value: "extHere", label: <>All <code>*.log</code> files directly in build/</> },
             { value: "folder", label: <>The folder <code>build/</code></> },
             { value: "pattern", label: "Pattern" },
@@ -81,7 +85,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
             <div className="note">{{ local: "Holds in this repository only.", global: "Holds in all repositories on this Mac." }[where] || "Committed with the project."}</div>
           </div>
           <span className="mid">Rule</span>
-          <code className="rule">{RULES[what]}</code>
+          <code className="rule">{rules[what]}</code>
           <span>Stop tracking</span>
           <div>
             <div className="files">
@@ -113,11 +117,11 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
   ReactDOM.createRoot(document.getElementById("root")).render(
     <div className="g">
       <div className="c">
-        <div className="cap"><b>A new file</b> · only what was clicked, in the project’s <code>.gitignore</code>. New files are checked from the start.</div>
-        <Ignore start="file"/>
+        <div className="cap"><b>A new file</b> · only what was clicked, in the project’s <code>.gitignore</code>. New files are checked from the start. A name with two extensions has a choice for both.</div>
+        <Ignore start="file" file="build/out.min.log"/>
       </div>
       <div className="c">
-        <div className="cap"><b>A committed file checked</b> · the warn tone, the button says both, the box says what it does to others and to this disk. The groups don’t fit, so they start folded; the count and the box show all the same.</div>
+        <div className="cap"><b>A committed file checked</b> · the warn tone, the button says both, the box says what it does to others and to this disk. Two files in each group just fit, so the groups start unfolded.</div>
         <Ignore start="ext" checked={["logs/audit.log"]}/>
       </div>
       <div className="c">

@@ -2061,8 +2061,12 @@ The three calls behind the "Ignore…" dialog. The two reads take no snapshot an
   ignore files a rule can go to, as `IgnorePlace`: the project's `.gitignore`, the `.gitignore` of the
   folder that holds the path, `info/exclude`, and the global excludes file. The last two are the
   files jj's snapshot reads, whether they exist or not; a place the project does not have is left out.
+  A `.gitignore` that is a symbolic link is left out too, because jj does not read it, so `targets`
+  can be empty. `info/exclude` and the global file are written through a link.
   `IgnoreOptions.rules` holds the line for each `IgnoreChoice` that fits a place, with the pattern
   characters of the name escaped. A missing pair means the choice cannot be written there.
+  `DoubleExtension` is the file's last two extensions (`*.g.dart`); it exists only when the first of
+  the two starts with a letter.
 - `zanshin_ignore_matches` answers the files tracked in `@` that one rule alone matches, read by
   jj's `GitIgnoreFile`. `IgnoreMatch.committed` says that a parent of `@` has the file.
 - `zanshin_ignore` appends the rule to the ignore file, then runs `zanshin_file_untrack`'s verb on

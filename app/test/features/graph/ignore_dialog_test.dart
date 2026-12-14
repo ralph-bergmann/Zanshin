@@ -186,6 +186,71 @@ void main() {
       await r.close();
     });
 
+    testWidgets('a generated file is ignored by its two extensions; a hand-written one stays', (tester) async {
+      final r = _Repo(tester);
+      await r.open(newFiles: <String>['lib/main.dart', 'lib/model_1.g.dart', 'test/b.g.dart']);
+      await r.ignore('lib/model_1.g.dart');
+      expect(_choices(), <String>[
+        'file',
+        'name',
+        'extension',
+        'doubleExtension',
+        'extensionHere',
+        'folder',
+        'pattern',
+      ]);
+      expect(
+        _labels(),
+        containsAllInOrder(<String>[
+          'All *.dart files anywhere',
+          'All *.g.dart files anywhere',
+          'All *.dart files directly in lib/',
+        ]),
+      );
+      await _pick(tester, '.gitignore in lib/');
+      expect(_labels(), contains('All *.g.dart files in lib/ and below'));
+      await _pick(tester, '.gitignore in the project');
+
+      await _tap(tester, _id('ignore-what-doubleExtension'));
+      expect(_rule(tester), '*.g.dart');
+      await r.settle(() => r.flow.dialog!.ready);
+      await _confirm(tester, 'Ignore');
+      await r.ran();
+      expect(r.toast, 'Ignored *.g.dart · stopped tracking 2 files');
+      expect(r.read('.gitignore'), '*.g.dart\n');
+      expect(await r.tracked(), <String>['.gitignore', 'lib/main.dart']);
+      await r.close();
+    });
+
+    testWidgets('a .gitignore that is a link is not offered, and the next place takes the rule, through a link too', (
+      tester,
+    ) async {
+      final r = _Repo(tester);
+      await r.open(newFiles: <String>['build/out.log', 'keep.txt']);
+      final shared = File('${r.dir.path}/shared')..writeAsStringSync('x\n');
+      Link('${r.path}/.gitignore').createSync(shared.path);
+      await r.ignore('build/out.log');
+      expect(_places(tester), isNot(contains(IgnorePlace.project)));
+      expect(r.flow.dialog!.place, IgnorePlace.folder);
+      expect(_rule(tester), '/out.log');
+      await _tap(tester, find.text('Cancel'));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      Link('${r.path}/build/.gitignore').createSync(shared.path);
+      final exclude = File('${r.path}/.git/info/exclude')..deleteSync();
+      Link(exclude.path).createSync(shared.path);
+      await r.ignore('build/out.log');
+      expect(_places(tester), <IgnorePlace>[IgnorePlace.infoExclude, IgnorePlace.global]);
+      expect(r.flow.dialog!.place, IgnorePlace.infoExclude);
+      await _confirm(tester, 'Ignore');
+      await r.ran();
+      expect(r.toast, 'Ignored /build/out.log · stopped tracking 1 file');
+      expect(shared.readAsStringSync(), 'x\n/build/out.log\n');
+      expect(FileSystemEntity.isLinkSync(exclude.path), isTrue);
+      expect(await r.tracked(), isNot(contains('build/out.log')));
+      await r.close();
+    });
+
     testWidgets('without a checked file only the rule is written, and the toast has no Undo', (tester) async {
       final r = _Repo(tester);
       await r.open(committed: <String>['a.log'], newFiles: <String>['c.log']);
@@ -322,12 +387,13 @@ void main() {
       String path = 'build/out.log',
       bool folder = false,
       ZsDensity density = ZsDensity.compact,
+      IgnoreOptions read = options,
     }) async {
       confirmed = 0;
       cancelled = 0;
       useShellWindow(tester);
       await loadAppFonts(tester);
-      model = IgnoreDialogModel(path: path, folder: folder, options: options, matches: reads.call)..ruleChanged();
+      model = IgnoreDialogModel(path: path, folder: folder, options: read, matches: reads.call)..ruleChanged();
       addTearDown(model.dispose);
       await tester.pumpWidget(
         shellHost(
@@ -516,6 +582,23 @@ void main() {
       expect(_places(tester), isNot(contains(IgnorePlace.folder)));
     });
 
+    testWidgets('a name no rule fits starts with a pattern for the first ignore file that is offered', (tester) async {
+      await show(
+        tester,
+        path: 'a\nb',
+        read: const IgnoreOptions(
+          targets: <IgnoreTarget>[
+            IgnoreTarget(place: IgnorePlace.infoExclude, path: '.git/info/exclude'),
+            IgnoreTarget(place: IgnorePlace.global, path: _longPath),
+          ],
+          rules: <(IgnoreChoice, IgnorePlace), String>{},
+        ),
+      );
+      expect(_choices(), <String>['pattern']);
+      expect(find.text('Holds in this repository only.'), findsOneWidget);
+      expect(tester.widget<ZsSelect<IgnorePlace>>(find.byType(ZsSelect<IgnorePlace>)).value, IgnorePlace.infoExclude);
+    });
+
     testWidgets('the chosen place stays when the next choice fits it', (tester) async {
       await show(tester);
       await _pick(tester, _options(tester).last.label);
@@ -663,7 +746,8 @@ void main() {
         (5, 0, ZsDensity.compact, true),
         (6, 0, ZsDensity.compact, false),
         (2, 1, ZsDensity.compact, true),
-        (2, 2, ZsDensity.compact, false),
+        (2, 2, ZsDensity.compact, true),
+        (3, 2, ZsDensity.compact, false),
         (4, 0, ZsDensity.comfy, true),
         (5, 0, ZsDensity.comfy, false),
       ]) {
@@ -1009,6 +1093,30 @@ void main() {
     toasts.dispose();
   });
 
+  testWidgets('no ignore file can take the rule: a warn toast says so, and no dialog opens', (tester) async {
+    useShellWindow(tester);
+    final toasts = ShellToasts();
+    final graph = GraphViewModel();
+    final reads = _Matches();
+    final flow = IgnoreFlow(
+      graph: graph,
+      options: (path, {required folder}) async => _noPlace,
+      matches: reads.call,
+      toasts: toasts,
+    );
+    await tester.pumpWidget(shellHost(IgnoreHost(flow: flow, child: const SizedBox.expand())));
+    await flow.open('a', folder: false);
+    await tester.pump();
+    expect(find.byType(ZsConfirmDialog), findsNothing);
+    expect(_toastText(tester, toasts), 'No ignore file can take the rule');
+    expect(toasts.current!.tone, ZsToastTone.warn);
+    expect(reads.asked, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    flow.dispose();
+    graph.dispose();
+    toasts.dispose();
+  });
+
   test('the project is left while the dialog opens: no dialog, no toast, no error', () async {
     const read = IgnoreOptions(
       targets: <IgnoreTarget>[IgnoreTarget(place: IgnorePlace.project, path: '.gitignore')],
@@ -1016,6 +1124,7 @@ void main() {
     );
     for (final answer in <ValueGetter<IgnoreOptions>>[
       () => read,
+      () => _noPlace,
       () => throw RepoHandleClosedError(),
       () => throw const ZanshinFfiException('jj.io', 'No such file'),
     ]) {
@@ -1070,6 +1179,9 @@ void main() {
 
 const _longPath = '~/a/folder/with/a/very/long/name/that/no/list/of/places/can/show/on/one/line/git/ignore';
 const _longFile = 'packages/with_a_long_name/lib/src/features/with_a_long_name_too/and_more/last_part.dart';
+
+/// The answer when every `.gitignore` is a link and the project has no other ignore file.
+const _noPlace = IgnoreOptions(targets: <IgnoreTarget>[], rules: <(IgnoreChoice, IgnorePlace), String>{});
 
 const _new = 'New in @';
 const _committed = 'Committed';

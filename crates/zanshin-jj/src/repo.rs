@@ -5159,9 +5159,10 @@ impl Repo {
     /// rule of every fitting choice for each of them. `folder` says that `path` is a folder.
     ///
     /// The global excludes file and `info/exclude` are the ones jj's snapshot reads, whether they
-    /// exist or not; a place the project does not have is left out. Like [`Repo::commit_contents`]
-    /// it takes no snapshot, leaves [`Repo::take_precondition`] / [`Repo::take_warnings`]
-    /// untouched, and reads through the Git directory on disk now.
+    /// exist or not; a place the project does not have is left out, and so is a `.gitignore` that
+    /// is a symbolic link, which jj does not read. Like [`Repo::commit_contents`] it takes no
+    /// snapshot, leaves [`Repo::take_precondition`] / [`Repo::take_warnings`] untouched, and reads
+    /// through the Git directory on disk now.
     ///
     /// # Errors
     ///

@@ -50,6 +50,8 @@ pub enum IgnoreChoice {
     ExtensionHere,
     /// The folder: the one given, or the one that holds the given file.
     Folder,
+    /// Every file with the file's last two extensions (`*.g.dart`).
+    DoubleExtension,
 }
 
 /// One ignore file a rule can go to.
@@ -194,6 +196,16 @@ fn extension(name: &str) -> Option<&str> {
     (dot > 0 && dot + 1 < name.len()).then(|| &name[dot..])
 }
 
+/// The last two extensions of `name`; `None` when it has fewer. A part that does not start with a
+/// letter is no extension: in `notes.1.2.txt` it belongs to a number.
+fn double_extension(name: &str) -> Option<&str> {
+    let stem = name.strip_suffix(extension(name)?)?;
+    let first = extension(stem)?;
+    first[1..]
+        .starts_with(char::is_alphabetic)
+        .then(|| &name[stem.len() - first.len()..])
+}
+
 /// The rule that ignores `choice` of `path` from the ignore file of `place`; `None` when the
 /// choice does not exist for this path there.
 fn compose(path: &RepoPath, folder: bool, choice: IgnoreChoice, place: IgnorePlace) -> Option<String> {
@@ -213,6 +225,7 @@ fn compose(path: &RepoPath, folder: bool, choice: IgnoreChoice, place: IgnorePla
         (IgnoreChoice::Name, false) if name.starts_with(['#', '!']) => format!("\\{}", escaped(name)),
         (IgnoreChoice::Name, false) => escaped(name),
         (IgnoreChoice::Extension, false) => format!("*{}", escaped(extension(name)?)),
+        (IgnoreChoice::DoubleExtension, false) => format!("*{}", escaped(double_extension(name)?)),
         (IgnoreChoice::ExtensionHere, false) => format!("{here}*{}", escaped(extension(name)?)),
     };
     // Readers drop trailing spaces; escaping the last one keeps them all.
@@ -246,12 +259,17 @@ fn in_matched_folder(ignores: &GitIgnoreFile, path: &RepoPath) -> bool {
 /// See [`crate::Repo::ignore_options`].
 pub(crate) fn ignore_options(workspace: &Workspace, path: &str, folder: bool) -> Result<IgnoreOptions, MutateError> {
     let path = parse_path(workspace, path)?;
-    let targets = targets(workspace, &path)?;
+    let mut targets = targets(workspace, &path)?;
+    // jj skips a `.gitignore` that is a link. `targets` keeps it, so that a link that appears after
+    // this call ends in jj's own refusal to stop tracking a file that is not ignored.
+    targets
+        .retain(|(place, file)| matches!(place, IgnorePlace::InfoExclude | IgnorePlace::Global) || !file.is_symlink());
     let mut rules = Vec::new();
     for choice in [
         IgnoreChoice::File,
         IgnoreChoice::Name,
         IgnoreChoice::Extension,
+        IgnoreChoice::DoubleExtension,
         IgnoreChoice::ExtensionHere,
         IgnoreChoice::Folder,
     ] {

@@ -2227,6 +2227,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toastNothingUndone => 'Nothing undone — another operation came after it';
 
   @override
+  String get toastNoIgnoreFile => 'No ignore file can take the rule';
+
+  @override
   String toastNothingRan(String reason) {
     return 'Nothing ran — $reason';
   }

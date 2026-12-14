@@ -10,7 +10,7 @@ import 'package:zanshin_ui/zanshin_ui.dart' show ZsTextEditingController;
 import '../shell/shell_toasts.dart';
 import 'graph_actions.dart';
 import 'graph_layout.dart' show GraphLayout;
-import 'graph_toasts.dart' show refusalToast;
+import 'graph_toasts.dart' show noIgnoreFileToast, refusalToast;
 import 'graph_view_model.dart';
 
 /// `RepoHandle.ignoreOptions`: the ignore files and the rules for `path`, a [folder] or a file.
@@ -20,8 +20,8 @@ typedef IgnoreOptionsRead = Future<IgnoreOptions> Function(String path, {require
 typedef IgnoreMatchesRead = Future<List<IgnoreMatch>> Function(String path, IgnorePlace place, String rule);
 
 /// The way from "Ignore…" in the inspector's file menu to the written rule: [open] reads what the dialog needs and
-/// shows it, [confirm] runs [GraphIgnore] through [graph]. A refusal stays in the dialog; a first read that fails is a
-/// toast, because there is no dialog yet.
+/// shows it, [confirm] runs [GraphIgnore] through [graph]. A refusal stays in the dialog; a first read that fails or
+/// finds no ignore file is a toast, because there is no dialog yet.
 class IgnoreFlow extends ChangeNotifier {
   /// The flow over [graph]'s runner, which reads through [options] and [matches].
   IgnoreFlow({required this.graph, required this.options, required this.matches, this.toasts});
@@ -64,6 +64,10 @@ class IgnoreFlow extends ChangeNotifier {
     _layout = graph.layout;
     try {
       final IgnoreOptions read = await options(path, folder: folder);
+      if (read.targets.isEmpty) {
+        toasts?.show(noIgnoreFileToast(), live: !_disposed);
+        return;
+      }
       final model = IgnoreDialogModel(path: path, folder: folder, options: read, matches: matches);
       await model._follow();
       final ZanshinFfiException? error = model.readError;
@@ -160,10 +164,11 @@ class IgnoreFlow extends ChangeNotifier {
 /// One ignore dialog: the rule the user composes for [path] and the matched files with their checks. Rust composes the
 /// rules; only the typed [pattern] is the user's own text, taken as it is.
 class IgnoreDialogModel extends ChangeNotifier {
-  /// The dialog for [path], a [folder] or a file, with the first choice that fits.
+  /// The dialog for [path], a [folder] or a file, with the first choice that fits. [options] has one ignore file at
+  /// least.
   IgnoreDialogModel({required this.path, required this.folder, required this.options, required this.matches})
     : _choice = IgnoreChoice.values.where((choice) => _placeFor(options, choice) != null).firstOrNull {
-    _place = _placeFor(options, _choice) ?? IgnorePlace.project;
+    _place = _placeFor(options, _choice) ?? options.targets.first.place;
     pattern = ZsTextEditingController(
       text:
           options.rules[(IgnoreChoice.extension, _place)] ??

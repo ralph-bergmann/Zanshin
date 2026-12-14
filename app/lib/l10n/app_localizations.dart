@@ -994,7 +994,7 @@ abstract class AppLocalizations {
   /// **'Bookmarks: {names}'**
   String cardBookmarks(String names);
 
-  /// VoiceOver custom action that opens the menu (as a right-click does) of a graph card, of an inspector bookmark or tag chip, and of an inspector parent not in the shown graph.
+  /// VoiceOver custom action that opens the menu (as a right-click does) of a graph card, of an inspector bookmark or tag chip, of a file or folder in the inspector's file list, and of an inspector parent not in the shown graph.
   ///
   /// In en, this message translates to:
   /// **'Show menu'**
@@ -3046,6 +3046,12 @@ abstract class AppLocalizations {
   /// **'Nothing undone — another operation came after it'**
   String get toastNothingUndone;
 
+  /// Warn toast instead of the ignore dialog: every .gitignore that could take the rule is a link, which jj does not read, and the project has no other ignore file.
+  ///
+  /// In en, this message translates to:
+  /// **'No ignore file can take the rule'**
+  String get toastNoIgnoreFile;
+
   /// Warn toast when a confirmed delete or rename could not run; reason says why (another action runs, or the working copy is stale).
   ///
   /// In en, this message translates to:
@@ -3958,7 +3964,7 @@ abstract class AppLocalizations {
   /// **'Files named {name} in {folder} and below'**
   String ignoreNamedBelow(String name, String folder);
 
-  /// Ignore dialog choice: every file with this extension.
+  /// Ignore dialog choice: every file with this extension, or with these two (*.g.dart).
   ///
   /// In en, this message translates to:
   /// **'All {pattern} files anywhere'**

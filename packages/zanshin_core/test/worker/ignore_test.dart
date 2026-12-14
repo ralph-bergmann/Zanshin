@@ -38,16 +38,17 @@ void main() {
   });
 
   test('the options cross with every place and choice', () async {
-    final IgnoreOptions options = await handle.ignoreOptions('build/zanshin_new.log', folder: false);
+    final IgnoreOptions options = await handle.ignoreOptions('build/zanshin.new.log', folder: false);
 
     expect(options.targets.map((t) => t.place), IgnorePlace.values);
     expect(options.targets.take(2).map((t) => t.path), ['.gitignore', 'build/.gitignore']);
     expect(
       {for (final choice in IgnoreChoice.values) choice: options.rules[(choice, IgnorePlace.infoExclude)]},
       {
-        IgnoreChoice.file: '/build/zanshin_new.log',
-        IgnoreChoice.name: 'zanshin_new.log',
+        IgnoreChoice.file: '/build/zanshin.new.log',
+        IgnoreChoice.name: 'zanshin.new.log',
         IgnoreChoice.extension: '*.log',
+        IgnoreChoice.doubleExtension: '*.new.log',
         IgnoreChoice.extensionHere: '/build/*.log',
         IgnoreChoice.folder: '/build/',
       },

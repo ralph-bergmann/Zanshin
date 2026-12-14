@@ -233,16 +233,19 @@ class _What extends StatelessWidget {
   ) {
     final (:String folder, :String name) = _parts(model.path);
     final here = model.place == IgnorePlace.folder;
-    final kind = '*${name.substring(math.max(0, name.lastIndexOf('.')))}'; // change-id-ignore: a file name
+    final int dot = math.max(0, name.lastIndexOf('.'));
+    final kind = '*${name.substring(dot)}'; // change-id-ignore: a file name
     return switch (choice) {
       IgnoreChoice.file => (message: (_) => strings.ignoreOnlyFile, mono: ''),
       IgnoreChoice.name => (
         message: (slot) => here ? strings.ignoreNamedBelow(slot, folder) : strings.ignoreNamed(slot),
         mono: name,
       ),
-      IgnoreChoice.extension => (
+      IgnoreChoice.extension || IgnoreChoice.doubleExtension => (
         message: (slot) => here ? strings.ignoreKindBelow(slot, folder) : strings.ignoreKind(slot),
-        mono: kind,
+        mono: choice == IgnoreChoice.extension
+            ? kind
+            : '*${name.substring(name.lastIndexOf('.', dot - 1))}', // change-id-ignore: a file name
       ),
       IgnoreChoice.extensionHere => (
         message: (slot) => folder.isEmpty ? strings.ignoreKindInRoot(slot) : strings.ignoreKindHere(slot, folder),
@@ -459,12 +462,13 @@ List<_Group> _groups(IgnoreDialogModel model, AppLocalizations strings, double r
   ];
 }
 
-/// The matched files in their two groups, at most 150 high, or that there is none. Each group folds; they start
-/// unfolded if all of them fit. The list builds the rows it shows only: one rule can match a whole repository.
+/// The matched files in their two groups, at most 160 high (in the compact density two headings with two files each
+/// fit), or that there is none. Each group folds; they start unfolded if all of them fit. The list builds the rows it
+/// shows only: one rule can match a whole repository.
 class _Files extends StatelessWidget {
   const _Files({required this.model});
 
-  static const double _maxHeight = 150;
+  static const double _maxHeight = 160;
 
   /// The height of a heading, its disclosure's.
   static const double _headingHeight = 30;

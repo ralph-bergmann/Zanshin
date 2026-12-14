@@ -76,7 +76,7 @@ fn the_options_cross_with_every_place_and_choice() {
     let bytes = call(
         zanshin_ignore_options,
         handle,
-        &options_request(RequestKind::IgnoreOptions, Some("sub/out.log"), false),
+        &options_request(RequestKind::IgnoreOptions, Some("sub/out.min.log"), false),
     );
     let envelope = parse_envelope(&bytes);
 
@@ -106,9 +106,10 @@ fn the_options_cross_with_every_place_and_choice() {
     assert_eq!(
         rules,
         [
-            (IgnoreChoice::File, Some("/sub/out.log")),
-            (IgnoreChoice::Name, Some("out.log")),
+            (IgnoreChoice::File, Some("/sub/out.min.log")),
+            (IgnoreChoice::Name, Some("out.min.log")),
             (IgnoreChoice::Extension, Some("*.log")),
+            (IgnoreChoice::DoubleExtension, Some("*.min.log")),
             (IgnoreChoice::ExtensionHere, Some("/sub/*.log")),
             (IgnoreChoice::Folder, Some("/sub/")),
         ]

@@ -678,6 +678,25 @@ void main() {
     expect(name(const GraphTagSet(<String>['v9'], revision: 'k')), 'Set Tag v9');
   });
 
+  test('Undo and Redo quote a remote bookmark or tag as jj prints it', () {
+    final model = GraphViewModel();
+    addTearDown(model.dispose);
+    final AppLocalizations s = platformStrings();
+    for (final (String name, String shown) in const <(String, String)>[
+      ('foo--bar', '"foo--bar"@origin'),
+      ('main', 'main@origin'),
+    ]) {
+      for (final (GraphAction action, String label) in <(GraphAction, String)>[
+        (GraphBookmarkTrack(name, 'origin'), 'Track $shown'),
+        (GraphBookmarkUntrack(name, 'origin'), 'Untrack $shown'),
+        (GraphTagTrack(name, 'origin'), 'Track Tag $shown'),
+        (GraphTagUntrack(name, 'origin'), 'Untrack Tag $shown'),
+      ]) {
+        expect(AppMenuModel.actionName(s, model, GraphUndo(action)), label);
+      }
+    }
+  });
+
   test('Undo and Redo name the files an ignore stopped tracking, which is all they take back', () {
     final model = GraphViewModel();
     addTearDown(model.dispose);

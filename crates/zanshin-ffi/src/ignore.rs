@@ -130,6 +130,7 @@ fn wire_choice(choice: IgnoreChoice) -> fbs::IgnoreChoice {
         IgnoreChoice::Extension => fbs::IgnoreChoice::Extension,
         IgnoreChoice::ExtensionHere => fbs::IgnoreChoice::ExtensionHere,
         IgnoreChoice::Folder => fbs::IgnoreChoice::Folder,
+        IgnoreChoice::DoubleExtension => fbs::IgnoreChoice::DoubleExtension,
     }
 }
 

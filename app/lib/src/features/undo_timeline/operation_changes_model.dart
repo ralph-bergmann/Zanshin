@@ -21,6 +21,7 @@ import '../graph/file_masks_anchor.dart';
 import '../graph/file_masks_hint.dart';
 import '../graph/graph_actions.dart' show jjOpShowCommand, shortOperationId;
 import '../graph/graph_change_id.dart';
+import '../graph/graph_layout.dart' show jjRefSymbol, jjRemoteRefSymbol;
 import '../graph/inspector_check_reveal.dart';
 import '../graph/inspector_diff_view.dart';
 import '../graph/inspector_file_row.dart';
@@ -876,7 +877,7 @@ List<Widget> _diffSections(OperationChangesModel model, OpDiff diff) {
     if (changes.isNotEmpty || elided != null) _CommitsSection(model: model, count: changes.length, elided: elided),
     for (final OpWorkingCopyChange wc in diff.workingCopies)
       _RefSection(
-        heading: 'Changed working copy ${wc.workspace}@:', // l10n-ignore: jj's own words
+        heading: 'Changed working copy ${jjRefSymbol(wc.workspace)}@:', // l10n-ignore: jj's own words
         lines: <OperationChangeLine>[
           ...model.targetLines(OperationChangesModel.commitTarget(wc.to), added: true),
           ...model.targetLines(OperationChangesModel.commitTarget(wc.from), added: false),
@@ -988,7 +989,7 @@ class _Refs extends StatelessWidget {
     children: <Widget>[
       for (final OpRefChange ref in refs)
         _RefSection(
-          heading: '${ref.name}:', // l10n-ignore: a ref name
+          heading: '${jjRefSymbol(ref.name)}:', // l10n-ignore: a ref name
           lines: <OperationChangeLine>[
             ...model.targetLines(ref.to, added: true),
             ...model.targetLines(ref.from, added: false),
@@ -1012,7 +1013,7 @@ class _RemoteRefs extends StatelessWidget {
     children: <Widget>[
       for (final OpRemoteRefChange ref in refs)
         _RefSection(
-          heading: '${ref.name}@${ref.remote}:', // l10n-ignore: a ref symbol
+          heading: '${jjRemoteRefSymbol(ref.name, ref.remote)}:', // l10n-ignore: a ref symbol
           lines: <OperationChangeLine>[
             ...model.targetLines(ref.to, added: true, prefix: _tracking(ref.toTracked)),
             ...model.targetLines(ref.from, added: false, prefix: _tracking(ref.fromTracked)),

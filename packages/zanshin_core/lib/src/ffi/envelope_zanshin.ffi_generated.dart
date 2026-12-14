@@ -2184,13 +2184,14 @@ class _UntrackedReasonTypeIdReader extends fb.Reader<UntrackedReasonTypeId> {
 }
 
 ///  What an ignore rule names: this file, its name everywhere, its extension everywhere, its
-///  extension in this folder, or the folder.
+///  extension in this folder, the folder, or its last two extensions (`*.g.dart`) everywhere.
 enum IgnoreChoice {
   File(0),
   Name(1),
   Extension(2),
   ExtensionHere(3),
-  Folder(4);
+  Folder(4),
+  DoubleExtension(5);
 
   final int value;
   const IgnoreChoice(this.value);
@@ -2207,6 +2208,8 @@ enum IgnoreChoice {
         return IgnoreChoice.ExtensionHere;
       case 4:
         return IgnoreChoice.Folder;
+      case 5:
+        return IgnoreChoice.DoubleExtension;
       default:
         throw StateError('Invalid value $value for bit flag enum');
     }
@@ -2215,7 +2218,7 @@ enum IgnoreChoice {
   static IgnoreChoice? _createOrNull(int? value) => value == null ? null : IgnoreChoice.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 4;
+  static const int maxValue = 5;
   static const fb.Reader<IgnoreChoice> reader = _IgnoreChoiceReader();
 }
 
@@ -23952,8 +23955,9 @@ class IgnoreRuleObjectBuilder extends fb.ObjectBuilder {
 }
 
 ///  The ways to ignore one path, returned by `zanshin_ignore_options`. `targets` are the places the
-///  project has; `rules` holds one entry for each choice that fits a place, so a missing pair means
-///  that the choice cannot be written there.
+///  project has, without a `.gitignore` that is a symbolic link, which jj does not read; it can be
+///  empty. `rules` holds one entry for each choice that fits a place, so a missing pair means that
+///  the choice cannot be written there.
 class IgnoreOptions {
   IgnoreOptions._(this._bc, this._bcOffset);
   factory IgnoreOptions(List<int> bytes) {

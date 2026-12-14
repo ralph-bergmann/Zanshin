@@ -407,7 +407,7 @@
     "placeholders": {"names": {"type": "String", "example": "main, feat/x"}}
   },
   "cardShowMenu": "Show menu",
-  "@cardShowMenu": {"description": "VoiceOver custom action that opens the menu (as a right-click does) of a graph card, of an inspector bookmark or tag chip, and of an inspector parent not in the shown graph."},
+  "@cardShowMenu": {"description": "VoiceOver custom action that opens the menu (as a right-click does) of a graph card, of an inspector bookmark or tag chip, of a file or folder in the inspector's file list, and of an inspector parent not in the shown graph."},
   "cardTags": "Tags: {names}",
   "@cardTags": {
     "description": "Tooltip over a card's tag pill and the VoiceOver custom action that opens its tag popover; names comma-separated.",
@@ -1406,6 +1406,8 @@
   "@toastRetry": {"description": "Toast button that runs the failed jj command again."},
   "toastNothingUndone": "Nothing undone — another operation came after it",
   "@toastNothingUndone": {"description": "Toast when Undo found that another program's jj operation came after Zanshin's."},
+  "toastNoIgnoreFile": "No ignore file can take the rule",
+  "@toastNoIgnoreFile": {"description": "Warn toast instead of the ignore dialog: every .gitignore that could take the rule is a link, which jj does not read, and the project has no other ignore file."},
   "toastNothingRan": "Nothing ran — {reason}",
   "@toastNothingRan": {
     "description": "Warn toast when a confirmed delete or rename could not run; reason says why (another action runs, or the working copy is stale).",
@@ -1923,7 +1925,7 @@
   },
   "ignoreKind": "All {pattern} files anywhere",
   "@ignoreKind": {
-    "description": "Ignore dialog choice: every file with this extension.",
+    "description": "Ignore dialog choice: every file with this extension, or with these two (*.g.dart).",
     "placeholders": {"pattern": {"type": "String", "example": "*.log"}}
   },
   "ignoreKindBelow": "All {pattern} files in {folder} and below",

@@ -5959,6 +5959,26 @@ class _ChangesController extends ChangeNotifier {
     }
   }
 
+  /// [row]'s menu without a mouse, from the keyboard or VoiceOver: the row scrolls into view and its menu opens below it.
+  void openMenuBelow(InspectorListRow row, InspectorViewModel model) {
+    final BuildContext? shown = _rows[keyOf(row)]?.currentContext;
+    if (shown == null) {
+      return;
+    }
+    for (final policy in <ScrollPositionAlignmentPolicy>[
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      Scrollable.ensureVisible(shown, alignmentPolicy: policy);
+    }
+    final box = shown.findRenderObject()! as RenderBox;
+    openMenu(
+      row,
+      box.localToGlobal(Offset(0, box.size.height), ancestor: list.currentContext?.findRenderObject()),
+      model,
+    );
+  }
+
   /// A key in the list of [rows] of [model]; ⌘C hands the current row's absolute path to [copy].
   KeyEventResult onKey(
     KeyEvent event,
@@ -6033,8 +6053,8 @@ class _ChangesController extends ChangeNotifier {
     return KeyEventResult.handled;
   }
 
-  /// The keyboard's right-click ([_menuKeys]) scrolls [row] into view and opens its menu below it; null for another
-  /// key. While the menu is open its keys come here too, and a held key must not open it again after Esc.
+  /// The keyboard's right-click ([_menuKeys]) opens [row]'s menu; null for another key. While the menu is open its keys
+  /// come here too, and a held key must not open it again after Esc.
   KeyEventResult? _menuKey(KeyEvent event, InspectorListRow row, InspectorViewModel model) {
     if (!_menuKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) {
       return null;
@@ -6042,20 +6062,8 @@ class _ChangesController extends ChangeNotifier {
     if (model.files == null) {
       return KeyEventResult.ignored;
     }
-    final BuildContext? shown = _rows[keyOf(row)]?.currentContext;
-    if (event is KeyDownEvent && !menu.isOpen && shown != null) {
-      for (final policy in <ScrollPositionAlignmentPolicy>[
-        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      ]) {
-        Scrollable.ensureVisible(shown, alignmentPolicy: policy);
-      }
-      final box = shown.findRenderObject()! as RenderBox;
-      openMenu(
-        row,
-        box.localToGlobal(Offset(0, box.size.height), ancestor: list.currentContext?.findRenderObject()),
-        model,
-      );
+    if (event is KeyDownEvent && !menu.isOpen) {
+      openMenuBelow(row, model);
     }
     return KeyEventResult.handled;
   }
@@ -6693,12 +6701,19 @@ class _ChangesRows extends StatelessWidget {
                 },
                 model,
               ),
-              child: _ChangesRow(
-                changes: changes,
-                model: model,
-                row: rows[i],
-                current: i == current,
-                tree: tree,
+              child: Semantics(
+                customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+                  if (model.files != null)
+                    CustomSemanticsAction(label: context.l10n.cardShowMenu): () =>
+                        changes.openMenuBelow(rows[i], model),
+                },
+                child: _ChangesRow(
+                  changes: changes,
+                  model: model,
+                  row: rows[i],
+                  current: i == current,
+                  tree: tree,
+                ),
               ),
             ),
         ],

@@ -9651,6 +9651,38 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets("VoiceOver's Show menu opens the menu of its own row below it, also while another row is current", (
+      tester,
+    ) async {
+      unawaited(settings.update((s) => s.copyWith.general(diffFileList: DiffFileListSetting.tree)));
+      await pump(tester, files: files());
+      await settle(tester);
+      await tester.tap(_fileRow('src/a.dart'));
+      await settle(tester);
+      for (final (Finder row, String label, String first) in <(Finder, String, String)>[
+        (_fileRow('src/new.dart'), 'src/new.dart', 'Choose editor…'),
+        (find.byKey(const ValueKey<String>('inspector-folder src')), 'src', 'Reveal in Finder'),
+        (_fileRow('src/a.dart'), 'src/a.dart', 'Choose editor…'),
+      ]) {
+        expect(tester.getSemantics(row).label, contains(label), reason: 'the node VoiceOver reads');
+        _showMenuByVoiceOver(tester, row);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.getTopLeft(menu), tester.getRect(row).bottomLeft, reason: label);
+        expect(menuTexts(tester).first, first, reason: label);
+        await escape(tester);
+      }
+      expect(inspector.focusedPath, 'src/a.dart');
+      await unmount(tester);
+    });
+
+    testWidgets('without the files service VoiceOver offers no menu on a file row', (tester) async {
+      await pump(tester);
+      await settle(tester);
+      expect(_showMenuAction(tester.getSemantics(_fileRow('src/new.dart'))), isNull);
+      await unmount(tester);
+    });
+
     testWidgets('the context-menu key brings a row that was scrolled away back and opens its menu there', (
       tester,
     ) async {
@@ -11077,13 +11109,21 @@ Future<void> _menuFromKeyboardAndVoiceOver(WidgetTester tester, Finder target, S
   await tester.sendKeyEvent(LogicalKeyboardKey.f10);
   await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
   await shown();
-  final SemanticsNode node = tester.getSemantics(target);
-  final int showMenu = (node.getSemanticsData().customSemanticsActionIds ?? const <int>[]).firstWhere(
-    (id) => CustomSemanticsAction.getAction(id)!.label == 'Show menu',
-    orElse: () => fail('VoiceOver offers no "Show menu"'),
-  );
-  node.owner!.performAction(node.id, SemanticsAction.customAction, showMenu);
+  _showMenuByVoiceOver(tester, target);
   await shown();
+}
+
+/// The id of VoiceOver's action "Show menu" on [node], or null.
+int? _showMenuAction(SemanticsNode node) => (node.getSemanticsData().customSemanticsActionIds ?? const <int>[])
+    .where((id) => CustomSemanticsAction.getAction(id)!.label == 'Show menu')
+    .firstOrNull;
+
+/// Runs VoiceOver's action "Show menu" on [target]'s node.
+void _showMenuByVoiceOver(WidgetTester tester, Finder target) {
+  final SemanticsNode node = tester.getSemantics(target);
+  final int? showMenu = _showMenuAction(node);
+  expect(showMenu, isNotNull, reason: 'VoiceOver offers no "Show menu"');
+  node.owner!.performAction(node.id, SemanticsAction.customAction, showMenu);
 }
 
 /// The inspector's row of the file at [path] (Story 10.39: the row shows the name first, not the path).

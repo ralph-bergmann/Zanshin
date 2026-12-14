@@ -259,6 +259,17 @@ ShellToastEntry refusalToast(ZanshinFfiException error) => ShellToastEntry(
   ),
 );
 
+/// The warn toast when "Ignore…" finds no ignore file that jj reads.
+ShellToastEntry noIgnoreFileToast() => ShellToastEntry(
+  tone: ZsToastTone.warn,
+  build: (context, dismiss) => ZsToast(
+    tone: ZsToastTone.warn,
+    message: TextSpan(text: context.l10n.toastNoIgnoreFile),
+    onDismiss: dismiss,
+    identifier: 'graph-toast',
+  ),
+);
+
 /// The warn toast of jj's refusal [error] of [outcome], or null when the stale notice, the composer or the ignore dialog
 /// shows it.
 ShellToastEntry? _refusalEntry(GraphOutcome outcome, ZanshinFfiException error, GraphViewModel model) {

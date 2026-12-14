@@ -92,6 +92,9 @@ enum IgnoreChoice {
   /// Every file with this extension.
   extension(fbs.IgnoreChoice.Extension),
 
+  /// Every file with its last two extensions (`*.g.dart`).
+  doubleExtension(fbs.IgnoreChoice.DoubleExtension),
+
   /// Every file with this extension in the folder of the path.
   extensionHere(fbs.IgnoreChoice.ExtensionHere),
 

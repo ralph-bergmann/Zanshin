@@ -192,20 +192,16 @@ class AppMenuModel extends ChangeNotifier {
     GraphBookmarkMove(:final List<String> names) => s.menuBookmarkMove(names.join(', ')),
     GraphBookmarkRename(:final String oldName) => s.menuBookmarkRename(oldName),
     GraphBookmarkTrack(:final String name, :final String remote) => s.menuBookmarkTrack(
-      '$name@$remote', // l10n-ignore: symbol
+      jjRemoteRefSymbol(name, remote),
     ),
     GraphBookmarkUntrack(:final String name, :final String remote) => s.menuBookmarkUntrack(
-      '$name@$remote', // l10n-ignore: symbol
+      jjRemoteRefSymbol(name, remote),
     ),
     GraphBookmarkForget(:final String name) => s.menuBookmarkForget(name),
     GraphTagSet(:final List<String> names) => s.menuTagSet(names.join(', ')),
     GraphTagDelete(:final List<String> names) => s.menuTagDelete(names.join(', ')),
-    GraphTagTrack(:final String name, :final String remote) => s.menuTagTrack(
-      '$name@$remote', // l10n-ignore: symbol
-    ),
-    GraphTagUntrack(:final String name, :final String remote) => s.menuTagUntrack(
-      '$name@$remote', // l10n-ignore: symbol
-    ),
+    GraphTagTrack(:final String name, :final String remote) => s.menuTagTrack(jjRemoteRefSymbol(name, remote)),
+    GraphTagUntrack(:final String name, :final String remote) => s.menuTagUntrack(jjRemoteRefSymbol(name, remote)),
     GraphUndo(:final GraphAction of) || GraphRedo(:final GraphAction of) => actionName(s, model, of, outcome: outcome),
     GraphLoggedOperation(:final String command) => command,
     GraphOpRestore(:final String operation) => s.menuRestoreOperation(operation),

@@ -1632,6 +1632,72 @@ class RunnerTests: XCTestCase {
     withExtendedLifetime(store) { window.close() }
     other.close()
   }
+
+  // MARK: - The context-menu key
+
+  /// The key-down of ⌃↩, the Mac's default combination for the context menu.
+  private func controlReturn(repeated: Bool = false) throws -> NSEvent {
+    try XCTUnwrap(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0, windowNumber: 0, context: nil,
+        characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: repeated, keyCode: 0x24))
+  }
+
+  func testTheContextMenuKeyReachesFlutterAsThatKeyWithoutModifiersAndOnceWhileHeld() throws {
+    guard #available(macOS 15.0, *) else { throw XCTSkip("AppKit has no context-menu key before macOS 15") }
+    // Never shown: showing the window would start a second engine.
+    let window = ContextMenuWindow()
+    window.isReleasedWhenClosed = false
+    let controller = KeyRecordingController()
+    window.contentViewController = controller
+    let flutterView = try XCTUnwrap(controller.view.subviews.first)
+    XCTAssertTrue(window.makeFirstResponder(flutterView))
+
+    window.firstResponder?.contextMenuKeyDown(try controlReturn())
+    window.firstResponder?.contextMenuKeyDown(try controlReturn(repeated: true))
+
+    XCTAssertEqual(controller.keys, ["down 6e 0", "up 6e 0"])
+    XCTAssertEqual(window.commands, 0, "Flutter shows the menu, AppKit none")
+  }
+
+  func testTheContextMenuKeyInATextFieldGoesOnToAppKit() throws {
+    guard #available(macOS 15.0, *) else { throw XCTSkip("AppKit has no context-menu key before macOS 15") }
+    let window = ContextMenuWindow()
+    window.isReleasedWhenClosed = false
+    let controller = KeyRecordingController()
+    window.contentViewController = controller
+    let text = NSTextView()
+    controller.view.addSubview(text)
+    XCTAssertTrue(window.makeFirstResponder(text))
+
+    window.firstResponder?.contextMenuKeyDown(try controlReturn())
+
+    XCTAssertEqual(controller.keys, [])
+    XCTAssertEqual(window.commands, 1)
+  }
+}
+
+/// A Flutter view controller that notes its keys (type, key code in hex, modifiers) and hands the engine none.
+private final class KeyRecordingController: FlutterViewController {
+  var keys: [String] = []
+
+  override func keyDown(with event: NSEvent) { note("down", event) }
+
+  override func keyUp(with event: NSEvent) { note("up", event) }
+
+  private func note(_ type: String, _ event: NSEvent) {
+    keys.append("\(type) \(String(event.keyCode, radix: 16)) \(event.modifierFlags.rawValue)")
+  }
+}
+
+/// A window that counts the context-menu commands that reach it and ends them: AppKit would look for a menu to show.
+private final class ContextMenuWindow: NSWindow {
+  var commands = 0
+
+  @available(macOS 15.0, *)
+  override func contextMenuKeyDown(_ event: NSEvent) {
+    commands += 1
+  }
 }
 
 /// A window that notes what its title-bar buttons ask for and does none of it.

@@ -498,7 +498,9 @@ final graphFolder = WidgetbookFolder(
       useCases: <WidgetbookUseCase>[
         WidgetbookUseCase(
           name: 'New files',
-          builder: (context) => _Ignore(viewModelFactory: catalogueViewModelFactory(_IgnoreModel.new)),
+          builder: (context) => _Ignore(
+            viewModelFactory: catalogueViewModelFactory(() => _IgnoreModel(twoExtensions: true)),
+          ),
         ),
         WidgetbookUseCase(
           name: 'Committed file checked',
@@ -3374,7 +3376,7 @@ class _CardMenuOpenModel extends ChangeNotifier {
   void start() => WidgetsBinding.instance.addPostFrameCallback((_) => menu.open(position: const Offset(24, 24)));
 }
 
-/// The ignore dialog of `build/out.log` in the state of its model.
+/// The ignore dialog of a log file in `build/` in the state of its model.
 class _Ignore extends StatelessWidget {
   const _Ignore({required this.viewModelFactory});
 
@@ -3396,9 +3398,15 @@ class _Ignore extends StatelessWidget {
 
 /// The dialog's flow over a scripted repository whose jj refuses every untrack. With [choice] that choice is made and
 /// the committed files are checked; [refused] presses the confirm button. `*.log` matches [moreFresh] new and
-/// [moreCommitted] committed files beside the named ones.
+/// [moreCommitted] committed files beside the named ones. With [twoExtensions] the clicked file has the choice for both.
 class _IgnoreModel extends ChangeNotifier {
-  _IgnoreModel({this.choice, this.refused = false, this.moreFresh = 0, this.moreCommitted = 0}) {
+  _IgnoreModel({
+    this.choice,
+    this.refused = false,
+    this.moreFresh = 0,
+    this.moreCommitted = 0,
+    this.twoExtensions = false,
+  }) {
     flow.addListener(notifyListeners);
   }
 
@@ -3406,6 +3414,8 @@ class _IgnoreModel extends ChangeNotifier {
   final bool refused;
   final int moreFresh;
   final int moreCommitted;
+  final bool twoExtensions;
+  late final _name = twoExtensions ? 'out.min.log' : 'out.log';
   final _graph = GraphViewModel();
   late final flow = IgnoreFlow(
     graph: _graph,
@@ -3418,9 +3428,10 @@ class _IgnoreModel extends ChangeNotifier {
       ],
       rules: <(IgnoreChoice, IgnorePlace), String>{
         for (final place in IgnorePlace.values) ...<(IgnoreChoice, IgnorePlace), String>{
-          (IgnoreChoice.file, place): place == IgnorePlace.folder ? '/out.log' : '/build/out.log',
-          (IgnoreChoice.name, place): 'out.log',
+          (IgnoreChoice.file, place): place == IgnorePlace.folder ? '/$_name' : '/build/$_name',
+          (IgnoreChoice.name, place): _name,
           (IgnoreChoice.extension, place): '*.log',
+          if (twoExtensions) (IgnoreChoice.doubleExtension, place): '*.min.log',
           (IgnoreChoice.extensionHere, place): place == IgnorePlace.folder ? '/*.log' : '/build/*.log',
           if (place != IgnorePlace.folder) (IgnoreChoice.folder, place): '/build/',
         },
@@ -3429,7 +3440,7 @@ class _IgnoreModel extends ChangeNotifier {
     matches: (path, place, rule) async => <IgnoreMatch>[
       if (rule == '*.log' || rule == '/build/')
         for (var i = 1; i <= moreFresh; i++) IgnoreMatch(path: 'build/jobs/job_$i.log', committed: false),
-      const IgnoreMatch(path: 'build/out.log', committed: false),
+      IgnoreMatch(path: 'build/$_name', committed: false),
       if (rule == '*.log' || rule == '/build/') const IgnoreMatch(path: 'build/server.log', committed: false),
       if (rule == '*.log') ...<IgnoreMatch>[
         const IgnoreMatch(path: 'logs/audit.log', committed: true),
@@ -3450,7 +3461,7 @@ class _IgnoreModel extends ChangeNotifier {
 
   Future<void> start() async {
     _graph.init(FakeGraphSource(_designRecording), actions: const _RefusedUntrack());
-    await flow.open('build/out.log', folder: false);
+    await flow.open('build/$_name', folder: false);
     final IgnoreDialogModel? dialog = flow.dialog;
     if (dialog == null || _disposed) {
       return;

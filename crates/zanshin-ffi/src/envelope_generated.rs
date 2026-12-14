@@ -4658,22 +4658,23 @@ pub mod zanshin {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_IGNORE_CHOICE: u8 = 4;
+        pub const ENUM_MAX_IGNORE_CHOICE: u8 = 5;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_IGNORE_CHOICE: [IgnoreChoice; 5] = [
+        pub const ENUM_VALUES_IGNORE_CHOICE: [IgnoreChoice; 6] = [
             IgnoreChoice::File,
             IgnoreChoice::Name,
             IgnoreChoice::Extension,
             IgnoreChoice::ExtensionHere,
             IgnoreChoice::Folder,
+            IgnoreChoice::DoubleExtension,
         ];
 
         /// What an ignore rule names: this file, its name everywhere, its extension everywhere, its
-        /// extension in this folder, or the folder.
+        /// extension in this folder, the folder, or its last two extensions (`*.g.dart`) everywhere.
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
         #[repr(transparent)]
         pub struct IgnoreChoice(pub u8);
@@ -4684,15 +4685,17 @@ pub mod zanshin {
             pub const Extension: Self = Self(2);
             pub const ExtensionHere: Self = Self(3);
             pub const Folder: Self = Self(4);
+            pub const DoubleExtension: Self = Self(5);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 4;
+            pub const ENUM_MAX: u8 = 5;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::File,
                 Self::Name,
                 Self::Extension,
                 Self::ExtensionHere,
                 Self::Folder,
+                Self::DoubleExtension,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -4702,6 +4705,7 @@ pub mod zanshin {
                     Self::Extension => Some("Extension"),
                     Self::ExtensionHere => Some("ExtensionHere"),
                     Self::Folder => Some("Folder"),
+                    Self::DoubleExtension => Some("DoubleExtension"),
                     _ => None,
                 }
             }
@@ -41535,8 +41539,9 @@ pub mod zanshin {
         #[derive(Copy, Clone, PartialEq)]
 
         /// The ways to ignore one path, returned by `zanshin_ignore_options`. `targets` are the places the
-        /// project has; `rules` holds one entry for each choice that fits a place, so a missing pair means
-        /// that the choice cannot be written there.
+        /// project has, without a `.gitignore` that is a symbolic link, which jj does not read; it can be
+        /// empty. `rules` holds one entry for each choice that fits a place, so a missing pair means that
+        /// the choice cannot be written there.
         pub struct IgnoreOptions<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }

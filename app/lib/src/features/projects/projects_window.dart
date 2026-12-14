@@ -243,6 +243,9 @@ class _Failure {
 
   /// Whether the user chose to open the [broken] file, which happens once the dialog is gone.
   var opensFile = false;
+
+  /// Whether the user closed the dialog with OK, Cancel or Esc.
+  var dismissed = false;
 }
 
 typedef _FailureTest = bool Function(_Failure failure);
@@ -367,6 +370,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
 
   /// The failure whose dialog is open.
   _Failure? _shownFailure;
+
+  /// Whether Settings opened for a broken config file while more failures waited: their dialogs need this window in
+  /// front of it.
+  var _settingsCovered = false;
 
   /// The last open, which [ProjectsWindow.onOpened] hears once no failure and no offer is left: the window closes there,
   /// and they with it. Null again when the project closes meanwhile, or when the user keeps the window open after a
@@ -792,6 +799,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     if (repair != null && repair.path != project) {
       _session.dropRepair();
     }
+    if (_failures.isEmpty) {
+      _settingsCovered = false;
+    }
     _failures.add(
       _Failure(
         title: title,
@@ -873,7 +883,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   /// OK, Cancel and Esc: the dialog goes, and a save repairs nothing any more.
   void _dismissFailure(_Failure failure) {
     _dropRepairOf(failure.project);
-    failure.closing = true;
+    failure
+      ..dismissed = true
+      ..closing = true;
     notifyListeners();
   }
 
@@ -884,7 +896,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     notifyListeners();
   }
 
-  /// The dialog is gone: Settings opens only now, as the focus returns to this window while the dialog leaves.
+  /// The dialog is gone: Settings opens only now, as the focus returns to this window while the dialog leaves. When it
+  /// opened for an earlier failure, the last dialog's OK or Cancel brings it back to the front.
   void _failureClosed(_Failure failure, AppWindowActions? windows) {
     _failures.remove(failure);
     if (identical(_shownFailure, failure)) {
@@ -894,7 +907,11 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _showNextFailure();
     // Last: a waiting open, reported above, brings the project window to the front, and Settings must cover it.
     if (failure.broken case final _BrokenFile broken when failure.opensFile && windows != null) {
+      _settingsCovered = _failures.isNotEmpty;
       _openBrokenFile(broken, windows);
+    } else if (_settingsCovered && failure.dismissed && _failures.isEmpty) {
+      _settingsCovered = false;
+      unawaited(windows?.openSettings());
     }
   }
 

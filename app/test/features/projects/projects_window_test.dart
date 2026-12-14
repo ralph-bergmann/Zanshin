@@ -480,9 +480,9 @@ void main() {
       final Finder top = find.text('top');
       expect(top, findsNothing);
 
-      await tester.enterText(field, 'zzz');
+      await tester.enterText(field, 'code/zzz');
       await tester.pump();
-      expect(find.text('No projects match “zzz”'), findsOneWidget);
+      expect(find.text('No projects match “code/zzz”'), findsOneWidget);
 
       await rig.key(LogicalKeyboardKey.escape);
       expect(top, findsOneWidget);
@@ -1205,6 +1205,57 @@ void main() {
         expect(rig.session.current?.path, rig.top);
       },
     );
+
+    for (final (String button, bool broken) in <(String, bool)>[('Cancel', true), ('OK', false)]) {
+      testWidgets(
+        '$button in the last dialog brings Settings back to the front, once; a later failure does not',
+        (tester) async {
+          final _Rig rig = await failed(tester);
+          rig.session
+            ..reportFailedOpen('${rig.home}/code/gone', const ProjectOpenFailed('jj.x', 'gone'))
+            ..reportFailedOpen(
+              '${rig.home}/code/work/api-server',
+              ProjectOpenFailed(
+                'jj.x',
+                'no operation',
+                configFault: broken ? const ConfigFault(path: userFile, scope: ConfigScope.user) : null,
+              ),
+            );
+          await rig.pressFailure(open);
+          await rig.pressFailure('OK');
+          expect(rig.failureText().first, 'Could not open api-server');
+          expect(rig.actions.settings, isEmpty, reason: 'a dialog is still up');
+
+          await rig.pressFailure(button);
+          expect(rig.failure, findsNothing);
+          expect(rig.actions.settings, <SettingsTarget?>[null], reason: 'as it stands, on the page it shows');
+          expect(rig.actions.configFiles, hasLength(1));
+
+          rig.session.reportFailedOpen('${rig.home}/code/gone', const ProjectOpenFailed('jj.x', 'gone'));
+          await tester.pump();
+          await rig.pressFailure('OK');
+          expect(rig.actions.settings, hasLength(1));
+        },
+      );
+    }
+
+    testWidgets('a last dialog that goes because its project opened leaves Settings where it is', (tester) async {
+      final _Rig rig = await failed(tester);
+      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.x', 'no operation'));
+      await rig.pressFailure(open);
+      expect(rig.failureText(), <String>['Could not open top', 'no operation']);
+      rig.repos.openFailures.clear();
+
+      await save(rig, file);
+      await rig.sheetOut();
+      expect((rig.failure.evaluate().length, rig.session.current?.path), (0, rig.top));
+      expect(rig.actions.settings, isEmpty);
+
+      rig.session.reportFailedOpen('${rig.home}/code/gone', const ProjectOpenFailed('jj.x', 'gone'));
+      await tester.pump();
+      await rig.pressFailure('OK');
+      expect(rig.actions.settings, isEmpty, reason: 'a later failure has nothing to do with that file');
+    });
 
     testWidgets('a clone, also one that is cancelled, leaves the repair: saving the file still opens the project', (
       tester,
@@ -1954,6 +2005,29 @@ void main() {
       await rig.pressFailure('Open config file');
       expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
       expect((rig.opened.length, askedBefore), (1, 0), reason: 'the open brings the project window to the front');
+    });
+
+    testWidgets('Open config file in an earlier dialog: the last one brings Settings to the front after the open is '
+        'reported', (tester) async {
+      final rig = _Rig(tester);
+      var askedBefore = -1;
+      rig.whenOpened = (_) => askedBefore = rig.actions.settings.length;
+      await rig.pump();
+      rig.repos
+        ..detections['${rig.home}/plain'] = const RepoDetectResult(kind: RepoKind.neither)
+        ..detectFailures['${rig.home}/three'] = _brokenFile(userFile, scope: ConfigScope.user)
+        ..detectFailures['${rig.home}/four'] = const ZanshinFfiException('io.x', 'third');
+      drop(rig, <String>['plain', 'three', 'four']);
+      await rig.sheetIn();
+      await rig.pressOffer('Create');
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+
+      await rig.pressFailure('Open config file');
+      await rig.pressFailure('OK');
+      expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile, null]);
+      expect((rig.opened.length, askedBefore), (1, 1), reason: 'the open brings the project window to the front');
     });
 
     testWidgets('the red button keeps the window for a failure the user has not seen', (tester) async {
@@ -3634,7 +3708,8 @@ void main() {
         await rig.pump();
         await tester.enterText(
           find.descendant(of: rig.id('projects-search'), matching: find.byType(EditableText)),
-          'top',
+          // The search reads the path too, and the temp folder's random name can hold "top".
+          'code/top',
         );
         await tester.pump();
         await rig.key(LogicalKeyboardKey.arrowDown);

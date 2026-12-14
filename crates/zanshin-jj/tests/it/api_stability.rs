@@ -1277,6 +1277,7 @@ fn ignore_surface_resolves() {
             IgnoreChoice::Extension,
             IgnoreChoice::ExtensionHere,
             IgnoreChoice::Folder,
+            IgnoreChoice::DoubleExtension,
         ]
         .map(|choice| IgnoreRule {
             choice,

@@ -5,7 +5,7 @@
 
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use zanshin_jj::{Backend, ChangeId, IgnoreChoice, IgnoreMatch, IgnorePlace, MutateError, Repo};
 
@@ -109,14 +109,80 @@ fn a_choice_that_does_not_fit_is_left_out() {
         assert!(!places.contains(&IgnorePlace::Folder), "{name} is in the root");
     }
     assert_eq!(
-        rules(&mut repo, "a.tar.gz", false, IgnorePlace::Project),
+        rules(&mut repo, "a.txt", false, IgnorePlace::Project),
         [
-            rule(File, "/a.tar.gz"),
-            rule(Name, "a.tar.gz"),
-            rule(Extension, "*.gz"),
-            rule(ExtensionHere, "/*.gz"),
+            rule(File, "/a.txt"),
+            rule(Name, "a.txt"),
+            rule(Extension, "*.txt"),
+            rule(ExtensionHere, "/*.txt"),
         ]
     );
+}
+
+#[test]
+fn a_file_with_two_extensions_gets_a_choice_for_both_after_the_last_ones() {
+    use IgnoreChoice::{DoubleExtension, Extension, ExtensionHere, File, Folder, Name};
+    let fx = git_fx("");
+    let mut repo = open(&fx);
+
+    assert_eq!(
+        rules(&mut repo, "lib/model_1.g.dart", false, IgnorePlace::Project),
+        [
+            rule(File, "/lib/model_1.g.dart"),
+            rule(Name, "model_1.g.dart"),
+            rule(Extension, "*.dart"),
+            rule(DoubleExtension, "*.g.dart"),
+            rule(ExtensionHere, "/lib/*.dart"),
+            rule(Folder, "/lib/"),
+        ]
+    );
+    let mut double = |name: &str, place| {
+        let offered = rules(&mut repo, name, false, place);
+        offered
+            .into_iter()
+            .find_map(|(choice, text)| (choice == DoubleExtension).then_some(text))
+    };
+    for (name, expected) in [("jquery.min.js", "*.min.js"), ("archive.tar.gz", "*.tar.gz")] {
+        for place in [IgnorePlace::Project, IgnorePlace::InfoExclude, IgnorePlace::Global] {
+            assert_eq!(double(name, place).as_deref(), Some(expected), "{name} at {place:?}");
+        }
+        let below = double(&format!("d/{name}"), IgnorePlace::Folder);
+        assert_eq!(below.as_deref(), Some(expected), "{name} in its folder's file");
+    }
+    for name in [
+        "main.dart",
+        "Makefile",
+        ".env",
+        ".env.local",
+        "notes.1.2.txt",
+        "a..gz",
+        "a.b.",
+    ] {
+        assert_eq!(double(name, IgnorePlace::Project), None, "{name}");
+    }
+}
+
+/// jj itself reads the composed rule: a generated file leaves `@`, a hand-written one stays.
+#[test]
+fn jj_ignores_only_the_files_with_both_extensions() {
+    let fx = git_fx("");
+    for name in ["lib/model_1.g.dart", "lib/deep/b.g.dart", "lib/main.dart"] {
+        write(&fx.root, name, "x");
+    }
+    let mut repo = open(&fx);
+    repo.snapshot().expect("snapshot");
+    let offered = rules(&mut repo, "lib/model_1.g.dart", false, IgnorePlace::Folder);
+    let (_, text) = offered
+        .iter()
+        .find(|(choice, _)| *choice == IgnoreChoice::DoubleExtension)
+        .expect("offered");
+
+    let untracked = strings(&["lib/deep/b.g.dart", "lib/model_1.g.dart"]);
+    repo.ignore("lib/model_1.g.dart", IgnorePlace::Folder, text, &untracked)
+        .expect("ignore");
+
+    assert_eq!(read(&fx.root, "lib/.gitignore"), "*.g.dart\n");
+    assert_eq!(at_paths(&fx.root), strings(&["lib/.gitignore", "lib/main.dart"]));
 }
 
 #[test]
@@ -215,19 +281,24 @@ fn jj_ignores_only_the_file_whose_name_has_pattern_characters() {
 #[test]
 fn an_extension_with_pattern_characters_is_escaped_too() {
     let fx = git_fx("");
-    for name in ["d/a.b?c", "d/x.b?c", "d/x.bac"] {
+    for name in ["d/a.g.b?c", "d/x.g.b?c", "d/x.g.bac"] {
         write(&fx.root, name, "x");
     }
     let mut repo = open(&fx);
     repo.snapshot().expect("snapshot");
 
-    let mut offered = rules(&mut repo, "d/a.b?c", false, IgnorePlace::Project);
-    offered.retain(|(choice, _)| matches!(choice, IgnoreChoice::Extension | IgnoreChoice::ExtensionHere));
-    assert_eq!(offered.len(), 2, "{offered:?}");
+    let mut offered = rules(&mut repo, "d/a.g.b?c", false, IgnorePlace::Project);
+    offered.retain(|(choice, _)| {
+        matches!(
+            choice,
+            IgnoreChoice::Extension | IgnoreChoice::DoubleExtension | IgnoreChoice::ExtensionHere
+        )
+    });
+    assert_eq!(offered.len(), 3, "{offered:?}");
     for (_, text) in offered {
         assert_eq!(
-            matches(&mut repo, "d/a.b?c", IgnorePlace::Project, &text),
-            [found("d/a.b?c", false), found("d/x.b?c", false)],
+            matches(&mut repo, "d/a.g.b?c", IgnorePlace::Project, &text),
+            [found("d/a.g.b?c", false), found("d/x.g.b?c", false)],
             "{text}"
         );
     }
@@ -308,6 +379,46 @@ fn a_global_path_that_is_no_file_is_not_offered() {
             "{configured:?}"
         );
     }
+}
+
+/// Makes `core.excludesFile` a link to the file `shared` in `root`, and gives the link's path.
+fn link_global_file(root: &Path) -> PathBuf {
+    let global = root.join("global-ignore");
+    symlink(root.join("shared"), &global).expect("link");
+    git(&["config", "core.excludesFile", global.to_str().expect("UTF-8")], root);
+    global
+}
+
+/// jj skips a `.gitignore` that is a link, also one that points to nothing; it reads the other
+/// files through a link.
+#[test]
+fn a_gitignore_that_is_a_link_is_not_offered() {
+    let fx = colocated_fx();
+    write(&fx.root, "build/out.log", "x");
+    write(&fx.root, "shared", "x\n");
+    let exclude = fx.root.join(".git/info/exclude");
+    fs::create_dir_all(exclude.parent().expect("parent")).expect("info");
+    let _ = fs::remove_file(&exclude);
+    symlink(fx.root.join("shared"), &exclude).expect("link");
+    link_global_file(&fx.root);
+    symlink(fx.root.join("nowhere"), fx.root.join("build/.gitignore")).expect("link to nothing");
+    let mut repo = open(&fx);
+    let places = |repo: &mut Repo| {
+        let options = repo.ignore_options("build/out.log", false).expect("options");
+        let places: Vec<_> = options.targets.iter().map(|target| target.place).collect();
+        assert!(
+            options.rules.iter().all(|rule| places.contains(&rule.place)),
+            "{options:?}"
+        );
+        places
+    };
+
+    assert_eq!(
+        places(&mut repo),
+        [IgnorePlace::Project, IgnorePlace::InfoExclude, IgnorePlace::Global]
+    );
+    symlink(fx.root.join("shared"), fx.root.join(".gitignore")).expect("link");
+    assert_eq!(places(&mut repo), [IgnorePlace::InfoExclude, IgnorePlace::Global]);
 }
 
 #[test]
@@ -589,6 +700,22 @@ fn a_link_is_kept_and_its_target_written() {
 
     assert!(exclude.is_symlink());
     assert_eq!(read(&fx.root, "shared-excludes"), "x\n*.log\n");
+    assert!(!at_paths(&fx.root).contains(&"a.log".to_owned()));
+}
+
+#[test]
+fn a_linked_global_file_is_kept_and_its_target_written() {
+    let fx = colocated_fx();
+    write(&fx.root, "shared", "x\n");
+    let global = link_global_file(&fx.root);
+    write(&fx.root, "a.log", "a");
+    let mut repo = open(&fx);
+
+    repo.ignore("a.log", IgnorePlace::Global, "*.log", &strings(&["a.log"]))
+        .expect("ignore");
+
+    assert!(global.is_symlink());
+    assert_eq!(read(&fx.root, "shared"), "x\n*.log\n");
     assert!(!at_paths(&fx.root).contains(&"a.log".to_owned()));
 }
 
