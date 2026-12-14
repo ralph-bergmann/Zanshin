@@ -26,6 +26,9 @@ deferred: # append-only machine-readable deferred review findings; each item car
     location: >-
       crates/zanshin-jj/src/repo.rs:5236
     severity: medium
+    resolved: >-
+      2026-12-15 — fixed (plan-14-111-closing-run, commit abb7a4d2): with no matched file checked, a linked .gitignore is
+      refused before anything is written. A checked file that stays untracked without the rule is left; see that plan.
   - summary: >-
       More places show a remote bookmark or tag without jj's quotes, so a card's menu shows foo--bar@origin and the Undo item of the same click "foo--bar"@origin.
     evidence: |-
