@@ -55,6 +55,7 @@ pub(crate) mod fix;
 pub(crate) mod git;
 pub(crate) mod graph;
 pub(crate) mod hunks;
+pub(crate) mod ignore;
 pub(crate) mod metaedit;
 pub(crate) mod movement;
 pub(crate) mod mutate;
@@ -126,6 +127,7 @@ pub use hunks::{
     DiffLinesOptions, DiffOptions, DiffRevisions, FileDiff, Hunk, HunkLine, HunkLineKind, HunksOptions, RevisionDiff,
     Segment, SegmentKind, Whitespace,
 };
+pub use ignore::{IgnoreChoice, IgnoreError, IgnoreMatch, IgnoreOptions, IgnorePlace, IgnoreRule, IgnoreTarget};
 pub use metaedit::MetaeditOptions;
 pub use movement::{Direction, MovementOptions, MovementTarget, MovementTargets};
 pub use mutate::{AbsorbResult, MutateError, MutationResult, OpSummary, SkippedPath};

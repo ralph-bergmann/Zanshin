@@ -246,8 +246,26 @@ ShellToastEntry nothingRanToast(GraphViewModel graph) {
   );
 }
 
-/// The warn toast of jj's refusal [error] of [outcome], or null when the stale notice or the composer shows it.
+/// The warn toast of jj's refusal [error].
+ShellToastEntry refusalToast(ZanshinFfiException error) => ShellToastEntry(
+  tone: ZsToastTone.warn,
+  build: (context, dismiss) => ZsToast(
+    tone: ZsToastTone.warn,
+    message: _refusal(context, error),
+    // A refusal without a line break can still be wider than the toast.
+    maxLines: toastMostLines,
+    onDismiss: dismiss,
+    identifier: 'graph-toast',
+  ),
+);
+
+/// The warn toast of jj's refusal [error] of [outcome], or null when the stale notice, the composer or the ignore dialog
+/// shows it.
 ShellToastEntry? _refusalEntry(GraphOutcome outcome, ZanshinFfiException error, GraphViewModel model) {
+  // The ignore dialog stays open with the refusal, until the project is left: the closed model has no layout.
+  if (outcome.action is GraphIgnore && model.layout != null) {
+    return null;
+  }
   // The composer shows its own refusals — only while its change is still selected.
   final String? composed = switch (outcome.action) {
     // A dropped split ([GraphSplit.what]) is no composer run: its refusal is toasted.
@@ -257,17 +275,7 @@ ShellToastEntry? _refusalEntry(GraphOutcome outcome, ZanshinFfiException error, 
   if (error.code == 'jj.stale_working_copy' || (composed != null && composed == model.selected)) {
     return null;
   }
-  return ShellToastEntry(
-    tone: ZsToastTone.warn,
-    build: (context, dismiss) => ZsToast(
-      tone: ZsToastTone.warn,
-      message: _refusal(context, error),
-      // A refusal without a line break can still be wider than the toast.
-      maxLines: toastMostLines,
-      onDismiss: dismiss,
-      identifier: 'graph-toast',
-    ),
-  );
+  return refusalToast(error);
 }
 
 /// The warn toast of a silent verb's [warnings], or null when it has none.
@@ -302,8 +310,8 @@ ShellToastEntry _successEntry(
   build: (context, dismiss) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    // A verb that wrote no operation says so in the CLI's words for that verb.
-    final InlineSpan text = outcome.undoable || action is GraphUndo || action is GraphRedo
+    // A verb that wrote no operation says so in the CLI's words for that verb; an ignore wrote its rule.
+    final InlineSpan text = outcome.undoable || action is GraphUndo || action is GraphRedo || action is GraphIgnore
         ? _text(strings, colors, outcome, model.layout)
         : _noOpText(strings, colors, outcome, model.layout);
     final (:int maxLines, :InlineSpan? lead) = _successLines(action, text, warnings);
@@ -469,6 +477,7 @@ InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome
     GraphBookmarkUntrack() ||
     GraphBookmarkForget() => text.bookmarkVerb(),
     GraphTagSet() || GraphTagDelete() || GraphTagTrack() || GraphTagUntrack() => text.tagVerb(),
+    GraphIgnore(:final String rule, :final List<String> untrack) => text.ignored(rule, untrack.length),
     GraphUndo() || GraphRedo() || GraphOpRestore() => text.opVerb(),
     // Never an outcome's own action, only what a GraphUndo undid.
     GraphEdit() || GraphDescribe() || GraphLoggedOperation() => null,
@@ -694,11 +703,24 @@ class _OutcomeText {
     return (message: message, parts: parts);
   }
 
+  /// The ignored [rule] and how many files of the [untracked] left jj's tracking. No number while a warning names files
+  /// that were gone already: only the warning says which.
+  _ToastText ignored(String rule, int untracked) {
+    final bool gone = outcome.warnings.any((warning) => warning.code == ZanshinWarningCode.pathsUnmatched);
+    return (
+      message: outcome.undoable && !gone ? strings.toastIgnoredStopped(s0, untracked) : strings.toastIgnored(s0),
+      parts: <InlineSpan>[toastMono(colors, rule)],
+    );
+  }
+
   /// Undo, redo and op restore; null for another action.
   _ToastText? opVerb() {
     final List<InlineSpan> parts;
     final String message;
     switch (outcome.action) {
+      case GraphUndo(of: GraphIgnore(:final String rule)):
+        message = strings.toastTrackedAgain(s0);
+        parts = <InlineSpan>[toastMono(colors, rule)];
       case GraphUndo(:final GraphAction of):
         message = strings.toastUndid(s0);
         parts = <InlineSpan>[toastMono(colors, shortIds(of.command))];

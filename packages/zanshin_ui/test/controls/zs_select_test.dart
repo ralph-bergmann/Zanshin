@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin_ui/src/controls/zs_confirm_dialog.dart';
 import 'package:zanshin_ui/src/controls/zs_menu_panel.dart';
 import 'package:zanshin_ui/src/controls/zs_select.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
@@ -160,6 +161,48 @@ void main() {
     await tester.pump(_m.durExit + const Duration(milliseconds: 1));
     await tester.pump();
     expect(menu, findsNothing);
+  });
+
+  testWidgets('in a confirmation a click beside the open list closes only the list', (tester) async {
+    final calls = <String>[];
+    await tester.pumpWidget(
+      zsHost(
+        SizedBox.expand(
+          child: ZsConfirmDialog(
+            title: 'Ignore',
+            body: Column(
+              children: <Widget>[
+                const Text('Beside it'),
+                const SizedBox(height: 120),
+                ZsSelect<String>(options: _options(4), value: 'r2', onChanged: calls.add),
+                const SizedBox(height: 120),
+              ],
+            ),
+            confirmLabel: 'Ignore it',
+            tone: ZsConfirmTone.standard,
+            onConfirm: () => calls.add('confirm'),
+            onCancel: () => calls.add('cancel'),
+          ),
+        ),
+        overlay: true,
+        icons: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final Finder menu = find.byType(ZsMenuPanel);
+    // The text, and the button the click lands on: neither does anything but close the list.
+    for (final beside in <Finder>[find.text('Beside it'), find.text('Ignore it')]) {
+      await tester.tap(find.byType(ZsSelect<String>));
+      await _settle(tester);
+      expect(menu, findsOneWidget);
+      await tester.tap(beside, warnIfMissed: false);
+      await tester.pump();
+      await tester.pump(_m.durExit + const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(menu, findsNothing);
+      expect(find.byType(ZsConfirmDialog), findsOneWidget);
+    }
+    expect(calls, isEmpty);
   });
 
   testWidgets('↓ opens it with the highlight on the chosen row; ↩ picks; Esc closes and refocuses the trigger', (

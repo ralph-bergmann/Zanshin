@@ -2398,6 +2398,12 @@ abstract class AppLocalizations {
   /// **'Copy relative path'**
   String get filesCopyRelativePath;
 
+  /// Context menu row of a file or folder in the working copy's file list; opens the dialog that adds a rule to an ignore file.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignore…'**
+  String get filesIgnore;
+
   /// Story 10.39: a diff line's context menu row; copies the absolute path, a colon and the line number.
   ///
   /// In en, this message translates to:
@@ -2974,6 +2980,24 @@ abstract class AppLocalizations {
   /// **'Stopped tracking tag {name}'**
   String toastTagUntracked(String name);
 
+  /// Operation toast after a rule was added to an ignore file and no file left jj's tracking.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignored {rule}'**
+  String toastIgnored(String rule);
+
+  /// Operation toast after a rule was added to an ignore file and jj file untrack ran on count files.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignored {rule} · stopped tracking {count, plural, =1{1 file} other{{count} files}}'**
+  String toastIgnoredStopped(String rule, int count);
+
+  /// Operation toast after jj undo took back toastIgnoredStopped's jj file untrack; the line in the ignore file stays.
+  ///
+  /// In en, this message translates to:
+  /// **'Tracked again. The rule {rule} stays.'**
+  String toastTrackedAgain(String rule);
+
   /// Operation toast after jj undo; command is the jj command that was undone.
   ///
   /// In en, this message translates to:
@@ -3436,6 +3460,12 @@ abstract class AppLocalizations {
   /// **'Untrack Tag {name}'**
   String menuTagUntrack(String name);
 
+  /// Names jj file untrack in Undo/Redo; count is the number of files.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop Tracking {count, plural, =1{1 File} other{{count} Files}}'**
+  String menuStopTracking(int count);
+
   /// Change menu: jj git fetch.
   ///
   /// In en, this message translates to:
@@ -3891,6 +3921,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete'**
   String get refDeleteConfirm;
+
+  /// Title of the dialog that adds a rule to an ignore file; name is the clicked file's or folder's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignore {name}'**
+  String ignoreTitle(String name);
+
+  /// Ignore dialog: label of the row that says which files the rule names.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignore'**
+  String get ignoreWhat;
+
+  /// VoiceOver name of the ignore dialog's choice group.
+  ///
+  /// In en, this message translates to:
+  /// **'What to ignore'**
+  String get ignoreWhatChoices;
+
+  /// Ignore dialog choice: the rule names the clicked file alone.
+  ///
+  /// In en, this message translates to:
+  /// **'Only this file'**
+  String get ignoreOnlyFile;
+
+  /// Ignore dialog choice: every file with this name in the project (or in every project, for the global file).
+  ///
+  /// In en, this message translates to:
+  /// **'Files named {name} anywhere'**
+  String ignoreNamed(String name);
+
+  /// Ignore dialog choice while the rule goes to a folder's own ignore file; folder ends with a slash.
+  ///
+  /// In en, this message translates to:
+  /// **'Files named {name} in {folder} and below'**
+  String ignoreNamedBelow(String name, String folder);
+
+  /// Ignore dialog choice: every file with this extension.
+  ///
+  /// In en, this message translates to:
+  /// **'All {pattern} files anywhere'**
+  String ignoreKind(String pattern);
+
+  /// Ignore dialog choice while the rule goes to a folder's own ignore file; folder ends with a slash.
+  ///
+  /// In en, this message translates to:
+  /// **'All {pattern} files in {folder} and below'**
+  String ignoreKindBelow(String pattern, String folder);
+
+  /// Ignore dialog choice: the files with this extension in the clicked file's folder, not in folders below it; folder ends with a slash.
+  ///
+  /// In en, this message translates to:
+  /// **'All {pattern} files directly in {folder}'**
+  String ignoreKindHere(String pattern, String folder);
+
+  /// Ignore dialog choice: ignoreKindHere for a file in the project's own folder.
+  ///
+  /// In en, this message translates to:
+  /// **'All {pattern} files directly in the project\'s folder'**
+  String ignoreKindInRoot(String pattern);
+
+  /// Ignore dialog choice: the folder with everything in it; folder ends with a slash.
+  ///
+  /// In en, this message translates to:
+  /// **'The folder {folder}'**
+  String ignoreFolder(String folder);
+
+  /// Ignore dialog choice: a rule the user types; also the VoiceOver name of its field.
+  ///
+  /// In en, this message translates to:
+  /// **'Pattern'**
+  String get ignorePattern;
+
+  /// Ignore dialog: label of the list of ignore files the rule can go to.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to'**
+  String get ignorePlace;
+
+  /// Ignore file in the project's own folder.
+  ///
+  /// In en, this message translates to:
+  /// **'.gitignore in the project'**
+  String get ignorePlaceProject;
+
+  /// Ignore file in the folder that holds the clicked file; folder ends with a slash.
+  ///
+  /// In en, this message translates to:
+  /// **'.gitignore in {folder}'**
+  String ignorePlaceFolder(String folder);
+
+  /// The ignore file inside the Git directory, named by its path.
+  ///
+  /// In en, this message translates to:
+  /// **'{path} (not committed)'**
+  String ignorePlaceExclude(String path);
+
+  /// The user's ignore file for all repositories, named by its path.
+  ///
+  /// In en, this message translates to:
+  /// **'Global ignore file ({path})'**
+  String ignorePlaceGlobal(String path);
+
+  /// Ignore dialog: what a rule in a .gitignore means.
+  ///
+  /// In en, this message translates to:
+  /// **'Committed with the project.'**
+  String get ignoreNoteProject;
+
+  /// Ignore dialog: what a rule in the Git directory's exclude file means.
+  ///
+  /// In en, this message translates to:
+  /// **'Holds in this repository only.'**
+  String get ignoreNoteExclude;
+
+  /// Ignore dialog: what a rule in the global ignore file means.
+  ///
+  /// In en, this message translates to:
+  /// **'Holds in all repositories on this Mac.'**
+  String get ignoreNoteGlobal;
+
+  /// Ignore dialog: label of the exact line the dialog writes.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule'**
+  String get ignoreRule;
+
+  /// Ignore dialog: label of the list of tracked files the rule matches.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop tracking'**
+  String get ignoreStop;
+
+  /// VoiceOver name of a matched file's checkbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop tracking {path}'**
+  String ignoreStopFile(String path);
+
+  /// VoiceOver name of the checkbox over a group of matched files; group is ignoreNew or ignoreCommitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop tracking all: {group}'**
+  String ignoreStopAll(String group);
+
+  /// Ignore dialog: heading of the matched files no parent of the working copy has (@ is jj's symbol).
+  ///
+  /// In en, this message translates to:
+  /// **'New in @'**
+  String get ignoreNew;
+
+  /// Ignore dialog: heading of the matched files a parent of the working copy has.
+  ///
+  /// In en, this message translates to:
+  /// **'Committed'**
+  String get ignoreCommitted;
+
+  /// Ignore dialog: how many files of a group are checked.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {total}'**
+  String ignoreCount(int count, int total);
+
+  /// Ignore dialog: note while a matched file is not checked.
+  ///
+  /// In en, this message translates to:
+  /// **'jj keeps tracking the files without a check, despite the rule.'**
+  String get ignoreKept;
+
+  /// Ignore dialog: shown instead of the list of matched files (@ is jj's symbol).
+  ///
+  /// In en, this message translates to:
+  /// **'No file in @ matches. The rule holds for new files.'**
+  String get ignoreNoMatch;
+
+  /// Ignore dialog: warning while one committed file is checked (@ is jj's symbol).
+  ///
+  /// In en, this message translates to:
+  /// **'{path} is already committed. @ will record it as deleted, so others lose it when they pull. Your copy stays, until you move to an older change and back.'**
+  String ignoreWarnOne(String path);
+
+  /// Ignore dialog: warning while two or more committed files are checked (@ is jj's symbol).
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files are already committed. @ will record them as deleted, so others lose them when they pull. Your copy stays, until you move to an older change and back.'**
+  String ignoreWarnMany(int count);
+
+  /// The ignore dialog's confirm button.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignore'**
+  String get ignoreConfirm;
+
+  /// The ignore dialog's confirm button while a committed file is checked.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignore and stop tracking'**
+  String get ignoreConfirmStop;
 
   /// Why a push from the delete sheet did not run; shown inside toastPushFailed.
   ///

@@ -28,6 +28,7 @@ import '../ffi/git.dart' as repo_ffi_git;
 import '../ffi/git_fetch_result.dart' as repo_ffi_fetch;
 import '../ffi/git_push_result.dart' as repo_ffi_push;
 import '../ffi/graph_topology_view.dart' as repo_ffi_graph;
+import '../ffi/ignore.dart' as repo_ffi_ignore;
 import '../ffi/log_defaults.dart' as repo_ffi_log_defaults;
 import '../ffi/log_forwarder.dart';
 import '../ffi/metaedit_duplicate_fix.dart' as repo_ffi_metaedit_duplicate_fix;
@@ -3364,6 +3365,75 @@ class ZanshinWorker {
     return repo_ffi_file_ops.decodeUntrackResultEnvelopeInternal(bytes);
   }
 
+  /// The ways to ignore [path] in the repo identified by [handleId]. See [RepoHandle.ignoreOptions].
+  ///
+  /// Throws [ArgumentError] if [path] contains an interior NUL (U+0000). Throws
+  /// [ZanshinFfiException] on FFI errors. Completes with a [StateError] after [close].
+  Future<repo_ffi_ignore.IgnoreOptions> ignoreOptions(int handleId, String path, {required bool folder}) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNul(path, 'path');
+    final Uint8List bytes = await send(
+      IgnoreOptionsCommand(commandId: _correlator.allocateId(), handleId: handleId, path: path, folder: folder),
+    );
+    return repo_ffi_ignore.decodeIgnoreOptionsEnvelopeInternal(bytes);
+  }
+
+  /// The tracked files [rule] matches in the repo identified by [handleId]. See
+  /// [RepoHandle.ignoreMatches].
+  ///
+  /// Throws [ArgumentError] if [path] or [rule] contains an interior NUL (U+0000). Throws
+  /// [ZanshinFfiException] on FFI errors. Completes with a [StateError] after [close].
+  Future<List<repo_ffi_ignore.IgnoreMatch>> ignoreMatches(
+    int handleId,
+    String path,
+    repo_ffi_ignore.IgnorePlace place,
+    String rule,
+  ) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNul(path, 'path');
+    rejectInteriorNul(rule, 'rule');
+    final Uint8List bytes = await send(
+      IgnoreMatchesCommand(
+        commandId: _correlator.allocateId(),
+        handleId: handleId,
+        path: path,
+        place: place,
+        rule: rule,
+      ),
+    );
+    return repo_ffi_ignore.decodeIgnoreMatchesEnvelopeInternal(bytes);
+  }
+
+  /// Add [rule] to an ignore file and stop tracking [untrack] in the repo identified by [handleId].
+  /// See [RepoHandle.ignore].
+  ///
+  /// Throws [ArgumentError] if [path], [rule] or a path to untrack contains an interior NUL
+  /// (U+0000). Throws [ZanshinFfiException] on FFI errors. Completes with a [StateError] after
+  /// [close].
+  Future<repo_ffi_file_ops.UntrackResult> ignore(
+    int handleId,
+    String path,
+    repo_ffi_ignore.IgnorePlace place,
+    String rule, {
+    List<String> untrack = const [],
+  }) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNul(path, 'path');
+    rejectInteriorNul(rule, 'rule');
+    rejectInteriorNuls(untrack, 'untrack');
+    final Uint8List bytes = await send(
+      IgnoreCommand(
+        commandId: _correlator.allocateId(),
+        handleId: handleId,
+        path: path,
+        place: place,
+        rule: rule,
+        untrack: untrack,
+      ),
+    );
+    return repo_ffi_file_ops.decodeUntrackResultEnvelopeInternal(bytes);
+  }
+
   /// Set ([executable]) or clear the executable bit of the files matching
   /// [paths] in one revision of the repo identified by [handleId] (Story 9.13)
   /// — the CLI's `jj file chmod`. See [RepoHandle.fileChmod].
@@ -4235,6 +4305,12 @@ final class _WorkerDispatcher {
         _fileTrack(c);
       case final FileUntrackCommand c:
         _fileUntrack(c);
+      case final IgnoreOptionsCommand c:
+        _ignoreOptions(c);
+      case final IgnoreMatchesCommand c:
+        _ignoreMatches(c);
+      case final IgnoreCommand c:
+        _ignore(c);
       case final FileChmodCommand c:
         _fileChmod(c);
       case final FileEditCommand c:
@@ -5041,6 +5117,27 @@ final class _WorkerDispatcher {
     c.handleId,
     'GitRemoteSetUrlCommand',
     (raw) => repo_ffi_git.zanshinGitRemoteSetUrl(raw, name: c.name, url: c.url, pushUrl: c.pushUrl),
+  );
+
+  void _ignore(IgnoreCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'IgnoreCommand',
+    (raw) => repo_ffi_ignore.zanshinIgnore(raw, c.path, c.place, c.rule, c.untrack),
+  );
+
+  void _ignoreMatches(IgnoreMatchesCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'IgnoreMatchesCommand',
+    (raw) => repo_ffi_ignore.zanshinIgnoreMatches(raw, c.path, c.place, c.rule),
+  );
+
+  void _ignoreOptions(IgnoreOptionsCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'IgnoreOptionsCommand',
+    (raw) => repo_ffi_ignore.zanshinIgnoreOptions(raw, c.path, folder: c.folder),
   );
 
   void _interdiff(InterdiffCommand c) => _withHandle(

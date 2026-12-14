@@ -629,6 +629,24 @@ void main() {
       );
     });
 
+    test("an ignore carries jj's warning about a file that is not in @", () async {
+      final (ProjectRepo repo, GraphViewModel model, _, String second) = await setUpRepo('ignore-gone');
+      File('${pathOf('ignore-gone')}/b.txt').writeAsStringSync('b\n');
+      await repo.handle.show(revset: second);
+      final GraphActionResult result = await model.run(
+        const GraphIgnore(
+          path: 'b.txt',
+          place: IgnorePlace.project,
+          rule: '/b.txt',
+          untrack: <String>['b.txt', 'nope'],
+        ),
+      );
+      expect(
+        (result as GraphActionDone).outcome.warnings.map((w) => w.code),
+        contains(ZanshinWarningCode.pathsUnmatched),
+      );
+    });
+
     /// A repo whose @ changes lines 2, 15 and 28 of the 30-line `x.txt` of its parent: three sections.
     Future<(ProjectRepo, GraphViewModel, String, List<HunkKey>, List<String>)> threeHunkRepo(String name) async {
       final (ProjectRepo repo, GraphViewModel model, _, String second) = await setUpRepo(name);
@@ -2450,6 +2468,15 @@ void main() {
       );
       expect(const GraphTagSet(<String>['v1'], revision: 'kkk').pendingKeys, <String>{'kkk'});
       expect(const GraphTagSet(<String>['v1']).pendingKeys, isEmpty);
+      const ignore = GraphIgnore(
+        path: 'a',
+        place: IgnorePlace.folder,
+        rule: '/a',
+        untrack: <String>['a b/[1].log', 'c'],
+      );
+      expect(ignore.command, 'jj file untrack \'root-file:"a b/[1].log"\' root-file:c');
+      expect(ignore.pendingKeys, isEmpty);
+      expect(const GraphIgnore(path: 'a', place: IgnorePlace.project, rule: '/a').command, 'jj util snapshot');
       expect(const GraphUndo(GraphEdit('k')).command, 'jj undo');
       expect(const GraphRedo(GraphEdit('k')).command, 'jj redo');
       expect(GraphOpRestore(testOperation(0, now: DateTime(2026))).command, 'jj op restore 1a2b3c4d5e6f');

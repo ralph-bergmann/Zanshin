@@ -30,6 +30,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../widgetbook/folders/graph.dart' show catalogueOperationId, requestedLayout;
 import '../../widgetbook/graph/fake_graph_source.dart';
 import '../../widgetbook/zanshin_catalogue.dart';
+import '../helpers/app_fonts.dart';
 import '../helpers/catalogue.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/recording_shell.dart';
@@ -533,6 +534,24 @@ void main() {
       await tester.pumpAndSettle();
       // graph/inspector/narrow's parent link fetch may still be in flight on the fake's latency: let it finish.
       await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  // Last, because it loads the app's fonts for the rest of the file: the test font is wider than the dialog.
+  for (final (String state, String text) in const <(String, String)>[
+    ('new-files', 'New in @'),
+    ('committed-file-checked', 'Ignore and stop tracking'),
+    ('refused', "'build/out.log' is not ignored."),
+  ]) {
+    testWidgets('graph/ignore-dialog/$state shows "$text"', (tester) async {
+      await loadAppFonts(tester);
+      useCatalogueWindow(tester);
+      await tester.pumpWidget(catalogueAt('/?path=graph/ignore-dialog/$state'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(text, findRichText: true), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
   }

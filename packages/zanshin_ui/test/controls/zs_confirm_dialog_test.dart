@@ -107,6 +107,37 @@ void main() {
     expect(_calls, isEmpty);
   });
 
+  testWidgets('a wider dialog, whose confirm button is off without onConfirm: ↩, a click and Space do nothing', (
+    tester,
+  ) async {
+    Widget dialog({VoidCallback? onConfirm}) => zsHost(
+      SizedBox.expand(
+        child: ZsConfirmDialog(
+          title: 'Ignore',
+          width: 480,
+          confirmLabel: 'Ignore it',
+          tone: ZsConfirmTone.standard,
+          onConfirm: onConfirm,
+          onCancel: () => _calls.add('cancel'),
+        ),
+      ),
+      icons: true,
+    );
+    await tester.pumpWidget(dialog());
+    await tester.pumpAndSettle();
+    expect(tester.widget<ZsSheet>(find.byType(ZsSheet)).width, 480);
+    final Finder confirm = find.widgetWithText(ZsButton, 'Ignore it');
+    expect(tester.widget<ZsButton>(confirm).onPressed, isNull, reason: 'it looks off');
+    expect(_buttonFocus(tester, 'Ignore it').hasPrimaryFocus, isFalse);
+    await tester.tap(confirm, warnIfMissed: false);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(_calls, isEmpty);
+
+    await tester.pumpWidget(dialog(onConfirm: () => _calls.add('confirm')));
+    await tester.tap(confirm);
+    expect(_calls, <String>['confirm']);
+  });
+
   testWidgets('a secondary choice sits between Cancel and the confirm button; focus stays on Cancel', (tester) async {
     await tester.pumpWidget(_dialog(secondary: true));
     await tester.pump();

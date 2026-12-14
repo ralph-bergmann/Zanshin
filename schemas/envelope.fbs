@@ -250,7 +250,10 @@ enum RequestKind : ubyte {
   TagDelete,
   TagTrack,
   TagUntrack,
-  TagUnsigned
+  TagUnsigned,
+  IgnoreOptions,
+  IgnoreMatches,
+  Ignore
 }
 
 /// A list of jj change ids (reverse-hex), passed by value for `zanshin_new_change`'s
@@ -1359,6 +1362,39 @@ table FileTrackRequest {
 table FileUntrackRequest {
   kind: RequestKind;
   paths: [string];
+}
+
+/// Where an ignore rule goes: the `.gitignore` of the project, the one of the folder that holds
+/// the path, the Git directory's `info/exclude`, or the global excludes file.
+enum IgnorePlace : ubyte { Project, Folder, InfoExclude, Global }
+
+/// Arguments of `zanshin_ignore_options`. `path` is repo-relative; `folder` true says it is a
+/// folder. An EMPTY or ABSENT `path` is refused with `jj.invalid_input`.
+table IgnoreOptionsRequest {
+  kind: RequestKind;
+  path: string;
+  folder: bool;
+}
+
+/// Arguments of `zanshin_ignore_matches`. `path` as in IgnoreOptionsRequest; it decides which
+/// folder `Folder` means. `rule` is one line of an ignore file, read exactly as given; a blank or
+/// ABSENT one is refused with `jj.invalid_input`.
+table IgnoreMatchesRequest {
+  kind: RequestKind;
+  path: string;
+  place: IgnorePlace;
+  rule: string;
+}
+
+/// Arguments of `zanshin_ignore`. `path`, `place` and `rule` as in IgnoreMatchesRequest. `untrack`
+/// are the paths to stop tracking, as `paths` in FileUntrackRequest; EMPTY or ABSENT only writes
+/// the rule.
+table IgnoreRequest {
+  kind: RequestKind;
+  path: string;
+  place: IgnorePlace;
+  rule: string;
+  untrack: [string];
 }
 
 /// Arguments of `zanshin_file_chmod` (Story 9.13) — the CLI's `jj file chmod x|n <paths> [-r]`.
@@ -3108,6 +3144,43 @@ table UntrackResult {
   failed_tags: [GitExportFailure];
 }
 
+/// What an ignore rule names: this file, its name everywhere, its extension everywhere, its
+/// extension in this folder, or the folder.
+enum IgnoreChoice : ubyte { File, Name, Extension, ExtensionHere, Folder }
+
+/// One ignore file a rule can go to. `path` is for display: relative to the project, or with `~`
+/// for the home folder, or absolute. The file need not exist.
+table IgnoreTarget {
+  place: IgnorePlace;
+  path: string;
+}
+
+/// The rule of one choice in the ignore file of one place.
+table IgnoreRule {
+  choice: IgnoreChoice;
+  place: IgnorePlace;
+  rule: string;
+}
+
+/// The ways to ignore one path, returned by `zanshin_ignore_options`. `targets` are the places the
+/// project has; `rules` holds one entry for each choice that fits a place, so a missing pair means
+/// that the choice cannot be written there.
+table IgnoreOptions {
+  targets: [IgnoreTarget];
+  rules: [IgnoreRule];
+}
+
+/// One tracked file an ignore rule matches. `committed` says that a parent of `@` has it.
+table IgnoreMatch {
+  path: string;
+  committed: bool;
+}
+
+/// The files of `@` an ignore rule matches, in tree order, returned by `zanshin_ignore_matches`.
+table IgnoreMatches {
+  files: [IgnoreMatch];
+}
+
 /// What a working-copy checkout did to the files on disk (Story 9.23) — jj-lib's
 /// `CheckoutStats`, the counts behind the CLI's "Added N files, modified N files, removed N
 /// files". `skipped` is the data behind the call's `jj.checkout_files_skipped` warning.
@@ -3650,6 +3723,8 @@ union Payload {
   DiffLines,
   Tags,
   UnsignedCommits,
+  IgnoreOptions,
+  IgnoreMatches,
 }
 
 // ── Envelope ──────────────────────────────────────────────────────────────────

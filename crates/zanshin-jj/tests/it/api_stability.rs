@@ -1254,6 +1254,61 @@ fn file_track_surface_resolves() {
         as fn(&mut zanshin_jj::Repo, &[String]) -> Result<zanshin_jj::UntrackResult, zanshin_jj::MutateError>;
 }
 
+/// The ignore surface: the two reads' and the verb's exact signatures, every field by its public
+/// path, and what a refusal says.
+#[test]
+fn ignore_surface_resolves() {
+    use zanshin_jj::{IgnoreChoice, IgnoreError, IgnoreMatch, IgnoreOptions, IgnorePlace, IgnoreRule, IgnoreTarget};
+    _ = IgnoreOptions {
+        targets: [
+            IgnorePlace::Project,
+            IgnorePlace::Folder,
+            IgnorePlace::InfoExclude,
+            IgnorePlace::Global,
+        ]
+        .map(|place| IgnoreTarget {
+            place,
+            path: String::new(),
+        })
+        .to_vec(),
+        rules: [
+            IgnoreChoice::File,
+            IgnoreChoice::Name,
+            IgnoreChoice::Extension,
+            IgnoreChoice::ExtensionHere,
+            IgnoreChoice::Folder,
+        ]
+        .map(|choice| IgnoreRule {
+            choice,
+            place: IgnorePlace::Project,
+            rule: String::new(),
+        })
+        .to_vec(),
+    };
+    _ = IgnoreMatch {
+        path: String::new(),
+        committed: false,
+    };
+    let refused = IgnoreError {
+        error: zanshin_jj::MutateError::NoWorkingCopy,
+        rule_kept: None,
+    };
+    assert_eq!(refused.to_string(), "nothing checked out in this workspace");
+
+    _ = zanshin_jj::Repo::ignore_options
+        as fn(&mut zanshin_jj::Repo, &str, bool) -> Result<IgnoreOptions, zanshin_jj::MutateError>;
+    _ = zanshin_jj::Repo::ignore_matches
+        as fn(&mut zanshin_jj::Repo, &str, IgnorePlace, &str) -> Result<Vec<IgnoreMatch>, zanshin_jj::MutateError>;
+    _ = zanshin_jj::Repo::ignore
+        as fn(
+            &mut zanshin_jj::Repo,
+            &str,
+            IgnorePlace,
+            &str,
+            &[String],
+        ) -> Result<zanshin_jj::UntrackResult, IgnoreError>;
+}
+
 // workspace add / update-stale (Story 9.23)
 type _CheckoutStats = zanshin_jj::CheckoutStats;
 type _StaleRecovery = zanshin_jj::StaleRecovery;

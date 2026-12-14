@@ -205,10 +205,12 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
     e.preventDefault();
     if (!row.dir) setFocus(row.path);
     const abs = ZK_ROOT + row.path;
+    // jj reads the ignore files on disk, which are @'s
+    const ignore = isWC ? ["sep", { id: "ignore", label: "Ignore…" }] : [];
     const items = row.dir
-      ? [{ id: "reveal", label: "Reveal in Finder", cmd: "open -R" }, "sep", { id: "copy:" + abs, label: "Copy path", shortcut: "⌘C" }, { id: "copy:" + row.path, label: "Copy relative path" }]
+      ? [{ id: "reveal", label: "Reveal in Finder", cmd: "open -R" }, "sep", { id: "copy:" + abs, label: "Copy path", shortcut: "⌘C" }, { id: "copy:" + row.path, label: "Copy relative path" }, ...ignore]
       : [{ id: "open", label: "Open in IntelliJ IDEA", cmd: "idea" }, { id: "reveal", label: "Reveal in Finder", cmd: "open -R" }, "sep",
-        { id: "copy:" + abs, label: "Copy path", shortcut: "⌘C" }, { id: "copy:" + row.path, label: "Copy relative path" }, ...onDisk];
+        { id: "copy:" + abs, label: "Copy path", shortcut: "⌘C" }, { id: "copy:" + row.path, label: "Copy relative path" }, ...ignore, ...onDisk];
     setMenu({ x: e.clientX, y: e.clientY, items });
   };
 

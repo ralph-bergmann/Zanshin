@@ -42,7 +42,7 @@ use zanshin_jj::{Backend, Repo};
 /// # Safety
 /// `token` must be a valid, non-null `ZanshinBuf` produced by one of the `zanshin_*` functions
 /// and not yet freed.
-unsafe fn read_and_free(token: *mut ZanshinBuf) -> Vec<u8> {
+pub(crate) unsafe fn read_and_free(token: *mut ZanshinBuf) -> Vec<u8> {
     assert!(!token.is_null(), "token must not be null");
     let bytes = unsafe {
         let t = &*token;
@@ -53,13 +53,13 @@ unsafe fn read_and_free(token: *mut ZanshinBuf) -> Vec<u8> {
 }
 
 /// The request-buffer wrapper shape both verbs share.
-type BufWrapper = unsafe extern "C" fn(u64, *const u8, usize) -> *mut ZanshinBuf;
+pub(crate) type BufWrapper = unsafe extern "C" fn(u64, *const u8, usize) -> *mut ZanshinBuf;
 
-fn parse_envelope(bytes: &[u8]) -> fbs::Envelope<'_> {
+pub(crate) fn parse_envelope(bytes: &[u8]) -> fbs::Envelope<'_> {
     fb_root::<fbs::Envelope>(bytes).expect("FlatBuffers Verifier must pass for a well-formed Envelope")
 }
 
-fn open_handle(path: &Path) -> u64 {
+pub(crate) fn open_handle(path: &Path) -> u64 {
     let p = CString::new(path.to_str().expect("UTF-8 path")).expect("no NUL");
     // SAFETY: p is a valid NUL-terminated C string alive for the call.
     let token = unsafe { zanshin_repo_open(p.as_ptr()) };
@@ -70,7 +70,7 @@ fn open_handle(path: &Path) -> u64 {
     env.data_as_repo_handle().expect("RepoHandle payload").handle()
 }
 
-fn close_handle(handle: u64) {
+pub(crate) fn close_handle(handle: u64) {
     // SAFETY: handle originated from open_handle and has not been closed.
     let token = unsafe { zanshin_repo_close(handle) };
     // SAFETY: fresh, non-null token.
@@ -79,7 +79,7 @@ fn close_handle(handle: u64) {
 }
 
 /// `(id, description)` of the head operation, read back through the shipped op-log wrapper.
-fn head_op(handle: u64) -> (String, String) {
+pub(crate) fn head_op(handle: u64) -> (String, String) {
     // SAFETY: handle is live; -1 means "no limit".
     let token = unsafe { zanshin_op_log(handle, -1) };
     // SAFETY: fresh, non-null token.
@@ -138,7 +138,7 @@ fn untrack_request_bytes(paths: Option<&[&str]>) -> Vec<u8> {
 }
 
 /// Calls `wrapper` with `req` and returns the raw envelope bytes.
-fn call(wrapper: BufWrapper, handle: u64, req: &[u8]) -> Vec<u8> {
+pub(crate) fn call(wrapper: BufWrapper, handle: u64, req: &[u8]) -> Vec<u8> {
     // SAFETY: the handle is live (or the documented null handle); the buffer outlives the call.
     let token = unsafe { wrapper(handle, req.as_ptr(), req.len()) };
     // SAFETY: fresh, non-null token.
@@ -168,7 +168,7 @@ fn init_repo(repo_config: &str) -> PathBuf {
 
 /// A workspace whose `@` holds `.gitignore` (`*.log`), `c.log` and `d.txt`, checked out on disk:
 /// the commit is built off root and EDITED, which writes the files and the working-copy state.
-fn untrack_fixture() -> PathBuf {
+pub(crate) fn untrack_fixture() -> PathBuf {
     let root = init_repo("");
     let hex = test_helpers::add_commit_with_files(
         &root,

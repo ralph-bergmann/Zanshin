@@ -42,6 +42,8 @@ import 'package:zanshin/src/features/graph/graph_view_controls.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/graph_viewport.dart';
 import 'package:zanshin/src/features/graph/hatch_swatch.dart';
+import 'package:zanshin/src/features/graph/ignore_dialog.dart';
+import 'package:zanshin/src/features/graph/ignore_flow.dart';
 import 'package:zanshin/src/features/graph/inspector_checks_shown.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart';
@@ -88,6 +90,11 @@ import 'package:zanshin_core/zanshin_core.dart'
         HunkKey,
         HunkLine,
         HunkLineKind,
+        IgnoreChoice,
+        IgnoreMatch,
+        IgnoreOptions,
+        IgnorePlace,
+        IgnoreTarget,
         LocalBookmark,
         MutationResult,
         RemoteBookmark,
@@ -130,7 +137,8 @@ import 'projects.dart' show DemoCapsule;
 /// Controls" hosts the graph's top-bar controls in the floating shell and the inspector of the selection, a mutable
 /// change selected when it opens. "Minimap / Recording" shows the minimap in the floating shell over the view-model
 /// demo's graph. "Drop menu / Open" and "Inspector diff / Hunk selection" hold the drag's menu and a partly picked file
-/// still for a look.
+/// still for a look. "Ignore dialog" shows the dialog behind a file's "Ignore…" with new files, with a committed file
+/// checked, and with jj's refusal.
 final graphFolder = WidgetbookFolder(
   name: 'Graph',
   children: <WidgetbookNode>[
@@ -477,6 +485,32 @@ final graphFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: 'Line menu',
           builder: (context) => _FileMenu(viewModelFactory: catalogueViewModelFactory(_FileMenuModel.new), line: 12),
+        ),
+        WidgetbookUseCase(
+          name: 'File menu in @',
+          builder: (context) =>
+              _FileMenu(viewModelFactory: catalogueViewModelFactory(_FileMenuModel.new), workingCopy: true),
+        ),
+      ],
+    ),
+    WidgetbookComponent(
+      name: 'Ignore dialog',
+      useCases: <WidgetbookUseCase>[
+        WidgetbookUseCase(
+          name: 'New files',
+          builder: (context) => _Ignore(viewModelFactory: catalogueViewModelFactory(_IgnoreModel.new)),
+        ),
+        WidgetbookUseCase(
+          name: 'Committed file checked',
+          builder: (context) => _Ignore(
+            viewModelFactory: catalogueViewModelFactory(() => _IgnoreModel(choice: IgnoreChoice.extension)),
+          ),
+        ),
+        WidgetbookUseCase(
+          name: 'Refused',
+          builder: (context) => _Ignore(
+            viewModelFactory: catalogueViewModelFactory(() => _IgnoreModel(refused: true)),
+          ),
         ),
       ],
     ),
@@ -3332,13 +3366,134 @@ class _CardMenuOpenModel extends ChangeNotifier {
   void start() => WidgetsBinding.instance.addPostFrameCallback((_) => menu.open(position: const Offset(24, 24)));
 }
 
-/// Story 10.39: an inspector context menu shown open (Marionette cannot right-click), on a change other than @ with
-/// IntelliJ chosen: a file row's, or a diff line's at [line]. The path is in a temp folder; nothing starts.
+/// The ignore dialog of `build/out.log` in the state of its model.
+class _Ignore extends StatelessWidget {
+  const _Ignore({required this.viewModelFactory});
+
+  final ViewModelFactory<_IgnoreModel> viewModelFactory;
+
+  @override
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => unawaited(model.start()),
+    builder: (context, model, _) => Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        const ZsCanvas(),
+        if (model.flow.dialog case final IgnoreDialogModel dialog)
+          IgnoreDialog(model: dialog, onConfirm: model.flow.confirm, onCancel: () {}),
+      ],
+    ),
+  );
+}
+
+/// The dialog's flow over a scripted repository whose jj refuses every untrack. With [choice] that choice is made and
+/// the committed files are checked; [refused] presses the confirm button.
+class _IgnoreModel extends ChangeNotifier {
+  _IgnoreModel({this.choice, this.refused = false}) {
+    flow.addListener(notifyListeners);
+  }
+
+  final IgnoreChoice? choice;
+  final bool refused;
+  final _graph = GraphViewModel();
+  late final flow = IgnoreFlow(
+    graph: _graph,
+    options: (path, {required folder}) async => IgnoreOptions(
+      targets: const <IgnoreTarget>[
+        IgnoreTarget(place: IgnorePlace.project, path: '.gitignore'),
+        IgnoreTarget(place: IgnorePlace.folder, path: 'build/.gitignore'),
+        IgnoreTarget(place: IgnorePlace.infoExclude, path: '.git/info/exclude'),
+        IgnoreTarget(place: IgnorePlace.global, path: '~/.config/git/ignore'),
+      ],
+      rules: <(IgnoreChoice, IgnorePlace), String>{
+        for (final place in IgnorePlace.values) ...<(IgnoreChoice, IgnorePlace), String>{
+          (IgnoreChoice.file, place): place == IgnorePlace.folder ? '/out.log' : '/build/out.log',
+          (IgnoreChoice.name, place): 'out.log',
+          (IgnoreChoice.extension, place): '*.log',
+          (IgnoreChoice.extensionHere, place): place == IgnorePlace.folder ? '/*.log' : '/build/*.log',
+          if (place != IgnorePlace.folder) (IgnoreChoice.folder, place): '/build/',
+        },
+      },
+    ),
+    matches: (path, place, rule) async => <IgnoreMatch>[
+      const IgnoreMatch(path: 'build/out.log', committed: false),
+      if (rule == '*.log') ...const <IgnoreMatch>[
+        IgnoreMatch(path: 'build/server.log', committed: false),
+        IgnoreMatch(path: 'logs/audit.log', committed: true),
+        IgnoreMatch(path: 'test/fixtures/expected.log', committed: true),
+      ],
+    ],
+  );
+  var _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    flow.dispose();
+    _graph.dispose();
+    super.dispose();
+  }
+
+  Future<void> start() async {
+    _graph.init(FakeGraphSource(_designRecording), actions: const _RefusedUntrack());
+    await flow.open('build/out.log', folder: false);
+    final IgnoreDialogModel? dialog = flow.dialog;
+    if (dialog == null || _disposed) {
+      return;
+    }
+    if (choice != null) {
+      dialog
+        ..choose(choice)
+        ..check(const <IgnoreMatch>[IgnoreMatch(path: 'logs/audit.log', committed: true)], on: true);
+    }
+    if (refused) {
+      // A verb runs once the graph has loaded.
+      _graph.addListener(_confirm);
+      _confirm();
+    }
+  }
+
+  void _confirm() {
+    if (_graph.actionsEnabled) {
+      _graph.removeListener(_confirm);
+      unawaited(flow.confirm());
+    }
+  }
+}
+
+/// jj's answer when a later `!` rule takes the file back.
+class _RefusedUntrack implements GraphActions {
+  const _RefusedUntrack();
+
+  static const _notIgnoredHint =
+      'Files that are not ignored will be added back by the next command.\n'
+      "Make sure they're ignored, then try again.";
+
+  @override
+  Future<String> headOpId() async => catalogueOperationId;
+
+  @override
+  Future<MutationResult> run(GraphAction action) async => throw const ZanshinFfiException.withReport(
+    'jj.path_not_ignored',
+    'build/out.log',
+    precondition: null,
+    warnings: <ZanshinWarning>[],
+    hints: <String>[_notIgnoredHint],
+  );
+
+  @override
+  Future<AbsorbResult> absorb(String from) => throw UnimplementedError();
+}
+
+/// An inspector context menu shown open (Marionette cannot right-click), on a change other than @ — or, with
+/// [workingCopy], on @ — with IntelliJ chosen: a file row's, or a diff line's at [line]. The path is in a temp folder;
+/// nothing starts.
 class _FileMenu extends StatelessWidget {
-  const _FileMenu({required this.viewModelFactory, this.line});
+  const _FileMenu({required this.viewModelFactory, this.line, this.workingCopy = false});
 
   final ViewModelFactory<_FileMenuModel> viewModelFactory;
   final int? line;
+  final bool workingCopy;
 
   @override
   Widget build(BuildContext context) => viewModelFactory(
@@ -3359,8 +3514,9 @@ class _FileMenu extends StatelessWidget {
                 files,
                 path: 'src/automation_overview_page.dart',
                 onDisk: true,
-                workingCopy: false,
+                workingCopy: workingCopy,
                 line: line,
+                onIgnore: workingCopy ? () {} : null,
               ),
               builder: (context, _) => const SizedBox.expand(),
             ),

@@ -24,6 +24,7 @@ import '../ffi/git_fetch_result.dart'
 import '../ffi/git_push_result.dart' show GitPushResult, UnsignedCommit;
 import '../ffi/graph_topology_view.dart'
     show GraphTopologyView, defaultGraphAnchors, defaultGraphPrioritize, defaultLogRevset, defaultShortPrefixes;
+import '../ffi/ignore.dart' show IgnoreMatch, IgnoreOptions, IgnorePlace;
 import '../ffi/log_defaults.dart' show LogDefaults;
 import '../ffi/metaedit_duplicate_fix.dart' show FixResult;
 import '../ffi/movement_targets.dart' show MovementDirection, MovementTargets;
@@ -2997,6 +2998,60 @@ final class RepoHandle {
       throw RepoHandleClosedError();
     }
     return _worker.fileUntrack(_handleId, paths);
+  }
+
+  /// The ways to ignore [path], a repo-relative path: the ignore files a rule can go to, and the
+  /// line of every choice that fits each of them. [folder] says that [path] is a folder.
+  ///
+  /// It takes no snapshot, so [lastPrecondition] is left unchanged.
+  ///
+  /// Throws [StateError] synchronously if the handle is already [_closed]; throws [ArgumentError]
+  /// if [path] contains an interior NUL (U+0000); throws [ZanshinFfiException] on FFI errors
+  /// (`ffi.invalid_handle`, `jj.invalid_input`, `jj.jj_lib_error`).
+  Future<IgnoreOptions> ignoreOptions(String path, {required bool folder}) {
+    if (_closed) {
+      throw RepoHandleClosedError();
+    }
+    return _worker.ignoreOptions(_handleId, path, folder: folder);
+  }
+
+  /// The files tracked in `@` that [rule] alone matches when it stands in the ignore file of
+  /// [place], in path order. Unchanged files are among them. [IgnorePlace.folder] is the folder that
+  /// holds [path].
+  ///
+  /// jj's own ignore reader decides. It takes no snapshot, so [lastPrecondition] is left unchanged.
+  ///
+  /// Throws [StateError] synchronously if the handle is already [_closed]; throws [ArgumentError]
+  /// if [path] or [rule] contains an interior NUL (U+0000); throws [ZanshinFfiException] on FFI
+  /// errors (`ffi.invalid_handle`, `jj.invalid_input` — a blank rule, or one that is not one line —
+  /// `jj.no_working_copy`, `jj.jj_lib_error`).
+  Future<List<IgnoreMatch>> ignoreMatches(String path, IgnorePlace place, String rule) {
+    if (_closed) {
+      throw RepoHandleClosedError();
+    }
+    return _worker.ignoreMatches(_handleId, path, place, rule);
+  }
+
+  /// Add [rule] to the ignore file of [place] (as in [ignoreMatches]), then stop tracking [untrack]
+  /// as [fileUntrack] does. The files stay on disk.
+  ///
+  /// The untrack is the last operation, so an undo takes back only that and the rule stays. A line
+  /// the file already has is not written again. With an empty [untrack] only the rule is written;
+  /// the result's `mutation.committed` is then false.
+  ///
+  /// On an error the ignore file is as it was before. If another program changed it in the meantime,
+  /// the rule stays and the last of the exception's hints says so.
+  ///
+  /// Throws [StateError] synchronously if the handle is already [_closed]; throws [ArgumentError]
+  /// if [path], [rule] or a path to untrack contains an interior NUL (U+0000); throws
+  /// [ZanshinFfiException] on FFI errors (those of [ignoreMatches] and [fileUntrack], and
+  /// `jj.invalid_input` when the ignore file cannot be read or written, or is not checked out
+  /// because of the sparse patterns).
+  Future<UntrackResult> ignore(String path, IgnorePlace place, String rule, {List<String> untrack = const []}) {
+    if (_closed) {
+      throw RepoHandleClosedError();
+    }
+    return _worker.ignore(_handleId, path, place, rule, untrack: untrack);
   }
 
   /// Set ([executable] true, the CLI's `x`) or clear (`n`) the executable bit of

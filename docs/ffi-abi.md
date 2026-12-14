@@ -38,7 +38,7 @@ by contract (three compile-time constants plus one path resolution with a temp
 fallback), so it carries no `# Errors` block and answers `ok == true` for every
 input — the `internal.panic` backstop below is its only `ok == false` arm. It
 is on the token path purely because its result is composite. "Infallible" in this
-document means *has no `# Errors` block in `zanshin_ffi.h`* — twelve of the 123
+document means *has no `# Errors` block in `zanshin_ffi.h`* — twelve of the 126
 exported symbols, these eleven plus `zanshin_diagnostics`.
 
 `zanshin_buffer_free_token` frees **two** allocations: the payload the token
@@ -274,7 +274,8 @@ Like every jj CLI command, every handle-scoped symbol except `zanshin_repo_close
 `zanshin_log_defaults`, `zanshin_workspace_root` (the CLI's command start-up only; with a `name`
 also `workspace_helper_no_snapshot`'s), `zanshin_commit_contents` (the
 continuation of the topology call's `jj log`, Story 4.10), the op-pinned searches
-`zanshin_revset_counts` / `zanshin_find_changes` (Story 9.25), `zanshin_op_abandon` (the CLI's
+`zanshin_revset_counts` / `zanshin_find_changes` (Story 9.25), the dialog reads
+`zanshin_ignore_options` / `zanshin_ignore_matches`, `zanshin_op_abandon` (the CLI's
 `load_workspace`, Story 9.21), `zanshin_op_integrate` (the CLI's `workspace_helper_no_snapshot`,
 Story 9.12) and
 `zanshin_workspace_update_stale` (the recovery itself, see below) first runs the CLI's
@@ -293,7 +294,7 @@ notes — `@` was immutable, `.jjconflict` files present, a failed Git HEAD rese
 are not fields: they are `Envelope.warnings` (Story 9.32). On an error it is PARTIAL — every field
 up to the failing step. The field is **absent** on every other symbol (open,
 init, clone, detect, close, `zanshin_log_defaults`,
-`zanshin_workspace_root`, `zanshin_commit_contents`, `zanshin_revset_counts`, `zanshin_find_changes` (Story 9.25), `zanshin_git_remote_changes` (Story 9.24), `zanshin_op_abandon` (Story 9.21), `zanshin_op_integrate` (Story 9.12), the infrastructure symbols, async events, and every
+`zanshin_workspace_root`, `zanshin_commit_contents`, `zanshin_revset_counts`, `zanshin_find_changes` (Story 9.25), `zanshin_ignore_options`, `zanshin_ignore_matches`, `zanshin_git_remote_changes` (Story 9.24), `zanshin_op_abandon` (Story 9.21), `zanshin_op_integrate` (Story 9.12), the infrastructure symbols, async events, and every
 `zanshin_config_*` symbol but one) and whenever
 the call was refused before the verb ran (`ffi.null_pointer`, `ffi.invalid_handle`,
 a request buffer that fails validation, and a `jj.invalid_input` that the CLI's clap refuses —
@@ -415,9 +416,9 @@ a blanket guarantee that no panic ever crosses the boundary.
 
 ## Request-buffer contract
 
-Eighty-one of the 123 exported symbols take their arguments as a **FlatBuffers
+Eighty-four of the 126 exported symbols take their arguments as a **FlatBuffers
 request buffer** — the ADR-0001 composite-input pattern — rather than as C
-strings. Sixty-nine use the handle-scoped three-parameter shape:
+strings. Seventy-two use the handle-scoped three-parameter shape:
 
 ```c
 ZanshinBuf* zanshin_<verb>(uint64_t handle, const uint8_t* data, uintptr_t len);
@@ -689,7 +690,7 @@ Order must stay identical to `zanshin_jj::RepoKind` and `fbs::RepoKind`
 
 ## Symbol index
 
-The cdylib exports **123** `extern "C"` functions. Every one has a row here; the
+The cdylib exports **126** `extern "C"` functions. Every one has a row here; the
 list is derived from `crates/zanshin-ffi/include/zanshin_ffi.h` and kept in sync
 by `crates/zanshin-ffi/tests/it/ffi_abi_doc_sync.rs`, which fails if a header symbol
 appears in neither a heading nor a first table cell of this file.
@@ -793,6 +794,9 @@ or no `# Errors` block.
 | `zanshin_tag_unsigned` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `TagUnsignedRequest` | `UnsignedCommits` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 11.30 |
 | `zanshin_file_track` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `FileTrackRequest` | `TrackResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.config_error`, `jj.no_working_copy`, `jj.concurrent_working_copy`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.22 |
 | `zanshin_file_untrack` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `FileUntrackRequest` | `UntrackResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.config_error`, `jj.no_working_copy`, `jj.concurrent_working_copy`, `jj.path_not_ignored`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.22 |
+| `zanshin_ignore_options` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `IgnoreOptionsRequest` | `IgnoreOptions` (no `precondition`, no `warnings`) | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.jj_lib_error` | 14.108 |
+| `zanshin_ignore_matches` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `IgnoreMatchesRequest` | `IgnoreMatches` (no `precondition`, no `warnings`) | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.no_working_copy`, `jj.jj_lib_error` | 14.108 |
+| `zanshin_ignore` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `IgnoreRequest` | `UntrackResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.config_error`, `jj.no_working_copy`, `jj.concurrent_working_copy`, `jj.path_not_ignored`, `jj.stale_working_copy`, `jj.jj_lib_error` | 14.108 |
 | `zanshin_file_chmod` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `FileChmodRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.immutable`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.13 |
 | `zanshin_file_edit` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `FileEditRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.immutable`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.44 |
 | `zanshin_file_delete` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `FileDeleteRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.immutable`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.44 |
@@ -2046,6 +2050,27 @@ rebased, or reparented with their content kept when `restore_descendants` is set
   `FileTrackRequest`'s (EMPTY or ABSENT is `jj.invalid_input` before the snapshot, clap's
   `required`). Every matching entry is removed, conflicts included; an unmatched path warns
   `jj.paths_unmatched`. The operation is `delete paths in commit <hex>`.
+
+---
+
+## `zanshin_ignore_options`, `zanshin_ignore_matches`, `zanshin_ignore` (Story 14.108)
+
+The three calls behind the "Ignore…" dialog. The two reads take no snapshot and write nothing.
+
+- `zanshin_ignore_options` takes a path and whether it is a folder. `IgnoreOptions.targets` are the
+  ignore files a rule can go to, as `IgnorePlace`: the project's `.gitignore`, the `.gitignore` of the
+  folder that holds the path, `info/exclude`, and the global excludes file. The last two are the
+  files jj's snapshot reads, whether they exist or not; a place the project does not have is left out.
+  `IgnoreOptions.rules` holds the line for each `IgnoreChoice` that fits a place, with the pattern
+  characters of the name escaped. A missing pair means the choice cannot be written there.
+- `zanshin_ignore_matches` answers the files tracked in `@` that one rule alone matches, read by
+  jj's `GitIgnoreFile`. `IgnoreMatch.committed` says that a parent of `@` has the file.
+- `zanshin_ignore` appends the rule to the ignore file, then runs `zanshin_file_untrack`'s verb on
+  `untrack`. A line the file already has is not written twice. The untrack is the last operation, so
+  `jj undo` takes back only that and the rule stays. With an empty `untrack` the call only writes the
+  rule and takes the snapshot; `MutationResult.committed` is then false. On an error the ignore file
+  is byte for byte as before and what the call created is gone. If another program changed the file
+  in the meantime, the rule stays and the last of the error's `hints` says so.
 
 ---
 

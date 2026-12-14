@@ -9,6 +9,7 @@ import '../ffi/diff.dart' show DiffWhitespace;
 import '../ffi/drop_actions.dart' show DropLocation, DropSource;
 import '../ffi/file.dart' show FileSearchBinary;
 import '../ffi/git_fetch_result.dart' show FetchRefs, FetchRemotes;
+import '../ffi/ignore.dart' show IgnorePlace;
 import '../ffi/movement_targets.dart' show MovementDirection;
 import '../ffi/operation.dart' show RestoreWhat;
 import '../ffi/rebase.dart' show ArrangeAction;
@@ -2000,6 +2001,87 @@ final class FileUntrackCommand extends RepoFileCommand implements HandleScopedCo
   /// Repo-relative PREFIXES, each of which must already be ignored; an empty
   /// list is refused (`jj.invalid_input`).
   final List<String> paths;
+}
+
+/// Read the ways to ignore [path] in the repo identified by [handleId].
+///
+/// The worker calls `zanshinIgnoreOptions(raw, …)` and replies with a `BufferResult` carrying the
+/// FlatBuffers `Envelope<IgnoreOptions>` bytes.
+final class IgnoreOptionsCommand extends RepoFileCommand implements HandleScopedCommand {
+  const IgnoreOptionsCommand({
+    required super.commandId,
+    required this.handleId,
+    required this.path,
+    required this.folder,
+  });
+
+  /// Opaque dense handle id assigned by the worker on open/init/clone.
+  @override
+  final int handleId;
+
+  /// Repo-relative path.
+  final String path;
+
+  /// Whether [path] is a folder.
+  final bool folder;
+}
+
+/// Read the tracked files [rule] matches in the repo identified by [handleId].
+///
+/// The worker calls `zanshinIgnoreMatches(raw, …)` and replies with a `BufferResult` carrying the
+/// FlatBuffers `Envelope<IgnoreMatches>` bytes.
+final class IgnoreMatchesCommand extends RepoFileCommand implements HandleScopedCommand {
+  const IgnoreMatchesCommand({
+    required super.commandId,
+    required this.handleId,
+    required this.path,
+    required this.place,
+    required this.rule,
+  });
+
+  /// Opaque dense handle id assigned by the worker on open/init/clone.
+  @override
+  final int handleId;
+
+  /// Repo-relative path; its folder is the one [IgnorePlace.folder] means.
+  final String path;
+
+  /// The ignore file the rule would stand in.
+  final IgnorePlace place;
+
+  /// One line of an ignore file, exactly as it would be written.
+  final String rule;
+}
+
+/// Add [rule] to an ignore file and stop tracking [untrack], in the repo identified by [handleId].
+///
+/// The worker calls `zanshinIgnore(raw, …)` and replies with a `BufferResult` carrying the
+/// FlatBuffers `Envelope<UntrackResult>` bytes.
+final class IgnoreCommand extends RepoFileCommand implements HandleScopedCommand {
+  const IgnoreCommand({
+    required super.commandId,
+    required this.handleId,
+    required this.path,
+    required this.place,
+    required this.rule,
+    required this.untrack,
+  });
+
+  /// Opaque dense handle id assigned by the worker on open/init/clone.
+  @override
+  final int handleId;
+
+  /// Repo-relative path; its folder is the one [IgnorePlace.folder] means.
+  final String path;
+
+  /// The ignore file to write.
+  final IgnorePlace place;
+
+  /// The line to add.
+  final String rule;
+
+  /// As [FileUntrackCommand.paths]; empty only writes the rule.
+  final List<String> untrack;
 }
 
 /// Set or clear the executable bit of the files matching [paths] in one revision

@@ -48,7 +48,8 @@ export 'src/ffi/drop_actions.dart'
         DropVerb,
         SelectionDropSource;
 export 'src/ffi/file.dart' show FileEntry, FileSearchBinary;
-export 'src/ffi/file_ops.dart' show FileNotAutoTracked, FileTooLarge, SnapshotStats, UntrackedPath, UntrackedReason;
+export 'src/ffi/file_ops.dart'
+    show FileNotAutoTracked, FileTooLarge, SnapshotStats, UntrackResult, UntrackedPath, UntrackedReason;
 export 'src/ffi/git.dart'
     show GitColocationResult, GitColocationStatus, GitExportFailure, GitRefUpdate, GitRefUpdateKind;
 export 'src/ffi/git_fetch_result.dart'
@@ -84,6 +85,7 @@ export 'src/ffi/git_push_result.dart'
         PushUntracked,
         UnsignedCommit;
 export 'src/ffi/graph_topology_view.dart' show GraphTopologyView, TopologyRef, TopologyRefKind, defaultGraphAnchors;
+export 'src/ffi/ignore.dart' show IgnoreChoice, IgnoreMatch, IgnoreOptions, IgnorePlace, IgnoreTarget;
 export 'src/ffi/log_defaults.dart' show LogDefaults;
 export 'src/ffi/log_forwarder.dart' show forwardLogRecord, initLogForwarding;
 export 'src/ffi/metaedit_duplicate_fix.dart' show FixResult, FixToolStderr;

@@ -190,13 +190,13 @@ pub mod zanshin {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_REQUEST_KIND: u8 = 79;
+        pub const ENUM_MAX_REQUEST_KIND: u8 = 82;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_REQUEST_KIND: [RequestKind; 80] = [
+        pub const ENUM_VALUES_REQUEST_KIND: [RequestKind; 83] = [
             RequestKind::Unspecified,
             RequestKind::Restore,
             RequestKind::Absorb,
@@ -277,6 +277,9 @@ pub mod zanshin {
             RequestKind::TagTrack,
             RequestKind::TagUntrack,
             RequestKind::TagUnsigned,
+            RequestKind::IgnoreOptions,
+            RequestKind::IgnoreMatches,
+            RequestKind::Ignore,
         ];
 
         /// Which `extern "C"` wrapper a request buffer was built FOR.
@@ -390,9 +393,12 @@ pub mod zanshin {
             pub const TagTrack: Self = Self(77);
             pub const TagUntrack: Self = Self(78);
             pub const TagUnsigned: Self = Self(79);
+            pub const IgnoreOptions: Self = Self(80);
+            pub const IgnoreMatches: Self = Self(81);
+            pub const Ignore: Self = Self(82);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 79;
+            pub const ENUM_MAX: u8 = 82;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::Unspecified,
                 Self::Restore,
@@ -474,6 +480,9 @@ pub mod zanshin {
                 Self::TagTrack,
                 Self::TagUntrack,
                 Self::TagUnsigned,
+                Self::IgnoreOptions,
+                Self::IgnoreMatches,
+                Self::Ignore,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -558,6 +567,9 @@ pub mod zanshin {
                     Self::TagTrack => Some("TagTrack"),
                     Self::TagUntrack => Some("TagUntrack"),
                     Self::TagUnsigned => Some("TagUnsigned"),
+                    Self::IgnoreOptions => Some("IgnoreOptions"),
+                    Self::IgnoreMatches => Some("IgnoreMatches"),
+                    Self::Ignore => Some("Ignore"),
                     _ => None,
                 }
             }
@@ -1842,6 +1854,105 @@ pub mod zanshin {
         }
 
         impl ::flatbuffers::SimpleToVerifyInSlice for BookmarkSortKey {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_IGNORE_PLACE: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_IGNORE_PLACE: u8 = 3;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_IGNORE_PLACE: [IgnorePlace; 4] = [
+            IgnorePlace::Project,
+            IgnorePlace::Folder,
+            IgnorePlace::InfoExclude,
+            IgnorePlace::Global,
+        ];
+
+        /// Where an ignore rule goes: the `.gitignore` of the project, the one of the folder that holds
+        /// the path, the Git directory's `info/exclude`, or the global excludes file.
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct IgnorePlace(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl IgnorePlace {
+            pub const Project: Self = Self(0);
+            pub const Folder: Self = Self(1);
+            pub const InfoExclude: Self = Self(2);
+            pub const Global: Self = Self(3);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 3;
+            pub const ENUM_VALUES: &'static [Self] = &[Self::Project, Self::Folder, Self::InfoExclude, Self::Global];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::Project => Some("Project"),
+                    Self::Folder => Some("Folder"),
+                    Self::InfoExclude => Some("InfoExclude"),
+                    Self::Global => Some("Global"),
+                    _ => None,
+                }
+            }
+        }
+        impl ::core::fmt::Debug for IgnorePlace {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> ::flatbuffers::Follow<'a> for IgnorePlace {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = unsafe { ::flatbuffers::read_scalar_at::<u8>(buf, loc) };
+                Self(b)
+            }
+        }
+
+        impl ::flatbuffers::Push for IgnorePlace {
+            type Output = IgnorePlace;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                unsafe { ::flatbuffers::emplace_scalar::<u8>(dst, self.0) };
+            }
+        }
+
+        impl ::flatbuffers::EndianScalar for IgnorePlace {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> ::flatbuffers::Verifiable for IgnorePlace {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl ::flatbuffers::SimpleToVerifyInSlice for IgnorePlace {}
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
@@ -4542,6 +4653,114 @@ pub mod zanshin {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
+        pub const ENUM_MIN_IGNORE_CHOICE: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_IGNORE_CHOICE: u8 = 4;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_IGNORE_CHOICE: [IgnoreChoice; 5] = [
+            IgnoreChoice::File,
+            IgnoreChoice::Name,
+            IgnoreChoice::Extension,
+            IgnoreChoice::ExtensionHere,
+            IgnoreChoice::Folder,
+        ];
+
+        /// What an ignore rule names: this file, its name everywhere, its extension everywhere, its
+        /// extension in this folder, or the folder.
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct IgnoreChoice(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl IgnoreChoice {
+            pub const File: Self = Self(0);
+            pub const Name: Self = Self(1);
+            pub const Extension: Self = Self(2);
+            pub const ExtensionHere: Self = Self(3);
+            pub const Folder: Self = Self(4);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 4;
+            pub const ENUM_VALUES: &'static [Self] = &[
+                Self::File,
+                Self::Name,
+                Self::Extension,
+                Self::ExtensionHere,
+                Self::Folder,
+            ];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::File => Some("File"),
+                    Self::Name => Some("Name"),
+                    Self::Extension => Some("Extension"),
+                    Self::ExtensionHere => Some("ExtensionHere"),
+                    Self::Folder => Some("Folder"),
+                    _ => None,
+                }
+            }
+        }
+        impl ::core::fmt::Debug for IgnoreChoice {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> ::flatbuffers::Follow<'a> for IgnoreChoice {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = unsafe { ::flatbuffers::read_scalar_at::<u8>(buf, loc) };
+                Self(b)
+            }
+        }
+
+        impl ::flatbuffers::Push for IgnoreChoice {
+            type Output = IgnoreChoice;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                unsafe { ::flatbuffers::emplace_scalar::<u8>(dst, self.0) };
+            }
+        }
+
+        impl ::flatbuffers::EndianScalar for IgnoreChoice {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> ::flatbuffers::Verifiable for IgnoreChoice {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl ::flatbuffers::SimpleToVerifyInSlice for IgnoreChoice {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
         pub const ENUM_MIN_STALE_RECOVERY_OUTCOME: u8 = 0;
         #[deprecated(
             since = "2.0.0",
@@ -5053,13 +5272,13 @@ pub mod zanshin {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 65;
+        pub const ENUM_MAX_PAYLOAD: u8 = 67;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 66] = [
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 68] = [
             Payload::NONE,
             Payload::RepoHandle,
             Payload::Diagnostics,
@@ -5126,6 +5345,8 @@ pub mod zanshin {
             Payload::DiffLines,
             Payload::Tags,
             Payload::UnsignedCommits,
+            Payload::IgnoreOptions,
+            Payload::IgnoreMatches,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -5199,9 +5420,11 @@ pub mod zanshin {
             pub const DiffLines: Self = Self(63);
             pub const Tags: Self = Self(64);
             pub const UnsignedCommits: Self = Self(65);
+            pub const IgnoreOptions: Self = Self(66);
+            pub const IgnoreMatches: Self = Self(67);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 65;
+            pub const ENUM_MAX: u8 = 67;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::RepoHandle,
@@ -5269,6 +5492,8 @@ pub mod zanshin {
                 Self::DiffLines,
                 Self::Tags,
                 Self::UnsignedCommits,
+                Self::IgnoreOptions,
+                Self::IgnoreMatches,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -5339,6 +5564,8 @@ pub mod zanshin {
                     Self::DiffLines => Some("DiffLines"),
                     Self::Tags => Some("Tags"),
                     Self::UnsignedCommits => Some("UnsignedCommits"),
+                    Self::IgnoreOptions => Some("IgnoreOptions"),
+                    Self::IgnoreMatches => Some("IgnoreMatches"),
                     _ => None,
                 }
             }
@@ -18468,6 +18695,536 @@ pub mod zanshin {
                 let mut ds = f.debug_struct("FileUntrackRequest");
                 ds.field("kind", &self.kind());
                 ds.field("paths", &self.paths());
+                ds.finish()
+            }
+        }
+        pub enum IgnoreOptionsRequestOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// Arguments of `zanshin_ignore_options`. `path` is repo-relative; `folder` true says it is a
+        /// folder. An EMPTY or ABSENT `path` is refused with `jj.invalid_input`.
+        pub struct IgnoreOptionsRequest<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for IgnoreOptionsRequest<'a> {
+            type Inner = IgnoreOptionsRequest<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> IgnoreOptionsRequest<'a> {
+            pub const VT_KIND: ::flatbuffers::VOffsetT = 4;
+            pub const VT_PATH: ::flatbuffers::VOffsetT = 6;
+            pub const VT_FOLDER: ::flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                IgnoreOptionsRequest { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args IgnoreOptionsRequestArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<IgnoreOptionsRequest<'bldr>> {
+                let mut builder = IgnoreOptionsRequestBuilder::new(_fbb);
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                builder.add_folder(args.folder);
+                builder.add_kind(args.kind);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn kind(&self) -> RequestKind {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<RequestKind>(IgnoreOptionsRequest::VT_KIND, Some(RequestKind::Unspecified))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn path(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(IgnoreOptionsRequest::VT_PATH, None)
+                }
+            }
+            #[inline]
+            pub fn folder(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(IgnoreOptionsRequest::VT_FOLDER, Some(false))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for IgnoreOptionsRequest<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<RequestKind>("kind", Self::VT_KIND, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("path", Self::VT_PATH, false)?
+                    .visit_field::<bool>("folder", Self::VT_FOLDER, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct IgnoreOptionsRequestArgs<'a> {
+            pub kind: RequestKind,
+            pub path: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub folder: bool,
+        }
+        impl<'a> Default for IgnoreOptionsRequestArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                IgnoreOptionsRequestArgs {
+                    kind: RequestKind::Unspecified,
+                    path: None,
+                    folder: false,
+                }
+            }
+        }
+
+        pub struct IgnoreOptionsRequestBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> IgnoreOptionsRequestBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_kind(&mut self, kind: RequestKind) {
+                self.fbb_
+                    .push_slot::<RequestKind>(IgnoreOptionsRequest::VT_KIND, kind, RequestKind::Unspecified);
+            }
+            #[inline]
+            pub fn add_path(&mut self, path: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreOptionsRequest::VT_PATH, path);
+            }
+            #[inline]
+            pub fn add_folder(&mut self, folder: bool) {
+                self.fbb_
+                    .push_slot::<bool>(IgnoreOptionsRequest::VT_FOLDER, folder, false);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> IgnoreOptionsRequestBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                IgnoreOptionsRequestBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<IgnoreOptionsRequest<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for IgnoreOptionsRequest<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("IgnoreOptionsRequest");
+                ds.field("kind", &self.kind());
+                ds.field("path", &self.path());
+                ds.field("folder", &self.folder());
+                ds.finish()
+            }
+        }
+        pub enum IgnoreMatchesRequestOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// Arguments of `zanshin_ignore_matches`. `path` as in IgnoreOptionsRequest; it decides which
+        /// folder `Folder` means. `rule` is one line of an ignore file, read exactly as given; a blank or
+        /// ABSENT one is refused with `jj.invalid_input`.
+        pub struct IgnoreMatchesRequest<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for IgnoreMatchesRequest<'a> {
+            type Inner = IgnoreMatchesRequest<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> IgnoreMatchesRequest<'a> {
+            pub const VT_KIND: ::flatbuffers::VOffsetT = 4;
+            pub const VT_PATH: ::flatbuffers::VOffsetT = 6;
+            pub const VT_PLACE: ::flatbuffers::VOffsetT = 8;
+            pub const VT_RULE: ::flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                IgnoreMatchesRequest { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args IgnoreMatchesRequestArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<IgnoreMatchesRequest<'bldr>> {
+                let mut builder = IgnoreMatchesRequestBuilder::new(_fbb);
+                if let Some(x) = args.rule {
+                    builder.add_rule(x);
+                }
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                builder.add_place(args.place);
+                builder.add_kind(args.kind);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn kind(&self) -> RequestKind {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<RequestKind>(IgnoreMatchesRequest::VT_KIND, Some(RequestKind::Unspecified))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn path(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(IgnoreMatchesRequest::VT_PATH, None)
+                }
+            }
+            #[inline]
+            pub fn place(&self) -> IgnorePlace {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<IgnorePlace>(IgnoreMatchesRequest::VT_PLACE, Some(IgnorePlace::Project))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn rule(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(IgnoreMatchesRequest::VT_RULE, None)
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for IgnoreMatchesRequest<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<RequestKind>("kind", Self::VT_KIND, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("path", Self::VT_PATH, false)?
+                    .visit_field::<IgnorePlace>("place", Self::VT_PLACE, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("rule", Self::VT_RULE, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct IgnoreMatchesRequestArgs<'a> {
+            pub kind: RequestKind,
+            pub path: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub place: IgnorePlace,
+            pub rule: Option<::flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for IgnoreMatchesRequestArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                IgnoreMatchesRequestArgs {
+                    kind: RequestKind::Unspecified,
+                    path: None,
+                    place: IgnorePlace::Project,
+                    rule: None,
+                }
+            }
+        }
+
+        pub struct IgnoreMatchesRequestBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> IgnoreMatchesRequestBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_kind(&mut self, kind: RequestKind) {
+                self.fbb_
+                    .push_slot::<RequestKind>(IgnoreMatchesRequest::VT_KIND, kind, RequestKind::Unspecified);
+            }
+            #[inline]
+            pub fn add_path(&mut self, path: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreMatchesRequest::VT_PATH, path);
+            }
+            #[inline]
+            pub fn add_place(&mut self, place: IgnorePlace) {
+                self.fbb_
+                    .push_slot::<IgnorePlace>(IgnoreMatchesRequest::VT_PLACE, place, IgnorePlace::Project);
+            }
+            #[inline]
+            pub fn add_rule(&mut self, rule: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreMatchesRequest::VT_RULE, rule);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> IgnoreMatchesRequestBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                IgnoreMatchesRequestBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<IgnoreMatchesRequest<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for IgnoreMatchesRequest<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("IgnoreMatchesRequest");
+                ds.field("kind", &self.kind());
+                ds.field("path", &self.path());
+                ds.field("place", &self.place());
+                ds.field("rule", &self.rule());
+                ds.finish()
+            }
+        }
+        pub enum IgnoreRequestOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// Arguments of `zanshin_ignore`. `path`, `place` and `rule` as in IgnoreMatchesRequest. `untrack`
+        /// are the paths to stop tracking, as `paths` in FileUntrackRequest; EMPTY or ABSENT only writes
+        /// the rule.
+        pub struct IgnoreRequest<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for IgnoreRequest<'a> {
+            type Inner = IgnoreRequest<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> IgnoreRequest<'a> {
+            pub const VT_KIND: ::flatbuffers::VOffsetT = 4;
+            pub const VT_PATH: ::flatbuffers::VOffsetT = 6;
+            pub const VT_PLACE: ::flatbuffers::VOffsetT = 8;
+            pub const VT_RULE: ::flatbuffers::VOffsetT = 10;
+            pub const VT_UNTRACK: ::flatbuffers::VOffsetT = 12;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                IgnoreRequest { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args IgnoreRequestArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<IgnoreRequest<'bldr>> {
+                let mut builder = IgnoreRequestBuilder::new(_fbb);
+                if let Some(x) = args.untrack {
+                    builder.add_untrack(x);
+                }
+                if let Some(x) = args.rule {
+                    builder.add_rule(x);
+                }
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                builder.add_place(args.place);
+                builder.add_kind(args.kind);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn kind(&self) -> RequestKind {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<RequestKind>(IgnoreRequest::VT_KIND, Some(RequestKind::Unspecified))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn path(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(IgnoreRequest::VT_PATH, None)
+                }
+            }
+            #[inline]
+            pub fn place(&self) -> IgnorePlace {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<IgnorePlace>(IgnoreRequest::VT_PLACE, Some(IgnorePlace::Project))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn rule(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(IgnoreRequest::VT_RULE, None)
+                }
+            }
+            #[inline]
+            pub fn untrack(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(IgnoreRequest::VT_UNTRACK, None)
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for IgnoreRequest<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+     .visit_field::<RequestKind>("kind", Self::VT_KIND, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("path", Self::VT_PATH, false)?
+     .visit_field::<IgnorePlace>("place", Self::VT_PLACE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("rule", Self::VT_RULE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("untrack", Self::VT_UNTRACK, false)?
+     .finish();
+                Ok(())
+            }
+        }
+        pub struct IgnoreRequestArgs<'a> {
+            pub kind: RequestKind,
+            pub path: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub place: IgnorePlace,
+            pub rule: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub untrack:
+                Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
+        }
+        impl<'a> Default for IgnoreRequestArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                IgnoreRequestArgs {
+                    kind: RequestKind::Unspecified,
+                    path: None,
+                    place: IgnorePlace::Project,
+                    rule: None,
+                    untrack: None,
+                }
+            }
+        }
+
+        pub struct IgnoreRequestBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> IgnoreRequestBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_kind(&mut self, kind: RequestKind) {
+                self.fbb_
+                    .push_slot::<RequestKind>(IgnoreRequest::VT_KIND, kind, RequestKind::Unspecified);
+            }
+            #[inline]
+            pub fn add_path(&mut self, path: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreRequest::VT_PATH, path);
+            }
+            #[inline]
+            pub fn add_place(&mut self, place: IgnorePlace) {
+                self.fbb_
+                    .push_slot::<IgnorePlace>(IgnoreRequest::VT_PLACE, place, IgnorePlace::Project);
+            }
+            #[inline]
+            pub fn add_rule(&mut self, rule: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreRequest::VT_RULE, rule);
+            }
+            #[inline]
+            pub fn add_untrack(
+                &mut self,
+                untrack: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>>,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreRequest::VT_UNTRACK, untrack);
+            }
+            #[inline]
+            pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> IgnoreRequestBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                IgnoreRequestBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<IgnoreRequest<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for IgnoreRequest<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("IgnoreRequest");
+                ds.field("kind", &self.kind());
+                ds.field("path", &self.path());
+                ds.field("place", &self.place());
+                ds.field("rule", &self.rule());
+                ds.field("untrack", &self.untrack());
                 ds.finish()
             }
         }
@@ -40497,6 +41254,670 @@ pub mod zanshin {
                 ds.finish()
             }
         }
+        pub enum IgnoreTargetOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// One ignore file a rule can go to. `path` is for display: relative to the project, or with `~`
+        /// for the home folder, or absolute. The file need not exist.
+        pub struct IgnoreTarget<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for IgnoreTarget<'a> {
+            type Inner = IgnoreTarget<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> IgnoreTarget<'a> {
+            pub const VT_PLACE: ::flatbuffers::VOffsetT = 4;
+            pub const VT_PATH: ::flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                IgnoreTarget { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args IgnoreTargetArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<IgnoreTarget<'bldr>> {
+                let mut builder = IgnoreTargetBuilder::new(_fbb);
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                builder.add_place(args.place);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn place(&self) -> IgnorePlace {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<IgnorePlace>(IgnoreTarget::VT_PLACE, Some(IgnorePlace::Project))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn path(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(IgnoreTarget::VT_PATH, None)
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for IgnoreTarget<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<IgnorePlace>("place", Self::VT_PLACE, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("path", Self::VT_PATH, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct IgnoreTargetArgs<'a> {
+            pub place: IgnorePlace,
+            pub path: Option<::flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for IgnoreTargetArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                IgnoreTargetArgs {
+                    place: IgnorePlace::Project,
+                    path: None,
+                }
+            }
+        }
+
+        pub struct IgnoreTargetBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> IgnoreTargetBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_place(&mut self, place: IgnorePlace) {
+                self.fbb_
+                    .push_slot::<IgnorePlace>(IgnoreTarget::VT_PLACE, place, IgnorePlace::Project);
+            }
+            #[inline]
+            pub fn add_path(&mut self, path: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreTarget::VT_PATH, path);
+            }
+            #[inline]
+            pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> IgnoreTargetBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                IgnoreTargetBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<IgnoreTarget<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for IgnoreTarget<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("IgnoreTarget");
+                ds.field("place", &self.place());
+                ds.field("path", &self.path());
+                ds.finish()
+            }
+        }
+        pub enum IgnoreRuleOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// The rule of one choice in the ignore file of one place.
+        pub struct IgnoreRule<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for IgnoreRule<'a> {
+            type Inner = IgnoreRule<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> IgnoreRule<'a> {
+            pub const VT_CHOICE: ::flatbuffers::VOffsetT = 4;
+            pub const VT_PLACE: ::flatbuffers::VOffsetT = 6;
+            pub const VT_RULE: ::flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                IgnoreRule { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args IgnoreRuleArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<IgnoreRule<'bldr>> {
+                let mut builder = IgnoreRuleBuilder::new(_fbb);
+                if let Some(x) = args.rule {
+                    builder.add_rule(x);
+                }
+                builder.add_place(args.place);
+                builder.add_choice(args.choice);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn choice(&self) -> IgnoreChoice {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<IgnoreChoice>(IgnoreRule::VT_CHOICE, Some(IgnoreChoice::File))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn place(&self) -> IgnorePlace {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<IgnorePlace>(IgnoreRule::VT_PLACE, Some(IgnorePlace::Project))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn rule(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(IgnoreRule::VT_RULE, None)
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for IgnoreRule<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<IgnoreChoice>("choice", Self::VT_CHOICE, false)?
+                    .visit_field::<IgnorePlace>("place", Self::VT_PLACE, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("rule", Self::VT_RULE, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct IgnoreRuleArgs<'a> {
+            pub choice: IgnoreChoice,
+            pub place: IgnorePlace,
+            pub rule: Option<::flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for IgnoreRuleArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                IgnoreRuleArgs {
+                    choice: IgnoreChoice::File,
+                    place: IgnorePlace::Project,
+                    rule: None,
+                }
+            }
+        }
+
+        pub struct IgnoreRuleBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> IgnoreRuleBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_choice(&mut self, choice: IgnoreChoice) {
+                self.fbb_
+                    .push_slot::<IgnoreChoice>(IgnoreRule::VT_CHOICE, choice, IgnoreChoice::File);
+            }
+            #[inline]
+            pub fn add_place(&mut self, place: IgnorePlace) {
+                self.fbb_
+                    .push_slot::<IgnorePlace>(IgnoreRule::VT_PLACE, place, IgnorePlace::Project);
+            }
+            #[inline]
+            pub fn add_rule(&mut self, rule: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreRule::VT_RULE, rule);
+            }
+            #[inline]
+            pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> IgnoreRuleBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                IgnoreRuleBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<IgnoreRule<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for IgnoreRule<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("IgnoreRule");
+                ds.field("choice", &self.choice());
+                ds.field("place", &self.place());
+                ds.field("rule", &self.rule());
+                ds.finish()
+            }
+        }
+        pub enum IgnoreOptionsOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// The ways to ignore one path, returned by `zanshin_ignore_options`. `targets` are the places the
+        /// project has; `rules` holds one entry for each choice that fits a place, so a missing pair means
+        /// that the choice cannot be written there.
+        pub struct IgnoreOptions<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for IgnoreOptions<'a> {
+            type Inner = IgnoreOptions<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> IgnoreOptions<'a> {
+            pub const VT_TARGETS: ::flatbuffers::VOffsetT = 4;
+            pub const VT_RULES: ::flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                IgnoreOptions { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args IgnoreOptionsArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<IgnoreOptions<'bldr>> {
+                let mut builder = IgnoreOptionsBuilder::new(_fbb);
+                if let Some(x) = args.rules {
+                    builder.add_rules(x);
+                }
+                if let Some(x) = args.targets {
+                    builder.add_targets(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn targets(
+                &self,
+            ) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<IgnoreTarget<'a>>>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<IgnoreTarget>>,
+                    >>(IgnoreOptions::VT_TARGETS, None)
+                }
+            }
+            #[inline]
+            pub fn rules(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<IgnoreRule<'a>>>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<IgnoreRule>>,
+                    >>(IgnoreOptions::VT_RULES, None)
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for IgnoreOptions<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<IgnoreTarget>>,
+                    >>("targets", Self::VT_TARGETS, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<IgnoreRule>>,
+                    >>("rules", Self::VT_RULES, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct IgnoreOptionsArgs<'a> {
+            pub targets: Option<
+                ::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<IgnoreTarget<'a>>>>,
+            >,
+            pub rules: Option<
+                ::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<IgnoreRule<'a>>>>,
+            >,
+        }
+        impl<'a> Default for IgnoreOptionsArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                IgnoreOptionsArgs {
+                    targets: None,
+                    rules: None,
+                }
+            }
+        }
+
+        pub struct IgnoreOptionsBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> IgnoreOptionsBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_targets(
+                &mut self,
+                targets: ::flatbuffers::WIPOffset<
+                    ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<IgnoreTarget<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreOptions::VT_TARGETS, targets);
+            }
+            #[inline]
+            pub fn add_rules(
+                &mut self,
+                rules: ::flatbuffers::WIPOffset<
+                    ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<IgnoreRule<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreOptions::VT_RULES, rules);
+            }
+            #[inline]
+            pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> IgnoreOptionsBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                IgnoreOptionsBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<IgnoreOptions<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for IgnoreOptions<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("IgnoreOptions");
+                ds.field("targets", &self.targets());
+                ds.field("rules", &self.rules());
+                ds.finish()
+            }
+        }
+        pub enum IgnoreMatchOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// One tracked file an ignore rule matches. `committed` says that a parent of `@` has it.
+        pub struct IgnoreMatch<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for IgnoreMatch<'a> {
+            type Inner = IgnoreMatch<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> IgnoreMatch<'a> {
+            pub const VT_PATH: ::flatbuffers::VOffsetT = 4;
+            pub const VT_COMMITTED: ::flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                IgnoreMatch { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args IgnoreMatchArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<IgnoreMatch<'bldr>> {
+                let mut builder = IgnoreMatchBuilder::new(_fbb);
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                builder.add_committed(args.committed);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn path(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(IgnoreMatch::VT_PATH, None)
+                }
+            }
+            #[inline]
+            pub fn committed(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<bool>(IgnoreMatch::VT_COMMITTED, Some(false)).unwrap() }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for IgnoreMatch<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("path", Self::VT_PATH, false)?
+                    .visit_field::<bool>("committed", Self::VT_COMMITTED, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct IgnoreMatchArgs<'a> {
+            pub path: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub committed: bool,
+        }
+        impl<'a> Default for IgnoreMatchArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                IgnoreMatchArgs {
+                    path: None,
+                    committed: false,
+                }
+            }
+        }
+
+        pub struct IgnoreMatchBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> IgnoreMatchBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_path(&mut self, path: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreMatch::VT_PATH, path);
+            }
+            #[inline]
+            pub fn add_committed(&mut self, committed: bool) {
+                self.fbb_.push_slot::<bool>(IgnoreMatch::VT_COMMITTED, committed, false);
+            }
+            #[inline]
+            pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> IgnoreMatchBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                IgnoreMatchBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<IgnoreMatch<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for IgnoreMatch<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("IgnoreMatch");
+                ds.field("path", &self.path());
+                ds.field("committed", &self.committed());
+                ds.finish()
+            }
+        }
+        pub enum IgnoreMatchesOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// The files of `@` an ignore rule matches, in tree order, returned by `zanshin_ignore_matches`.
+        pub struct IgnoreMatches<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for IgnoreMatches<'a> {
+            type Inner = IgnoreMatches<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> IgnoreMatches<'a> {
+            pub const VT_FILES: ::flatbuffers::VOffsetT = 4;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                IgnoreMatches { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args IgnoreMatchesArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<IgnoreMatches<'bldr>> {
+                let mut builder = IgnoreMatchesBuilder::new(_fbb);
+                if let Some(x) = args.files {
+                    builder.add_files(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn files(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<IgnoreMatch<'a>>>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<IgnoreMatch>>,
+                    >>(IgnoreMatches::VT_FILES, None)
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for IgnoreMatches<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<IgnoreMatch>>,
+                    >>("files", Self::VT_FILES, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct IgnoreMatchesArgs<'a> {
+            pub files: Option<
+                ::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<IgnoreMatch<'a>>>>,
+            >,
+        }
+        impl<'a> Default for IgnoreMatchesArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                IgnoreMatchesArgs { files: None }
+            }
+        }
+
+        pub struct IgnoreMatchesBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> IgnoreMatchesBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_files(
+                &mut self,
+                files: ::flatbuffers::WIPOffset<
+                    ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<IgnoreMatch<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(IgnoreMatches::VT_FILES, files);
+            }
+            #[inline]
+            pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> IgnoreMatchesBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                IgnoreMatchesBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<IgnoreMatches<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for IgnoreMatches<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("IgnoreMatches");
+                ds.field("files", &self.files());
+                ds.finish()
+            }
+        }
         pub enum CheckoutStatsOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -48309,6 +49730,36 @@ pub mod zanshin {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn data_as_ignore_options(&self) -> Option<IgnoreOptions<'a>> {
+                if self.data_type() == Payload::IgnoreOptions {
+                    self.data().map(|t| {
+                        // Safety:
+                        // Created from a valid Table for this object
+                        // Which contains a valid union in this slot
+                        unsafe { IgnoreOptions::init_from_table(t) }
+                    })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn data_as_ignore_matches(&self) -> Option<IgnoreMatches<'a>> {
+                if self.data_type() == Payload::IgnoreMatches {
+                    self.data().map(|t| {
+                        // Safety:
+                        // Created from a valid Table for this object
+                        // Which contains a valid union in this slot
+                        unsafe { IgnoreMatches::init_from_table(t) }
+                    })
+                } else {
+                    None
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for Envelope<'_> {
@@ -48387,6 +49838,8 @@ pub mod zanshin {
           Payload::DiffLines => v.verify_union_variant::<::flatbuffers::ForwardsUOffset<DiffLines>>("Payload::DiffLines", pos),
           Payload::Tags => v.verify_union_variant::<::flatbuffers::ForwardsUOffset<Tags>>("Payload::Tags", pos),
           Payload::UnsignedCommits => v.verify_union_variant::<::flatbuffers::ForwardsUOffset<UnsignedCommits>>("Payload::UnsignedCommits", pos),
+          Payload::IgnoreOptions => v.verify_union_variant::<::flatbuffers::ForwardsUOffset<IgnoreOptions>>("Payload::IgnoreOptions", pos),
+          Payload::IgnoreMatches => v.verify_union_variant::<::flatbuffers::ForwardsUOffset<IgnoreMatches>>("Payload::IgnoreMatches", pos),
           _ => Ok(()),
         }
      })?
@@ -48933,6 +50386,20 @@ pub mod zanshin {
                     }
                     Payload::UnsignedCommits => {
                         if let Some(x) = self.data_as_unsigned_commits() {
+                            ds.field("data", &x)
+                        } else {
+                            ds.field("data", &"InvalidFlatbuffer: Union discriminant does not match value.")
+                        }
+                    }
+                    Payload::IgnoreOptions => {
+                        if let Some(x) = self.data_as_ignore_options() {
+                            ds.field("data", &x)
+                        } else {
+                            ds.field("data", &"InvalidFlatbuffer: Union discriminant does not match value.")
+                        }
+                    }
+                    Payload::IgnoreMatches => {
+                        if let Some(x) = self.data_as_ignore_matches() {
                             ds.field("data", &x)
                         } else {
                             ds.field("data", &"InvalidFlatbuffer: Union discriminant does not match value.")

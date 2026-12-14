@@ -18,7 +18,7 @@ import 'zs_scroll_area.dart';
 
 /// The confirmation sheet for the few things `jj undo` cannot take back (DS
 /// components/controls/ConfirmDialog.{d.ts,jsx,prompt.md}; controls.css:135-145), the content of 11.2's `ZsSheet`
-/// (420 wide): padding 20 20 16, rows 10 apart — the title (600 `--fs-lg`/1.35, `--tracking-dialog`; warn adds
+/// ([width], 420 by default): padding 20 20 16, rows 10 apart — the title (600 `--fs-lg`/1.35, `--tracking-dialog`; warn adds
 /// `ZI.conflict` lg in `--warn`), the [body] (`--fs-control`/1.5 in `--text-muted`), the exact command [cmd] in a well
 /// (padding 8 10, radius `--radius-md`, `--code-bg`, a 1 px `--fl-border`, `--fs-id` mono/1.55), and the footer 8
 /// below: the destructive hint "⌘↩ confirms" (`--fs-sm`, `--text-faint`) on the left, then Cancel, an optional
@@ -50,12 +50,10 @@ class ZsConfirmDialog extends StatefulWidget implements ZsControl {
     this.busy = false,
     this.closing = false,
     this.onClosed,
+    this.width = 420,
     this.identifier,
     super.key,
   });
-
-  /// The sheet's width (DS components/controls/ConfirmDialog.jsx:10).
-  static const double _width = 420;
 
   /// The question, in sentence case, ending with "?".
   final String title;
@@ -78,7 +76,7 @@ class ZsConfirmDialog extends StatefulWidget implements ZsControl {
   /// Destructive, warn or standard.
   final ZsConfirmTone tone;
 
-  /// Runs on the confirm button and ⌘↩.
+  /// Runs on the confirm button and ⌘↩; the button is off while this is null.
   final VoidCallback? onConfirm;
 
   /// Runs on the secondary button.
@@ -95,6 +93,9 @@ class ZsConfirmDialog extends StatefulWidget implements ZsControl {
 
   /// Runs once the exit completes.
   final VoidCallback? onClosed;
+
+  /// The sheet's width.
+  final double width;
 
   @override
   final String? identifier;
@@ -141,7 +142,7 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
       closing: widget.closing,
       onClosed: widget.onClosed,
       initialFocus: cancelIsDefault ? _nodes.cancel : _nodes.confirm,
-      width: ZsConfirmDialog._width,
+      width: widget.width,
       child: Semantics(
         identifier: widget.identifier,
         child: Focus(
@@ -297,7 +298,7 @@ class _ConfirmFooter extends StatelessWidget {
           variant: destructive ? ZsButtonVariant.destructive : ZsButtonVariant.primary,
           focusNode: nodes.confirm,
           busy: dialog.busy,
-          onPressed: () => _unlessBusy(dialog, dialog.onConfirm),
+          onPressed: dialog.onConfirm == null ? null : () => _unlessBusy(dialog, dialog.onConfirm),
         ),
     ];
     return Padding(

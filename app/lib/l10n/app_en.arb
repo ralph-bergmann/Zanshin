@@ -1016,6 +1016,8 @@
   "@filesCopyPath": {"description": "Story 10.39: context menu row; copies the absolute path."},
   "filesCopyRelativePath": "Copy relative path",
   "@filesCopyRelativePath": {"description": "Story 10.39: context menu row; copies the path inside the repository."},
+  "filesIgnore": "Ignore…",
+  "@filesIgnore": {"description": "Context menu row of a file or folder in the working copy's file list; opens the dialog that adds a rule to an ignore file."},
   "filesCopyPathLine": "Copy path:line",
   "@filesCopyPathLine": {"description": "Story 10.39: a diff line's context menu row; copies the absolute path, a colon and the line number."},
   "filesOnDiskNote": "Opens the file on disk — @'s version; a later change may have moved its lines.",
@@ -1367,6 +1369,21 @@
     "description": "Operation toast after jj tag untrack; name is the remote tag (name@remote).",
     "placeholders": {"name": {"type": "String", "example": "v1.5.0@origin"}}
   },
+  "toastIgnored": "Ignored {rule}",
+  "@toastIgnored": {
+    "description": "Operation toast after a rule was added to an ignore file and no file left jj's tracking.",
+    "placeholders": {"rule": {"type": "String", "example": "*.log"}}
+  },
+  "toastIgnoredStopped": "Ignored {rule} · stopped tracking {count, plural, =1{1 file} other{{count} files}}",
+  "@toastIgnoredStopped": {
+    "description": "Operation toast after a rule was added to an ignore file and jj file untrack ran on count files.",
+    "placeholders": {"rule": {"type": "String", "example": "*.log"}, "count": {"type": "int"}}
+  },
+  "toastTrackedAgain": "Tracked again. The rule {rule} stays.",
+  "@toastTrackedAgain": {
+    "description": "Operation toast after jj undo took back toastIgnoredStopped's jj file untrack; the line in the ignore file stays.",
+    "placeholders": {"rule": {"type": "String", "example": "*.log"}}
+  },
   "toastUndid": "Undid {command}",
   "@toastUndid": {
     "description": "Operation toast after jj undo; command is the jj command that was undone.",
@@ -1626,6 +1643,11 @@
     "description": "Names jj tag untrack in Undo/Redo; name is the remote tag (name@remote).",
     "placeholders": {"name": {"type": "String", "example": "v1.5.0@origin"}}
   },
+  "menuStopTracking": "Stop Tracking {count, plural, =1{1 File} other{{count} Files}}",
+  "@menuStopTracking": {
+    "description": "Names jj file untrack in Undo/Redo; count is the number of files.",
+    "placeholders": {"count": {"type": "int"}}
+  },
   "menuFetch": "Fetch",
   "@menuFetch": {"description": "Change menu: jj git fetch."},
   "menuPush": "Push…",
@@ -1878,6 +1900,120 @@
   "@refDeleteDefault": {"description": "Mark beside the delete sheet's default choice."},
   "refDeleteConfirm": "Delete",
   "@refDeleteConfirm": {"description": "The delete sheet's confirm button."},
+  "ignoreTitle": "Ignore {name}",
+  "@ignoreTitle": {
+    "description": "Title of the dialog that adds a rule to an ignore file; name is the clicked file's or folder's name.",
+    "placeholders": {"name": {"type": "String", "example": "out.log"}}
+  },
+  "ignoreWhat": "Ignore",
+  "@ignoreWhat": {"description": "Ignore dialog: label of the row that says which files the rule names."},
+  "ignoreWhatChoices": "What to ignore",
+  "@ignoreWhatChoices": {"description": "VoiceOver name of the ignore dialog's choice group."},
+  "ignoreOnlyFile": "Only this file",
+  "@ignoreOnlyFile": {"description": "Ignore dialog choice: the rule names the clicked file alone."},
+  "ignoreNamed": "Files named {name} anywhere",
+  "@ignoreNamed": {
+    "description": "Ignore dialog choice: every file with this name in the project (or in every project, for the global file).",
+    "placeholders": {"name": {"type": "String", "example": "out.log"}}
+  },
+  "ignoreNamedBelow": "Files named {name} in {folder} and below",
+  "@ignoreNamedBelow": {
+    "description": "Ignore dialog choice while the rule goes to a folder's own ignore file; folder ends with a slash.",
+    "placeholders": {"name": {"type": "String", "example": "out.log"}, "folder": {"type": "String", "example": "build/"}}
+  },
+  "ignoreKind": "All {pattern} files anywhere",
+  "@ignoreKind": {
+    "description": "Ignore dialog choice: every file with this extension.",
+    "placeholders": {"pattern": {"type": "String", "example": "*.log"}}
+  },
+  "ignoreKindBelow": "All {pattern} files in {folder} and below",
+  "@ignoreKindBelow": {
+    "description": "Ignore dialog choice while the rule goes to a folder's own ignore file; folder ends with a slash.",
+    "placeholders": {"pattern": {"type": "String", "example": "*.log"}, "folder": {"type": "String", "example": "build/"}}
+  },
+  "ignoreKindHere": "All {pattern} files directly in {folder}",
+  "@ignoreKindHere": {
+    "description": "Ignore dialog choice: the files with this extension in the clicked file's folder, not in folders below it; folder ends with a slash.",
+    "placeholders": {"pattern": {"type": "String", "example": "*.log"}, "folder": {"type": "String", "example": "build/"}}
+  },
+  "ignoreKindInRoot": "All {pattern} files directly in the project's folder",
+  "@ignoreKindInRoot": {
+    "description": "Ignore dialog choice: ignoreKindHere for a file in the project's own folder.",
+    "placeholders": {"pattern": {"type": "String", "example": "*.log"}}
+  },
+  "ignoreFolder": "The folder {folder}",
+  "@ignoreFolder": {
+    "description": "Ignore dialog choice: the folder with everything in it; folder ends with a slash.",
+    "placeholders": {"folder": {"type": "String", "example": "build/"}}
+  },
+  "ignorePattern": "Pattern",
+  "@ignorePattern": {"description": "Ignore dialog choice: a rule the user types; also the VoiceOver name of its field."},
+  "ignorePlace": "Add to",
+  "@ignorePlace": {"description": "Ignore dialog: label of the list of ignore files the rule can go to."},
+  "ignorePlaceProject": ".gitignore in the project",
+  "@ignorePlaceProject": {"description": "Ignore file in the project's own folder."},
+  "ignorePlaceFolder": ".gitignore in {folder}",
+  "@ignorePlaceFolder": {
+    "description": "Ignore file in the folder that holds the clicked file; folder ends with a slash.",
+    "placeholders": {"folder": {"type": "String", "example": "build/"}}
+  },
+  "ignorePlaceExclude": "{path} (not committed)",
+  "@ignorePlaceExclude": {
+    "description": "The ignore file inside the Git directory, named by its path.",
+    "placeholders": {"path": {"type": "String", "example": ".git/info/exclude"}}
+  },
+  "ignorePlaceGlobal": "Global ignore file ({path})",
+  "@ignorePlaceGlobal": {
+    "description": "The user's ignore file for all repositories, named by its path.",
+    "placeholders": {"path": {"type": "String", "example": "~/.config/git/ignore"}}
+  },
+  "ignoreNoteProject": "Committed with the project.",
+  "@ignoreNoteProject": {"description": "Ignore dialog: what a rule in a .gitignore means."},
+  "ignoreNoteExclude": "Holds in this repository only.",
+  "@ignoreNoteExclude": {"description": "Ignore dialog: what a rule in the Git directory's exclude file means."},
+  "ignoreNoteGlobal": "Holds in all repositories on this Mac.",
+  "@ignoreNoteGlobal": {"description": "Ignore dialog: what a rule in the global ignore file means."},
+  "ignoreRule": "Rule",
+  "@ignoreRule": {"description": "Ignore dialog: label of the exact line the dialog writes."},
+  "ignoreStop": "Stop tracking",
+  "@ignoreStop": {"description": "Ignore dialog: label of the list of tracked files the rule matches."},
+  "ignoreStopFile": "Stop tracking {path}",
+  "@ignoreStopFile": {
+    "description": "VoiceOver name of a matched file's checkbox.",
+    "placeholders": {"path": {"type": "String", "example": "build/out.log"}}
+  },
+  "ignoreStopAll": "Stop tracking all: {group}",
+  "@ignoreStopAll": {
+    "description": "VoiceOver name of the checkbox over a group of matched files; group is ignoreNew or ignoreCommitted.",
+    "placeholders": {"group": {"type": "String", "example": "Committed"}}
+  },
+  "ignoreNew": "New in @",
+  "@ignoreNew": {"description": "Ignore dialog: heading of the matched files no parent of the working copy has (@ is jj's symbol)."},
+  "ignoreCommitted": "Committed",
+  "@ignoreCommitted": {"description": "Ignore dialog: heading of the matched files a parent of the working copy has."},
+  "ignoreCount": "{count} of {total}",
+  "@ignoreCount": {
+    "description": "Ignore dialog: how many files of a group are checked.",
+    "placeholders": {"count": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "ignoreKept": "jj keeps tracking the files without a check, despite the rule.",
+  "@ignoreKept": {"description": "Ignore dialog: note while a matched file is not checked."},
+  "ignoreNoMatch": "No file in @ matches. The rule holds for new files.",
+  "@ignoreNoMatch": {"description": "Ignore dialog: shown instead of the list of matched files (@ is jj's symbol)."},
+  "ignoreWarnOne": "{path} is already committed. @ will record it as deleted, so others lose it when they pull. Your copy stays, until you move to an older change and back.",
+  "@ignoreWarnOne": {
+    "description": "Ignore dialog: warning while one committed file is checked (@ is jj's symbol).",
+    "placeholders": {"path": {"type": "String", "example": "config/local.env"}}
+  },
+  "ignoreWarnMany": "{count} files are already committed. @ will record them as deleted, so others lose them when they pull. Your copy stays, until you move to an older change and back.",
+  "@ignoreWarnMany": {
+    "description": "Ignore dialog: warning while two or more committed files are checked (@ is jj's symbol).",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "ignoreConfirm": "Ignore",
+  "@ignoreConfirm": {"description": "The ignore dialog's confirm button."},
+  "ignoreConfirmStop": "Ignore and stop tracking",
+  "@ignoreConfirmStop": {"description": "The ignore dialog's confirm button while a committed file is checked."},
   "toastPushBusy": "another fetch or push is running",
   "@toastPushBusy": {"description": "Why a push from the delete sheet did not run; shown inside toastPushFailed."},
   "toastPushFailed": "The push failed: {detail}",

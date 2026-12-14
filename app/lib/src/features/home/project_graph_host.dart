@@ -18,6 +18,7 @@ import '../graph/graph_preferences.dart';
 import '../graph/graph_view.dart';
 import '../graph/graph_view_controls.dart';
 import '../graph/graph_view_model.dart';
+import '../graph/ignore_host.dart';
 import '../graph/immutable_reasons.dart';
 import '../graph/new_change_button.dart';
 import '../graph/stale_notice.dart';
@@ -143,8 +144,8 @@ class ProjectGraphSlots {
 }
 
 /// [scope]'s graph, keyed by the scope, so a project switch mounts fresh states (no old search text, selection or
-/// scroll). The Push opener, the delete sheet, the unsaved drafts' question and the leave sheet mount from the graph
-/// slot, inside the shell's scope, outside any glass.
+/// scroll). The Push opener, the delete sheet, the ignore dialog, the unsaved drafts' question and the leave sheet mount
+/// from the graph slot, inside the shell's scope, outside any glass.
 class _Graph extends StatelessWidget {
   const _Graph({required this.scope});
 
@@ -162,16 +163,19 @@ class _Graph extends StatelessWidget {
           child: UnsavedDraftsQuestionHost(
             key: ObjectKey(scope),
             question: scope.draftsQuestion,
-            child: GraphView(
-              model: scope.model,
-              options: scope.preferences.options,
-              inspectorModel: scope.inspector,
-              bookmarks: scope.remoteBookmarks,
-              deleteBookmark: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.bookmark, name, rows)),
-              tags: scope.remoteTags,
-              deleteTag: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.tag, name, rows)),
-              tagUnsigned: scope.tagUnsigned,
-              search: scope.search,
+            child: IgnoreHost(
+              flow: scope.ignore,
+              child: GraphView(
+                model: scope.model,
+                options: scope.preferences.options,
+                inspectorModel: scope.inspector,
+                bookmarks: scope.remoteBookmarks,
+                deleteBookmark: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.bookmark, name, rows)),
+                tags: scope.remoteTags,
+                deleteTag: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.tag, name, rows)),
+                tagUnsigned: scope.tagUnsigned,
+                search: scope.search,
+              ),
             ),
           ),
         ),

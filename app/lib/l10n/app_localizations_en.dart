@@ -1696,6 +1696,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filesCopyRelativePath => 'Copy relative path';
 
   @override
+  String get filesIgnore => 'Ignore…';
+
+  @override
   String get filesCopyPathLine => 'Copy path:line';
 
   @override
@@ -2173,6 +2176,27 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String toastIgnored(String rule) {
+    return 'Ignored $rule';
+  }
+
+  @override
+  String toastIgnoredStopped(String rule, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return 'Ignored $rule · stopped tracking $_temp0';
+  }
+
+  @override
+  String toastTrackedAgain(String rule) {
+    return 'Tracked again. The rule $rule stays.';
+  }
+
+  @override
   String toastUndid(String command) {
     return 'Undid $command';
   }
@@ -2476,6 +2500,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String menuStopTracking(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Files',
+      one: '1 File',
+    );
+    return 'Stop Tracking $_temp0';
+  }
+
+  @override
   String get menuFetch => 'Fetch';
 
   @override
@@ -2765,6 +2800,137 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get refDeleteConfirm => 'Delete';
+
+  @override
+  String ignoreTitle(String name) {
+    return 'Ignore $name';
+  }
+
+  @override
+  String get ignoreWhat => 'Ignore';
+
+  @override
+  String get ignoreWhatChoices => 'What to ignore';
+
+  @override
+  String get ignoreOnlyFile => 'Only this file';
+
+  @override
+  String ignoreNamed(String name) {
+    return 'Files named $name anywhere';
+  }
+
+  @override
+  String ignoreNamedBelow(String name, String folder) {
+    return 'Files named $name in $folder and below';
+  }
+
+  @override
+  String ignoreKind(String pattern) {
+    return 'All $pattern files anywhere';
+  }
+
+  @override
+  String ignoreKindBelow(String pattern, String folder) {
+    return 'All $pattern files in $folder and below';
+  }
+
+  @override
+  String ignoreKindHere(String pattern, String folder) {
+    return 'All $pattern files directly in $folder';
+  }
+
+  @override
+  String ignoreKindInRoot(String pattern) {
+    return 'All $pattern files directly in the project\'s folder';
+  }
+
+  @override
+  String ignoreFolder(String folder) {
+    return 'The folder $folder';
+  }
+
+  @override
+  String get ignorePattern => 'Pattern';
+
+  @override
+  String get ignorePlace => 'Add to';
+
+  @override
+  String get ignorePlaceProject => '.gitignore in the project';
+
+  @override
+  String ignorePlaceFolder(String folder) {
+    return '.gitignore in $folder';
+  }
+
+  @override
+  String ignorePlaceExclude(String path) {
+    return '$path (not committed)';
+  }
+
+  @override
+  String ignorePlaceGlobal(String path) {
+    return 'Global ignore file ($path)';
+  }
+
+  @override
+  String get ignoreNoteProject => 'Committed with the project.';
+
+  @override
+  String get ignoreNoteExclude => 'Holds in this repository only.';
+
+  @override
+  String get ignoreNoteGlobal => 'Holds in all repositories on this Mac.';
+
+  @override
+  String get ignoreRule => 'Rule';
+
+  @override
+  String get ignoreStop => 'Stop tracking';
+
+  @override
+  String ignoreStopFile(String path) {
+    return 'Stop tracking $path';
+  }
+
+  @override
+  String ignoreStopAll(String group) {
+    return 'Stop tracking all: $group';
+  }
+
+  @override
+  String get ignoreNew => 'New in @';
+
+  @override
+  String get ignoreCommitted => 'Committed';
+
+  @override
+  String ignoreCount(int count, int total) {
+    return '$count of $total';
+  }
+
+  @override
+  String get ignoreKept => 'jj keeps tracking the files without a check, despite the rule.';
+
+  @override
+  String get ignoreNoMatch => 'No file in @ matches. The rule holds for new files.';
+
+  @override
+  String ignoreWarnOne(String path) {
+    return '$path is already committed. @ will record it as deleted, so others lose it when they pull. Your copy stays, until you move to an older change and back.';
+  }
+
+  @override
+  String ignoreWarnMany(int count) {
+    return '$count files are already committed. @ will record them as deleted, so others lose them when they pull. Your copy stays, until you move to an older change and back.';
+  }
+
+  @override
+  String get ignoreConfirm => 'Ignore';
+
+  @override
+  String get ignoreConfirmStop => 'Ignore and stop tracking';
 
   @override
   String get toastPushBusy => 'another fetch or push is running';

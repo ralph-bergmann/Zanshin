@@ -15,6 +15,7 @@ import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/graph/ignore_host.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/stale_notice.dart';
 import 'package:zanshin/src/features/home/project_graph_host.dart';
@@ -95,6 +96,10 @@ void main() {
     // Story 10.44: the popover's Delete goes to the project's delete flow, whose sheet sits above the graph.
     expect(find.ancestor(of: graphView, matching: find.byType(RefDeleteHost)), findsOneWidget);
     final ProjectScope scope = lastSlots!.scope!;
+    final IgnoreHost ignoreHost = tester.widget<IgnoreHost>(
+      find.ancestor(of: graphView, matching: find.byType(IgnoreHost)),
+    );
+    expect(ignoreHost.flow, same(scope.ignore), reason: "the file menu's Ignore… opens its dialog there");
     expect(view.search, same(scope.search), reason: "a failing search's card leads to it");
     expect(view.deleteBookmark, isNotNull);
     view.deleteBookmark!('feat', <Bookmark>[
@@ -403,6 +408,10 @@ void main() {
     expect(one.refDelete.push, isNotNull);
     expect(one.refDelete.toasts, same(toasts));
     expect(other.refDelete, isNot(same(one.refDelete)));
+    // The file menu's "Ignore…": without `ignore` the row is gone, without the toasts a failed read says nothing.
+    expect(one.inspector.ignore, isNotNull);
+    expect(one.ignore.graph, isOneModel);
+    expect(one.ignore.toasts, same(toasts));
     expect(one.binding.model, isOneModel);
     expect(one.binding.sync, same(one.sync));
     expect(one.inspector.settings, isAppSettings);

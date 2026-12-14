@@ -209,7 +209,10 @@ enum RequestKind {
   TagDelete(76),
   TagTrack(77),
   TagUntrack(78),
-  TagUnsigned(79);
+  TagUnsigned(79),
+  IgnoreOptions(80),
+  IgnoreMatches(81),
+  Ignore(82);
 
   final int value;
   const RequestKind(this.value);
@@ -376,6 +379,12 @@ enum RequestKind {
         return RequestKind.TagUntrack;
       case 79:
         return RequestKind.TagUnsigned;
+      case 80:
+        return RequestKind.IgnoreOptions;
+      case 81:
+        return RequestKind.IgnoreMatches;
+      case 82:
+        return RequestKind.Ignore;
       default:
         throw StateError('Invalid value $value for bit flag enum');
     }
@@ -384,7 +393,7 @@ enum RequestKind {
   static RequestKind? _createOrNull(int? value) => value == null ? null : RequestKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 79;
+  static const int maxValue = 82;
   static const fb.Reader<RequestKind> reader = _RequestKindReader();
 }
 
@@ -946,6 +955,49 @@ class _BookmarkSortKeyReader extends fb.Reader<BookmarkSortKey> {
   @override
   BookmarkSortKey read(fb.BufferContext bc, int offset) =>
       BookmarkSortKey.fromValue(const fb.Uint8Reader().read(bc, offset));
+}
+
+///  Where an ignore rule goes: the `.gitignore` of the project, the one of the folder that holds
+///  the path, the Git directory's `info/exclude`, or the global excludes file.
+enum IgnorePlace {
+  Project(0),
+  Folder(1),
+  InfoExclude(2),
+  Global(3);
+
+  final int value;
+  const IgnorePlace(this.value);
+
+  factory IgnorePlace.fromValue(int value) {
+    switch (value) {
+      case 0:
+        return IgnorePlace.Project;
+      case 1:
+        return IgnorePlace.Folder;
+      case 2:
+        return IgnorePlace.InfoExclude;
+      case 3:
+        return IgnorePlace.Global;
+      default:
+        throw StateError('Invalid value $value for bit flag enum');
+    }
+  }
+
+  static IgnorePlace? _createOrNull(int? value) => value == null ? null : IgnorePlace.fromValue(value);
+
+  static const int minValue = 0;
+  static const int maxValue = 3;
+  static const fb.Reader<IgnorePlace> reader = _IgnorePlaceReader();
+}
+
+class _IgnorePlaceReader extends fb.Reader<IgnorePlace> {
+  const _IgnorePlaceReader();
+
+  @override
+  int get size => 1;
+
+  @override
+  IgnorePlace read(fb.BufferContext bc, int offset) => IgnorePlace.fromValue(const fb.Uint8Reader().read(bc, offset));
 }
 
 ///  The CLI's `--user` / `--repo` / `--workspace`. `Unspecified = 0` is the absent-field default
@@ -2131,6 +2183,52 @@ class _UntrackedReasonTypeIdReader extends fb.Reader<UntrackedReasonTypeId> {
       UntrackedReasonTypeId.fromValue(const fb.Uint8Reader().read(bc, offset));
 }
 
+///  What an ignore rule names: this file, its name everywhere, its extension everywhere, its
+///  extension in this folder, or the folder.
+enum IgnoreChoice {
+  File(0),
+  Name(1),
+  Extension(2),
+  ExtensionHere(3),
+  Folder(4);
+
+  final int value;
+  const IgnoreChoice(this.value);
+
+  factory IgnoreChoice.fromValue(int value) {
+    switch (value) {
+      case 0:
+        return IgnoreChoice.File;
+      case 1:
+        return IgnoreChoice.Name;
+      case 2:
+        return IgnoreChoice.Extension;
+      case 3:
+        return IgnoreChoice.ExtensionHere;
+      case 4:
+        return IgnoreChoice.Folder;
+      default:
+        throw StateError('Invalid value $value for bit flag enum');
+    }
+  }
+
+  static IgnoreChoice? _createOrNull(int? value) => value == null ? null : IgnoreChoice.fromValue(value);
+
+  static const int minValue = 0;
+  static const int maxValue = 4;
+  static const fb.Reader<IgnoreChoice> reader = _IgnoreChoiceReader();
+}
+
+class _IgnoreChoiceReader extends fb.Reader<IgnoreChoice> {
+  const _IgnoreChoiceReader();
+
+  @override
+  int get size => 1;
+
+  @override
+  IgnoreChoice read(fb.BufferContext bc, int offset) => IgnoreChoice.fromValue(const fb.Uint8Reader().read(bc, offset));
+}
+
 ///  Which arm of the stale-working-copy recovery ran (Story 9.23). Member order IS the wire
 ///  value — APPEND only.
 enum StaleRecoveryOutcome {
@@ -2418,7 +2516,9 @@ enum PayloadTypeId {
   Diff(62),
   DiffLines(63),
   Tags(64),
-  UnsignedCommits(65);
+  UnsignedCommits(65),
+  IgnoreOptions(66),
+  IgnoreMatches(67);
 
   final int value;
   const PayloadTypeId(this.value);
@@ -2557,6 +2657,10 @@ enum PayloadTypeId {
         return PayloadTypeId.Tags;
       case 65:
         return PayloadTypeId.UnsignedCommits;
+      case 66:
+        return PayloadTypeId.IgnoreOptions;
+      case 67:
+        return PayloadTypeId.IgnoreMatches;
       default:
         throw StateError('Invalid value $value for bit flag enum');
     }
@@ -2565,7 +2669,7 @@ enum PayloadTypeId {
   static PayloadTypeId? _createOrNull(int? value) => value == null ? null : PayloadTypeId.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 65;
+  static const int maxValue = 67;
   static const fb.Reader<PayloadTypeId> reader = _PayloadTypeIdReader();
 }
 
@@ -10204,6 +10308,322 @@ class FileUntrackRequestObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.startTable(2);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, pathsOffset);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  Arguments of `zanshin_ignore_options`. `path` is repo-relative; `folder` true says it is a
+///  folder. An EMPTY or ABSENT `path` is refused with `jj.invalid_input`.
+class IgnoreOptionsRequest {
+  IgnoreOptionsRequest._(this._bc, this._bcOffset);
+  factory IgnoreOptionsRequest(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<IgnoreOptionsRequest> reader = _IgnoreOptionsRequestReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  RequestKind get kind => RequestKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 4, 0));
+  String? get path => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 6);
+  bool get folder => const fb.BoolReader().vTableGet(_bc, _bcOffset, 8, false);
+
+  @override
+  String toString() {
+    return 'IgnoreOptionsRequest{kind: ${kind}, path: ${path}, folder: ${folder}}';
+  }
+}
+
+class _IgnoreOptionsRequestReader extends fb.TableReader<IgnoreOptionsRequest> {
+  const _IgnoreOptionsRequestReader();
+
+  @override
+  IgnoreOptionsRequest createObject(fb.BufferContext bc, int offset) => IgnoreOptionsRequest._(bc, offset);
+}
+
+class IgnoreOptionsRequestBuilder {
+  IgnoreOptionsRequestBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(3);
+  }
+
+  int addKind(RequestKind? kind) {
+    fbBuilder.addUint8(0, kind?.value);
+    return fbBuilder.offset;
+  }
+
+  int addPathOffset(int? offset) {
+    fbBuilder.addOffset(1, offset);
+    return fbBuilder.offset;
+  }
+
+  int addFolder(bool? folder) {
+    fbBuilder.addBool(2, folder);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class IgnoreOptionsRequestObjectBuilder extends fb.ObjectBuilder {
+  final RequestKind? _kind;
+  final String? _path;
+  final bool? _folder;
+
+  IgnoreOptionsRequestObjectBuilder({
+    RequestKind? kind,
+    String? path,
+    bool? folder,
+  }) : _kind = kind,
+       _path = path,
+       _folder = folder;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? pathOffset = _path == null ? null : fbBuilder.writeString(_path!);
+    fbBuilder.startTable(3);
+    fbBuilder.addUint8(0, _kind?.value);
+    fbBuilder.addOffset(1, pathOffset);
+    fbBuilder.addBool(2, _folder);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  Arguments of `zanshin_ignore_matches`. `path` as in IgnoreOptionsRequest; it decides which
+///  folder `Folder` means. `rule` is one line of an ignore file, read exactly as given; a blank or
+///  ABSENT one is refused with `jj.invalid_input`.
+class IgnoreMatchesRequest {
+  IgnoreMatchesRequest._(this._bc, this._bcOffset);
+  factory IgnoreMatchesRequest(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<IgnoreMatchesRequest> reader = _IgnoreMatchesRequestReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  RequestKind get kind => RequestKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 4, 0));
+  String? get path => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 6);
+  IgnorePlace get place => IgnorePlace.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 8, 0));
+  String? get rule => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 10);
+
+  @override
+  String toString() {
+    return 'IgnoreMatchesRequest{kind: ${kind}, path: ${path}, place: ${place}, rule: ${rule}}';
+  }
+}
+
+class _IgnoreMatchesRequestReader extends fb.TableReader<IgnoreMatchesRequest> {
+  const _IgnoreMatchesRequestReader();
+
+  @override
+  IgnoreMatchesRequest createObject(fb.BufferContext bc, int offset) => IgnoreMatchesRequest._(bc, offset);
+}
+
+class IgnoreMatchesRequestBuilder {
+  IgnoreMatchesRequestBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(4);
+  }
+
+  int addKind(RequestKind? kind) {
+    fbBuilder.addUint8(0, kind?.value);
+    return fbBuilder.offset;
+  }
+
+  int addPathOffset(int? offset) {
+    fbBuilder.addOffset(1, offset);
+    return fbBuilder.offset;
+  }
+
+  int addPlace(IgnorePlace? place) {
+    fbBuilder.addUint8(2, place?.value);
+    return fbBuilder.offset;
+  }
+
+  int addRuleOffset(int? offset) {
+    fbBuilder.addOffset(3, offset);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class IgnoreMatchesRequestObjectBuilder extends fb.ObjectBuilder {
+  final RequestKind? _kind;
+  final String? _path;
+  final IgnorePlace? _place;
+  final String? _rule;
+
+  IgnoreMatchesRequestObjectBuilder({
+    RequestKind? kind,
+    String? path,
+    IgnorePlace? place,
+    String? rule,
+  }) : _kind = kind,
+       _path = path,
+       _place = place,
+       _rule = rule;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? pathOffset = _path == null ? null : fbBuilder.writeString(_path!);
+    final int? ruleOffset = _rule == null ? null : fbBuilder.writeString(_rule!);
+    fbBuilder.startTable(4);
+    fbBuilder.addUint8(0, _kind?.value);
+    fbBuilder.addOffset(1, pathOffset);
+    fbBuilder.addUint8(2, _place?.value);
+    fbBuilder.addOffset(3, ruleOffset);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  Arguments of `zanshin_ignore`. `path`, `place` and `rule` as in IgnoreMatchesRequest. `untrack`
+///  are the paths to stop tracking, as `paths` in FileUntrackRequest; EMPTY or ABSENT only writes
+///  the rule.
+class IgnoreRequest {
+  IgnoreRequest._(this._bc, this._bcOffset);
+  factory IgnoreRequest(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<IgnoreRequest> reader = _IgnoreRequestReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  RequestKind get kind => RequestKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 4, 0));
+  String? get path => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 6);
+  IgnorePlace get place => IgnorePlace.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 8, 0));
+  String? get rule => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 10);
+  List<String>? get untrack => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 12);
+
+  @override
+  String toString() {
+    return 'IgnoreRequest{kind: ${kind}, path: ${path}, place: ${place}, rule: ${rule}, untrack: ${untrack}}';
+  }
+}
+
+class _IgnoreRequestReader extends fb.TableReader<IgnoreRequest> {
+  const _IgnoreRequestReader();
+
+  @override
+  IgnoreRequest createObject(fb.BufferContext bc, int offset) => IgnoreRequest._(bc, offset);
+}
+
+class IgnoreRequestBuilder {
+  IgnoreRequestBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(5);
+  }
+
+  int addKind(RequestKind? kind) {
+    fbBuilder.addUint8(0, kind?.value);
+    return fbBuilder.offset;
+  }
+
+  int addPathOffset(int? offset) {
+    fbBuilder.addOffset(1, offset);
+    return fbBuilder.offset;
+  }
+
+  int addPlace(IgnorePlace? place) {
+    fbBuilder.addUint8(2, place?.value);
+    return fbBuilder.offset;
+  }
+
+  int addRuleOffset(int? offset) {
+    fbBuilder.addOffset(3, offset);
+    return fbBuilder.offset;
+  }
+
+  int addUntrackOffset(int? offset) {
+    fbBuilder.addOffset(4, offset);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class IgnoreRequestObjectBuilder extends fb.ObjectBuilder {
+  final RequestKind? _kind;
+  final String? _path;
+  final IgnorePlace? _place;
+  final String? _rule;
+  final List<String>? _untrack;
+
+  IgnoreRequestObjectBuilder({
+    RequestKind? kind,
+    String? path,
+    IgnorePlace? place,
+    String? rule,
+    List<String>? untrack,
+  }) : _kind = kind,
+       _path = path,
+       _place = place,
+       _rule = rule,
+       _untrack = untrack;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? pathOffset = _path == null ? null : fbBuilder.writeString(_path!);
+    final int? ruleOffset = _rule == null ? null : fbBuilder.writeString(_rule!);
+    final int? untrackOffset = _untrack == null
+        ? null
+        : fbBuilder.writeList(_untrack!.map(fbBuilder.writeString).toList());
+    fbBuilder.startTable(5);
+    fbBuilder.addUint8(0, _kind?.value);
+    fbBuilder.addOffset(1, pathOffset);
+    fbBuilder.addUint8(2, _place?.value);
+    fbBuilder.addOffset(3, ruleOffset);
+    fbBuilder.addOffset(4, untrackOffset);
     return fbBuilder.endTable();
   }
 
@@ -23356,6 +23776,429 @@ class UntrackResultObjectBuilder extends fb.ObjectBuilder {
   }
 }
 
+///  One ignore file a rule can go to. `path` is for display: relative to the project, or with `~`
+///  for the home folder, or absolute. The file need not exist.
+class IgnoreTarget {
+  IgnoreTarget._(this._bc, this._bcOffset);
+  factory IgnoreTarget(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<IgnoreTarget> reader = _IgnoreTargetReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  IgnorePlace get place => IgnorePlace.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 4, 0));
+  String? get path => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 6);
+
+  @override
+  String toString() {
+    return 'IgnoreTarget{place: ${place}, path: ${path}}';
+  }
+}
+
+class _IgnoreTargetReader extends fb.TableReader<IgnoreTarget> {
+  const _IgnoreTargetReader();
+
+  @override
+  IgnoreTarget createObject(fb.BufferContext bc, int offset) => IgnoreTarget._(bc, offset);
+}
+
+class IgnoreTargetBuilder {
+  IgnoreTargetBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(2);
+  }
+
+  int addPlace(IgnorePlace? place) {
+    fbBuilder.addUint8(0, place?.value);
+    return fbBuilder.offset;
+  }
+
+  int addPathOffset(int? offset) {
+    fbBuilder.addOffset(1, offset);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class IgnoreTargetObjectBuilder extends fb.ObjectBuilder {
+  final IgnorePlace? _place;
+  final String? _path;
+
+  IgnoreTargetObjectBuilder({
+    IgnorePlace? place,
+    String? path,
+  }) : _place = place,
+       _path = path;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? pathOffset = _path == null ? null : fbBuilder.writeString(_path!);
+    fbBuilder.startTable(2);
+    fbBuilder.addUint8(0, _place?.value);
+    fbBuilder.addOffset(1, pathOffset);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  The rule of one choice in the ignore file of one place.
+class IgnoreRule {
+  IgnoreRule._(this._bc, this._bcOffset);
+  factory IgnoreRule(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<IgnoreRule> reader = _IgnoreRuleReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  IgnoreChoice get choice => IgnoreChoice.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 4, 0));
+  IgnorePlace get place => IgnorePlace.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 6, 0));
+  String? get rule => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 8);
+
+  @override
+  String toString() {
+    return 'IgnoreRule{choice: ${choice}, place: ${place}, rule: ${rule}}';
+  }
+}
+
+class _IgnoreRuleReader extends fb.TableReader<IgnoreRule> {
+  const _IgnoreRuleReader();
+
+  @override
+  IgnoreRule createObject(fb.BufferContext bc, int offset) => IgnoreRule._(bc, offset);
+}
+
+class IgnoreRuleBuilder {
+  IgnoreRuleBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(3);
+  }
+
+  int addChoice(IgnoreChoice? choice) {
+    fbBuilder.addUint8(0, choice?.value);
+    return fbBuilder.offset;
+  }
+
+  int addPlace(IgnorePlace? place) {
+    fbBuilder.addUint8(1, place?.value);
+    return fbBuilder.offset;
+  }
+
+  int addRuleOffset(int? offset) {
+    fbBuilder.addOffset(2, offset);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class IgnoreRuleObjectBuilder extends fb.ObjectBuilder {
+  final IgnoreChoice? _choice;
+  final IgnorePlace? _place;
+  final String? _rule;
+
+  IgnoreRuleObjectBuilder({
+    IgnoreChoice? choice,
+    IgnorePlace? place,
+    String? rule,
+  }) : _choice = choice,
+       _place = place,
+       _rule = rule;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? ruleOffset = _rule == null ? null : fbBuilder.writeString(_rule!);
+    fbBuilder.startTable(3);
+    fbBuilder.addUint8(0, _choice?.value);
+    fbBuilder.addUint8(1, _place?.value);
+    fbBuilder.addOffset(2, ruleOffset);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  The ways to ignore one path, returned by `zanshin_ignore_options`. `targets` are the places the
+///  project has; `rules` holds one entry for each choice that fits a place, so a missing pair means
+///  that the choice cannot be written there.
+class IgnoreOptions {
+  IgnoreOptions._(this._bc, this._bcOffset);
+  factory IgnoreOptions(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<IgnoreOptions> reader = _IgnoreOptionsReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  List<IgnoreTarget>? get targets =>
+      const fb.ListReader<IgnoreTarget>(IgnoreTarget.reader).vTableGetNullable(_bc, _bcOffset, 4);
+  List<IgnoreRule>? get rules =>
+      const fb.ListReader<IgnoreRule>(IgnoreRule.reader).vTableGetNullable(_bc, _bcOffset, 6);
+
+  @override
+  String toString() {
+    return 'IgnoreOptions{targets: ${targets}, rules: ${rules}}';
+  }
+}
+
+class _IgnoreOptionsReader extends fb.TableReader<IgnoreOptions> {
+  const _IgnoreOptionsReader();
+
+  @override
+  IgnoreOptions createObject(fb.BufferContext bc, int offset) => IgnoreOptions._(bc, offset);
+}
+
+class IgnoreOptionsBuilder {
+  IgnoreOptionsBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(2);
+  }
+
+  int addTargetsOffset(int? offset) {
+    fbBuilder.addOffset(0, offset);
+    return fbBuilder.offset;
+  }
+
+  int addRulesOffset(int? offset) {
+    fbBuilder.addOffset(1, offset);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class IgnoreOptionsObjectBuilder extends fb.ObjectBuilder {
+  final List<IgnoreTargetObjectBuilder>? _targets;
+  final List<IgnoreRuleObjectBuilder>? _rules;
+
+  IgnoreOptionsObjectBuilder({
+    List<IgnoreTargetObjectBuilder>? targets,
+    List<IgnoreRuleObjectBuilder>? rules,
+  }) : _targets = targets,
+       _rules = rules;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? targetsOffset = _targets == null
+        ? null
+        : fbBuilder.writeList(_targets!.map((b) => b.getOrCreateOffset(fbBuilder)).toList());
+    final int? rulesOffset = _rules == null
+        ? null
+        : fbBuilder.writeList(_rules!.map((b) => b.getOrCreateOffset(fbBuilder)).toList());
+    fbBuilder.startTable(2);
+    fbBuilder.addOffset(0, targetsOffset);
+    fbBuilder.addOffset(1, rulesOffset);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  One tracked file an ignore rule matches. `committed` says that a parent of `@` has it.
+class IgnoreMatch {
+  IgnoreMatch._(this._bc, this._bcOffset);
+  factory IgnoreMatch(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<IgnoreMatch> reader = _IgnoreMatchReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  String? get path => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 4);
+  bool get committed => const fb.BoolReader().vTableGet(_bc, _bcOffset, 6, false);
+
+  @override
+  String toString() {
+    return 'IgnoreMatch{path: ${path}, committed: ${committed}}';
+  }
+}
+
+class _IgnoreMatchReader extends fb.TableReader<IgnoreMatch> {
+  const _IgnoreMatchReader();
+
+  @override
+  IgnoreMatch createObject(fb.BufferContext bc, int offset) => IgnoreMatch._(bc, offset);
+}
+
+class IgnoreMatchBuilder {
+  IgnoreMatchBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(2);
+  }
+
+  int addPathOffset(int? offset) {
+    fbBuilder.addOffset(0, offset);
+    return fbBuilder.offset;
+  }
+
+  int addCommitted(bool? committed) {
+    fbBuilder.addBool(1, committed);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class IgnoreMatchObjectBuilder extends fb.ObjectBuilder {
+  final String? _path;
+  final bool? _committed;
+
+  IgnoreMatchObjectBuilder({
+    String? path,
+    bool? committed,
+  }) : _path = path,
+       _committed = committed;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? pathOffset = _path == null ? null : fbBuilder.writeString(_path!);
+    fbBuilder.startTable(2);
+    fbBuilder.addOffset(0, pathOffset);
+    fbBuilder.addBool(1, _committed);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  The files of `@` an ignore rule matches, in tree order, returned by `zanshin_ignore_matches`.
+class IgnoreMatches {
+  IgnoreMatches._(this._bc, this._bcOffset);
+  factory IgnoreMatches(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<IgnoreMatches> reader = _IgnoreMatchesReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  List<IgnoreMatch>? get files =>
+      const fb.ListReader<IgnoreMatch>(IgnoreMatch.reader).vTableGetNullable(_bc, _bcOffset, 4);
+
+  @override
+  String toString() {
+    return 'IgnoreMatches{files: ${files}}';
+  }
+}
+
+class _IgnoreMatchesReader extends fb.TableReader<IgnoreMatches> {
+  const _IgnoreMatchesReader();
+
+  @override
+  IgnoreMatches createObject(fb.BufferContext bc, int offset) => IgnoreMatches._(bc, offset);
+}
+
+class IgnoreMatchesBuilder {
+  IgnoreMatchesBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(1);
+  }
+
+  int addFilesOffset(int? offset) {
+    fbBuilder.addOffset(0, offset);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class IgnoreMatchesObjectBuilder extends fb.ObjectBuilder {
+  final List<IgnoreMatchObjectBuilder>? _files;
+
+  IgnoreMatchesObjectBuilder({
+    List<IgnoreMatchObjectBuilder>? files,
+  }) : _files = files;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? filesOffset = _files == null
+        ? null
+        : fbBuilder.writeList(_files!.map((b) => b.getOrCreateOffset(fbBuilder)).toList());
+    fbBuilder.startTable(1);
+    fbBuilder.addOffset(0, filesOffset);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
 ///  What a working-copy checkout did to the files on disk (Story 9.23) — jj-lib's
 ///  `CheckoutStats`, the counts behind the CLI's "Added N files, modified N files, removed N
 ///  files". `skipped` is the data behind the call's `jj.checkout_files_skipped` warning.
@@ -27641,6 +28484,10 @@ class Envelope {
         return Tags.reader.vTableGetNullable(_bc, _bcOffset, 10);
       case 65:
         return UnsignedCommits.reader.vTableGetNullable(_bc, _bcOffset, 10);
+      case 66:
+        return IgnoreOptions.reader.vTableGetNullable(_bc, _bcOffset, 10);
+      case 67:
+        return IgnoreMatches.reader.vTableGetNullable(_bc, _bcOffset, 10);
       default:
         return null;
     }

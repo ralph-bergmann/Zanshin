@@ -480,6 +480,37 @@ final class GraphRestore extends GraphAction {
   Set<String> get pendingKeys => <String>{id};
 }
 
+/// Appends [rule] to the ignore file at [place], then `jj file untrack <untrack>`: one call, because a refused untrack
+/// takes the rule out again. An undo takes back only the untracking.
+final class GraphIgnore extends GraphAction {
+  /// Adds [rule] for [path] at [place] and stops tracking [untrack].
+  const GraphIgnore({required this.path, required this.place, required this.rule, this.untrack = const <String>[]});
+
+  /// The file or folder the rule was made for; its folder is where [IgnorePlace.folder] lies.
+  final String path;
+
+  /// The ignore file.
+  final IgnorePlace place;
+
+  /// The line.
+  final String rule;
+
+  /// The files jj stops tracking, each by its own path.
+  final List<String> untrack;
+
+  @override
+  String get command => untrack.isEmpty
+      // Writing the rule alone runs no verb: jj only records the changed ignore file.
+      ? _jj(<String>['util', 'snapshot']) // l10n-ignore: jj command
+      : _jj(<String>[
+          'file', 'untrack', // l10n-ignore: jj command
+          for (final path in untrack) 'root-file:${_filesetString(path)}', // l10n-ignore: jj command
+        ]);
+
+  @override
+  Set<String> get pendingKeys => const <String>{};
+}
+
 /// `jj bookmark create <names> [-r <revision>]` (`null` = @).
 final class GraphBookmarkCreate extends GraphAction {
   /// Creates [names] on [revision].
@@ -1044,16 +1075,29 @@ class RepoGraphActions implements GraphActions {
             insertBefore: before,
             tree: await _tree(handle, id, hunks, SelectTreeVerb.split),
           );
-    final MutationResult m = split.mutation;
-    return MutationResult(
-      newOpId: m.newOpId,
-      committed: m.committed,
-      newChangeIds: m.newChangeIds,
-      abandonedChangeIds: m.abandonedChangeIds,
-      workingCopyChangeId: m.workingCopyChangeId,
-      finish: m.finish,
-      warnings: split.warnings,
+    return _withWarnings(split.mutation, split.warnings);
+  }
+
+  /// [m], the result nested in a call's, with the call's [warnings].
+  static MutationResult _withWarnings(MutationResult m, List<ZanshinWarning> warnings) => MutationResult(
+    newOpId: m.newOpId,
+    committed: m.committed,
+    newChangeIds: m.newChangeIds,
+    abandonedChangeIds: m.abandonedChangeIds,
+    workingCopyChangeId: m.workingCopyChangeId,
+    finish: m.finish,
+    warnings: warnings,
+  );
+
+  /// The rule, then `jj file untrack`, in one call.
+  static Future<MutationResult> _ignore(RepoHandle handle, GraphIgnore action) async {
+    final UntrackResult result = await handle.ignore(
+      action.path,
+      action.place,
+      action.rule,
+      untrack: action.untrack,
     );
+    return _withWarnings(result.mutation, result.warnings);
   }
 
   /// `jj squash`: with [GraphSquash.hunks] the one source's selected tree, then the squash's tree arm.
@@ -1125,6 +1169,7 @@ class RepoGraphActions implements GraphActions {
       GraphRevert(:final String id) => _revertBeforeAt(handle, id),
       GraphSquash() => _squash(handle, action),
       GraphCommit() || GraphSplit() || GraphRestore() => _runTreeVerb(handle, action),
+      GraphIgnore() => _ignore(handle, action),
       GraphBookmarkCreate() ||
       GraphBookmarkDelete() ||
       GraphBookmarkMove() ||

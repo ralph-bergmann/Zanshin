@@ -291,32 +291,47 @@ fn excludes_file_path(workspace: &Workspace, config: &gix::config::File) -> Opti
 /// - [`MutateError::Backend`] — the git repository could not be re-opened, or an existing
 ///   ignore file could not be read.
 pub(crate) fn base_ignores(workspace: &Workspace) -> Result<Arc<GitIgnoreFile>, MutateError> {
-    let mut git_ignores = GitIgnoreFile::empty();
-    if let Ok(git_backend) = git::get_git_backend(workspace.repo_loader().store()) {
-        let git_repo = gix::open_opts(
-            git_backend.git_repo_path(),
-            gix::open::Options::default().open_path_as_is(true).strict_config(true),
-        )
-        .map_err(|e| MutateError::Backend(flatten_chain(&e)))?;
-        if let Some(excludes_file) = excludes_file_path(workspace, &git_repo.config_snapshot()) {
-            git_ignores = git_ignores
-                .chain_with_file(RepoPath::root(), excludes_file)
-                .map_err(be)?;
-        }
-        git_ignores = git_ignores
-            .chain_with_file(
-                RepoPath::root(),
-                git_backend.git_repo_path().join("info").join("exclude"),
-            )
-            .map_err(be)?;
-    } else if let Ok(git_config) = gix::config::File::from_globals() {
-        if let Some(excludes_file) = excludes_file_path(workspace, &git_config) {
-            git_ignores = git_ignores
-                .chain_with_file(RepoPath::root(), excludes_file)
-                .map_err(be)?;
-        }
-    }
-    Ok(git_ignores)
+    let files = base_ignore_files(workspace)?;
+    [files.global, files.info_exclude]
+        .into_iter()
+        .flatten()
+        .try_fold(GitIgnoreFile::empty(), |ignores, file| {
+            ignores.chain_with_file(RepoPath::root(), file).map_err(be)
+        })
+}
+
+/// The ignore files jj reads besides the working copy's own `.gitignore`s, whether they exist or
+/// not. What [`base_ignores`] reads and what [`crate::ignore`] offers are the same paths.
+pub(crate) struct BaseIgnoreFiles {
+    /// [`excludes_file_path`]; `None` when no path is configured or derivable.
+    pub(crate) global: Option<PathBuf>,
+    /// `<git dir>/info/exclude`; `None` without a Git backend.
+    pub(crate) info_exclude: Option<PathBuf>,
+}
+
+/// Finds the [`BaseIgnoreFiles`] of `workspace` — see [`base_ignores`] for where they come from.
+///
+/// # Errors
+///
+/// - [`MutateError::Backend`] — the git repository could not be re-opened.
+pub(crate) fn base_ignore_files(workspace: &Workspace) -> Result<BaseIgnoreFiles, MutateError> {
+    let Ok(git_backend) = git::get_git_backend(workspace.repo_loader().store()) else {
+        return Ok(BaseIgnoreFiles {
+            global: gix::config::File::from_globals()
+                .ok()
+                .and_then(|git_config| excludes_file_path(workspace, &git_config)),
+            info_exclude: None,
+        });
+    };
+    let git_repo = gix::open_opts(
+        git_backend.git_repo_path(),
+        gix::open::Options::default().open_path_as_is(true).strict_config(true),
+    )
+    .map_err(|e| MutateError::Backend(flatten_chain(&e)))?;
+    Ok(BaseIgnoreFiles {
+        global: excludes_file_path(workspace, &git_repo.config_snapshot()),
+        info_exclude: Some(git_backend.git_repo_path().join("info").join("exclude")),
+    })
 }
 
 /// Builds the options a snapshot runs with — the port of
@@ -387,7 +402,11 @@ pub(crate) fn is_colocated_git_workspace(workspace: &Workspace) -> Result<bool, 
 ///
 /// Glob metacharacters (`*`, `?`, `[`) are taken LITERALLY, as part of the path: the CLI's
 /// bare-glob form is fileset DSL, which ADR-0003 replaces rather than ports.
-fn parse_paths(workspace: &Workspace, paths: &[String], verb: &str) -> Result<Vec<RepoPathBuf>, MutateError> {
+pub(crate) fn parse_paths(
+    workspace: &Workspace,
+    paths: &[String],
+    verb: &str,
+) -> Result<Vec<RepoPathBuf>, MutateError> {
     check_paths_given(verb, paths)?;
     let root = workspace.workspace_root();
     paths

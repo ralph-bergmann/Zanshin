@@ -2163,6 +2163,105 @@ ZanshinBuf *zanshin_graph_topology(uint64_t handle,
                                    uintptr_t len);
 
 /**
+ * Return the ways to ignore one path of the repo referenced by `handle`: the ignore files a rule
+ * can go to, and the rule of every choice that fits each of them.
+ *
+ * The arguments cross as an `IgnoreOptionsRequest` `FlatBuffers` request buffer. The read takes no
+ * snapshot and writes nothing; its envelope carries no `precondition`. Returns a `FlatBuffers`
+ * `Envelope` carrying an `IgnoreOptions` payload on success.
+ *
+ * # Errors
+ * - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
+ * - `ffi.null_pointer` — `data` is a null pointer.
+ * - `ffi.invalid_argument` — `data` does not verify as an `IgnoreOptionsRequest` buffer, or its
+ *   `kind` is not `IgnoreOptions`, i.e. the buffer was built for a different wrapper.
+ * - `jj.invalid_input` — `path` is empty or absent, names the workspace root or escapes the
+ *   workspace.
+ * - `jj.jj_lib_error` — the git repository could not be opened; detail in `context`.
+ *
+ * # Safety
+ * Same handle contract as `zanshin_file_track`.
+ * `data` must be null or point to `len` bytes of a caller-owned buffer built and owned/freed by
+ * Dart (`fbs.IgnoreOptionsRequestObjectBuilder(...).toBytes()`); Rust only borrows it for the
+ * duration of the call.
+ * The returned token must be freed exactly once via `zanshin_buffer_free_token`.
+ */
+ZanshinBuf *zanshin_ignore_options(uint64_t handle, const uint8_t *data, uintptr_t len);
+
+/**
+ * Return the files tracked in `@` that one ignore rule alone matches, in the repo referenced by
+ * `handle`, when the rule stands in the ignore file of `place`.
+ *
+ * The arguments cross as an `IgnoreMatchesRequest` `FlatBuffers` request buffer. jj's own ignore
+ * reader decides. Unchanged files are among the matches; `committed` says that a parent of `@`
+ * has the file. The read takes no snapshot and writes nothing; its envelope carries no
+ * `precondition`. Returns a `FlatBuffers` `Envelope` carrying an `IgnoreMatches` payload on
+ * success.
+ *
+ * # Errors
+ * - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
+ * - `ffi.null_pointer` — `data` is a null pointer.
+ * - `ffi.invalid_argument` — `data` does not verify as an `IgnoreMatchesRequest` buffer, its
+ *   `place` is unknown, or its `kind` is not `IgnoreMatches`, i.e. the buffer was built for a
+ *   different wrapper.
+ * - `jj.invalid_input` — `path` as for `zanshin_ignore_options`, `rule` is blank or not one line,
+ *   or the project has no ignore file at `place`.
+ * - `jj.no_working_copy` — the workspace has no `@` in the head view; no `context`.
+ * - `jj.jj_lib_error` — the git repository, the head or a tree could not be read; detail in
+ *   `context`.
+ *
+ * # Safety
+ * Same handle contract as `zanshin_file_track`.
+ * `data` must be null or point to `len` bytes of a caller-owned buffer built and owned/freed by
+ * Dart (`fbs.IgnoreMatchesRequestObjectBuilder(...).toBytes()`); Rust only borrows it for the
+ * duration of the call.
+ * The returned token must be freed exactly once via `zanshin_buffer_free_token`.
+ */
+ZanshinBuf *zanshin_ignore_matches(uint64_t handle, const uint8_t *data, uintptr_t len);
+
+/**
+ * Add one rule to the ignore file of `place` and stop tracking the paths in `untrack`, in the repo
+ * referenced by `handle` — editing the file and `jj file untrack <paths>` in one call.
+ *
+ * The arguments cross as an `IgnoreRequest` `FlatBuffers` request buffer. The rule is written
+ * first, then the untrack runs as `zanshin_file_untrack` does; its pre-verb snapshot records a
+ * changed `.gitignore`, so undoing the untrack keeps the rule. A line the file already has is not
+ * written again. With an empty `untrack` the call only writes the rule and takes the pre-verb
+ * snapshot; `MutationResult.committed` is then false.
+ *
+ * On every error the ignore file is as it was before the call, and what the call created is gone.
+ * When another program changed the file in the meantime the rule stays, and the last entry of
+ * `hints` says so.
+ *
+ * Returns a `FlatBuffers` `Envelope` carrying an `UntrackResult` payload on success.
+ *
+ * # Errors
+ * - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
+ * - `ffi.null_pointer` — `data` is a null pointer.
+ * - `ffi.invalid_argument` — `data` does not verify as an `IgnoreRequest` buffer, its `place` is
+ *   unknown, or its `kind` is not `Ignore`, i.e. the buffer was built for a different wrapper.
+ * - `jj.invalid_input` — `path`, `rule` and `place` as for `zanshin_ignore_matches`, an entry of
+ *   `untrack` is the empty string or escapes the workspace, or the ignore file could not be read
+ *   or written (the file and the cause in `context`).
+ * - `jj.config_error` — as for `zanshin_file_untrack`.
+ * - `jj.no_working_copy` — the workspace has no `@` in the head view; no `context`.
+ * - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.
+ * - `jj.concurrent_working_copy` — as for `zanshin_file_untrack`; no `context`.
+ * - `jj.path_not_ignored` — the rule does not ignore every path in `untrack` (another rule takes
+ *   it back, or jj does not read the file because it is a link); every offending path in
+ *   `context`, joined by `\n`.
+ * - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
+ *
+ * # Safety
+ * Same handle contract as `zanshin_file_track`.
+ * `data` must be null or point to `len` bytes of a caller-owned buffer built and owned/freed by
+ * Dart (`fbs.IgnoreRequestObjectBuilder(...).toBytes()`); Rust only borrows it for the duration of
+ * the call.
+ * The returned token must be freed exactly once via `zanshin_buffer_free_token`.
+ */
+ZanshinBuf *zanshin_ignore(uint64_t handle, const uint8_t *data, uintptr_t len);
+
+/**
  * Read the effective `jj log` defaults of the repo identified by `handle`.
  *
  * Returns a `FlatBuffers` `Envelope` carrying a `LogDefaults` payload on success:

@@ -19,6 +19,7 @@ import '../graph/graph_search_store.dart';
 import '../graph/graph_source.dart';
 import '../graph/graph_toasts.dart';
 import '../graph/graph_view_model.dart';
+import '../graph/ignore_flow.dart';
 import '../graph/immutable_reasons.dart';
 import '../graph/inspector_viewed_store.dart';
 import '../graph/project_files.dart';
@@ -88,6 +89,7 @@ class ProjectScope {
     this.sync,
     this.leave,
     this.refDelete,
+    this.ignore,
     @bookmarkListModel this.bookmarks,
     @tagListModel this.tags,
     this.undoTimeline,
@@ -138,6 +140,9 @@ class ProjectScope {
 
   /// The delete flow of bookmarks and tags.
   final RefDeleteFlow refDelete;
+
+  /// The ignore flow of the inspector's file menu.
+  final IgnoreFlow ignore;
 
   /// The rail's bookmark list.
   final ListModel bookmarks;
@@ -193,6 +198,7 @@ class ProjectScope {
     bookmarks.dispose();
     tags.dispose();
     refDelete.dispose();
+    ignore.dispose();
     // It follows the sync's operations.
     _detachLeave();
     sync.dispose();
@@ -302,12 +308,14 @@ class ProjectModule {
     InspectorViewedStore viewed,
     ProjectsEnvironment environment,
     ProjectFiles files,
+    IgnoreFlow ignore,
   ) => InspectorViewModel(
     graph: model,
     details: RepoGraphDetails(repo, environment, root: files.root),
     viewed: viewed,
     settings: settings,
     files: files,
+    ignore: (path, {required folder}) => unawaited(ignore.open(path, folder: folder)),
   );
 
   /// Provides the question before the project is left while [inspector] keeps unsaved drafts.
@@ -391,6 +399,19 @@ class ProjectModule {
   @singleton
   RefDeleteFlow refDelete(GraphViewModel model, SyncModel sync, ShellToasts toasts) =>
       RefDeleteFlow(graph: model, push: sync.pushNow, toasts: toasts);
+
+  /// Provides the ignore flow: its reads go to the repository, the rule and the untracking through [model].
+  @provides
+  @singleton
+  IgnoreFlow ignoreFlow(GraphViewModel model, ProjectRepo repo, ShellToasts toasts) => IgnoreFlow(
+    graph: model,
+    // WHY: each read asks for the handle when it runs.
+    // ignore: extra_lints/prefer_moving_to_variable
+    options: (path, {required folder}) => repo.handle.ignoreOptions(path, folder: folder),
+    // ignore: extra_lints/prefer_moving_to_variable
+    matches: (path, place, rule) => repo.handle.ignoreMatches(path, place, rule),
+    toasts: toasts,
+  );
 
   /// Provides the rail's bookmark list, its picks going through [search].
   @provides

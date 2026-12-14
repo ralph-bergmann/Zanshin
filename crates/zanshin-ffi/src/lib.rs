@@ -53,6 +53,7 @@ pub mod file_ops;
 pub mod git;
 pub mod graph;
 pub mod handle;
+pub mod ignore;
 pub mod log_defaults;
 pub mod logging;
 pub mod metaedit_duplicate_fix;

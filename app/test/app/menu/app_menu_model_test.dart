@@ -678,6 +678,19 @@ void main() {
     expect(name(const GraphTagSet(<String>['v9'], revision: 'k')), 'Set Tag v9');
   });
 
+  test('Undo and Redo name the files an ignore stopped tracking, which is all they take back', () {
+    final model = GraphViewModel();
+    addTearDown(model.dispose);
+    final AppLocalizations s = platformStrings();
+    String name(List<String> untrack) => AppMenuModel.actionName(
+      s,
+      model,
+      GraphIgnore(path: 'a', place: IgnorePlace.project, rule: 'a', untrack: untrack),
+    );
+    expect(name(const <String>['a']), 'Stop Tracking 1 File');
+    expect(name(const <String>['a', 'b']), 'Stop Tracking 2 Files');
+  });
+
   test('Undo and Redo name the bookmark create, delete, move and rename verbs', () {
     final model = GraphViewModel();
     addTearDown(model.dispose);

@@ -56,6 +56,7 @@ mod file_ffi;
 mod file_ops_ffi;
 mod git_ffi;
 mod graph_ffi;
+mod ignore_ffi;
 mod log_defaults_ffi;
 mod metaedit_duplicate_fix_ffi;
 mod movement_ffi;

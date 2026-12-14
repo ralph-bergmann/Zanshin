@@ -899,7 +899,7 @@ void main() {
     expect(stacked, 0, reason: 'one window has nothing to order');
   });
 
-  testWidgets('a confirmation window: content-sized at most 420 wide, alert chrome, modal level, over its owner', (
+  testWidgets('a confirmation window: content-sized at most 480 wide, alert chrome, modal level, over its owner', (
     tester,
   ) async {
     final (_, AppWindows windows, FakeWindowFactory factory, _) = newWindows();
@@ -918,7 +918,7 @@ void main() {
     expect(request.over, same(windows.controllerOf(mainWindowKey)));
     expect(
       (confirmWindowSpec.keepsAppAlive, confirmWindowSpec.resizable, request.size, request.constraints),
-      (false, false, null, const BoxConstraints(maxWidth: 420, maxHeight: 740)),
+      (false, false, null, const BoxConstraints(maxWidth: 480, maxHeight: 740)),
     );
     final NativeWindowPlan plan = planNativeWindow(request);
     expect(plan.runnerArguments(window: 5, over: 1), <String, Object>{

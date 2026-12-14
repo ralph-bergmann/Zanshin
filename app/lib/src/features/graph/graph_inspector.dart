@@ -112,6 +112,9 @@ class GraphInspector extends StatefulWidget {
 /// remote in sync, and only the bookmark list has the counts.
 typedef InspectorBookmarkState = Widget Function(String name);
 
+/// Starts ignoring `path` of `@`, a [folder] or a file.
+typedef InspectorIgnore = void Function(String path, {required bool folder});
+
 /// The describe form's two fields.
 typedef InspectorDraft = ({String summary, String details});
 
@@ -265,6 +268,7 @@ class InspectorViewModel extends ChangeNotifier {
     required InspectorViewedStore viewed,
     required this.settings,
     this.files,
+    this.ignore,
   }) : _viewedStore = viewed,
        _viewed = viewed.load(),
        _layout = settings.value.general.diffLayout,
@@ -402,6 +406,9 @@ class InspectorViewModel extends ChangeNotifier {
   /// The repository's files on disk (Story 10.39): copy, Open in Editor, Reveal in Finder; null without a workspace
   /// root (the catalogue's stand-ins), which drops the menus and the copyable diff path.
   final ProjectFiles? files;
+
+  /// Opens the ignore dialog for a path of `@`, a folder or a file; null drops the menu's row.
+  final InspectorIgnore? ignore;
 
   final InspectorViewedStore _viewedStore;
   final Set<String> _viewed;
@@ -3181,7 +3188,8 @@ class _PanelComposer extends StatelessWidget {
 /// the line, Copy path:line, Copy path. Without an editor the Open row reads "Choose editor…" and opens Settings ›
 /// General (disabled outside a window). A path not [onDisk] disables Open and Reveal with the reason. A [line] past the
 /// end of the file on disk (Story 10.40) opens the file at its start, a note under the Open row says so. Outside the
-/// [workingCopy] a file's and a line's menu end with the note that the file on disk is @'s.
+/// [workingCopy] a file's and a line's menu end with the note that the file on disk is @'s. With [onIgnore] a file's and
+/// a folder's menu end with "Ignore…".
 List<ZsMenuEntry> inspectorPathMenu(
   BuildContext context,
   ProjectFiles files, {
@@ -3190,6 +3198,7 @@ List<ZsMenuEntry> inspectorPathMenu(
   required bool workingCopy,
   bool folder = false,
   int? line,
+  VoidCallback? onIgnore,
 }) {
   final AppLocalizations strings = context.l10n;
   final String absolute = files.absolute(path);
@@ -3210,9 +3219,7 @@ List<ZsMenuEntry> inspectorPathMenu(
     identifier: identifier,
     onSelected: () => unawaited(files.copy(text, context)),
   );
-  final note = workingCopy
-      ? const <ZsMenuEntry>[]
-      : <ZsMenuEntry>[const ZsMenuSeparator(), ZsMenuNote(strings.filesOnDiskNote)];
+  final List<ZsMenuEntry> note = _onDiskNote(strings, workingCopy: workingCopy);
   if (line != null) {
     return <ZsMenuEntry>[
       open,
@@ -3229,9 +3236,23 @@ List<ZsMenuEntry> inspectorPathMenu(
     const ZsMenuSeparator(),
     copy(strings.filesCopyPath, absolute, 'files-copy-path', shortcut: '⌘C'), // l10n-ignore: a key
     copy(strings.filesCopyRelativePath, path, 'files-copy-relative'),
+    ..._ignoreEntries(strings, onIgnore),
     if (!folder) ...note,
   ];
 }
+
+/// The path menu's "Ignore…" after a separator; nothing without [onIgnore].
+List<ZsMenuEntry> _ignoreEntries(AppLocalizations strings, VoidCallback? onIgnore) => <ZsMenuEntry>[
+  if (onIgnore != null) ...<ZsMenuEntry>[
+    const ZsMenuSeparator(),
+    ZsMenuItem(label: strings.filesIgnore, identifier: 'files-ignore', onSelected: onIgnore),
+  ],
+];
+
+/// The path menu's last note, that the file on disk is @'s; nothing in the [workingCopy].
+List<ZsMenuEntry> _onDiskNote(AppLocalizations strings, {required bool workingCopy}) => <ZsMenuEntry>[
+  if (!workingCopy) ...<ZsMenuEntry>[const ZsMenuSeparator(), ZsMenuNote(strings.filesOnDiskNote)],
+];
 
 /// The path menu's Open row of [path] in [files]' editor and its note past the end of the file; "Choose editor…"
 /// without an editor.
@@ -6557,6 +6578,7 @@ class _ChangesList extends StatelessWidget {
     final int current = rows.isEmpty ? -1 : changes.currentOf(rows, model).clamp(0, rows.length - 1);
     final InspectorListRow? menuRow = changes.menuRow;
     final ProjectFiles? projectFiles = model.files;
+    final InspectorIgnore? ignore = model.ignore;
     final tree = model.fileList == DiffFileListSetting.tree;
     return Focus(
       focusNode: changes.focus,
@@ -6580,6 +6602,10 @@ class _ChangesList extends StatelessWidget {
                   onDisk: changes.menuOnDisk,
                   folder: menuRow is InspectorFolderListRow,
                   workingCopy: data.isWorkingCopy,
+                  // The ignore files on disk are @'s: for another change the row would promise what jj does not do.
+                  onIgnore: ignore == null || !data.isWorkingCopy
+                      ? null
+                      : () => ignore(menuRow.path, folder: menuRow is InspectorFolderListRow),
                 ),
           semanticLabel: menuRow?.path,
           identifier: 'inspector-files-menu',

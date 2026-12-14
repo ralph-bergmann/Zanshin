@@ -695,6 +695,14 @@ void main() {
       'No such path',
       reason: 'the composer that would show it is gone',
     );
+    expect(
+      await late(
+        (model) => model.run(const GraphIgnore(path: 'a', place: IgnorePlace.project, rule: 'a')),
+        refuse: const ZanshinFfiException('jj.io_error', 'Read-only file'),
+      ),
+      'Read-only file',
+      reason: 'the ignore dialog is gone too',
+    );
     expect(await late((model) => model.updateStale()), 'Updating the working copy failed — disk full');
     expect(
       await late((model) async {
@@ -943,6 +951,50 @@ void main() {
     expect(buttons(tester), <String>['Undo']);
     await run(tester, const GraphTagSet(<String>['v1'], revision: _b, allowMove: true));
     expect(text(tester), 'Set tag v1 on vruxwmqvz');
+  });
+
+  toastTest('an ignore names its rule and how many files it stopped tracking; its Undo says that the rule stays', (
+    tester,
+  ) async {
+    const ignore = GraphIgnore(
+      path: 'a.log',
+      place: IgnorePlace.global,
+      rule: '*.log',
+      untrack: <String>['a.log', 'b.log'],
+    );
+    await run(tester, ignore);
+    expect(text(tester), 'Ignored *.log · stopped tracking 2 files');
+    expect(leaves(tester).firstWhere((span) => span.text == '*.log').style?.fontFamily, ZsType.monoFamily);
+    expect(buttons(tester), <String>['Undo']);
+    await tester.tap(find.text('Undo'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(text(tester), 'Tracked again. The rule *.log stays.');
+
+    // A file that was gone from @: only jj's warning says which, so no number claims it.
+    actions.warnings = const <ZanshinWarning>[
+      ZanshinWarning(code: ZanshinWarningCode.pathsUnmatched, message: 'No matching entries for paths: b.log'),
+    ];
+    await run(tester, ignore);
+    expect(text(tester), 'Ignored *.log · No matching entries for paths: b.log');
+  });
+
+  toastTest('an ignore that only wrote its rule has no Undo and no "Nothing changed."', (tester) async {
+    actions.noOp = true;
+    await run(tester, const GraphIgnore(path: 'a.log', place: IgnorePlace.project, rule: '/a.log'));
+    expect(text(tester), 'Ignored /a.log');
+    expect(buttons(tester), isEmpty);
+  });
+
+  toastTest('a refused ignore is no toast: its dialog shows it', (tester) async {
+    actions.refuse = const ZanshinFfiException('jj.path_not_ignored', 'a');
+    await run(
+      tester,
+      const GraphIgnore(path: 'a', place: IgnorePlace.project, rule: 'a', untrack: <String>['a']),
+    );
+    expect(toasts.current, isNull);
+    expect(toasts.badge, 0);
   });
 
   toastTest('a revision that no longer resolves says so in the CLI’s words, not as a bare id', (tester) async {

@@ -1,7 +1,8 @@
 // Paste into the Browser pane's javascript_tool on the design-system-preview page (http://localhost:8767/).
-// Renders Menu, PushDialog, ChangeCard and the desktop UI kit from the files as they are on disk, the components from
-// _ds_bundle.js (so run bundle_check.js first), and checks what they show: change ids with their unique prefix and /n,
-// ChangeCard's spoken label, the kit's operations, and the rows of its drop menu and the way there.
+// Renders Menu, PushDialog, ChangeCard, a Select in a ConfirmDialog and the desktop UI kit from the files as they are on
+// disk, the components from _ds_bundle.js (so run bundle_check.js first), and checks what they show: change ids with their
+// unique prefix and /n, ChangeCard's spoken label, the Select's list, the kit's operations, and the rows of its drop menu
+// and the way there.
 // The checks take three to five minutes and go on in the page. A call returns within 40 s: with the report, or with the line
 // that says to run `await DS_RENDER()` for the rest. Pasting the script again while the checks run starts nothing.
 // The report: one FAIL line per failed check (an exception or a console.error in a checked page is one too), then
@@ -109,6 +110,16 @@ const components = async () => {
     says("the working copy", { ...base, workingCopy: true }, "Working copy, feat: swipe gestures, kxwsn");
     says("the working copy of a workspace without a name", { ...base, workingCopy: true, workspaces: ["docs"] }, "Working copy, working copy of docs, feat: swipe gestures, kxwsn");
     says("nothing to add", base, said);
+  });
+  // a dialog keeps its presses to itself: a list in it must hear them all the same
+  await step("Select in a dialog", async () => {
+    const press = async (el) => { for (const type of ["mousedown", "mouseup"]) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true })); await wait(250); };
+    let cancelled = 0;
+    draw(Z.ConfirmDialog, { title: "Ignore out.log", onCancel: () => cancelled++, children: h(Z.Select, { label: "Add to", value: "a", options: ["a", "b"] }) });
+    await press($(".zs-select"));
+    is("Select in a dialog: a press opens the list", $$(".zs-menu").length, 1);
+    await press($(".zs-alert-title"));
+    is("Select in a dialog: a press beside it closes only the list", [$$(".zs-menu").length, $$(".zs-alert").length, cancelled], [0, 1, 0]);
   });
 };
 

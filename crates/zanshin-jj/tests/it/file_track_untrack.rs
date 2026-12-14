@@ -46,7 +46,7 @@ fn pin_env() {
 /// [`pin_env`] plus a leaked `$HOME`, so the `core.excludesFile = "~/…"` expansion reads a
 /// tempdir; returns that `$HOME`. It changes the process environment, so only a test that runs in
 /// its own process (`test_helpers::own_process!`) calls it.
-fn pin_env_with_home() -> PathBuf {
+pub(crate) fn pin_env_with_home() -> PathBuf {
     pin_env();
     let home = TempDir::new().expect("home tempdir").keep();
     // SAFETY: the calling test is the only test of its child process, and sets `$HOME` before
@@ -58,12 +58,12 @@ fn pin_env_with_home() -> PathBuf {
 // ── Fixture plumbing ─────────────────────────────────────────────────────────────
 
 /// A fresh workspace in its own tempdir; `root` is the canonical workspace root.
-struct Fx {
+pub(crate) struct Fx {
     _tmp: TempDir,
-    root: PathBuf,
+    pub(crate) root: PathBuf,
 }
 
-fn init(backend: Option<Backend>, repo_config: &str) -> Fx {
+pub(crate) fn init(backend: Option<Backend>, repo_config: &str) -> Fx {
     pin_env();
     let tmp = TempDir::new().expect("tempdir");
     let root = Repo::init(&zanshin_jj::InitOptions {
@@ -85,12 +85,12 @@ fn init(backend: Option<Backend>, repo_config: &str) -> Fx {
 }
 
 /// An internal-git workspace with `repo_config` as its repo layer.
-fn git_fx(repo_config: &str) -> Fx {
+pub(crate) fn git_fx(repo_config: &str) -> Fx {
     init(Some(Backend::Git), repo_config)
 }
 
 /// Runs `git` in `dir`, panicking on failure; returns trimmed stdout.
-fn git(args: &[&str], dir: &Path) -> String {
+pub(crate) fn git(args: &[&str], dir: &Path) -> String {
     let out = std::process::Command::new("git")
         .args(args)
         .current_dir(dir)
@@ -105,7 +105,7 @@ fn git(args: &[&str], dir: &Path) -> String {
 }
 
 /// A COLOCATED workspace: `git init` + one commit, converted in place.
-fn colocated_fx() -> Fx {
+pub(crate) fn colocated_fx() -> Fx {
     pin_env();
     let tmp = TempDir::new().expect("tempdir");
     git(&["init", "--initial-branch=main"], tmp.path());
@@ -119,7 +119,7 @@ fn colocated_fx() -> Fx {
     Fx { _tmp: tmp, root }
 }
 
-fn write(root: &Path, rel: &str, content: &str) {
+pub(crate) fn write(root: &Path, rel: &str, content: &str) {
     let path = root.join(rel);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("parent dir");
@@ -182,8 +182,17 @@ fn paths_of(tree: &MergedTree) -> Vec<String> {
         .collect()
 }
 
+/// Checks out only `path` (a file or a folder), as `jj sparse set --clear --add <path>` does.
+pub(crate) fn sparse(root: &Path, path: &str) {
+    let (mut workspace, repo) = load(root);
+    let mut locked = pollster::block_on(workspace.start_working_copy_mutation()).expect("lock");
+    let patterns = vec![RepoPathBuf::from_internal_string(path).expect("path")];
+    pollster::block_on(locked.locked_wc().set_sparse_patterns(patterns)).expect("sparse");
+    pollster::block_on(locked.finish(repo.op_id().clone())).expect("finish");
+}
+
 /// The paths of `@`'s tree in the head VIEW.
-fn at_paths(root: &Path) -> Vec<String> {
+pub(crate) fn at_paths(root: &Path) -> Vec<String> {
     let (workspace, repo) = load(root);
     let wc_id = repo.view().get_wc_commit_id(workspace.workspace_name()).expect("@");
     paths_of(&repo.store().get_commit(wc_id).expect("@ commit").tree())
@@ -219,11 +228,11 @@ fn raw_ops(repo: &Repo) -> Vec<jj_lib::operation::Operation> {
         .expect("op walk")
 }
 
-fn op_count(repo: &mut Repo) -> usize {
+pub(crate) fn op_count(repo: &mut Repo) -> usize {
     raw_ops(repo).len()
 }
 
-fn head_op_description(repo: &mut Repo) -> String {
+pub(crate) fn head_op_description(repo: &mut Repo) -> String {
     raw_ops(repo)[0].metadata().description.clone()
 }
 
@@ -235,7 +244,7 @@ fn tree_state_bytes(root: &Path) -> Vec<u8> {
     fs::read(root.join(".jj").join("working_copy").join("tree_state")).expect("tree_state")
 }
 
-fn strings(v: &[&str]) -> Vec<String> {
+pub(crate) fn strings(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| (*s).to_owned()).collect()
 }
 
@@ -738,17 +747,7 @@ fn untrack_outside_the_sparse_patterns_needs_no_ignore() {
     write(&fx.root, "file1", "contents");
     write(&fx.root, "file2", "contents");
     snapshot(&fx.root, true);
-    {
-        let (mut workspace, repo) = load(&fx.root);
-        let mut locked = pollster::block_on(workspace.start_working_copy_mutation()).expect("lock");
-        pollster::block_on(
-            locked
-                .locked_wc()
-                .set_sparse_patterns(vec![RepoPathBuf::from_internal_string("file1").expect("path")]),
-        )
-        .expect("sparse");
-        pollster::block_on(locked.finish(repo.op_id().clone())).expect("finish");
-    }
+    sparse(&fx.root, "file1");
     let mut repo = Repo::open(&fx.root).expect("open");
 
     repo.file_untrack(&strings(&["file2"])).expect("untrack outside sparse");

@@ -5155,6 +5155,104 @@ impl Repo {
         )
     }
 
+    /// The ways to ignore `path`, a repo-relative path: the ignore files a rule can go to, and the
+    /// rule of every fitting choice for each of them. `folder` says that `path` is a folder.
+    ///
+    /// The global excludes file and `info/exclude` are the ones jj's snapshot reads, whether they
+    /// exist or not; a place the project does not have is left out. Like [`Repo::commit_contents`]
+    /// it takes no snapshot, leaves [`Repo::take_precondition`] / [`Repo::take_warnings`]
+    /// untouched, and reads through the Git directory on disk now.
+    ///
+    /// # Errors
+    ///
+    /// - [`crate::MutateError::InvalidInput`] — `path` is empty, the workspace root, or escapes the
+    ///   workspace.
+    /// - [`crate::MutateError::Backend`] — the git repository could not be opened.
+    #[must_use = "the Result must be used; drop it explicitly if intentional"]
+    pub fn ignore_options(&mut self, path: &str, folder: bool) -> Result<crate::IgnoreOptions, crate::MutateError> {
+        self.follow_git_target().map_err(crate::MutateError::Backend)?;
+        crate::ignore::ignore_options(&self.workspace, path, folder)
+    }
+
+    /// The files tracked in `@` that `rule` alone matches when it stands in the ignore file of
+    /// `place` (for [`crate::IgnorePlace::Folder`], the one in the folder that holds `path`), in
+    /// tree order. Unchanged files are among them.
+    ///
+    /// Reads `@` at the head operation and, like [`Repo::ignore_options`], takes no snapshot.
+    ///
+    /// # Errors
+    ///
+    /// - [`crate::MutateError::InvalidInput`] — `rule` is blank or not one line, `path` as for
+    ///   [`Repo::ignore_options`], or the project has no such ignore file.
+    /// - [`crate::MutateError::NoWorkingCopy`] — this workspace has no `@` in the head view.
+    /// - [`crate::MutateError::Backend`] — the git repository, the head or a tree could not be read.
+    #[must_use = "the Result must be used; drop it explicitly if intentional"]
+    pub fn ignore_matches(
+        &mut self,
+        path: &str,
+        place: crate::IgnorePlace,
+        rule: &str,
+    ) -> Result<Vec<crate::IgnoreMatch>, crate::MutateError> {
+        self.follow_git_target().map_err(crate::MutateError::Backend)?;
+        crate::ignore::ignore_matches(&self.workspace, path, place, rule)
+    }
+
+    /// Appends `rule` to the ignore file of `place` (as in [`Repo::ignore_matches`]), then stops
+    /// tracking `untrack` as [`Repo::file_untrack`] does. With nothing to untrack it only takes
+    /// the snapshot every verb takes, and the result says that no operation was committed.
+    ///
+    /// The rule is written FIRST, as a CLI user does it: the untrack's pre-verb snapshot records a
+    /// changed `.gitignore`, so the untrack is the last operation and undoing it keeps the rule. A
+    /// line the file already has is not written again. The rest of the file stays byte for byte.
+    ///
+    /// # Errors
+    ///
+    /// The ignore file is then as it was before, except when [`crate::IgnoreError::rule_kept`] says
+    /// otherwise. [`crate::IgnoreError::error`] is
+    /// - [`crate::MutateError::InvalidInput`] — as for [`Repo::ignore_matches`], or the ignore file
+    ///   is not checked out because of the sparse patterns, or could not be read or written.
+    ///   Refused before the pre-verb snapshot.
+    /// - any error of [`Repo::file_untrack`].
+    #[must_use = "the Result must be used; drop it explicitly if intentional"]
+    pub fn ignore(
+        &mut self,
+        path: &str,
+        place: crate::IgnorePlace,
+        rule: &str,
+        untrack: &[String],
+    ) -> Result<crate::UntrackResult, crate::IgnoreError> {
+        let written = self
+            .follow_git_target()
+            .map_err(crate::MutateError::Backend)
+            .and_then(|()| crate::ignore::write_rule(&self.workspace, path, place, rule));
+        let written = match written {
+            Ok(written) => written,
+            Err(refusal) => {
+                self.refuse_before_snapshot(cli_command::FILE_UNTRACK)?;
+                return Err(refusal.into());
+            }
+        };
+        let result = if untrack.is_empty() {
+            self.with_verb(cli_command::UTIL_SNAPSHOT, |repo, _ctx| {
+                let head = crate::snapshot::reload_head(&repo.workspace).map_err(crate::MutateError::Backend)?;
+                Ok(crate::UntrackResult {
+                    mutation: crate::mutate::no_op_result(repo.workspace.workspace_name(), &head)?,
+                    num_rebased: 0,
+                    unmatched_paths: Vec::new(),
+                    snapshot_stats: crate::SnapshotStats::default(),
+                    failed_bookmarks: Vec::new(),
+                    failed_tags: Vec::new(),
+                })
+            })
+        } else {
+            self.file_untrack(untrack)
+        };
+        result.map_err(|error: crate::MutateError| crate::IgnoreError {
+            error,
+            rule_kept: written.and_then(|written| written.take_back().err()),
+        })
+    }
+
     /// Sets (`executable`) or clears the executable bit of the files matching `paths` in one
     /// revision (Story 9.13) — the CLI's `jj file chmod x|n <paths> [-r]`
     /// (`cli/src/commands/file/chmod.rs:60-138` @ v0.46.0).

@@ -591,11 +591,11 @@ class DialogWindowSpec {
   final bool keepsAppAlive;
 }
 
-/// A confirmation's window (DS ConfirmDialog.prompt.md): sized to its content at most 420 wide and 740 high, not
+/// A confirmation's window (DS ConfirmDialog.prompt.md): sized to its content at most 480 wide and 740 high, not
 /// resizable, opening centred over the window it belongs to, without title-bar buttons, above every window of the app
 /// while Zanshin is active and app-modal while open, and it does not keep the app alive.
 const confirmWindowSpec = DialogWindowSpec(
-  constraints: BoxConstraints(maxWidth: 420, maxHeight: 740),
+  constraints: BoxConstraints(maxWidth: 480, maxHeight: 740),
   resizable: false,
   chrome: WindowChromeKind.alert,
   frame: WindowFrameMode.position,

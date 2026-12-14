@@ -237,7 +237,7 @@ fn track_result_to_envelope(r: &TrackResult, report: &crate::envelope::CallRepor
 }
 
 /// Serialise an [`UntrackResult`] into a finished `Envelope<UntrackResult>` buffer.
-fn untrack_result_to_envelope(r: &UntrackResult, report: &crate::envelope::CallReport) -> Vec<u8> {
+pub(crate) fn untrack_result_to_envelope(r: &UntrackResult, report: &crate::envelope::CallReport) -> Vec<u8> {
     let mut b = FlatBufferBuilder::with_capacity(512);
     let mutation = build_mutation_result(&mut b, &r.mutation);
     let unmatched: Vec<_> = r.unmatched_paths.iter().map(|p| b.create_string(p)).collect();

@@ -1,0 +1,121 @@
+<!-- @dsCard group="Controls" viewport="1100x1320" name="Ignore dialog — one rule, its file, what jj stops tracking" subtitle="Ignore… in the menu of a file or folder in @'s file list: what the rule names, the ignore file with what it means, the exact line, and the tracked files it matches with a checkbox each. With a committed file checked the warn tone and its box; jj's refusal in the same dialog" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<link rel="stylesheet" href="../../styles.css"/>
+<style>
+body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-sizing:border-box;color:var(--text);font-family:var(--font-sans)}
+.g{display:grid;grid-template-columns:480px 480px;gap:22px 28px;align-items:start}
+.c{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cap{font-size:var(--fs-md);line-height:1.45;color:var(--text-dim);text-wrap:pretty}
+.cap b{color:var(--text);font-weight:600}
+.cap code{font:var(--fs-sm) var(--font-mono);color:var(--text-muted)}
+.c .zs-alert{max-width:none;animation:none}
+/* the form: a label column of 92, rows 14 apart */
+.form{display:grid;grid-template-columns:92px minmax(0,1fr);gap:14px 12px;align-items:start;margin-top:4px}
+.form>span{padding-top:2px;color:var(--text-dim)}
+.form>span.mid{padding-top:6px}
+.form .zs-select-wrap,.form .zs-select{width:100%}
+.note{margin-top:4px;font-size:11.5px;color:var(--text-dim)}
+.rule{display:block;padding:7px 10px;border:1px solid var(--fl-border);border-radius:var(--radius-md);background:var(--code-bg);white-space:pre-wrap;word-break:break-all}
+.files{max-height:150px;overflow:auto}
+.row{display:flex;gap:8px;align-items:center;min-height:24px}
+.row b{font-weight:500;color:var(--text)}
+.row em{font-style:normal;font-size:11.5px;color:var(--text-dim)}
+.file{padding-left:22px}
+.box{margin-top:14px;padding:10px 12px;border-radius:var(--radius-md);background:var(--warn-bg);color:var(--text)}
+.box.is-error{background:var(--rem-bg);white-space:pre-line}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js"></script>
+<script type="text/babel">
+(() => {
+  const { ConfirmDialog, RadioGroup, Select, Checkbox } = window.ZanshinDesignSystem_a33847;
+  const NEW = ["build/out.log", "build/server.log"], COMMITTED = ["logs/audit.log", "test/fixtures/expected.log"];
+  const RULES = { file: "/build/out.log", name: "out.log", ext: "*.log", extHere: "/build/*.log", folder: "/build/", pattern: "*.log" };
+  // jj's own words: the refusal, then its hint
+  const REFUSAL = "'build/out.log' is not ignored.\nFiles that are not ignored will be added back by the next command.\nMake sure they're ignored, then try again.";
+  function Ignore({ start, checked = [], error }) {
+    const [what, setWhat] = React.useState(start);
+    const [where, setWhere] = React.useState("project");
+    const [on, setOn] = React.useState([...NEW, ...checked]);
+    const groups = [["New in @", what === "ext" || what === "pattern" || what === "folder" || what === "extHere" ? NEW : NEW.slice(0, 1)], ["Committed", what === "ext" || what === "pattern" ? COMMITTED : []]];
+    const taken = groups[1][1].filter((f) => on.includes(f));
+    const set = (files, v) => setOn(v ? [...new Set([...on, ...files])] : on.filter((f) => !files.includes(f)));
+    const all = groups.flatMap(([, files]) => files);
+    return (
+      <ConfirmDialog scrim={false} width={480} title="Ignore out.log" tone={taken.length ? "warn" : "default"}
+        confirmLabel={taken.length ? "Ignore and stop tracking" : "Ignore"} onConfirm={() => {}} onCancel={() => {}}>
+        <div className="form">
+          <span>Ignore</span>
+          <RadioGroup label="What to ignore" value={what} onChange={setWhat} options={[
+            { value: "file", label: "Only this file" },
+            { value: "name", label: <>Files named <code>out.log</code> anywhere</> },
+            { value: "ext", label: <>All <code>*.log</code> files anywhere</> },
+            { value: "extHere", label: <>All <code>*.log</code> files directly in build/</> },
+            { value: "folder", label: <>The folder <code>build/</code></> },
+            { value: "pattern", label: "Pattern" },
+          ]}/>
+          <span className="mid">Add to</span>
+          <div>
+            <Select label="Add to" value={where} onChange={setWhere} options={[
+              { value: "project", label: ".gitignore in the project" }, { value: "folder", label: ".gitignore in build/" }, "sep",
+              { value: "local", label: ".git/info/exclude (not committed)" }, { value: "global", label: "Global ignore file (~/.config/git/ignore)" },
+            ]}/>
+            <div className="note">{{ local: "Holds in this repository only.", global: "Holds in all repositories on this Mac." }[where] || "Committed with the project."}</div>
+          </div>
+          <span className="mid">Rule</span>
+          <code className="rule">{RULES[what]}</code>
+          <span>Stop tracking</span>
+          <div>
+            <div className="files">
+              {groups.filter(([, files]) => files.length).map(([title, files]) => {
+                const n = files.filter((f) => on.includes(f)).length;
+                return (
+                  <div key={title} role="group" aria-label={title}>
+                    <div className="row"><Checkbox checked={n === files.length} mixed={n > 0 && n < files.length} onChange={() => set(files, n < files.length)}
+                      label={"Stop tracking all: " + title}/><b>{title}</b><em>{n} of {files.length}</em></div>
+                    {files.map((f) => <div key={f} className="row file"><Checkbox checked={on.includes(f)} onChange={(v) => set([f], v)} label={"Stop tracking " + f}/><code>{f}</code></div>)}
+                  </div>
+                );
+              })}
+            </div>
+            {all.some((f) => !on.includes(f)) && <div className="note">jj keeps tracking the files without a check, despite the rule.</div>}
+          </div>
+        </div>
+        {taken.length > 0 && (
+          <div className="box" role="status">
+            {taken.length === 1 ? <><code>{taken[0]}</code> is already committed. @ will record it as deleted, so others lose it when they pull.</>
+              : <>{taken.length} files are already committed. @ will record them as deleted, so others lose them when they pull.</>} Your copy stays, until you move to an older change and back.
+          </div>
+        )}
+        {error && <div className="box is-error" role="status">{error}</div>}
+      </ConfirmDialog>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById("root")).render(
+    <div className="g">
+      <div className="c">
+        <div className="cap"><b>A new file</b> · only what was clicked, in the project’s <code>.gitignore</code>. New files are checked from the start.</div>
+        <Ignore start="file"/>
+      </div>
+      <div className="c">
+        <div className="cap"><b>A committed file checked</b> · the warn tone, the button says both, the box says what it does to others and to this disk.</div>
+        <Ignore start="ext" checked={["logs/audit.log"]}/>
+      </div>
+      <div className="c">
+        <div className="cap"><b>Refused</b> · jj’s words stay in the dialog and no toast repeats them. The ignore file is as it was.</div>
+        <Ignore start="file" error={REFUSAL}/>
+      </div>
+    </div>
+  );
+})();
+</script>
+</body>
+</html>

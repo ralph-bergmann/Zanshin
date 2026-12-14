@@ -55,9 +55,10 @@ export function Select({ options = [], value, onChange, onCustom, label, mono = 
       const row = e.target.closest && e.target.closest(".zs-menu-item");
       if (moved && row && menu.current && menu.current.contains(row) && !row.disabled) row.click();
     };
-    document.addEventListener("mousedown", down);
+    // capture: a dialog or a sheet around the Select stops the press on its way up
+    document.addEventListener("mousedown", down, true);
     document.addEventListener("mouseup", up);
-    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("mouseup", up); };
+    return () => { document.removeEventListener("mousedown", down, true); document.removeEventListener("mouseup", up); };
   }, [open]);
   const onKey = (e) => { if (!open && ["ArrowDown", "ArrowUp", " ", "Enter"].includes(e.key)) { e.preventDefault(); setOpen(true); } };
   return (
