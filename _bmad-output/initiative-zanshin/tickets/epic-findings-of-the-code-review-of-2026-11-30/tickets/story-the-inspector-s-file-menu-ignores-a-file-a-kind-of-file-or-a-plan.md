@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/implementation-artifacts/design/Ignore Study.html
@@ -29,6 +29,15 @@ deferred:
       reading, not by a run. Design system only, the app's kit is not affected.
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/actions/MenuButton.jsx:34, SplitButton.jsx:25
+    severity: low
+  - summary: >-
+      The menu of a row in the inspector's file list does not open from the keyboard, so "Ignore…" needs a mouse.
+    evidence: |-
+      The inspector's chips open their menu with the context-menu key and with Shift+F10. The key handler of the file
+      list has neither key. The gap is older than this story: "Reveal in Finder" and "Copy relative path" have it too.
+      Found by reading, not by a run.
+    location: >-
+      app/lib/src/features/graph/graph_inspector.dart:5958 (the file list's onKey), 5474 (the shortcuts the chips have)
     severity: low
 ---
 
@@ -246,6 +255,63 @@ Design system (`DS` = `_bmad-output/implementation-artifacts/design_system`): `D
     - `[low]` `[patch]` 29–31: Undo of two files on a real worker — the Verify test has two now.
     - `[false]` `[reject]` A diff cannot show the witnesses — they are listed under Verification.
 
+### 2026-12-14 — Review pass (follow-up)
+- verdicts: 48 findings — high 0, medium 4, low 31, false 13, maybe-false 0 (44 from the lenses, 4 from comparing the Witnesses with their tests)
+- findings:
+  - Blind hunter
+    - `[low]` `[reject]` "Only this file" is not true for the global file, where the rule holds in every repository — the study's label; the line below the place says "Holds in all repositories on this Mac." A fix needs new texts.
+    - `[low]` `[reject]` "Holds in all repositories…" is false for a `core.excludesFile` set in one repository — rare, and the wire does not carry where the setting comes from.
+    - `[low]` `[reject]` A request without a place counts as the project — the only caller is the typed Dart API, which always sends one.
+    - `[low]` `[reject]` The toast after Redo shows the raw command — as for every verb; a text of its own adds a branch.
+    - `[low]` `[reject]` `_keysOf` looks for change ids in the paths — one read whose result is not used, the same for the other verbs with paths.
+    - `[low]` `[reject]` A read that was running may change the shown files during the write — display only, the list of files to untrack is taken at the confirm.
+    - `[low]` `[reject]` `*.log` also ignores a folder `x.log/` — that is Git's rule, and the dialog lists every file it matches.
+    - `[low]` `[patch]` With an empty pattern the dialog says "No file in @ matches. The rule holds for new files." — there is no rule; the dialog now shows nothing there.
+    - `[low]` `[patch]` The FFI documents do not name the refusal outside the sparse patterns — added to `zanshin_ignore`'s doc, `docs/ffi-abi.md` and `RepoHandle.ignore`.
+    - `[low]` `[patch]` The same documents promise that the rule is always taken out again — they now name both exceptions, and that `@` can hold the rule until the next snapshot.
+    - `[low]` `[reject]` A place outside the sparse patterns is offered although it is refused — rare, and the refusal says why.
+    - `[low]` `[reject]` VoiceOver does not read the count in a group's checkbox — the design system's card fixes that name, and each row says its own state.
+    - `[low]` `[defer]` The file list's menu cannot be opened from the keyboard — older than this story.
+    - `[false]` `[reject]` Choosing "Pattern" does not focus the field — the study leaves the focus on the radio button; moving it would break the arrow keys of the group.
+  - Edge-case hunter
+    - `[low]` `[reject]` carried: a linked `.gitignore` with nothing checked reports success although jj does not read it — REQ-26; under residual risks.
+    - `[false]` `[reject]` carried: an existing line that a later `!` line overrides is not written again — REQ-23.
+    - `[low]` `[reject]` carried: a typed `#` pattern can never ignore anything — only by hand.
+    - `[low]` `[reject]` carried: `file_untrack` fails after its commit — needs a failing disk between two writes.
+  - Verification gap
+    - `[medium]` `[patch]` No test shows that the rule goes to the place chosen in the dialog — test on a real worker added: "the rule goes to the chosen file…".
+    - `[medium]` `[patch]` No test shows that the chosen place stays when another choice is picked, and the stand-in lacks pairs that Rust offers — test added, the stand-in completed.
+    - `[low]` `[patch]` `a_folder_created_for_a_file_that_cannot_be_created_goes_again` cannot fail: it never created a folder — rewritten with an access rule that allows folders and refuses files.
+    - `[low]` `[patch]` No test of the three calls after another handle toggled the colocation — test added.
+    - `[low]` `[patch]` No test of leaving the project while the dialog opens or the rule is written — two tests added.
+    - `[low]` `[patch]` The title of a `ZsConfirmDialog` test names Space, which the test never presses — title corrected.
+    - `[low]` `[reject]` carried: `open()` can show an unusable dialog after the handle was closed — only while the project is being left.
+  - Intent alignment
+    - `[low]` `[reject]` carried: the dialog's native window is not in its test — the kit's tests cover that window.
+    - `[false]` `[reject]` carried: the `ZsSelect` tests pin existing behaviour, and the `Select.jsx` check runs outside the gate.
+    - `[low]` `[patch]` REQ-02: the menu of a diff line has no test — added to "only a file of @ has the row…".
+    - `[low]` `[patch]` REQ-16 is read from the model, not from the checkboxes — both tests read the dialog now.
+    - `[medium]` `[patch]` The stand-in offers less than Rust — same fix as the verification gap's second finding. The scripted matches stay: each test needs its own list.
+    - `[medium]` `[patch]` Only the project's `.gitignore` is ever confirmed through the dialog — same fix as the verification gap's first finding.
+    - `[low]` `[reject]` Two refusals, a linked `.gitignore` and a file that changed since, never reach the dialog in a test — they take the same way as the tested `!` rule, and have tests in `zanshin-jj`.
+    - `[low]` `[reject]` The toast after Undo is longer than REQ-31's text — Implementation Notes; Ralph's decision.
+    - `[false]` `[reject]` carried: a failed first read is a toast — there is no dialog yet.
+    - `[false]` `[reject]` Two places are named by a phrase, not a path — REQ-06 gives these words, and the path stands below.
+    - `[false]` `[reject]` Refusals written in Rust are English — backend texts are shown as they are for every verb; ARB holds the app's own texts.
+    - `[false]` `[reject]` The matched files are those of the new rule alone — the plan's term says so.
+    - `[low]` `[reject]` carried: "as before" holds for the file, for `@` only after the next snapshot — shown by a test and documented.
+    - `[false]` `[reject]` The toast says "Ignored" when the line was there already — REQ-23 and REQ-29.
+    - `[false]` `[reject]` Addition: the refusal outside the sparse patterns — needed so that REQ-25 holds there.
+    - `[false]` `[reject]` Addition: the names in the Edit menu — the switch over the actions is exhaustive.
+    - `[false]` `[reject]` Addition: the dialog is blocked while the working copy is stale — jj refuses the verb then.
+    - `[false]` `[reject]` Addition: the files are read again when `@` changes — REQ-13 and REQ-17 describe the present `@`.
+    - `[false]` `[reject]` Addition: no count beside jj's warning — the count would be wrong.
+  - Witnesses compared with their tests
+    - `[low]` `[patch]` No entry: a refusal that arrives after the project was left is listed — entry added, the test existed.
+    - `[low]` `[patch]` No entry: a failed first read is a toast — entry added, the test existed.
+    - `[low]` `[patch]` No entry: the dialog says that no file matches — entry added, the test existed.
+    - `[low]` `[patch]` No test: the ignore flow ends with its project — assertion added to "each repository gets its own objects…".
+
 ## Auto Run Result
 
 Status: built
@@ -268,7 +334,17 @@ Status: built
 
 A deviation from the workflow: the patches were applied in the main run, without asking the implementing subagent first, which the workflow's review step wants.
 
-**Follow-up review recommended: true** (first pass, 4 medium entries patched, none high). The risk: reading the files again on a new graph, and the refusal outside the sparse patterns, are code that no reviewer has seen. The first version of the re-read switched "Ignore" off while it ran and lost a click; a test on a real worker found it.
+The first pass recommended a follow-up, because no reviewer had seen the second read of the files and the refusal outside the sparse patterns.
+
+**Follow-up review (2026-12-14):** the same four lenses and a comparison of the Witnesses with their tests, 48 findings (4 medium, 31 low, 13 false). Neither of the two risky places had a defect. Patched: 11 entries, 2 medium and 9 low. Deferred: 1, the file list's menu without a keyboard way. Rejected: 30 rows, each with its reason in the triage log.
+- Medium, tests only: the rule goes to the chosen place; the chosen place stays with another choice, with a stand-in that offers what Rust offers.
+- Low, what users see: an empty pattern no longer says "No file in @ matches. The rule holds for new files."
+- Low, documents: what `zanshin_ignore` refuses, and when a rule stays.
+- Low, tests: the folder that goes again, the calls after a colocation toggle, leaving the project, a diff line's menu, REQ-16 read from the dialog, one test title, and four behaviours without an entry under Witnesses.
+
+Files changed by this pass: `ignore_dialog.dart` and `ignore_flow.dart` (the empty pattern); doc comments in `crates/zanshin-ffi/src/ignore.rs` (with the generated header and `bindings.dart`) and `repo_handle.dart`; `docs/ffi-abi.md`; five test files. As in the first pass, the patches were applied in the main run: the implementing subagent no longer exists.
+
+**Follow-up review recommended: false** (follow-up pass; patched: 0 high, 2 medium, 9 low).
 
 **Verification:** targeted checks only, all green; commands and counts under Verification.
 
@@ -383,3 +459,30 @@ The FFI functions, the Dart API, `GraphIgnore` and its menu name are new: their 
 - "an ignore carries jj's warning…": `Expected: contains 'jj.paths_unmatched', Actual: []`
 - "each repository gets its own objects…": `one.inspector.ignore` was null; then `one.ignore.toasts` was null. Without the host, "Reload pressed three times…": `Bad state: No element`
 - Not taken back on their own: the read-only file in the dialog, Undo with two files, and `@` after a refusal. They show behaviour whose parts have their witnesses above.
+
+**Checks run in the follow-up pass (2026-12-14):**
+- `cargo test -p zanshin-jj --lib`: 482 passed; `--test it -- ignore file_track_untrack git_colocation api_stability`: 154 passed. `cargo test -p zanshin-ffi`: 251 and 428 passed. Clippy for both crates and `cargo fmt --all --check`: clean.
+- `cargo make codegen`: run; only doc comments changed in the header and in `bindings.dart`.
+- `cargo make test-core`: `test/ffi/` 592, `test/worker/ignore_test.dart` 6 passed.
+- `cargo make test-app`: `test/features/graph/` 1933, `test/features/home/` 178, `test/app/` 206, `test/features/window/` 110, `test/l10n/` 7, `test/architecture/` 4, `test/widgetbook/` 677 passed.
+- `flutter test` in `packages/zanshin_ui`: 660 passed.
+- `test-dart-analyze`, `test-core-analyze`, `test-ui-analyze`: 0 findings. `dart format --set-exit-if-changed` in the three packages: no change.
+- The dialog with an empty pattern was looked at in a picture drawn by a widget test: the row "Stop tracking" keeps its label and is empty beside it. The catalogue was not opened, and the app was not run.
+- Not run: the parity oracle (no verb changed), the design system's checks (nothing there changed); by the gate rule `cargo make test`, `test-full` and `coverage`.
+
+**Witnesses of the follow-up pass** (the behaviour taken back for one run and put back):
+- "a pattern is taken as typed; a blank one…", seen failing before the change: `Expected: no matching candidates, Actual: Found 1 widget with text containing The rule holds for new files.`
+- "the rule goes to the chosen file…", with `confirm` sending the project: `Expected: true, Actual: <false>` while waiting for the verb's success
+- "the chosen place stays when the next choice fits it", without the check in `choose`: `Found 0 widgets with text "Holds in all repositories on this Mac."`
+- "opened on a folder, committed files below it…", compared without the slash: `at location ['Stop tracking build2/b'] is <true> instead of <false>`
+- "a committed file that was clicked is checked…", without the clicked path: `at location ['Stop tracking all: Committed'] is <false> instead of <null>`
+- "only a file of @ has the row…" ("only @ has the row…" above is its old title), with the row in the line's menu: `Found 1 widget with text "Ignore…"`
+- "the project is left while the dialog opens…": without `_disposed` in `open`, `A IgnoreFlow was used after being disposed.`; without `live:`, `Actual: (Null, ShellToastEntry)`; without the clause for the closed handle, `Bad state: RepoHandle is already closed`
+- "the project is left while the rule is written…", without `_disposed` in `confirm`: `A IgnoreDialogModel was used after being disposed.`
+- "each repository gets its own objects…", without `ignore.dispose()`: `Expected: throws <Instance of 'FlutterError'>, Actual: … returned <null>`
+- "a first read that fails is a toast…", without the toast: `Expected: 'No such file', Actual: <null>`
+- "no file matches…", without the text: `Found 0 widgets with text "No file in @ matches. The rule holds for new files."`
+- "a verb, a refused commit and an update-stale that end after the project was left join its list", without `model.layout != null` for an ignore: failed
+- `a_folder_created_for_a_file_that_cannot_be_created_goes_again`, without `remove_folders()`: `assertion failed: !no_files.join("new").exists()`
+- `the_ignore_calls_on_a_sibling_follow_a_toggle`, without `follow_git_target()` in one call at a time: `ignore_options`, `ignore_matches` and `ignore` each end in `… does not appear to be a git repository`
+- The other entries above were compared with their tests by reading; each test can fail on the change it is listed for. "in a confirmation a click beside the open list…" says itself that it shows behaviour that existed before.
