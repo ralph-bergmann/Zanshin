@@ -265,6 +265,26 @@ void main() {
       await r.close();
     });
 
+    testWidgets('a .gitignore that becomes a link while the dialog is open takes no rule without a checked file', (
+      tester,
+    ) async {
+      final r = _Repo(tester);
+      await r.open(newFiles: <String>['c.log']);
+      await r.ignore('c.log');
+      expect(r.flow.dialog!.place, IgnorePlace.project);
+      final shared = File('${r.dir.path}/shared')..writeAsStringSync('x\n');
+      Link('${r.path}/.gitignore').createSync(shared.path);
+      await _tap(tester, _box('Stop tracking c.log'));
+      await _confirm(tester, 'Ignore');
+      await r.settle(() => r.flow.dialog?.error != null || r.toast != null);
+      expect(r.toast, isNull);
+      expect(_boxText(tester, 'ignore-error'), '.gitignore is a symbolic link, which jj does not read');
+      expect(shared.readAsStringSync(), 'x\n');
+      await _tap(tester, find.text('Cancel'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await r.close();
+    });
+
     testWidgets("a later rule un-ignores the file: the dialog stays with jj's words, no toast, no rule written", (
       tester,
     ) async {

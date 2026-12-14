@@ -168,6 +168,12 @@ fn target(workspace: &Workspace, path: &RepoPath, place: IgnorePlace) -> Result<
         .ok_or_else(|| MutateError::invalid(format!("this project has no ignore file for {place:?}")))
 }
 
+/// Whether jj skips the file of `place` because it is a link. It reads the other places' files
+/// through one.
+fn is_skipped_link(place: IgnorePlace, file: &Path) -> bool {
+    matches!(place, IgnorePlace::Project | IgnorePlace::Folder) && file.is_symlink()
+}
+
 /// `file` as the user knows it: from the workspace root, else from the home folder.
 fn shown_path(workspace: &Workspace, file: &Path) -> String {
     if let Ok(inside) = file.strip_prefix(workspace.workspace_root()) {
@@ -260,10 +266,8 @@ fn in_matched_folder(ignores: &GitIgnoreFile, path: &RepoPath) -> bool {
 pub(crate) fn ignore_options(workspace: &Workspace, path: &str, folder: bool) -> Result<IgnoreOptions, MutateError> {
     let path = parse_path(workspace, path)?;
     let mut targets = targets(workspace, &path)?;
-    // jj skips a `.gitignore` that is a link. `targets` keeps it, so that a link that appears after
-    // this call ends in jj's own refusal to stop tracking a file that is not ignored.
-    targets
-        .retain(|(place, file)| matches!(place, IgnorePlace::InfoExclude | IgnorePlace::Global) || !file.is_symlink());
+    // Only here: `write_rule` still finds the file, so it can say that it became a link.
+    targets.retain(|(place, file)| !is_skipped_link(*place, file));
     let mut rules = Vec::new();
     for choice in [
         IgnoreChoice::File,
@@ -431,23 +435,32 @@ fn outside_sparse(workspace: &Workspace, path: &RepoPath, place: IgnorePlace) ->
 }
 
 /// Appends `rule` to the ignore file of `place`, unless the file already has that line (`None`).
+/// `untracks` says that the caller then stops tracking files: jj itself refuses that for a file
+/// that nothing it reads ignores.
 ///
 /// # Errors
 ///
 /// - [`MutateError::InvalidInput`] — the rule is blank or not one line, `path` is no path in the
-///   workspace, the project has no such ignore file, the file is not checked out because of the
-///   sparse patterns, or it cannot be read or written; the file is as before.
+///   workspace, the project has no such ignore file, the file is a `.gitignore` that is a link
+///   (only without `untracks`), is not checked out because of the sparse patterns, or cannot be
+///   read or written; the file is as before.
 /// - [`MutateError::Backend`] — the git repository could not be re-opened.
 pub(crate) fn write_rule(
     workspace: &Workspace,
     path: &str,
     place: IgnorePlace,
     rule: &str,
+    untracks: bool,
 ) -> Result<Option<WrittenRule>, MutateError> {
     check_rule(rule)?;
     let path = parse_path(workspace, path)?;
     let file = target(workspace, &path, place)?;
     let shown = shown_path(workspace, &file);
+    if !untracks && is_skipped_link(place, &file) {
+        return Err(MutateError::invalid(format!(
+            "{shown} is a symbolic link, which jj does not read"
+        )));
+    }
     let old = match fs::read(&file) {
         Ok(old) => Some(old),
         Err(e) if e.kind() == io::ErrorKind::NotFound && outside_sparse(workspace, &path, place)? => {
@@ -512,7 +525,7 @@ mod tests {
         let file = repo.workspace_root().join(".gitignore");
         std::fs::write(&file, "a\n").expect("write");
         let write = || {
-            write_rule(repo.workspace(), "x.log", IgnorePlace::Project, "*.log")
+            write_rule(repo.workspace(), "x.log", IgnorePlace::Project, "*.log", true)
                 .expect("write")
                 .expect("a new line")
         };

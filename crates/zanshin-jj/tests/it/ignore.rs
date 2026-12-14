@@ -697,9 +697,11 @@ fn a_link_is_kept_and_its_target_written() {
 
     repo.ignore("a.log", IgnorePlace::InfoExclude, "*.log", &strings(&["a.log"]))
         .expect("ignore");
+    repo.ignore("a.tmp", IgnorePlace::InfoExclude, "*.tmp", &[])
+        .expect("with nothing to untrack too");
 
     assert!(exclude.is_symlink());
-    assert_eq!(read(&fx.root, "shared-excludes"), "x\n*.log\n");
+    assert_eq!(read(&fx.root, "shared-excludes"), "x\n*.log\n*.tmp\n");
     assert!(!at_paths(&fx.root).contains(&"a.log".to_owned()));
 }
 
@@ -713,9 +715,11 @@ fn a_linked_global_file_is_kept_and_its_target_written() {
 
     repo.ignore("a.log", IgnorePlace::Global, "*.log", &strings(&["a.log"]))
         .expect("ignore");
+    repo.ignore("a.tmp", IgnorePlace::Global, "*.tmp", &[])
+        .expect("with nothing to untrack too");
 
     assert!(global.is_symlink());
-    assert_eq!(read(&fx.root, "shared"), "x\n*.log\n");
+    assert_eq!(read(&fx.root, "shared"), "x\n*.log\n*.tmp\n");
     assert!(!at_paths(&fx.root).contains(&"a.log".to_owned()));
 }
 
@@ -834,6 +838,47 @@ fn a_gitignore_that_is_a_link_is_refused_and_restored() {
         assert!(fx.root.join(".gitignore").is_symlink(), "the link stays");
         assert_eq!(fs::read_to_string(&target).ok().as_deref(), old);
         let _ = fs::remove_file(&target);
+    }
+}
+
+/// With nothing to untrack jj refuses nothing, so the call does it itself: also when the link's
+/// target has the line already, or does not exist.
+#[test]
+fn a_gitignore_that_is_a_link_is_refused_with_nothing_to_untrack_too() {
+    for (place, link) in [
+        (IgnorePlace::Project, ".gitignore"),
+        (IgnorePlace::Folder, "build/.gitignore"),
+    ] {
+        for old in [Some("x\n"), Some("*.log\n"), None] {
+            let fx = git_fx("");
+            write(&fx.root, "build/out.log", "x");
+            if let Some(old) = old {
+                write(&fx.root, "shared", old);
+            }
+            let target = fx.root.join("shared");
+            symlink(&target, fx.root.join(link)).expect("link");
+            let mut repo = open(&fx);
+            let before = op_count(&mut repo);
+
+            let refused = repo
+                .ignore("build/out.log", place, "*.log", &[])
+                .expect_err("jj does not read the link");
+
+            assert!(
+                matches!(&refused.error, MutateError::InvalidInput { reason, .. }
+                    if *reason == format!("{link} is a symbolic link, which jj does not read")),
+                "{refused:?}"
+            );
+            assert_eq!(refused.rule_kept, None);
+            assert!(fx.root.join(link).is_symlink(), "the link stays");
+            assert_eq!(fs::read_to_string(&target).ok().as_deref(), old);
+            assert_eq!(op_count(&mut repo), before, "no snapshot");
+            repo.snapshot().expect("snapshot");
+            assert!(
+                at_paths(&fx.root).contains(&"build/out.log".to_owned()),
+                "jj does not read {old:?} through {link}"
+            );
+        }
     }
 }
 
