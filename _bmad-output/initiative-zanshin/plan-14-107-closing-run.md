@@ -26,6 +26,8 @@ deferred:
     location: >-
       app/lib/src/features/undo_timeline/operation_changes_model.dart:991, 1015
     severity: low
+    resolved: >-
+      2026-12-14 — covered: Story 14.111, item 3.
   - summary: >-
       The Undo and Redo menu items name a tracked or untracked ref without quotes, where the toast of the same action
       now quotes it as jj does.
@@ -36,6 +38,8 @@ deferred:
     location: >-
       app/lib/src/app/menu/app_menu_model.dart:194, 197, 203, 206
     severity: low
+    resolved: >-
+      2026-12-14 — covered: Story 14.111, item 4.
 ---
 
 <intent-contract>

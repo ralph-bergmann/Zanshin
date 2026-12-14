@@ -27,6 +27,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart:6684
     severity: low
+    resolved: >-
+      2026-12-14 — covered: Story 14.111, item 5.
   - summary: >-
       No menu in the app opens with ⌃↩, the Mac's own key for a context menu since macOS 15.
     evidence: |-
@@ -37,6 +39,8 @@ deferred:
       app/lib/src/features/graph/graph_inspector.dart:5456, app/lib/src/features/bookmarks/bookmark_row_tile.dart:296,
       app/lib/src/features/graph/graph_view.dart:349
     severity: low
+    resolved: >-
+      2026-12-14 — covered: Story 14.111, item 6.
 ---
 
 <intent-contract>

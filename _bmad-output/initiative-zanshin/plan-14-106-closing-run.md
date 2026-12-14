@@ -27,6 +27,8 @@ deferred:
     location: >-
       app/test/features/projects/projects_window_test.dart, _Rig.pump
     severity: low
+    resolved: >-
+      2026-12-14 — covered: Story 14.111, item 7.
 ---
 
 <intent-contract>

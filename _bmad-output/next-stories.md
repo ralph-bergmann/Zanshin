@@ -215,6 +215,8 @@ Stories und in den Notes des Epics.
   Verbinden ohne Blick ins Log? Ergebnis: Marionette bleibt, das Verbinden geht ohne Log.
 - [ ] **14.110** Reload fragt die Remotes selbst neu, statt auf einen Hintergrund-Check zu warten, dessen
   1Password-Dialog nie kam. Vor dem Bauen mit Ralph ausprobieren, ob der neue Dialog dann sofort kommt.
+- [ ] **14.111** Reste aus 14.106 bis 14.108: zwei Punkte am Ignore-Dialog, Namen in Anführungszeichen wie bei jj,
+  Menüs per ⌃↩ und VoiceOver, ein zufällig scheiternder Test. Nicht eilig. Braucht 14.106, 14.107 und 14.108.
 
 ### Block 4: Tests nachziehen
 
