@@ -139,6 +139,10 @@ unchecked; checked, the dialog warns.
   offers all ways and decides nothing for the user (Ralph).
 - Decision: 2026-12-14 — REQ-16: only new files and what the user clicked start checked, so nothing committed is deleted
   that the user did not pick (Claude's proposal, approved by Ralph).
+- Decision: 2026-12-14 — each group of matched files can be folded (Ralph; he saw the dialog while it was built: a rule
+  such as `*.g.dart` can match hundreds of files). The heading keeps its checkbox and count while folded. The groups start
+  unfolded if both fit into the list without scrolling, else folded. The file the menu was opened on stands first in its
+  group. No search field for now. The story's closing run builds this, not the story run.
 - In the study a click beside the open "Add to" list does not close it: the design system's `ConfirmDialog` and `Dialog`
   stop the mouse press, and `Select` listens for it on the document. `ZsSelect` in the app closes on a click outside and
   has a test for it, but not inside a dialog.
