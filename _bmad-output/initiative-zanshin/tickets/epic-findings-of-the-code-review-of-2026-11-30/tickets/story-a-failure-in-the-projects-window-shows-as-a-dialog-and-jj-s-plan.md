@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '_bmad-output/project-context.md'
   - '_bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-a-failure-in-the-projects-window-shows-as-a-dialog-and-jj-s.md'
@@ -220,9 +220,53 @@ Paths are under `app/`.
   - `[medium]` `[patch]` Intent: the ticket's row for 11, 12 names a creation, the test uses a clone — added with the retried creation.
   - `[false]` `[reject]` Intent: the manual step and "seen failing before" can't be read from the diff — the witnesses and their failures stand in the verification notes; the manual step is Ralph's.
 
+### 2026-12-14 — Review pass (follow-up)
+
+- verdicts: 33 findings — high 0, medium 4, low 19, false 10, maybe-false 0
+- One more finding came from the orchestrator, who read the "Witnesses" entries against their tests. It is the last row and is not in the count.
+- findings:
+  - `[low]` `[reject]` Blind: the "Opened …" toast of a dropped folder can run out while another folder's failure is still open — true when the project opened with warnings. The ticket says that the toast about an opened project must not change; its row behind the bell stays.
+  - `[medium]` `[patch]` Blind: "Open config file" in the last dialog, with an open that waits: Settings opens first, then the project window comes to the front over it — `_failureClosed` asked for Settings before it reported the open, and the coordinator runs both in that order. The order is turned around. The other half of this finding, the next failure's dialog before Settings, is carried: rejected in the first pass.
+  - `[low]` `[reject]` Blind: a clone that failed by itself before the user pressed Stop counts as known, and no dialog tells of it — needs a push that still runs and a Stop after the failure. The user gave the clone up with that Stop; the fix needs one more state per operation.
+  - `[false]` `[reject]` Blind: the red button or ⌘W puts the leave sheet over an open failure's dialog — the dialog is a modal window of its own (`WindowFrameStore`, level `modal`): the Projects window takes no clicks while it is open, and ⌘W reaches the dialog. ⌘Q over it is a row of the first pass.
+  - `[low]` `[reject]` Blind: a shown failure that a clone or creation made untrue stays — carried: the user is reading it and OK ends it; requirement 14 says the dialog stays.
+  - `[low]` `[reject]` Blind: repeated failures of one project queue up — carried: needs two opens of the same project within moments; each attempt gets its answer.
+  - `[false]` `[reject]` Blind: a creation the user confirmed is only listed behind a waiting failure — carried: requirement 14 asks for that.
+  - `[low]` `[defer]` Blind: `ProjectSession.failedOpen` holds one failure — carried; it is in `deferred` already.
+  - `[false]` `[reject]` Blind: the Finder drop test sends no drop — `FolderDropDispatcher._drop` asks the same `_dragUpdate` again before it drops, so the refusal the test sees holds for the drop too.
+  - `[low]` `[reject]` Blind: no test asserts `--text-muted` for jj's text — true. The dialog's own default for its body is the same colour, so the look would stay even without the explicit style; the ticket lets the look tests of the messages go.
+  - `[low]` `[patch]` Blind: the docs of the dialog — `ConfirmDialog.d.ts` named only OK; it names Cancel and "Open config file" too now. The comments of `ZsConfirmDialog` are carried: the contract forbids changes there.
+  - `[false]` `[reject]` Blind: the translator's description of `projectsPathMissing` is unclear — "a project's or an added folder" says both cases.
+  - `[low]` `[defer]` Edge: a second offer overwrites the first one — carried; it is in `deferred` already.
+  - `[low]` `[reject]` Edge: the last failure's end reports a waiting open while an offer waits — carried: an open closed the window under an offer before this change too.
+  - `[low]` `[reject]` Edge: a Finder drop on a tree row is not refused behind a failure's dialog — carried: the folder joins the queue and nothing is lost.
+  - `[low]` `[reject]` Edge: ⌘Q with a running push takes over a close sheet that shows a clone's config failure, and the failure's dialog shows while the quit sheet asks on the project window — true by reading. It needs a clone that failed on a config file under the close sheet, a running push and then ⌘Q. Nothing is lost; the fix would carry the failed operations into the next ask.
+  - `[low]` `[reject]` Edge: `retry()` marks failures as answered that it did not run again — carried: needs two failed operations of which one can't be retried; the sheet showed both.
+  - `[low]` `[defer]` Edge: two failed opens before the window mounts share one slot — carried; it is in `deferred` already.
+  - `[false]` `[reject]` Edge (claims): the expectations of the offer and leave sheet tests changed — the changed lines read the messages above the list, which are gone. Titles, buttons and answers of the offers and the leave sheet are expected as before. That a failure which shows keeps a clone from switching, and so from asking, is requirement 14.
+  - `[medium]` `[patch]` Gap: no test that removing another project leaves a pending repair — added.
+  - `[medium]` `[patch]` Gap: no test that a failed clone's dialog stays when the project at its path opens — added.
+  - `[low]` `[patch]` Gap: the assertion "Settings is not asked again" could not fail, as nobody pressed "Open config file" in that dialog — it went; a test of its own presses the button before the save.
+  - `[medium]` `[patch]` Gap (other): Settings may end behind the project window — same entry as the second row.
+  - `[low]` `[patch]` Gap (other): "saving the repaired file before the dialog is gone opens nothing" never saves — it saves now.
+  - `[false]` `[reject]` Intent: Settings is asked for before the dialog's macOS window is destroyed — `_SheetWindow.close` destroys it with a zero timer. `_openSettings` waits for the runner's answer before it shows or activates a window, which comes later.
+  - `[false]` `[reject]` Intent: the project window that opens for one dropped folder may cover the dialogs of the others — while a dialog is open the runner brings it back in front of any other window that becomes key (`WindowFrameStore.restack`). Read, not tried in the app.
+  - `[low]` `[reject]` Intent: ⌘Q drops waiting failures — carried: the user ends the app; the leave sheet asks about a clone or creation that still runs.
+  - `[false]` `[reject]` Intent: waiting failures also go when the project opened or was made, which is wider than the text — they are no longer true then, so nothing the user must know is lost.
+  - `[low]` `[reject]` Intent: the failure at the app start is tested in two halves — carried: both halves meet at `failedOpen`, which each of them checks.
+  - `[low]` `[reject]` Intent: "active" is a flag in the toast tests — carried: the window host sets the same `ZsAppearance.inactive`.
+  - `[false]` `[reject]` Intent: the diff can't show that each test was seen failing — carried: the failures stand under "Witnesses".
+  - `[low]` `[patch]` Intent: `readme.md` does not name `ConfirmDialog.d.ts` among the changed files — added to the dated line.
+  - `[false]` `[reject]` Intent: additions beyond the text (the folder picker, the Finder drop, only OK without window actions) — a description, no defect; the first two follow requirement 9, the third has nothing to open the file with.
+  - `[low]` `[patch]` Witness check: the test for R3-18 compared the list's place only after OK, so a failure above the list that goes with OK would have passed — it also compares while the dialog is open now.
+
 ## Auto Run Result
 
 Status: built
+
+**Follow-up pass (2026-12-14).** 33 findings of four lenses, and one from reading the witnesses against their tests. Patched entries after grouping: high 0, medium 3, low 5. Nothing new was deferred; the other findings were rejected, each with its reason in the Review Triage Log. One patch changes the app: after "Open config file" in the last dialog, Settings now opens after the project window came to the front, so it is not covered. The others are four new or sharper tests and two corrected lines in the design system. All targeted checks pass; see "Checks of the follow-up pass".
+
+**Follow-up review: not recommended.** No patched entry was `high`. The rest of this section is the report of the first pass, with its residual risks; they still hold.
 
 **Summary.** A failure in the Projects window shows as a dialog over the window, one after another. A failure that leads to a config file Settings can edit has "Open config file" as its default button. jj's warnings about a project that only joined the list show as a toast in the project window, once that window is active. The messages above the list are gone, with their code, strings and tests.
 
@@ -241,7 +285,7 @@ Status: built
 
 **Findings that do not reproduce** are the five rows marked `false` in the triage log, each with its reason.
 
-**Follow-up review: recommended.** The review's fixes brought new behaviour that no reviewer has read: failures wait while the folder picker is open, and the app start reports a folder that is gone. The named risk: a picker that never answers would keep every later failure hidden. The tests use a stand-in for the native picker.
+**Why the first pass asked for a follow-up.** The review's fixes brought new behaviour that no reviewer has read: failures wait while the folder picker is open, and the app start reports a folder that is gone. The named risk: a picker that never answers would keep every later failure hidden. The tests use a stand-in for the native picker.
 
 **Verification.** All targeted checks pass on the final tree; see "Checks by the orchestrator on the final tree". The full gate did not run (gate rule).
 
@@ -323,6 +367,20 @@ Red with the rule taken back:
 - "a failed init whose Retry fails again under the sheet has no dialog after Keep Open" and the same for "convert", without the same rule: `Expected: empty Actual: ['OK']`. The two variants "… on a config file Settings can edit has its dialog …", without the exception for a config file: `Expected: ['Cancel', 'Open config file'] Actual: []`; without dropping the failure that Retry answered: Found 1 widget after the dialog was cancelled.
 - "a clone that fails under the quit sheet on the project window has no dialog while the push runs, and none after Keep Open" and its variant "… on a config file Settings can edit …", without `covers`: Found 1 widget while the push ran. After Keep Open, the first without the rule about seen failures: `Expected: empty Actual: ['OK']`; the variant without the exception for a config file: `Expected: ['Cancel', 'Open config file'] Actual: []`.
 
+Witnesses of the follow-up pass, all in `projects_window_test.dart`.
+
+Red before the change:
+
+- "Open config file in the last dialog after a dropped folder opened: Settings is asked for the file after the open is reported": `Expected: (1, 0) Actual: (1, 1)`.
+
+Red with the rule taken back or broken for one run:
+
+- "removing another project leaves the repair: …", with Remove from list ending any repair: timed out, the save opened nothing.
+- "a clone refused for the folder of a listed project keeps its dialog when that project opens", with every failure about the opened project dropped: `Bad state: No element`.
+- "a save that repairs the project while its dialog leaves after Open config file: Settings is not asked again", without taking the choice back: `Expected: an object with length of <1>`, `Which: has length of <2>`.
+- "a failure and a listed project with warnings leave the list right under the header", with 20 px above the list while a failure shows: `Expected: Rect.fromLTRB(200.0, 52.0, …) Actual: Rect.fromLTRB(200.0, 72.0, …)`.
+- "saving the repaired file before the dialog is gone opens nothing: …", with the repair starting at the press: `Expected: null Actual: ({String file, …})`. The run ends at that line, before the new save.
+
 Not witnessed on their own:
 
 - A folder picker that throws: the test framework ends a test at the uncaught error, so no test shows that the waiting failure follows. The same `finally` serves Cancel, which is tested.
@@ -374,5 +432,20 @@ Not witnessed on their own:
 An earlier run of `test/features/home`, at the same time as other suites, had two failures in `unsaved_drafts_leave_test.dart`. Alone, the file passed twice (before and after the review's fixes).
 
 Catalogue, seen in the running app before the review's fixes: `failed-clone` and `broken-config-file`, each in night and paper. The dialog stands over the window with its title and jj's text. OK, or the gold "Open config file" beside Cancel, has the focus. Nothing stands above the list but the clone form. The fixes changed nothing one sees there.
+
+**Checks of the follow-up pass** (2026-12-14, on its final tree)
+
+| Check | Outcome |
+| --- | --- |
+| `cargo make test-app test/features/projects` | 514 passed |
+| `cargo make test-app` with `listed_project_toast_test.dart`, `home_page_test.dart`, `test/features/sync` and `test/app` | 774 passed |
+| `cargo make test-app test/features/home` | 177 passed |
+| `cargo make test-app test/features/window test/architecture test/l10n test/conformance` | 194 passed |
+| `cargo make test-app test/widgetbook` | 661 passed |
+| `cargo make --allow-private test-dart-analyze` | 0 findings |
+| `dart format --set-exit-if-changed` on the 2 touched Dart files | nothing changed |
+| `rg -n "projects-notice\|noticeDismiss\|projectsOpened" app/lib app/test app/widgetbook` | no hit |
+
+The catalogue was not opened again: this pass changed nothing one sees there. That Settings ends in front of the project window was read in the coordinator's queue and tested as the order of the two requests, not tried in the running app.
 
 Not run: the full gate (gate rule).
