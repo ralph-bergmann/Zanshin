@@ -2276,6 +2276,44 @@ void main() {
       expect((rig.opened.length, rig.session.current?.path), (1, '${rig.home}/two'));
     });
 
+    testWidgets('a folder picked again through a symbolic link has one offer', (tester) async {
+      final _Rig rig = await offered(tester);
+      final alias = '${rig.home}/alias';
+      Directory('${rig.home}/two').createSync();
+      Link(alias).createSync('${rig.home}/two');
+      unawaited(openRecentProject(rig.session, rig.actions, alias));
+      // The session reads the folder the link names.
+      await rig.settle(() => rig.repos.log.where((entry) => entry == 'detect ${rig.home}/two').length == 2);
+      for (var offer = 0; offer < 2; offer++) {
+        await rig.pressOffer('Cancel');
+        await rig.sheetOut();
+        await rig.sheetIn();
+      }
+      expect(rig.sheets(), isEmpty);
+    });
+
+    testWidgets('the red button keeps the window for an offer that came up under the close sheet', (tester) async {
+      final _Rig rig = await offered(tester);
+      rig.repos.creationGate = Completer<void>();
+      await rig.pressOffer('Create');
+      await rig.settle(() => rig.repos.log.contains('init ${rig.home}/one'));
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      rig.repos.creationGate!.complete();
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      await rig.settle(() => !rig.leave.working);
+      await rig.sheetOut();
+      await rig.sheetIn();
+
+      expect(rig.sheets(), <String>['projects-offer']);
+      expect(find.text(_en.initTitle('two')), findsOneWidget);
+      expect(rig.windows.closed, isEmpty);
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      expect((rig.opened.length, rig.session.current?.path), (1, '${rig.home}/one'));
+    });
+
     testWidgets('the red button keeps the window for an offer the user has not seen', (tester) async {
       final _Rig rig = await offered(tester);
       rig.redButton();
@@ -2335,6 +2373,15 @@ void main() {
         expect(rig.opened, isEmpty, reason: 'the open would close the window under the sheet');
         expect(rig.sheets(), <String>['leave-sheet']);
         expect(rig.leave.window, projectsWindowKey);
+        expect(rig.windows.closed, isEmpty);
+      });
+
+      testWidgets('Keep Open keeps the window, although the first offer opened its project', (tester) async {
+        final _Rig rig = await failedUnderClose(tester);
+        await rig.choose('Keep Open');
+        expect(rig.sheets(), isEmpty);
+        expect(rig.failure, findsNothing, reason: 'the sheet showed it');
+        expect(rig.opened, isEmpty, reason: 'the open would close the window the user keeps');
         expect(rig.windows.closed, isEmpty);
       });
 
@@ -2401,9 +2448,10 @@ void main() {
   group('an open while a clone runs keeps the window for it', () {
     const noRoute = ZanshinFfiException('jj.network_error', 'no route');
 
-    /// Ends the clone, which fails, and checks its dialog and the form.
-    Future<void> cloneFails(_Rig rig) async {
+    /// Ends the clone, which fails, and checks its dialog, which comes after [first], and the form.
+    Future<void> cloneFails(_Rig rig, {AsyncCallback? first}) async {
       rig.repos.cloneGate!.complete();
+      await first?.call();
       await rig.settle(() => rig.failure.evaluate().isNotEmpty);
       expect(rig.failureText(), <String>['Clone failed', 'no route']);
       await rig.pressFailure('OK');
@@ -2420,8 +2468,9 @@ void main() {
       }
     }
 
-    /// The rig with a clone running, after a save in Settings opened the repaired project `top`.
-    Future<_Rig> repairedWhileCloning(WidgetTester tester) async {
+    /// The rig with a clone running, after a save in Settings opened the repaired project `top`, with [behindOffer]
+    /// while the offer about a plain folder from File › Open Recent shows.
+    Future<_Rig> repairedWhileCloning(WidgetTester tester, {bool behindOffer = false}) async {
       const file = '/c/repos/top/config.toml';
       final rig = _Rig(tester);
       await rig.pump();
@@ -2430,6 +2479,14 @@ void main() {
       await rig.settle(() => rig.failure.evaluate().isNotEmpty);
       await rig.pressFailure('Open config file');
       await rig.startClone();
+      if (behindOffer) {
+        final plain = '${rig.home}/plain';
+        rig.repos.detections[plain] = const RepoDetectResult(kind: RepoKind.neither);
+        unawaited(openRecentProject(rig.session, rig.actions, plain));
+        await rig.settle(() => rig.repos.log.contains('detect $plain'));
+        await rig.sheetIn();
+        expect(rig.sheets(), <String>['projects-offer']);
+      }
       rig.repos.openFailures.clear();
       unawaited(rig.session.configFileSaved(file));
       await rig.settle(() => rig.session.current != null);
@@ -2445,6 +2502,21 @@ void main() {
       final _Rig rig = await repairedWhileCloning(tester);
       rig.repos.creationFailures['${rig.home}/repo'] = noRoute;
       await cloneFails(rig);
+      expect(rig.session.current?.path, rig.top);
+    });
+
+    testWidgets('a save opened the repaired project behind an offer; the clone that failed before the offer is '
+        'cancelled keeps the window and the form', (tester) async {
+      final _Rig rig = await repairedWhileCloning(tester, behindOffer: true);
+      rig.repos.creationFailures['${rig.home}/repo'] = noRoute;
+      await cloneFails(
+        rig,
+        first: () async {
+          await rig.settle(() => !rig.leave.working);
+          await rig.pressOffer('Cancel');
+          await rig.sheetOut();
+        },
+      );
       expect(rig.session.current?.path, rig.top);
     });
 

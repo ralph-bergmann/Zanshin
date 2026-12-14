@@ -735,7 +735,7 @@ final class ProjectOpened extends ProjectOpenOutcome {
 }
 
 /// What the project window's toast says about a project: one that opened ([ProjectSession.openReport]), or a creation
-/// that was only listed ([ProjectSession.listedReports]). Projects closes after every open, so the project window
+/// that was only listed ([ProjectSession.listedReports]). Projects usually closes after an open, so the project window
 /// reports them.
 @immutable
 class ProjectOpenReport {
