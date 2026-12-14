@@ -3,23 +3,34 @@
 import 'dart:ui' show BoxHeightStyle;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderParagraph, RendererBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/l10n/app_localizations_en.dart';
+import 'package:zanshin/src/features/bookmarks/ref_links.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart';
+import 'package:zanshin/src/features/graph/graph_layout.dart' show jjRefSymbol;
+import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLayoutReply;
+import 'package:zanshin/src/features/graph/graph_toasts.dart';
+import 'package:zanshin/src/features/home/open_report_toast.dart';
 import 'package:zanshin/src/features/notifications/notifications_rail_item.dart';
+import 'package:zanshin/src/features/projects/project_session.dart' show ProjectOpenReport;
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/pinned_panel.dart';
 import 'package:zanshin/src/features/shell/rail_preview.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
+import 'package:zanshin/src/features/shell/shell_ref.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
+import 'package:zanshin_core/zanshin_core.dart' show Bookmark, ZanshinFfiException, ZanshinWarning;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/app_fonts.dart';
+import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart';
 import '../../helpers/notification_rows.dart';
+import '../../helpers/scripted_graph_source.dart' show staleError;
 import '../../helpers/shell_host.dart';
 import '../../helpers/tab_walk.dart';
 
@@ -92,7 +103,10 @@ void main() {
         message,
         listText: (context) => (
           message: const TextSpan(text: message),
-          names: const <String>['bookmark: feat@origin [new] untracked', 'bookmark: main@origin [updated] tracked'],
+          names: const <InlineSpan>[
+            TextSpan(text: 'bookmark: feat@origin [new] untracked'),
+            TextSpan(text: 'bookmark: main@origin [updated] tracked'),
+          ],
           after: null,
         ),
       );
@@ -718,7 +732,7 @@ void main() {
         said,
         listText: (context) => (
           message: TextSpan(text: said),
-          names: names,
+          names: <InlineSpan>[for (final String name in names) TextSpan(text: name)],
           after: after,
         ),
       );
@@ -801,7 +815,11 @@ void main() {
       rig.toasts.clear();
       rig.report(
         message,
-        listText: (context) => (message: const TextSpan(text: message), names: wide, after: null),
+        listText: (context) => (
+          message: const TextSpan(text: message),
+          names: <InlineSpan>[for (final String name in wide) TextSpan(text: name)],
+          after: null,
+        ),
       );
       await rig.toastsGone(tester);
       await unfold(tester);
@@ -917,6 +935,610 @@ void main() {
     });
   });
 
+  group('the names of bookmarks and tags are links:', () {
+    /// `bookmark: main@origin [updated]`, jj's line for a ref on origin.
+    InlineSpan line(String name, {RefKind kind = RefKind.bookmark}) => TextSpan(
+      children: <InlineSpan>[
+        TextSpan(text: '${kind.name}: '),
+        ShellRefSpan(ShellRef(kind, name, remote: 'origin'), text: '$name@origin'),
+        const TextSpan(text: ' [updated]'),
+      ],
+    );
+
+    /// The project's refs: each on its own commit, `hidden` on one beyond the view, `gone` without a commit.
+    BookmarkRig project() {
+      final refs = BookmarkRig(
+        FakeBookmarkListSource(<Bookmark>[
+          localRow('gone', null),
+          localRow('hidden', 'hid'),
+          localRow('main', 'k1'),
+          remoteRow('main', 'origin', 'k2'),
+          localRow('topic', 'k2'),
+          remoteRow('topic', 'origin', 'k0'),
+          localRow('v1', 'k0'),
+        ]),
+        tags: FakeBookmarkListSource(<Bookmark>[
+          localRow('v1', 'k2'),
+          remoteRow('v1', 'origin', 'k1'),
+        ]),
+      );
+      addTearDown(refs.dispose);
+      return refs;
+    }
+
+    /// The window over [refs], with the list open.
+    Future<_Rig> open(WidgetTester tester, BookmarkRig refs, {double width = 320}) async {
+      final _Rig rig = await _pump(tester, refs: refs);
+      rig.shell.panelWidth = width;
+      await tester.pumpAndSettle();
+      await rig.toggleBell(tester);
+      return rig;
+    }
+
+    /// Runs [action], as its menu or button does, and lets its toast go: the list keeps the message.
+    Future<void> run(WidgetTester tester, _Rig rig, BookmarkRig refs, GraphAction action) async {
+      await refs.graph.run(action);
+      await rig.toastsGone(tester);
+    }
+
+    Future<void> unfold(WidgetTester tester) async {
+      await tester.tap(_in(_panel, 'Show more'));
+      await tester.pumpAndSettle();
+    }
+
+    /// The graph loads anew with [respond].
+    Future<void> reload(WidgetTester tester, BookmarkRig refs, GraphLayoutReply respond) async {
+      refs.graphSource.respond = respond;
+      refs.graph.reload();
+      await tester.pumpAndSettle();
+    }
+
+    for (final (GraphAction action, String text, Map<String, String> commits)
+        in <(GraphAction, String, Map<String, String>)>[
+          (
+            const GraphBookmarkCreate(<String>['main', 'topic']),
+            'Created main and topic on @',
+            <String, String>{'main': 'k1', 'topic': 'k2'},
+          ),
+          (const GraphBookmarkDelete(<String>['main']), 'Deleted main', <String, String>{'main': 'k1'}),
+          (const GraphBookmarkMove(<String>['main'], to: 'k1'), 'Moved main to k1', <String, String>{'main': 'k1'}),
+          (
+            const GraphBookmarkRename('main', 'topic'),
+            'Renamed main to topic',
+            <String, String>{'main': 'k1', 'topic': 'k2'},
+          ),
+          (
+            const GraphBookmarkTrack('main', 'origin'),
+            'Started tracking main@origin',
+            <String, String>{'main@origin': 'k2'},
+          ),
+          (
+            const GraphBookmarkUntrack('main', 'origin'),
+            'Stopped tracking main@origin',
+            <String, String>{'main@origin': 'k2'},
+          ),
+          (const GraphBookmarkForget('main'), 'Forgot main', <String, String>{'main': 'k1'}),
+          (const GraphTagSet(<String>['v1']), 'Set tag v1 on @', <String, String>{'v1': 'k2'}),
+          (const GraphTagDelete(<String>['v1']), 'Deleted tag v1', <String, String>{'v1': 'k2'}),
+          (
+            const GraphTagTrack('v1', 'origin'),
+            'Started tracking tag v1@origin',
+            <String, String>{'v1@origin': 'k1'},
+          ),
+          (
+            const GraphTagUntrack('v1', 'origin'),
+            'Stopped tracking tag v1@origin',
+            <String, String>{'v1@origin': 'k1'},
+          ),
+        ]) {
+      testWidgets('"$text": each name leads to its own commit', (tester) async {
+        final BookmarkRig refs = project();
+        final _Rig rig = await open(tester, refs);
+        await run(tester, rig, refs, action);
+        expect(_texts(tester, of: _panel), <String>[text]);
+        expect(_links(_panel), commits.keys);
+        for (final MapEntry<String, String>(key: name, value: commit) in commits.entries) {
+          await _clickName(tester, _panel, name);
+          expect(refs.graph.selected, commit, reason: name);
+        }
+      });
+    }
+
+    testWidgets("a click on a moved bookmark's name selects its commit; its toast has no link", (tester) async {
+      final BookmarkRig refs = project();
+      await open(tester, refs);
+      await refs.graph.run(const GraphBookmarkMove(<String>['main'], to: 'k1'));
+      await _moved(tester);
+      expect(find.byType(ZsToast), findsOneWidget);
+      expect(_links(find.byType(ZsToast)), isEmpty);
+      expect(refs.graph.selected, isNot('k1'));
+      await _clickName(tester, _panel, 'main');
+      expect(refs.graph.selected, 'k1');
+    });
+
+    testWidgets('a typed revset and the command of an undo are no links, also when they name a bookmark', (
+      tester,
+    ) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs);
+      await run(tester, rig, refs, const GraphBookmarkMove(<String>['main'], to: 'topic'));
+      expect(_texts(tester, of: _panel), <String>['Moved main to topic']);
+      expect(_links(_panel), <String>['main']);
+
+      rig.toasts.clear();
+      await run(tester, rig, refs, const GraphUndo(GraphBookmarkDelete(<String>['main'])));
+      expect(_texts(tester, of: _panel), <String>['Undid jj bookmark delete main']);
+      expect(_links(_panel), isEmpty);
+    });
+
+    testWidgets('a bookmark and a tag of one name: each link goes to its own commit', (tester) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs);
+      rig.report(
+        'Fetched',
+        listText: (context) => (
+          message: const TextSpan(text: 'Fetched'),
+          names: <InlineSpan>[
+            const ShellRefSpan(ShellRef(RefKind.bookmark, 'v1'), text: 'v1'),
+            const ShellRefSpan(ShellRef(RefKind.tag, 'v1'), text: 'v1'),
+          ],
+          after: null,
+        ),
+      );
+      await rig.toastsGone(tester);
+      await unfold(tester);
+      await tester.tap(_link.first);
+      expect(refs.graph.selected, 'k0');
+      await tester.tap(_link.last);
+      expect(refs.graph.selected, 'k2');
+    });
+
+    testWidgets('a commit beyond the view: the graph shows all() and selects it', (tester) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs);
+      await run(tester, rig, refs, const GraphBookmarkForget('hidden'));
+      await _clickName(tester, _panel, 'hidden');
+      await tester.pumpAndSettle();
+      expect(refs.graphSource.requests.last.revset, 'all()');
+      expect(refs.graph.selected, 'hid');
+    });
+
+    testWidgets('a bookmark that moved after its message: the click goes to the new commit', (tester) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs);
+      await run(tester, rig, refs, const GraphBookmarkMove(<String>['main'], to: 'k1'));
+      refs.source.list = <Bookmark>[localRow('main', 'k2')];
+      await reload(tester, refs, (request) => bookmarkLayout(request, op: 'op2'));
+      await _clickName(tester, _panel, 'main');
+      expect(refs.graph.selected, 'k2');
+    });
+
+    testWidgets('a name without a commit is plain text, and a link as soon as its row has one', (tester) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs);
+      await run(tester, rig, refs, const GraphBookmarkDelete(<String>['gone', 'nowhere']));
+      expect(_texts(tester, of: _panel), <String>['Deleted gone and nowhere']);
+      expect(_links(_panel), isEmpty);
+      expect(_decoration(tester, _panel, 'gone'), isNull);
+      refs.source.list = <Bookmark>[localRow('gone', 'k2')];
+      await reload(tester, refs, (request) => bookmarkLayout(request, op: 'op2'));
+      expect(_links(_panel), <String>['gone']);
+    });
+
+    testWidgets("plain text while the panel's row is disabled: every name after a failed load, one beyond the view on "
+        'a stale working copy', (tester) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs);
+      await run(tester, rig, refs, const GraphBookmarkDelete(<String>['main', 'hidden']));
+      expect(_links(_panel), <String>['main', 'hidden']);
+      await reload(tester, refs, (_) => throw staleError('stale'));
+      expect(_links(_panel), <String>['main']);
+      await reload(tester, refs, (_) => throw const ZanshinFfiException('jj.io_error', 'disk'));
+      expect(_links(_panel), isEmpty);
+      await reload(tester, refs, bookmarkLayout);
+      expect(_links(_panel), <String>['main', 'hidden']);
+    });
+
+    testWidgets('plain text once the project was left', (tester) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs);
+      await run(tester, rig, refs, const GraphBookmarkForget('main'));
+      expect(_links(_panel), <String>['main']);
+      rig.toasts.leave();
+      await tester.pump();
+      expect(_texts(tester, of: _panel), <String>['Forgot main']);
+      expect(_links(_panel), isEmpty);
+    });
+
+    for (final (String? title, String name, List<String> links) in <(String?, String, List<String>)>[
+      (null, 'main', <String>['main@origin']),
+      (null, 'a b', <String>['"a b"@origin']),
+      ('Cloned two', 'main', <String>[]),
+    ]) {
+      testWidgets('the untracked bookmark "$name" of a project that ${title == null ? 'opened' : 'was only listed'}: '
+          '${links.length}', (tester) async {
+        final BookmarkRig refs = project();
+        refs.source.list = <Bookmark>[remoteRow(name, 'origin', 'k2')];
+        final _Rig rig = await open(tester, refs);
+        rig.toasts.show(
+          ShellToastEntry(
+            tone: ZsToastTone.warn,
+            build: (context, dismiss) => openReportToast(
+              context,
+              ProjectOpenReport(
+                name: 'two',
+                title: title,
+                warnings: const <ZanshinWarning>[],
+                trackableRemoteBookmarks: <String>['${jjRefSymbol(name)}@origin'],
+              ),
+              onTrack: () {},
+              onDismiss: dismiss,
+            ),
+          ),
+        );
+        await rig.toastsGone(tester);
+        expect(_links(_panel), links);
+        if (links.isNotEmpty) {
+          await _clickName(tester, _panel, links.single);
+          expect(refs.graph.selected, 'k2');
+        }
+      });
+    }
+
+    testWidgets('hovered or focused, the underline turns from dotted and faint to solid and accent; nothing else '
+        'changes', (tester) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs);
+      await run(tester, rig, refs, const GraphBookmarkForget('main'));
+      final ZsColors colors = ZsColors.of(tester.element(_panel));
+      final (TextDecorationStyle, Color) rest = (
+        TextDecorationStyle.dotted,
+        colors.textFaint.withValues(alpha: colors.textFaint.a * .7),
+      );
+      final (TextDecorationStyle, Color) lit = (TextDecorationStyle.solid, colors.accent);
+      final Rect place = _nameRects(tester, _panel, 'main').single;
+      final TextStyle? style = _styleOf(tester, _panel, 'main');
+      expect(_decoration(tester, _panel, 'main'), rest);
+      expect(style?.decorationThickness, 2, reason: "dots of the font's own thickness cannot be seen on macOS");
+
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: place.center);
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      expect(_decoration(tester, _panel, 'main'), lit);
+      expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.click);
+      expect(_nameRects(tester, _panel, 'main').single, place);
+      final TextStyle? hovered = _styleOf(tester, _panel, 'main');
+      expect(
+        (hovered?.color, hovered?.fontSize, hovered?.fontWeight, hovered?.fontFamily),
+        (style?.color, style?.fontSize, style?.fontWeight, style?.fontFamily),
+      );
+      await mouse.moveTo(const Offset(700, 400));
+      await tester.pump();
+      expect(_decoration(tester, _panel, 'main'), rest);
+
+      await tabTo(tester, 'notification-0-link-0');
+      expect(_decoration(tester, _panel, 'main'), lit);
+    });
+
+    testWidgets('a link under the pointer rests when the window is no longer in front, and after it was plain text', (
+      tester,
+    ) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs);
+      await run(tester, rig, refs, const GraphBookmarkForget('main'));
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: _nameRects(tester, _panel, 'main').single.center);
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      expect(_decoration(tester, _panel, 'main')?.$1, TextDecorationStyle.solid);
+      await tester.pumpWidget(rig.window(appearance: const ZsAppearance(inactive: true)));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(_decoration(tester, _panel, 'main')?.$1, TextDecorationStyle.dotted);
+
+      await tester.pumpWidget(rig.window());
+      await tester.pump();
+      expect(_decoration(tester, _panel, 'main')?.$1, TextDecorationStyle.solid);
+      await reload(tester, refs, (_) => throw const ZanshinFfiException('jj.io_error', 'disk'));
+      expect(_decoration(tester, _panel, 'main'), isNull);
+      await mouse.moveTo(const Offset(700, 400));
+      await reload(tester, refs, bookmarkLayout);
+      expect(_decoration(tester, _panel, 'main')?.$1, TextDecorationStyle.dotted);
+    });
+
+    testWidgets('Tab stops at each name shown, in the order of the text, and Space and ↩ go there', (tester) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs);
+      rig.report(
+        'Fetched',
+        listText: (context) => (
+          message: const TextSpan(text: 'Fetched'),
+          names: <InlineSpan>[
+            line('main'),
+            line('nowhere'),
+            line('v1', kind: RefKind.tag),
+          ],
+          after: null,
+        ),
+      );
+      await rig.toastsGone(tester);
+      await expectTabWalk(tester, 'notifications-clear', <String>[
+        'panel-close',
+        'notification-0-link-0',
+        'notification-fold-0',
+        'panel-edge',
+      ]);
+      await unfold(tester);
+      await expectTabWalk(tester, 'notifications-clear', <String>[
+        'panel-close',
+        'notification-0-link-0',
+        'notification-0-link-2',
+        'notification-fold-0',
+        'panel-edge',
+      ]);
+      await tabTo(tester, 'notification-0-link-0');
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      expect(refs.graph.selected, 'k2');
+      await tabTo(tester, 'notification-0-link-2');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(refs.graph.selected, 'k1');
+    });
+
+    testWidgets(
+      'names that scroll sideways: the box is no Tab stop of its own, and the focus brings a name into view',
+      (
+        tester,
+      ) async {
+        final BookmarkRig refs = project();
+        final _Rig rig = await open(tester, refs);
+        const wide = 'a-remote-branch-with-a-name-wider-than-the-list ';
+        rig.report(
+          'Fetched',
+          listText: (context) => (
+            message: const TextSpan(text: 'Fetched'),
+            names: <InlineSpan>[
+              TextSpan(
+                children: <InlineSpan>[
+                  const TextSpan(text: wide),
+                  line('main'),
+                ],
+              ),
+            ],
+            after: null,
+          ),
+        );
+        await rig.toastsGone(tester);
+        expect(_scrollIn(tester, _blocks(_panel)).pixels, 0);
+        await expectTabWalk(tester, 'notifications-clear', <String>[
+          'panel-close',
+          'notification-0-link-0',
+          'panel-edge',
+        ]);
+        await tabTo(tester, 'notification-0-link-0');
+        await tester.pumpAndSettle();
+        final Rect box = tester.getRect(_blocks(_panel));
+        final Rect name = _nameRects(tester, _panel, 'main@origin').single;
+        expect(box.contains(name.center), isTrue);
+        final Rect ring = tester.getRect(find.bySemanticsIdentifier('notification-0-link-0'));
+        expect((name.left - ring.left, ring.right - name.right), (2, 2), reason: 'the ring lies beside the letters');
+        expect(_lines(tester, _panel, '${wide}bookmark: main@origin [updated]'), 1);
+
+        // The box is no Tab stop, so its keys work from the link: else what follows the name would stay cut.
+        final ScrollPosition sideways = _scrollIn(tester, _blocks(_panel))..jumpTo(0);
+        for (var i = 0; i < 40; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        }
+        await tester.pump();
+        expect(sideways.pixels, sideways.maxScrollExtent);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        expect(sideways.pixels, lessThan(sideways.maxScrollExtent));
+      },
+    );
+
+    testWidgets('in the callout a click goes there and closes it; no name is a Tab stop', (tester) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await _pump(tester, refs: refs);
+      await run(tester, rig, refs, const GraphBookmarkForget('main'));
+      await rig.hoverBell(tester);
+      final Finder callout = find.byType(RailPreview);
+      expect(_links(callout), <String>['main']);
+      for (var i = 0; i < 6; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<RailPreview>(), isNull);
+      }
+      await _clickName(tester, callout, 'main');
+      await tester.pumpAndSettle();
+      expect(refs.graph.selected, 'k1');
+      expect(rig.shell.previewId, isNull);
+      expect(callout, findsNothing);
+    });
+
+    for (final (bool unfolded, String name, String commit) in <(bool, String, String)>[
+      (false, 'main@origin', 'k2'),
+      (true, 'topic@origin', 'k0'),
+    ]) {
+      testWidgets('in the callout a click on a name a Fetch changed closes it too, '
+          '${unfolded ? 'unfolded' : 'folded'}', (tester) async {
+        final BookmarkRig refs = project();
+        final _Rig rig = await _pump(tester, refs: refs);
+        rig.report(
+          'Fetched',
+          listText: (context) => (
+            message: const TextSpan(text: 'Fetched'),
+            names: <InlineSpan>[line('main'), line('topic')],
+            after: null,
+          ),
+        );
+        await rig.toastsGone(tester);
+        await rig.hoverBell(tester);
+        final Finder callout = find.byType(RailPreview);
+        if (unfolded) {
+          await tester.tap(_in(callout, 'Show more'));
+          await tester.pumpAndSettle();
+        }
+        await _clickName(tester, callout, name);
+        await tester.pumpAndSettle();
+        expect(refs.graph.selected, commit);
+        expect(rig.shell.previewId, isNull);
+      });
+    }
+
+    /// Reports "Pushed ‹[before]›‹[name]› to origin" in a list [width] wide, where [name] is main's.
+    Future<(_Rig, BookmarkRig)> pushed(
+      WidgetTester tester, {
+      required String name,
+      String before = '',
+      String after = ' to origin',
+      double width = 320,
+    }) async {
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs, width: width);
+      rig.report(
+        '',
+        span: TextSpan(
+          children: <InlineSpan>[
+            TextSpan(text: 'Pushed $before'),
+            ShellRefSpan(const ShellRef(RefKind.bookmark, 'main'), text: name),
+            TextSpan(text: after),
+          ],
+        ),
+      );
+      await rig.toastsGone(tester);
+      return (rig, refs);
+    }
+
+    testWidgets('a name over two lines takes the pointer on its letters only', (tester) async {
+      final (_Rig _, BookmarkRig refs) = await pushed(tester, name: 'feat/${'x' * 6} ${'y' * 12}');
+      final List<Rect> rects = _nameRects(tester, _panel, 'feat/${'x' * 6} ${'y' * 12}');
+      expect(rects.map((rect) => rect.top).toSet(), hasLength(2));
+      expect(_links(_panel), hasLength(1));
+      final Rect first = rects.first;
+      final Rect second = rects.last;
+      // Inside the name's outline, but over "Pushed" before it.
+      await tester.tapAt(Offset(second.left + 2, first.center.dy));
+      expect(refs.graph.selected, isNot('k1'));
+      await tester.tapAt(second.center);
+      expect(refs.graph.selected, 'k1');
+    });
+
+    testWidgets('a name behind the ellipsis is a link only once it shows; one cut by it where its letters show', (
+      tester,
+    ) async {
+      await pushed(tester, before: '${'word ' * 30}then ', name: 'main');
+      expect(_in(_panel, 'Show more'), findsOneWidget);
+      expect(_links(_panel), isEmpty);
+      await unfold(tester);
+      expect(_links(_panel), <String>['main']);
+
+      final (_Rig _, BookmarkRig refs) = await pushed(tester, name: 'feat/${'x' * 90}');
+      expect(_in(_panel, 'Show more'), findsOneWidget);
+      expect(_links(_panel), hasLength(1));
+      final Rect text = tester.getRect(_richIn(find.byKey(const ValueKey<String>('notification-text'))));
+      final Rect link = tester.getRect(_link);
+      expect(text.expandToInclude(link), text);
+      await tester.tapAt(text.bottomLeft + const Offset(4, -4));
+      expect(refs.graph.selected, 'k1');
+    });
+
+    testWidgets('folded, a name behind the right edge is no link and one cut by it ends there', (tester) async {
+      for (final (int before, int links) in <(int, int)>[(60, 0), (5, 1)]) {
+        final BookmarkRig refs = project();
+        final _Rig rig = await open(tester, refs);
+        rig.report(
+          'Fetched',
+          listText: (context) => (
+            message: const TextSpan(text: 'Fetched'),
+            names: <InlineSpan>[
+              TextSpan(
+                children: <InlineSpan>[
+                  TextSpan(text: 'x' * before),
+                  line('main'),
+                ],
+              ),
+              line('main'),
+            ],
+            after: null,
+          ),
+        );
+        await rig.toastsGone(tester);
+        expect(_links(_panel), hasLength(links), reason: '$before letters before it');
+        if (links > 0) {
+          expect(
+            tester.getRect(_link).right,
+            lessThanOrEqualTo(tester.getRect(_richIn(_row(0)).last).right),
+          );
+        }
+      }
+    });
+
+    for (final (double width, String? box) in <(double, String?)>[(320, 'Changed bookmarks and tags'), (480, null)]) {
+      testWidgets('VoiceOver reads every line whole, then each shown name as a button, folded and unfolded, where the '
+          'names ${box == null ? 'fit' : 'scroll'}', (tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        final BookmarkRig refs = project();
+        final _Rig rig = await open(tester, refs, width: width);
+        rig.report(
+          'Fetched',
+          listText: (context) => (
+            message: const TextSpan(text: 'Fetched'),
+            names: <InlineSpan>[
+              line('main'),
+              line('v1', kind: RefKind.tag),
+            ],
+            after: const TextSpan(text: 'Refused'),
+          ),
+        );
+        await rig.toastsGone(tester);
+        const names = 'bookmark: main@origin [updated]\ntag: v1@origin [updated]';
+        final Finder row = find.bySemanticsIdentifier('notification-0');
+        expect(spokenIn(tester, row), <String>['Fetched\n$names\nRefused', 'main@origin', 'now', 'Show more']);
+        expect(
+          tester.getSemantics(find.bySemanticsIdentifier('notification-0-link-0')),
+          isSemantics(label: 'main@origin', isButton: true, hasTapAction: true),
+        );
+        await unfold(tester);
+        expect(spokenIn(tester, row), <String>[
+          'Fetched',
+          ?box,
+          names,
+          'main@origin',
+          'v1@origin',
+          'Refused',
+          'now',
+          'Show less',
+        ]);
+
+        await run(tester, rig, refs, const GraphBookmarkRename('main', 'topic'));
+        expect(spokenIn(tester, row), <String>['Renamed main to topic', 'main', 'topic', 'now', 'Undo']);
+        handle.dispose();
+      });
+    }
+
+    testWidgets("the name stays a link before a diagram of jj's, also for VoiceOver", (tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      final (_Rig _, BookmarkRig refs) = await pushed(tester, name: 'main', after: ' to origin · $wideJjError');
+      await unfold(tester);
+      expectWideJjError(tester, _panel);
+      expect(_links(_panel), <String>['main']);
+      expect(
+        tester.getSemantics(find.bySemanticsIdentifier('notification-0-link-0')),
+        isSemantics(label: 'main', isButton: true, hasTapAction: true),
+      );
+      expect(spokenIn(tester, find.bySemanticsIdentifier('notification-0')), <String>[
+        'Pushed main to origin · $wideJjErrorSpoken',
+        'main',
+        'Diagram',
+        'now',
+        'Show less',
+      ]);
+      await _clickName(tester, _panel, 'main');
+      expect(refs.graph.selected, 'k1');
+      handle.dispose();
+    });
+  });
+
   // Last in the file: the fonts stay loaded, and the tests above lay out in the test font.
   testWidgets(
     'in the real fonts, at the narrowest panel, time and count stand whole on one line beside "Show more" and '
@@ -978,13 +1600,17 @@ class _Rig {
   var now = DateTime(2026, 12, 7, 12);
   late var toasts = ShellToasts(now: () => now);
 
-  Widget window() => shellHost(
+  /// Where the names in the messages lead; null without a project's lists.
+  RefLinks? links;
+
+  Widget window({ZsAppearance appearance = const ZsAppearance()}) => shellHost(
+    appearance: appearance,
     ListenableBuilder(
       listenable: toasts,
       builder: (context, _) => FloatingShell(
         controller: shell,
         railItems: demoRailItems,
-        cornerItem: NotificationsRailItem(AppLocalizationsEn(), toasts, now: ticks),
+        cornerItem: NotificationsRailItem(AppLocalizationsEn(), toasts, now: ticks, links: links),
         toast: toasts.occupied ? ShellToastView(toasts: toasts) : null,
       ),
     ),
@@ -1064,9 +1690,15 @@ class _Rig {
   }
 }
 
-Future<_Rig> _pump(WidgetTester tester) async {
+/// Pumps the bell; with [refs] over that project's lists, whose graph reports in the same toasts.
+Future<_Rig> _pump(WidgetTester tester, {BookmarkRig? refs}) async {
   useShellWindow(tester);
   final rig = _Rig();
+  if (refs != null) {
+    rig.links = RefLinks(bookmarks: refs.model, tags: refs.tagModel!);
+    final outcomes = GraphToasts(refs.graph, rig.toasts);
+    addTearDown(outcomes.dispose);
+  }
   addTearDown(() {
     rig.shell.dispose();
     rig.ticks.dispose();
@@ -1139,6 +1771,66 @@ int _lines(WidgetTester tester, Finder of, String text) {
       .map((box) => box.top.round())
       .toSet()
       .length;
+}
+
+final _linkId = RegExp(r'^notification-\d+-link-\d+$');
+
+/// The links over the names in a message, in the order of the text.
+final Finder _link = find.byWidgetPredicate(
+  (widget) => widget is ZsControlCore && _linkId.hasMatch(widget.identifier ?? ''),
+);
+
+/// The names in [of] that are links, as VoiceOver says them.
+List<String?> _links(Finder of) => <String?>[
+  for (final Element link in find.descendant(of: of, matching: _link).evaluate())
+    (link.widget as ZsControlCore).semantics.label,
+];
+
+/// The text of the row [index] in the list.
+Finder _row(int index) =>
+    find.descendant(of: _panel, matching: find.byKey(const ValueKey<String>('notification-text'))).at(index);
+
+/// Where the letters of the first [name] in [of] are drawn, one box per line.
+List<Rect> _nameRects(WidgetTester tester, Finder of, String name) {
+  final RenderParagraph paragraph = _drawn(tester, of, name);
+  final int start = paragraph.text.toPlainText().indexOf(name);
+  return <Rect>[
+    for (final TextBox box in paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: start, extentOffset: start + name.length),
+      boxHeightStyle: BoxHeightStyle.max,
+    ))
+      box.toRect().shift(paragraph.localToGlobal(Offset.zero)),
+  ];
+}
+
+/// Clicks on the first letter of the first [name] in [of].
+Future<void> _clickName(WidgetTester tester, Finder of, String name) async {
+  await tester.tapAt(_nameRects(tester, of, name).first.centerLeft + const Offset(2, 0));
+  await tester.pump();
+}
+
+/// The style the piece [name] is drawn with in [of].
+TextStyle? _styleOf(WidgetTester tester, Finder of, String name) {
+  final RenderParagraph paragraph = _drawn(tester, of, name);
+  TextStyle? found;
+  void read(InlineSpan span, TextStyle? outer) {
+    final TextStyle? style = outer?.merge(span.style) ?? span.style;
+    if (span is TextSpan) {
+      if (span.text == name) {
+        found ??= style;
+      }
+      span.children?.forEach((child) => read(child, style));
+    }
+  }
+
+  read(paragraph.text, null);
+  return found;
+}
+
+/// The underline of the piece [name] in [of]; null without one.
+(TextDecorationStyle?, Color?)? _decoration(WidgetTester tester, Finder of, String name) {
+  final TextStyle? style = _styleOf(tester, of, name);
+  return style?.decoration == TextDecoration.underline ? (style?.decorationStyle, style?.decorationColor) : null;
 }
 
 /// Moves two fingers on the trackpad over [at] by [pan].

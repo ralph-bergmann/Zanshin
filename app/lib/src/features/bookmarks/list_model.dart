@@ -14,7 +14,10 @@ import '../graph/graph_search_controller.dart';
 import '../graph/graph_source.dart';
 import '../graph/graph_view_model.dart';
 import '../projects/project_repos.dart';
+import '../shell/shell_ref.dart' show RefKind;
 import 'ref_delete_flow.dart';
+
+export '../shell/shell_ref.dart' show RefKind;
 
 final _log = Logger('zanshin.bookmarks');
 
@@ -429,15 +432,6 @@ class RepoBookmarkListSource implements BookmarkListSource {
         for (final CommitContent c in await _repo.handle.commitContents(operationId: operationId, commitIds: commitIds))
           c.commitId: graphCommitContentOf(c),
       };
-}
-
-/// Which refs a list shows (Story 10.44): the verbs, labels and drag follow it.
-enum RefKind {
-  /// jj's bookmarks.
-  bookmark,
-
-  /// jj's tags.
-  tag,
 }
 
 /// [BookmarkListSource] over an open [ProjectRepo]'s tags (Story 10.44): `jj tag list --all-remotes` (9.59), each

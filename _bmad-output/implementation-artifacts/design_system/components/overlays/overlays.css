@@ -91,6 +91,12 @@
 .zs-notif-names.is-wide{padding-bottom:var(--scroll-gutter)}
 .zs-notif-after{display:block}
 .zs-notif-warn{color:var(--warn)}
+/* a bookmark's or a tag's name, a link to its commit: ChangeId's link, in the colour of the text around it. Among the names
+   the focus ring lies inside: their block clips. The room beside the name keeps the ring off its letters */
+.zs-notif-ref{cursor:pointer;border-radius:var(--radius-kbd);text-decoration:underline dotted color-mix(in oklch,var(--text-faint) 70%,transparent);text-underline-offset:3px}
+.zs-notif-ref:is(:hover,:focus-visible){text-decoration:underline solid var(--accent)}
+.zs-notif-names .zs-notif-ref{margin:0 calc(-1 * var(--focus-w));padding:0 var(--focus-w)}
+.zs-notif-names .zs-notif-ref:focus-visible{outline-offset:var(--focus-offset-inset);animation-name:zs-focus-in-inset}
 /* the last button reaches 6 into the row's padding: its label ends where the text does */
 .zs-notif-f{display:flex;align-items:center;min-height:var(--control-xs);margin:2px -6px 0 0;font-size:var(--fs-id);color:var(--text-dim)}
 .zs-notif-f>span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

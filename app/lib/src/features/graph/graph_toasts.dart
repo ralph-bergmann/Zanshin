@@ -10,6 +10,7 @@ import 'package:zanshin_settings/zanshin_settings.dart' show DiffWhitespaceSetti
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import '../shell/shell_ref.dart';
 import '../shell/shell_toasts.dart';
 import 'graph_actions.dart';
 import 'graph_change_id.dart';
@@ -523,8 +524,15 @@ class _OutcomeText {
 
   InlineSpan ids(List<String> changeIds) => toastList(strings, <InlineSpan>[for (final String c in changeIds) id(c)]);
 
-  InlineSpan names(List<String> bookmarks) =>
-      toastList(strings, <InlineSpan>[for (final String n in bookmarks) toastMono(colors, n)]);
+  InlineSpan names(RefKind kind, List<String> refs) =>
+      toastList(strings, <InlineSpan>[for (final String n in refs) name(kind, n)]);
+
+  /// The local ref [name], or the one on [remote].
+  InlineSpan name(RefKind kind, String name, {String? remote}) => toastMono(
+    colors,
+    remote == null ? name : '$name@$remote', // l10n-ignore: jj's symbol
+    ref: ShellRef(kind, name, remote: remote),
+  );
 
   InlineSpan target(String? changeId) =>
       changeId == null ? toastMono(colors, '@') : id(changeId); // l10n-ignore: jj's symbol
@@ -631,15 +639,15 @@ class _OutcomeText {
     switch (outcome.action) {
       case GraphBookmarkCreate(names: final List<String> created, :final String? revision):
         message = strings.toastBookmarkCreated(s0, s1);
-        parts = <InlineSpan>[names(created), target(revision ?? result?.workingCopyChangeId)];
+        parts = <InlineSpan>[names(RefKind.bookmark, created), target(revision ?? result?.workingCopyChangeId)];
       case GraphBookmarkDelete(names: final List<String> deleted):
         message = strings.toastBookmarkDeleted(s0);
-        parts = <InlineSpan>[names(deleted)];
+        parts = <InlineSpan>[names(RefKind.bookmark, deleted)];
       case GraphBookmarkMove(names: final List<String> moved, :final String? to):
         message = strings.toastBookmarkMoved(s0, s1);
         // Move to… sends typed revset text: a card key or `@` reads as an id, other text as typed.
         parts = <InlineSpan>[
-          names(moved),
+          names(RefKind.bookmark, moved),
           if (to != null && to != graphWorkingCopySymbol && nameOf(to) == null)
             toastMono(colors, to)
           else
@@ -647,16 +655,16 @@ class _OutcomeText {
         ];
       case GraphBookmarkRename(:final String oldName, :final String newName):
         message = strings.toastBookmarkRenamed(s0, s1);
-        parts = <InlineSpan>[toastMono(colors, oldName), toastMono(colors, newName)];
-      case GraphBookmarkTrack(:final String name, :final String remote):
+        parts = <InlineSpan>[name(RefKind.bookmark, oldName), name(RefKind.bookmark, newName)];
+      case GraphBookmarkTrack(name: final String tracked, :final String remote):
         message = strings.toastBookmarkTracked(s0);
-        parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
-      case GraphBookmarkUntrack(:final String name, :final String remote):
+        parts = <InlineSpan>[name(RefKind.bookmark, tracked, remote: remote)];
+      case GraphBookmarkUntrack(name: final String untracked, :final String remote):
         message = strings.toastBookmarkUntracked(s0);
-        parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
-      case GraphBookmarkForget(:final String name):
+        parts = <InlineSpan>[name(RefKind.bookmark, untracked, remote: remote)];
+      case GraphBookmarkForget(name: final String forgotten):
         message = strings.toastBookmarkForgot(s0);
-        parts = <InlineSpan>[toastMono(colors, name)];
+        parts = <InlineSpan>[name(RefKind.bookmark, forgotten)];
       default:
         return null;
     }
@@ -670,16 +678,16 @@ class _OutcomeText {
     switch (outcome.action) {
       case GraphTagSet(names: final List<String> set, :final String? revision):
         message = strings.toastTagSet(s0, s1);
-        parts = <InlineSpan>[names(set), target(revision ?? result?.workingCopyChangeId)];
+        parts = <InlineSpan>[names(RefKind.tag, set), target(revision ?? result?.workingCopyChangeId)];
       case GraphTagDelete(names: final List<String> deleted):
         message = strings.toastTagDeleted(s0);
-        parts = <InlineSpan>[names(deleted)];
-      case GraphTagTrack(:final String name, :final String remote):
+        parts = <InlineSpan>[names(RefKind.tag, deleted)];
+      case GraphTagTrack(name: final String tracked, :final String remote):
         message = strings.toastTagTracked(s0);
-        parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
-      case GraphTagUntrack(:final String name, :final String remote):
+        parts = <InlineSpan>[name(RefKind.tag, tracked, remote: remote)];
+      case GraphTagUntrack(name: final String untracked, :final String remote):
         message = strings.toastTagUntracked(s0);
-        parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
+        parts = <InlineSpan>[name(RefKind.tag, untracked, remote: remote)];
       default:
         return null;
     }

@@ -672,6 +672,7 @@ class _CoreSemantics extends StatelessWidget {
       expanded: s.expanded,
       header: s.header,
       role: s.role,
+      sortKey: s.sortKey,
       increasedValue: s.increasedValue,
       decreasedValue: s.decreasedValue,
       onIncrease: disabled ? null : s.onIncrease,

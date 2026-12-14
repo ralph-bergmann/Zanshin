@@ -23,6 +23,7 @@ import 'package:zanshin_ui/zanshin_ui.dart' show ZsToast;
 
 import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout;
 import '../../helpers/icon_registry.dart';
+import '../../helpers/notification_rows.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/test_worker.dart';
@@ -348,7 +349,7 @@ void main() {
     await tester.pump();
     return (
       tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText(),
-      tester.widget<Text>(find.byKey(const ValueKey<String>('notification-text'))).textSpan!.toPlainText(),
+      drawnText(notificationTexts(tester).single),
     );
   }
 

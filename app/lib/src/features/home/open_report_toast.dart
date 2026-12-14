@@ -7,6 +7,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show jjCommand;
 import '../projects/project_session.dart' show ProjectOpenReport;
+import '../shell/shell_ref.dart';
 import '../shell/shell_toasts.dart';
 
 /// The project window's "Opened ‹name›" toast for [report], under the report's title for a project that was only
@@ -38,7 +39,9 @@ ZsToast openReportToast(
     tone: untracked.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
     message: untracked.isEmpty
         ? opened
-        : _untrackedMessage(strings, colors, opened: opened, untracked: untracked, slot: slot),
+        // A project that was only listed is another repository: the open one's bookmark of that name is not the one
+        // meant.
+        : _untrackedMessage(strings, colors, opened: opened, untracked: untracked, slot: slot, here: title == null),
     maxLines: maxLines,
     lead: lead,
     tooltip: tooltip,
@@ -59,20 +62,25 @@ ZsToast openReportToast(
 }
 
 /// The toast's message when the conversion left the remote bookmarks [untracked]: [opened], then the one bookmark or
-/// their number.
+/// their number. [here] says whether they are bookmarks of the open project.
 InlineSpan _untrackedMessage(
   AppLocalizations strings,
   ZsColors colors, {
   required InlineSpan opened,
   required List<String> untracked,
   required String slot,
+  required bool here,
 }) => TextSpan(
   children: <InlineSpan>[
     opened,
     const TextSpan(text: ' · '), // l10n-ignore: separator
     if (untracked.length == 1)
       toastSpan(strings.toastOpenedUntrackedOne(slot), <InlineSpan>[
-        toastMono(colors, untracked.single),
+        toastMono(
+          colors,
+          untracked.single,
+          ref: here ? ShellRef.symbol(RefKind.bookmark, untracked.single) : null,
+        ),
       ])
     else
       TextSpan(text: strings.toastOpenedUntrackedMany(untracked.length)),

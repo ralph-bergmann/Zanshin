@@ -11,6 +11,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../bookmarks/list_rail_item.dart';
+import '../bookmarks/ref_links.dart';
 import '../graph/active_graph.dart';
 import '../graph/graph_search_shortcuts.dart';
 import '../notifications/notifications_rail_item.dart';
@@ -98,6 +99,14 @@ class HomePage extends StatelessWidget {
   );
 }
 
+/// The bell of [scope]'s project; the names in its messages lead into the project's lists.
+ShellRailItem _bell(AppLocalizations strings, ProjectScope scope) => NotificationsRailItem(
+  strings,
+  scope.toasts,
+  now: scope.model.now,
+  links: RefLinks(bookmarks: scope.bookmarks, tags: scope.tags),
+);
+
 /// The floating shell around the open project's [graph] slots, its rail items from the graph's scope and PLACE's
 /// capsule; the search shortcuts reach the graph's search.
 class _ProjectShell extends StatelessWidget {
@@ -139,7 +148,7 @@ class _ProjectShell extends StatelessWidget {
               ),
             ],
           ],
-          cornerItem: scope == null ? null : NotificationsRailItem(context.l10n, scope.toasts, now: scope.model.now),
+          cornerItem: scope == null ? null : _bell(context.l10n, scope),
           canvas: const ZsCanvas(),
           graph: graph.graph,
           // An opaque target, so a press in the bar's row moves the window and never reaches the graph below.

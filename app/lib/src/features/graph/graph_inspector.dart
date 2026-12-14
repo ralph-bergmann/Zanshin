@@ -28,6 +28,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
+import '../../link_underline.dart';
 import '../projects/projects_environment.dart' show DiffContext;
 import '../window/app_window_actions.dart';
 import 'file_mask_matcher.dart';
@@ -4877,13 +4878,9 @@ class _ParentLinkId extends StatelessWidget {
       builder: (context, status) {
         final ZsColors colors = ZsColors.of(context);
         final bool lit = status.hovered || status.focusVisible || peek.open;
-        final Color faint = colors.textFaint;
-        final TextStyle style = ZsType.id.copyWith(
-          color: lit ? colors.text : colors.textMuted,
-          decoration: TextDecoration.underline,
-          decorationStyle: lit ? TextDecorationStyle.solid : TextDecorationStyle.dotted,
-          decorationColor: lit ? colors.accent : faint.withValues(alpha: faint.a * .7),
-        );
+        final TextStyle style = ZsType.id
+            .copyWith(color: lit ? colors.text : colors.textMuted)
+            .merge(linkUnderline(colors, lit: lit));
         return ZsChangeIdText(link.id, style: style);
       },
     );

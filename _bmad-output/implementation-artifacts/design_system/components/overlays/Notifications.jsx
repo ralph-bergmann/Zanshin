@@ -8,7 +8,8 @@ const ZS_NOTIF_NAMES = 20;
 // One message: the glyph of its tone, its text, folded to two lines while it has more, then its time and its buttons.
 // A message with names (the refs a Fetch or a Reload changed) shows them below its text in jj's lines, then `after`;
 // folded, it shows its text and the first name (in the app VoiceOver reads every line, folded too). The names never wrap:
-// unfolded they scroll sideways together, folded the one shown is cut at the right edge.
+// unfolded they scroll sideways together, folded the one shown is cut at the right edge. A ref's name in `text` or `names` is
+// a link to its commit: a `.zs-notif-ref` from the caller, who knows where it leads.
 function ZsNotification({ tone = "success", text, names = [], after, when, times = 1, isNew = false, actions = [] }) {
   const ref = React.useRef(null);
   const namesRef = React.useRef(null);
@@ -29,7 +30,7 @@ function ZsNotification({ tone = "success", text, names = [], after, when, times
       <div className="zs-notif-b">
         <div ref={ref} className={"zs-notif-t" + (open || listed ? "" : " is-folded")}>
           {text}
-          {listed && <span ref={namesRef} className={["zs-notif-names", scrolls && "is-scroll", wide && "is-wide"].filter(Boolean).join(" ")}>{shown.join("\n")}</span>}
+          {listed && <span ref={namesRef} className={["zs-notif-names", scrolls && "is-scroll", wide && "is-wide"].filter(Boolean).join(" ")}>{shown.map((name, i) => <React.Fragment key={i}>{i > 0 && "\n"}{name}</React.Fragment>)}</span>}
           {listed && open && more > 0 && <span className="zs-notif-after">… and {more} more</span>}
           {listed && open && after != null && <span className="zs-notif-after">{after}</span>}
         </div>

@@ -13,6 +13,7 @@ import '../../l10n/strings.dart';
 import '../graph/active_graph.dart' show GraphMenuSync;
 import '../graph/graph_actions.dart';
 import '../graph/graph_view_model.dart';
+import '../shell/shell_ref.dart';
 import '../shell/shell_toasts.dart';
 import '../window/leave_operation.dart';
 import 'push_sheet.dart' show pushStoppedText;
@@ -95,13 +96,11 @@ class _RemoteCheck {
 
   /// jj's line per ref that changed, by remote as [changedTexts] names them, bookmarks before tags; without jj's
   /// tracked part, which a check does not read.
-  List<String> get changedLines => <String>[
+  List<InlineSpan> get changedLines => <InlineSpan>[
     for (final String remote in remotes)
       for (final RemoteRefKind kind in RemoteRefKind.values)
-        ..._refLines(_kindWord(kind), <(String, String)>[
-          for (final RemoteRefChange change in changes[remote] ?? const <RemoteRefChange>[])
-            if (change.kind == kind) _checkedRef(change, remote),
-        ]),
+        for (final RemoteRefChange change in changes[remote] ?? const <RemoteRefChange>[])
+          if (change.kind == kind) _checkedLine(change, remote),
   ];
 
   /// Why remotes could not be checked, each on a line of its own since git's text has several; null when none failed.
@@ -831,7 +830,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     List<LocalizedText> parts, {
     required bool warned,
     LocalizedText? reasons,
-    List<String> names = const <String>[],
+    List<InlineSpan> names = const <InlineSpan>[],
     bool cutShort = false,
   }) {
     if (parts.isEmpty && reasons == null) {
@@ -1030,7 +1029,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   ShellToastEntry _reloadedEntry(
     List<LocalizedText> parts, {
     required LocalizedText? reasons,
-    required List<String> names,
+    required List<InlineSpan> names,
     required bool warned,
   }) {
     final ZsToastTone tone = warned ? ZsToastTone.warn : ZsToastTone.success;
@@ -1079,9 +1078,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   ShellToastEntry _fetchedEntry(GitFetchResult result) {
     final bool warned = result.warnings.isNotEmpty;
     final List<GitRefUpdate> changedBookmarks = result.changedBookmarks;
-    final names = <String>[
-      ..._refLines(_kindWord(RemoteRefKind.bookmark), changedBookmarks.map(_fetchedRef).toList()),
-      ..._refLines(_kindWord(RemoteRefKind.tag), result.changedTags.map(_fetchedRef).toList()),
+    final names = <InlineSpan>[
+      for (final GitRefUpdate ref in changedBookmarks) _fetchedLine(RefKind.bookmark, ref),
+      for (final GitRefUpdate ref in result.changedTags) _fetchedLine(RefKind.tag, ref),
     ];
     final bool nothing = names.isEmpty && result.mutation.abandonedChangeIds.isEmpty && result.numRewritten == 0;
     InlineSpan said(BuildContext context) => TextSpan(
@@ -1266,7 +1265,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       listText: warned
           ? (context) => (
               message: toastWithWarnings(ZsColors.of(context), _pushedText(context, result), result.warnings),
-              names: const <String>[],
+              names: const <InlineSpan>[],
               after: null,
             )
           : null,
@@ -1425,15 +1424,21 @@ SyncFailure? _failureOf(ZanshinFfiException error) => error.code == 'jj.cancelle
 /// jj's text of a push's [failure]: its message, then its hint.
 String _pushFailureText(PushFailure failure) => <String>[failure.message, ?failure.hint].join('\n');
 
-/// jj's line per ref of [kind] (`print_imported_changes` and `RefStatus::output`, cli/src/git_util.rs @ v0.48.0):
+/// jj's line for a ref (`print_imported_changes` and `RefStatus::output`, cli/src/git_util.rs @ v0.48.0):
 /// `<kind>: <symbol> <status>`, with one space where jj pads the symbols to one width: the list is too narrow for columns.
-List<String> _refLines(String kind, List<(String symbol, String status)> refs) => <String>[
-  for (final (String symbol, String status) in refs) '$kind: $symbol $status',
-];
+InlineSpan _refLine(RefKind kind, String name, String remote, String status) => TextSpan(
+  children: <InlineSpan>[
+    TextSpan(text: '${kind.name}: '), // l10n-ignore: jj's text
+    ShellRefSpan(ShellRef(kind, name, remote: remote), text: remoteBookmarkSymbol(name, remote)),
+    TextSpan(text: ' $status'), // l10n-ignore: jj's text
+  ],
+);
 
-/// [ref]'s symbol and status in jj's line of a fetch: `[new] untracked`.
-(String, String) _fetchedRef(GitRefUpdate ref) => (
-  remoteBookmarkSymbol(ref.name, ref.remote),
+/// jj's line of a fetch for [ref], with the status `[new] untracked`.
+InlineSpan _fetchedLine(RefKind kind, GitRefUpdate ref) => _refLine(
+  kind,
+  ref.name,
+  ref.remote,
   // l10n-ignore: jj's text
   '[${switch (ref.kind) {
     GitRefUpdateKind.created => 'new',
@@ -1442,15 +1447,14 @@ List<String> _refLines(String kind, List<(String symbol, String status)> refs) =
   }}] ${ref.tracked ? 'tracked' : 'untracked'}',
 );
 
-/// jj's word for a ref of [kind].
-String _kindWord(RemoteRefKind kind) => switch (kind) {
-  RemoteRefKind.bookmark => 'bookmark', // l10n-ignore: jj's text
-  RemoteRefKind.tag => 'tag', // l10n-ignore: jj's text
-};
-
-/// [change]'s symbol on [remote] and status in jj's line of a check: `[updated]`.
-(String, String) _checkedRef(RemoteRefChange change, String remote) => (
-  remoteBookmarkSymbol(change.name, remote),
+/// jj's line of a check for [change] on [remote], with the status `[updated]`.
+InlineSpan _checkedLine(RemoteRefChange change, String remote) => _refLine(
+  switch (change.kind) {
+    RemoteRefKind.bookmark => RefKind.bookmark,
+    RemoteRefKind.tag => RefKind.tag,
+  },
+  change.name,
+  remote,
   switch (change.change) {
     RemoteRefChangeKind.created => '[new]', // l10n-ignore: jj's text
     RemoteRefChangeKind.moved => '[updated]', // l10n-ignore: jj's text
@@ -1469,16 +1473,21 @@ String _remoteChangedText(AppLocalizations strings, String remote, List<RemoteRe
   };
 }
 
-/// The names of the refs [result] pushed and the remotes it pushed them to, each once, in the order of the result.
-({List<String> names, List<String> remotes}) _pushedNamesAndRemotes(GitPushResult result) {
-  final names = <String>[];
+/// The names of the refs [result] pushed, with their kind, and the remotes it pushed them to, each once, in the order of
+/// the result. A bookmark and a tag of one name are named once, as the first of them.
+({Map<String, RefKind> names, List<String> remotes}) _pushedNamesAndRemotes(GitPushResult result) {
+  final names = <String, RefKind>{};
   final remotes = <String>[];
   for (final PushRemote remote in result.remotes) {
     for (final PushRef ref in remote.refs) {
       if (ref.status == PushRefStatus.pushed) {
-        if (!names.contains(ref.name)) {
-          names.add(ref.name);
-        }
+        names.putIfAbsent(
+          ref.name,
+          () => switch (ref.kind) {
+            PushRefKind.bookmark => RefKind.bookmark,
+            PushRefKind.tag => RefKind.tag,
+          },
+        );
         if (!remotes.contains(remote.name)) {
           remotes.add(remote.name);
         }
@@ -1490,14 +1499,17 @@ String _remoteChangedText(AppLocalizations strings, String remote, List<RemoteRe
 
 /// What the toast and the list's row say of [result] before jj's warnings.
 InlineSpan _pushedText(BuildContext context, GitPushResult result) {
-  final (:List<String> names, :List<String> remotes) = _pushedNamesAndRemotes(result);
+  final (:Map<String, RefKind> names, :List<String> remotes) = _pushedNamesAndRemotes(result);
   if (result.nothingChanged || names.isEmpty) {
     return const TextSpan(text: 'Nothing changed.'); // l10n-ignore: jj's text
   }
   final AppLocalizations strings = context.l10n;
   final ZsColors colors = ZsColors.of(context);
   return toastSpan(strings.toastPushed(toastSlot(0), remotes.join(', ')), <InlineSpan>[
-    toastList(strings, <InlineSpan>[for (final String name in names) toastMono(colors, name)]),
+    toastList(strings, <InlineSpan>[
+      for (final MapEntry<String, RefKind>(key: name, value: kind) in names.entries)
+        toastMono(colors, name, ref: ShellRef(kind, name)),
+    ]),
   ]);
 }
 

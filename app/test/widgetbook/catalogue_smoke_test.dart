@@ -195,6 +195,13 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('notifications/list/with-names: the name of the first changed bookmark is a link', (tester) async {
+    useCatalogueWindow(tester);
+    await tester.pumpWidget(catalogueAt('/?path=notifications/list/with-names'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsIdentifier('notification-0-link-0'), findsOneWidget);
+  });
+
   testWidgets('graph/viewport/recording paints edges (Story 10.4)', (tester) async {
     useCatalogueWindow(tester);
     await tester.pumpWidget(catalogueAt('/?path=graph/viewport/recording&appearance={theme:night}'));

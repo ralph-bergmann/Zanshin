@@ -2,15 +2,26 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:widgetbook/widgetbook.dart';
+import 'package:zanshin/src/features/bookmarks/list_model.dart' show ListModel;
+import 'package:zanshin/src/features/bookmarks/ref_links.dart';
+import 'package:zanshin/src/features/graph/graph_layout.dart';
+import 'package:zanshin/src/features/graph/graph_search_controller.dart';
+import 'package:zanshin/src/features/graph/graph_search_store.dart';
+import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/notifications/notifications_rail_item.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
+import 'package:zanshin/src/features/shell/shell_ref.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/l10n/strings.dart';
-import 'package:zanshin_core/zanshin_core.dart' show ZanshinWarning, ZanshinWarningCode;
+import 'package:zanshin_core/zanshin_core.dart'
+    show Bookmark, BookmarkKind, LocalBookmark, RemoteBookmark, ZanshinWarning, ZanshinWarningCode;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../catalogue_view_model.dart';
+import '../graph/fake_graph_search_source.dart';
+import '../graph/fake_graph_source.dart';
+import 'graph.dart' show recordedLayout, requestedLayout;
 
 /// The "Notifications" folder: the bell bottom left with each badge, its callout and its list, in a small window.
 final notificationsFolder = WidgetbookFolder(
@@ -38,7 +49,7 @@ enum _State {
   noBadge('No badge', <_Sample>[_Sample.squashed]),
   warnBadge('Warning badge', <_Sample>[_Sample.squashed, _Sample.conflicts]),
   errorBadge('Error badge', <_Sample>[_Sample.conflicts, _Sample.squashed, _Sample.fetchFailed]),
-  callout('Callout', <_Sample>[_Sample.pushed, _Sample.conflicts, _Sample.squashed, _Sample.fetchFailed]),
+  callout('Callout', <_Sample>[_Sample.conflicts, _Sample.squashed, _Sample.pushed, _Sample.fetchFailed]),
   pinned('Pinned', <_Sample>[_Sample.squashed]),
   filled(
     'Filled',
@@ -104,16 +115,39 @@ enum _Sample {
   ShellListTextBuilder? get _listText => switch (this) {
     _Sample.fetchedNames => (context) => (
       message: const TextSpan(text: _fetched),
-      names: const <String>[
-        'bookmark: feat/onboarding@origin [new] untracked',
-        'bookmark: main@origin [updated] tracked',
-        'tag: v1.4.0@origin [new] untracked',
+      names: const <InlineSpan>[
+        TextSpan(
+          children: <InlineSpan>[
+            TextSpan(text: 'bookmark: '),
+            ShellRefSpan(
+              ShellRef(RefKind.bookmark, 'feat/onboarding', remote: 'origin'),
+              text: 'feat/onboarding@origin',
+            ),
+            TextSpan(text: ' [new] untracked'),
+          ],
+        ),
+        TextSpan(
+          children: <InlineSpan>[
+            TextSpan(text: 'bookmark: '),
+            ShellRefSpan(ShellRef(RefKind.bookmark, 'main', remote: 'origin'), text: 'main@origin'),
+            TextSpan(text: ' [updated] tracked'),
+          ],
+        ),
+        TextSpan(
+          children: <InlineSpan>[
+            TextSpan(text: 'tag: '),
+            ShellRefSpan(ShellRef(RefKind.tag, 'v1.4.0', remote: 'origin'), text: 'v1.4.0@origin'),
+            TextSpan(text: ' [new] untracked'),
+          ],
+        ),
       ],
       after: toastWithWarnings(ZsColors.of(context), null, _importFailed, warn: true),
     ),
     _Sample.manyNames => (context) => (
       message: const TextSpan(text: 'Fetched from origin · 25 bookmarks changed'),
-      names: <String>[for (var i = 0; i < 25; i++) 'bookmark: topic-${'$i'.padLeft(2, '0')}@origin [new] untracked'],
+      names: <InlineSpan>[
+        for (var i = 0; i < 25; i++) TextSpan(text: 'bookmark: topic-${'$i'.padLeft(2, '0')}@origin [new] untracked'),
+      ],
       after: null,
     ),
     _ => null,
@@ -156,7 +190,7 @@ enum _Sample {
     _Sample.pushed => TextSpan(
       children: <InlineSpan>[
         const TextSpan(text: 'Pushed '),
-        toastMono(colors, 'feat/onboarding'),
+        toastMono(colors, 'feat/onboarding', ref: const ShellRef(RefKind.bookmark, 'feat/onboarding')),
         const TextSpan(text: ' to origin'),
       ],
     ),
@@ -207,16 +241,69 @@ class DemoNotifications {
 
   final _opened = DateTime.now();
   late final _now = ValueNotifier<int>(_opened.millisecondsSinceEpoch);
+  final _refs = _DemoRefs();
   late DateTime _at;
 
   /// The bell over [toasts].
-  ShellRailItem item(BuildContext context) => NotificationsRailItem(context.l10n, toasts, now: _now);
+  ShellRailItem item(BuildContext context) =>
+      NotificationsRailItem(context.l10n, toasts, now: _now, links: _refs.links);
 
   /// Disposes the messages.
   void dispose() {
     toasts.dispose();
     _now.dispose();
+    _refs.dispose();
   }
+}
+
+/// The lists that hold the bookmarks and the tag the samples name, so their names are links.
+class _DemoRefs {
+  _DemoRefs() {
+    _graph.init(FakeGraphSource((request) => requestedLayout('design-all', request)), revset: _search.revset);
+  }
+
+  static const _origin = RemoteBookmark('origin', tracked: true);
+
+  static Bookmark _ref(String name, BookmarkKind kind) =>
+      Bookmark(name: name, target: _layout().keyOf(0), kind: kind, conflicted: false, synced: true);
+
+  static GraphLayout _layout() => recordedLayout('design-all', const GraphViewOptions(), inlineContent: false);
+
+  final _graph = GraphViewModel();
+  late final _search = GraphSearchController(
+    model: _graph,
+    source: _DemoRefSource(const <Bookmark>[]),
+    store: MemoryGraphSearchStore(),
+  );
+  late final _bookmarks = ListModel.bookmark(
+    _DemoRefSource(<Bookmark>[
+      _ref('feat/onboarding', const LocalBookmark()),
+      _ref('feat/onboarding', _origin),
+      _ref('main', _origin),
+    ]),
+    search: _search,
+  );
+  late final _tags = ListModel.tag(_DemoRefSource(<Bookmark>[_ref('v1.4.0', _origin)]), search: _search);
+
+  /// Where the samples' names lead.
+  late final links = RefLinks(bookmarks: _bookmarks, tags: _tags);
+
+  void dispose() {
+    _bookmarks.dispose();
+    _tags.dispose();
+    _search.dispose();
+    _graph.dispose();
+  }
+}
+
+/// A list source that holds [refs].
+class _DemoRefSource extends FakeGraphSearchSource {
+  _DemoRefSource(this.refs) : super(_DemoRefs._layout, latency: Duration.zero);
+
+  final List<Bookmark> refs;
+
+  @override
+  Future<List<Bookmark>> bookmarks() async => refs;
 }
 
 /// The bell of [state]'s messages in a window of its own.

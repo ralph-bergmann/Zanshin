@@ -12,7 +12,7 @@ import 'jj_diagram.dart';
 /// live region around it announces it.
 class JjMessageText extends StatelessWidget {
   /// [text] in [style], or [span], which is [text] with its styles.
-  const JjMessageText(this.text, {required this.style, this.span, super.key});
+  const JjMessageText(this.text, {required this.style, this.span, this.words, super.key});
 
   /// The text.
   final String text;
@@ -22,6 +22,10 @@ class JjMessageText extends StatelessWidget {
 
   /// [text] with the styles of its pieces, made of [TextSpan]s only; null for one style.
   final TextSpan? span;
+
+  /// Draws the words around a diagram, for words with controls in them; it says nothing but the controls. Null for the
+  /// silent words alone.
+  final JjWordsBuilder? words;
 
   @override
   Widget build(BuildContext context) {
@@ -41,12 +45,15 @@ class JjMessageText extends StatelessWidget {
             if (part.marker case final TextRange marker)
               JjDiagram(text: _slice(whole, part), marker: marker, style: style)
             else
-              ExcludeSemantics(child: Text.rich(_slice(whole, part), style: style)),
+              words?.call(_slice(whole, part)) ?? ExcludeSemantics(child: Text.rich(_slice(whole, part), style: style)),
         ],
       ),
     );
   }
 }
+
+/// Draws [words] of a message in the styles they have there.
+typedef JjWordsBuilder = Widget Function(TextSpan words);
 
 /// The [part] of [message], each piece in the style it has there.
 TextSpan _slice(TextSpan message, JjMessagePart part) {
@@ -55,6 +62,10 @@ TextSpan _slice(TextSpan message, JjMessagePart part) {
     final String text = span.text ?? '';
     final from = at;
     at += text.length;
+    // A piece that is not cut stays what it is: it can be more than its text and style.
+    if (span.children == null && from >= part.start && at <= part.end) {
+      return span;
+    }
     return TextSpan(
       text: text.substring((part.start - from).clamp(0, text.length), (part.end - from).clamp(0, text.length)),
       style: span.style,

@@ -40,6 +40,8 @@ import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart'
     show
         Bookmark,
+        GitRefUpdate,
+        GitRefUpdateKind,
         OpHeadsChangedEvent,
         RepoDetectResult,
         RepoKind,
@@ -1173,6 +1175,43 @@ void main() {
       await go(tester, session, '/r/jj');
       await go(tester, session, '/r/zanshin');
       expect(badge(tester), 0, reason: 'seen stays seen');
+    });
+
+    testWidgets("a bookmark's and a tag's name in the list are links into the project's lists", (tester) async {
+      final remotes = FakeRemoteSync()
+        ..fetchAnswer = () => fetchResult(
+          bookmarks: <String>['main'],
+          tags: <GitRefUpdate>[
+            const GitRefUpdate(name: 'v1', remote: 'origin', kind: GitRefUpdateKind.created, tracked: true),
+          ],
+        );
+      final ProjectSession session = await pumpHome(
+        tester,
+        graphSources: (_) => ScriptedGraphSource(respond: bookmarkLayout),
+        refListSources: (_, kind) => FakeBookmarkListSource(<Bookmark>[
+          switch (kind) {
+            RefKind.bookmark => remoteRow('main', 'origin', 'k1'),
+            RefKind.tag => remoteRow('v1', 'origin', 'k2'),
+          },
+        ]),
+        remoteSyncs: (_, _) => remotes,
+      );
+      await go(tester, session, '/r/zanshin');
+      await fetch(tester);
+      await press(tester);
+      await tester.tap(find.descendant(of: list, matching: find.text('Show more')));
+      await tester.pump();
+      for (final (int link, String change) in <(int, String)>[(0, 'k1'), (1, 'k2')]) {
+        await tester.tap(
+          find.byWidgetPredicate(
+            (widget) => widget is ZsControlCore && widget.identifier == 'notification-0-link-$link',
+          ),
+        );
+        await tester.pump();
+        expect(activeGraph.value!.model.selected, change);
+      }
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump(const Duration(milliseconds: 300));
     });
 
     testWidgets('Retry in the list fetches again; the repeat is one entry that counts', (tester) async {

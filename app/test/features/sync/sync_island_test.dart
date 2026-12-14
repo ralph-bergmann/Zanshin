@@ -9,6 +9,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/l10n/app_localizations_en.dart';
+import 'package:zanshin/src/features/bookmarks/list_model.dart';
+import 'package:zanshin/src/features/bookmarks/ref_links.dart';
+import 'package:zanshin/src/features/graph/graph_search_controller.dart';
+import 'package:zanshin/src/features/graph/graph_search_store.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/notifications/notifications_rail_item.dart';
@@ -21,7 +25,8 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout;
+import '../../helpers/fake_bookmark_list.dart';
+import '../../helpers/fake_graph_search_source.dart';
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart' show spokenIn;
@@ -67,7 +72,24 @@ class _Rig {
   final leaving = ValueNotifier<int>(0);
   late final ProjectRefresh? _refresh;
   late final SyncModel model;
+
+  /// The project's bookmarks and tags, where the names in the list lead.
+  final bookmarks = FakeBookmarkListSource(const <Bookmark>[]);
+  final tags = FakeBookmarkListSource(const <Bookmark>[]);
+  late final _search = GraphSearchController(
+    model: graph,
+    source: FakeGraphSearchSource(),
+    store: MemoryGraphSearchStore(),
+  );
+  late final _bookmarkList = ListModel.bookmark(bookmarks, search: _search);
+  late final _tagList = ListModel.tag(tags, search: _search);
+  late final _links = RefLinks(bookmarks: _bookmarkList, tags: _tagList);
   var _closed = false;
+
+  /// The names in the list that are links.
+  List<String?> get links => <String?>[
+    for (final ZsControlCore link in tester.widgetList<ZsControlCore>(_linkFinder)) link.semantics.label,
+  ];
 
   Object? get badge => button('sync-fetch').badge;
 
@@ -82,6 +104,9 @@ class _Rig {
 
   /// How many lines the first row's text, one without names, is cut to; null while it shows all.
   int? get rowLines => notificationTexts(tester).first.single.maxLines;
+
+  Finder get _linkFinder =>
+      find.byWidgetPredicate((widget) => widget is ZsControlCore && (widget.identifier ?? '').contains('-link-'));
 
   /// The style of the piece of the first row's text that holds [piece].
   TextStyle? styleOf(String piece) {
@@ -122,6 +147,13 @@ class _Rig {
     await settle();
   }
 
+  /// Clicks the link [name] in the list and returns the change the graph then selects.
+  Future<String?> follow(String name) async {
+    await tester.tap(_linkFinder.at(links.indexOf(name)));
+    await settle();
+    return graph.selected;
+  }
+
   /// Pushes without the Push window; jj answers [result].
   Future<void> push(GitPushResult result) async {
     sync.pushAnswer = (_) => result;
@@ -145,6 +177,9 @@ class _Rig {
     _closed = true;
     await tester.pumpWidget(const SizedBox());
     toasts.leave();
+    _bookmarkList.dispose();
+    _tagList.dispose();
+    _search.dispose();
     model.dispose();
     graph.dispose();
   }
@@ -158,7 +193,7 @@ class _Rig {
   Widget _list() => SizedBox(
     width: 320,
     height: 600,
-    child: NotificationsRailItem(AppLocalizationsEn(), toasts, now: ticks).panel,
+    child: NotificationsRailItem(AppLocalizationsEn(), toasts, now: ticks, links: _closed ? null : _links).panel,
   );
 
   Future<void> _start() async {
@@ -1223,7 +1258,8 @@ void main() {
           'bookmark: old-topic@origin [deleted] untracked',
           'tag: v1@origin [new] untracked',
         ]);
-        expect(rig.styleOf('bookmark: feat@origin')?.fontFamily, ZsType.monoFamily);
+        expect(rig.styleOf('bookmark: ')?.fontFamily, ZsType.monoFamily);
+        expect(rig.styleOf('feat@origin')?.fontFamily, ZsType.monoFamily);
       },
     );
 
@@ -1364,6 +1400,111 @@ void main() {
       await rig.showList();
       expect(rig.rows, rows);
     });
+
+    _islandTest(
+      'a Fetch: each name that has a commit here is a link to it; a deleted ref is plain text',
+      list: true,
+      configureRig: (rig) {
+        rig.bookmarks.list = <Bookmark>[
+          localRow('main', 'k0'),
+          remoteRow('main', 'origin', 'k1'),
+          remoteRow('v1', 'origin', 'k0'),
+        ];
+        rig.tags.list = <Bookmark>[remoteRow('v1', 'origin', 'k2')];
+      },
+      (tester, rig) async {
+        rig.sync.fetchAnswer = () => fetchResult(
+          updates: <GitRefUpdate>[
+            _update('main', GitRefUpdateKind.updated, tracked: true),
+            _update('old-topic', GitRefUpdateKind.deleted),
+          ],
+          tags: <GitRefUpdate>[_update('v1', GitRefUpdateKind.created)],
+        );
+        await rig.click('sync-fetch');
+        expect(rig.links, <String>['main@origin'], reason: 'folded: the first name');
+        await rig.click('notification-fold-0');
+        expect(rig.links, <String>['main@origin', 'v1@origin']);
+        expect(await rig.follow('main@origin'), 'k1');
+        expect(await rig.follow('v1@origin'), 'k2');
+      },
+    );
+
+    _islandTest(
+      'a Fetch of one new ref: its name becomes a link once the lists have read it',
+      list: true,
+      (tester, rig) async {
+        rig.sync.fetchAnswer = () => fetchResult(
+          updates: <GitRefUpdate>[_update('feat', GitRefUpdateKind.created)],
+        );
+        await rig.click('sync-fetch');
+        expect(rig.links, isEmpty);
+        rig.bookmarks.list = <Bookmark>[remoteRow('feat', 'origin', 'k2')];
+        rig.source.respond = (request) => bookmarkLayout(request, op: 'op2');
+        rig.graph.reload();
+        await rig.settle();
+        expect(rig.links, <String>['feat@origin']);
+        expect(await rig.follow('feat@origin'), 'k2');
+      },
+    );
+
+    _islandTest(
+      'a Reload: a name leads to the commit its ref has here; a ref new on the remote is plain text until it is fetched',
+      list: true,
+      configureRig: (rig) => rig.bookmarks.list = <Bookmark>[remoteRow('main', 'origin', 'k1')],
+      (tester, rig) async {
+        rig.sync.changes['origin'] = <RemoteRefChange>[
+          _change('main'),
+          _change('feat', RemoteRefKind.bookmark, RemoteRefChangeKind.created),
+        ];
+        await rig.click('graph.reload');
+        await rig.click('notification-fold-0');
+        expect(rig.links, <String>['main@origin']);
+        expect(await rig.follow('main@origin'), 'k1');
+        rig.bookmarks.list = <Bookmark>[...rig.bookmarks.list, remoteRow('feat', 'origin', 'k2')];
+        rig.source.respond = (request) => bookmarkLayout(request, op: 'op2');
+        rig.graph.reload();
+        await rig.settle();
+        expect(rig.links, <String>['main@origin', 'feat@origin']);
+      },
+    );
+
+    _islandTest(
+      'a Push: each pushed name is a link to the local ref, of the kind named first; the skipped ones are not',
+      list: true,
+      configureRig: (rig) {
+        rig.bookmarks.list = <Bookmark>[
+          localRow('main', 'k1'),
+          remoteRow('main', 'origin', 'k2'),
+          localRow('wip', 'k0'),
+          localRow('v1', 'k0'),
+        ];
+        rig.tags.list = <Bookmark>[localRow('v1', 'k2'), localRow('main', 'k0')];
+      },
+      (tester, rig) async {
+        await rig.push(
+          pushResult(
+            <String, List<PushRef>>{
+              'origin': <PushRef>[
+                pushRef('main', status: PushRefStatus.pushed),
+                pushRef('v1', kind: PushRefKind.tag, status: PushRefStatus.pushed),
+                pushRef('main', kind: PushRefKind.tag, status: PushRefStatus.pushed),
+                _skipped('wip', PushRefusalKind.newRemote),
+              ],
+            },
+            recorded: true,
+            warnings: const <ZanshinWarning>[
+              ZanshinWarning(
+                code: ZanshinWarningCode.pushRefSkipped,
+                message: 'Refusing to create new remote bookmark wip@origin',
+              ),
+            ],
+          ),
+        );
+        expect(rig.links, <String>['main', 'v1']);
+        expect(await rig.follow('main'), 'k1');
+        expect(await rig.follow('v1'), 'k2');
+      },
+    );
   });
 
   group('a push that skips refs', () {
@@ -1702,6 +1843,7 @@ void _islandTest(
   _IslandTestBody body, {
   RemotePollSetting poll = _off,
   ValueSetter<FakeRemoteSync>? configure,
+  ValueSetter<_Rig>? configureRig,
   ProjectRefresh? refresh,
   bool list = false,
 }) => testWidgets(description, (tester) async {
@@ -1709,6 +1851,7 @@ void _islandTest(
   useShellWindow(tester);
   final rig = _Rig._(tester, poll, refresh, list: list);
   configure?.call(rig.sync);
+  configureRig?.call(rig);
   await rig._start();
   try {
     await body(tester, rig);

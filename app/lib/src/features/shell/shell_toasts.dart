@@ -8,6 +8,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../clock.dart';
 import '../../l10n/strings.dart';
+import 'shell_ref.dart';
 
 /// One project's toasts and the list that keeps every message of them (DS components/overlays/Toast.prompt.md).
 ///
@@ -269,8 +270,8 @@ typedef ShellToastBuilder = ZsToast Function(BuildContext context, VoidCallback 
 
 /// What the list shows of a message in place of its toast's text: the `message`, one line per name in mono, then what
 /// comes `after` the names, such as jj's warnings; null for nothing after them. Without names the `message` is the whole
-/// text, shown as a toast's is.
-typedef ShellListText = ({InlineSpan message, List<String> names, InlineSpan? after});
+/// text, shown as a toast's is. The list makes each [ShellRefSpan] in it a link.
+typedef ShellListText = ({InlineSpan message, List<InlineSpan> names, InlineSpan? after});
 
 /// Builds a message's [ShellListText].
 typedef ShellListTextBuilder = ShellListText Function(BuildContext context);
@@ -902,16 +903,17 @@ const _slotBase = 0xE000;
 /// The placeholder [toastSpan] replaces with its [i]th part.
 String toastSlot(int i) => String.fromCharCode(_slotBase + i);
 
-/// [text] in mono, 600 `--fs-md` (DS components/overlays/overlays.css:16): a bookmark name, a jj command.
-InlineSpan toastMono(ZsColors colors, String text) => TextSpan(
-  text: text,
-  style: ZsType.id.copyWith(
+/// [text] in mono, 600 `--fs-md` (DS components/overlays/overlays.css:16): a bookmark name, a jj command. With [ref],
+/// [text] is that ref's name.
+InlineSpan toastMono(ZsColors colors, String text, {ShellRef? ref}) {
+  final TextStyle style = ZsType.id.copyWith(
     fontSize: ZsType.fsMd,
     fontWeight: FontWeight.w600,
     fontVariations: const <FontVariation>[FontVariation.weight(600)],
     color: colors.text,
-  ),
-);
+  );
+  return ref == null ? TextSpan(text: text, style: style) : ShellRefSpan(ref, text: text, style: style);
+}
 
 /// [items] as a localized list: "a", "a and b", "a, b and c".
 InlineSpan toastList(AppLocalizations strings, List<InlineSpan> items) {

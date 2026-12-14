@@ -1432,6 +1432,7 @@ void main() {
           colors.textMuted,
         ),
       );
+      expect(style.decorationThickness, 2, reason: "dots of the font's own thickness cannot be seen on macOS");
       expect(find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == ZI.parent), findsNothing, reason: 'no jump');
       expect(
         tester.getSemantics(link),
