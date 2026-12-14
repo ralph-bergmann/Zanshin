@@ -30,6 +30,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/actions/MenuButton.jsx:34, SplitButton.jsx:25
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (plan-14-108-closing-run, commit b31dbd62): a click beside the open list closes it, the dialog
+      stays open.
   - summary: >-
       The menu of a row in the inspector's file list does not open from the keyboard, so "Ignore…" needs a mouse.
     evidence: |-
@@ -39,6 +42,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart:5958 (the file list's onKey), 5474 (the shortcuts the chips have)
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (plan-14-108-closing-run, commit b31dbd62): the context-menu key and Shift+F10 open the menu of
+      the current row, for files and folders.
 ---
 
 <intent-contract>
