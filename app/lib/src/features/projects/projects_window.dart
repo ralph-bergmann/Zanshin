@@ -862,10 +862,11 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       _shownFailure = null;
     }
     notifyListeners();
+    _showNextFailure();
+    // Last: a waiting open, reported above, brings the project window to the front, and Settings must cover it.
     if (failure.broken case final _BrokenFile broken when failure.opensFile && windows != null) {
       _openBrokenFile(broken, windows);
     }
-    _showNextFailure();
   }
 
   /// Open config file: Settings shows [broken]'s file, and saving it there opens the project.

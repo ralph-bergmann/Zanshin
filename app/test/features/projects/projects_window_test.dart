@@ -1154,8 +1154,21 @@ void main() {
       await rig.key(LogicalKeyboardKey.enter);
       rig.repos.openFailures.clear();
       expect(rig.session.repair.value, isNull);
+      await save(rig, file);
+      expect(rig.session.current, isNull);
       await rig.sheetOut();
       expect(rig.session.repair.value?.file, file);
+    });
+
+    testWidgets('removing another project leaves the repair: saving the file still opens the project', (tester) async {
+      final _Rig rig = await failed(tester);
+      await rig.pressFailure(open);
+      await remove(rig, 6, '${rig.home}/code/gone');
+
+      rig.repos.openFailures.clear();
+      // Not by `save`: its writes would wait in real time for the removal's, which ended in the fake zone.
+      unawaited(rig.session.configFileSaved(file));
+      await rig.settle(() => rig.session.current?.path == rig.top);
     });
 
     testWidgets(
@@ -1255,7 +1268,23 @@ void main() {
       await rig.sheetOut();
       expect(rig.failure, findsNothing);
       expect(rig.opened, hasLength(1));
-      expect(rig.actions.configFiles, hasLength(1), reason: 'Settings is not asked again');
+    });
+
+    testWidgets('a save that repairs the project while its dialog leaves after Open config file: Settings is not asked '
+        'again', (tester) async {
+      final _Rig rig = await failed(tester);
+      await rig.pressFailure(open);
+      await save(rig, file);
+      await rig.sheetIn();
+
+      rig.repos.openFailures.clear();
+      await rig.key(LogicalKeyboardKey.enter);
+      await save(rig, file);
+      expect((rig.failure.evaluate().length, rig.session.current?.path), (1, rig.top), reason: 'the dialog leaves');
+      await rig.sheetOut();
+      expect(rig.failure, findsNothing);
+      expect(rig.actions.configFiles, hasLength(1));
+      expect(rig.session.repair.value, isNull);
     });
 
     testWidgets('with another project open a save keeps that project, and the repaired one opens when picked', (
@@ -1788,6 +1817,33 @@ void main() {
       expect(rig.failureText().first, 'Could not open api-server');
     });
 
+    testWidgets('a clone refused for the folder of a listed project keeps its dialog when that project opens', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures[rig.top] = const ZanshinFfiException('jj.destination_not_empty');
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      for (final (String field, String text) in <(String, String)>[
+        ('url', 'https://example.com/repo.git'),
+        ('destination', rig.top),
+      ]) {
+        await tester.enterText(
+          find.descendant(of: rig.id('projects-clone-$field'), matching: find.byType(EditableText)),
+          text,
+        );
+        await tester.pump();
+      }
+      await tester.tap(rig.id('projects-clone-submit'));
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+
+      await tester.runAsync(() => rig.session.open(rig.top));
+      await rig.sheetOut();
+      expect(rig.session.current?.path, rig.top);
+      expect(rig.failureText().first, 'Clone failed');
+    });
+
     testWidgets("a failure behind an offer shows once the offer is gone, and the offer's own failure after it", (
       tester,
     ) async {
@@ -1863,6 +1919,27 @@ void main() {
       expect((rig.opened.length, rig.session.current?.path), (1, '${rig.home}/plain'));
     });
 
+    testWidgets('Open config file in the last dialog after a dropped folder opened: Settings is asked for the file '
+        'after the open is reported', (tester) async {
+      final rig = _Rig(tester);
+      var askedBefore = -1;
+      rig.whenOpened = (_) => askedBefore = rig.actions.settings.length;
+      await rig.pump();
+      rig.repos
+        ..detections['${rig.home}/plain'] = const RepoDetectResult(kind: RepoKind.neither)
+        ..detectFailures['${rig.home}/three'] = _brokenFile(userFile, scope: ConfigScope.user);
+      drop(rig, <String>['plain', 'three']);
+      await rig.sheetIn();
+      await rig.pressOffer('Create');
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+
+      await rig.pressFailure('Open config file');
+      expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
+      expect((rig.opened.length, askedBefore), (1, 0), reason: 'the open brings the project window to the front');
+    });
+
     testWidgets('the red button keeps the window for a failure the user has not seen', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
@@ -1907,6 +1984,8 @@ void main() {
       await rig.sheetIn();
       rig.repos.cloneGate!.complete();
       await rig.settle(() => !rig.leave.working);
+      expect(rig.failure, findsOneWidget);
+      expect(tester.getRect(find.byType(ProjectsTree)), before, reason: 'also while the dialog is open');
       await rig.pressFailure('OK');
 
       expect(rig.listed(), <String>['Cloned repo']);
