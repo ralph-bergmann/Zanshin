@@ -5338,7 +5338,7 @@ abstract class AppLocalizations {
   /// **'No remotes'**
   String get settingsNoRemotes;
 
-  /// Settings › Project › Remotes row: how often the project checks its remotes in the background. Reload checks them whatever it says.
+  /// Settings › Project › Remotes row: how often the project checks its remotes by itself while Zanshin is in front. Reload checks them whatever it says.
   ///
   /// In en, this message translates to:
   /// **'Check for remote changes automatically'**

@@ -53,10 +53,13 @@ typedef _ReloadReads = ({LocalizedText? text, bool failed, bool unchanged});
 
 /// One read-only check of the default fetch remotes, which the background and a Reload share while it runs.
 class _RemoteCheck {
-  _RemoteCheck(this.fetches);
+  _RemoteCheck(this.fetches, this.cause);
 
   /// [SyncModel._fetches] when it began: a fetch since then makes its answers out of date.
   final int fetches;
+
+  /// What started it, for the log.
+  final String cause;
 
   /// The answer per remote.
   final changes = <String, List<RemoteRefChange>>{};
@@ -135,20 +138,23 @@ class _RemoteCheck {
 ///   when the graph's layout lands at a new operation, so a remote the CLI adds or removes shows without a reload, and
 ///   when the graph loads again after a failure or a stale working copy. [fetchMissing] and [pushMissing] say why there
 ///   is no remote to use; a read jj refused is not a project without a remote.
-/// - **Poll** (the check in the background; read-only): once when the project opens, every [remotePollInterval] of its
-///   setting, and on [poll] (the app turned active), each default fetch remote's `remoteChanges`. The [badge] counts the
-///   bookmark changes (tags excluded); a remote that fails is silent and keeps its number; checks never overlap; none
-///   runs while the working copy is stale (no badge shows either) or the setting is Off. Turning it Off clears the badge.
+/// - **Poll** (the automatic check; read-only): once when the project opens, every [remotePollInterval] of its setting,
+///   and on [poll] (the app turned active), each default fetch remote's `remoteChanges`. The [badge] counts the bookmark
+///   changes (tags excluded); a remote that fails shows no message and keeps its number; checks never overlap; none
+///   starts while Zanshin is not in front or shows no window (one that runs goes on), while the working copy is stale
+///   (no badge shows either) or the setting is Off. Turning it Off clears the badge. The log names what started a check,
+///   and the error code of a failure.
 /// - **Push:** [openPush] opens the sheet ([pushSheet]); its result shows in the toast with Undo while recorded, through
 ///   [GraphViewModel.undoOperation] (the undo's own toast carries jj's warning and Redo). While [pushNow]'s push without
 ///   the sheet runs ([pushing]), [stopPush] stops it; the neutral toast names the remotes it reached, or that nothing
 ///   was sent. A stop that comes too late changes nothing.
 /// - **Reload:** [reload] reads the project (`refresh`), the graph and the remotes' settings again and asks the remotes
 ///   what changed there, also while the poll is Off; one run at a time ([reloading]). It joins a check that already
-///   runs, so no remote is asked twice. Its toast names what its reads found, then per remote what changed there or, as
-///   a warning, why it could not be checked; "Up to date" only when every read worked and every remote answered without
-///   a change. A graph that ends in an error shows that error itself. While it [waitsForRemotes], [stopReload] stops the
-///   check. A fetch that runs or starts meanwhile reports the remotes instead. It fetches nothing.
+///   runs, so no remote is asked twice; the log says whether it joined or started one. Its toast names what its reads
+///   found, then per remote what changed there or, as a warning, why it could not be checked; "Up to date" only when
+///   every read worked and every remote answered without a change. A graph that ends in an error shows that error
+///   itself. While it [waitsForRemotes], [stopReload] stops the check. A fetch that runs or starts meanwhile reports the
+///   remotes instead. It fetches nothing.
 /// - **Leaving** (the project is about to close or switch) cancels the checks. It does nothing to the open sheet's dry
 ///   runs: their plans arrive as usual. A fetch or push runs on, and the leave sheet asks about it ([operations]: it
 ///   waits for them, stops them through [stopOperation] or runs a failed one again through [retryOperation]). After
@@ -450,16 +456,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     unawaited(_check?.running?.cancel());
   }
 
-  /// One check of the default fetch remotes in the background (the project opened, a tick, or the app turned active):
-  /// skipped while Off, stale, a fetch runs or another check runs; a failure is silent and leaves that remote's number.
-  Future<void> poll() async {
-    if (_disposed || _stale || _fetching || _check != null || remotePollInterval(_pollSetting()) == null) {
-      return;
-    }
-    final check = _RemoteCheck(_fetches);
-    _check = check;
-    await (check.background = _askInBackground(check));
-  }
+  /// The app turned active: one automatic check of the default fetch remotes, under [_startAutomatic]'s rules.
+  Future<void> poll() => _startAutomatic('the app turned active');
 
   /// Opens the Push sheet; nothing pushes before its Push. With a sheet open it keeps that sheet and counts the request
   /// ([pushRequests]), so its window comes to the front.
@@ -639,11 +637,26 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   Future<void> _open() async {
     await _loadRemotes();
     if (fetchRemotes.isNotEmpty) {
-      await poll();
+      await _startAutomatic('the project opened');
     }
   }
 
-  /// [poll]'s part of [check]. A Reload that joined it goes on with it.
+  /// One automatic check of the default fetch remotes, which [cause] starts: skipped while Zanshin is not in front or
+  /// shows no window, Off, stale, a fetch runs or another check runs; a failure shows no message and leaves that
+  /// remote's number.
+  Future<void> _startAutomatic(String cause) async {
+    final AppLifecycleState? lifecycle = WidgetsBinding.instance.lifecycleState;
+    // 1Password suppresses its login dialog for an app in the background, and the check then waits until it gives up.
+    final bool inFront = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    if (!inFront || _disposed || _stale || _fetching || _check != null || remotePollInterval(_pollSetting()) == null) {
+      return;
+    }
+    final check = _RemoteCheck(_fetches, cause);
+    _check = check;
+    await (check.background = _askInBackground(check));
+  }
+
+  /// The automatic part of [check]. A Reload that joined it goes on with it.
   Future<void> _askInBackground(_RemoteCheck check) async {
     try {
       if (fetchRemotes.isEmpty || _remotesFailed) {
@@ -663,9 +676,13 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The check a Reload reports: the one that runs, unless its answers no longer count, else a new one.
   _RemoteCheck _checkForReload() {
     final _RemoteCheck? running = _check;
-    final _RemoteCheck check = running != null && !running.cancelled && running.fetches == _fetches
-        ? running
-        : _RemoteCheck(_fetches);
+    final _RemoteCheck check;
+    if (running != null && !running.cancelled && running.fetches == _fetches) {
+      _log.info('Reload joins the check of the remotes that runs');
+      check = running;
+    } else {
+      check = _RemoteCheck(_fetches, 'Reload');
+    }
     _check = check..reload = true;
     // What it found after the setting was turned Off counts again.
     _apply(check);
@@ -701,6 +718,13 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       check.fetches == _fetches &&
       (check.reload || remotePollInterval(_pollSetting()) != null);
 
+  /// Logs the start of [check] before its first remote only: one that asks no remote leaves no record.
+  void _logStart(_RemoteCheck check) {
+    if (check.changes.isEmpty && check.failures.isEmpty) {
+      _log.info('a check of the remotes starts: ${check.cause}');
+    }
+  }
+
   /// Asks each of [remotes] that [check] has no answer or failure of, one after the other; a failure does not keep the
   /// next one from being asked.
   Future<void> _ask(_RemoteCheck check, List<String> remotes) async {
@@ -712,15 +736,17 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       if (check.has(remote)) {
         continue;
       }
+      _logStart(check);
       try {
         final NetworkOperation<List<RemoteRefChange>> call = check.running = _inFlight(_sync.remoteChanges(remote));
         check.changes[remote] = await call.result;
       } on ZanshinFfiException catch (error) {
-        // Only a Reload shows it: the background tries again at its next check.
-        _log.fine('checking a remote failed: ${error.code}');
         if (error.code == 'jj.cancelled') {
           check.cancelled = true;
         } else {
+          // Only a Reload shows it: the background tries again at its next check. The log gets the code alone, since
+          // git's text can hold a URL.
+          _log.warning('checking a remote failed: ${error.code}');
           check.failures[remote] = error;
         }
         // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
@@ -1177,7 +1203,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
     _interval = interval;
     _timer?.cancel();
-    _timer = interval == null ? null : Timer.periodic(interval, (_) => unawaited(poll()));
+    _timer = interval == null ? null : Timer.periodic(interval, (_) => unawaited(_startAutomatic('the timer')));
     if (interval == null) {
       // Nothing would keep the badge up to date.
       _changes = const <String, List<String>>{};

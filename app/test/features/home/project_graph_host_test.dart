@@ -791,6 +791,51 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('no remote is asked while another app is in front; the return asks each once, then the timer goes on', (
+      tester,
+    ) async {
+      final remotes = FakeRemoteSync()
+        ..fetchRemoteNames = <String>['origin', 'upstream']
+        ..names = <String>['origin', 'upstream'];
+      await mount(tester, remotes);
+      // After the check at the opening. The recorder's list: each read below sees the calls made so far.
+      final List<String> log = remotes.log..clear();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump(const Duration(minutes: 5));
+      await tester.pump();
+      expect(log, isEmpty, reason: 'inactive');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump(const Duration(minutes: 5));
+      await tester.pump();
+      expect(log, isEmpty, reason: 'hidden');
+
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(log, <String>['changes origin', 'changes upstream']);
+
+      log.clear();
+      await tester.pump(const Duration(minutes: 5));
+      await tester.pump();
+      expect(log, <String>['changes origin', 'changes upstream'], reason: 'the timer, in front again');
+      await unmount(tester);
+    });
+
+    testWidgets('a project that opens while another app is in front asks its remotes at the return', (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      final remotes = FakeRemoteSync();
+      final (_, ActiveGraph activeGraph) = await mount(tester, remotes);
+      expect(activeGraph.value!.sync!.canFetch, isTrue, reason: 'its remotes are read');
+      expect(remotes.log, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(remotes.log, <String>['changes origin']);
+      await unmount(tester);
+    });
+
     testWidgets("the sheet's change row is the selected change, else @", (tester) async {
       final remotes = FakeRemoteSync();
       final (_, ActiveGraph activeGraph) = await mount(tester, remotes, poll: RemotePollSetting.off);

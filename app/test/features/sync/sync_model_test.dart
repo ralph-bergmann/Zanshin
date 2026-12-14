@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
@@ -763,6 +764,112 @@ void main() {
       await tester.pump(const Duration(minutes: 5));
       await tester.pump();
       expect(log, <String>['changes origin']);
+    });
+
+    _rigTest('a check that runs when another app comes to the front goes on with its next remote', (tester) async {
+      final rig = _Rig(
+        configure: (sync) => sync
+          ..fetchRemoteNames = <String>['origin', 'upstream']
+          ..changes['origin'] = <RemoteRefChange>[_change('main')]
+          ..changes['upstream'] = <RemoteRefChange>[_change('dev')]
+          ..changesGates['origin'] = Completer<void>(),
+      );
+      await tester.pump();
+      expect(rig.sync.log, <String>['changes origin'], reason: 'the check at the opening hangs');
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      rig.sync.changesGates['origin']!.complete();
+      await tester.pump();
+      expect(rig.sync.log, <String>['changes origin', 'changes upstream'], reason: 'no cancel');
+      expect(rig.model.badge, 2);
+    });
+  });
+
+  group('the log of the checks', () {
+    _rigTest('each start is one record that names what started it', (tester) async {
+      final List<LogRecord> records = _logRecords();
+      final rig = _Rig();
+      rig.graph.init(ScriptedGraphSource(respond: bookmarkLayout));
+      await tester.pump();
+      await tester.pump();
+      expect(_released(records), <String>['a check of the remotes starts: the project opened']);
+
+      records.clear();
+      await tester.pump(const Duration(minutes: 5));
+      await tester.pump();
+      expect(_released(records), <String>['a check of the remotes starts: the timer']);
+
+      records.clear();
+      await rig.model.poll();
+      expect(_released(records), <String>['a check of the remotes starts: the app turned active']);
+
+      records.clear();
+      await rig.model.reload();
+      expect(_released(records), <String>['a check of the remotes starts: Reload']);
+    });
+
+    _rigTest('a Reload while a check runs says that it joined, not that a check starts', (tester) async {
+      final rig = _Rig();
+      rig.graph.init(ScriptedGraphSource(respond: bookmarkLayout));
+      await tester.pump();
+      await tester.pump();
+      rig.sync.changesGate = Completer<void>();
+      unawaited(rig.model.poll());
+      await tester.pump();
+
+      final List<LogRecord> records = _logRecords();
+      final Future<void> reload = rig.model.reload();
+      await tester.pump();
+      rig.sync.changesGate!.complete();
+      await reload;
+      expect(_released(records), <String>['Reload joins the check of the remotes that runs']);
+    });
+
+    _rigTest('without a default fetch remote nothing is asked, so no record says that a check starts', (tester) async {
+      final List<LogRecord> records = _logRecords();
+      final rig = _Rig(configure: (sync) => sync.fetchRemoteNames = <String>[]);
+      rig.graph.init(ScriptedGraphSource(respond: bookmarkLayout));
+      await tester.pump(const Duration(minutes: 5));
+      await tester.pump();
+      await rig.model.poll();
+      await rig.model.reload();
+      expect(_released(records), isEmpty);
+    });
+
+    _rigTest('a Reload the user stops is no failure in the log', (tester) async {
+      final rig = _Rig();
+      rig.graph.init(ScriptedGraphSource(respond: bookmarkLayout));
+      await tester.pump();
+      await tester.pump();
+      rig.sync.changesGate = Completer<void>();
+      final List<LogRecord> records = _logRecords();
+      final Future<void> reload = rig.model.reload();
+      await tester.pump();
+      rig.model.stopReload();
+      await reload;
+      expect(rig.sync.log.last, 'cancel changes origin');
+      expect(_released(records), <String>['a check of the remotes starts: Reload']);
+    });
+
+    _rigTest("a failure is a record with its error code; no record holds git's text or a URL", (tester) async {
+      final rig = _Rig();
+      await tester.pump();
+      rig.sync.changesErrors['origin'] = const ZanshinFfiException.withReport(
+        'jj.network_error',
+        "External git program failed:\nfatal: unable to access 'https://ralph@git.example.com/zanshin.git'",
+        precondition: null,
+        warnings: <ZanshinWarning>[],
+        hints: <String>['Check https://git.example.com'],
+      );
+      final List<LogRecord> records = _logRecords();
+      await rig.model.poll();
+      expect(_released(records), contains('checking a remote failed: jj.network_error'));
+      expect(
+        records.map((record) => '${record.message} ${record.error}'),
+        everyElement(isNot(anyOf(contains('example.com'), contains('git program'), contains('origin')))),
+      );
+      expect(rig.toasts.messages, isEmpty);
     });
   });
 
@@ -2063,6 +2170,25 @@ void _rigTest(String description, WidgetTesterCallback body) => testWidgets(desc
     _rigs.clear();
   }
 });
+
+/// The log's records of every level from now until the test ends.
+List<LogRecord> _logRecords() {
+  final Level level = Logger.root.level;
+  Logger.root.level = Level.ALL;
+  final records = <LogRecord>[];
+  final StreamSubscription<LogRecord> logs = Logger.root.onRecord.listen(records.add);
+  addTearDown(() async {
+    Logger.root.level = level;
+    await logs.cancel();
+  });
+  return records;
+}
+
+/// The sync's messages among [records] that the release app writes to its log.
+List<String> _released(List<LogRecord> records) => <String>[
+  for (final LogRecord record in records)
+    if (record.loggerName == 'zanshin.sync' && record.level >= Level.INFO) record.message,
+];
 
 /// The toast showing, built into [tester]'s tree; returns its text.
 Future<String> _toastText(WidgetTester tester, ShellToasts toasts) async {

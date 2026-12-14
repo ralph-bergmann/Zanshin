@@ -2543,7 +2543,7 @@
   "settingsNoRemotes": "No remotes",
   "@settingsNoRemotes": {"description": "Fetch from / Push to when the repository has no remote."},
   "settingsRemotePoll": "Check for remote changes automatically",
-  "@settingsRemotePoll": {"description": "Settings › Project › Remotes row: how often the project checks its remotes in the background. Reload checks them whatever it says."},
+  "@settingsRemotePoll": {"description": "Settings › Project › Remotes row: how often the project checks its remotes by itself while Zanshin is in front. Reload checks them whatever it says."},
   "settingsRemotePollOff": "Off",
   "@settingsRemotePollOff": {"description": "Check for remote changes automatically: never."},
   "settingsRemotePoll5": "5 min",
