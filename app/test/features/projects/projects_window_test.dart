@@ -1361,6 +1361,32 @@ void main() {
       });
     }
 
+    testWidgets('removing a project takes the message of a clone refused for its folder away', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures[rig.top] = const ZanshinFfiException('jj.destination_not_empty');
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      for (final (String field, String text) in <(String, String)>[
+        ('url', 'https://example.com/repo.git'),
+        ('destination', rig.top),
+      ]) {
+        await tester.enterText(
+          find.descendant(of: rig.id('projects-clone-$field'), matching: find.byType(EditableText)),
+          text,
+        );
+        await tester.pump();
+      }
+      await tester.tap(rig.id('projects-clone-submit'));
+      await rig.settle(() => find.text('Clone failed').evaluate().isNotEmpty);
+
+      await remove(rig, 6, '${rig.home}/code/gone');
+      expect(find.text('Clone failed'), findsOneWidget, reason: 'another project was removed');
+      await remove(rig, 5, rig.top);
+
+      expect(notice, findsNothing);
+    });
+
     testWidgets('removing another project leaves the message about a folder that is gone', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();

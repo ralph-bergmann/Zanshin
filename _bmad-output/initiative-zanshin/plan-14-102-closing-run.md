@@ -23,6 +23,9 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_window.dart:1026
     severity: low
+    resolved: >-
+      2026-12-14 — fixed at Ralph's request after the loop: the message names its project. Test: "removing a project
+      takes the message of a clone refused for its folder away", seen failing without the change.
 ---
 
 <intent-contract>

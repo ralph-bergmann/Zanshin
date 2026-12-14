@@ -1026,6 +1026,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         _note(
           made == _OfferKind.clone ? _strings.projectsCloneFailed : message,
           <String?>[if (made == _OfferKind.clone) message],
+          _session.projectKey(path),
         );
         return false;
     }
